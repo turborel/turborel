@@ -79,6 +79,25 @@ impl State {
         Ok(())
     }
 
+    /// \[DESIGN\] (RULES.md D3082) Retires the entry of `old`, as row `id`,
+    /// a version a write replaced or deleted but kept for the readers that
+    /// still see it, in the index of `entries` if its statistics leave such
+    /// an entry out, with what undoes it.
+    pub(super) fn index_retire_in(tx: &Txn, entries: &Entries<'_>, old: &Row, id: RowId) -> Result<()> {
+        if !entries.retires {
+            return Ok(());
+        }
+        let ix = &entries.ix;
+        let key = ix.computed_key(old)?;
+        if ix.holds(&key) {
+            let index = Arc::clone(entries.index()?);
+            if index.retire(&key, id, true)? {
+                tx.log(UndoEntry::IndexRetired { table: ix.table.clone(), index, key, id })?;
+            }
+        }
+        Ok(())
+    }
+
     /// Logs the record `record` makes, given the generation of the storage
     /// of the table of `writing`, of a change of its row `id`, sealed if
     /// its rows are. None is made without a log. It is made from the images

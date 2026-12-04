@@ -42,6 +42,9 @@ pub(crate) struct Entries<'s> {
     pub(super) columns: u64,
     /// The index, if the definitions hold it.
     index: Option<&'s Arc<dyn Index>>,
+    /// Whether it keeps statistics Rank weighs by, which leave out an entry
+    /// a write retires (`Index::retire`, RULES.md D3082).
+    pub(super) retires: bool,
 }
 
 impl<'s> Entries<'s> {
@@ -49,7 +52,7 @@ impl<'s> Entries<'s> {
     /// They serve a caller that adds or removes one index's entries by its
     /// description, each under the id it gives.
     pub(super) fn of(ix: &'s IndexDesc, index: Option<&'s Arc<dyn Index>>) -> Entries<'s> {
-        Entries { ix: Cow::Borrowed(ix), partition: None, columns: 0, index }
+        Entries { ix: Cow::Borrowed(ix), partition: None, columns: 0, index, retires: retires(index) }
     }
 
     /// The index.
@@ -60,6 +63,11 @@ impl<'s> Entries<'s> {
     pub(super) fn index(&self) -> Result<&Arc<dyn Index>> {
         self.index.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] the index {} does not exist", self.ix.name)))
     }
+}
+
+/// Whether `index` keeps statistics Rank weighs by (`Index::ranked`).
+fn retires(index: Option<&Arc<dyn Index>>) -> bool {
+    index.is_some_and(|index| Arc::clone(index).ranked().is_some())
 }
 
 /// \[DESIGN\] What the writes of one table resolve once, for as long as
@@ -81,6 +89,9 @@ pub(crate) struct Writing<'s> {
     pub(super) indexes: Vec<Entries<'s>>,
     /// The columns the keys of its own indexes read, together.
     pub(super) key_columns: u64,
+    /// Whether any of its indexes retires an entry (`Entries::retires`),
+    /// so a delete of a table none of whose indexes does visits none.
+    pub(super) retires: bool,
     /// Whether a row written is checked against what the catalog registers
     /// beside the table, such as a spatial column's system or a partition's
     /// bounds.
@@ -270,11 +281,12 @@ impl State {
         let (own, globals) = (self.catalog.indexes(table), self.globals_over(table));
         let mut indexes = Vec::with_capacity(own.len().saturating_add(globals.len()));
         for ix in own {
-            indexes.push(Entries { columns: key_columns(ix), index: self.indexes.get(&ix.name), ix: Cow::Borrowed(ix), partition: None });
+            let index = self.indexes.get(&ix.name);
+            indexes.push(Entries { columns: key_columns(ix), index, ix: Cow::Borrowed(ix), partition: None, retires: retires(index) });
         }
         for (ix, partition) in globals {
             let index = self.indexes.get(&ix.name);
-            indexes.push(Entries { ix: Cow::Owned(ix), partition: Some(partition), columns: 0, index });
+            indexes.push(Entries { ix: Cow::Owned(ix), partition: Some(partition), columns: 0, index, retires: retires(index) });
         }
         Ok(Writing {
             name,
@@ -284,6 +296,7 @@ impl State {
             generation: desc.map_or(0, |desc| desc.generation),
             seal,
             key_columns: indexes.iter().fold(0, |all, entries| all | entries.columns),
+            retires: indexes.iter().any(|entries| entries.retires),
             indexes,
             checked: !self.catalog.spatial().columns().is_empty() || !self.catalog.partitioning().is_empty(),
             stamped: desc.is_some_and(|desc| desc.period_columns(crate::ast::SYSTEM_TIME).is_some()),

@@ -426,6 +426,8 @@ impl Database {
             let kept = keeping && st.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
             if !kept {
                 timed(&taking, || st.take_back_images((change, held), &|ix| st.mended(ix), &mut taken))?;
+            } else if analysis.stands(change) {
+                st.retire_image(change)?;
             }
             let last = change.group.as_ref().map_or(change.row, |(last, _)| *last);
             touched.push(TouchedRows { table: change.table.clone(), first: change.row, last }, &mut encode_touched)?;
@@ -499,6 +501,26 @@ impl State {
             for key in change.before.iter().chain(change.after.iter().filter(|_| held)).filter_map(|r| ix.entry_of(r)) {
                 taken.push(Wanted { slot, key, row, read: (change.row, hints::NO_LEAF) })?;
             }
+        }
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D3082) Retires the entry of the image before of
+    /// `change`, whose version a database following its primary keeps, in
+    /// each index whose statistics leave such an entry out, as the write
+    /// the primary made retired it there (`Index::retire`). An image after
+    /// of the same key shares the entry, which is left counted. An entry
+    /// not made, of a version this replay made and replaced, is none to
+    /// retire.
+    fn retire_image(&self, change: &RowChange) -> Result<()> {
+        let Some(before) = &change.before else { return Ok(()) };
+        for (ix, partition) in self.table_indexes(&change.table) {
+            let Some(index) = self.recovered_part(&ix.name)? else { continue };
+            let Some(key) = ix.entry_of(before).filter(|_| Arc::clone(&index).ranked().is_some()) else { continue };
+            if change.after.as_ref().and_then(|after| ix.entry_of(after)).is_some_and(|after| after.0 == key.0) {
+                continue;
+            }
+            index.retire(&key, Self::entry_id(partition, change.row)?, true)?;
         }
         Ok(())
     }

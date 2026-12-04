@@ -1,7 +1,8 @@
 //! Unit tests of the work a replica's database does mending its vector
 //! indexes as it opens through the records its group knows committed
 //! (RULES.md D2750, D2753, D1413). The entries compared are counted
-//! (`index/visited.rs`).
+//! (`index/visited.rs`). A replica's full-text statistics as it follows
+//! writes that retire documents are here too (RULES.md D3082).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -158,4 +159,63 @@ fn a_replica_opened_mends_its_vector_indexes_however_large() {
         }
     }
     assert!(grew.is_empty(), "{grew:#?}");
+}
+
+/// The ranks of F's rows best for one pattern, ties by key, as user A reads
+/// them in `db`, in a transaction of their own.
+fn ranks(db: &Database) -> Vec<String> {
+    let a = db.session("A");
+    let sql = r#"SELECT K, RANK(B, '"grove2" | "grove5"') AS R FROM F ORDER BY R DESC NULLS LAST, K FETCH FIRST 10 ROWS ONLY"#;
+    let mut cursor = a.open_cursor(sql).unwrap();
+    let mut rows = Vec::new();
+    while let Some(row) = cursor.fetch().unwrap() {
+        rows.push(format!("{row:?}"));
+    }
+    drop(cursor);
+    a.commit().unwrap();
+    rows
+}
+
+/// Verifies: [DESIGN] RULES.md D3082, D1502. A replica's database keeps
+/// the versions its replay replaces, and retires their full-text entries
+/// as its primary's writes did. So Rank on the replica is the primary's
+/// after an update and a delete, and stays so once either collects the
+/// versions replaced.
+#[test]
+fn a_replica_retires_the_documents_its_primary_retired() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let log = Arc::new(MemoryLog::new());
+    let knowing = Arc::new(Knowing { log: Arc::clone(&log), committed: AtomicU64::new(0) });
+    let primary = Database::new();
+    let logged: Arc<dyn Log> = Arc::<MemoryLog>::clone(&log);
+    primary.set_log(logged).unwrap();
+    primary.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE F (K INTEGER NOT NULL, B VARCHAR(100), G INTEGER)").unwrap();
+    let a = primary.session("A");
+    let values: Vec<String> = (0_u32..400).map(|k| format!("({k}, 'row{k} grove{} birch', {})", k % 7, k % 3)).collect();
+    a.run(&format!("INSERT INTO F VALUES {}", values.join(", "))).unwrap();
+    a.run("CREATE INDEX FB ON F (B) USING fulltext").unwrap();
+    a.commit().unwrap();
+    let replica = Database::new();
+    replica.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    replica.set_log_storage(Box::new(Known(Arc::clone(&knowing)))).unwrap();
+    let holds = replica.open_following(&fs, Path::new("/replica"), &OpenOptions::default()).unwrap();
+    let mut from = Lsn(holds.0.saturating_add(1));
+    let mut follow = || {
+        let given: Vec<_> = log.read_from(from).collect();
+        from = log.end();
+        Standby::replay(&replica, &mut given.into_iter()).unwrap();
+    };
+    follow();
+    let before = ranks(&primary);
+    assert_eq!(ranks(&replica), before, "followed");
+    a.run("UPDATE F SET B = B || ' changed' WHERE G = 0").unwrap();
+    a.run("DELETE FROM F WHERE G = 1").unwrap();
+    a.commit().unwrap();
+    follow();
+    let written = ranks(&primary);
+    assert_ne!(written, before, "the writes changed the ranks");
+    assert_eq!(ranks(&replica), written, "the writes followed");
+    replica.maintain().unwrap();
+    primary.maintain().unwrap();
+    assert_eq!((ranks(&primary), ranks(&replica)), (written.clone(), written), "collected");
 }

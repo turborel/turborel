@@ -2,9 +2,17 @@
 //! D3082, R-TEST-1, R-TEST-2). A document stops counting at the write that
 //! replaces or deletes the version holding it, and its undo counts it
 //! again, so Rank is the same before and after the old versions are
-//! collected.
+//! collected, and after a crash. A replica's are in
+//! `db/recovery/mend/replica.rs`.
 
-use crate::db::{Database, Session};
+use std::path::Path;
+use std::sync::Arc;
+
+use super::{Totals, doc, index};
+use crate::db::{Database, OpenOptions, Session};
+use crate::disk::io::FileSystem;
+use crate::disk::memory::MemoryFileSystem;
+use crate::index::Index;
 
 /// The ranks of F's rows best for one pattern, ties by key.
 const RANKED: &str = r#"SELECT K, RANK(B, '"grove2" | "grove5"') AS R FROM F ORDER BY R DESC NULLS LAST, K FETCH FIRST 10 ROWS ONLY"#;
@@ -12,6 +20,12 @@ const RANKED: &str = r#"SELECT K, RANK(B, '"grove2" | "grove5"') AS R FROM F ORD
 /// Schema A's table F of 400 rows of text and its full-text index FB.
 fn database() -> (Database, Session) {
     let db = Database::new();
+    let a = made(&db);
+    (db, a)
+}
+
+/// Makes F and FB in `db`, and gives A's session.
+fn made(db: &Database) -> Session {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE F (K INTEGER NOT NULL, B VARCHAR(100), G INTEGER)").unwrap();
     let a = db.session("A");
     let values: Vec<String> = (0_u32..400).map(|k| format!("({k}, 'row{k} grove{} birch', {})", k % 7, k % 3)).collect();
@@ -19,7 +33,7 @@ fn database() -> (Database, Session) {
     a.commit().unwrap();
     a.run("CREATE INDEX FB ON F (B) USING fulltext").unwrap();
     a.commit().unwrap();
-    (db, a)
+    a
 }
 
 /// The keys and ranks `RANKED` gives `a`, its transaction kept.
@@ -66,4 +80,66 @@ fn a_document_stops_counting_at_the_write_that_retires_it() {
     assert_eq!(committed(&a), deleted, "the writes rolled back");
     db.maintain().unwrap();
     assert_eq!(committed(&a), deleted, "the versions of the writes rolled back collected");
+}
+
+/// Verifies: [DESIGN] RULES.md D3082. Of an index alone, a count retired
+/// leaves its document out of the totals and its terms' statistics once
+/// every count is, and put back counts it again. One added to a document
+/// wholly retired counts it again, a remove takes a retired count first,
+/// and the last count of a document wholly retired leaves the statistics
+/// as they were. None is retired of a document not held, nor past its
+/// counts, nor put back past them.
+#[test]
+fn a_retired_count_is_left_out_until_it_is_taken() {
+    let index = index();
+    let (old, new) = (doc("kiwi mango"), doc("lemon mango"));
+    index.insert(old.clone(), 1).unwrap();
+    index.insert(new, 1).unwrap();
+    let (both, one) = (Totals { documents: 2, length: 4 }, Totals { documents: 1, length: 2 });
+    assert!(index.retire(&old, 1, true).unwrap());
+    assert!(!index.retire(&old, 1, true).unwrap(), "every count retired");
+    assert!(!index.retire(&doc("pear"), 1, true).unwrap(), "none held");
+    assert_eq!(index.totals().unwrap(), one);
+    assert_eq!((index.statistics("kiwi").unwrap().documents, index.statistics("mango").unwrap().documents), (0, 1));
+    assert!(index.retire(&old, 1, false).unwrap());
+    assert!(!index.retire(&old, 1, false).unwrap(), "none retired");
+    assert_eq!(index.totals().unwrap(), both, "put back");
+    assert!(index.retire(&old, 1, true).unwrap());
+    index.insert(old.clone(), 1).unwrap();
+    assert_eq!(index.totals().unwrap(), both, "counted again");
+    index.remove(&old, 1).unwrap();
+    assert_eq!(index.totals().unwrap(), both, "the retired count taken first");
+    assert!(index.retire(&old, 1, true).unwrap());
+    index.remove(&old, 1).unwrap();
+    assert_eq!(index.totals().unwrap(), one, "taken as it was left out");
+    assert_eq!((index.statistics("kiwi").unwrap().documents, index.statistics("mango").unwrap().documents), (0, 1));
+    assert!(!index.retire(&old, 1, false).unwrap(), "none left to put back");
+}
+
+/// Verifies: [DESIGN] RULES.md D3082. A database that crashed after an
+/// update committed and with another under way opens with the ranks the
+/// first left, as recovery takes back the versions both replaced and the
+/// writes of the one under way.
+#[test]
+fn a_crash_leaves_the_ranks_the_committed_writes_left() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let open = || {
+        let db = Database::new();
+        db.open_files(&fs, Path::new("/retired"), &OpenOptions::default()).unwrap();
+        db
+    };
+    let crashed = open();
+    let a = made(&crashed);
+    a.run("UPDATE F SET B = B || ' changed' WHERE G = 0").unwrap();
+    a.commit().unwrap();
+    let updated = committed(&a);
+    a.run("UPDATE F SET B = 'grove2 grove2 grove5' WHERE G = 2").unwrap();
+    a.run("DELETE FROM F WHERE K < 30").unwrap();
+    assert_ne!(ranks(&a), updated, "the writes under way changed the ranks");
+    drop((a, crashed));
+    let db = open();
+    let a = db.session("A");
+    assert_eq!(committed(&a), updated, "opened again");
+    db.maintain().unwrap();
+    assert_eq!(committed(&a), updated, "collected after");
 }

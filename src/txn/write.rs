@@ -463,7 +463,8 @@ impl State {
         }
         // An engine keeping versions keeps the old version's entries for
         // the readers that still see it, until the version is removed
-        // (`TableStorage::gc`). The new version gets entries of its own,
+        // (`TableStorage::gc`), each retired from the statistics an index
+        // keeps (RULES.md D3082). The new version gets entries of its own,
         // but not of an index whose key reads only columns it kept, where
         // the two share one (RULES.md D443).
         let versions = caps.concurrency != Concurrency::Coordinator;
@@ -478,7 +479,9 @@ impl State {
                 continue;
             }
             let entry = Self::entry_id(entries.partition, id)?;
-            if !versions {
+            if versions {
+                Self::index_retire_in(tx, entries, old, entry)?;
+            } else {
                 Self::index_remove_in(tx, entries, old, entry)?;
             }
             Self::index_add_in(tx, entries, row, entry)?;
@@ -503,10 +506,15 @@ impl State {
         // [EXTENSION] Counted as the table's, its row deleted (RULES.md D2681).
         writing.counted(Wrote::one_deleted);
         // An engine keeping versions keeps the deleted version's entries
-        // until it is removed, as for an update.
-        if caps.concurrency == Concurrency::Coordinator {
-            for entries in &writing.indexes {
-                Self::index_remove_in(tx, entries, old, Self::entry_id(entries.partition, id)?)?;
+        // until it is removed, retired, as for an update.
+        let versions = caps.concurrency != Concurrency::Coordinator;
+        let visited = if versions && !writing.retires { &[][..] } else { &writing.indexes[..] };
+        for entries in visited {
+            let entry = Self::entry_id(entries.partition, id)?;
+            if versions {
+                Self::index_retire_in(tx, entries, old, entry)?;
+            } else {
+                Self::index_remove_in(tx, entries, old, entry)?;
             }
         }
         if caps.undo == Undo::Log {

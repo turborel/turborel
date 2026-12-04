@@ -28,6 +28,7 @@ use crate::fulltext::matches::search_words;
 use crate::fulltext::pattern::{CONTAINS, Pattern, contains as holds, parse};
 use crate::index::{Entries, Key, Probe, RowIds};
 use crate::storage::RowId;
+use crate::sync::lock_builtin;
 use crate::value::Value;
 
 /// An index's tree, reached through the index it holds. A search reads
@@ -187,24 +188,30 @@ impl FullTextIndex {
         Ok(self.tree.get(&hashed_key(Doc { row, hash }))?.is_some())
     }
 
-    /// \[EXTENSION\] Its documents, and their lengths summed.
+    /// \[EXTENSION\] Its documents, and their lengths summed, less those
+    /// wholly retired, read under their lock (`retired.rs`).
     ///
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if the entry is malformed.
     pub fn totals(&self) -> Result<Totals> {
-        self.tree.get(&COUNTS_KEY)?.map_or(Ok(Totals::default()), |bytes| Counts::decode(&bytes).map(|c| c.totals))
+        let held = lock_builtin(&self.retired);
+        let totals = self.tree.get(&COUNTS_KEY)?.map_or(Ok(Totals::default()), |bytes| Counts::decode(&bytes).map(|c| c.totals))?;
+        Ok(held.left_of_totals(totals))
     }
 
     /// \[EXTENSION\] The statistics of the normalized word `word`, those of
-    /// every word kept under its term.
+    /// every word kept under its term, less the documents wholly retired,
+    /// as `totals` reads them.
     ///
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if the entry is malformed.
     pub fn statistics(&self, word: &str) -> Result<TermStatistics> {
-        let key = statistic_key(term_of(word, self.most_term));
-        self.tree.get(&key)?.map_or(Ok(TermStatistics::default()), |bytes| TermStatistics::decode(&bytes))
+        let term = term_of(word, self.most_term);
+        let held = lock_builtin(&self.retired);
+        let found = self.tree.get(&statistic_key(term))?.map_or(Ok(TermStatistics::default()), |bytes| TermStatistics::decode(&bytes))?;
+        Ok(held.left_of_term(term, found))
     }
 
     /// \[EXTENSION\] The postings of the normalized word `word` in the
