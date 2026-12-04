@@ -234,10 +234,10 @@ OK
        Scan ANN.HOPS
  -- physical:
  Project COUNT(*)
-   Parallel  (degree=2, cut by keys of HOPS_ADJ)
+   Parallel  (degree=2)
      Aggregate group by [] computing [COUNT(*)]
-       Filter HOPS.ID > 1000  (est. rows=20)
-         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=60, cost=528.0)
+       Filter HOPS.SRC = 3 AND HOPS.ID > 1000  (est. rows=984)
+         SeqScan ANN.HOPS  (rows=6000, cost=5600.0)
 (17 rows)
 OK
 OK
