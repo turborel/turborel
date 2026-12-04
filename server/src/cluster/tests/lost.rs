@@ -23,10 +23,16 @@ struct Losing {
     inner: Asking,
     armed: AtomicBool,
     taken: bool,
+    /// Whether a claim is refused once the append is lost, as by a group
+    /// choosing its primary.
+    unclaimed: AtomicBool,
 }
 
 impl Ask for Losing {
     fn ask(&self, request: &Request) -> Result<Answer> {
+        if matches!(request, Request::Claim { .. }) && self.unclaimed.load(Ordering::Acquire) {
+            return Err(SqlError::new(Code::Connection, "[TOOL] the member is down").with_state(SqlState::CONNECTION_FAILURE));
+        }
         if !matches!(request, Request::Append { .. }) || !self.armed.load(Ordering::Acquire) {
             return self.inner.ask(request);
         }
@@ -50,17 +56,24 @@ fn holds(client: &LogClient, from: Lsn) -> Vec<Vec<u8>> {
     client.read(from, 1 << 20).unwrap().1.into_iter().map(|(_, bytes)| bytes).collect()
 }
 
+/// What a run of `lose_once` gives. What the append returned, what a
+/// sync of it returned, what a sync of a later append returned, and the
+/// records the log holds after the claim.
+type Lost = (Result<Lsn>, Result<()>, Result<()>, Vec<Vec<u8>>);
+
 /// Runs an append over three log nodes whose links lose its answer once,
-/// the group taking it if `taken`. Gives what the append returned, what a
-/// sync of it returned, and the records the log holds after the claim.
-fn lose_once(name: &str, taken: bool) -> (Result<Lsn>, Result<()>, Vec<Vec<u8>>) {
+/// the group taking it if `taken`, and refuse every claim after if
+/// `unclaimed`. Another append follows it, and its sync.
+fn lose_once(name: &str, taken: bool, unclaimed: bool) -> Lost {
     let scratch = Scratch::new(name);
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
     let _running: Vec<_> = (1..=3_u32).map(|me| log_node(&scratch, &runtime, (me, &nodes))).collect();
-    let wait = (Duration::from_secs(5), Duration::from_millis(20));
-    let link =
-        |address: &String| Arc::new(Losing { inner: Asking::new(address.clone(), None, wait.0), armed: AtomicBool::new(false), taken });
+    let wait = (Duration::from_secs(2), Duration::from_millis(20));
+    let link = |address: &String| {
+        let inner = Asking::new(address.clone(), None, wait.0);
+        Arc::new(Losing { inner, armed: AtomicBool::new(false), taken, unclaimed: AtomicBool::new(false) })
+    };
     let links: BTreeMap<u32, Arc<Losing>> = nodes.iter().map(|(id, address)| (id.0, link(address))).collect();
     let asks: BTreeMap<u32, Arc<dyn Ask>> =
         links.iter().map(|(id, link)| -> (u32, Arc<dyn Ask>) { (*id, Arc::<Losing>::clone(link)) }).collect();
@@ -68,10 +81,15 @@ fn lose_once(name: &str, taken: bool) -> (Result<Lsn>, Result<()>, Vec<Vec<u8>>)
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
     let log = ServiceLog::new(Arc::clone(&client));
     let epoch = log.claim(7_u64, "c1:7400").unwrap();
-    links.values().for_each(|link| link.armed.store(true, Ordering::Release));
+    for each in links.values() {
+        each.armed.store(true, Ordering::Release);
+        each.unclaimed.store(unclaimed, Ordering::Release);
+    }
     let appended = log.append(b"the commit record");
+    links.values().for_each(|each| each.armed.store(false, Ordering::Release));
     let synced = appended.as_ref().map_err(SqlError::clone).and_then(|at| log.sync(*at));
-    (appended, synced, holds(&client, Lsn(epoch.checked_add(1_u64).unwrap())))
+    let later = log.append(b"a later commit record").and_then(|at| log.sync(at));
+    (appended, synced, later, holds(&client, Lsn(epoch.checked_add(1_u64).unwrap())))
 }
 
 /// Verifies: [EXTENSION] RULES.md D3115. An append the group took, its
@@ -82,9 +100,10 @@ fn lose_once(name: &str, taken: bool) -> (Result<Lsn>, Result<()>, Vec<Vec<u8>>)
 /// node reading the log committed it.
 #[test]
 fn an_append_taken_whose_answer_was_lost_is_told_done() {
-    let (appended, synced, held) = lose_once("lost_taken", true);
+    let (appended, synced, later, held) = lose_once("lost_taken", true, false);
     let at = appended.unwrap();
     synced.unwrap();
+    later.unwrap();
     assert_eq!(held.iter().filter(|bytes| bytes.as_slice() == b"the commit record").count(), 1_usize, "taken once");
     assert!(at > Lsn(0_u64));
 }
@@ -94,7 +113,21 @@ fn an_append_taken_whose_answer_was_lost_is_told_done() {
 /// database is told it failed and the record is never taken after.
 #[test]
 fn an_append_never_taken_is_told_failed() {
-    let (appended, _, held) = lose_once("lost_never", false);
+    let (appended, _, later, held) = lose_once("lost_never", false, false);
+    later.unwrap();
     assert!(appended.is_err_and(|e| e.msg.contains("the answer was lost")));
     assert!(!held.iter().any(|bytes| bytes.as_slice() == b"the commit record"), "never taken");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3115. An append whose answer was lost
+/// and which cannot be fenced, as every claim is refused, is in doubt. It
+/// is told done, and its sync and the sync of every later append fail in
+/// doubt, so the database refuses changes rather than roll back a
+/// transaction the log may commit.
+#[test]
+fn an_append_that_cannot_be_settled_leaves_every_later_sync_in_doubt() {
+    let (appended, synced, later, _) = lose_once("lost_unsettled", true, true);
+    appended.unwrap();
+    assert!(synced.is_err_and(|e| e.msg.contains("in doubt") && e.state == Some(SqlState::CONNECTION_FAILURE)));
+    assert!(later.is_err_and(|e| e.msg.contains("could not be settled")), "a later sync is in doubt too");
 }

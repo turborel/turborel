@@ -40723,9 +40723,12 @@ still its own, or by the later claim in force when another writer's is,
 as no record of an earlier claim is taken after a later one. It then
 reads the log through that claim. The append is done at the positions
 where its records stand together, committed, or failed if they stand
-nowhere. A fence or a read that does not answer within CLUSTER.LOG_WAIT_MS
-fails the append as a connection lost, and the database refuses changes
-until its node serves again.
+nowhere. The fence is asked again within CLUSTER.LOG_WAIT_MS, as a claim
+is the writer's own each time. An append neither fenced nor read through
+within that wait is in doubt. It is told done at the positions after the
+log's end, and every sync through them fails in doubt until the writer
+claims again, so the database refuses changes and the commit is answered
+in doubt, never as rolled back while the log may commit it.
 
 #### D3116. A compute node whose try to serve again failed tries again at its next watch
 

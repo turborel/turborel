@@ -7,14 +7,15 @@
 //! a sync answered short taken as committed, a group a peer's link opens,
 //! its refusal told at each try, a record of an ended view taken as
 //! committed by a later view's commit, a writer promoted short of its
-//! claim, an append whose answer was lost told failed, a writer that
+//! claim, an append whose answer was lost told failed or left in doubt for
+//! its own sync alone, a writer that
 //! does not serve again after a failed try, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114, D3115, D3116).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 18] = [
+pub const CLUSTER: [Mutation; 19] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -197,5 +198,15 @@ pub const CLUSTER: [Mutation; 18] = [
         replacement: "        if failure.is_none() {",
         integration: &[],
         unit: &["cluster::tests::simulated::a_writer_whose_try_to_serve_again_failed_serves_at_its_next_watch"],
+    },
+    Mutation {
+        name: "cluster-unsettled-append-forgotten",
+        package: Package::Server,
+        breaks: "an append that could not be settled is in doubt for its own sync only, and a later commit is answered committed",
+        file: "server/src/cluster/service_log/settle.rs",
+        original: "        if doubt == 0 || through.0 < doubt {",
+        replacement: "        if doubt == 0 || through.0 > doubt {",
+        integration: &[],
+        unit: &["cluster::tests::lost::an_append_that_cannot_be_settled_leaves_every_later_sync_in_doubt"],
     },
 ];

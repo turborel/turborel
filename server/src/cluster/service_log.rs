@@ -60,6 +60,9 @@ pub struct ServiceLog {
     counted: (AtomicU64, AtomicU64),
     /// The records appended not yet known synced, each with its view.
     unsynced: Mutex<Unsynced>,
+    /// The position from which every record is in doubt, as an append's
+    /// lost answer could not be settled, 0 if none (RULES.md D3115).
+    doubt: AtomicU64,
 }
 
 /// The records a writer appended, by position, each with the view it was
@@ -133,6 +136,7 @@ impl ServiceLog {
             held: Mutex::default(),
             counted: (AtomicU64::new(0), AtomicU64::new(0)),
             unsynced: Mutex::default(),
+            doubt: AtomicU64::new(0),
         }
     }
 
@@ -151,6 +155,7 @@ impl ServiceLog {
     pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
         let epoch = self.client.claim(nonce, address)?;
         self.nonce.store(nonce, Ordering::Release);
+        self.doubt.store(0, Ordering::Release);
         address.clone_into(&mut self.address.lock().unwrap_or_else(PoisonError::into_inner));
         self.epoch.store(epoch, Ordering::Release);
         self.end.fetch_max(epoch.saturating_add(1), Ordering::AcqRel);
@@ -165,6 +170,7 @@ impl ServiceLog {
     /// It then takes no append until claimed again.
     pub fn forget(&self) {
         self.epoch.store(0, Ordering::Release);
+        self.doubt.store(0, Ordering::Release);
         self.held.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).records.clear();
         let committed = self.committed.load(Ordering::Acquire);
@@ -249,6 +255,7 @@ impl Log for ServiceLog {
         // Each record is known committed only by a sync of its own view,
         // never by the group's committed position alone (RULES.md D3102),
         // so a record of a view that ended leaves the sync in doubt.
+        self.settles(through)?;
         let asks = self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).asks(through);
         let Some(asks) = asks else {
             return Err(SqlError::new(
