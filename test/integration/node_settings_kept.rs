@@ -56,9 +56,11 @@ fn insert(db: &Database, k: i32) -> Option<String> {
     state
 }
 
-/// A database opened from `fs` to follow `log`, its rows given it.
+/// A database opened from `fs` to follow `log`, its rows given it, with
+/// DATABASE.HOLD_MESSAGE given before it opened.
 fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Database {
     let db = Database::new();
+    db.set_setting("DATABASE.HOLD_MESSAGE", &Value::Char("moving".into())).unwrap();
     db.set_log_storage(Box::new(Given(Arc::clone(log)))).unwrap();
     let holds = db.open_following(fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     give(&db, log, holds, last(log));
@@ -67,9 +69,10 @@ fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Database {
 
 /// Verifies: [DESIGN] RULES.md D3321, a deposition. A following database
 /// promoted, as a primary serves, is given its node's settings, and its
-/// storage limit refuses a change (SQLSTATE 53100). Deposed and opened
-/// again in place, it keeps every one, shown as NODE, and promoted again
-/// its limit still refuses. Regression test (R-TEST-7). It began again
+/// storage limit refuses a change (SQLSTATE 53100), and DATABASE.HOLD_MESSAGE,
+/// given before it first opened, is put back to its default. Deposed and
+/// opened again in place, it keeps every one, shown as NODE, the message
+/// its default, and promoted again its limit still refuses. Regression test (R-TEST-7). It began again
 /// from the settings it had as it first opened, so a primary deposed lost
 /// STORAGE.MAX_BYTES and took changes past it.
 #[test]
@@ -80,10 +83,13 @@ fn a_deposed_database_keeps_its_nodes_settings() {
     let db = following(&fs, &log);
     db.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap();
     given(&db);
+    db.reset_setting("DATABASE.HOLD_MESSAGE").unwrap();
     assert_eq!(insert(&db, 3).as_deref(), Some("53100"), "serving");
     db.depose().unwrap();
     db.reopen().unwrap();
     kept(&db, "a deposition");
+    let message = db.settings().unwrap().into_iter().find(|l| l.definition.name == "DATABASE.HOLD_MESSAGE").unwrap();
+    assert_eq!((message.value.to_string(), message.source), (String::new(), Source::Default), "put back to its default");
     db.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap();
     assert_eq!(insert(&db, 3).as_deref(), Some("53100"), "promoted again");
 }

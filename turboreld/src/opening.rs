@@ -91,7 +91,7 @@ pub(crate) fn settled(
     late: &[&config_file::Given],
 ) -> Result<(), String> {
     if let (Store::Dir(_), Some(node), Some(runtime)) = (&config.store, node, runtime) {
-        let (own, deferred): (Vec<_>, Vec<_>) = late.iter().partition(|g| crate::of_the_node(db, &g.name));
+        let (own, deferred): (Vec<&config_file::Given>, Vec<_>) = late.iter().partition(|g| crate::of_the_node(db, &g.name));
         own.iter().try_for_each(|g| g.set(db))?;
         let (deferred, owner) = (deferred.into_iter().map(|g| (*g).clone()).collect::<Vec<_>>(), config.owner.clone());
         users::once_serving(

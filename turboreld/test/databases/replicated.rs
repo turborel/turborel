@@ -36,16 +36,23 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
     done()
 }
 
+/// The storage limit each member's file gives, which no test fills.
+const CAP: u64 = 1_099_511_627_776;
+
+/// What a member shows of its storage limit, as its own node's.
+const LIMIT: &str =
+    "SELECT TRIM(SETTING_VALUE), TRIM(VALUE_SOURCE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'STORAGE.MAX_BYTES'";
+
 /// Writes the configuration file of `dir`, making its database member `me`
 /// of the group at `ports`, its links secured by `pki`, its clients of
-/// this machine trusted.
+/// this machine trusted, its storage limit `CAP`.
 fn own_file(dir: &Path, (me, ports): (usize, &[u16]), pki: &Pki) {
     std::fs::create_dir_all(dir).unwrap();
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
     // Its port is let go as its node is about to listen there (RULES.md D3230).
     turborel_test_support::ports::release(ports[me - 1]);
     let text = format!(
-        "[SERVER]\nTRUST_LOCAL = 'ON'\nTLS_CERTIFICATE = '{}'\nTLS_KEY = '{}'\n\n[REPLICATION]\nREPLICA = {me}\nMEMBERS = '{}'\nCA = '{}'\nTICK_MS = 50\n",
+        "[SERVER]\nTRUST_LOCAL = 'ON'\nTLS_CERTIFICATE = '{}'\nTLS_KEY = '{}'\n\n[REPLICATION]\nREPLICA = {me}\nMEMBERS = '{}'\nCA = '{}'\nTICK_MS = 50\n\n[STORAGE]\nMAX_BYTES = {CAP}\n",
         pki.chain.display(),
         pki.key.display(),
         members.join(","),
@@ -78,8 +85,10 @@ fn done_in_sales(running: &Running, sql: &str) -> bool {
 /// a default of their own and SALES, a member of one group by the file of
 /// its directory, given `--owner` as the group is new. The first's SALES
 /// serves, makes the owner, and its rows are read at the backups, which
-/// refuse writes. No default holds them. One backup's SALES closed and
-/// opened again follows the group and holds what was committed meanwhile.
+/// refuse writes. No default holds them. Each member's SALES, the
+/// backups' too, shows the storage limit its file gives as NODE (RULES.md
+/// D3320). One backup's SALES closed and opened again follows the group,
+/// holds what was committed meanwhile, and shows its limit still.
 #[test]
 fn a_served_database_replicates_on_its_own() {
     let scratch = Scratch::new("turboreld-databases-replicated");
@@ -108,6 +117,10 @@ fn a_served_database_replicates_on_its_own() {
         assert_eq!(refused, Some(-917), "a backup refuses a write");
         assert!(to(backup, "X", None).unwrap().query("SELECT K FROM X.T").is_err(), "not in the default");
     }
+    let limited = format!("{CAP},NODE");
+    for node in &nodes {
+        assert_eq!(sales_rows(node, "X", LIMIT), [limited.clone()], "each member's own limit");
+    }
     let shown = "SELECT MEMBER, IS_SELF, ROLE FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER";
     assert!(eventually(|| sales_rows(&nodes[0], "OWNER", shown) == ["1,YES,PRIMARY", "2,NO,BACKUP", "3,NO,BACKUP"]), "the owner made");
     let mut operator = to(&nodes[1], "OWNER", None).unwrap();
@@ -115,6 +128,7 @@ fn a_served_database_replicates_on_its_own() {
     assert!(done_in_sales(&nodes[0], "INSERT INTO T VALUES (3)"));
     assert_eq!(done(&operator.query("OPEN DATABASE SALES").unwrap()), 0);
     assert!(eventually(|| sales_rows(&nodes[1], "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3"]), "it follows again");
+    assert_eq!(sales_rows(&nodes[1], "X", LIMIT), [limited], "opened again");
     for (_, stop, thread) in nodes {
         stop.send(()).unwrap();
         thread.join().unwrap().unwrap();

@@ -13,10 +13,7 @@ impl Settings {
     /// others are left as they are.
     pub(crate) fn take_node_values(&mut self, from: &Settings) {
         for (definition, value) in from.definitions.iter().zip(&from.values).filter(|(d, _)| d.node) {
-            let Some(&at) = self.places.get(&definition.name) else { continue };
-            if self.definitions.get(at).is_some_and(|d| d.node)
-                && let Some(slot) = self.values.get_mut(at)
-            {
+            if let Some(slot) = self.places.get(&definition.name).and_then(|&at| self.values.get_mut(at)) {
                 slot.clone_from(value);
             }
         }

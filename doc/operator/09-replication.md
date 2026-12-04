@@ -62,8 +62,21 @@ A new database is made by the group as its nodes first start, each over
 an empty directory. Each is given `--owner NAME`, which tells the node the
 group is new. The owner is made once a node serves, as a majority of the
 nodes are up. The settings fixed when the database is made, and every
-other setting, are the database's, replicated with it. The REPLICATION
-settings alone are each node's.
+other setting, are the database's, replicated with it, but for the
+node's own. Those are each node's, kept with no database and never sent
+to the others. They are the REPLICATION settings, STORAGE.MAX_BYTES,
+MEMORY.LIMIT_BYTES, BACKUP.TARGETS, DATABASE.HOLD and its message, and
+PLUGINS.HOST, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and
+PLUGINS.REQUIRE_SIGNED, each marked *node* in
+[Appendix C](../appendix/c-settings.md). Every member sets those its `--set`
+and its configuration file give as it starts, as a backup and as the
+primary alike, and INFORMATION_SCHEMA.SETTINGS shows each with
+VALUE_SOURCE NODE. A member keeps them while it runs, through a view
+change that makes it primary or deposes it, and as it fetches the
+primary's database. A database's setting given at a backup's start is
+not set there, as the group's log holds the database's value. It is
+logged once that node serves as primary, so until then the backup holds
+the value the group committed.
 
 `--owner` is given only as the group is made. A node started with it later
 over an empty directory would make a database of its own, as a new group
@@ -371,7 +384,8 @@ A replicated database is managed through its primary, in SQL.
   at the primary. It is logged, so every member holds it, and a backup
   promoted still refuses changes until it is turned off
   ([A read-only database](03-databases.md#a-read-only-database)).
-- STORAGE.MAX_BYTES is each node's own. Each member tells the others
+- STORAGE.MAX_BYTES is each node's own, set by each member from its
+  own `--set` or configuration file as it starts. Each member tells the others
   the room its limit leaves over the group's own links, again every
   heartbeat and at once as it changes. The primary refuses a change with
   SQLSTATE 53100 while any member has no room for it, so a backup's disk
