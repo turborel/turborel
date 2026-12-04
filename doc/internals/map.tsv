@@ -31,10 +31,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
 01-system	rule	R-SAFE-1	7b71b084a106f1d1	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
-01-system	tree	client/src	e6387adef8717b24	
+01-system	tree	client/src	54ec1d01bb6d7066	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-01-system	tree	replication/src	359c881b998dd8bf	
+01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	bb59c9d7939a368e	
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
@@ -657,7 +657,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	8d89679f7bf5c1d7	
+11-server	chapter	-	eb5fbe3201d7c125	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -742,7 +742,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	3dd6ada6791d9650	
+12-replication	chapter	-	5e2ace2bb00b39cc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -847,7 +847,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/log.rs#Log	c4c0f054503450a3	
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-12-replication	tree	replication/src	a1d070a068c9fe75	
+12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	5f8c88dcaa8e8b96	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
@@ -916,12 +916,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	da4ebd10fc56c98d	
+14-cluster	chapter	-	147f137436e5e2f7	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	579a20d049eb8d02	
 14-cluster	decision	D3101	976553cb5468f2dd	
-14-cluster	decision	D3102	d0ce5e651e9ab214	
+14-cluster	decision	D3102	a239587ef4155ef4	
 14-cluster	decision	D3103	b37502aaf2b8bb11	
 14-cluster	decision	D3104	86e6183f2fb10d40	
 14-cluster	decision	D3105	2c7e69b2631a9584	
@@ -929,12 +929,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3107	5b6a18aa433dea58	
 14-cluster	decision	D3108	8f4db08b50314757	
 14-cluster	decision	D3109	8be5f4cdd9986551	
-14-cluster	decision	D3113	0000000000000000	
-14-cluster	decision	D3114	0000000000000000	
-14-cluster	decision	D3115	0000000000000000	
-14-cluster	decision	D3116	0000000000000000	
+14-cluster	decision	D3113	3c9ae29b561e21a4	
+14-cluster	decision	D3114	9f9518099dc1ee86	
+14-cluster	decision	D3115	1cc63f4dfad3aded	
+14-cluster	decision	D3116	f57450619d653984	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	ad44ced71a6e41a2	
+14-cluster	tree	server/src/cluster	1eeff0df53c50837	
