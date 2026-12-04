@@ -2,6 +2,7 @@
 //! rows, or its error, are the same as when each subquery runs for each
 //! binding of its outer references [X3.135-1986 §5.21 GR3, §5.23 GR4].
 
+mod domains;
 mod functions;
 mod mark;
 mod semi;
