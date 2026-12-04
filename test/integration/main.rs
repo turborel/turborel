@@ -460,6 +460,7 @@ mod statistics_first;
 mod statistics_kept;
 mod statistics_small;
 mod statistics_stamped;
+mod storage_bounds;
 mod storage_defaults;
 mod storage_limit;
 mod store;

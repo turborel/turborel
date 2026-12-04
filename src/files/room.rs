@@ -81,9 +81,9 @@ use super::meter::Part;
 mod scratch;
 mod staged;
 
-pub use staged::Staging;
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::error::{Code, Result, SqlError, SqlState};
+pub use staged::Staging;
 
 /// How many times a checkpoint may hold the staged pages, the side files'
 /// and the pool's, once in the sealed side file and once more as its
