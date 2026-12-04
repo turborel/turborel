@@ -335,10 +335,10 @@ impl Group {
         let (began, mut tries) = (std::time::Instant::now(), Vec::new());
         for _ in 0..TRIES {
             let at = self.primary();
-            let tried = std::time::Instant::now();
+            let this_try = std::time::Instant::now();
             let outcome = work(&self.nodes[at].db);
             let mut wrote = self.wrote.lock().unwrap();
-            *wrote = wrote.saturating_add(tried.elapsed());
+            *wrote = wrote.saturating_add(this_try.elapsed());
             drop(wrote);
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
             match outcome.map_err(|e| e.code()) {
