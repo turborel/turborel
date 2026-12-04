@@ -33,6 +33,7 @@ with SQLSTATE 42T02
 ```sql
 SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
     WHERE SETTING_NAME = 'BACKUP.TARGETS';
+COMMIT;
 ```
 
 ```
@@ -40,6 +41,7 @@ SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTING
 --------------------------------------------------------------+--------------------------------------------------------------+--------------
  BACKUP.TARGETS                                               |                                                              | DEFAULT
 (1 row)
+OK
 ```
 
 ```sql
