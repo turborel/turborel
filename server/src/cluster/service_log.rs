@@ -226,7 +226,10 @@ impl LogStorage for ServiceLogs {
         Ok(Some(OpenedLog { log, cut: 0 }))
     }
     fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
-        Ok(true)
+        // No place holds the log, which is the service's, so a place with
+        // no catalog is a range new, made there, and not a database whose
+        // catalog another storage keeps.
+        Ok(false)
     }
     fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
         let log: Arc<dyn Log> = Arc::<ServiceLog>::clone(&self.0);
