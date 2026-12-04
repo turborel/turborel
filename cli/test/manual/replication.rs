@@ -94,15 +94,16 @@ pub(super) fn owned(db: &Database) {
 }
 
 /// \[DESIGN\] How many members `db`'s node is linked to, itself among
-/// them, if it knows the view `view` and no other, as
+/// them, if it knows the view numbered `view` and no other, as
 /// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
-fn linked_in(db: &Database, view: &Value) -> Option<usize> {
+fn linked_in(db: &Database, view: Decimal) -> Option<usize> {
     let session = db.session("OWNER");
     let sql = "SELECT VIEW_NUMBER FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_CONNECTED = 'YES'";
     let mut cursor = session.open_cursor(sql).ok()?;
     let mut count = 0;
     while let Some(row) = cursor.fetch().ok()? {
-        if row.first() != Some(view) {
+        let Some(Value::Exact(known)) = row.first() else { return None };
+        if known.cmp_value(&view).is_ne() {
             return None;
         }
         count += 1;
@@ -118,8 +119,8 @@ fn linked_in(db: &Database, view: &Value) -> Option<usize> {
 pub(super) fn settled(group: &[Member]) -> bool {
     let first = group.first().map(|m| m.replica.driver());
     let Some(view) = first.and_then(|d| d.serving().filter(|v| d.confirmed_view() == Some(*v))) else { return false };
-    let view = Value::Exact(Decimal::new(i128::from(view), 0));
-    group.iter().all(|m| linked_in(&m.db, &view) == Some(group.len()))
+    let view = Decimal::new(i128::from(view), 0);
+    group.iter().all(|m| linked_in(&m.db, view) == Some(group.len()))
 }
 
 /// How many members `db`'s node is linked to, itself among them, as
