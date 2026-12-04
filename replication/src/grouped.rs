@@ -81,18 +81,18 @@ pub fn begin_alone(journal: &mut dyn Journal, at: Lsn, me: &Member) -> Result<()
 /// \[EXTENSION\] Makes the directory at `place` the directory of `me`
 /// alone, as the module's documentation tells (RULES.md D2932). Its
 /// database, closed cleanly, holds every record of its log before
-/// `through`. The journal is a file log of `options`, of the database's
+/// `through`. The journal is a file log of the default options and the database's
 /// formats, as the group's log storage keeps it (`GroupLogs::in_files`).
 ///
 /// # Errors
 ///
 /// SQLCODE -915 if a file cannot be written or moved, the directory then
 /// left as it was. As `begin_alone`.
-pub fn group_directory(place: &StorePlace<'_>, through: Lsn, me: &Member, options: FileLogOptions) -> Result<()> {
+pub fn group_directory(place: &StorePlace<'_>, through: Lsn, me: &Member) -> Result<()> {
     let fs = &**place.fs;
     let (staged, log, aside) = (place.dir.join(STAGED), place.dir.join(LOG), place.dir.join(SET_ASIDE));
     remove_if_there(fs, &staged)?;
-    let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..options };
+    let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..FileLogOptions::default() };
     let file = FileLog::create(Arc::clone(place.fs), &staged, Arc::clone(&place.formats.hash), options)?;
     let written: Arc<dyn Log> = Arc::new(file);
     let (mut journal, _) = LogJournal::open(Arc::clone(&written))?;

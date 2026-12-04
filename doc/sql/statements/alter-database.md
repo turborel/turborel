@@ -46,7 +46,19 @@ number higher than every number the group has given.
 
 It is run on the primary, and returns once the group has committed it.
 The change is a record of the database's log, the last of the group's
-epoch. The next epoch's primary, the first of the new members by
+epoch. Naming one member alone shrinks the group to that member, which
+goes on as a group of one.
+
+Of a database kept by no group, which a server serves from its
+directory, it makes the database a group in place
+([Making a running database a
+group](../../operator/09-replication.md#making-a-running-database-a-group)).
+The node takes the member of the lowest number named, keeping its data
+and its clients' address, and becomes the primary of a group of one. The
+other members named are then added as to any group, and the statement
+returns once the group of one has committed that. Every session of the
+database is ended as it is opened again in place, the statement's own
+once it returns, and its clients connect again. The next epoch's primary, the first of the new members by
 number, serves from then on. The statement is logged for the group's
 replicas and told to the event log as `reconfigured`. It is made at
 once, apart from any transaction, so no ROLLBACK undoes it. Sessions of
@@ -77,7 +89,10 @@ which serves, and the statement may be run again there.
 4. Of REPLICATION MEMBERS, the literal names each member once, by a
    number above 0 and a host and port.
 5. Of REPLICATION MEMBERS, the database is kept by a group of replicas,
-   and this node is its primary.
+   and this node is its primary, or it is kept by no group and a server
+   serves it from its directory, its node given the settings its links
+   need and able to listen at the address of the member of the lowest
+   number.
 6. Of REPLICATION MEMBERS, a member added is numbered above every number
    the group has given.
 7. Of REPLICATION PRIMARY TO, the database is kept by a group of
@@ -101,7 +116,8 @@ The database's owner alone.
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
 | 42000 | -104 | Its user is not the database's owner |
-| TB910 | -910 | REPLICATION MEMBERS or PRIMARY TO of a database kept by no group of replicas, adding a member numbered no higher than every number the group has given, or PRIMARY TO while a change of the members or a hand-over is pending |
+| TB910 | -910 | REPLICATION MEMBERS of a database kept by no group that no server can make a group, as one embedded in a program, one whose node's links' TLS is not named, or one whose replica does not serve in time; PRIMARY TO of a database kept by no group of replicas; adding a member numbered no higher than every number the group has given; or PRIMARY TO while a change of the members or a hand-over is pending |
+| TB915 | -915 | Of REPLICATION MEMBERS of a database kept by no group, its node cannot listen at the address of its member, or its directory cannot be changed |
 | TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
 
 ## EXAMPLES
@@ -116,8 +132,9 @@ ALTER DATABASE OWNER TO NOPE;
 turborel: SQLCODE -103 (SQLSTATE 42000): there is no user NOPE to own the database (at character 24)
 ```
 
-This database is kept by no group, so a list of members is refused for
-that, and a malformed list for its form, which is read first. On the primary of a group of three, with a
+This database is embedded, kept by no group with no server to make it
+one, so a list of members is refused for that, and a malformed list for
+its form, which is read first. On the primary of a group of three, with a
 fourth node started with settings naming the four and the member 3 to
 leave, the first would print OK once the group had committed it.
 

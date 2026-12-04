@@ -82,7 +82,7 @@ fn a_directory_made_a_group_holds_the_journal_and_names_its_member() {
     let fs = os();
     let formats = FileFormats::of(crc32c());
     let place = StorePlace::new(&fs, &scratch.dir, &formats);
-    group_directory(&place, Lsn(9000), &me(), FileLogOptions::default()).unwrap();
+    group_directory(&place, Lsn(9000), &me()).unwrap();
     let (log, _) = FileLog::open(os(), &scratch.path("log"), &[crc32c()], &[], FileLogOptions::default()).unwrap();
     let (_, recovered) = LogJournal::open(Arc::new(log)).unwrap();
     assert_eq!((recovered.first, recovered.records.len()), (Lsn(8999), 0));

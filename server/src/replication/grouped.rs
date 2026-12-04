@@ -24,7 +24,6 @@ use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use turborel::db::{Database, Grouping};
 use turborel::error::{Code, Result, SqlError};
-use turborel::log::FileLogOptions;
 use turborel::value::{Decimal, Value};
 use turborel_replication::grouped::{group_directory, settle};
 use turborel_replication::{Member, ReplicaId};
@@ -138,7 +137,7 @@ impl Grouping for Grouper {
         }
         can_listen(db, &me)?;
         let storage = Box::new(Shared(Arc::clone(&prepared.logs)));
-        let holds = db.regroup(storage, &|place, through| group_directory(place, through, &me, FileLogOptions::default()))?;
+        let holds = db.regroup(storage, &|place, through| group_directory(place, through, &me))?;
         let tick = prepared.tick;
         let node = prepared.start(db, &self.runtime, holds)?;
         let serving = served(&node, tick);
