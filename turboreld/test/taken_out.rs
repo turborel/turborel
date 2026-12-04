@@ -81,8 +81,9 @@ fn a_member_taken_out_grows_back_to_three() {
     assert_eq!(rows_at(&first, "X", "SELECT K FROM T ORDER BY K"), ["1", "2", "3"]);
     assert_eq!(members_of(&first), ["1,YES,PRIMARY"]);
     assert!(eventually(|| !scratch.path("node1").join("alone").exists()), "the request removed");
-    let log = std::fs::read_to_string(scratch.path("node1.log")).unwrap();
-    assert!(log.contains(r#""change":"taken_out","epoch":"#), "{log}");
+    // Told after the request is removed.
+    let told = || std::fs::read_to_string(scratch.path("node1.log")).unwrap().contains(r#""change":"taken_out","epoch":"#);
+    assert!(eventually(told), "taken_out told");
 
     // A member of the old group, started again alone of its group, finds no
     // quorum, as the member taken out links no member of the old group.
