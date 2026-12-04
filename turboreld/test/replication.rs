@@ -8,6 +8,7 @@
 
 use std::time::{Duration, Instant};
 
+use turborel_client::Failure;
 use turborel_client::connection::{self, Trust};
 use turborel_test_support::Scratch;
 use turborel_test_support::client::{done, rows};
@@ -19,6 +20,8 @@ use crate::program::{Running, config, running};
 /// How long a node is given to serve, or a backup to hold what the primary
 /// does.
 const PATIENCE: Duration = Duration::from_secs(30);
+/// How often a test looks again while it waits.
+const POLL: Duration = Duration::from_millis(20);
 
 /// Whether `done` comes true within `PATIENCE`.
 pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
@@ -28,7 +31,7 @@ pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
         if done() {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(POLL);
     }
     done()
 }
@@ -70,10 +73,46 @@ pub(crate) fn member_line(
     line
 }
 
-/// A connection to the node at `running`, as `user`, trusted.
+/// The SQLCODE of a node's refusal of a login while its database is
+/// opened again in place (RULES.md D1413, D1427).
+const REOPENING_SQLCODE: i32 = -919;
+/// Its SQLSTATE, which other refusals of a login share.
+const REOPENING_SQLSTATE: &str = "08004";
+/// What its message says, and no other refusal of that SQLSTATE's does.
+const REOPENING_SAYS: &str = "opened again";
+
+/// Whether `failure` is a node's refusal of a login while its database is
+/// opened again, as it starts, is deposed or is taken out, or was opened
+/// again while the login was checked. It passes once the database is
+/// open, and a client connects again (RULES.md D1413, D1427, D2917).
+fn reopening(failure: &Failure) -> bool {
+    failure.sqlcode == REOPENING_SQLCODE && failure.sqlstate == REOPENING_SQLSTATE && failure.message.contains(REOPENING_SAYS)
+}
+
+/// \[DESIGN\] What `attempt`, a login, gives once it is not refused for a
+/// reopen (RULES.md D2917). A refusal for a reopen is made again each 20
+/// ms, as `eventually` polls, for at most `PATIENCE`: a node is opened
+/// again in place as it starts or is deposed, applying what its group
+/// committed past its checkpoint, a step of the group that bound already
+/// covers. Any other outcome is given at once, the last refusal past the
+/// bound.
+pub(crate) fn past_reopen<T>(mut attempt: impl FnMut() -> connection::Result<T>) -> connection::Result<T> {
+    let began = Instant::now();
+    loop {
+        let outcome = attempt();
+        let again = outcome.as_ref().err().is_some_and(reopening) && began.elapsed() < PATIENCE;
+        if !again {
+            return outcome;
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// A connection to the node at `running`, as `user`, trusted, once its
+/// database is not being opened again.
 pub(crate) fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
-    connection::connect(at, user, &mut Trust).unwrap()
+    past_reopen(|| connection::connect(at, user, &mut Trust)).unwrap()
 }
 
 /// Runs `sql` at `running` as X until it is done, and says whether it was

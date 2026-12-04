@@ -7,7 +7,6 @@ use std::io;
 use turborel::db::Database;
 use turborel_cli::{Credentials, Dialer, Server, Tls};
 use turborel_client::agent::Agent;
-use turborel_client::settings::TlsOffer;
 
 use crate::common::{Running, command, options, pki, ran, start};
 use crate::sessions::with_passwords;
@@ -122,13 +121,7 @@ fn a_connection_made_is_proved_and_secured_as_the_first() {
     let mut given = options(&server, vec![]);
     given.user = "ann".into();
     given.credentials = Credentials::Ask;
-    let tls = Tls {
-        roots: Some(pki.authority.clone()),
-        system: false,
-        name: Some("localhost".into()),
-        identity: None,
-        offer: TlsOffer::default(),
-    };
+    let tls = Tls { roots: Some(pki.authority.clone()), name: Some("localhost".into()), ..Tls::default() };
     given.server = Server::Tcp { host: "127.0.0.1".into(), port: server.address.port(), tls: Some(tls) };
     let connection = turborel_cli::connect(&given, || Ok("ann's".into())).unwrap();
     let mut typed = vec![Err(io::Error::other("no terminal")), Ok("bob's".to_owned()), Ok("ann's".to_owned()), Ok("ann's".to_owned())];
@@ -187,7 +180,8 @@ fn the_role_option_sets_the_role_at_sign_in() {
     let told = crate::common::session(&server, &[], "VALUES (CURRENT_ROLE);", false, seat);
     assert!(shown(&told), "{}", told.out);
     let port = server.address.port().to_string();
-    let line: Vec<String> = ["-U", "X", "-p", &port, "--role", "NONE_SUCH"].iter().map(|a| (*a).to_owned()).collect();
+    let line: Vec<String> =
+        ["-U", "X", "-p", &port, "--tls-mode", "disable", "--role", "NONE_SUCH"].iter().map(|a| (*a).to_owned()).collect();
     let Ok(turborel_cli::Command::Run(given)) = turborel_cli::parse(&line, &|_: &str| None::<String>) else { panic!("{line:?}") };
     let refused = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
     assert!(refused.contains("0P000"), "{refused}");

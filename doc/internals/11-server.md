@@ -23,8 +23,9 @@ their encoding with no I/O, so the server and the client share one codec
 and tests check it byte by byte. The server never depends on the client,
 nor the client on the server. The core depends on nothing (D3).
 Cryptography comes from vetted crates in the server, in the client and
-the protocol crate under their features, and in plug-ins, and never in
-the core (D26).
+the protocol crate under their features, in the program for the
+certificates its `tls init` makes, and in plug-ins, and never in the
+core (D26, D3215).
 
 The core knows nothing of a server. It has one contract a server fills,
 `ServedConnections`, which lets an owner end or cancel a connection by
@@ -440,7 +441,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021 and D3023 in RULES.md.
+  D3021, D3023 and D3215 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

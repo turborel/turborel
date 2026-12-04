@@ -15,6 +15,7 @@ use turborel_test_support::tls::{Pki, pki};
 use turboreld::Owner;
 
 use crate::program::{Running, config, running};
+use crate::replication::past_reopen;
 
 /// How long a node is given to serve, or a backup to hold what the primary
 /// does, as in `replication.rs`.
@@ -58,7 +59,7 @@ fn own_file(dir: &Path, (me, ports): (usize, &[u16]), pki: &Pki) {
 fn to(running: &Running, user: &str, database: Option<&str>) -> connection::Result<Connection<TcpStream>> {
     let at: SocketAddr = running.0[0].parse().unwrap();
     let offer = database.map_or_else(Offer::default, |d| Offer::default().database(d));
-    let mut c = Connection::open_offering(TcpStream::connect(at).unwrap(), (user, &mut Trust), offer)?;
+    let mut c = past_reopen(|| Connection::open_offering(TcpStream::connect(at).unwrap(), (user, &mut Trust), offer.clone()))?;
     c.set_autocommit(true);
     Ok(c)
 }

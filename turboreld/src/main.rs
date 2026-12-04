@@ -40,6 +40,7 @@ fn main() -> ExitCode {
         Command::Rekey(config) => turboreld::run_rekey(&config, &mut std::io::stdout()),
         Command::Alone(config) => turboreld::run_alone(&config, &mut std::io::stdout()),
         Command::Backup(config, backup) => turboreld::run_backup(&config, &backup, &mut std::io::stdout()),
+        Command::Tls(config, init) => turboreld::run_tls_init(&config, &init, &mut std::io::stdout()),
         Command::User(config, user) => {
             let mut input = password_input(user.takes_password() && config.password_file.is_none())?;
             turboreld::run_user(&config, &user, (&mut *input, &mut std::io::stdout()))
