@@ -11,7 +11,6 @@
 //! its own (RULES.md D1534). No object of the page nodes' is changed or
 //! removed by it, as a sweep's removal of one is let be.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use turborel::backup::{BackupTarget, MemoryTarget};
@@ -67,7 +66,7 @@ impl PagesTarget {
             let Some(asking) = self.pages.get(index) else { continue };
             match asking.ask(request) {
                 Ok(Answer::Refused(Refusal::NoGroup)) => {
-                    last = failed(&format!("page node {} keeps no range {}", asking.address(), self.range))
+                    last = failed(&format!("page node {} keeps no range {}", asking.address(), self.range));
                 }
                 Ok(answer) => {
                     self.at.store(index, Ordering::Relaxed);

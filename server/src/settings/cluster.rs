@@ -46,7 +46,12 @@ pub const COMPUTE: &str = "COMPUTE";
 const DEFAULT_KEEP_SECONDS: usize = 86_400;
 
 /// The cluster's settings, as `declare_replication` declares them.
-pub(super) fn definitions() -> [Definition; 9] {
+pub(super) fn definitions() -> impl Iterator<Item = Definition> {
+    nodes().into_iter().chain(pages())
+}
+
+/// The settings of every node of a cluster.
+fn nodes() -> [Definition; 7] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -87,6 +92,13 @@ pub(super) fn definitions() -> [Definition; 9] {
             empty(),
             "The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.",
         ),
+    ]
+}
+
+/// The settings of a page node's checkpoints and store.
+fn pages() -> [Definition; 2] {
+    let empty = || Value::Char(String::new().into());
+    [
         node(
             KEEP_SECONDS,
             Kind::Integer { min: 1, max: i128::from(u32::MAX) },

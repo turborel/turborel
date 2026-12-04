@@ -83,11 +83,14 @@ fn refused(why: &str) -> SqlError {
 fn patiently<T>((patience, tick): (Duration, Duration), mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
     let began = Instant::now();
     loop {
-        match attempt() {
+        let e = match attempt() {
             Ok(done) => return Ok(done),
-            Err(e) if began.elapsed() >= patience => return Err(e),
-            Err(_) => std::thread::sleep(tick),
+            Err(e) => e,
+        };
+        if began.elapsed() >= patience {
+            return Err(e);
         }
+        std::thread::sleep(tick);
     }
 }
 
@@ -120,12 +123,12 @@ impl ComputeNode {
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
         writer.serve_from(holds)?;
         let stopping = Arc::new(AtomicBool::new(false));
-        let (watching, tick, log) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer.log));
+        let (watching, tick, kept) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer.log));
         let watch = std::thread::Builder::new()
             .name(format!("turborel-compute-{}", config.range))
             .spawn(move || writer.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3107: no thread for the watch: {e}")))?;
-        Ok(ComputeNode { log, stopping, watch: Mutex::new(Some(watch)) })
+        Ok(ComputeNode { log: kept, stopping, watch: Mutex::new(Some(watch)) })
     }
 
     /// \[EXTENSION\] The claim it writes under.
@@ -168,16 +171,14 @@ impl Writer {
         while !stopping.load(Ordering::Acquire) {
             std::thread::sleep(tick);
             let Some(why) = self.db.log_failure() else { continue };
-            match self.serve_again() {
-                Ok(()) => {}
-                Err(e) if e.code == Code::Api => {
-                    // Another writer holds the range now, or the database
-                    // is gone: the node stops.
-                    let _stopped = self.db.stop_node(&format!("{}; then {}", why.msg, e.msg));
-                    return;
-                }
-                Err(e) => self.db.tell(&turborel::diagnostics::Event::Failed(e)),
+            let Err(e) = self.serve_again() else { continue };
+            if e.code == Code::Api {
+                // Another writer holds the range now, or the database is
+                // gone: the node stops.
+                let _stopped = self.db.stop_node(&format!("{}; then {}", why.msg, e.msg));
+                return;
             }
+            self.db.tell(&turborel::diagnostics::Event::Failed(e));
         }
     }
 

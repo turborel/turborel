@@ -79,14 +79,14 @@ struct Open {
 
 /// A range as the node keeps it.
 struct Range {
-    range: u64,
+    number: u64,
     client: Arc<LogClient>,
     open: OnceLock<Open>,
 }
 
 /// The ranges, and whether the node stops.
 struct Ranges {
-    ranges: BTreeMap<u64, Arc<Range>>,
+    kept: BTreeMap<u64, Arc<Range>>,
     store: Arc<dyn BackupTarget>,
     stopping: AtomicBool,
     config: PagesConfig,
@@ -134,20 +134,20 @@ impl PageNode {
             .iter()
             .map(|&range| {
                 let client = Arc::new(LogClient::new(range, &config.log_nodes, tls.as_ref(), (wait, config.tick)));
-                (range, Arc::new(Range { range, client, open: OnceLock::new() }))
+                (range, Arc::new(Range { number: range, client, open: OnceLock::new() }))
             })
             .collect();
         let (listen, tick) = (config.listen.clone(), config.tick);
-        let ranges = Arc::new(Ranges { ranges, store, stopping: AtomicBool::new(false), config });
+        let ranges = Arc::new(Ranges { kept: ranges, store, stopping: AtomicBool::new(false), config });
         let serve: Arc<dyn Serve> = Arc::<Ranges>::clone(&ranges);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
         hub.serve(runtime, db)?;
         let mut threads = Vec::new();
-        for range in ranges.ranges.values() {
+        for range in ranges.kept.values() {
             let (keeping, of) = (Arc::clone(&ranges), Arc::clone(range));
             let telling = db.clone();
             let thread = std::thread::Builder::new()
-                .name(format!("turborel-pages-{}", range.range))
+                .name(format!("turborel-pages-{}", range.number))
                 .spawn(move || keeping.keep(&of, &telling))
                 .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3106: no thread for a range: {e}")))?;
             threads.push(thread);
@@ -157,13 +157,13 @@ impl PageNode {
 
     /// \[EXTENSION\] Through where it replayed `range`, if it opened it.
     pub fn replayed(&self, range: u64) -> Option<Lsn> {
-        let open = self.ranges.ranges.get(&range)?.open.get()?;
+        let open = self.ranges.kept.get(&range)?.open.get()?;
         Some(Lsn(open.replayed.load(Ordering::Acquire)))
     }
 
     /// \[EXTENSION\] The database of `range`, if it opened it.
     pub fn database(&self, range: u64) -> Option<Database> {
-        Some(self.ranges.ranges.get(&range)?.open.get()?.db.clone())
+        Some(self.ranges.kept.get(&range)?.open.get()?.db.clone())
     }
 
     /// \[EXTENSION\] Stops the node: its hub, then each range's thread,
@@ -175,7 +175,7 @@ impl PageNode {
             // A thread that panicked has nothing more to stop.
             let _ended = thread.join();
         }
-        for range in self.ranges.ranges.values() {
+        for range in self.ranges.kept.values() {
             if let Some(open) = range.open.get() {
                 // A database that fails to close is left as a crash leaves it.
                 let _closed = open.db.close();
@@ -195,7 +195,7 @@ impl Ranges {
     fn keep(&self, range: &Range, db: &Database) {
         while !self.stopping() {
             let kept = match range.open.get() {
-                Some(open) => self.follow(range, open),
+                Some(open) => follow(range, open),
                 None => self.open(range).map(|open| {
                     // The thread alone opens it, so it is never set before.
                     let _first = range.open.set(open);
@@ -216,43 +216,43 @@ impl Ranges {
     /// `range`'s database, made in the group if new, opened to follow.
     fn open(&self, range: &Range) -> Result<Open> {
         if !range.client.create()? {
-            return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.range)));
+            return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.number)));
         }
         let db = Database::new();
-        let seconds = i128::try_from(self.config.keep_seconds).unwrap_or(i128::MAX);
+        let seconds = i128::from(self.config.keep_seconds);
         db.set_setting("STORAGE.RETAIN_SECONDS", &Value::Exact(Decimal::new(seconds, 0)))?;
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
         db.set_log_storage(Box::new(ServiceLogs(log)))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let options = StoreOptions { cache_bytes: self.config.cache_bytes, local, budget: None };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::clone(&self.store), options)?);
-        let holds = db.open_following(&fs, &range_path(range.range), &OpenOptions::default())?;
+        let holds = db.open_following(&fs, &range_path(range.number), &OpenOptions::default())?;
         Ok(Open { db, store: Arc::clone(&self.store), fs, replayed: AtomicU64::new(holds.0), floor: AtomicU64::new(0) })
     }
+}
 
-    /// Replays the records `range`'s group committed past those replayed,
-    /// and tells the floor if it rose. Whether there were any.
-    fn follow(&self, range: &Range, open: &Open) -> Result<bool> {
-        let from = Lsn(open.replayed.load(Ordering::Acquire).saturating_add(1));
-        let (_, records) = range.client.read(from, REPLAY_BYTES)?;
-        let any = !records.is_empty();
-        if any {
-            let last = Standby::replay(&open.db, &mut records.into_iter().map(Ok))?;
-            open.replayed.fetch_max(last.0, Ordering::AcqRel);
-        }
-        let held = kept(open, range.range)?;
-        if held.is_empty() {
-            // A range new, or opened from no kept checkpoint, takes one so a
-            // compute node may pin it. One refused now is taken later.
-            let _later = open.db.checkpoint();
-        }
-        let floor = held.iter().map(|k| k.start).min().unwrap_or(0);
-        if floor > open.floor.load(Ordering::Acquire) {
-            range.client.floor(Lsn(floor))?;
-            open.floor.store(floor, Ordering::Release);
-        }
-        Ok(any)
+/// Replays the records `range`'s group committed past those replayed,
+/// and tells the floor if it rose. Whether there were any.
+fn follow(range: &Range, open: &Open) -> Result<bool> {
+    let from = Lsn(open.replayed.load(Ordering::Acquire).saturating_add(1));
+    let (_, records) = range.client.read(from, REPLAY_BYTES)?;
+    let any = !records.is_empty();
+    if any {
+        let last = Standby::replay(&open.db, &mut records.into_iter().map(Ok))?;
+        open.replayed.fetch_max(last.0, Ordering::AcqRel);
     }
+    let held = kept(open, range.number)?;
+    if held.is_empty() {
+        // A range new, or opened from no kept checkpoint, takes one so a
+        // compute node may pin it. One refused now is taken later.
+        let _later = open.db.checkpoint();
+    }
+    let floor = held.iter().map(|k| k.start).min().unwrap_or(0);
+    if floor > open.floor.load(Ordering::Acquire) {
+        range.client.floor(Lsn(floor))?;
+        open.floor.store(floor, Ordering::Release);
+    }
+    Ok(any)
 }
 
 /// The checkpoints of range `range` its store keeps, as `open` holds it.
@@ -264,7 +264,7 @@ fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
 impl Serve for Ranges {
     fn answer(&self, request: &Request) -> Answer {
         let group = request.group();
-        let Some(open) = self.ranges.get(&group).and_then(|range| range.open.get()) else {
+        let Some(open) = self.kept.get(&group).and_then(|range| range.open.get()) else {
             return match request {
                 Request::Status { .. } => Answer::Status(Status {
                     known: false,
@@ -330,7 +330,7 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
 }
 
 /// `name`, if it is an object of range `range`'s space or a prefix of one.
-fn within<'n>(range: u64, name: &'n str) -> Result<&'n str> {
+fn within(range: u64, name: &str) -> Result<&str> {
     let space = space_name(&range_path(range));
     if name.strip_prefix(&space).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')) {
         return Ok(name);
