@@ -63,7 +63,7 @@ pub const INSERT_VALUES: [Mutation; 9] = [
         original: "        ParameterType::Of(compared_type(t))\n",
         replacement: "        ParameterType::Of(t)\n",
         integration: &[
-            "prepared::compared::the_statements_of_issue_112_return_their_rows",
+            "prepared::compared::the_statements_comparing_a_parameter_with_an_empty_string_return_their_rows",
             "prepared::compared::a_parameter_compared_with_an_empty_string_keeps_its_value",
             "prepared::compared::a_parameter_longer_than_the_other_operand_is_compared_whole",
         ],

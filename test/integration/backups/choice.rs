@@ -3,7 +3,7 @@
 //! the newest backup that ended before it. A target before the records of
 //! the backup named, or of the earliest when none ended before it, is
 //! refused with SQLSTATE TBB02, and nothing is restored. The sequence is
-//! GitHub issue 79's.
+//! the backup sequence of restores.rs (`made`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -28,7 +28,7 @@ pub(crate) fn restore(made: &Made, dir: &Path, (backup, target): (&str, Recovery
     restorer.restore(&opts)
 }
 
-/// Verifies: [EXTENSION] RULES.md D1590, D164. Of issue 79's sequence, a
+/// Verifies: [EXTENSION] RULES.md D1590, D164. Of the backup sequence, a
 /// restore with no backup named to restore point P's position, to the
 /// time between P and row 2, or to P takes backup one, the newest that
 /// ended before each, and holds row 1 alone. To a time after row 2 and
@@ -42,7 +42,7 @@ pub(crate) fn restore(made: &Made, dir: &Path, (backup, target): (&str, Recovery
 fn a_target_before_the_newest_backup_takes_the_backup_before_it() {
     let scratch = Scratch::new("restore-choice");
     let clock = Arc::new(FixedClock::at(SECOND));
-    let made = made(&scratch.path("issue"), &clock);
+    let made = made(&scratch.path("sequence"), &clock);
     let [one, two] = made.ids.clone();
     let cases = [
         (RecoveryTarget::Position(made.point), &one, Chosen::Before, vec!["1"]),
@@ -60,7 +60,7 @@ fn a_target_before_the_newest_backup_takes_the_backup_before_it() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1591, D164. Of issue 79's sequence,
+/// Verifies: [EXTENSION] RULES.md D1591, D164. Of the backup sequence,
 /// backup one named restores to P's position, to the time between P and
 /// row 2, and to P, holding row 1. Backup two named refuses each, as it
 /// holds row 2, with SQLSTATE TBB02 and nothing restored. With no backup
@@ -74,7 +74,7 @@ fn a_target_before_the_newest_backup_takes_the_backup_before_it() {
 fn a_target_before_the_backup_s_records_is_refused() {
     let scratch = Scratch::new("restore-refused");
     let clock = Arc::new(FixedClock::at(SECOND));
-    let made = made(&scratch.path("issue"), &clock);
+    let made = made(&scratch.path("sequence"), &clock);
     let [one, two] = made.ids.clone();
     let targets = [RecoveryTarget::Position(made.point), RecoveryTarget::Time(BETWEEN), RecoveryTarget::Point("P".into())];
     for (n, target) in targets.into_iter().enumerate() {
@@ -87,7 +87,7 @@ fn a_target_before_the_backup_s_records_is_refused() {
         assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "case {n}: {e}");
         assert!(!refused.exists() && !scratch.path(&format!("two{n}.restoring")).exists(), "case {n}");
     }
-    let histories = || std::fs::read_dir(scratch.path("issue").join("archive").join("archive")).unwrap().count();
+    let histories = || std::fs::read_dir(scratch.path("sequence").join("archive").join("archive")).unwrap().count();
     let before = histories();
     let unreached = [RecoveryTarget::Position(Lsn(1)), RecoveryTarget::Time(SECOND), RecoveryTarget::Point("NONE".into())];
     for (n, target) in unreached.into_iter().enumerate() {
