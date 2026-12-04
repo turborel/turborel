@@ -26,9 +26,14 @@ use crate::common::{Kept, Pki, Scratch, pki, secured};
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether `done` comes true within `PATIENCE`.
-pub(crate) fn eventually(mut done: impl FnMut() -> bool) -> bool {
-    let began = Instant::now();
-    while began.elapsed() < PATIENCE {
+pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
+    within(PATIENCE, done)
+}
+
+/// Whether `done` comes true within `PATIENCE` and `more` past it.
+pub(crate) fn within(more: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let (began, patience) = (Instant::now(), PATIENCE.saturating_add(more));
+    while began.elapsed() < patience {
         if done() {
             return true;
         }

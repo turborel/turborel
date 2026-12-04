@@ -1229,6 +1229,7 @@ as the core of its verification approach (§8).
 | D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
+| D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 
 ### The project
@@ -39257,6 +39258,28 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
+#### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
+
+The spread tests set up a replica group on its primary and then wait for
+a member to serve, and for each member to hold what the primary wrote,
+each wait thirty seconds at most (`PATIENCE`). A member chosen primary in
+a view change serves only once its database holds the whole log it took
+over (`Driver::serve`), and a backup applies the log in order. So either
+wait may first see a member apply every record the setup wrote, an index
+built on one thread among them. A slow host took longer than that bound
+to apply an HNSW index of long vectors, and a test failed with no member
+serving though nothing was wrong but the time.
+
+A member applies the records a primary wrote by the same work that wrote
+them, as its index is built as the primary's was, on as many threads. So
+the time every try of the setup took on a primary bounds what a member
+may need to apply them, on a host alike, and the waits give that time
+past their patience (`Group::applied`). The patience keeps its own share
+for the view change, the promotion and the reads after. The bound thus
+grows with the work and with the host's own speed, and no constant is
+widened for a slow host. A member that never serves still fails the
+test, once that time is spent.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
