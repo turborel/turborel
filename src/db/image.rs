@@ -414,7 +414,8 @@ mod tests {
             cut += length;
             let old = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
             let as_written = held(&old.snapshot).iter().enumerate().all(|(i, h)| *h == (i < missing));
-            assert!(old.snapshot.statement_logs.1.is_empty() && as_written, "cut before section {missing}");
+            let entries = old.snapshot.statement_logs.1.is_empty() == (missing <= 5);
+            assert!(entries && as_written, "cut before section {missing}");
             assert_eq!(old.indexes, kept.indexes);
         }
     }
