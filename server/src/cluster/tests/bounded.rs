@@ -19,6 +19,9 @@ use crate::cluster::client::LogClient;
 #[test]
 fn a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed() {
     let scratch = Scratch::new("bounded_sync");
+    // Two I/O threads on purpose, for every node: work that blocks an
+    // I/O thread, as opening a group there did, starves the links and
+    // fails the test (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
     let mut running: Vec<_> = (1..=3_u32).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();

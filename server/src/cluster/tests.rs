@@ -115,6 +115,9 @@ pub(super) fn eventually(mut done: impl FnMut() -> bool) -> bool {
 #[test]
 fn three_log_nodes_serve_a_writer_through_a_failure() {
     let scratch = Scratch::new("three_log_nodes");
+    // Two I/O threads on purpose, for every node: work that blocks an
+    // I/O thread, as opening a group there did, starves the links and
+    // fails the test (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
     let mut running: Vec<Option<(LogNode, Database)>> = (1..=3).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();

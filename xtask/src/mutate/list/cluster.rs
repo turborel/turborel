@@ -4,13 +4,14 @@
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
 //! read, the deadline of a record left PENDING and each step's isolation,
-//! a sync answered short taken as committed, and a whole number given a text setting on the command line (RULES.md
+//! a sync answered short taken as committed, a group opened on an I/O
+//! thread, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3106, D3109, D3110).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 12] = [
+pub const CLUSTER: [Mutation; 13] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -130,5 +131,18 @@ pub const CLUSTER: [Mutation; 12] = [
         replacement: "        Answer::Synced(at) => Ok(*at),",
         integration: &[],
         unit: &["cluster::tests::bounded::a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed"],
+    },
+    Mutation {
+        name: "cluster-hub-transport-blocking",
+        package: Package::Server,
+        breaks: "a hub opens a group on an I/O thread, so the links its members need to commit go unread",
+        file: "server/src/replication/net/hub.rs",
+        original: "        let found = tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!(\"the link's thread ended: {e}\"))?;",
+        replacement: "        let found = serve.transport(group);",
+        integration: &[],
+        unit: &[
+            "cluster::tests::three_log_nodes_serve_a_writer_through_a_failure",
+            "cluster::tests::bounded::a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed",
+        ],
     },
 ];
