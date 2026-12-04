@@ -511,6 +511,26 @@ that refuses a change a member has no room for, as above. A backup
 promoted also refuses changes past its own
 ([Replication](09-replication.md)).
 
+The owner sets the limit by SET DATABASE, and so does a user granted the
+role OPERATOR, with no password of the owner's
+([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
+The node's operator sets it with no session at all, in the configuration
+file, which SIGHUP reads again, as it reads the hold. A file that names
+STORAGE.MAX_BYTES sets it, and one that no longer names it puts it back
+to 0, as a restart would. A value `--set` gave stays. SERVER.TLS_CLIENT_CA
+is taken again on SIGHUP too, if the file names it. It is the
+database's, logged and kept, so a file that does not name it leaves it
+as SQL set it, and on a group it is set on the primary and reaches every
+member.
+
+```toml
+[STORAGE]
+MAX_BYTES = 10737418240
+
+[SERVER]
+TLS_CLIENT_CA = '/etc/turborel/clients.pem'
+```
+
 ## A read-only database
 
 DATABASE.READ_ONLY ON makes the database refuse every change its
@@ -587,8 +607,8 @@ session already open is refused so at its next request and ended, its
 transaction rolled back. A client gives 08T01 as it is told and never
 tries it again, nor the next of several hosts
 ([Connecting](../client/04-library-connections.md#several-servers)).
-The owner is refused too. A user granted the role BACKUP the owner
-created is not, so backups go on under the hold
+The owner is refused too. A user granted the role BACKUP is not, so
+backups go on under the hold
 ([Backups and Recovery](10-backups.md)). A replica's links to the other
 members are not logins, so the group goes on.
 

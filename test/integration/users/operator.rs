@@ -192,7 +192,7 @@ fn a_holder_makes_and_drops_a_copy() {
     assert_eq!(refusal(&db.session("APP"), &create), not_owner());
     db.session("OPS").run(&create).unwrap();
     let shown = "SELECT TRIM(COPY_LOCATION) FROM INFORMATION_SCHEMA.DATABASE_COPIES";
-    assert_eq!(rows(&db.session("OPS"), shown).unwrap(), [name.clone()]);
+    assert_eq!(rows(&db.session("OPS"), shown).unwrap(), std::slice::from_ref(&name));
     assert_eq!(rows(&db.session("APP"), shown).unwrap(), Vec::<String>::new());
     let drop_copy = format!("DROP DATABASE COPY '{name}'");
     assert_eq!(refusal(&db.session("APP"), &drop_copy), not_owner());

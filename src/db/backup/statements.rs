@@ -111,7 +111,6 @@ impl Session {
             return Ok(());
         }
         let msg = format!("[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs {what}, and {auth} is neither");
-        let refused = SqlError::new(Code::Privilege, msg);
-        Err(if st.operator(&auth) { refused.with_state(SqlState::USER_NOT_MANAGED) } else { refused })
+        Err(st.operator_refused(&auth, what).unwrap_or_else(|| SqlError::new(Code::Privilege, msg)))
     }
 }

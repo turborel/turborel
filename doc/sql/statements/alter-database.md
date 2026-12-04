@@ -72,7 +72,8 @@ which serves, and the statement may be run again there.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or, of REPLICATION PRIMARY TO, holds
+   the role OPERATOR.
 3. Of OWNER TO, the `<authorization identifier>` is a user.
 4. Of REPLICATION MEMBERS, the literal names each member once, by a
    number above 0 and a host and port.
@@ -90,7 +91,8 @@ which serves, and the statement may be run again there.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner's, and of REPLICATION PRIMARY TO a user's granted the
+role OPERATOR ([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
@@ -100,7 +102,8 @@ The database's owner alone.
 | 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on |
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is not the database's owner, nor of REPLICATION PRIMARY TO a holder of OPERATOR |
+| 42T01 | -104 | Its user holds OPERATOR, and the statement is OWNER TO or REPLICATION MEMBERS |
 | TB910 | -910 | REPLICATION MEMBERS or PRIMARY TO of a database kept by no group of replicas, adding a member numbered no higher than every number the group has given, or PRIMARY TO while a change of the members or a hand-over is pending |
 | TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
 

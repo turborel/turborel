@@ -64,6 +64,15 @@ impl State {
     pub(crate) fn operator(&self, name: &str) -> bool {
         self.users.exists(name) && self.catalog.roles().holds_predefined(OPERATOR, name)
     }
+
+    /// \[EXTENSION\] The refusal of `what`, a statement of the owner's the
+    /// role OPERATOR does not permit, if `auth` holds the role (SQLCODE
+    /// -104, SQLSTATE 42T01, RULES.md D3004). Each check of the owner's
+    /// statements asks it, so a holder learns the role does not reach.
+    pub(in crate::db) fn operator_refused(&self, auth: &str, what: &str) -> Option<SqlError> {
+        let why = || format!("RULES.md D3004: {auth} holds OPERATOR, and this {what} is the database's owner's alone");
+        self.operator(auth).then(|| not_managed(&why()))
+    }
 }
 
 impl Session {
@@ -127,13 +136,11 @@ impl Session {
         if st.users.owner() == Some(auth.as_str()) {
             return Ok(());
         }
-        let holder = st.operator(&auth);
-        if holder && operated {
+        if operated && st.operator(&auth) {
             return Ok(());
         }
-        if holder {
-            let why = format!("RULES.md D3004: {auth} holds OPERATOR, and this {what} is the database's owner's alone");
-            return Err(not_managed(&why));
+        if let Some(refused) = st.operator_refused(&auth, what) {
+            return Err(refused);
         }
         let msg = if operated {
             format!("[EXTENSION] only the database's owner, or a holder of OPERATOR, runs {what}, and {auth} is neither")

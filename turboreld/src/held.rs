@@ -251,7 +251,7 @@ mod tests {
         let held = Held::new(db.clone(), Some(file.clone()), &[]);
         std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n[SERVER]\nTLS_CLIENT_CA = 'ca.pem'\n").unwrap();
         held.retake();
-        let both = |db: &Database| (value(db, "STORAGE.MAX_BYTES"), value(db, "SERVER.TLS_CLIENT_CA"));
+        let both = |of: &Database| (value(of, "STORAGE.MAX_BYTES"), value(of, "SERVER.TLS_CLIENT_CA"));
         assert_eq!(both(&db), ("1000000000".into(), "ca.pem".into()));
         std::fs::write(&file, "").unwrap();
         held.retake();

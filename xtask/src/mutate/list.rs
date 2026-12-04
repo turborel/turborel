@@ -67,6 +67,7 @@ mod multisets;
 mod near;
 mod null_ordering;
 mod nulls;
+mod operator;
 mod order_by;
 mod overloading;
 mod partitioned_joins;

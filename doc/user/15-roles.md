@@ -214,6 +214,11 @@ Its holders, the users the owner grants it to, manage the users other
 than the owner and the holders, and it gives them no right to make a
 role ([Managing users without the
 owner](../operator/05-users.md#managing-users-without-the-owner)).
+OPERATOR, MONITOR and BACKUP are roles every database has too. A holder
+of OPERATOR runs the node's operations for the owner, a holder of
+MONITOR sees what every session runs, and a holder of BACKUP takes the
+backups ([Running the database without the
+owner](../operator/05-users.md#running-the-database-without-the-owner)).
 
 A role may own a schema too. A session that sets the role then uses
 what the schema holds as its owner. A routine or trigger of such a
@@ -233,8 +238,8 @@ schema runs with the role's privileges alone.
 Roles are of ISO/IEC 9075-2:2023, CREATE ROLE §12.4, GRANT of roles
 §12.5, DROP ROLE §12.6, REVOKE §12.7 and SET ROLE §19.3, Feature T331.
 A session of the standard begins with no role (§4.45.2), and a default
-role, a role a client names as it connects, and the role USER_ADMIN
-are extensions.
+role, a role a client names as it connects, and the roles of every
+database, USER_ADMIN, OPERATOR, MONITOR and BACKUP, are extensions.
 Who may make a role is implementation-defined, and here it is the
 database's owner and the users it allows. SQL-86 and SQL-92 have no
 roles.

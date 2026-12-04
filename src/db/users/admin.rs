@@ -85,8 +85,8 @@ impl State {
         if self.users.owner() == Some(by) || self.user_admin(by) {
             return Ok(());
         }
-        if self.operator(by) {
-            return Err(not_managed(&format!("RULES.md D3004: {by} holds OPERATOR, which runs no user statement, as USER_ADMIN does")));
+        if let Some(refused) = self.operator_refused(by, "user statement") {
+            return Err(refused);
         }
         let why = format!("[EXTENSION] only the database's owner and a holder of USER_ADMIN run a user statement, and {by} is neither");
         Err(SqlError::new(Code::Privilege, why))

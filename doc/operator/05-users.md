@@ -19,7 +19,9 @@ USER](../sql/statements/create-user.md), [ALTER
 USER](../sql/statements/alter-user.md) and [DROP
 USER](../sql/statements/drop-user.md), and sets the database's settings.
 A user the owner grants the role USER_ADMIN manages the other users too
-([Managing users without the owner](#managing-users-without-the-owner)).
+([Managing users without the owner](#managing-users-without-the-owner)),
+and one it grants OPERATOR runs the node's operations
+([Running the database without the owner](#running-the-database-without-the-owner)).
 The owner cannot be dropped until another owns the database.
 
 The owner hands the database on to another user, on a running server,
@@ -423,6 +425,114 @@ turborel: SQLCODE -104 (SQLSTATE 0P000): only the database's owner grants and re
 ANN sees itself and the users it manages, and not BOB. `turboreld
 user` manages users with no server running, outside SQL, and so outside
 USER_ADMIN.
+
+## Monitoring and backup users
+
+MONITOR and BACKUP are roles of every database too, made with it as
+USER_ADMIN is, which no one creates or drops. A user granted MONITOR
+sees what every session runs ([Monitoring](11-monitoring.md)), and one
+granted BACKUP takes the backups ([Backups](10-backups.md)). The owner
+grants and revokes each, and so does a holder of USER_ADMIN for the users
+it manages. So a program that keeps the users gives a monitoring tool and
+a backup job their users, on every member of a group, with no session of
+the owner's beyond the one that granted it USER_ADMIN. Neither is
+granted to PUBLIC, to a role or WITH ADMIN OPTION.
+
+Run by ANN, a holder of USER_ADMIN:
+
+```sql
+GRANT MONITOR TO DAVE;
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+A database made before MONITOR and BACKUP were roles of every database
+keeps a role its owner created by CREATE ROLE MONITOR, which gives what
+the role of every database gives. A role of the name another user
+created gives nothing. Once its creator drops it, the role of every
+database is there in its place.
+
+## Running the database without the owner
+
+OPERATOR is a role of every database, made with it, which no one creates
+or drops. The owner grants it to a user, and revokes it, as USER_ADMIN.
+A program that runs the database for its owner, as a hosting service
+does, then signs in as that user, and never as the owner. A holder runs
+these, which are the owner's alone otherwise:
+
+- SET DATABASE of the operator's settings, below;
+- [ALTER DATABASE REPLICATION PRIMARY TO](../sql/statements/alter-database.md),
+  which moves a group's primary
+  ([Moving the primary](09-replication.md#moving-the-primary));
+- [CREATE DATABASE COPY](../sql/statements/create-database-copy.md) and
+  [DROP DATABASE COPY](../sql/statements/drop-database-copy.md).
+
+It sees the rows of INFORMATION_SCHEMA.DATABASE_COPIES, and of REPLICAS
+with each member's address the null value, as a monitor sees them. Any
+other statement of the owner's is refused it, SQLSTATE 42T01. Those are
+any other setting, the rest of ALTER DATABASE, and the statements of
+users and backups. Grant it BACKUP too for its backups, and MONITOR to
+watch the sessions.
+
+The operator's settings bound what the node gives the database, its
+disk, memory, files, threads and connections, the maintenance it runs,
+what it tells, and the TLS its clients meet. None changes what the data
+is or how it is kept.
+
+| Settings | |
+|---|---|
+| STORAGE.MAX_BYTES, STORAGE.CACHE_BYTES, STORAGE.POOL_BYTES, STORAGE.SYSTEM_CACHE_BYTES, MEMORY.BUDGET_BYTES, FILES.MAX_OPEN | disk, memory and files |
+| EXECUTOR.WORKERS, SERVER.WORKERS, JOBS.POLICY | threads and maintenance |
+| DIAGNOSTICS.LEVEL, DIAGNOSTICS.SLOW_STATEMENT_MS | what it tells |
+| SERVER.MAX_CONNECTIONS, SERVER.MAX_LOGINS, SERVER.IDLE_TIMEOUT_MS, SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS, SERVER.LOGIN_TIMEOUT_MS, SERVER.SHUTDOWN_TIMEOUT_MS | connections |
+| SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.TLS_LEAST_VERSION, SERVER.TLS_KEY_EXCHANGE | TLS |
+
+Only the owner grants and revokes OPERATOR, to users alone, without the
+admin option. A holder of USER_ADMIN manages no holder of OPERATOR, so it
+never signs in as one, and makes OPERATOR no user's default role. A
+holder's power is read from the grant at each statement, so once the
+owner revokes it, the holder's next statement is refused, though its
+session set OPERATOR as its role. The grant is kept, logged and
+replicated as every role's is.
+
+SERVER.TLS_CLIENT_CA names the authorities whose certificates sign users
+in ([Certificates](#certificates)). A holder that sets it may let in a
+certificate of its own making for any user that signs in by one. Grant
+OPERATOR as you would grant those users' privileges, and let the owner
+sign in by password alone.
+
+Run by BOB, the owner:
+
+```sql
+GRANT OPERATOR TO CAROL;
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+Run by CAROL, the storage limit set and a setting not the operator's
+refused:
+
+```sql
+SET DATABASE STORAGE.MAX_BYTES = 10737418240;
+SET DATABASE ARCHIVE.MODE = 'ON';
+```
+
+```
+OK
+turborel: SQLCODE -104 (SQLSTATE 42T01): CAROL holds OPERATOR, and this SET DATABASE is the database's owner's alone
+```
+
+A node's operator changes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA
+with no session as well, in the configuration file, which SIGHUP reads
+again ([A storage limit](03-databases.md#a-storage-limit)).
 
 ## Trusted local clients
 
