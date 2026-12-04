@@ -56,6 +56,12 @@ runs while it is ON, so it is turned off again
    holds a schema.
 4. The value is of the setting's kind and range. A name it gives, of an
    engine, an index method, a hash function or encodings, is registered.
+5. The setting is not one the host alone gives, as DATABASE.HOLD and
+   BACKUP.TARGETS are
+   ([Appendix C](../../appendix/c-settings.md#the-databases-settings)).
+6. An ARCHIVE.TARGET given is empty, or a location the node's
+   BACKUP.TARGETS allows, while it lists any
+   ([Where backups may go](../../operator/10-backups.md#where-backups-may-go)).
 
 ## PRIVILEGES
 
@@ -71,6 +77,8 @@ the role OPERATOR ([Running the database without the owner](../../operator/05-us
 | 25000 | -917 | A transaction is active |
 | 42000 | -103 | There is no such setting, or it is fixed once the database is created |
 | 22000 | -301 | The value is not of the setting's kind or range, or names what is not registered |
+| 42000 | -104 | The setting is one the host alone gives |
+| 42T02 | -104 | The setting is ARCHIVE.TARGET, and the node's BACKUP.TARGETS does not allow the location |
 
 ## EXAMPLES
 

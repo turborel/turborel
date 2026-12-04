@@ -22,7 +22,21 @@ use crate::error::Result;
 impl HashTable {
     /// The first pages of segment `k`'s buckets, read now if they are not
     /// yet.
+    #[inline]
     pub(super) fn slots(&self, k: usize) -> Result<&[AtomicU64]> {
+        if let Some(slots) = self.heads.get(k).and_then(|cell| cell.get()) {
+            return Ok(slots);
+        }
+        self.slots_read(k)
+    }
+
+    /// Segment `k`'s first pages read from the directory, once, as a bucket
+    /// of it is first used. It is cold and out of line, so `slots` and
+    /// `head` stay small enough to be inlined into every look up (RULES.md
+    /// D2905).
+    #[cold]
+    #[inline(never)]
+    fn slots_read(&self, k: usize) -> Result<&[AtomicU64]> {
         let cell = self.heads.get(k).ok_or_else(|| corrupt(&format!("it has no segment {k}")))?;
         if let Some(slots) = cell.get() {
             return Ok(slots);
@@ -61,12 +75,14 @@ impl HashTable {
     }
 
     /// The segment and place in it of bucket `b`.
+    #[inline]
     fn placed(b: u64) -> Option<(usize, usize)> {
         let b = usize::try_from(b).ok()?;
         Some((b.checked_div(SEGMENT)?, b.checked_rem(SEGMENT)?))
     }
 
     /// The first page of bucket `b`.
+    #[inline]
     pub(super) fn head(&self, b: u64) -> Result<PageId> {
         let missing = || corrupt(&format!("it has no bucket {b}"));
         let (k, at) = Self::placed(b).ok_or_else(missing)?;

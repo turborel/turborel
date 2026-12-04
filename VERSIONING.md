@@ -89,6 +89,7 @@ version, and comes with a major release (see
 | Log record, the changes of an index's structure among its kinds (kind 30, RULES.md D1584) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Log record of a user, whether it owns the database in its flags byte's second bit, which an older record leaves clear (kind 16, RULES.md D2791) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
 | Log record of a user, its limits, way of signing in and default role after its verifier as its flags byte's bits 2 to 4 say, which an older record leaves clear (kind 16, RULES.md D2793 to D2795) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
+| Log record of a user, its default role taken away as its flags byte's bit 5 says, which an older record leaves clear (kind 16, RULES.md D2796, D2797) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
 | IVF trained state, its centroids and codec as a log record carries it | 1 | the record's version | `engine/ivf/logged.rs` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |

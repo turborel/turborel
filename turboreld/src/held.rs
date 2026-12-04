@@ -12,6 +12,8 @@
 //! and a logged one stays as it is, as at a start. A file that cannot be
 //! read changes nothing, and a value refused leaves its setting as it was.
 //! Each failure is told on the database's sink.
+//! BACKUP.TARGETS, the node's bound on where backups go, is taken again
+//! alike, a line taken out allowing every target again (RULES.md D3054).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,9 +27,10 @@ use turborel::value::Value;
 
 use crate::config_file;
 
-/// The settings SIGHUP takes again, the hold's and those an operator
-/// changes with no session (RULES.md D2488, D3007).
-const RETAKEN: [&str; 4] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA"];
+/// The settings SIGHUP takes again, the hold's, those an operator
+/// changes with no session and the targets backups may name (RULES.md
+/// D2488, D3007, D3054).
+const RETAKEN: [&str; 5] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS"];
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.
@@ -234,6 +237,29 @@ mod tests {
         Held::new(db.clone(), Some(file), &given).retake();
         assert_eq!(value(&db, "DATABASE.HOLD"), "REFUSED", "--set wins");
         retake_all(&Holds::default());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3054. A reload takes BACKUP.TARGETS from
+    /// the file as it is, as it takes the hold. A line taken out puts it
+    /// back to empty, allowing every target, and a value `--set` gave stays
+    /// whatever the file says.
+    #[test]
+    fn a_reload_takes_the_targets_of_backups_from_the_file() {
+        let scratch = Scratch::new("turboreld-held-targets");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        std::fs::write(&file, "[BACKUP]\nTARGETS = 'memory:kept; dir:/backups'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "memory:kept; dir:/backups");
+        std::fs::write(&file, "").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "", "every target allowed again");
+        let given = [("backup.targets".to_owned(), Value::Char("memory:given".into()))];
+        db.set_setting("BACKUP.TARGETS", &given[0].1).unwrap();
+        std::fs::write(&file, "[BACKUP]\nTARGETS = 'memory:kept'\n").unwrap();
+        Held::new(db.clone(), Some(file), &given).retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "memory:given", "--set wins");
     }
 
     /// Verifies: [DESIGN] RULES.md D3007. A reload takes STORAGE.MAX_BYTES
