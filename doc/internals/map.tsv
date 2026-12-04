@@ -606,7 +606,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
-10-runtime	decision	D2520	e7d7e055cea8c3f6	
+10-runtime	decision	D2520	1c12592b08c07ab9	
 10-runtime	decision	D2521	94003f5c316bb107	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
@@ -628,6 +628,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+10-runtime	decision	D3070	538fd1bd17cd0955	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
@@ -636,7 +637,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
 10-runtime	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-10-runtime	decision	D682	4743d2d9b42a7b16	
+10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
@@ -686,7 +687,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D234	2e930636268ac15f	
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D2486	063abc2883d409a6	
-11-server	decision	D2520	e7d7e055cea8c3f6	
+11-server	decision	D2520	1c12592b08c07ab9	the server follows the count as before, only how the affinity is read changed (D3070)
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D2543	2d3105aa1344e436	
 11-server	decision	D255	7a6208e48f282aee	

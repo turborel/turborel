@@ -1274,6 +1274,7 @@ as the core of its verification approach (§8).
 | D3065 | A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement |
 | D3066 | Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules |
 | D3067 | A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave |
+| D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
@@ -16480,8 +16481,10 @@ degree by the threads the system runs at once (D290, D291), asked
 outside any statement (D405). A thread held to fewer processors than
 its process, as a session's thread may be, sees only those. Were the
 system asked by such a thread, every part after could be planned for
-those few. So on Linux the count is the process's, read of its first
-thread's affinity and its control groups' quotas whatever thread asks,
+those few. So on Linux the count is the process's, read of the
+processors its threads allowed more than one may run on, or else those
+it started on, within its cpuset (D3070), and its control groups'
+quotas whatever thread asks,
 and elsewhere it is asked as the database starts, by the thread
 starting it (D2520, `threads/processors.rs`).
 
@@ -36819,8 +36822,9 @@ So the count is kept with the database and asked again as any of its
 settings changes and as a program asks, as `turboreld` does on SIGHUP
 (`threads/processors.rs`, `db/settings/live.rs`,
 `Database::reread_processors`). On Linux it is the process's, whatever thread asks
-(D682). That is the processors its first thread may run on, which
-`taskset -p` sets (`Cpus_allowed_list` of `/proc/self/status`), no more
+(D682). That is the processors its threads allowed more than one may
+run on, as `taskset -a -p` sets them, or else those it started on, within
+its control group's cpuset (D3070), no more
 than the least quota of its control group and each parent's, rounded
 up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
 `cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
@@ -40174,6 +40178,47 @@ as D3001 says. Each other statement of the user, ALTER USER, DROP USER
 and the ends of its connections, still finds it out of reach while it
 holds either role, so the holder gives a role and takes it back, but
 never signs in as the user that holds it.
+
+#### D3070. The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset
+
+On Linux the processors a database counts (D2520) were those its
+process's first thread may run on, read whatever thread asks (D682).
+Linux keeps an affinity for each thread, not for the process. A program
+that embeds the database may hold its first thread to one processor, and
+a tool that spreads a process's threads over processors holds each of
+them to one. The count then fell to one while the process ran on many,
+and EXECUTOR.WORKERS of 0 planned every statement after that setting
+change on one thread. A run of a bench under such a tool planned its
+joins in parallel or not by whether the tool had yet held the first
+thread when a setting changed, and its joins of tables many times their
+pool ran far slower when not. Joining what every thread may run on is
+not enough, as under such a tool the threads together may hold only a
+few processors.
+
+So a thread held to one processor is taken as placed there, which says
+nothing of what the process may use. The set counted is every processor
+any thread allowed more than one may run on. If every thread is held to
+one, it is the processors the process started on, as its first thread's
+affinity was first read, once in the life of the process, as the first
+database asks, before a program or a tool has held any thread. If that
+read found none, it is those the threads hold. The set is within the
+processors the control group's cpuset gives, of the nearest group that
+gives one, the process's own or a parent's, of version 2
+(`cpuset.cpus.effective`) or of version 1's cpuset hierarchy
+(`cpuset.effective_cpus`). Each processor is counted once, and the
+quota then bounds the count, as before (D2520). Each thread's status
+under `/proc/self/task` names its list (`Cpus_allowed_list`), and a
+thread that ends as they are read is passed over
+(`threads/processors/allowed.rs`).
+
+A cpuset or a quota changed, as a container's is, moves the count at
+once. An affinity given every thread, as `taskset -a -p` gives it, moves
+it when it is of more than one processor. A thread held to one, the
+first or a session's (D682), leaves it. An operator who holds a running
+server to one processor does so by its control group's cpuset or quota,
+which the count follows. The statuses cost a file a thread, read only
+as a setting changes or a program asks, never as a statement is planned
+(D405).
 
 
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
