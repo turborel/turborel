@@ -286,7 +286,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	93a2caddd11d5107	
+06-tables	chapter	-	2d17ef662f8a65d2	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -346,6 +346,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D3080	18b632262879e250	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	decision	D31	fa52b9a1fb8dadfe	
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
@@ -378,7 +379,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
-06-tables	tree	src/index	bf8468a3615adb63	
+06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	

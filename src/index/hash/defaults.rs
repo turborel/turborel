@@ -44,6 +44,6 @@ fn an_index_of_no_such_answers_gives_none() {
     assert!(Arc::clone(&index).adjacency().is_none());
     assert!(Arc::clone(&index).members().is_none());
     assert!(Arc::clone(&index).reachability().is_none());
-    assert!(Arc::clone(&index).ranking_statistics().unwrap().is_none());
+    assert!(Arc::clone(&index).ranked().is_none());
     assert!(index.envelopes().is_none());
 }

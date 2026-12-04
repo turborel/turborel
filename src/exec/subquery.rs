@@ -366,9 +366,6 @@ pub struct Runner {
     /// The plans made ahead of its subqueries with no outer reference
     /// (RULES.md D1129).
     ready: RefCell<HashMap<u64, Plan>>,
-    /// The ranking statistics of each index asked for, each taken once
-    /// (RULES.md D87).
-    ranked: RefCell<HashMap<String, Option<Arc<dyn Statistics>>>>,
 }
 
 impl Runner {
@@ -396,7 +393,6 @@ impl Runner {
             stop: OnceCell::new(),
             patterns: RefCell::default(),
             ready: RefCell::default(),
-            ranked: RefCell::default(),
         }
     }
 
@@ -559,25 +555,9 @@ impl Subqueries for Runner {
         Some(&self.db)
     }
 
+    /// The statement's, taken once and shared by its parts (`Db::ranking_statistics`).
     fn ranking_statistics(&self, index: &str) -> Result<Option<Arc<dyn Statistics>>> {
-        if let Some(taken) = self.ranked.borrow().get(index) {
-            return Ok(taken.clone());
-        }
-        // An index dropped since the statement was bound ranks nothing.
-        // [EXTENSION] of a partitioned table's index, or one it made, its
-        // partitions' indexes' together (RULES.md D158).
-        let template = crate::catalog::template_of(index).unwrap_or(index);
-        let taken = if self.db.template(template).is_some() {
-            self.db.template_statistics(template)?
-        } else {
-            match self.db.index_of(index) {
-                Ok(ix) => Arc::clone(ix).ranking_statistics()?,
-                Err(_) => None,
-            }
-        };
-        let taken = self.db.as_shipped(index, taken);
-        self.ranked.borrow_mut().insert(index.to_owned(), taken.clone());
-        Ok(taken)
+        self.db.ranking_statistics(index)
     }
 }
 

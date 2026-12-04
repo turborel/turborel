@@ -1197,6 +1197,7 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 
 ### The project
 
@@ -38735,6 +38736,47 @@ owner grants each power apart, to whom it trusts with it. A holder can
 remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
+
+#### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
+
+Rank weighs by a snapshot of its index's statistics that its statement
+takes once (D87). The snapshot was kept by the runner that asked for it.
+A statement run in parallel opens a runner for each part of a nearest
+read, so each part took a snapshot of its own when it began. A part sent
+to a member carried yet another, taken as its bytes were written (D1578).
+An index's totals and its terms' counts are those of its copy as it is.
+They change as writers add documents, and as collection and the scans
+that prune take back the entries of versions gone (D34). Where any of
+that happened while the statement ran, its parts weighed one document
+otherwise. A part could then rank every row of it above the others' or
+below them, so the rows a FETCH FIRST kept were not those the read alone
+keeps, and their ranks were not its ranks. A slow host shows it most, as
+its parts begin further apart.
+
+So the execution's state keeps the statistics its statement took of each
+index, shared by every copy of it the statement's parts and runners hold
+(`Db::ranking_statistics`). The first part to ask takes the snapshot, and
+every other part here, on whatever thread, weighs by that one. Where two
+ask at once each takes one and both keep the first stored. The bytes of
+a part sent to a member hold what that snapshot gives of the totals and
+of each term the part's patterns expand to (`FullTextIndex::shipped`),
+never a snapshot taken then. An index whose column Rank weighs by hands
+out that capability apart from `Index`, as it hands out its adjacency
+(`Index::ranked`, `index/structure/ranked.rs`). A snapshot reads each term once, when first
+asked, and keeps it, so a term read by one part is read alike by all,
+and the part a member runs weighs by the same totals and terms as the
+parts read here. Each part therefore ranks each row as the statement does
+whichever thread or member reads it, and the parts merged by rank and row
+are the read alone's, bit for bit, as D1578 asks. A member's part keeps
+its own runners' snapshots only for its stop words, its terms' length and
+its language, which its index's definition fixes. Two statements may
+still read other statistics, as each reads its index as it is then.
+
+The test that showed it (`spread/fragment/tests/ranked.rs`) reads the
+statistics as one part does, adds documents to the index, and then reads
+them again as another part does and writes the part a member is sent.
+Before this change the second part and the bytes counted the documents
+added, and now both count those the first part read.
 
 ## 2. Project layout
 
