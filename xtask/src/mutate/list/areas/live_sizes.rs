@@ -11,6 +11,11 @@ use super::super::{Mutation, Package};
 
 /// The processors counted.
 const PROCESSORS: &str = "src/threads/processors.rs";
+/// The set of processors the process may run on.
+const ALLOWED: &str = "src/threads/processors/allowed.rs";
+/// The unit test of the set of processors, of the start, the threads now
+/// and the cpuset.
+const SET: &str = "threads::processors::allowed::tests::the_set_is_the_start_with_the_threads_now_within_the_cpuset";
 /// A pool's size changed.
 const RESIZE: &str = "src/disk/buffer/pool/resize.rs";
 /// What a change of settings moves.
@@ -22,7 +27,7 @@ const FOLLOWED: &str = "settings::the_servers_settings_are_the_databases";
 
 /// Each mechanism of the sizes moved while a database runs broken alone,
 /// and the tests that fail.
-pub const LIVE_SIZES: [Mutation; 16] = [
+pub const LIVE_SIZES: [Mutation; 18] = [
     Mutation {
         name: "processor-quota-parents-unwalked",
         package: Package::Core,
@@ -37,21 +42,41 @@ pub const LIVE_SIZES: [Mutation; 16] = [
         name: "processor-range-short",
         package: Package::Core,
         breaks: "a range of processors counts each of them, its ends with it (RULES.md D2520)",
-        file: PROCESSORS,
-        original: "last.saturating_sub(from).saturating_add(1)",
-        replacement: "last.saturating_sub(from)",
+        file: ALLOWED,
+        original: "last.saturating_sub(first).saturating_add(1)",
+        replacement: "last.saturating_sub(first)",
         integration: &[],
         unit: &["threads::processors::tests::the_affinity_is_counted_from_the_status"],
     },
     Mutation {
         name: "processor-threads-first-only",
         package: Package::Core,
-        breaks: "the processors counted are those any thread of the process may run on (RULES.md D3070)",
-        file: PROCESSORS,
-        original: "            spans.extend(spans_of(list.trim()).unwrap_or_default());\n        }\n",
-        replacement: "            spans.extend(spans_of(list.trim()).unwrap_or_default());\n        }\n        break;\n",
+        breaks: "the processors any thread of the process may run on are joined (RULES.md D3070)",
+        file: ALLOWED,
+        original: "            named = true;\n        }\n",
+        replacement: "            named = true;\n        }\n        break;\n",
         integration: &[],
-        unit: &["threads::processors::tests::the_affinity_is_every_threads_together"],
+        unit: &["threads::processors::allowed::tests::the_threads_affinities_are_joined"],
+    },
+    Mutation {
+        name: "processor-start-forgotten",
+        package: Package::Core,
+        breaks: "the processors the process started on stay in its set, however its threads are held (RULES.md D3070)",
+        file: ALLOWED,
+        original: "    let both = joined(started.iter().chain(now).copied().collect());\n",
+        replacement: "    let both = joined(now.to_vec());\n",
+        integration: &[],
+        unit: &[SET],
+    },
+    Mutation {
+        name: "processor-cpuset-ignored",
+        package: Package::Core,
+        breaks: "the set of processors is within the control group's cpuset (RULES.md D3070)",
+        file: ALLOWED,
+        original: "        Some(given) => common(&both, given),\n",
+        replacement: "        Some(_) => both,\n",
+        integration: &[],
+        unit: &[SET],
     },
     Mutation {
         name: "processor-change-untold",
