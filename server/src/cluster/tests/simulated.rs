@@ -357,7 +357,7 @@ fn converge(seed: u64) -> (Vec<u64>, u64) {
         "the compute node holds every row committed: {}",
         lacking(&run, &db, &committed)
     );
-    let follows = |db: &Database| run.pages.database(1).is_some_and(|p| holding(&p).ok() == holding(db).ok());
+    let follows = |compute: &Database| run.pages.database(1).is_some_and(|p| holding(&p).ok() == holding(compute).ok());
     assert!(run.eventually(|| follows(&db)), "the page node follows");
     let first = run.computes.first().map(|(node, _)| node.epoch()).unwrap();
     let again = run.compute_node();

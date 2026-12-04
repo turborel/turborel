@@ -199,10 +199,10 @@ clients run transactions over ranges, whose histories the checker of
 A page node and compute nodes run over the simulator's log group too,
 all on one thread. The nodes wait by the simulator's clock
 (`cluster/clock.rs`), whose waits move the world on, and run no thread of
-their own: their steps and their databases' jobs run at each turn in an
+their own. Their steps and their databases' jobs run at each turn in an
 order the seed draws (D3113). So a seed runs alike each time, a failure
 names its seed, and a sweep of seeds covers what one run misses. Every
-row whose commit was answered must be held by the compute node, by the
+row whose commit is answered must be held by the compute node, by the
 page node that follows it, and by a compute node started in its place.
 
 ## See also
