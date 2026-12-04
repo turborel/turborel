@@ -1,0 +1,73 @@
+//! The mutations of a database made a group in place (RULES.md R-TEST-9,
+//! D2930 to D2933). The journal begun alone lets go of the positions the
+//! database's files hold; a crash before the member file is written puts
+//! the log back; a database whose directory cannot change serves again as
+//! it was; one whose log a group keeps is refused; the node takes the
+//! member of the lowest number; and a node started again takes the member
+//! its directory names.
+
+use super::super::{Mutation, Package};
+
+/// Each mechanism taken away, which its test must then fail.
+pub const IN_PLACE: [Mutation; 6] = [
+    Mutation {
+        name: "begun-alone-keeps-every-position",
+        package: Package::Replication,
+        breaks: "a journal begun alone lets go of no position, so its records begin at 0, not where the database's log ended",
+        file: "replication/src/grouped.rs",
+        original: "    journal.retain(Lsn(before))?;\n",
+        replacement: "",
+        integration: &["grouped::a_journal_begun_alone_serves_where_the_log_ended"],
+        unit: &[],
+    },
+    Mutation {
+        name: "settle-no-log-put-back",
+        package: Package::Replication,
+        breaks: "a crash before the member file was written leaves the log set aside, and the node starts with none",
+        file: "replication/src/grouped.rs",
+        original: "        fs.rename(&aside, &log)?;\n",
+        replacement: "",
+        integration: &["grouped::a_crash_part_way_is_settled_as_the_node_starts"],
+        unit: &[],
+    },
+    Mutation {
+        name: "regroup-failed-left-closed",
+        package: Package::Core,
+        breaks: "a database whose directory could not change is left closed, not opened again as it was",
+        file: "src/db/standby/grouped.rs",
+        original: "        if let Err(failed) = regrouping(&place, through) {\n            self.begin_again(opening)?;\n            self.service_opened();\n",
+        replacement: "        if let Err(failed) = regrouping(&place, through) {\n",
+        integration: &["grouped::a_database_whose_directory_cannot_change_serves_as_it_was"],
+        unit: &[],
+    },
+    Mutation {
+        name: "regroup-kept-not-refused",
+        package: Package::Core,
+        breaks: "a database whose log a group keeps already is made a group again",
+        file: "src/db/standby/grouped.rs",
+        original: "        if self.log_storage_set()?.is_some() {\n            return Err(api(\"[EXTENSION] RULES.md D2931: a group keeps the database's log already\"));\n        }\n",
+        replacement: "",
+        integration: &["grouped::a_database_not_regroupable_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "grouping-takes-highest",
+        package: Package::Server,
+        breaks: "the node takes the member of the highest number, so the members added beside it are numbered below it and refused",
+        file: "server/src/replication/grouped.rs",
+        original: ".min_by_key(|(id, _)| *id)",
+        replacement: ".max_by_key(|(id, _)| *id)",
+        integration: &["grouped::a_single_database_grows_to_three_while_written"],
+        unit: &[],
+    },
+    Mutation {
+        name: "adopt-no-replica",
+        package: Package::Turboreld,
+        breaks: "a node started again names no replica though its directory names its member, so it does not rejoin its group",
+        file: "server/src/replication/grouped.rs",
+        original: "    db.set_setting(REPLICA, &Value::Exact(Decimal::new(i128::from(member.id.0), 0)))?;\n",
+        replacement: "",
+        integration: &["grouped::a_program_grows_to_three_and_its_clients_connect_again"],
+        unit: &[],
+    },
+];

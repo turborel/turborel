@@ -77,6 +77,7 @@ mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
+mod in_place;
 mod index_cuts;
 mod insert_values;
 mod ivf_logged;
@@ -437,7 +438,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 42] {
+fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -450,6 +451,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,
         &links::LINKS,
