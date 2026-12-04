@@ -284,7 +284,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	d0c9af45b559dc15	src/settings adds BACKUP.TARGETS, a node setting the host gives as it gives the hold, and the memory limit setting in a module of its own, and what the catalog keeps stays as this chapter says
+05-catalog	tree	src/settings	09c073652550526b	src/settings adds BACKUP.TARGETS, a node setting the host gives as it gives the hold, and the memory limit setting in a module of its own, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
 06-tables	chapter	-	ccacd07ae8b19add	
 06-tables	decision	D100	843615caa252f0ff	
