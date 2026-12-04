@@ -182,7 +182,10 @@ fetch, not the time between, which is its client's. Its counts are of
 the threads that did its work, its parallel workers' among them, but
 for CPU_MICROS, which is of the thread that read its results. Each
 read of the CPU clock is a system call, so a session reads it for
-about one statement a second. The statement read is chosen by a random
+about one statement a second, and that statement reads it in the first
+three spans of its work alone. The CPU of a query's later fetches is
+scaled from theirs by their time, so a query fetched row by row reads
+the clock no more often than a query of one row. The statement read is chosen by a random
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
 spell does not change which. CPU_MICROS scales the time read to every

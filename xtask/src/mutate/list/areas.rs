@@ -26,7 +26,6 @@ mod copy_columns;
 mod cost_model;
 mod cut_hash_rtree;
 mod explain_unrun;
-mod index_writes;
 mod io_path;
 // The count's mutations, beside the areas as `list.rs` holds no more
 // modules.
@@ -37,6 +36,7 @@ mod debugger;
 mod debugger_api;
 mod declared_types;
 mod keyed_loads;
+mod kept_costs;
 mod lane_runs;
 mod mended_lookups;
 mod open_time;
@@ -500,7 +500,7 @@ fn newest() -> [&'static [Mutation]; 12] {
         &single_spread::SINGLE_SPREAD,
         &tls_offer::TLS_OFFER,
         &super::rtree_overflow::RTREE_OVERFLOW,
-        &index_writes::INDEX_WRITES,
+        &kept_costs::KEPT_COSTS,
     ]
 }
 

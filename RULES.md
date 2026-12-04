@@ -1180,6 +1180,7 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
+| D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 
 ### The project
 
@@ -38368,6 +38369,26 @@ is read and counted as before (`HashTable::may_outgrow`). The bound is
 never less than what a key takes, so every key D2751 moves still moves,
 at the same insert. A chain past the pages a move reads at once, or one
 that loops, is read as before, which finds the loop.
+
+#### D2901. A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time
+
+D2542 reads the thread's CPU clock for about one statement a second, at
+each end of each span of its work, and prices it at six reads, a query
+of one row's three spans. A cursor's every fetch is a span, so a query
+fetched row by row that was sampled read the clock twice a row, thousands
+of times for one statement, and its cost grew with the rows fetched,
+against D2542's bound of its cost by time.
+
+So a sampled run reads the clock at the ends of its first `CPU_SPANS`
+spans, three, and keeps the time those spans took. The spans after read
+no clock. As the run ends, the CPU read is scaled by the run's whole
+time over the time of the spans read (`db/slow.rs`). A run of three
+spans or fewer, a query of one row among them, is read whole as before.
+A longer one costs the reads of a query of one row, and its CPU is an
+estimate, as CPU_MICROS over many calls already is (D2547). The spans
+of one cursor do like work, a batch of rows each, so the time of its
+first spans prices the rest. The meters of bytes and pages are read at
+every span as before, as they cost no system call.
 
 ## 2. Project layout
 
