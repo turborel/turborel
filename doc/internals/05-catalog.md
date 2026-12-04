@@ -219,7 +219,10 @@ node, that node's (D36, D57). The database's values are definitions.
 They are logged, outside any transaction, and replayed, and only the
 database's owner changes them. A session's values end with the session.
 A node's value is never logged or imaged, because replicas share their
-logs and images.
+logs and images. So every member of a group sets its node's values as it
+starts, whatever its role, and a database opened again in place, which
+begins from its first opening and takes its definitions from its image
+and log, keeps the node's values it held before.
 
 When a change takes effect is part of the declaration. It may be the
 next statement, the next transaction, the next connection, the next

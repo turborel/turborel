@@ -394,6 +394,15 @@ pub(crate) fn before_open(name: &str) -> bool {
     replication::read_before_open(name) || turborel::settings::is_hold(name)
 }
 
+/// \[DESIGN\] Whether the setting `name` of `db` is the node's own
+/// (`Definition::node`). A replica sets it as soon as its database is
+/// open, whatever its role, as each member's is its own and never logged
+/// (RULES.md D3320).
+pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
+    let settings = db.settings().unwrap_or_default();
+    settings.iter().find(|l| l.definition.name.eq_ignore_ascii_case(name.trim())).is_some_and(|l| l.definition.node)
+}
+
 /// Whether the setting `name` of `db` is read as a database is created or
 /// opened, and so set before it is.
 pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {

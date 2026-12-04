@@ -29,8 +29,7 @@ mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
 mod owner_recovery;
-// The count's mutations, beside the areas as `list.rs` holds no more
-// modules.
+// The count's mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "count.rs"]
 mod count;
 mod counted_groups;
@@ -42,10 +41,10 @@ mod keyed_loads;
 mod lane_runs;
 mod memory_limit;
 mod mended_lookups;
+mod node_settings;
 mod open_time;
 mod write_costs;
-// The measures of codes' mutations, beside the areas as `list.rs` holds
-// no more modules.
+// The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "vector_codes.rs"]
 mod vector_codes;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no

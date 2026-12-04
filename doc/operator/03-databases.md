@@ -662,8 +662,10 @@ a replica group of its own while the default and the others are not
 ([Replication](09-replication.md)). Its group is new if the server was
 started with `--owner` and the directory holds no database yet, and that
 owner is made once it serves. The server takes connections before the
-group's other members run, and the owner and the settings of the file
-are committed once one of them joins.
+group's other members run, and the owner and the database's settings of
+the file are committed once one of them joins. The node's own settings
+of the file, STORAGE.MAX_BYTES among them, are set as it opens, whether
+it is the group's primary or a backup.
 
 ```toml
 [REPLICATION]
