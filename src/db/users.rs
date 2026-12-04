@@ -13,10 +13,13 @@
 //! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
 //! allows (`creators`). A user's limits on what its sessions hold are kept
 //! with it (`users/limits.rs`, RULES.md D1485), and so are how it signs
-//! in (`users/sign_in.rs`, RULES.md D2730) and the role its sessions start
-//! with (`users/default_role.rs`, RULES.md D2601).
+//! in (`users/sign_in.rs`, RULES.md D2730), the role its sessions start
+//! with (`users/default_role.rs`, RULES.md D2601) and the cutoff before
+//! which its certificates were issued that sign it in no more
+//! (`users/cutoff.rs`, RULES.md D3020).
 
 mod admin;
+mod cutoff;
 mod default_role;
 mod limits;
 mod made;
@@ -35,6 +38,8 @@ use crate::log::record::{Change, Record};
 
 use admin::Given;
 pub(in crate::db) use admin::{Asker, not_managed};
+pub use cutoff::CutoffChange;
+pub(crate) use cutoff::{cutoffs, put_cutoffs};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
@@ -85,6 +90,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The default role of each user that has one (RULES.md
     /// D2601).
     default_roles: Arc<BTreeMap<String, String>>,
+    /// \[EXTENSION\] The certificate cutoff of each user that keeps one,
+    /// microseconds from the Unix epoch (RULES.md D3020).
+    cutoffs: Arc<BTreeMap<String, i64>>,
 }
 
 impl Users {
@@ -104,9 +112,9 @@ impl Users {
     }
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
-    /// it signs in, its default role and its leave to create roles, as a
-    /// log record says (RULES.md D2798). The record was checked when it
-    /// was made.
+    /// it signs in, its default role, its leave to create roles and its
+    /// certificate cutoff, as a log record says (RULES.md D2798, D3022).
+    /// The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -117,6 +125,7 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
+            self.replay_cutoff(name, CutoffChange::Taken);
             if self.creators.contains(name) {
                 Arc::make_mut(&mut self.creators).remove(name);
             }
@@ -261,7 +270,7 @@ impl Database {
             // (RULES.md D2791, D2793).
             let first = act == Act::Create && st.users.owner().is_none();
             let role = role.map_or(RoleMade::Kept, |role| RoleMade::To(role.to_owned()));
-            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role };
+            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role, ..UserMade::default() };
             st.define_user(name, verifier, (act, made))?;
             Ok(first)
         })?;
