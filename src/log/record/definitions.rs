@@ -342,16 +342,6 @@ pub(super) fn create_index(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::CreateIndex { name, table, columns, method, options, expressions })
 }
 
-/// Writes a user's name, whether it keeps a verifier and owns the
-/// database, and its verifier if it is kept.
-pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, owns: bool) {
-    out.put_str(name);
-    out.put_u8(u8::from(verifier.is_some()) | (u8::from(owns) << 1));
-    if let Some(verifier) = verifier {
-        out.put_bytes(verifier);
-    }
-}
-
 /// Writes a role creator's name, and whether it may create roles.
 pub(super) fn put_creator(out: &mut Vec<u8>, name: &str, allowed: bool) {
     out.put_str(name);
@@ -376,19 +366,6 @@ pub(super) fn put_linked(out: &mut Vec<u8>, index: &str, first: u64, deltas: &[u
     out.put_str(index);
     out.put_u64(first);
     out.put_bytes(deltas);
-}
-
-/// What `put_user` wrote, as a change.
-pub(super) fn user(r: &mut Reader<'_>) -> Result<Change> {
-    let name = r.str()?;
-    // Its low bit says it keeps a verifier, the next that it owns the
-    // database, which only a user created with a verifier may.
-    let flags = r.u8()?;
-    if flags > 3 || flags == 2 {
-        return Err(SqlError::new(Code::Corrupt, format!("[DESIGN] a log record of user {name} has unknown flags {flags}")));
-    }
-    let verifier = if flags & 1 != 0 { Some(r.bytes()?.to_vec()) } else { None };
-    Ok(Change::User { name, verifier, owns: flags & 2 != 0 })
 }
 
 /// Writes strings, after how many there are.

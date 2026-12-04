@@ -25,6 +25,7 @@ mod constraints;
 mod domains;
 mod embedding;
 mod extensions;
+pub(crate) mod future;
 mod graph_types;
 mod graphs;
 mod horizon;
@@ -56,6 +57,7 @@ pub use embedding::{Embeddings, ModelDesc, ModelOption, PipelineDesc, TRIGGER_SU
 pub(crate) use embedding::{embeddings, put_embeddings};
 pub use extensions::ExtensionDesc;
 pub(crate) use extensions::{extensions, put_extensions};
+pub use future::{FutureAction, FutureGrant};
 pub use graph_types::{GqlCatalog, GqlGraphDesc, GraphTypeDesc};
 pub use graphs::{
     ElementKind, ElementTableDesc, EndpointDesc, Endpoints, GRAPH_INVALID, GraphDesc, GraphMode, LabelDesc, PropertyDesc, identifier,
@@ -75,7 +77,7 @@ pub use partitions::{
 };
 pub use periods::PeriodDesc;
 pub use privileges::{Actions, Privilege, PrivilegeDesc, SYSTEM_GRANTOR, TypedActions, applicable, merged};
-pub use roles::{Authorization, Principal, RoleAuthorization, Roles, USER_ADMIN, Who};
+pub use roles::{Authorization, Principal, REPLICATION_ADMIN, RoleAuthorization, Roles, USER_ADMIN, Who, predefined};
 pub use routines::{
     DataAccess, DistanceDesc, GenericParameter, GenericTable, PTF_NAME_LENGTH, ParameterMode, PtfDesc, RoutineKind, SqlParameter,
     SqlRoutineDesc, Stamps, TableSemantics, ptf_name_type, ptf_status_type,
@@ -268,13 +270,11 @@ pub struct IndexDesc {
 /// `test/integration/contracts.rs` check it for `MemoryCatalog`.
 /// * Callers create a schema only if `schema_exists` is false, and add an index
 ///   only if no index has its name and its table exists.
-/// * After `create_schema`, `schema_exists` is true, `schemas` lists it
-///   after those created before it, `schema_owner` returns its owner, and
-///   `table` returns each of its tables. `tables` returns every table in
-///   a stable order. Callers
-///   remove a schema only once its tables and views are removed; after
-///   `remove_schema`, `schema_exists` is false, and `schemas` lists the
-///   others as before.
+/// * After `create_schema`, `schema_exists` is true, `schemas` lists it after those created before it,
+///   `schema_owner` returns its owner, and `table` returns each of its tables. `tables` returns every table in
+///   a stable order. Callers remove a schema only once its tables and views are removed; after
+///   `remove_schema`, `schema_exists` is false, `schemas` lists the others as before, and
+///   `future_grants` holds none of the schema's (RULES.md D3030).
 /// * After `add_index`, `index` returns it by name, and `indexes` returns it
 ///   among exactly the indexes of its table; after `remove_index`, neither
 ///   does.
@@ -287,24 +287,18 @@ pub struct IndexDesc {
 ///   `remove_view`, `view` and `views` do not; after `revoke_all`,
 ///   `privileges` returns none on that table or view. `views` returns
 ///   every view in a stable order.
-/// * After `put_domain`, `domain` returns it by name, and `domains` among
-///   every domain in a stable order; after `remove_domain`, neither does.
-///   So too `put_collation`, `collation`, `collations` and
-///   `remove_collation`; `put_sequence`, `sequence`, `sequences` and
-///   `remove_sequence`; and `put_user_type`, `user_type`, `user_types` and
-///   `remove_user_type`.
-///   So too `put_xml_schema`, `xml_schema`, `xml_schemas` and
-///   `remove_xml_schema`; and `put_xquery_module`, `xquery_module`,
-///   `xquery_modules` and `remove_xquery_module`.
-///   So too `put_assertion`, `assertion`, `assertions` and
-///   `remove_assertion`; and `put_trigger`, `trigger`, `triggers` and
-///   `remove_trigger`, `triggers` and `triggers_on` in the order of
-///   their timestamps of creation; and `put_routine`, `routine`,
-///   `routines`, `routines_named` and `remove_routine`, by specific
-///   name, `routines` and `routines_named` in the order of their
-///   timestamps of creation; and `put_graph`, `graph`, `graphs` and
-///   `remove_graph`, `graphs` in the order of their names. `gql` holds the
-///   graph types and GQL graphs (RULES.md D144).
+/// * After `put_domain`, `domain` returns it by name, and `domains` among every domain in a stable order;
+///   after `remove_domain`, neither does. So too `put_collation`, `collation`, `collations` and
+///   `remove_collation`; `put_sequence`, `sequence`, `sequences` and `remove_sequence`; and `put_user_type`,
+///   `user_type`, `user_types` and `remove_user_type`. So too `put_xml_schema`, `xml_schema`, `xml_schemas`
+///   and `remove_xml_schema`; and `put_xquery_module`, `xquery_module`, `xquery_modules` and
+///   `remove_xquery_module`. So too `put_assertion`, `assertion`, `assertions` and `remove_assertion`; and
+///   `put_trigger`, `trigger`, `triggers` and `remove_trigger`, `triggers` and `triggers_on` in the order of
+///   their timestamps of creation; and `put_routine`, `routine`, `routines`, `routines_named` and
+///   `remove_routine`, by specific name, `routines` and `routines_named` in the order of their timestamps
+///   of creation; and `put_graph`, `graph`, `graphs` and `remove_graph`, `graphs` in the order of their
+///   names. `gql` holds the graph types and GQL graphs (RULES.md D144). After `set_future_grants`,
+///   `future_grants` returns those set, in their order.
 /// * `duplicate` returns an independent copy. Changing either leaves the
 ///   other as it was. Each snapshot of the database's definitions holds its
 ///   own copy, and a change of definitions works on a fresh duplicate
@@ -574,6 +568,10 @@ pub trait Catalog: Send + Sync {
     fn partitioning(&self) -> &Partitioning;
     /// The same, to change.
     fn partitioning_mut(&mut self) -> &mut Partitioning;
+    /// \[EXTENSION\] The privileges on schemas' future objects, in the order granted (RULES.md D3030).
+    fn future_grants(&self) -> &[FutureGrant];
+    /// Make `grants` those privileges, in place of those there were.
+    fn set_future_grants(&mut self, grants: Vec<FutureGrant>);
     /// An independent copy of this catalog.
     fn duplicate(&self) -> Box<dyn Catalog>;
 }

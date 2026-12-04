@@ -20,6 +20,18 @@ use crate::ast::UserFunction;
 /// it, with no role descriptor stored, so no one creates or drops it.
 pub const USER_ADMIN: &str = "USER_ADMIN";
 
+/// \[EXTENSION\] The predefined role whose holders change the members of
+/// the group of replicas keeping the database and move its primary
+/// (RULES.md D2950). Every database has it, as it has USER_ADMIN.
+pub const REPLICATION_ADMIN: &str = "REPLICATION_ADMIN";
+
+/// \[EXTENSION\] Whether `name` is a predefined role, USER_ADMIN or
+/// REPLICATION_ADMIN, which the owner alone grants and revokes, to users
+/// alone and without the admin option (RULES.md D2740, D2741, D2951).
+pub fn predefined(name: &str) -> bool {
+    [USER_ADMIN, REPLICATION_ADMIN].contains(&name)
+}
+
 /// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor. It is
 /// `role` granted to `grantee` by `grantor`, perhaps WITH ADMIN OPTION.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,16 +58,23 @@ pub struct Roles {
 }
 
 impl Roles {
-    /// Whether `name` is a role's, the predefined USER_ADMIN among them
-    /// (RULES.md D2740).
+    /// Whether `name` is a role's, the predefined USER_ADMIN and
+    /// REPLICATION_ADMIN among them (RULES.md D2740, D2950).
     pub fn is_role(&self, name: &str) -> bool {
-        name == USER_ADMIN || self.names.iter().any(|n| n == name)
+        predefined(name) || self.names.iter().any(|n| n == name)
     }
 
     /// \[EXTENSION\] Whether USER_ADMIN is granted to `name` itself, as
     /// only the owner grants it and only to a user (RULES.md D2741, D2742).
     pub fn holds_user_admin(&self, name: &str) -> bool {
-        self.authorizations.iter().any(|a| a.role == USER_ADMIN && a.grantee.as_deref() == Some(name))
+        self.holds_predefined(USER_ADMIN, name)
+    }
+
+    /// \[EXTENSION\] Whether the predefined role `role` is granted to `name`
+    /// itself, as only the owner grants it and only to a user (RULES.md
+    /// D2741, D2742, D2952).
+    pub fn holds_predefined(&self, role: &str, name: &str) -> bool {
+        self.authorizations.iter().any(|a| a.role == role && a.grantee.as_deref() == Some(name))
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] The roles applicable for each of
@@ -253,6 +272,19 @@ mod tests {
         assert!(r.is_role(USER_ADMIN) && r.is_role("R") && !r.is_role("ADM"));
         assert!(Roles::default().is_role(USER_ADMIN), "of every set of roles");
         assert!(r.holds_user_admin("ADM") && !r.holds_user_admin("BOB") && !r.holds_user_admin("R"));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2950, D2952. REPLICATION_ADMIN is a
+    /// predefined role of every set of roles, as USER_ADMIN is, and a name
+    /// holds it only by an authorization of it to that name itself. A
+    /// holder of one predefined role holds not the other.
+    #[test]
+    fn replication_admin_is_a_role_held_only_by_its_own_grant() {
+        let r = roles(&[], vec![granted(REPLICATION_ADMIN, Some("OPS")), granted(USER_ADMIN, Some("ADM"))]);
+        assert!(Roles::default().is_role(REPLICATION_ADMIN) && predefined(REPLICATION_ADMIN) && predefined(USER_ADMIN));
+        assert!(!predefined("MONITOR") && !Roles::default().is_role("OPS"));
+        assert!(r.holds_predefined(REPLICATION_ADMIN, "OPS") && !r.holds_predefined(REPLICATION_ADMIN, "ADM"));
+        assert!(!r.holds_user_admin("OPS") && r.holds_user_admin("ADM"));
     }
 
     /// Verifies: [DESIGN] RULES.md D75, ISO/IEC 9075-2:2023 §12.1 GR2: the

@@ -11,6 +11,7 @@ use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
 mod default_roles;
 mod logged;
+mod replication_admin;
 mod sign_in;
 mod statement_log;
 mod user_admin;

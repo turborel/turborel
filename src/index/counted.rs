@@ -114,6 +114,8 @@ impl Files {
 }
 
 /// The error of an entry not of its index's format.
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt(what: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] {what} index's entry is not of its layout"))
 }

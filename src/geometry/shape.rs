@@ -106,6 +106,19 @@ fn extend(bounds: &mut Option<Bounds>, next: Bounds) {
     *bounds = Some(bounds.map_or(next, |was| was.union(next)));
 }
 
+/// Each of `points` checked as `coordinate` checks one, and each zero given
+/// one representation. One pass over them all keeps the loop that reads
+/// them free of a result for each point (RULES.md D2880).
+pub(super) fn coordinates(points: &mut [Point]) -> Result<()> {
+    if !points.iter().flatten().all(|n| n.is_finite()) {
+        return Err(invalid("coordinates must be finite"));
+    }
+    for point in &mut *points {
+        *point = point.map(|n| n + 0.0_f64);
+    }
+    Ok(())
+}
+
 pub(super) fn coordinate(point: Point) -> Result<Point> {
     if !point.iter().all(|n| n.is_finite()) {
         return Err(invalid("coordinates must be finite"));

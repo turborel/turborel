@@ -441,6 +441,8 @@ impl Drop for Inner {
     }
 }
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] an R-tree is malformed: {why}"))
 }

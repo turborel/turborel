@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::definitions::{self, create_index, defined, dropped, options, schema, sequence, user};
+use super::definitions::{self, create_index, defined, dropped, options, schema, sequence};
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
@@ -59,7 +59,7 @@ impl Record {
             ALTER_TABLE => definitions::altered(&mut r)?,
             // No setting takes the null value, which stands for the default.
             SETTING => Change::Setting { name: r.str()?, value: Some(value(&mut r)?).filter(|v| !v.is_null()) },
-            USER => user(&mut r)?,
+            USER => crate::db::user_change(&mut r)?,
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },

@@ -424,6 +424,73 @@ ANN sees itself and the users it manages, and not BOB. `turboreld
 user` manages users with no server running, outside SQL, and so outside
 USER_ADMIN.
 
+## Managing replication without the owner
+
+REPLICATION_ADMIN is a role of every database, as USER_ADMIN is, made
+with it, which no one creates or drops. The owner grants it to a user,
+and revokes it, by [GRANT](../sql/statements/grant.md) and
+[REVOKE](../sql/statements/revoke.md). A holder changes the members of
+the group of replicas keeping the database and moves its primary, by
+[ALTER DATABASE](../sql/statements/alter-database.md) REPLICATION
+MEMBERS and PRIMARY TO, as the owner does. So an operator replaces a
+failed member, grows the group or shrinks it, signing in as itself,
+whether or not it knows the owner's password
+([Who changes the group](09-replication.md#who-changes-the-group)). The
+owner holds the power with no grant.
+
+Only the owner grants and revokes REPLICATION_ADMIN, to users alone,
+without the admin option, and never to PUBLIC or to a role, as for
+USER_ADMIN. The grant is kept, logged and replicated as every role's
+is, and shown in the Information Schema as any role's, to its holder in
+APPLICABLE_ROLES. A holder's power is read from the grant as each
+statement begins, so once the owner revokes it, the holder's next
+statement is refused, though its session set REPLICATION_ADMIN as its
+role. Each change a holder makes is told to the event log with its
+name, as `reconfigured` or `handed_over`
+([Diagnostics](08-diagnostics.md)).
+
+The role permits those two statements and nothing else of the owner's.
+A holder runs no ALTER DATABASE OWNER TO, no user statement and no SET
+DATABASE. Neither USER_ADMIN nor REPLICATION_ADMIN gives the other, and
+a user that holds neither is refused the statements of the group with
+SQLCODE -104, SQLSTATE 42000. A holder sees INFORMATION_SCHEMA.REPLICAS
+as the owner does, the members' addresses included. It can remove
+members until the group loses its majority, as the owner can, so grant
+the role as you would the owner's power over the group.
+
+Run by BOB, the owner, who makes CAROL a holder:
+
+```sql
+GRANT REPLICATION_ADMIN TO CAROL;
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+Run by CAROL, which sees its grant, and is refused what stays the
+owner's:
+
+```sql
+SELECT GRANTEE, ROLE_NAME FROM INFORMATION_SCHEMA.APPLICABLE_ROLES ORDER BY 2;
+COMMIT;
+ALTER DATABASE OWNER TO CAROL;
+GRANT REPLICATION_ADMIN TO ANN;
+```
+
+```
+ GRANTEE                                                      | ROLE_NAME
+--------------------------------------------------------------+--------------------------------------------------------------
+ CAROL                                                        | AUDITOR
+ CAROL                                                        | REPLICATION_ADMIN
+(2 rows)
+OK
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs ALTER DATABASE, and CAROL is not it
+turborel: SQLCODE -104 (SQLSTATE 0P000): only the database's owner grants and revokes REPLICATION_ADMIN, and CAROL is not it (at character 6)
+```
+
 ## A user's log of statements
 
 The owner, or a holder of USER_ADMIN of a user it manages, turns on a
@@ -540,6 +607,7 @@ file](#passwords-from-a-file)).
 | `user owner NAME` | makes a user the owner |
 | `user grant NAME ROLE` | grants a user the role MONITOR or BACKUP |
 | `user list` | lists the users, the owner marked |
+| `user recover` | gives the owner a new password, its old one lost ([The owner's password lost](#the-owners-password-lost)) |
 
 ```
 $ turboreld --dir /var/lib/turborel/main user add ann --owner
@@ -569,6 +637,29 @@ user CAROL added and granted MONITOR
 $ turboreld --dir /var/lib/turborel/main user grant bob backup
 user BOB granted BACKUP
 ```
+
+## The owner's password lost
+
+The owner is the one user no SQL statement of another user may give a
+new password, not even a holder of USER_ADMIN's. If its password is
+lost, `turboreld user recover` gives it a new one on the database's
+directory, with no server running. It needs no name, as it is the
+owner's, and no old password. The new one is typed, or read from
+standard input or `--password-file`.
+
+```
+$ turboreld --dir /var/lib/turborel/main --password-file /run/secrets/owner user recover
+user ANN, the owner, has a new password
+```
+
+Whoever may stop the server and write its directory may do this, as such
+a one holds every row of the database already. A database of no owner
+is refused, as it has no owner to recover.
+
+A replicated database is recovered the same way, on the directory of one
+member of its group, stopped, and its group takes the new password
+through its log, so every member agrees
+([Recovering the owner's password](09-replication.md#recovering-the-owners-password)).
 
 ## The owner as the server starts
 

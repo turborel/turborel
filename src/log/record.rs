@@ -95,7 +95,7 @@ pub use batch::{
     put_update_record_of, update_record,
 };
 pub use definitions::DropTarget;
-use definitions::{put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence, put_user};
+use definitions::{put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence};
 use fields::put_row_change;
 pub(super) use fields::{now, put_now, put_table, table, zone};
 pub use groups::{GroupLoaded, group_record_head};
@@ -379,8 +379,8 @@ pub enum Change {
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
-        /// Whether it owns the database, its first user (RULES.md D2791).
-        owns: bool,
+        /// What it gives the user with its verifier (RULES.md D2793).
+        made: crate::db::UserMade,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
     /// any transaction.
@@ -525,7 +525,7 @@ impl Record {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
             Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
-            Change::User { name, verifier, owns } => put_user(out, name, verifier.as_deref(), *owns),
+            Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),

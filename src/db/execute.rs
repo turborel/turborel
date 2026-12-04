@@ -592,6 +592,7 @@ fn schema_target(s: &SchemaStatement) -> Option<&TableName> {
         | SchemaStatement::XmlSchema(_)
         | SchemaStatement::XQueryModule(_)
         | SchemaStatement::AlterXQueryModule(_)
+        | SchemaStatement::SchemaPrivileges(_)
         | SchemaStatement::Role(_) => None,
     }
 }
