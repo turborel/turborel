@@ -434,6 +434,14 @@ The statement refuses a new member numbered no higher than
 every number the group has given (SQLCODE -910), even one given to a
 member since removed.
 
+The statement returns once the group has committed the change. Its
+session may instead fail with SQLSTATE 08006, a lost connection, as the
+primary's epoch ends or its replica is started again before it learns
+the commit. The change may then have been made or not, so connect again
+and read INFORMATION_SCHEMA.REPLICAS before asking it again. The
+statement never fails as if the change was not made once the group was
+asked it.
+
 A member that leaves answers the new members' requests for the state
 until a majority of them are in the new epoch, then stops, told as a
 `removed` event. Its database serves nothing from then on, neither a

@@ -419,8 +419,9 @@ impl Database {
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
         let lsn = log.reconfigure(&record, parsed)?;
         // Committed, the record ends the epoch and the database is deposed,
-        // maybe before this sync begins (RULES.md D57).
-        st.tx.sync_appended(&*log, lsn)?;
+        // maybe before this sync begins (RULES.md D57). Whether a sync that
+        // fails was committed is not known (D2938).
+        st.tx.sync_appended(&*log, lsn).map_err(|e| super::standby::outcome_unknown(&e))?;
         self.emit(&Event::Reconfigured { members: members.to_owned(), by: by.map(str::to_owned) });
         Ok(())
     }
