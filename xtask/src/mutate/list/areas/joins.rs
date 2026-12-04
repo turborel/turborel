@@ -6,8 +6,9 @@
 //! rows lost, a conjunct over an outer join's nulls placed below it, an
 //! OR's repeated equality left in it, the OR implied of a table not
 //! added, an index prefix counted past the limit guessed below the
-//! count, and an index join priced as a probe of one column of a key of
-//! several.
+//! count, an index join priced as a probe of one column of a key of
+//! several, and a filter of no disjunction whose conjuncts' forms are
+//! written out (D2895).
 
 use super::super::{Mutation, Package};
 
@@ -29,7 +30,7 @@ const SHAPED_OR: &str = "workload_shapes::an_equality_each_disjunct_repeats_join
 const MERGED: &str = "join_enumeration::merge_joins_pair_runs_of_equal_keys";
 
 /// Mechanisms of join enumeration whose removal must fail its tests.
-pub const JOINS: [Mutation; 16] = [
+pub const JOINS: [Mutation; 17] = [
     Mutation {
         name: "joins-conflict-rule",
         package: Package::Core,
@@ -189,5 +190,15 @@ pub const JOINS: [Mutation; 16] = [
         replacement: "guessed.min(rows)",
         integration: &["graph_table::joins::edges_are_expanded_either_way_16"],
         unit: &[],
+    },
+    Mutation {
+        name: "joins-disjunctions-every-filter",
+        package: Package::Core,
+        breaks: "a filter of no disjunction has every conjunct's form written out before the rule finds nothing to factor",
+        file: DISJUNCTIONS_FILE,
+        original: "        if !has_disjunction(cond) {\n            return None;\n        }\n",
+        replacement: "",
+        integration: &[],
+        unit: &["optimizer::disjunctions::tests::a_filter_of_no_disjunction_writes_out_no_form"],
     },
 ];

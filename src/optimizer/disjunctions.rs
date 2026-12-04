@@ -1,4 +1,6 @@
-//! \[DESIGN\] Factoring disjunctions (RULES.md D35).
+//! \[DESIGN\] Factoring disjunctions (RULES.md D35). Each rewrite starts
+//! from a disjunction among a filter's conjuncts, so a filter of none is
+//! left before any conjunct's form is written out (RULES.md D2895).
 
 use super::{Rule, RuleContext};
 use crate::logical::{Cond, LogicalPlan, and_all, cond_columns, map_cond_columns, split_and};
@@ -27,6 +29,9 @@ impl Rule for FactorDisjunctions {
     }
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
+        if !has_disjunction(cond) {
+            return None;
+        }
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
         let mut changed = false;
@@ -58,9 +63,20 @@ impl Rule for FactorDisjunctions {
     }
 }
 
+/// Whether a conjunct of `c` is a disjunction. Its ANDs are as deep as
+/// `split_and` descends, which the conditions' balanced building bounds.
+fn has_disjunction(c: &Cond) -> bool {
+    if let Cond::And(a, b) = c {
+        return has_disjunction(a) || has_disjunction(b);
+    }
+    matches!(c, Cond::Or(..))
+}
+
 /// A condition's form, by which two are the same. An equality's operands
 /// may be in either order, as `a = b` is `b = a` [X3.135-1986 §5.11 GR4].
 fn key(c: &Cond) -> String {
+    #[cfg(test)]
+    KEYS.with(|n| n.set(n.get().saturating_add(1)));
     if let Cond::Compare(a, CompOp::Eq, b) = c {
         let (x, y) = (format!("{a:?}"), format!("{b:?}"));
         return if x <= y { format!("{x} = {y}") } else { format!("{y} = {x}") };
@@ -192,3 +208,13 @@ fn implied(c: &Cond, leaves: &[Leaf]) -> Vec<Cond> {
     }
     out
 }
+
+#[cfg(test)]
+std::thread_local! {
+    /// The conditions' forms this thread wrote out, for a test that a
+    /// filter of no disjunction writes none.
+    static KEYS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+mod tests;
