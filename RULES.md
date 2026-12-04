@@ -38693,7 +38693,16 @@ than the methods ask. So the test profile is built at the first level of
 optimization (`Cargo.toml`). Debug assertions and overflow checks stay
 on, so every check a test reached before it still reaches, and the
 tests and their data are the same. The tests run several times faster
-on each platform, against a longer build.
+on each platform.
+
+Built with full debugging information, an optimized build of the tests
+took several times as long as an unoptimized one on the smallest
+runner, longer than the tests had run, and `verify` ran out of time
+building them. So the test profile carries no debugging information
+and is built whole, not in increments, and it builds in about the time
+an unoptimized one did. A test's panic still names its file and line,
+which the program keeps apart from its debugging information, and a
+backtrace still names its functions.
 
 `cargo xtask verify` builds the examples with the test profile too, so
 the plug-in tests find them in the same build directory and the tree is
