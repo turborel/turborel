@@ -2,13 +2,14 @@
 //! view refused as in doubt, a read giving a client's records as written, a
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
-//! read and the deadline of a record left PENDING (RULES.md R-TEST-9,
-//! D3101, D3102, D3106, D3109).
+//! read, the deadline of a record left PENDING and each step's isolation,
+//! and a promoted relay's claim (RULES.md R-TEST-9, D3101, D3102, D3106,
+//! D3109).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 7] = [
+pub const CLUSTER: [Mutation; 9] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,

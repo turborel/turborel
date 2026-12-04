@@ -124,7 +124,9 @@ impl ComputeNode {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
         })?;
         let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone() };
-        writer.log.claim(writer.nonce, &writer.address)?;
+        // Asked again until a primary takes it, as the log nodes may be
+        // choosing one; a claim taken twice is the node's own both times.
+        patiently(timing, || writer.log.claim(writer.nonce, &writer.address))?;
         let (manifest, _) = patiently(timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest));

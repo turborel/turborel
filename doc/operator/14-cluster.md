@@ -104,6 +104,7 @@ committed, and is told so. The Client Reference has the calls.
 | Most log nodes | commits wait, and then fail as the database's log fails, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
 | A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
+| The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
 
 A compute node whose commit could not be confirmed refuses changes for
@@ -113,6 +114,12 @@ node's. A compute node reads its pages as of the checkpoint it started
 from, which its page node keeps for CLUSTER.KEEP_SECONDS after a newer
 one, so a compute node that runs longer than that is started again
 within it.
+
+A compute node waits up to a minute at the default tick for the log
+nodes to know its range and for a page node to have opened it. A page
+node that cannot open a range keeps trying, logs each failure, and tells
+a compute node asking for the range why, so the compute node's own
+failure to start names the cause.
 
 ## See also
 

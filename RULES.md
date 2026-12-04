@@ -38401,7 +38401,10 @@ A member of a range's log group is the replica driver (D1635) whose
 standby is a relay (`replication/service/relay.rs`), which holds no
 database. Each record of the group's log is tagged as a client's record,
 a claim or a floor. A claim names its writer's nonce and the address
-clients find it at, and its position is its epoch. The relay appends a
+clients find it at, and its position is its epoch. A writer appends
+under its claim only once the claim is committed, since a position names
+one record only once committed, and a claim a later view replaced leaves
+its position to another, perhaps another writer's claim. The relay appends a
 writer's records only under the epoch in force, and refuses others as
 fenced, so a writer once claimed past appends nothing more. A floor is
 the position below which a page node holds the records in a checkpoint,
@@ -38411,9 +38414,9 @@ which it was given the log in its file, digested by XXH3, written again
 as each changes, so a member opened again knows them without reading its
 journal through. As a backup it is given the committed records and
 takes the claims and floors among them. A member promoted takes as the
-claim in force the last it was given, unless the log past
-it holds a later one, since a claim it appended as primary and was never
-given may be one a later view replaced.
+claim in force the last it was given, unless the log past it holds a
+later one, since a claim it appended as primary and was never given may
+be one a later view replaced.
 
 #### D3102. A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt
 

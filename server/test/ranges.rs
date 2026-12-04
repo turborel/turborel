@@ -83,12 +83,22 @@ fn transfer(ranges: &Arc<Ranges>, from: &str, to: &str) -> Result<(), RangeError
     txn.commit()
 }
 
-/// The accounts' total, read in one transaction.
+/// The accounts' total, read in one transaction, which a conflict refuses
+/// and another reads again.
 fn total(ranges: &Arc<Ranges>, accounts: &[&str]) -> i64 {
-    let mut txn = ranges.begin();
-    let sum = accounts.iter().map(|a| txn.get(a).unwrap().unwrap().parse::<i64>().unwrap()).sum();
-    txn.commit().unwrap();
-    sum
+    for _ in 0_u32..200_u32 {
+        let mut txn = ranges.begin();
+        let read: Result<Vec<Option<String>>, RangeError> = accounts.iter().map(|a| txn.get(a)).collect();
+        match read {
+            Ok(values) => {
+                txn.commit().unwrap();
+                return values.iter().map(|v| v.as_deref().unwrap().parse::<i64>().unwrap()).sum();
+            }
+            Err(RangeError::Conflict(_)) => std::thread::sleep(Duration::from_millis(5)),
+            Err(e @ (RangeError::Unknown(_) | RangeError::Failed(_))) => panic!("an audit failed: {e}"),
+        }
+    }
+    panic!("no audit read the accounts in 200 tries")
 }
 
 /// Verifies: [EXTENSION] RULES.md D3109. Four clients on threads of their

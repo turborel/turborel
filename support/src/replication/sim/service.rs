@@ -102,6 +102,11 @@ struct Writer {
     me: u64,
     /// The nonce and epoch of the claim it holds, if any.
     claim: Option<(u64, u64)>,
+    /// A claim appended and not yet known committed: its nonce, its
+    /// position and the view that appended it. A writer appends under a
+    /// claim only once it is committed, as the cluster's client does, since
+    /// a claim a later view replaced may leave its position to another.
+    claiming: Option<(u64, Lsn, u64)>,
     /// Records appended, not yet told synced: the last position and the
     /// view they were appended in.
     pending: Option<(Lsn, u64, Vec<Vec<u8>>)>,
@@ -141,6 +146,23 @@ fn target(runner: &Runner<Relays>, rng: &mut Rng) -> usize {
     serving_primary(runner).map_or_else(|| rng.index(runner.world().replicas()), |(index, _)| index)
 }
 
+/// Writer `writer` asks replica `index` whether its claim `nonce`, at
+/// `at` in `view`, is committed: held if it is, given up if refused in
+/// doubt, else asked again later.
+fn claimed(runner: &Runner<Relays>, rng: &mut Rng, (index, writer): (usize, &mut Writer), (nonce, at, view): (u64, Lsn, u64), told: &mut Told) {
+    let answer = ask(runner, rng, index, &Request::Sync { group: GROUP, through: at, view });
+    if let Some(Answer::Synced(committed)) = answer
+        && committed >= at
+    {
+        writer.claim = Some((nonce, at.0));
+        told.report.claims = told.report.claims.saturating_add(1);
+        return;
+    }
+    if !matches!(answer, Some(Answer::Refused(Refusal::Failed(_)))) {
+        writer.claiming = Some((nonce, at, view));
+    }
+}
+
 /// Writer `writer` acts once: claims, appends or syncs.
 fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut Told) {
     let index = target(runner, rng);
@@ -162,12 +184,15 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
         writer.pending = Some((through, view, records));
         return;
     }
+    if let Some((nonce, at, view)) = writer.claiming.take() {
+        claimed(runner, rng, (index, writer), (nonce, at, view), told);
+        return;
+    }
     let Some((nonce, epoch)) = writer.claim.filter(|_| !rng.chance(CLAIMS)) else {
         let nonce = rng.bits();
         let address = format!("writer{}:{nonce}", writer.me);
-        if let Some(Answer::Claimed { at, .. }) = ask(runner, rng, index, &Request::Claim { group: GROUP, nonce, address }) {
-            writer.claim = Some((nonce, at.0));
-            told.report.claims = told.report.claims.saturating_add(1);
+        if let Some(Answer::Claimed { at, view }) = ask(runner, rng, index, &Request::Claim { group: GROUP, nonce, address }) {
+            (writer.claim, writer.claiming) = (None, Some((nonce, at, view)));
         }
         return;
     };
