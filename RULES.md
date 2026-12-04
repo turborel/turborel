@@ -1200,7 +1200,8 @@ as the core of its verification approach (§8).
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
-| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
+| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience |
+| D2918 | A login refused as its database is opened again has SQLSTATE 08T02 of its own, and a client makes its round of the hosts again on it within its connect timeout |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -30099,7 +30100,7 @@ learns from the database's position that the log is committed that far
 
 While a database is opened again in place, its state is that before it
 was first opened, then its checkpoint's. A login meanwhile is refused
-with SQLSTATE 08004 (`Database::refuse_while_reopening`), not counted
+with SQLSTATE 08T02 (`Database::refuse_while_reopening`), not counted
 as a failed login. A session of an earlier service is refused with
 SQLCODE -919, SQLSTATE 08006, a connection lost, which clients and
 pools take as a reason to connect again. SQLCODE -910, the class of
@@ -30117,7 +30118,7 @@ node alone until its next reopen. So the call keeps the service it was
 admitted under, and each change of the definitions it makes, a restore
 point and a reconfiguration of the group included, is refused as its
 statement would be as it begins. That is SQLSTATE 08006 once a reopen
-has begun its service, and 08004 for a session begun while the database
+has begun its service, and 08T02 for a session begun while the database
 is being opened again. The check is made under the turn to change the
 definitions (D57). It covers every statement that changes the
 definitions outside a transaction. They are CREATE, ALTER and DROP USER,
@@ -30370,14 +30371,14 @@ database is opened again, but only one that begins then.
 So a login keeps the service it began in (`Database::login_service`).
 An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
-If it was, the login is rejected with SQLCODE -919, SQLSTATE 08004, as
+If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
 refusal says nothing of the password. A login accepted needs no such
 check, its session refused as of an earlier service (D1413) or of a user
 dropped (D43).
 
 The test begins a login on a following database, opens it again in
-place, and finds the login rejected with 08004, and one begun after it
+place, and finds the login rejected with 08T02, and one begun after it
 taken, the user there. A mutation lets a login begun before a reopen
 through.
 
@@ -30412,7 +30413,7 @@ ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
 On a full disk the database's opening again fails too, of I/O, so it is
 tried again with the journal (D57). Meanwhile logins are refused with
-SQLSTATE 08004, as the database is being opened again. The database is
+SQLSTATE 08T02, as the database is being opened again. The database is
 deposed and opened again on each try, though the replica fails again
 before it moves on, as one started again in a view change does writing
 its view as it starts. Its job asks for that whatever the turn met, and
@@ -31939,7 +31940,7 @@ does. No new frame, message or role is needed.
   serve, since a primary deposed can learn that only from the group.
 - Clients see what a view change shows them. A session of the old
   primary fails with SQLSTATE 08006 as its service ends (D1413), and a
-  login while the database opens again is refused with 08004.
+  login while the database opens again is refused with 08T02.
 
 The simulator's plan `handing` asks a primary hand-overs at random to a
 member at random, through partitions, crashes and lost journals, both
@@ -38806,12 +38807,12 @@ or their machines are reused, so the state taken out keeps the highest
 number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
 a new member numbered no higher, as for any group.
 
-#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord
+#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience
 
 A replica's database is opened again in place as its node starts, as
 it is deposed, and as a member taken out first serves alone. Until it
 is open its users and rows are those of its last checkpoint, so a login
-meanwhile is refused with SQLCODE -919 and SQLSTATE 08004, as is one
+meanwhile is refused with SQLCODE -919 and SQLSTATE 08T02, as is one
 during which it was opened again (D1413, D1427). The refusal is right,
 and it passes. A test of the program that connected once, at a moment a
 test runner's load put inside a reopen, failed at random.
@@ -38820,25 +38821,54 @@ So the tests' logins at a member (`turboreld/test/replication.rs`
 `past_reopen`) connect again while refused for a reopen, each 20 ms,
 for at most the patience every step of a group is given, as a reopen
 applies what the group committed past the database's checkpoint, which
-is such a step. A refusal is a reopen's only if its message says the
-database is opened again, as other refusals share the SQLSTATE. Any
-other outcome is taken at once, and the last refusal past the bound
-fails the test. Every helper that logs in at a member does so, and none
-sleeps a set time.
+is such a step. A refusal is a reopen's by its SQLCODE and SQLSTATE
+alone, -919 and 08T02 (D2918). Any other outcome is taken at once, and
+the last refusal past the bound fails the test. Every helper that logs
+in at a member does so, and none sleeps a set time.
 
 The manual's examples run on a group of three in one process
 (`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
 soon as the first member served, and a view change as the members
-settled could depose it before the change committed. They now make the
-owner, and make it own the database, again until each shows done,
-within the same bound.
+settled could depose it before the change committed, or end the
+examples' session between two examples. The setup now makes the owner,
+and makes it own the database, again until each shows done, and then
+waits, within the same bound, until the group has settled. The first
+member serves a view whose reads it confirmed, so no view change is
+under way there, and every member knows that view and no other, linked
+to every member. Only then do the examples begin.
 
-The client and the command-line client do not connect again of their
-own accord. A refusal for a reopen is told only by its message, which
-a client is not to read, and an application may prefer another member
-of its target list (D201), which the client already tries next. The
-manual tells the operator that such a login is refused with 08004 and
-that the client connects again.
+The client and the command-line client connect again too (D2918).
+
+#### D2918. A login refused as its database is opened again has SQLSTATE 08T02 of its own, and a client makes its round of the hosts again on it within its connect timeout
+
+The refusal of a login while a database is opened again in place, or
+during which it was (D1413, D1427), was 08004, which a server's other
+refusals share, as past SERVER.MAX_CONNECTIONS or a user's CONNECTION
+LIMIT, or of a version not spoken. A client could tell it from them only
+by its words, which are for a person. It now has 08T02, an
+implementation-defined subclass of class 08 beside 08T01 (D2486)
+[ISO/IEC 9075-2:2023 §24.1]. The rule a failure carries names a
+standard's rule broken, and the manual cites no decision, so the
+refusal is told by its SQLSTATE and its rule stays none. The wire, the
+code and the format are as they were, and every version stays 1.
+
+The refusal passes once the database is open, which takes as long as
+applying what the group committed past the database's checkpoint. A
+client given one host gained nothing from trying the next, so the
+client library's connect (`Settings::connect`), which `turborel` and a
+pool use, makes its round of the hosts again when it kept none and one
+refused so (`client/src/failover/again.rs`). It waits first as long as
+the round took, then twice the wait before each time, so connecting
+costs the servers at most half of the time, and it makes no round whose
+wait would end past the connect timeout from the first. With no connect
+timeout it makes none, as nothing bounds the wait. 08T01 still ends the
+connecting at once, and any other failure is given as before. The low
+`connection::connect` of one address is left as it is, a single try.
+
+The test of the rule takes a round refused for a reopen as one to make
+again within the timeout and no other, by the SQLSTATE alone, never with
+no timeout, and the waits as they double. The server's tests of logins
+across a reopen read 08T02 (`server/test/reopened.rs`).
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

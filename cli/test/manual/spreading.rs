@@ -2,7 +2,7 @@
 //! run as printed, on a group of three members in one process, as the
 //! chapter of replication's are (`replication.rs`).
 
-use super::replication::{connected, eventually, member, owned, ports};
+use super::replication::{connected, eventually, member, owned, ports, settled};
 use super::{Client, Example, examples};
 use crate::common::Scratch;
 
@@ -21,6 +21,7 @@ fn the_spreading_examples_run_as_printed() {
     assert!(eventually(|| first.replica.driver().serving().is_some()));
     owned(&first.db);
     assert!(eventually(|| connected(&first.db) == Some(3)), "its links are up");
+    assert!(eventually(|| settled(&group)), "the group settles in one view");
     first
         .db
         .schema(

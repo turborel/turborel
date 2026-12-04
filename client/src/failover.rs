@@ -6,10 +6,16 @@
 //! settings ask (`role.rs`) is kept. Another is left and the next tried.
 //! No server kept, the failure says why each was not. A refusal not to be
 //! retried, SQLSTATE 08T01, ends the connecting at once (RULES.md D2486).
+//! A round that kept none, a host refusing as its database is opened
+//! again, SQLSTATE 08T02, is made again within the connect timeout
+//! (`failover/again.rs`, RULES.md D2918).
+
+mod again;
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::net::{SocketAddr, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 use turborel::error::{Code, SqlError, SqlState};
 use turborel_protocol::Failure;
@@ -100,12 +106,39 @@ impl Settings {
     ///
     /// A server's refusal not to be retried, SQLSTATE 08T01, as it told it,
     /// no host after it tried (RULES.md D2486). Else the one server's
-    /// failure, if there was one. Else SQLSTATE 08001,
+    /// failure, if there was one, the round of the hosts made again while
+    /// one refuses as its database is opened again and the connect timeout
+    /// allows (RULES.md D2918). Else SQLSTATE 08001,
     /// saying why each was not kept, of the last one's SQLSTATE where
     /// that was a refusal of the user (class 28). SQLSTATE 28000 before
     /// any connection, for a channel binding required by a mechanism that
     /// binds none.
     pub fn connect(&self) -> Result<Connected> {
+        let began = Instant::now();
+        let mut wait = Duration::ZERO;
+        loop {
+            let round = Instant::now();
+            let tried = match self.round() {
+                Ok(Ok(connection)) => return Ok(connection),
+                Ok(Err(tried)) => tried,
+                Err(failure) => return Err(failure),
+            };
+            wait = again::pause(wait, round.elapsed());
+            if !again::again(&tried, (began.elapsed(), wait), self.connect_timeout) {
+                return Err(none_kept(tried));
+            }
+            std::thread::sleep(wait);
+        }
+    }
+
+    /// One round of the hosts, in the order the settings say: a connection
+    /// kept, or each failure in turn, or a refusal not to be retried.
+    ///
+    /// # Errors
+    ///
+    /// A refusal not to be retried, SQLSTATE 08T01, or a failure of the
+    /// settings' TLS.
+    fn round(&self) -> Result<std::result::Result<Connected, Vec<(String, Failure)>>> {
         let mut hosts = self.hosts.clone();
         if self.load_balance == LoadBalance::Random {
             shuffle(&mut hosts, seed());
@@ -115,14 +148,14 @@ impl Settings {
         for host in &hosts {
             for (at, target) in Settings::targets(host, self.tls.server_name.as_ref(), tls.as_ref()) {
                 match target.and_then(|t| self.attempt(host, &t)) {
-                    Ok(connection) => return Ok(connection),
+                    Ok(connection) => return Ok(Ok(connection)),
                     // [EXTENSION] Not to be retried, here or at the next host (RULES.md D2486).
                     Err(failure) if not_retried(&failure) => return Err(failure),
                     Err(failure) => tried.push((at, failure)),
                 }
             }
         }
-        Err(none_kept(tried))
+        Ok(Err(tried))
     }
 
     /// The TLS the settings' mode makes, if any.

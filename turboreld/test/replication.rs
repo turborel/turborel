@@ -75,17 +75,15 @@ pub(crate) fn member_line(
 /// The SQLCODE of a node's refusal of a login while its database is
 /// opened again in place (RULES.md D1413, D1427).
 const REOPENING_SQLCODE: i32 = -919;
-/// Its SQLSTATE, which other refusals of a login share.
-const REOPENING_SQLSTATE: &str = "08004";
-/// What its message says, and no other refusal of that SQLSTATE's does.
-const REOPENING_SAYS: &str = "opened again";
+/// Its SQLSTATE, which no other refusal has (RULES.md D2918).
+const REOPENING_SQLSTATE: &str = "08T02";
 
 /// Whether `failure` is a node's refusal of a login while its database is
 /// opened again, as it starts, is deposed or is taken out, or was opened
 /// again while the login was checked. It passes once the database is
-/// open, and a client connects again (RULES.md D1413, D1427, D2917).
+/// open, and a client connects again (RULES.md D1413, D1427, D2917, D2918).
 fn reopening(failure: &Failure) -> bool {
-    failure.sqlcode == REOPENING_SQLCODE && failure.sqlstate == REOPENING_SQLSTATE && failure.message.contains(REOPENING_SAYS)
+    failure.sqlcode == REOPENING_SQLCODE && failure.sqlstate == REOPENING_SQLSTATE
 }
 
 /// \[DESIGN\] What `attempt`, a login, gives once it is not refused for a

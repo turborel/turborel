@@ -374,7 +374,10 @@ SQLSTATE 08T01, with SQLCODE -919, refuses a connection that is not to
 be retried. A client gives it as the server told it, its message whole,
 never tries the same server again on its own, and never tries the next
 of several hosts. 08004 and 08006 a client may retry or pass for the next
-host. The server sends 08T01 while the node's operator holds the
+host. 08T02 refuses a login while the database is opened again in place,
+and passes once it is open, so a client connects again on its own within
+its connect timeout, each wait twice the one before, at least as long as
+its round of the hosts took (RULES.md D2918). The server sends 08T01 while the node's operator holds the
 database REFUSED, once the credentials are proved, in place of Ready,
 and to a session already open in reply to its next request. The message
 is DATABASE.HOLD_MESSAGE as the operator wrote it

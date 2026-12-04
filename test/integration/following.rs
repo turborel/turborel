@@ -593,7 +593,7 @@ fn a_login_the_database_was_opened_again_during_is_rejected_not_refused() {
     db.refuse_reopened_since(opened).unwrap();
     db.depose().unwrap();
     db.reopen().unwrap();
-    assert_eq!(db.refuse_reopened_since(opened).unwrap_err().sqlstate(), SqlState::CONNECTION_REJECTED);
+    assert_eq!(db.refuse_reopened_since(opened).unwrap_err().sqlstate(), SqlState::REOPENING);
     let again = db.login_service().unwrap();
     db.refuse_reopened_since(again).unwrap();
     assert_eq!(db.verifier("ANN").unwrap().as_deref(), Some(&b"verifier"[..]));

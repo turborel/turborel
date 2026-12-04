@@ -6,7 +6,9 @@
 //! uncommitted, the member taken out again though alone, the numbers the
 //! group gave forgotten, and the request never removed. Of the commands,
 //! the directory written while a server holds it, and a directory of no
-//! journal taken.
+//! journal taken. Of a login refused as its database is opened again
+//! (RULES.md D2918), its SQLSTATE shared with other refusals, and a
+//! client's round made again never, or past its connect timeout.
 
 use super::super::{Mutation, Package};
 
@@ -26,11 +28,13 @@ const ALONE: &str = "vr::recovery::tests::a_member_taken_out_enters_the_next_epo
 const KEPT: &str = "vr::recovery::tests::a_member_alone_already_is_kept_and_one_of_no_state_refused";
 /// The program's test of a group recovering its owner's password.
 const RECOVERS: &str = "recovered::a_group_recovers_its_owners_lost_password";
+/// The client's test of a round made again.
+const AGAIN: &str = "failover::again::tests::a_round_refused_for_a_reopen_is_made_again_within_the_timeout";
 /// The program's test of a member taken out and grown back.
 const GROWS: &str = "taken_out::a_member_taken_out_grows_back_to_three";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OWNER_RECOVERY: [Mutation; 10] = [
+pub const OWNER_RECOVERY: [Mutation; 13] = [
     Mutation {
         name: "owner-recovery-replaces-any",
         package: Package::Server,
@@ -130,5 +134,35 @@ pub const OWNER_RECOVERY: [Mutation; 10] = [
         replacement: "if false {",
         integration: &["recovered::user_recover_alone_and_on_no_member", "taken_out::alone_is_refused_but_on_a_member_that_ran"],
         unit: &[],
+    },
+    Mutation {
+        name: "reopen-refusal-shared",
+        package: Package::Core,
+        breaks: "a login refused while the database is opened again has the SQLSTATE other refusals have, so no client tells it",
+        file: "src/db/database/service.rs",
+        original: "\n        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING))",
+        replacement: "\n        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED))",
+        integration: &[],
+        unit: &["db::database::tests::a_change_is_refused_only_for_a_call_of_a_service_ended"],
+    },
+    Mutation {
+        name: "reopen-never-made-again",
+        package: Package::Client,
+        breaks: "a client's round refused for a reopen is never made again",
+        file: "client/src/failover/again.rs",
+        original: "within && tried.iter().any(|(_, failure)| reopening(failure))",
+        replacement: "within && tried.is_empty()",
+        integration: &[],
+        unit: &[AGAIN],
+    },
+    Mutation {
+        name: "reopen-made-again-unbounded",
+        package: Package::Client,
+        breaks: "a client's round refused for a reopen is made again past its connect timeout, or with none",
+        file: "client/src/failover/again.rs",
+        original: "limit.is_some_and(|limit| spent.saturating_add(pause) < limit)",
+        replacement: "true",
+        integration: &[],
+        unit: &[AGAIN],
     },
 ];
