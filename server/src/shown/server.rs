@@ -17,6 +17,9 @@
 //! goes on as they do when it is opened again in place.
 //! SERVER_COUNTING_SINCE is when the server's own began, as it started
 //! (RULES.md D2551). A reader sees a reset by either moving.
+//! BACKUP_TARGETS shows the node's BACKUP.TARGETS as it holds now, so a
+//! reader sees where backups may go and that a SIGHUP took the file's list
+//! (RULES.md D3055).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,13 +27,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use turborel::catalog::ColumnDesc;
 use turborel::db::{Counting, EndedCounts};
 use turborel::error::Result;
+use turborel::settings::BACKUP_TARGETS;
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
 use turborel::value::datetime::utc_of_unix;
 
 use super::activity::{time, time_column};
-use super::{Shown, count, counted, counted_or_null};
+use super::{Shown, count, counted, counted_or_null, text};
 
 /// The columns of the server's own counts, then the database's
 /// transactions, in order.
@@ -39,6 +43,8 @@ const OWN: [&str; 7] = ["WORKERS_BUSY", "STATEMENTS_WAITING", "CONNECTIONS", "RE
 /// work, never null, in order.
 const WORK: [&str; 9] =
     ["ROWS_READ", "ROWS_WRITTEN", "BYTES_RECEIVED", "BYTES_SENT", "POOL_HITS", "POOL_MISSES", "PAGES_READ", "PAGES_WRITTEN", "LOG_BYTES"];
+/// The characters of BACKUP_TARGETS, as many as BACKUP.TARGETS holds.
+const TARGETS_LENGTH: u32 = 65_536;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
 pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
@@ -66,6 +72,8 @@ impl SystemTable for Server {
         columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
         // [EXTENSION] When the counts began, the database's and the server's own (RULES.md D2551).
         columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
+        // [DESIGN] The node's targets of backups (RULES.md D3055).
+        columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
         columns
     }
 
@@ -102,6 +110,7 @@ impl SystemTable for Server {
             sessions.last_ended.map_or(Value::Null, time),
             work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
             time(utc_of_unix(shown.started.get())),
+            Value::Char(seen.state.settings().word(BACKUP_TARGETS).into()),
         ]])
     }
 }

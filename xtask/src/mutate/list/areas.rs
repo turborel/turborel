@@ -174,7 +174,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 40] {
+pub fn core() -> [&'static [Mutation]; 41] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -191,6 +191,7 @@ pub fn core() -> [&'static [Mutation]; 40] {
         &super::regex_vectors::REGEX_VECTORS,
         &super::SHADOW,
         &super::backup::BACKUP,
+        &super::backup_targets::BACKUP_TARGETS,
         &oltp::OLTP,
         &order_entry::ORDER_ENTRY,
         &txn_layer::TXN_LAYER,
@@ -491,7 +492,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 17] {
+fn newest() -> [&'static [Mutation]; 18] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -510,6 +511,7 @@ fn newest() -> [&'static [Mutation]; 17] {
         &owner_recovery::OWNER_RECOVERY,
         &super::future_privileges::FUTURE_PRIVILEGES,
         &connection_ends::CONNECTION_ENDS,
+        &super::member_ports::MEMBER_PORTS,
     ]
 }
 

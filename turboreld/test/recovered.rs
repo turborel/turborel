@@ -37,9 +37,7 @@ pub(crate) fn stopped(running: Running) {
 /// The command lines of a group of three under `scratch`, each with
 /// `PASSWORD_SETTINGS`.
 pub(crate) fn lines(scratch: &Scratch, pki: &turborel_test_support::tls::Pki) -> Vec<Vec<String>> {
-    let held: Vec<std::net::TcpListener> = (0..3).map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(3);
     (1..=3)
         .map(|me| {
             let mut line = line(scratch, (me, &ports), pki);
