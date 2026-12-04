@@ -11,13 +11,20 @@
 //!                    1 and str), schema (str), kind u8 (0 tables, 1
 //!                    views, 2 sequences), action u8 (FutureAction's
 //!                    order, from 0), grantable u8
+//! wide ones:         count u32, each grantor (str), grantee (0 PUBLIC, or
+//!                    1 and str), scope u8 (0 all schemas, or 1 and the
+//!                    owner (str) of the schemas), kind u8, action u8,
+//!                    grantable u8
 //! ```
 //!
-//! A checkpoint's image keeps them at its end, so an image written before
-//! there were any ends before them and reads whole, with none
-//! (`db/image.rs`, RULES.md D3037).
+//! The first list holds those of one schema, the second those of every
+//! schema or of every schema an identifier owns (RULES.md D3250). A
+//! checkpoint's image keeps them at its end, so an image written before
+//! there were any ends before them and reads whole, with none, and one
+//! written before there were wide ones ends before the second list and
+//! reads with none of those (`db/image.rs`, RULES.md D3037, D3257).
 
-use crate::ast::SchemaObjects;
+use crate::ast::{SchemaObjects, SchemaScope};
 use crate::bytes::{Put, Reader, count_of};
 use crate::error::Result;
 
@@ -86,17 +93,17 @@ const TABLED: &[FutureAction] = &[
     FutureAction::Trigger,
 ];
 
-/// \[EXTENSION\] RULES.md D3030 One privilege on the future objects of one
-/// kind of one schema, granted by one authorization identifier to one
-/// grantee.
+/// \[EXTENSION\] RULES.md D3030, D3250 One privilege on the future objects
+/// of one kind of one schema, or of many, granted by one authorization
+/// identifier to one grantee.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FutureGrant {
     /// The `<authorization identifier>` that granted it.
     pub grantor: String,
     /// The grantee, an `<authorization identifier>`, or none for PUBLIC.
     pub grantee: Option<String>,
-    /// The schema whose objects take it.
-    pub schema: String,
+    /// The schemas whose objects take it.
+    pub scope: SchemaScope,
     /// The kind of object that takes it.
     pub kind: SchemaObjects,
     /// The privilege.
@@ -118,25 +125,38 @@ const fn kind_tag(kind: SchemaObjects) -> u8 {
 /// The kinds, in the order their stored tags count.
 const KINDS: [SchemaObjects; 3] = [SchemaObjects::Tables, SchemaObjects::Views, SchemaObjects::Sequences];
 
-/// Writes `grants` as the layout above says.
+/// Writes `grants` as the layout above says, those of one schema first.
 pub(crate) fn put_future_grants(out: &mut Vec<u8>, grants: &[FutureGrant]) {
-    out.put_u32(count_of(grants.len()));
-    for g in grants {
-        out.put_str(&g.grantor);
-        out.put_u8(u8::from(g.grantee.is_some()));
-        if let Some(grantee) = &g.grantee {
-            out.put_str(grantee);
+    let (one, wide): (Vec<&FutureGrant>, Vec<&FutureGrant>) = grants.iter().partition(|g| g.scope.schema().is_some());
+    for list in [one, wide] {
+        out.put_u32(count_of(list.len()));
+        for g in list {
+            out.put_str(&g.grantor);
+            put_optional(out, g.grantee.as_deref());
+            match &g.scope {
+                SchemaScope::Schema(s) => out.put_str(s),
+                SchemaScope::All => out.put_u8(0),
+                SchemaScope::OwnedBy(u) => put_optional(out, Some(u)),
+            }
+            out.put_u8(kind_tag(g.kind));
+            let action = FutureAction::ALL.iter().position(|a| *a == g.action).unwrap_or_default();
+            out.put_u8(u8::try_from(action).unwrap_or_default());
+            out.put_u8(u8::from(g.grantable));
         }
-        out.put_str(&g.schema);
-        out.put_u8(kind_tag(g.kind));
-        let action = FutureAction::ALL.iter().position(|a| *a == g.action).unwrap_or_default();
-        out.put_u8(u8::try_from(action).unwrap_or_default());
-        out.put_u8(u8::from(g.grantable));
+    }
+}
+
+/// Writes `text` as 0 for none, or 1 and the string.
+fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
+    out.put_u8(u8::from(text.is_some()));
+    if let Some(text) = text {
+        out.put_str(text);
     }
 }
 
 /// The grants `put_future_grants` wrote, or none of an older image that
-/// ends before them (RULES.md D3037).
+/// ends before them, and none of the wide ones of one that ends before
+/// those (RULES.md D3037, D3257).
 ///
 /// # Errors
 ///
@@ -146,18 +166,30 @@ pub(crate) fn future_grants(r: &mut Reader<'_>) -> Result<Vec<FutureGrant>> {
     if r.at_end() {
         return Ok(Vec::new());
     }
-    (0..r.u32()?).map(|_| future_grant(r)).collect()
+    let mut grants = (0..r.u32()?).map(|_| future_grant(r, false)).collect::<Result<Vec<_>>>()?;
+    if !r.at_end() {
+        for _ in 0..r.u32()? {
+            grants.push(future_grant(r, true)?);
+        }
+    }
+    Ok(grants)
 }
 
-/// One grant `put_future_grants` wrote.
-fn future_grant(r: &mut Reader<'_>) -> Result<FutureGrant> {
+/// One grant `put_future_grants` wrote, of the second list if `wide`.
+fn future_grant(r: &mut Reader<'_>, wide: bool) -> Result<FutureGrant> {
     let grantor = r.str()?;
     let grantee = if flag(r)? { Some(r.str()?) } else { None };
-    let schema = r.str()?;
+    let scope = if !wide {
+        SchemaScope::Schema(r.str()?)
+    } else if flag(r)? {
+        SchemaScope::OwnedBy(r.str()?)
+    } else {
+        SchemaScope::All
+    };
     let kind = KINDS.get(usize::from(r.u8()?)).copied().ok_or_else(|| r.corrupt("a future privilege's kind is not known"))?;
     let action =
         FutureAction::ALL.get(usize::from(r.u8()?)).copied().ok_or_else(|| r.corrupt("a future privilege's action is not known"))?;
-    Ok(FutureGrant { grantor, grantee, schema, kind, action, grantable: flag(r)? })
+    Ok(FutureGrant { grantor, grantee, scope, kind, action, grantable: flag(r)? })
 }
 
 /// A flag, 0 or 1.
@@ -175,7 +207,8 @@ mod tests {
     use crate::error::Code;
 
     fn grant(grantee: Option<&str>, kind: SchemaObjects, action: FutureAction) -> FutureGrant {
-        FutureGrant { grantor: "ANN".into(), grantee: grantee.map(str::to_owned), schema: "S".into(), kind, action, grantable: true }
+        let scope = SchemaScope::Schema("S".into());
+        FutureGrant { grantor: "ANN".into(), grantee: grantee.map(str::to_owned), scope, kind, action, grantable: true }
     }
 
     /// Verifies: [EXTENSION] RULES.md D3030, D3037. The future privileges
@@ -195,15 +228,41 @@ mod tests {
         assert_eq!(future_grants(&mut Reader::new(&[], "test")).unwrap(), Vec::new());
         let mut one = Vec::new();
         put_future_grants(&mut one, &written[..1]);
-        // The kind, the action and the grantable flag are its last bytes.
-        let [.., kind, action, flag] = one.as_slice() else { panic!("too short") };
+        // The kind, the action and the grantable flag are its last bytes
+        // before the count of none wide.
+        let first = &one[..one.len().checked_sub(4).unwrap()];
+        assert_eq!(future_grants(&mut Reader::new(first, "test")).unwrap(), written[..1], "it ends before the wide ones");
+        let [.., kind, action, flag] = first else { panic!("too short") };
         assert_eq!((*kind, *action, *flag), (2, 6, 1));
-        let body = &one[..one.len().checked_sub(3).unwrap()];
+        let body = &first[..first.len().checked_sub(3).unwrap()];
         for bad in [[9, 6, 1], [2, 9, 1], [2, 6, 2]] {
-            let broken = [body, bad.as_slice()].concat();
+            let broken = [body, bad.as_slice(), &[0; 4]].concat();
             let refused = future_grants(&mut Reader::new(&broken, "test")).unwrap_err();
             assert_eq!(refused.code, Code::Corrupt, "{bad:?}");
         }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3250, D3257. The privileges on the
+    /// future objects of every schema and of the schemas an identifier
+    /// owns read back as written, after those of one schema. A scope tag
+    /// not written is refused with SQLCODE -916.
+    #[test]
+    fn wide_future_privileges_read_back_as_written() {
+        let all = FutureGrant { scope: SchemaScope::All, ..grant(Some("R"), SchemaObjects::Tables, FutureAction::Select) };
+        let owned = FutureGrant { scope: SchemaScope::OwnedBy("U".into()), ..grant(None, SchemaObjects::Views, FutureAction::Trigger) };
+        let one = grant(Some("R"), SchemaObjects::Sequences, FutureAction::Usage);
+        let written = vec![one, all, owned];
+        let mut out = Vec::new();
+        put_future_grants(&mut out, &written);
+        assert_eq!(future_grants(&mut Reader::new(&out, "test")).unwrap(), written);
+        let mut wide = Vec::new();
+        put_future_grants(&mut wide, &written[1..2]);
+        // No grant of one schema, then one wide: its scope tag follows the
+        // grantor ANN and the grantee R.
+        let tag = 4 + 4 + (4 + 3) + 1 + (4 + 1);
+        assert_eq!(wide.get(tag), Some(&0), "all schemas");
+        wide[tag] = 2;
+        assert_eq!(future_grants(&mut Reader::new(&wide, "test")).unwrap_err().code, Code::Corrupt);
     }
 
     /// Verifies: [EXTENSION] RULES.md D3031. ALL PRIVILEGES on future

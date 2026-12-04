@@ -354,7 +354,7 @@ mod tests {
         kept.snapshot.future = vec![crate::catalog::FutureGrant {
             grantor: "ANN".into(),
             grantee: None,
-            schema: "ANN".into(),
+            scope: crate::ast::SchemaScope::Schema("ANN".into()),
             kind: crate::ast::SchemaObjects::Views,
             action: crate::catalog::FutureAction::Trigger,
             grantable: true,
@@ -363,9 +363,52 @@ mod tests {
         assert_eq!((&read.snapshot.future, &read.snapshot.default_roles), (&kept.snapshot.future, &kept.snapshot.default_roles));
         kept.snapshot.future.clear();
         let none = kept.encode().unwrap();
-        let older = &none[..none.len() - 4];
+        let older = &none[..none.len() - 8];
         let old = Image::decode(older, &TypeRegistry::default()).unwrap();
         assert!(old.snapshot.future.is_empty() && old.snapshot.default_roles == kept.snapshot.default_roles, "it reads whole");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3037, D3257. An image keeps the
+    /// privileges on every schema's future objects and on those of the
+    /// schemas an identifier owns after those of one schema, and reads them
+    /// back. Of every prefix of its future privileges, one that ends before
+    /// them, one that ends before the wide ones, and the whole read, with
+    /// none, with those of one schema alone, and with all, and every other
+    /// is refused with SQLCODE -916.
+    #[test]
+    fn every_cut_of_an_images_future_privileges_reads_whole_or_is_refused() {
+        use crate::ast::SchemaScope;
+        let mut kept = image(true);
+        let one = crate::catalog::FutureGrant {
+            grantor: "ANN".into(),
+            grantee: Some("R".into()),
+            scope: SchemaScope::Schema("ANN".into()),
+            kind: crate::ast::SchemaObjects::Tables,
+            action: crate::catalog::FutureAction::Select,
+            grantable: false,
+        };
+        let all = crate::catalog::FutureGrant { scope: SchemaScope::All, grantee: None, ..one.clone() };
+        let owned = crate::catalog::FutureGrant { scope: SchemaScope::OwnedBy("BOB".into()), grantable: true, ..one.clone() };
+        kept.snapshot.future = vec![one.clone(), all, owned];
+        let whole = kept.encode().unwrap();
+        assert_eq!(Image::decode(&whole, &TypeRegistry::default()).unwrap().snapshot.future, kept.snapshot.future);
+        let mut before = kept.clone();
+        before.snapshot.future.clear();
+        let start = before.encode().unwrap().len() - 8;
+        before.snapshot.future = vec![one];
+        let first = before.encode().unwrap().len() - 4;
+        for cut in start..=whole.len() {
+            let read = Image::decode(&whole[..cut], &TypeRegistry::default());
+            if cut == start {
+                assert!(read.unwrap().snapshot.future.is_empty(), "ends before them");
+            } else if cut == first {
+                assert_eq!(read.unwrap().snapshot.future, before.snapshot.future, "ends before the wide ones");
+            } else if cut == whole.len() {
+                assert_eq!(read.unwrap().snapshot.future.len(), 3);
+            } else {
+                assert_eq!(read.err().map(|e| e.code), Some(Code::Corrupt), "cut at {cut}");
+            }
+        }
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count

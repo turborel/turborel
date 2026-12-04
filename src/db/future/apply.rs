@@ -10,28 +10,35 @@
 //! of a view those its tables give it [X3.135-1986 §6.6 SR3b i]. A grantee
 //! the owner made able to grant them grants them in turn once its own are
 //! granted, so the grants are made in rounds, each of those whose grantor
-//! then holds them, until a round grants none.
+//! then holds them, until a round grants none. A privilege on the future
+//! objects of many schemas, every one or those an identifier owns, is
+//! taken by each object of a schema it takes, a grant of one who grants it
+//! of its own right made by the object's owner (`wide.rs`, RULES.md D3252).
 
 use std::sync::Arc;
 
 use super::super::State;
+use super::super::definitions::Defined;
+use super::wide::{as_taken, rooted, takes};
 use crate::ast::{Action, PrivilegeDefinition, PrivilegeObject, SchemaObjects, TableName};
 use crate::catalog::{Catalog, FutureAction, FutureGrant, QualifiedName, TemporaryKind, applicable, owner_of, sole};
 use crate::error::Result;
+use crate::txn::LockMode;
 
 /// The privileges ready to grant, one group for each grantor, grantee and
 /// grant option, in the order each first appears.
 type Groups = Vec<((String, Option<String>, bool), Vec<FutureAction>)>;
 
-/// \[EXTENSION\] RULES.md D3034 Which of `grants`, the privileges on
-/// schemas' future objects, stand. One stands if its grantor owns its
-/// schema, or holds the privilege grantably by one that stands. What stands
-/// is a fixed point found from the owners' up, so grants that grant each
-/// other in a cycle fall together, as privileges on a table do (`db/revoke.rs`).
-pub(in crate::db) fn standing(catalog: &dyn Catalog, grants: &[FutureGrant]) -> Vec<bool> {
+/// \[EXTENSION\] RULES.md D3034, D3255 Which of `grants`, the privileges on
+/// schemas' future objects, stand, the database's owner being `owner`. One
+/// stands if its grantor grants it of its own right (`wide::rooted`), or
+/// holds the privilege grantably by one that stands. What stands is a fixed
+/// point found from the owners' up, so grants that grant each other in a
+/// cycle fall together, as privileges on a table do (`db/revoke.rs`).
+pub(in crate::db) fn standing(catalog: &dyn Catalog, owner: Option<&str>, grants: &[FutureGrant]) -> Vec<bool> {
     let mut stands = vec![false; grants.len()];
     loop {
-        let next: Vec<bool> = grants.iter().zip(&stands).map(|(g, s)| *s || supported(catalog, grants, &stands, g)).collect();
+        let next: Vec<bool> = grants.iter().zip(&stands).map(|(g, s)| *s || supported((catalog, owner), grants, &stands, g)).collect();
         if next == stands {
             return stands;
         }
@@ -39,11 +46,11 @@ pub(in crate::db) fn standing(catalog: &dyn Catalog, grants: &[FutureGrant]) -> 
     }
 }
 
-/// Whether `g` is supported, its grantor the owner of its schema or a
-/// grantee, grantably, of one of `grants` that `stands`.
-fn supported(catalog: &dyn Catalog, grants: &[FutureGrant], stands: &[bool], g: &FutureGrant) -> bool {
+/// Whether `g` is supported, its grantor one who grants it of its own
+/// right or a grantee, grantably, of one of `grants` that `stands`.
+fn supported((catalog, owner): (&dyn Catalog, Option<&str>), grants: &[FutureGrant], stands: &[bool], g: &FutureGrant) -> bool {
     let who = sole(catalog, &g.grantor);
-    if who.includes(owner_of(catalog, &g.schema)) {
+    if rooted(catalog, owner, who, &g.scope) {
         return true;
     }
     grants.iter().zip(stands).any(|(h, s)| *s && h.grantable && super::same_privilege(h, g) && who.holds(h.grantee.as_deref()))
@@ -68,7 +75,12 @@ fn grouped(ready: Vec<FutureGrant>) -> Groups {
     for g in ready {
         let key = (g.grantor, g.grantee, g.grantable);
         match groups.iter().position(|(k, _)| *k == key).and_then(|at| groups.get_mut(at)) {
-            Some((_, actions)) => actions.push(g.action),
+            // Of one schema and of many alike, granted once.
+            Some((_, actions)) => {
+                if !actions.contains(&g.action) {
+                    actions.push(g.action);
+                }
+            }
             None => groups.push((key, vec![g.action])),
         }
     }
@@ -79,7 +91,8 @@ impl State {
     /// \[EXTENSION\] RULES.md D3033 Grants the object `name` of `kind`, just
     /// created, the privileges on its schema's future objects of its kind
     /// whose grantors hold them on it grantably, in rounds until none is
-    /// granted. A temporary table takes ALL PRIVILEGES of a grantor, grantee
+    /// granted, and those of many schemas that take its schema (RULES.md
+    /// D3252). A temporary table takes ALL PRIVILEGES of a grantor, grantee
     /// and grant option that grant every privilege of a table, and nothing
     /// else [ISO/IEC 9075:1992 §10.3 SR2]. A declared local temporary table
     /// takes none \[SR1\].
@@ -89,8 +102,10 @@ impl State {
     /// Those of a GRANT of the object, which a grantor that holds what it
     /// grants does not meet.
     pub(in crate::db) fn grant_future_on(&mut self, kind: SchemaObjects, name: &QualifiedName) -> Result<()> {
-        let of = |g: &&FutureGrant| g.schema == name.auth && g.kind == kind;
-        let mut pending: Vec<FutureGrant> = self.catalog.future_grants().iter().filter(of).cloned().collect();
+        let (catalog, owner) = (&*self.catalog, self.users.owner());
+        let of = |g: &&FutureGrant| g.kind == kind && takes(catalog, &g.scope, &name.auth);
+        let mut pending: Vec<FutureGrant> =
+            catalog.future_grants().iter().filter(of).map(|g| as_taken(catalog, owner, g, &name.auth)).collect();
         let temporary = self.catalog.table(name).and_then(|t| t.temporary);
         if pending.is_empty() || temporary.is_some_and(|t| t.kind == TemporaryKind::Declared) {
             return Ok(());
@@ -126,6 +141,20 @@ impl State {
         }
     }
 
+    /// \[EXTENSION\] RULES.md D3033, D3256 `defined`, of a CREATE of the
+    /// object `name` of `kind`, once the object takes its future privileges
+    /// (`grant_future_on`), holding the name of the privileges of many
+    /// schemas shared, so none is granted or revoked before it commits.
+    ///
+    /// # Errors
+    ///
+    /// Those of `grant_future_on`.
+    pub(in crate::db) fn with_future(&mut self, kind: SchemaObjects, name: &QualifiedName, mut defined: Defined) -> Result<Defined> {
+        self.grant_future_on(kind, name)?;
+        defined.locks.push((super::future_lock(), LockMode::Shared));
+        Ok(defined)
+    }
+
     /// Whether the grantor of `g` holds its privilege on the object `name`
     /// grantably, on some column of it at least for INSERT, UPDATE and
     /// REFERENCES, whose grant gives what it holds.
@@ -153,7 +182,7 @@ impl State {
     /// went.
     pub(in crate::db) fn settle_future(&mut self) -> bool {
         let all = self.catalog.future_grants().to_vec();
-        let stands = standing(&*self.catalog, &all);
+        let stands = standing(&*self.catalog, self.users.owner(), &all);
         if stands.iter().all(|s| *s) {
             return false;
         }
@@ -175,7 +204,7 @@ mod tests {
         FutureGrant {
             grantor: grantor.into(),
             grantee: Some(grantee.into()),
-            schema: "S".into(),
+            scope: crate::ast::SchemaScope::Schema("S".into()),
             kind: SchemaObjects::Tables,
             action: FutureAction::Select,
             grantable,
@@ -204,7 +233,7 @@ mod tests {
             grant("E", "F", true),
             grant("F", "E", true),
         ];
-        assert_eq!(standing(&catalog, &grants), [true, true, false, true, false, false, false]);
-        assert_eq!(standing(&catalog, &[]), [false; 0]);
+        assert_eq!(standing(&catalog, None, &grants), [true, true, false, true, false, false, false]);
+        assert_eq!(standing(&catalog, None, &[]), [false; 0]);
     }
 }
