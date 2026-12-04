@@ -3,7 +3,9 @@
 //! driver. Its positions are the consensus's. `append` steps the
 //! consensus, and `sync(p)` waits (`Wait`) until the consensus commits
 //! `p`. A record appended in a service that ended before it was committed
-//! is in doubt (RULES.md D25), and its sync fails. Its records are the
+//! is in doubt (RULES.md D25), and its sync fails. An append whose journal
+//! write failed once the consensus gave its position is in doubt too
+//! (SQLSTATE 08007, RULES.md D3401). Its records are the
 //! journal's as written. The database, opened to follow, reads them
 //! through its last checkpoint, then follows them through the position
 //! the log knows committed (`Log::committed`, `Database::open_following`,
@@ -14,16 +16,18 @@
 //! files, of one made as the database opens, its journal the file log in
 //! the directory's `log/`.
 
+mod storage;
+
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use turborel::db::{LogStorage, OpenedLog, StorePlace};
+use turborel::db::StorePlace;
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
-use crate::storage::{journal_dir, told};
+use crate::storage::journal_dir;
 use crate::{Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
@@ -56,14 +60,15 @@ impl Driver {
     /// client connects again, to the primary of the view then (RULES.md
     /// D1490). The replica's service is ending, or it hands its view on,
     /// or the log is of a service that ended (`service`, RULES.md D3112).
+    /// One whose journal write failed may yet commit, so its append is in
+    /// doubt (SQLSTATE 08007), never failed (`appending`, RULES.md D3401).
     fn append(&self, record: &[u8], service: Option<u64>) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
         if core.serving.is_none() || service.is_some_and(|s| s != core.services.last()) {
             return Err(not_taken());
         }
-        core.step(Input::Append(record.to_vec()))?;
-        let at = core.assigned.take().ok_or_else(not_taken)?;
+        let at = core.appending(Input::Append(record.to_vec()))?.ok_or_else(not_taken)?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
     }
@@ -77,8 +82,7 @@ impl Driver {
         if core.serving.is_none() {
             return Err(misuse("the log's replica serves as no primary"));
         }
-        core.step(Input::Reconfigure { record: record.to_vec(), configuration })?;
-        let at = core.assigned.take().ok_or_else(|| {
+        let at = core.appending(Input::Reconfigure { record: record.to_vec(), configuration })?.ok_or_else(|| {
             misuse(concat!(
                 "the log's replica serves as no primary, or reconfigures already, or a member added is numbered no higher ",
                 "than every number the group gave (RULES.md D1421), or too few members are kept for the new to join: ",
@@ -261,6 +265,23 @@ fn stopped_before(through: Lsn) -> SqlError {
         through.0
     );
     SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
+}
+
+/// \[EXTENSION\] The failure of an append whose record took position `at`
+/// in the consensus's log before `e`, its journal's write or a step after
+/// it, failed. The record may stand in the journal and commit in a later
+/// view, so whether it was written is known only from the log once the
+/// replica is started again (RULES.md D3401, D3402).
+fn append_in_doubt(at: Lsn, e: &SqlError) -> SqlError {
+    let why = format!(
+        concat!(
+            "[EXTENSION] RULES.md D3401: the record at position {} may stand though its write failed, ",
+            "so whether it is written is known only from the log: {}"
+        ),
+        at.0,
+        e.described()
+    );
+    SqlError::new(Code::InDoubt, why).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
 }
 
 /// \[DESIGN\] The refusal of a record the replica takes none for now,
@@ -481,78 +502,24 @@ impl GroupLogs {
     }
 }
 
-/// Whether a journal recovered holds anything, a state, a record, or
-/// records let go.
-fn holds_any(recovered: &Recovered) -> bool {
-    recovered.state.is_some() || !recovered.records.is_empty() || recovered.first > Lsn(0)
-}
-
 /// The name of `GroupLogs`, for messages and events.
 pub const GROUP_LOGS: &str = "group";
 
-impl LogStorage for GroupLogs {
-    fn name(&self) -> &'static str {
-        GROUP_LOGS
-    }
-
-    fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        if let Some(driver) = self.driver() {
-            return Ok(Some(OpenedLog { log: driver.log(), cut: 0 }));
-        }
-        let Some(files) = &self.files else { return Ok(None) };
-        if let Some(open) = &self.journal {
-            let opened = self.plugin_journal(open)?;
-            if !holds_any(&opened.1) {
-                *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = Some(opened);
-                return Ok(None);
-            }
-            return Ok(Some(OpenedLog { log: self.made_of(opened, false)?.log(), cut: 0 }));
-        }
-        let dir = journal_dir(place);
-        if !FileLog::exists(&**place.fs, &dir)? {
-            return Ok(None);
-        }
-        // `place.through` counts in the group's positions, not the
-        // journal's, so every segment is checked.
-        let (journal, recovery) =
-            FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
-        let driver = self.made(told(journal, place), false)?;
-        self.keep_remake(files, place, files.options.clone());
-        Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))
-    }
-
-    /// On files, whether the directory holds the journal. Of a driver
-    /// given, it holds none, as the journal is the driver's.
-    fn exists(&self, place: &StorePlace<'_>) -> Result<bool> {
-        if self.files.is_none() || self.driver().is_some() {
-            return Ok(false);
-        }
-        if let Some(open) = &self.journal {
-            let opened = self.plugin_journal(open)?;
-            let held = holds_any(&opened.1);
-            *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = Some(opened);
-            return Ok(held);
-        }
-        FileLog::exists(&**place.fs, &journal_dir(place))
-    }
-
-    fn create(&self, place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
-        if let Some(driver) = self.driver() {
-            return Ok(driver.log());
-        }
-        let files = self.files.as_ref().ok_or_else(|| misuse("the log storage has no driver"))?;
-        if let Some(open) = &self.journal {
-            return Ok(self.made_of(self.plugin_journal(open)?, true)?.log());
-        }
-        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..files.options.clone() };
-        let journal = FileLog::create(Arc::clone(place.fs), &journal_dir(place), Arc::clone(&place.formats.hash), options.clone())?;
-        let log = self.made(told(journal, place), true)?.log();
-        self.keep_remake(files, place, options);
-        Ok(log)
-    }
-}
-
 impl Core {
+    /// Steps the consensus with `input`, an append, and gives the position
+    /// it assigned the record, if one. A step that fails once a position
+    /// was assigned failed at or after the record's journal write, so the
+    /// append is in doubt (`append_in_doubt`, RULES.md D3401).
+    fn appending(&mut self, input: Input) -> Result<Option<Lsn>> {
+        let stepped = self.step(input);
+        let assigned = self.assigned.take();
+        match (stepped, assigned) {
+            (Ok(()), assigned) => Ok(assigned),
+            (Err(e), Some(at)) => Err(append_in_doubt(at, &e)),
+            (Err(e), None) => Err(e),
+        }
+    }
+
     /// \[EXTENSION\] The database holds every record before `before` in its
     /// files. The log may go through the last position past which the
     /// records before `before` hold at least `retain_bytes` (RULES.md D57),

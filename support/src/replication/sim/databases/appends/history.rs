@@ -28,7 +28,8 @@ pub(super) enum Op {
 pub(super) enum Outcome {
     /// Committed.
     Committed,
-    /// Rolled back before its commit was asked.
+    /// Rolled back before its commit was asked, or told rolled back by its
+    /// commit (SQLSTATE class 40).
     Aborted,
     /// Its commit failed: committed or not.
     Unknown,

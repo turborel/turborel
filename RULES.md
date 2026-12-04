@@ -1342,8 +1342,14 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
+| D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
+| D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
+| D3326 | A fall of the memory limit with no transaction open holds no grace, and ends one held before |
 | D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
 | D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
+| D3332 | A state transfer installed after its replica began leaving delivers its database nothing |
+| D3333 | The simulator checks a replica leaving is told `removed`, and its database refuses statements, within its driver's turn |
 | D3350 | A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds |
 | D3351 | DATABASE.HOLD and DATABASE.HOLD_MESSAGE stay the host's, and SET DATABASE of either refuses a holder of OPERATOR as it refuses the owner |
 | D3352 | No grant or revoke of OPERATOR is taken while the database is read only, so the owner grants the role before the switch is needed |
@@ -1355,6 +1361,8 @@ as the core of its verification approach (§8).
 | D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
 | D3365 | A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest |
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
+| D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
+| D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
 | D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
 | D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
@@ -41556,6 +41564,69 @@ the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
 
+#### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
+
+A change of the limit is followed by whichever caller swaps the limit
+followed first (`follow_limit`), and only that caller sizes the budgets
+anew and tells the change. Setting MEMORY.LIMIT_BYTES changes the
+settings and then applies them, so the job `turborel-memory`, which reads
+the limit each second, could see the new setting in between, swap it, and
+tell it on its own thread. The set then found nothing changed and
+returned before the change was told or the budget sized, and a test read
+the events too soon now and then. The job follows the source a program
+gives. So it now leaves a mismatch where the limit read or the limit
+followed comes from the setting, and the set or reset, which applies the
+settings next, follows it and tells it once before it returns. Every
+other change of the setting goes through that same apply. The test runs
+the job's work through a hook placed after the setting changed and
+before the limit is followed, and checks that the job left the change
+and that the set told it (`test/integration/memory_limit.rs`).
+
+#### D3324. A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it
+
+The limit followed is swapped first and the budgets sized after, so a
+reread or an apply of the settings on another thread that found the limit
+already swapped returned while the budget was still the old limit's. A
+test read the old budget after a reread now and then. Worse, an apply that
+lost the race took its snapshot before the claimer set the defaults that
+follow the limit, and could size the budget of no limit after the claimer
+had sized the new one, so the budget could be left at no limit's. Each thread that
+finds a change now claims it before it swaps the limit
+(`Follow::claim`), and holds the claim until the settings are applied and
+the change told. A thread that finds the change followed already waits
+for every claim of another thread to end (`Follow::wait_for_claims`). It
+waits on a condition variable, so no lock is held while the claimer's
+settings reach plug-ins (R-ERR-4), and a claim of its own thread is not
+waited for, so a plug-in told the settings may set one again. Two tests
+hold a claimer through a hook after its claim. One checks that a reread
+on another thread shows the new limit's budget, the other that a setting
+set on another thread does not return while the claim is held and leaves
+the new limit's budget (`test/integration/memory_limit.rs`).
+
+#### D3325. A job's run is counted once it ends, so a test that sees what a run did waits for the count
+
+INFORMATION_SCHEMA.JOBS counts a job's runs as they end, with the error
+of the last, and its STATE says RUNNING while one is under way. What a run does
+shows while it runs, as a pool grown in place shows before the run that
+grew it returns. Counting a run as it begins would count one whose
+outcome is not known yet, so the count stays where it is, and a test that
+saw the run's effect waits within its patience for the count, as the test
+of a raised limit now does (`test/integration/memory_limit.rs`).
+
+
+#### D3326. A fall of the memory limit with no transaction open holds no grace, and ends one held before
+
+A fall holds the budget's limit before as a grace for the transactions
+open then (D2962), and the job ends it once they have all ended. The first
+limit followed is a fall from none, so it held 1 GiB, and a fall before
+the job next ran kept that 1 GiB as its grace, as the grace is the
+greater of the two. A test of a transaction under way saw it once. A fall
+now keeps the transactions held by the fall before that are still open
+with those open now. With none, it holds no grace and ends one held
+before, else it holds the limit just before it. The test follows a limit
+with no job to settle it and checks each grace
+(`test/integration/memory_limit.rs`).
+
 #### D3330. A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal
 
 A replica that learns of an epoch whose members do not name it, whether
@@ -41594,6 +41665,39 @@ so programs testing the SQLCODE see no change. The core's test retires a
 following database and reads TBR04 where a backup's change reads 25000,
 and imports the retired one's export into a new member's database
 (`test/integration/following_disk_full.rs`).
+
+#### D3332. A state transfer installed after its replica began leaving delivers its database nothing
+
+A replica whose database holds less than its window begins fetches a
+state transfer, and the driver takes it on the database's job once
+fetched. The replica may meanwhile learn of an epoch without it, from an
+answer to a GETSTATE it sent again, and begin leaving, its database retired (D3330). When the driver took the
+transfer before the retirement, the consensus is told the transfer is
+installed after it began leaving. The transfer's records are committed and
+durable then, and a replica delivers such records, but a retired database
+refuses them, which would stop the node. So a replica leaving or removed
+delivers nothing, however its log moved. The simulator's model database
+refuses records once retired, as a real one does, so a sweep catches a
+delivery after the retirement too. The consensus test reaches the case in
+order, and the mutation that lets a replica leaving deliver fails it
+(`replication/test/leaving.rs`).
+
+#### D3333. The simulator checks a replica leaving is told `removed`, and its database refuses statements, within its driver's turn
+
+A replica learns of an epoch without it within a turn of its driver,
+whether from the epoch it enters, from a member's answer, or as it starts
+again, and its database is retired in the same turn, before it is told
+`removed` (D1431). So at the end of each moment the simulator checks every
+replica whose driver carried out its database's work that turn. One that
+learned an epoch without it since it last started must have told it was
+removed, and once told, its database must refuse a statement as a removed
+member's, SQLSTATE TBR04 for a real database and retired for a model. No
+grace is given, faults or not, as none is needed. A replica within a sync's
+wait carried out nothing and is checked at its next whole turn. Before this
+the simulator checked a replica that left only at the end of the run, so a
+replica told late passed whenever it was told by then. The reconfiguration
+sweep now fails as the replica's turn ends when it is told only once a
+quorum of the new members is normal (`support/src/replication/sim/ground/leaving.rs`).
 
 #### D3350. A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds
 
@@ -41802,6 +41906,55 @@ made, and a database a nightly made may use a feature an earlier
 release refuses. This replaces the rule that a format changed in place
 while Turborel's version was 0.y.z, which D45, D89, D106 and D1507
 stated.
+
+#### D3401. An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed
+
+A primary's database commits through its driver's log, whose append
+steps the consensus. The consensus takes the record into its log, gives
+it a position, and has the driver persist it in the journal before it
+sends the record to the backups. A journal write can fail after its
+bytes were queued, so a record whose write failed may still stand in the
+journal, and the view that follows may commit it. The driver answered
+such an append failed, which the database takes to mean the record was
+not written. It rolled the transaction back and told the client so,
+SQLSTATE 40000, while the group could commit it. That is the class of
+divergence D3112 closed for syncs.
+
+So a step of an append that fails once the consensus gave the record
+its position failed at or after the journal write, and the driver
+answers the append in doubt, SQLCODE -922 and SQLSTATE 08007, naming the
+position. A step that fails before any position was given wrote nothing,
+and its failure stands as before. A reconfiguration's record is answered
+alike. The `Log` contract keeps that an append's error means the record
+was not written, but for this answer, after which the log takes no
+record until the database is opened again from what it holds.
+
+The database takes an append of a transaction's records or of a
+definition answered in doubt as it takes a failed sync. It stops taking
+changes, and no commit is durable from then on, until it is opened again
+and recovered from its log (D25, D1258). A commit whose record was
+answered so is told in doubt, never rolled back. Its changes are undone
+in memory, unseen by any session, and no abort record follows its commit
+record, so the log alone says whether it committed. No record, frame or
+file changes, so every format and protocol stays at version 1.
+
+#### D3402. A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log
+
+A primary whose append is in doubt could instead fence itself and wait
+until it knew the record's fate. But the driver cannot learn it while it
+serves. Its journal failed part way, so what the journal holds is not
+what the consensus counted on, and the record stands or not by what the
+next view keeps. So the driver keeps the journal's failure, halts and
+takes nothing more, as every journal failure has it do (D25, D57). Its
+backups hear nothing and change the view. Its jobs start it again in
+place from its journal (D1429), or, on a node of host plug-ins, its node
+is stopped and recovers as it next starts (D270). The consensus made
+again recovers from the group, and the database is deposed and opened
+again, following the log. If the view after committed the record, the
+database replays the transaction, and if not, the primary promoted
+aborts it as one the log leaves open (D1413). No fence is needed, as
+the halted driver answers nothing, and the database refused every change
+from the moment the append was in doubt (D3401).
 
 #### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
 

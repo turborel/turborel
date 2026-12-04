@@ -57,7 +57,7 @@ None.
 | 40002 | -913 | A deferred constraint is not satisfied: the transaction was rolled back |
 | 40001 | -911 | It conflicts with a transaction that committed first: it was rolled back, and may be run again |
 | 40000 | -913 | An engine refused to commit, an earlier statement of the transaction could not be undone, or the commit record could not be written to the log, or a sync of the log failed earlier, so the database takes no change until it is opened again: the transaction was rolled back |
-| 08007 | -922 | The commit record was written but could not be synced to disk: the transaction is in doubt. No session sees its changes; the database takes no change until it is opened again, and then the transaction is committed if its commit record reached the disk, else rolled back |
+| 08007 | -922 | The commit record was written but could not be synced to disk, or, on a replica, its write failed after it may have reached the disk: the transaction is in doubt. No session sees its changes; the database takes no change until it is opened again, and then the transaction is committed if its log holds the commit record, else rolled back |
 | 25006 | -917 | The transaction changed the database before DATABASE.READ_ONLY was turned ON: it was rolled back ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
 | 53100 | -918 | The records the transaction still holds would leave the database's files past STORAGE.MAX_BYTES: it was rolled back ([A storage limit](../../operator/03-databases.md#a-storage-limit)) |
 

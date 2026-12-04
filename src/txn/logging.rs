@@ -34,6 +34,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use super::durable::commit_unwritten;
 use super::pending::Undone;
 use super::{LogPos, NO_TRANSACTION, Persistence, Policy, Timestamp, Transactions, Txn};
 use crate::catalog::QualifiedName;
@@ -386,7 +387,8 @@ impl Txn {
     /// # Errors
     ///
     /// SQLCODE -913 if the commit record could not be written, so the
-    /// transaction must roll back instead.
+    /// transaction must roll back instead. SQLCODE -922 if the log answered
+    /// its write in doubt, so it may stand (RULES.md D3401).
     pub(super) fn append_commit(&self, at: Timestamp, wall: i64) -> Result<Option<Lsn>> {
         let logged = self.state()?.logged;
         let Some(log) = self.origin.log.as_ref().filter(|_| logged) else { return Ok(None) };
@@ -399,8 +401,7 @@ impl Txn {
         clock.appending(at);
         let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable() } };
         // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
-        let lsn =
-            self.write_with(log, &record).map_err(|e| refused(format!("the commit record could not be written: {}", e.described())))?;
+        let lsn = self.write_with(log, &record).map_err(|e| commit_unwritten(&e, refused))?;
         // [DESIGN] RULES.md D194. Its position is told for the client's read-after.
         self.stop.served().committed_at(lsn.0);
         if !self.sync_commit.load(Ordering::Relaxed) {
@@ -456,7 +457,8 @@ impl Txn {
     /// It is not written while the database is held (`Held`). A deposed
     /// database's log is its replica's, which may serve again in a later
     /// view for the database opened again (RULES.md D57). The primary
-    /// promoted there aborts each transaction its log leaves open.
+    /// promoted there aborts each transaction its log leaves open. Nor is it
+    /// written after its records' write was answered in doubt (RULES.md D3401).
     ///
     /// \[DESIGN\] It names the commit timestamp the transaction took, if a
     /// participant refused its commit or its commit record could not be
@@ -467,7 +469,7 @@ impl Txn {
         self.drop_held();
         let abandoned = lock_builtin(&self.state).abandoned;
         let named = abandoned != 0 && self.origin.shared.clock.uncovered(abandoned);
-        if self.reached_log() || named {
+        if (self.reached_log() || named) && !self.written_in_doubt() {
             self.append_abort(abandoned);
         }
     }
@@ -531,7 +533,7 @@ impl State {
         }
         let record = Record { tx: tx.map_or(NO_TRANSACTION, |t| t.id), change };
         record.sized()?;
-        let lsn = log.append(&record.encode())?;
+        let lsn = self.tx.appended(log.append(&record.encode()))?;
         self.tx.sync(&**log, lsn)
     }
 }

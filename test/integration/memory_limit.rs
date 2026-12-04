@@ -88,7 +88,9 @@ fn what_follows_a_limit_is_sized_of_it() {
 /// Verifies: [DESIGN] RULES.md D2960, D2961, D2521. A limit raised while
 /// the database runs is read again by the job `turborel-memory` within
 /// seconds, with nothing asked of it, and the buffer pool made grows in
-/// place to its share of the new budget.
+/// place to its share of the new budget. The job's run is counted once it
+/// ends (RULES.md D3325). Regression test (R-TEST-7). The count was read as
+/// soon as the pool had grown, before the run that grew it ended.
 #[test]
 fn a_raised_limit_grows_the_pool_within_seconds() {
     let (db, given) = following(64 * MIB);
@@ -101,7 +103,12 @@ fn a_raised_limit_grows_the_pool_within_seconds() {
     }
     assert!(db.memory().unwrap().1 >= 96 * MIB, "the pool grown: {:?}", db.memory_followed());
     assert_eq!(db.memory().unwrap().0, 768 * MIB);
-    assert!(db.jobs().iter().any(|j| j.label == "turborel-memory" && j.runs > 0));
+    // A run is counted once it ends, after what it did shows (RULES.md D3325).
+    let ran = || db.jobs().iter().any(|j| j.label == "turborel-memory" && j.runs > 0);
+    while !ran() && began.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(ran(), "the job's run counted");
 }
 
 /// Verifies: [DESIGN] RULES.md D2961, D2962. While sessions sort, spilling,
@@ -248,6 +255,135 @@ fn a_limit_not_read_is_told_and_followed_as_none() {
     db.set_setting("MEMORY.LIMIT_BYTES", &bytes(8 * MIB)).unwrap();
     assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20_u32), false)]);
     assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
+}
+
+/// Runs `set` with the job's work done just before it follows the limit,
+/// after the setting changed, as the job `turborel-memory` may run then.
+/// It gives what that work saw the database follow.
+fn job_between(db: &Database, set: impl FnOnce()) -> turborel::memory::MemoryShown {
+    let (job, seen) = (db.clone(), Arc::new(Mutex::new(None)));
+    let saw = Arc::clone(&seen);
+    turborel::db::memory_hook::before_following(Box::new(move || *saw.lock().unwrap() = Some(job.reread_memory().unwrap())));
+    set();
+    seen.lock().unwrap().take().expect("the job's work ran")
+}
+
+/// Verifies: [DESIGN] RULES.md D3323. The job's work, run after
+/// MEMORY.LIMIT_BYTES is set and before the settings are applied, leaves
+/// the change to what set it, which follows it and tells it once, as
+/// information, before it returns, the budget sized of it. Put back to its
+/// default, the setting is left alike, and the source refused is told
+/// again, a warning. Regression test (R-TEST-7). The job took the change
+/// and told it on its own thread, so the set returned, now and then,
+/// before the change was told (`a_limit_not_read_is_told_and_followed_as_none`).
+#[test]
+fn a_change_of_the_limit_setting_is_followed_by_what_set_it() {
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    db.follow_memory(Arc::new(Unread)).unwrap();
+    let seen = job_between(&db, || db.set_setting("MEMORY.LIMIT_BYTES", &bytes(8 * MIB)).unwrap());
+    assert_eq!((seen.followed.limit, seen.followed.source), (None, SOURCE_CONTAINER), "left to the set");
+    assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20_u32), false)]);
+    assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
+    let seen = job_between(&db, || db.reset_setting("MEMORY.LIMIT_BYTES").unwrap());
+    assert_eq!((seen.followed.limit, seen.followed.source), (Some(8 * MIB), SOURCE_SETTING), "left to the reset");
+    assert_eq!(told(&kept), [(Level::Warning, None, true)], "told once since the set");
+    assert_eq!(db.memory_followed().unwrap().followed.source, SOURCE_CONTAINER);
+}
+
+/// Verifies: [DESIGN] RULES.md D3324. The job's work claims a fall of the
+/// limit and is held there, its change not yet applied. A reread on
+/// another thread, finding the limit followed, waits until the change is
+/// applied, and shows the budget and grace of the new limit. Regression
+/// test (R-TEST-7). It returned at once with the budget of the old limit.
+#[test]
+fn a_reread_waits_for_a_change_another_thread_claimed() {
+    // The job runs only when asked, so the test's own threads claim.
+    let db = Database::new();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    given.set(Some(32 * MIB));
+    let (paused, held) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let (tell, go) = (paused.0, held.1);
+    let job = db.clone();
+    let claimer = std::thread::spawn(move || {
+        turborel::db::memory_hook::once_claimed(Box::new(move || {
+            tell.send(()).unwrap();
+            go.recv().unwrap();
+        }));
+        job.reread_memory().unwrap()
+    });
+    paused.1.recv_timeout(PATIENCE).expect("the change claimed");
+    let reader = db.clone();
+    let read = std::thread::spawn(move || reader.reread_memory().unwrap());
+    // Time for a reread that does not wait to return before the change.
+    std::thread::sleep(Duration::from_millis(50));
+    held.0.send(()).unwrap();
+    let shown = read.join().unwrap();
+    assert_eq!((shown.followed.limit, shown.budget), (Some(32 * MIB), 24 * MIB), "{shown:?}");
+    assert_eq!(claimer.join().unwrap().budget, 24 * MIB);
+}
+
+/// Verifies: [DESIGN] RULES.md D2962, D3326. A fall with no transaction
+/// open holds no grace, with no job to end one. A fall with one open holds
+/// the limit just before it, and a fall after with none open ends that
+/// grace. Regression test (R-TEST-7). The first limit followed, a fall from
+/// none, held 1 GiB until the job next ran, and a fall before then kept it
+/// as the grace.
+#[test]
+fn a_fall_with_no_transaction_open_holds_no_grace() {
+    let db = Database::new();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    assert_eq!(db.memory_followed().unwrap().grace, 0, "nothing open as it fell");
+    filled(&db, 1);
+    let s = db.session("A");
+    s.run("INSERT INTO T VALUES (0, 'open')").unwrap();
+    given.set(Some(32 * MIB));
+    assert_eq!(db.reread_memory().unwrap().grace, 48 * MIB);
+    s.commit().unwrap();
+    given.set(Some(16 * MIB));
+    assert_eq!(db.reread_memory().unwrap().grace, 0, "the open one ended");
+}
+
+/// Verifies: [DESIGN] RULES.md D3324. A program's source is followed on
+/// one thread, held through a hook once it has claimed the change. A
+/// setting set on another thread applies the settings, finds the limit
+/// followed, and waits until the change is applied rather than sizing the
+/// budget of the settings before it. Once both return, the budget is the
+/// new limit's, and a fall after sizes it again. Regression test
+/// (R-TEST-7). The set returned at once, and could put back the budget of
+/// no limit after the claimer had sized it.
+#[test]
+fn a_set_waits_for_a_change_another_thread_claimed() {
+    let db = Database::new();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    let (paused, held) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let (tell, go, source, job) = (paused.0, held.1, given.clone(), db.clone());
+    let claimer = std::thread::spawn(move || {
+        turborel::db::memory_hook::once_claimed(Box::new(move || {
+            tell.send(()).unwrap();
+            go.recv().unwrap();
+        }));
+        job.follow_memory(source).unwrap();
+    });
+    paused.1.recv_timeout(PATIENCE).expect("the change claimed");
+    let setter = db.clone();
+    let set = std::thread::spawn(move || setter.set_setting("MEMORY.WORK_BYTES", &bytes(65536)).unwrap());
+    // Time for a set that does not wait to return while the claim is held.
+    std::thread::sleep(Duration::from_millis(50));
+    let early = set.is_finished();
+    held.0.send(()).unwrap();
+    set.join().unwrap();
+    claimer.join().unwrap();
+    assert!(!early, "the set waited for the claim");
+    assert_eq!(db.memory_followed().unwrap().budget, 48 * MIB);
+    given.set(Some(32 * MIB));
+    assert_eq!(db.reread_memory().unwrap().budget, 24 * MIB);
 }
 
 /// The memory limits `kept` was told, each with its level, its limit, and

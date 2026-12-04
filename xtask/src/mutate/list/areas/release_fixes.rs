@@ -12,12 +12,14 @@
 //! stay small enough to inline, and a stored line's points are read in one
 //! pass, each in its byte order (D2880). A user created and what its
 //! statement gave it are one record, as are a new verifier and its way of
-//! signing in, and a user's flags are checked.
+//! signing in, and a user's flags are checked. An append whose journal
+//! write failed once its record had a position is in doubt, and a commit
+//! so answered is told in doubt, with no abort record after it (D3401).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 21] = [
+pub const RELEASE_FIXES: [Mutation; 24] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -230,5 +232,35 @@ pub const RELEASE_FIXES: [Mutation; 21] = [
         replacement: "            if false {",
         integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
         unit: &["db::users::made::tests::a_user_dropped_may_create_roles_no_more"],
+    },
+    Mutation {
+        name: "append-doubt-told-failed",
+        package: Package::Replication,
+        breaks: "an append whose journal write failed once its record had a position is answered failed, so its commit is told rolled back (D3401)",
+        file: "replication/src/driver/log.rs",
+        original: "            (Err(e), Some(at)) => Err(append_in_doubt(at, &e)),",
+        replacement: "            (Err(e), Some(_)) => Err(e),",
+        integration: &["doubt::a_commit_whose_journal_write_failed_part_way_is_in_doubt"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-doubt-rolled-back",
+        package: Package::Core,
+        breaks: "a commit whose record the log answered in doubt is told rolled back, SQLSTATE 40000 (D3401)",
+        file: "src/txn/durable.rs",
+        original: "    if e.code != Code::InDoubt {",
+        replacement: "    if true {",
+        integration: &["held_records::a_commit_appended_in_doubt_is_answered_in_doubt"],
+        unit: &[],
+    },
+    Mutation {
+        name: "doubt-abort-written",
+        package: Package::Core,
+        breaks: "an abort record follows a commit record the log answered in doubt, so recovery reads both (D3401)",
+        file: "src/txn/logging.rs",
+        original: "        if (self.reached_log() || named) && !self.written_in_doubt() {",
+        replacement: "        if self.reached_log() || named {",
+        integration: &["held_records::a_commit_appended_in_doubt_is_answered_in_doubt"],
+        unit: &[],
     },
 ];
