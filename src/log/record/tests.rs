@@ -74,11 +74,8 @@ fn every_kind() -> Vec<Record> {
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
-        Change::UserLimits {
-            name: "ANN".into(),
-            limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
-        },
-        Change::UserLimits { name: "ANN".into(), limits: crate::db::UserLimits::default() },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) } },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits::default() },
         Change::UserRole { name: "ANN".into(), role: Some("CLERK".into()) },
         Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },
