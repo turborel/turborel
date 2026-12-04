@@ -273,7 +273,12 @@ A user the owner grants USER_ADMIN manages the other users but the
 holders and itself, and sees their connections. Its power is read from
 the grants as each statement runs, never from the role a session set,
 so a revoke takes it at the holder's next statement on every member
-(D2742).
+(D2742). OPERATOR, MONITOR and BACKUP are read the same way, so the
+owner's revoke of OPERATOR refuses the holder's next SET DATABASE or
+move of the primary on whichever member serves it (D3006). The node's
+operator also changes the storage limit and the client authorities with
+no session, as SIGHUP takes them again from the configuration file
+beside the hold (D3007).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement

@@ -749,16 +749,18 @@ and index methods, and the pages its files hold of that pool, which grow
 as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
-CONNECTION_ATTRIBUTES, DATABASES and DATABASE_COPIES show their rows to
-the database's owner alone, and any other user sees no rows.
-MEMORY_RESERVATIONS, FILES, JOBS, SERVER and REPLICAS show theirs to the
-owner and to a user granted the role MONITOR the owner created. A
-monitor sees FILES.PATH as the file's name with no directory,
+CONNECTION_ATTRIBUTES and DATABASES show their rows to the database's
+owner alone, and DATABASE_COPIES to the owner and a holder of OPERATOR
+([Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner)).
+Any other user sees no rows. MEMORY_RESERVATIONS, FILES, JOBS, SERVER
+and REPLICAS show theirs to the owner and to a user granted the role
+MONITOR, and REPLICAS to a holder of OPERATOR too. A monitor or an
+operator sees FILES.PATH as the file's name with no directory,
 JOBS.LAST_ERROR as the error's SQLCODE and SQLSTATE alone, and
 REPLICAS.ADDRESS as NULL. REPLICAS shows a holder of REPLICATION_ADMIN
 every row and column, as it shows the owner. BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS and
 RESTORE_POINTS show theirs to the owner and to a user granted the role
-BACKUP the owner created ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
+BACKUP ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
 RETAINED_HISTORY shows its row to the owner and to a holder of MONITOR.
 CONNECTIONS and STATEMENT_PROGRESS show the owner, and a holder of
 MONITOR, every connection, a holder of USER_ADMIN its own and those of

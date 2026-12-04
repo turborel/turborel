@@ -55,23 +55,23 @@ commit's though the clock steps back.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner, or holds the role BACKUP the owner created.
+2. Its user is the database's owner, or holds the role BACKUP.
 3. The database is kept in a directory.
 4. A target provider is registered for the location's scheme.
 5. Of INCREMENTAL, the target holds the backup it follows.
 
 ## PRIVILEGES
 
-The database's owner's, or a user's granted the role BACKUP the owner
-created ([Backups and Recovery](../../operator/10-backups.md#the-role-backup)).
-A role of that name another user created gives nothing.
+The database's owner's, or a user's granted the role BACKUP, a role of
+every database ([Backups and Recovery](../../operator/10-backups.md#the-role-backup)).
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -104 | Its user is neither the database's owner nor a holder of the owner's BACKUP |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of BACKUP |
+| 42T01 | -104 | Its user holds OPERATOR and not BACKUP |
 | TB910 | -910 | The database is in memory, no provider has the scheme, or the backup it follows is not in the target |
 | TBB01 | -916 | The backup it follows is damaged |
 | TB915 | -915 | The target cannot be written |

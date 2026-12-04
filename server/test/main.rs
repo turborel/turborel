@@ -66,6 +66,7 @@ mod moved;
 mod negotiated;
 mod numbers;
 mod offered;
+mod operator_replicated;
 mod passwords;
 mod prepared;
 mod progress;

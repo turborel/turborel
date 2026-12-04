@@ -224,7 +224,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 33] {
+fn first() -> [&'static [Mutation]; 34] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -259,6 +259,7 @@ fn first() -> [&'static [Mutation]; 33] {
         &super::sign_in::SIGN_INS,
         &super::default_roles::DEFAULT_ROLES,
         &super::user_admin::USER_ADMIN,
+        &super::operator::OPERATOR,
     ]
 }
 
