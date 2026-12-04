@@ -163,6 +163,8 @@ struct Core {
     committed: Lsn,
     /// The view the consensus serves as primary of, if it does.
     serving: Option<u64>,
+    /// The members of its epoch, as the consensus told them (RULES.md D2939).
+    members: Vec<crate::Member>,
     /// The first position of its service. A sync of one before, not
     /// committed, is of a service ended.
     service_start: Lsn,
@@ -253,6 +255,7 @@ impl Driver {
             retain_bytes: parts.retain_bytes,
             committed: Lsn(0),
             serving: None,
+            members: Vec::new(),
             service_start: Lsn(0),
             promoted: false,
             own: BTreeMap::new(),
@@ -523,6 +526,7 @@ impl Core {
             Output::Reach(configuration) => self.transport.reconfigure(&configuration)?,
             Output::Epoch { epoch, configuration } => {
                 self.transport.reconfigure(&configuration)?;
+                self.members.clone_from(&configuration);
                 self.watch.epoch(epoch, &configuration);
             }
             Output::Retire => self.pending.push_back(Effect::Retire),
