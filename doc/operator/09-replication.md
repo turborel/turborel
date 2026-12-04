@@ -443,14 +443,22 @@ and read INFORMATION_SCHEMA.REPLICAS before asking it again. The
 statement never fails as if the change was not made once the group was
 asked it.
 
-A member that leaves answers the new members' requests for the state
-until a majority of them are in the new epoch, then stops, told as a
-`removed` event. Its database serves nothing from then on, neither a
-change nor a read, and every statement is refused (SQLCODE -917), until
-its server is stopped. It learns this from the new members it can reach.
-Cut off from most of them, it stops once one it reaches has seen a
-change of the new epoch committed. Its directory is of no use to the
-group after that.
+A member that leaves stops serving as soon as it learns it is no longer
+in the group, told as a `removed` event. It learns this from the epoch
+it enters, whose members do not name it, or from the members it can
+reach, whose answers tell it of that epoch. This holds however few of
+the new members are up, and for a member just started again at a new
+address. Its database serves nothing from then on, neither a change nor
+a read, and every statement is refused with SQLCODE -917 and SQLSTATE
+TBR04, until its server is stopped. A backup refuses a change with
+SQLSTATE 25000 instead, so a client tells a member removed from one not
+serving as primary. The member still answers the new members' requests
+for the state, out of its log and its retired database, until a
+majority of them are in the new epoch, or one it reaches has seen a
+change of the new epoch committed, and then answers nothing more. Its
+directory is of no use to the group after that. Stopping its server
+sooner is safe while the members the change kept are up, as they
+finish the change without it.
 
 Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at

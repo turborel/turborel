@@ -5,7 +5,9 @@
 //! every packet does. A member made again at a new address is reached
 //! within a few ticks, and joins the group's view, which a primary serves
 //! throughout. A member that hears nothing on its links, though the
-//! others hear it, has them made again, and deposes no primary.
+//! others hear it, has them made again, and deposes no primary. A member
+//! removed just after it was made again at a new address is told so and
+//! serves nothing, though the new members are no quorum yet.
 
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
@@ -15,6 +17,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use turborel::db::Database;
+use turborel::error::{Code, SqlState};
 use turborel_replication::vr::VIEW_TIMEOUT_TICKS;
 use turborel_server::settings::LISTEN;
 use turborel_test_support::database::rows;
@@ -237,6 +240,46 @@ fn links_heard_from_no_more_are_made_again() {
         });
         assert_eq!(group.views(), before, "no view changed as member {}'s links were silenced", index + 1);
     }
+    for node in group.nodes.into_iter().flatten() {
+        node.stop();
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D3330, D3331, D57, D1621. Three members in
+/// the clear, each named by a relay. The third is stopped and made again
+/// at a new address, its relay pointed there, and rejoins the group's
+/// view. The second is then stopped, and the third removed on the first,
+/// the group of the first and the second. The third enters the epoch,
+/// which only the first is normal in, no quorum of its two members. It is
+/// told `removed` all the same, and refuses a read with SQLCODE -917 and
+/// SQLSTATE TBR04, while the first refuses nothing of the kind.
+///
+/// Regression test (R-TEST-7). The member removed was told nothing until
+/// a quorum of the new members was normal, so with the second down it
+/// served on, as one did in a run of the fault suite.
+#[test]
+fn a_member_removed_after_moving_to_a_new_address_stops_serving() {
+    let scratch = Scratch::new("replication-moved-removed");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let mut group = Group::new(&scratch, None, &runtime);
+    prepared(&group);
+    group.nodes[2].take().unwrap().stop();
+    let port = ports(1)[0];
+    group.relays[2].point(local(port));
+    group.nodes[2] = Some(group.start(3, port, false));
+    assert!(eventually(|| group.agreed()), "member 3 made again: the views {:?}", group.views());
+    group.nodes[1].take().unwrap().stop();
+    let kept: Vec<String> = group.relays[..2].iter().enumerate().map(|(n, r)| format!("{}=localhost:{}", n + 1, r.port())).collect();
+    let change = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", kept.join(","));
+    on_primary_of(&group, |db| db.session("OWNER").run(&change).map(drop).map_err(|e| e.code));
+    let third = group.nodes[2].as_ref().unwrap();
+    assert!(eventually(|| third.kept.all().iter().any(|e| e.contains("Removed"))), "{:?}", third.kept.all());
+    let refused = third.db.session("OWNER").run("SELECT COUNT(*) FROM INFORMATION_SCHEMA.REPLICAS").err();
+    let refused = refused.map(|e| (e.code, e.sqlstate()));
+    assert_eq!(refused, Some((Code::TransactionState, SqlState::REMOVED)), "removed: not even a read");
+    let first = group.nodes[0].as_ref().unwrap();
+    let reads = || rows(&first.db.session("OWNER"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.REPLICAS").is_ok();
+    assert!(eventually(reads), "the first serves on");
     for node in group.nodes.into_iter().flatten() {
         node.stop();
     }

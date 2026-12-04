@@ -1,0 +1,121 @@
+//! A member leaving its group (RULES.md D57, D3330, [VRR §7]). A replica
+//! that learns an epoch which does not name it is told `Removed`, and its
+//! database retired, at once, whether a quorum of the new members is
+//! normal in the epoch yet or not. It answers the new members still, out
+//! of its log, until they are, so an epoch that needs it to begin is
+//! begun.
+
+use turborel_replication::{Input, Output, ReplicaEvent, ReplicaId};
+use turborel_test_support::replication::Group;
+
+use crate::common::{epochs, members, record, serving, settle_without};
+
+const ONE: ReplicaId = ReplicaId(1);
+const TWO: ReplicaId = ReplicaId(2);
+const THREE: ReplicaId = ReplicaId(3);
+
+/// A group of three serving, records `a` and `b` committed everywhere.
+fn with_two_records() -> Group {
+    let mut group = serving(3);
+    for name in ["a", "b"] {
+        group.step(ONE, Input::Append(record(name)));
+        group.settle();
+    }
+    group.tick();
+    group.settle();
+    group
+}
+
+/// How many times `outputs` told the replica it was removed.
+fn told_removed(outputs: &[Output]) -> usize {
+    outputs.iter().filter(|o| **o == Output::Event(ReplicaEvent::Removed)).count()
+}
+
+/// Ticks the group `times` times, delivering the frames waiting after each
+/// tick but those between `a` and `b`, which are lost both ways.
+fn run_apart(group: &mut Group, (a, b): (ReplicaId, ReplicaId), times: u32) {
+    for _ in 0..times {
+        group.tick();
+        loop {
+            group.drop_frames(|f| (f.from == a && f.to == b) || (f.from == b && f.to == a));
+            if !group.deliver() {
+                break;
+            }
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D3330, D57 [VRR §7]. A member removed from a
+/// group of three, the one member kept besides the primary cut off, enters
+/// the epoch that does not name it as the mark commits. One new member
+/// alone is normal in it, no quorum, so it stays leaving, however long.
+/// It learns it is removed from the epoch it entered alone, told
+/// `Removed` once, right after the epoch, its database retired before,
+/// and given no record after.
+///
+/// Regression test (R-TEST-7). It was told nothing and its database not
+/// retired until a quorum of the new members was normal, so a member
+/// removed from a group that had lost its majority served on, as one did
+/// in a run of the fault suite.
+#[test]
+fn a_member_entering_an_epoch_without_it_is_told_removed_at_once() {
+    let mut group = with_two_records();
+    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    for _ in 0_u32..20_u32 {
+        settle_without(&mut group, &[TWO]);
+        group.tick();
+    }
+    settle_without(&mut group, &[TWO]);
+    let three = group.node(THREE);
+    assert_eq!(epochs(&three.outputs), vec![(1, vec![1, 2])], "{:?}", three.outputs);
+    assert!(three.consensus.describe().contains("status: Leaving"), "no quorum normal: {}", three.consensus.describe());
+    assert_eq!(told_removed(&three.outputs), 1, "{:?}", three.outputs);
+    let entered = three.outputs.iter().position(|o| matches!(o, Output::Event(ReplicaEvent::Reconfigured { epoch: 1, .. }))).unwrap();
+    let retired = three.outputs.iter().position(|o| *o == Output::Retire).unwrap();
+    let told = three.outputs.iter().position(|o| *o == Output::Event(ReplicaEvent::Removed)).unwrap();
+    assert!(entered < retired && retired < told, "retired, then told, as it enters: {:?}", three.outputs);
+    let after = &three.outputs[retired..];
+    assert!(!after.iter().any(|o| matches!(o, Output::Deliver { .. })), "nothing delivered once retired: {after:?}");
+}
+
+/// Verifies: [DESIGN] RULES.md D3330, D57 [VRR §7]. The primary of a group
+/// of three is removed, the two others kept. The mark reaches the second
+/// member alone, the third cut off, and commits there, so the primary
+/// enters the new epoch leaving, told `Removed` and its database retired
+/// at once. Then the two new members are cut from each other, so either
+/// learns the epoch from the member leaving alone, which answers them out
+/// of its log though it is retired. Both enter the epoch, normal in it,
+/// and the member leaving is removed, told nothing more. Once they hear
+/// each other again, a record committed in the epoch reaches both, and
+/// neither lost one committed before.
+#[test]
+fn a_member_leaving_brings_the_new_members_into_the_epoch() {
+    let mut group = with_two_records();
+    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[2, 3]) });
+    settle_without(&mut group, &[THREE]);
+    let one = group.node(ONE);
+    assert_eq!(epochs(&one.outputs), vec![(1, vec![2, 3])], "{:?}", one.outputs);
+    assert!(one.outputs.contains(&Output::Retire) && told_removed(&one.outputs) == 1, "{:?}", one.outputs);
+    run_apart(&mut group, (TWO, THREE), 40);
+    for id in [TWO, THREE] {
+        let node = group.node(id);
+        assert_eq!(epochs(&node.outputs), vec![(1, vec![2, 3])], "{id:?} learns the epoch from the member leaving: {:?}", node.outputs);
+    }
+    let one = group.node(ONE);
+    assert!(one.consensus.describe().contains("status: Removed"), "{}", one.consensus.describe());
+    assert_eq!(told_removed(&one.outputs), 1, "told once: {:?}", one.outputs);
+    for _ in 0_u32..30_u32 {
+        group.tick();
+        group.settle();
+    }
+    let primary = [TWO, THREE].into_iter().find(|&id| group.node(id).consensus.describe().contains("serving true"));
+    let primary = primary.unwrap_or_else(|| panic!("{} | {}", group.node(TWO).consensus.describe(), group.node(THREE).consensus.describe()));
+    group.step(primary, Input::Append(record("c")));
+    group.settle();
+    group.tick();
+    group.settle();
+    let all: Vec<Vec<u8>> = ["a", "b", "r", "c"].into_iter().map(record).collect();
+    for id in [TWO, THREE] {
+        assert_eq!(group.node(id).applied, all, "{id:?}: {:?}", group.node(id).outputs);
+    }
+}
