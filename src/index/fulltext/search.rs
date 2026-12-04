@@ -16,7 +16,7 @@ use super::cut::{Span, WHOLE};
 use super::document::{hash_in, hash_key, term_of};
 use super::keys::{
     COUNTS_KEY, Counts, DOCUMENT, Doc, DocNo, DocumentValue, TermStatistics, Totals, document_key, document_of, hashed_key, hashed_range,
-    hashed_row, number_doc, number_key, row_range, statistic_key, tag_range,
+    hashed_row, number_doc, number_key_bytes, row_range, statistic_key, tag_range,
 };
 use super::near::stream;
 use super::numbers::row_of;
@@ -236,13 +236,14 @@ impl FullTextIndex {
     }
 
     /// The document numbered `docno` and its length, if it is still
-    /// indexed.
+    /// indexed. Its entry is decoded where it lies, so a search allocates
+    /// nothing for each document it gives (RULES.md D2906).
     ///
     /// # Errors
     ///
     /// As `numbered`.
     pub(super) fn numbered_with_length(&self, docno: DocNo) -> Result<Option<(Doc, u32)>> {
-        self.tree.get(&number_key(docno))?.map(|value| number_doc(&value)).transpose()
+        self.tree.get_with(&number_key_bytes(docno), number_doc)
     }
 
     /// `estimate`. It is every document for `Probe::All`, and for

@@ -185,7 +185,7 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, SignIn, UserLimits, UserMade};
+pub use users::{Credentials, RoleMade, SignIn, UserLimits, UserMade};
 pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_user, sign_in_change, user_change, user_limits,
 };

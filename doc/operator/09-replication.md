@@ -302,7 +302,10 @@ crash, or as it stops serving as primary, holds what it held. The
 records its group had committed that it had applied are applied again
 as it opens, before it takes a login. A login made while it is being
 opened, or one during which it was opened again, is refused with
-SQLSTATE 08004, never as a wrong password. A session begun before it was
+SQLSTATE 08004, never as a wrong password. The refusal passes once the
+database is open, so the client connects again then. Neither the client
+nor `turborel` does so of its own accord, though one given several hosts
+tries the next. A session begun before it was
 opened again fails its next request with SQLSTATE 08006, a connection
 lost, so its client connects again. So does a statement it had begun
 that changes the database outside a transaction, as CREATE USER, SET

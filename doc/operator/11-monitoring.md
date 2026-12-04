@@ -298,6 +298,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
+| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)) |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

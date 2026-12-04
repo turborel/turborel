@@ -107,7 +107,7 @@ fn settings_are_laid_program_service_environment_default() {
     assert_eq!(settings.tls_mode, TlsMode::VerifyCa, "the program over the service");
     assert_eq!(settings.user, "env-user", "the environment where the service says nothing");
     assert_eq!(settings.application_name, None);
-    assert_eq!(settings.channel_binding, ChannelBinding::Prefer, "the default");
+    assert_eq!(settings.channel_binding, None, "none named, so binding_for's default");
     explicit.set(SERVICE, "test").unwrap();
     let chosen = Settings::resolve_in(&explicit, &env).unwrap();
     assert_eq!(chosen.hosts, [Host::Tcp("test-db".to_owned(), 7600)], "the program names the service");
@@ -254,4 +254,54 @@ fn the_setting_role_names_the_role_set_at_sign_in() {
     assert_eq!(named("turborel://ann@h", &[("TURBOREL_ROLE", "auditor")]).as_deref(), Some("auditor"));
     assert_eq!(named("turborel://ann@h?role=clerk", &[("TURBOREL_ROLE", "auditor")]).as_deref(), Some("clerk"), "the URI's first");
     assert_eq!(named("turborel://ann@h", &[]), None);
+}
+
+/// Verifies: [DESIGN] RULES.md D3210, D3214. Settings that name no
+/// `tls_mode`, from a URI, the program or the environment, take
+/// `verify-full`. A weaker mode named is taken, from any layer, and so is
+/// TURBOREL_TLS_ROOTS as the authorities trusted.
+#[test]
+fn tls_mode_is_verify_full_unless_a_weaker_mode_is_named() {
+    let resolved =
+        |uri: &str, variables: &[(&str, &str)]| Settings::resolve_in(&Options::from_uri(uri).unwrap(), environment(variables)).unwrap();
+    assert_eq!(TlsMode::default(), TlsMode::VerifyFull);
+    assert_eq!(resolved("turborel://ann@h", &[]).tls_mode, TlsMode::VerifyFull, "none named");
+    for (word, mode) in
+        [("disable", TlsMode::Disable), ("prefer", TlsMode::Prefer), ("require", TlsMode::Require), ("verify-ca", TlsMode::VerifyCa)]
+    {
+        assert_eq!(resolved(&format!("turborel://ann@h/?tls_mode={word}"), &[]).tls_mode, mode, "{word} in the URI");
+        assert_eq!(resolved("turborel://ann@h", &[("TURBOREL_TLS_MODE", word)]).tls_mode, mode, "{word} in the environment");
+        assert_eq!(mode.word(), word);
+    }
+    assert_eq!(TlsMode::VerifyFull.word(), "verify-full");
+    let rooted = resolved("turborel://ann@h", &[("TURBOREL_TLS_ROOTS", "/etc/turborel/ca.pem")]);
+    assert_eq!(rooted.tls.roots.as_deref(), Some(Path::new("/etc/turborel/ca.pem")));
+    let named = resolved("turborel://ann@h/?tls_roots=mine.pem", &[("TURBOREL_TLS_ROOTS", "/etc/turborel/ca.pem")]);
+    assert_eq!(named.tls.roots.as_deref(), Some(Path::new("mine.pem")), "the URI's over the environment's");
+}
+
+/// Verifies: [DESIGN] RULES.md D3212. Settings that name no
+/// `channel_binding` require one where a mechanism that binds runs over
+/// TLS the mode verifies, and prefer one elsewhere. MC/DC of the three
+/// conditions, each flipped alone from the case of all three true:
+/// (binds, over TLS, verified) is require, and (no, TLS, verified),
+/// (binds, no TLS, verified) and (binds, TLS, unverified) are each
+/// prefer. A binding named is taken whatever they are.
+#[test]
+fn channel_binding_is_required_over_verified_tls_unless_named() {
+    let resolved =
+        |query: &str| Settings::resolve_in(&Options::from_uri(&format!("turborel://ann@h/?{query}")).unwrap(), environment(&[])).unwrap();
+    let verified = resolved("tls_mode=verify-full");
+    assert_eq!(verified.binding_for((true, true)), ChannelBinding::Require);
+    assert_eq!(verified.binding_for((false, true)), ChannelBinding::Prefer, "a mechanism that binds none");
+    assert_eq!(verified.binding_for((true, false)), ChannelBinding::Prefer, "no TLS");
+    assert_eq!(resolved("tls_mode=require").binding_for((true, true)), ChannelBinding::Prefer, "TLS unverified");
+    assert_eq!(resolved("tls_mode=verify-ca").binding_for((true, true)), ChannelBinding::Require, "the authority verified");
+    for (word, binding) in [("disable", ChannelBinding::Disable), ("prefer", ChannelBinding::Prefer), ("require", ChannelBinding::Require)]
+    {
+        let named = resolved(&format!("channel_binding={word}"));
+        assert_eq!(named.channel_binding, Some(binding));
+        assert_eq!(named.binding_for((true, true)), binding, "{word} named, over verified TLS");
+        assert_eq!(named.binding_for((false, false)), binding, "{word} named, unbound");
+    }
 }

@@ -81,6 +81,9 @@ pub enum Command {
     Alone(Config),
     /// A backup restored or verified (`backup.rs`).
     Backup(Config, BackupCommand),
+    /// The database made a certificate authority of its own, and its
+    /// server's certificate (`certificates.rs`, RULES.md D3215).
+    Tls(Config, TlsInit),
 }
 
 /// A server's configuration, from the command line.
@@ -130,7 +133,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--owner" => owner = Some(Owner { name: value()?.clone(), password: None }),
             "--password-file" => password_file = Some(PathBuf::from(value()?)),
             "--checksum-key" => checksum_key = Some(value()?.clone()),
-            "user" | "reseal" | "rekey" | "alone" | "--restore" | "--verify-backup" => {
+            "user" | "reseal" | "rekey" | "alone" | TLS_COMMAND | "--restore" | "--verify-backup" => {
                 action = Some(parse_action(arg, rest.as_slice())?);
                 break;
             }
@@ -155,6 +158,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         Some(Action::Rekey) => Command::Rekey(config),
         Some(Action::Alone) => Command::Alone(config),
         Some(Action::Backup(command)) => Command::Backup(config, command),
+        Some(Action::Tls(init)) => Command::Tls(config, init),
     })
 }
 
@@ -165,6 +169,7 @@ enum Action {
     Rekey,
     Alone,
     Backup(BackupCommand),
+    Tls(TlsInit),
 }
 
 impl Action {
@@ -172,7 +177,7 @@ impl Action {
     fn takes_password(&self) -> bool {
         match self {
             Action::User(command) => command.takes_password(),
-            Action::Reseal(_) | Action::Rekey | Action::Alone | Action::Backup(_) => false,
+            Action::Reseal(_) | Action::Rekey | Action::Alone | Action::Backup(_) | Action::Tls(_) => false,
         }
     }
 }
@@ -184,6 +189,7 @@ fn parse_action(word: &str, rest: &[String]) -> Result<Action, String> {
         "reseal" => Action::Reseal(parse_reseal(rest)?),
         "rekey" => rest.first().map_or(Ok(Action::Rekey), |extra| Err(format!("rekey takes nothing, not {extra}")))?,
         "alone" => rest.first().map_or(Ok(Action::Alone), |extra| Err(format!("alone takes nothing, not {extra}")))?,
+        TLS_COMMAND => Action::Tls(parse_tls(rest)?),
         _ => Action::Backup(parse_backup(word, rest)?),
     })
 }
@@ -446,6 +452,7 @@ async fn serve(
 }
 
 mod backup;
+mod certificates;
 pub mod config_file;
 // SIGHUP takes the hold again, and off Unix there is none (RULES.md D2488).
 #[cfg(any(unix, test))]
@@ -462,6 +469,7 @@ mod usage;
 mod users;
 
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
+pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
 use hosted::noted;
 pub use member::run_alone;
 use opening::{Grown, adopted, opened, settled, stop_node};

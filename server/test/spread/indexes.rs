@@ -108,7 +108,7 @@ fn made(group: &Group, case: &Case<'_>) {
         expected.is_ok()
     }));
     for node in &group.nodes {
-        assert!(eventually(|| rows(&node.db.session("Y"), case.counted) == expected), "{}: {:?}", case.name, node.kept.all());
+        assert!(group.applied(|| rows(&node.db.session("Y"), case.counted) == expected), "{}: {:?}", case.name, node.kept.all());
     }
 }
 
@@ -151,8 +151,8 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
         let at_primary = group.nodes[group.primary()].db.index_stamp(index).unwrap();
         assert!(at_primary.1.is_some(), "{}: the primary's graph has a fingerprint", case.name);
         for node in &group.nodes {
-            assert!(eventually(|| node.db.index_stamp(index).is_ok()), "{}: every member holds {index}", case.name);
-            let same = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
+            assert!(group.applied(|| node.db.index_stamp(index).is_ok()), "{}: every member holds {index}", case.name);
+            let same = group.applied(|| node.db.index_stamp(index).ok() == Some(at_primary));
             assert!(same, "{}: the members' graphs are alike: {:?} {at_primary:?}", case.name, node.db.index_stamp(index));
         }
     }

@@ -84,14 +84,17 @@ fn a_failed_exchange_forgets_its_keys_and_the_cache_is_bounded() {
 
 /// Verifies: [DESIGN] RULES.md D204. Under `ChannelBinding::Require` an
 /// exchange not bound to TLS is refused before its proof is sent (SQLSTATE
-/// 28000). Under `Disable` a TLS channel is not bound, the mechanism
+/// 28000), its message naming the setting that takes it unbound (RULES.md
+/// D3213). Under `Disable` a TLS channel is not bound, the mechanism
 /// staying `scram-sha-256`. Under `Prefer` it is bound.
 #[test]
 fn channel_binding_is_disabled_preferred_or_required() {
     let mut required = Scram::new("right").channel_binding(ChannelBinding::Require);
     let first = required.initial();
     let server = Server::begin(First::read(&first, PLAIN).unwrap(), "n", (SALT, ITERATIONS), Keys::of(&[0; 32]));
-    assert_eq!(required.answer(&server.first()).unwrap_err().sqlstate, "28000");
+    let unbound = required.answer(&server.first()).unwrap_err();
+    assert_eq!(unbound.sqlstate, "28000");
+    assert!(unbound.message.contains("channel_binding prefer takes it unbound"), "{}", unbound.message);
     let channel = TlsChannel { certificate: None, exporter: Some(vec![7; 32]) };
     let mut disabled = Scram::new("right").channel_binding(ChannelBinding::Disable);
     disabled.bind(&channel);

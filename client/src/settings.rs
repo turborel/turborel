@@ -132,10 +132,12 @@ pub struct Settings {
     pub user: String,
     /// The user's password, if given, else the password file's.
     pub password: Option<String>,
-    /// How TLS is used.
+    /// How TLS is used, `verify-full` unless the settings choose a weaker
+    /// mode (RULES.md D3210).
     pub tls_mode: TlsMode,
-    /// Whether SCRAM binds its channel.
-    pub channel_binding: ChannelBinding,
+    /// Whether SCRAM binds its channel, if the settings say. None takes
+    /// the default of `binding_for` (RULES.md D3212).
+    pub channel_binding: Option<ChannelBinding>,
     /// The program's name, as it tells the server.
     pub application_name: Option<String>,
     /// How long each step of connecting waits. None is no limit.
@@ -290,7 +292,7 @@ impl Settings {
             user: user.to_owned(),
             password: options.get(PASSWORD).map(str::to_owned),
             tls_mode: read(options, TLS_MODE, TlsMode::parse, TlsMode::default())?,
-            channel_binding: read(options, CHANNEL_BINDING, ChannelBinding::parse, ChannelBinding::default())?,
+            channel_binding: options.get(CHANNEL_BINDING).map(|text| ChannelBinding::parse(CHANNEL_BINDING, text)).transpose()?,
             application_name: options.get(APPLICATION_NAME).map(str::to_owned),
             connect_timeout: read(options, CONNECT_TIMEOUT, seconds, Some(CONNECT_WITHIN))?,
             passfile: path(options, PASSFILE).or_else(|| at_home(DEFAULT_PASSFILE)),
@@ -314,6 +316,32 @@ impl Settings {
             #[cfg(feature = "scram")]
             key_cache: crate::scram::KeyCache::new(),
         })
+    }
+
+    /// \[DESIGN\] The channel binding of a connection whose mechanism binds
+    /// one if `binds`, over TLS if `over_tls` (RULES.md D3212). It is the
+    /// one the settings name. Else it is `require` where a mechanism that
+    /// binds runs over TLS whose certificate the mode verifies, as nothing
+    /// in the middle can then hold the server's certificate, so a binding
+    /// refused there is a server in the middle refused. Elsewhere it is
+    /// `prefer`, as a weaker mode was chosen knowingly, a proxy ending TLS
+    /// often the reason.
+    ///
+    /// ```
+    /// use turborel_client::settings::{ChannelBinding, Options, Settings};
+    ///
+    /// let verified = Settings::resolve_in(&Options::from_uri("turborel://ann@db")?, |_| None)?;
+    /// assert_eq!(verified.binding_for((true, true)), ChannelBinding::Require);
+    /// assert_eq!(verified.binding_for((false, true)), ChannelBinding::Prefer, "a mechanism that binds nothing");
+    /// let unverified = Settings::resolve_in(&Options::from_uri("turborel://ann@db/?tls_mode=require")?, |_| None)?;
+    /// assert_eq!(unverified.binding_for((true, true)), ChannelBinding::Prefer);
+    /// # Ok::<(), turborel_client::Failure>(())
+    /// ```
+    pub fn binding_for(&self, (binds, over_tls): (bool, bool)) -> ChannelBinding {
+        if let Some(named) = self.channel_binding {
+            return named;
+        }
+        if binds && over_tls && self.tls_mode.verifies() { ChannelBinding::Require } else { ChannelBinding::Prefer }
     }
 
     /// The password to prove at `host`. It is the settings', else the password
