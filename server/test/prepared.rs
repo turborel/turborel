@@ -424,15 +424,15 @@ fn rows_of_a_data_change_statement_are_sent() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xix 1 A,
-/// xxi, xxvi, §6.13 GR12d ii, §9.2 GR3b v] RULES.md D391. Over a
-/// connection, a `?`'s value longer than the type its place gives it is
-/// cast to that type, cut, and the statement completes with the warning
-/// 01004, executed again from its kept plan too. That is so of an
-/// INSERT's value and an UPDATE's, of the column's type, and of a
-/// comparison operand, of the other operand's, whose cut value is the one
-/// compared. A literal of the same length is assigned, not cast, and is
-/// refused with 22001. A value that fits raises no warning. Regression
-/// test (R-TEST-7). The value was cut with SQLSTATE 00000.
+/// xxi, xxvi, §6.13 GR12d ii, §9.2 GR3b v] RULES.md D391, D3360. Over a
+/// connection, a `?`'s value longer than its INSERT's or UPDATE's column is
+/// cast to the column's type, cut, and the statement completes with the
+/// warning 01004, executed again from its kept plan too. A literal of the
+/// same length is assigned, not cast, and is refused with 22001. A `?`
+/// compared with the column takes CHARACTER VARYING of the longest length,
+/// so a longer value is compared whole, finds no row and warns of nothing.
+/// A value that fits raises no warning. Regression test (R-TEST-7). The
+/// compared value was cut and found the rows it began.
 #[test]
 fn a_parameter_cut_to_its_type_warns() {
     let db = Database::new();
@@ -452,10 +452,38 @@ fn a_parameter_cut_to_its_type_warns() {
     done(&c.execute(&update, &[text("uvwxyz")]).unwrap());
     assert_eq!(c.warning(), Some("01004"), "update");
     let compared = c.prepare("SELECT K FROM V WHERE S = ? ORDER BY K").unwrap();
+    assert_eq!(compared.inputs()[0].clone().data_type(), turborel::value::DataType::varying(turborel::value::MAX_CHARACTER_LENGTH));
     for _ in 0..2 {
-        assert_eq!(rows(&c.execute(&compared, &[text("abcdefgh")]).unwrap()), ["1", "2"]);
-        assert_eq!(c.warning(), Some("01004"), "compared");
+        assert_eq!(rows(&c.execute(&compared, &[text("abcdefgh")]).unwrap()), Vec::<String>::new());
+        assert_eq!(c.warning(), None, "compared whole");
     }
+    assert_eq!(rows(&c.execute(&compared, &[text("abcde")]).unwrap()), ["1", "2"]);
     assert_eq!(rows(&c.query("SELECT S FROM V ORDER BY K").unwrap()), ["abcde", "abcde", "uvwxy"]);
+    c.terminate().unwrap();
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xxi, §20.11 GR6c ii 2 B]
+/// RULES.md D3360, D3362. Over a connection, the statements of issue 112
+/// with the values 'b' sent as character strings give the rows the issue
+/// expects: none of `? = ''`, row 2 of `? = '' OR ORGANIZATION = ?`, and
+/// every row of '' given. Regression test (R-TEST-7). The first two gave
+/// every row.
+#[test]
+fn a_parameter_compared_with_an_empty_string_keeps_its_value_over_a_connection() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (ORGANIZATION VARCHAR(20), N INTEGER)").unwrap();
+    let s = db.session("ANN");
+    s.run("INSERT INTO T VALUES ('a',1),('b',2),('c',3)").unwrap();
+    s.commit().unwrap();
+    let server = start(&db, &[]);
+    let mut c = server.connect("ANN");
+    let b = || Value::Char("b".into());
+    let alone = c.prepare("SELECT N FROM T WHERE ? = '' ORDER BY N").unwrap();
+    let either = c.prepare("SELECT N FROM T WHERE ? = '' OR ORGANIZATION = ? ORDER BY N").unwrap();
+    for _ in 0..2 {
+        assert_eq!(rows(&c.execute(&alone, &[b()]).unwrap()), Vec::<String>::new());
+        assert_eq!(rows(&c.execute(&either, &[b(), b()]).unwrap()), ["2"]);
+        assert_eq!(rows(&c.execute(&either, &[Value::Char("".into()), b()]).unwrap()), ["1", "2", "3"]);
+    }
     c.terminate().unwrap();
 }

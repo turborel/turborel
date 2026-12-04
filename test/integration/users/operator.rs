@@ -54,8 +54,8 @@ fn value(db: &Database, name: &str) -> String {
 /// limit, the memory budget and the jobs' policy among them, and runs
 /// ALTER DATABASE REPLICATION PRIMARY TO, which a database kept by no group
 /// refuses for that alone (-910). Every other statement of the owner's is
-/// refused it with SQLSTATE 42T01. Those are another setting, a setting
-/// the host alone gives, ALTER DATABASE OWNER TO and REPLICATION MEMBERS,
+/// refused it with SQLSTATE 42T01. Those are another setting, the archive's
+/// and the formats', ALTER DATABASE OWNER TO and REPLICATION MEMBERS,
 /// a user statement and a backup. A user holding nothing is refused each
 /// with 42000 as before. MC/DC of the permission, holder and permitted:
 /// (yes, yes) runs, (yes, no) 42T01, (no, yes) and (no, no) 42000.
@@ -73,8 +73,7 @@ fn a_holder_runs_the_operators_statements_and_no_other() {
     assert_eq!(failure(ops.run("ALTER DATABASE REPLICATION PRIMARY TO 2")).0, Code::Api, "past the check, no group");
     for sql in [
         "SET DATABASE ARCHIVE.MODE = 'ON'",
-        "SET DATABASE DATABASE.READ_ONLY = 'ON'",
-        "SET DATABASE DATABASE.HOLD = 'OFF'",
+        "SET DATABASE STORAGE.ENCODINGS = 'NONE'",
         "ALTER DATABASE OWNER TO ops",
         "ALTER DATABASE REPLICATION MEMBERS '1=a:1'",
         "CREATE USER eve CERTIFICATE",

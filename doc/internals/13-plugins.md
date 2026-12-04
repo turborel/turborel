@@ -98,8 +98,8 @@ ask for statistics, and learn the settings it runs with (D167, D279,
 D282). Values cross by tags of their own, and a value of a type without
 one crosses in its text form.
 
-The protocol stays at version 1, and so does every format of it, while
-Turborel's version is 0.y.z (2.13). A new
+The protocol stays at version 1, and so does every format of it, for as
+long as no change needs another (2.13). A new
 kind is a new code with payloads of its own, which a program that serves
 none of them never receives (D220). This is the native protocol's rule
 of growth applied to plug-ins (11.7).

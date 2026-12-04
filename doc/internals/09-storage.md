@@ -369,10 +369,10 @@ paths are tuned mechanism, documented in its module.
 
 Every file format is the same on every platform, each field little-endian
 at a fixed place (D30). A header names its format's version, its hash
-function and its encodings, and its digest covers the header. While
-Turborel's version is 0.y.z every format's version stays 1 and a format
-changes in place, so a database made by one release may not open with
-the next (2.13). The ids of hash functions and encodings are never
+function and its encodings, and its digest covers the header. Every
+format's version is 1 from Turborel 0.1.0, and a format grows within it
+only in ways an older reader is safe with, so a database made by one
+release opens with every later one (2.13). The ids of hash functions and encodings are never
 reused, so a file is always checked and decoded as its writer wrote it.
 
 Beside its version, a block file's header, a pager file's header, a

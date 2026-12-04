@@ -67,7 +67,8 @@ EXECUTE runs only in a program, through the [embedded library](../../client/06-e
 3. A statement of dynamic parameters has a USING clause, and one of
    none has no USING clause.
 4. The USING clause gives one value for each parameter, of a type cast
-   to the parameter's. A descriptor area's COUNT is from 0 to its
+   to the parameter's, a string no longer than the longest of its kind.
+   A descriptor area's COUNT is from 0 to its
    occurrences, and its items each describe a valid type, DATA a value
    of it if INDICATOR is not negative.
 5. The INTO clause has a target for each column, or a descriptor area
@@ -90,7 +91,7 @@ Those the statement prepared needs.
 | 07001 | -921 | The USING clause does not give one valid value for each parameter (rules 3, 4) |
 | 07002 | -921 | The INTO clause does not match the columns (rule 5) |
 | 07008 | -921 | A descriptor area's COUNT is less than 0 or more than its occurrences (rules 4, 5) |
-| 07006 | -921 | A value's type is not cast to its parameter's or item's (rules 4, 5) |
+| 07006 | -921 | A value's type is not cast to its parameter's or item's, or a string is longer than the longest of its kind (rules 4, 5) |
 | 33000 | -921 | No descriptor area of the name is allocated |
 | 42000 | -103 | INTO in the USING clause, or USING in the INTO clause (rule 6) |
 | 21000 | -811 | A single SELECT gives more than one row |

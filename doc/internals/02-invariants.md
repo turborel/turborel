@@ -172,15 +172,22 @@ looked up. Recursion is bounded by named depths for the same reason
 
 ## 2.13 Formats and protocols stay at version 1
 
-Every file format, the native protocol and the plug-in protocol stay at
-version 1 while Turborel's version is 0.y.z (D30, D45, D185, D220). A
-format changes in place. A protocol grows by capabilities a peer asks
-for and new kinds a program that serves none never receives. Every
-format is the same on every platform (D30).
+Every file format, the native protocol and the plug-in protocol are
+version 1 from Turborel 0.1.0 (D30, D45, D185, D220, D3400). A format's
+version is its own, not the release's, and stays 1 for as long as no
+change needs another. A format grows within it only in ways an older
+reader is safe with, by feature sets (D1640), image sections an older
+image ends before and flag bits an older record leaves clear. A protocol
+grows by capabilities a peer asks for and new kinds a program that
+serves none never receives. Every format is the same on every platform
+(D30).
 
-A release of version 0.y.z may change its files without migration, so a
-second version would only add a path to keep. Capabilities keep old and new
-peers agreeing on what both know. It is kept by 9.8, 11.7 and 13.3.
+So a database made by one release opens with every later one, and a
+client and a server of any two releases work together, with no
+migration. A second version would be a path every later release keeps,
+so one is raised only when a reader of the version before cannot read a
+change, and only in a major release. Capabilities keep old and new peers
+agreeing on what both know. It is kept by 9.8, 11.7 and 13.3.
 
 ## 2.14 A core of the standard library alone
 

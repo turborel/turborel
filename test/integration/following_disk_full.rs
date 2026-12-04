@@ -3,6 +3,8 @@
 //! part way gives its files up. The database is then tried again, and
 //! opened again once the disk has room, as one opened from files it held
 //! before is. Meanwhile it refuses logins as being opened again.
+//! A database retired, its replica leaving, refuses statements as removed
+//! and still exports its state.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -155,4 +157,35 @@ fn a_retired_database_stays_retired_through_a_failed_opening_again() {
     reopened_while_full(&db, &faults);
     db.reopen().unwrap();
     assert_eq!(rows(&db.session("APP"), "SELECT K FROM T").err(), Some(Code::TransactionState), "retired still");
+}
+
+/// Verifies: [DESIGN] RULES.md D3330, D3331, D57. A following database,
+/// its replica leaving the group, is retired as it begins leaving. It
+/// refuses a read with SQLCODE -917 and SQLSTATE TBR04, apart from a
+/// following one's refusal of a change, SQLSTATE 25000, so a client tells
+/// a member removed from a backup. Retired, it still exports its state,
+/// which a new member's database installs, holding every row, as the
+/// member leaving answers the new members until they are normal.
+#[test]
+fn a_retired_database_refuses_statements_as_removed_and_still_exports() {
+    let scratch = Scratch::new("following-retired-export");
+    let log = Arc::new(MemoryLog::new());
+    let _primary = primary(&log);
+    let (backup, _) = created(&scratch.path("backup"), &log);
+    let change = backup.session("APP").run("INSERT INTO T VALUES (3)").err().map(|e| (e.code, e.sqlstate()));
+    assert_eq!(change, Some((Code::TransactionState, SqlState::INVALID_TRANSACTION_STATE)), "a backup's refusal");
+    let (leaving, _) = created(&scratch.path("leaving"), &log);
+    leaving.checkpoint().unwrap();
+    Standby::retire(&leaving).unwrap();
+    let read = leaving.session("APP").run("SELECT K FROM T").err().map(|e| (e.code, e.sqlstate()));
+    assert_eq!(read, Some((Code::TransactionState, SqlState::REMOVED)), "a member removed refuses even a read");
+
+    let (fs, _) = FaultyFs::with_faults();
+    let joining = Database::new();
+    joining.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    joining.set_log_storage(Box::new(Given(Arc::clone(&log)))).unwrap();
+    joining.open_following(&fs, &scratch.path("joining"), &OpenOptions::default()).unwrap();
+    let holds = Standby::import(&joining, leaving.export().unwrap()).unwrap();
+    give(&joining, &log, holds);
+    assert_eq!(shown(&joining), ["1", "2"], "the new member holds every row");
 }

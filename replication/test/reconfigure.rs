@@ -1,7 +1,7 @@
 //! Reconfiguration (RULES.md D57, [VRR §7]). The group's members are
 //! changed while it runs, in epochs. A member added recovers into the new
-//! epoch. A member removed leaves until the new members are normal, and is
-//! then retired. A replica behind an epoch is brought into it. The tests
+//! epoch. A member removed is told so and retired as it begins leaving,
+//! and answers until the new members are normal. A replica behind an epoch is brought into it. The tests
 //! also cover what a reconfiguration refuses and the marks a journal
 //! keeps. The simulator reconfigures groups through faults, spares joining
 //! as members leave.
@@ -9,39 +9,20 @@
 use std::sync::Arc;
 
 use turborel_replication::vr::Status;
-use turborel_replication::{Configuration, Consensus, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role, Vr};
+use turborel_replication::{Consensus, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role, Vr};
 use turborel_test_support::replication::sim::{plans, simulate, simulate_databases};
 use turborel_test_support::replication::{Frame, Group, Make};
 
-use crate::common::{committed, config, make_vr, options, record, served, serving, settle_without};
+use crate::common::{committed, config, epochs, make_vr, members, options, record, served, serving, settle_without};
 
 const ONE: ReplicaId = ReplicaId(1);
 const TWO: ReplicaId = ReplicaId(2);
 const THREE: ReplicaId = ReplicaId(3);
 const FOUR: ReplicaId = ReplicaId(4);
 
-/// The members `ids`, each at an address of its own.
-fn members(ids: &[u32]) -> Configuration {
-    ids.iter().map(|&id| Member { id: ReplicaId(id), address: format!("db{id}:7423") }).collect()
-}
-
 /// The mark beginning `epoch` with the members `ids`.
 fn mark(epoch: u64, ids: &[u32]) -> Mark {
     Mark { epoch, configuration: members(ids) }
-}
-
-/// The epochs `outputs` told entered, each with its members' numbers.
-fn epochs(outputs: &[Output]) -> Vec<(u64, Vec<u32>)> {
-    outputs
-        .iter()
-        .filter_map(|o| {
-            if let Output::Event(ReplicaEvent::Reconfigured { epoch, configuration }) = o {
-                Some((*epoch, configuration.iter().map(|m| m.id.0).collect()))
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 
 /// A group of three serving, two records committed everywhere.
@@ -119,11 +100,12 @@ fn a_member_added_joins_the_next_epoch() {
     assert_eq!(group.node(THREE).applied, [record("a"), record("b"), record("r"), record("c")]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A member removed enters
-/// the epoch leaving, and answers the new members. Once a quorum of them,
-/// not one, are normal in the epoch, told by EPOCHSTARTED, it is removed.
-/// Its database is retired, and it takes no frame after. The new epoch
-/// commits with its own quorum.
+/// Verifies: [EXTENSION] RULES.md D57, D3330 [VRR §7]. A member removed
+/// enters the epoch leaving, told `Removed` and its database retired at
+/// once, and answers the new members. Once a quorum of them, not one, are
+/// normal in the epoch, told by EPOCHSTARTED, it is removed, told nothing
+/// more, and it takes no frame after. The new epoch commits with its own
+/// quorum.
 #[test]
 fn a_member_removed_leaves_and_is_retired() {
     let mut group = with_two_records();
@@ -137,7 +119,8 @@ fn a_member_removed_leaves_and_is_retired() {
     }
     assert_eq!(epochs(&group.node(ONE).outputs), vec![(1, vec![1, 2])], "{:?}", group.node(ONE).outputs);
     let leaving = group.node(THREE);
-    assert!(!leaving.outputs.contains(&Output::Retire), "one member normal in the epoch is no quorum: {:?}", leaving.outputs);
+    assert!(leaving.outputs.contains(&Output::Retire), "retired as it leaves: {:?}", leaving.outputs);
+    assert!(leaving.consensus.describe().contains("status: Leaving"), "one member normal is no quorum: {}", leaving.consensus.describe());
     group.settle();
     for _ in 0_u32..3_u32 {
         group.tick();
@@ -146,7 +129,9 @@ fn a_member_removed_leaves_and_is_retired() {
     let three = group.node(THREE);
     assert_eq!(epochs(&three.outputs), vec![(1, vec![1, 2])], "{:?}", three.outputs);
     assert!(three.outputs.contains(&Output::Retire), "{:?}", three.outputs);
-    assert!(three.outputs.contains(&Output::Event(ReplicaEvent::Removed)), "{:?}", three.outputs);
+    let told = three.outputs.iter().filter(|o| **o == Output::Event(ReplicaEvent::Removed)).count();
+    assert_eq!(told, 1, "told once: {:?}", three.outputs);
+    assert!(three.consensus.describe().contains("status: Removed"), "{}", three.consensus.describe());
     let entered = three.outputs.iter().position(|o| matches!(o, Output::Event(ReplicaEvent::Reconfigured { epoch: 1, .. })));
     let in_epoch = entered.map_or(&[][..], |at| &three.outputs[at..]);
     let viewed = in_epoch.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. })));
@@ -478,9 +463,10 @@ fn settle_cut(group: &mut Group, cut: ReplicaId, from: &[ReplicaId]) {
 
 /// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]. A member removed that
 /// hears two of the four new members only, no quorum of them, enters the
-/// epoch leaving and stays so while no record of the epoch is committed.
-/// Once one is, a member that heard it committed tells so in its
-/// EPOCHSTARTED, and the replica leaving is removed, its database retired.
+/// epoch leaving, its database retired at once (D3330), and stays leaving
+/// while no record of the epoch is committed. Once one is, a member that
+/// heard it committed tells so in its EPOCHSTARTED, and the replica
+/// leaving is removed.
 /// Regression test (R-TEST-7). A removed member cut off from most new
 /// members served on.
 #[test]
@@ -496,7 +482,9 @@ fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() 
     settle_cut(&mut group, TWO, &[THREE, FOUR]);
     let leaving = &group.node(TWO).outputs;
     assert_eq!(epochs(leaving), vec![(1, vec![1, 3, 4, 5])], "{leaving:?}");
-    assert!(!leaving.contains(&Output::Retire), "two of the four new members heard: {leaving:?}");
+    assert!(leaving.contains(&Output::Retire), "retired as it leaves: {leaving:?}");
+    let standing = group.node(TWO).consensus.describe();
+    assert!(standing.contains("status: Leaving"), "two of the four new members heard: {standing}");
     group.step(ONE, Input::Append(record("c")));
     for _ in 0_u32..4_u32 {
         settle_cut(&mut group, TWO, &[THREE, FOUR]);
@@ -504,8 +492,8 @@ fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() 
     }
     settle_cut(&mut group, TWO, &[THREE, FOUR]);
     assert!(committed(&group.node(ONE).outputs).contains(&3), "{:?}", group.node(ONE).outputs);
-    let removed = &group.node(TWO).outputs;
-    assert!(removed.contains(&Output::Retire) && removed.contains(&Output::Event(ReplicaEvent::Removed)), "{removed:?}");
+    let removed = group.node(TWO).consensus.describe();
+    assert!(removed.contains("status: Removed"), "{removed}");
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §7] [VRR §8.1]. Groups reconfigured
