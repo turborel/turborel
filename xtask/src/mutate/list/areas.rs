@@ -394,8 +394,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
     json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping()).chain(newest())
 }
 
-/// The areas run after `last`, in order, in a list of their own as `last`
-/// holds no more.
+/// The areas run after `last`, in order, in a list of their own as `last` holds no more.
 fn closing() -> [&'static [Mutation]; 45] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
@@ -496,7 +495,7 @@ fn grouping() -> [&'static [Mutation]; 43] {
 }
 
 /// The newest areas, in order, in a list of their own as `grouping` holds no more.
-fn newest() -> [&'static [Mutation]; 20] {
+fn newest() -> [&'static [Mutation]; 21] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -518,6 +517,7 @@ fn newest() -> [&'static [Mutation]; 20] {
         &owner_recovery::OWNER_RECOVERY,
         &super::future_privileges::FUTURE_PRIVILEGES,
         &super::member_ports::MEMBER_PORTS,
+        &memory_limit::replica_memory::REPLICA_MEMORY,
     ]
 }
 

@@ -126,5 +126,7 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
         within_budget(&nodes);
     }
     assert!(eventually(|| nodes.iter().all(|n| holds(n, next))), "every member holds every row");
+    let counted = |n: &Node| log_held(&n.db).is_ok_and(|held| held.is_some_and(|held| held > FILLER));
+    assert!(nodes.iter().all(counted), "each member's records are counted");
     nodes.into_iter().for_each(Node::stop);
 }

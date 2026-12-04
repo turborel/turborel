@@ -8,6 +8,8 @@
 
 use super::super::{Mutation, Package};
 
+pub mod replica_memory;
+
 /// The limit read and what is sized of it.
 const LIMIT: &str = "src/memory/limit.rs";
 /// What follows a change of the limit.
