@@ -129,26 +129,33 @@ fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3202. A plan finding statistics outgrown
-/// while another thread makes their pass makes none itself and takes no
-/// lock. It waits for that pass at most as long as the pass should take,
-/// and then plans by the statistics it has. MC/DC of the wait takes a pass
-/// running (waits, makes none) against none (makes it,
-/// `a_table_made_gathers_...`).
+/// while another thread makes a pass makes none itself, waits on nothing
+/// and takes no lock, planning by the statistics it has. While plans ask
+/// so, a round of the maintenance leaves an outgrown pass to them, and
+/// one asked to run now makes it. MC/DC of the round takes plans asking so
+/// (left) against a plan asking as under a program's policy (made), and
+/// `now` (made) against not.
 #[test]
-fn a_plan_waits_for_an_outgrown_pass_running_no_longer_than_it_should_take() {
+fn an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one() {
     use std::sync::atomic::Ordering;
     let table = table_of(35);
     assert!(table.statistics_first().is_some());
     table.gathered.changed(1_000);
-    table.gathered.took.store(1_000, Ordering::Relaxed);
+    table.gathered.earliest.store(0, Ordering::Relaxed);
     table.gathered.gathering.store(true, Ordering::Release);
-    let begun = std::time::Instant::now();
     let stats = table.statistics_first().expect("the statistics it has");
-    assert!(begun.elapsed() >= super::WAIT_FLOOR, "waited for the pass running");
-    assert!(begun.elapsed() < super::WAIT_FLOOR * 20, "and no longer than its bound");
     assert!(stats.rows().is_some_and(|rows| rows < 36.0_f64));
     assert_eq!(table.gathered.passes(), 1, "made none itself");
     assert!(table.gathered.first.try_lock().is_ok(), "took no lock");
+    table.gathered.gathering.store(false, Ordering::Release);
+    assert!(!table.gather_if_due(false), "left to the next plan");
+    assert!(table.statistics().is_some(), "asked as under a program's policy");
+    assert!(table.gather_if_due(false), "a round makes it");
+    table.gathered.changed(1_000);
+    assert!(table.statistics_first().is_some());
+    assert_eq!(table.gathered.passes(), 3, "the plan made it");
+    table.gathered.changed(10_000);
+    assert!(table.gather_if_due(true), "asked to now");
 }
 
 /// Verifies: [DESIGN] RULES.md D3201. Statistics whose pass found no row

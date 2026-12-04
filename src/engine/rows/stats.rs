@@ -82,12 +82,6 @@ const SAMPLE_SEED: u64 = 0x2545_F491_4F6C_DD1D;
 /// it, at least. A table's passes then take at most a fiftieth of one
 /// thread's time (RULES.md D407).
 const PASS_SPACING: u32 = 50;
-/// \[DESIGN\] What a plan waiting for an outgrown pass allows past the
-/// pass's own time, for its thread to be run and to keep them. A
-/// scheduler's slice is a few milliseconds.
-const WAIT_FLOOR: Duration = Duration::from_millis(5);
-/// How long a plan waiting for a pass sleeps between looks.
-const WAIT_STEP: Duration = Duration::from_micros(50);
 
 /// Whether a sampled pass of a table of `rows` rows reads the run of row
 /// ids `chunk`. It does with a chance of `SAMPLED_ROWS` in `rows`, by a
@@ -142,9 +136,10 @@ pub(super) struct Gathered {
     /// The nanoseconds after `made` before which the next pass waits, of
     /// changes no more than the last pass's rows (`PASS_SPACING`).
     earliest: AtomicU64,
-    /// The nanoseconds the last pass took, which bounds how long a plan
-    /// waits for an outgrown pass running (`RowTable::wait_for_pass`).
-    took: AtomicU64,
+    /// Set while plans ask as the maintenance on threads of its own has
+    /// them (`TableStorage::statistics_first`). The maintenance then leaves
+    /// an outgrown pass to the next plan (RULES.md D3202).
+    planned: AtomicBool,
     /// Where they are saved with the table's pages (`stats/saved.rs`), of
     /// a table that has pages.
     kept: Option<Arc<Kept>>,
@@ -167,7 +162,7 @@ impl Gathered {
             read: AtomicBool::default(),
             made: Instant::now(),
             earliest: AtomicU64::default(),
-            took: AtomicU64::default(),
+            planned: AtomicBool::default(),
             kept: None,
         }
     }
@@ -282,7 +277,6 @@ impl Gathered {
     /// Makes the next pass wait, after one that took `took`, `PASS_SPACING`
     /// times as long as it took.
     fn spaced_after(&self, took: Duration) {
-        self.took.store(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
         let wait = u64::try_from(took.saturating_mul(PASS_SPACING).as_nanos()).unwrap_or(u64::MAX);
         self.earliest.store(self.since_made().saturating_add(wait), Ordering::Relaxed);
     }
@@ -461,8 +455,8 @@ impl RowTable {
     /// a failure leaves them due for the maintenance thread. A first pass
     /// of the maintenance thread holds the same lock (`gather_if_due`), so
     /// the asking plan waits for it too. Of statistics outgrown, a plan
-    /// finding a pass running waits for it, bounded (`wait_for_pass`), and
-    /// takes no lock another plan could wait on (D3202).
+    /// makes the pass unless one is running, and then plans by those it
+    /// has. It takes no lock and waits on no other thread (D3202).
     fn gather_first(&self, made: bool) {
         let gathered = &self.gathered;
         if gathered.first_due() {
@@ -479,32 +473,11 @@ impl RowTable {
                 if gathered.made_due() {
                     self.gather_unless_gathering();
                 }
-            } else if gathered.gathering.swap(true, Ordering::Acquire) {
-                self.wait_for_pass();
             } else {
-                let _ = self.gather();
-                gathered.gathering.store(false, Ordering::Release);
+                // A pass running is left to end, the plan taking the
+                // statistics it has and waiting on no other thread.
+                self.gather_unless_gathering();
             }
-        }
-    }
-
-    /// Waits for the pass another thread is making of statistics outgrown,
-    /// at most as long as it should take, so the plan reads the table as
-    /// it is. That is the last pass's time scaled by the rows it reads now
-    /// against the rows the last found, a sampled pass reading at most
-    /// twice `SAMPLED_ROWS`, and `WAIT_FLOOR` more for the thread to be
-    /// run. Past it the plan takes the statistics it has (RULES.md D3202).
-    fn wait_for_pass(&self) {
-        let gathered = &self.gathered;
-        let seen = gathered.rows.load(Ordering::Relaxed).max(1);
-        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let reads = live.min(SAMPLED_ROWS.saturating_mul(2)).max(seen);
-        let took = u128::from(gathered.took.load(Ordering::Relaxed));
-        let expected = took.saturating_mul(u128::from(reads)).checked_div(u128::from(seen)).unwrap_or(0);
-        let bound = Duration::from_nanos(u64::try_from(expected).unwrap_or(u64::MAX)).saturating_add(WAIT_FLOOR);
-        let begun = Instant::now();
-        while gathered.gathering.load(Ordering::Acquire) && begun.elapsed() < bound {
-            std::thread::sleep(WAIT_STEP);
         }
     }
 
@@ -523,6 +496,10 @@ impl RowTable {
     /// asks it (`TableStorage::statistics_first`), a table's whose first
     /// are due or whose last pass is outgrown.
     pub(super) fn statistics_asked(&self, made: bool) -> Option<Arc<dyn Statistics>> {
+        // Written only as it changes, as every plan asks.
+        if self.gathered.planned.load(Ordering::Relaxed) != made {
+            self.gathered.planned.store(made, Ordering::Relaxed);
+        }
         self.gather_first(made);
         self.gathered.answer(u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX))
     }
@@ -533,13 +510,15 @@ impl RowTable {
     pub(super) fn gather_if_due(&self, now: bool) -> bool {
         let gathered = &self.gathered;
         let due = gathered.due() && (now || (gathered.wanted() && gathered.spaced()));
-        if !due {
+        // While plans make outgrown passes, a round leaves them to the next
+        // plan, which then reads them made at its own time (RULES.md D3202).
+        let planned = !now && gathered.planned.load(Ordering::Relaxed) && gathered.outgrown();
+        if !due || planned {
             return false;
         }
         // A first pass, or any of a table opened, holds `first`, as the
         // asking plan's does, so a plan asking for its first statistics
-        // meanwhile waits for them and is not planned without them. A plan
-        // finding them outgrown waits for the pass, bounded, by `gathering`.
+        // meanwhile waits for them and is not planned without them.
         let first = gathered.when_asked.load(Ordering::Relaxed) || gathered.get().is_none();
         let _first = first.then(|| lock_builtin(&gathered.first));
         if gathered.gathering.swap(true, Ordering::Acquire) {
