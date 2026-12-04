@@ -22,7 +22,7 @@ pub(crate) use routine::{RoutineScope, ScopedVariable, local_key};
 pub(crate) use transition::Transitions;
 
 use dynamic::Dynamic;
-pub(crate) use dynamic::conformed;
+pub(crate) use dynamic::{compared_type, conformed};
 pub use dynamic::{DynamicParameter, ParameterType};
 pub use given::Load;
 pub(crate) use given::{Gift, Given, conformed_row, taken};

@@ -204,7 +204,7 @@ pub(crate) fn conformed(value: Value, to: &DataType) -> Result<(Value, Option<Sq
         return fail_with(
             Code::Dynamic,
             SqlState::RESTRICTED_DATA_TYPE,
-            format!("[ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A] a <dynamic parameter specification>'s value is longer than any type of {to}'s kind"),
+            format!("[ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A] a dynamic parameter's value is longer than any type of {to}'s kind"),
         );
     }
     cast_warned(value, to)
