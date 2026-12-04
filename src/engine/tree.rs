@@ -111,6 +111,8 @@ const META_LEN: usize = 9;
 /// reads are priced by its bytes against the pool's.
 pub const LEAST_LOOKUPS: u64 = 64;
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a B-link tree is malformed: {why}"))
 }

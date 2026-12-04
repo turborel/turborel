@@ -429,6 +429,8 @@ fn contended() -> SqlError {
 }
 
 /// A malformed index.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] an IVF index is malformed: {why}"))
 }

@@ -103,16 +103,16 @@ impl Driver {
     }
 
     /// Whether `through` is committed, or its sync fails, and `None` while
-    /// it waits.
+    /// it waits. A sync of a service ended fails as a connection lost even
+    /// once the log no longer reaches its position, as the view that
+    /// followed took the records after the last it kept (RULES.md D2792).
+    /// Only while it serves is a position past the log's end a misuse.
     fn synced(&self, through: Lsn) -> Option<Result<()>> {
         let core = match self.core() {
             Ok(core) => core,
             Err(e) => return Some(Err(e)),
         };
-        if through > core.op() {
-            return Some(Err(misuse(&format!("the log has no position {} yet", through.0))));
-        }
-        if core.committed >= through {
+        if through <= core.op() && core.committed >= through {
             return Some(Ok(()));
         }
         if core.serving.is_none() || through < core.service_start {
@@ -121,6 +121,9 @@ impl Driver {
                 through.0
             );
             return Some(Err(SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)));
+        }
+        if through > core.op() {
+            return Some(Err(misuse(&format!("the log has no position {} yet", through.0))));
         }
         None
     }

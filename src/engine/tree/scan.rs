@@ -153,7 +153,9 @@ pub fn scan_owned<T: Deref<Target = BLinkTree>>(tree: T, lower: Bound<Vec<u8>>, 
     }
 }
 
-/// Whether `key` is at or above `bound`, a lower bound.
+/// Whether `key` is at or above `bound`, a lower bound. It and `below` are
+/// inlined, as `take` asks one of them of every entry a scan reads.
+#[inline]
 fn above(key: &[u8], bound: &Bound<Vec<u8>>) -> bool {
     match bound {
         Bound::Unbounded => true,
@@ -163,6 +165,7 @@ fn above(key: &[u8], bound: &Bound<Vec<u8>>) -> bool {
 }
 
 /// Whether `key` is at or below `bound`, an upper bound.
+#[inline]
 fn below(key: KeyRef<'_>, bound: &Bound<Vec<u8>>) -> bool {
     match bound {
         Bound::Unbounded => true,

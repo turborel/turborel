@@ -38,6 +38,8 @@ pub(super) fn foreign_key(r: &mut Reader<'_>) -> Result<ForeignKey> {
 }
 
 /// A foreign key of one period alone, refused.
+#[cold]
+#[inline(never)]
 fn corrupt(r: &Reader<'_>) -> SqlError {
     r.corrupt("a foreign key of one period")
 }

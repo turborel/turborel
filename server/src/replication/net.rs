@@ -396,6 +396,8 @@ impl TcpTransport {
             }
             if let Some(ask) = super::wholes::read(&frame) {
                 super::wholes::answer(db, ask);
+            } else if let Some(ask) = super::owner::read(&frame) {
+                super::owner::answer(db, ask);
             } else {
                 self.inbox.push(from, frame);
                 asker.ask();

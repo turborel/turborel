@@ -20,7 +20,7 @@ mod walked;
 mod xml;
 
 use turborel::db::Database;
-use turborel::error::Code;
+use turborel::error::{Code, SqlError};
 use turborel::value::{Decimal, Value};
 use turborel_test_support::database::rows;
 
@@ -84,21 +84,21 @@ pub(crate) struct Extra<'a> {
 /// is dropped first, so the next starts over.
 fn made(group: &Group, case: &Case<'_>) {
     group.on_primary(|db: &Database| {
-        if db.owner().map_err(|e| e.code)?.is_none() {
-            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
-            db.set_owner("OWNER").map_err(|e| e.code)?;
+        if db.owner()?.is_none() {
+            db.create_user("OWNER", b"x")?;
+            db.set_owner("OWNER")?;
         }
-        Group::begun(db)?;
-        db.schema(case.tables).map_err(|e| e.code)?;
+        Group::begun(db).map_err(|code| SqlError::new(code, "dropping schema Y".to_owned()))?;
+        db.schema(case.tables).map_err(|e| named(e, case.tables))?;
         let s = db.session("Y");
         for sql in &case.filled {
             // An index is made outside a transaction, after the rows.
             if sql.starts_with("CREATE") {
-                s.commit().map_err(|e| e.code)?;
+                s.commit()?;
             }
-            s.run(sql).map_err(|e| e.code)?;
+            s.run(sql).map_err(|e| named(e, sql))?;
         }
-        s.commit().map_err(|e| e.code)
+        s.commit()
     });
     // A database opened again refuses the sessions begun before it (RULES.md
     // D1413), so each look takes a session of its own.
@@ -110,6 +110,12 @@ fn made(group: &Group, case: &Case<'_>) {
     for node in &group.nodes {
         assert!(eventually(|| rows(&node.db.session("Y"), case.counted) == expected), "{}: {:?}", case.name, node.kept.all());
     }
+}
+
+/// `e`, its message naming `sql`, the statement that raised it.
+fn named(e: SqlError, sql: &str) -> SqlError {
+    let shown: String = sql.chars().take(120).collect();
+    SqlError { msg: format!("{} in {shown}", e.msg), ..e }
 }
 
 /// Asserts that each of `case`'s queries gives the same rows read on one

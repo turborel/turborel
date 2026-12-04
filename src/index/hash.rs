@@ -175,6 +175,8 @@ impl IndexMethod for HashMethod {
     }
 }
 
+#[cold]
+#[inline(never)]
 fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a hash index entry is malformed")
 }

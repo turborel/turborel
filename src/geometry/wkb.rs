@@ -64,8 +64,7 @@ impl Binary<'_> {
     }
 
     fn number(&mut self, little: bool) -> Result<f64> {
-        let bytes = self.take()?;
-        Ok(if little { f64::from_le_bytes(bytes) } else { f64::from_be_bytes(bytes) })
+        Ok(ordinate(self.take()?, little))
     }
 
     fn canonical_coordinates(&self, width: usize) -> Result<()> {
@@ -85,11 +84,21 @@ impl Binary<'_> {
         Ok([self.number(little)?, self.number(little)?])
     }
 
+    /// The points of a line or ring. They are read in one pass and checked
+    /// in another, so the loop that reads them handles no result for each
+    /// point and keeps them in registers (RULES.md D2880).
     fn points(&mut self, little: bool) -> Result<Vec<Point>> {
         let count = self.count(little, POINT_BYTES)?;
         self.charge(count)?;
-        self.canonical_coordinates(count.saturating_mul(POINT_BYTES))?;
-        counted(count, || shape::coordinate(self.point(little)?))
+        let width = count.saturating_mul(POINT_BYTES);
+        self.canonical_coordinates(width)?;
+        let (bytes, rest) = self.rest.split_at_checked(width).ok_or_else(|| invalid("WKB ends too soon"))?;
+        let (ordinates, _) = bytes.as_chunks::<ORDINATE_BYTES>();
+        let (pairs, _) = ordinates.as_chunks::<DIMENSIONS>();
+        let mut points: Vec<Point> = pairs.iter().map(|pair| pair.map(|o| ordinate(o, little))).collect();
+        shape::coordinates(&mut points)?;
+        self.rest = rest;
+        Ok(points)
     }
 
     fn point_shape(&mut self, little: bool) -> Result<Shape> {
@@ -162,6 +171,11 @@ impl Binary<'_> {
 /// already passed the input-length and shared-budget checks. A fallible
 /// iterator's collect loses the exact size, so it would grow large
 /// geometries step by step and keep spare capacity.
+/// The Double `bytes` holds, in the byte order `little` says.
+fn ordinate(bytes: [u8; ORDINATE_BYTES], little: bool) -> f64 {
+    if little { f64::from_le_bytes(bytes) } else { f64::from_be_bytes(bytes) }
+}
+
 fn counted<T>(count: usize, mut read: impl FnMut() -> Result<T>) -> Result<Vec<T>> {
     let mut values = Vec::with_capacity(count);
     for _ in 0..count {

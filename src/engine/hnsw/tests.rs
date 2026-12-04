@@ -21,6 +21,7 @@ mod persistence;
 mod reach;
 mod scored;
 mod shelter;
+mod ties;
 mod trained;
 
 /// A pager file of 8 KiB pages in memory, in a pool of its own.
