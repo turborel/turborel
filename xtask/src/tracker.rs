@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use crate::error::{Error, Result};
-use crate::{command, files};
+use crate::command;
 
 /// The words a citation of the tracker begins with, lowercase. They are
 /// built from parts, so this file holds no citation of its own.
@@ -84,6 +84,7 @@ fn numbered(line: &str, word: &str, plural: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files;
 
     /// Verifies: [TOOL] R-DOC-11 a citation of an issue by number, with or
     /// without a space or a `#`, plural, capitalized or possessive, of a
