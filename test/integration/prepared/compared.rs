@@ -8,7 +8,7 @@ use turborel::error::SqlState;
 use turborel::params::Params;
 use turborel::value::{Binary, DataType, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH, Value};
 
-use super::{all, int, text};
+use super::{all, text};
 
 /// A session of ANN over the issue's T (ORGANIZATION VARCHAR(20), N
 /// INTEGER), holding ('a',1), ('b',2), ('c',3), and U (ORGANIZATION
