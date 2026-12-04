@@ -53,7 +53,7 @@ use crate::value::types::{Builtin, ExtensionType, ExtensionValue, Identity, Kind
 use crate::value::{DataType, SqlType, Value};
 
 /// One of the types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Support {
     /// [§14.1] ST_SpatialRefSys.
     SpatialRefSys,
