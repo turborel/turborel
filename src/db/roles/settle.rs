@@ -79,6 +79,15 @@ fn every_grant(catalog: &dyn Catalog) -> Vec<String> {
     for m in &catalog.embeddings().models {
         all.extend(m.execute.iter().map(|u| line("embedding model", &m.name, u)));
     }
+    for g in catalog.future_grants() {
+        let grantee = g.grantee.as_deref().unwrap_or("PUBLIC");
+        all.push(format!(
+            "a privilege {} granted {grantee} on schema {}'s future {}",
+            g.grantor,
+            g.schema,
+            super::super::future::kind_name(g.kind)
+        ));
+    }
     all
 }
 
@@ -101,7 +110,9 @@ impl State {
         let before = every_grant(&*after.catalog);
         loop {
             let tables = after.settle_tables();
-            if !after.settle_usage()? && !tables {
+            // [EXTENSION] RULES.md D3034 Those on schemas' future objects too.
+            let future = after.settle_future();
+            if !after.settle_usage()? && !tables && !future {
                 break;
             }
         }
@@ -144,6 +155,8 @@ impl State {
             m.execute.retain(to);
         }
         catalog.set_embeddings(embeddings);
+        let future = self.catalog.future_grants().iter().filter(|g| g.grantee.as_deref() != Some(role) && g.grantor != role).cloned();
+        catalog.set_future_grants(future.collect());
         self.catalog = Arc::from(catalog);
     }
 

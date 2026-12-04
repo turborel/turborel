@@ -1204,6 +1204,15 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
+| D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
+| D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
+| D3033 | An object created in a schema takes its future privileges in the statement that creates it, in rounds while a grantor holds one |
+| D3034 | REVOKE ON FUTURE takes the descriptors and what they abandon, and leaves the privileges objects took |
+| D3035 | GRANT and REVOKE ON ALL act on each object as a statement naming it does, passing over those the grantor holds nothing on |
+| D3036 | A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text |
+| D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
+| D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 
 ### The project
@@ -38857,6 +38866,127 @@ owner grants each power apart, to whom it trusts with it. A holder can
 remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
+
+#### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
+
+SQL:2023 grants on one object at a time [ISO/IEC 9075-2:2023 §12.2], so
+a role that should read every table of a schema needs a GRANT for each,
+and another for each table made later. GRANT and REVOKE take a `<schema
+object set>` in place of the object, an extension whose BNF is written
+in the standard's notation in `parser/privileges/objects.rs`.
+
+```text
+GRANT <privileges> ON { ALL | FUTURE } { TABLES | VIEWS | SEQUENCES }
+    IN SCHEMA <schema name> TO <grantee> [ { , <grantee> }... ]
+    [ WITH GRANT OPTION ] [ GRANTED BY <grantor> ]
+REVOKE [ GRANT OPTION FOR ] <privileges> ON { ALL | FUTURE } ...
+    FROM <grantee> [ { , <grantee> }... ] [ GRANTED BY <grantor> ] <drop behavior>
+```
+
+FUTURE and the three kinds are no reserved words, so a table of any of
+those names is granted on as before. The parser reads a set only where
+ALL or FUTURE and a kind follow the statement's first ON outside
+parentheses. A set is a statement of its own and no `<schema element>`,
+as CREATE SCHEMA runs its elements as their schema's owner before the
+schema's objects exist, and a set there would name objects it is still
+making. Each privilege on future objects is kept as one descriptor of
+one privilege (`catalog/future.rs`), with its grantor, grantee and grant
+option, as a privilege on a table is [ISO/IEC 9075:1992 §10.3].
+INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them (D3038).
+
+#### D3031. A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each
+
+Tables and views take SELECT, INSERT, UPDATE, DELETE, REFERENCES and
+TRIGGER, and sequence generators USAGE. A column list is refused, as the
+objects' columns are not known. EXECUTE, UNDER, DEBUG and SELECT of
+methods are refused, as no table, view or sequence generator takes them.
+ALL PRIVILEGES names each privilege of the kind. A temporary table takes
+ALL PRIVILEGES alone [ISO/IEC 9075:1992 §10.3 SR2], so ON ALL and ON
+FUTURE pass one over unless every privilege of a table is granted, and
+then grant it ALL PRIVILEGES. A declared local temporary table is no
+object of a schema, so neither takes one.
+
+#### D3032. The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN
+
+The issue left the choice between USER_ADMIN and a grant option. A
+privilege on future objects is a privilege like any other, so it is
+granted as one. The schema's owner holds each, grantably, as it owns
+each object made there. A grantee WITH GRANT OPTION holds it grantably
+in turn, and a role's applicable roles count as they do for a privilege
+on a table [ISO/IEC 9075-2:2023 §4.42.4]. One who holds none on the
+schema's future objects of the kind is refused (SQLCODE -104), as one
+holding no privilege on an object grants none [ISO/IEC 9075:1992 §11.36
+AR1]. One holding some but not grantably grants nothing and is warned
+(01007) [§11.36 GR14, GR15]. USER_ADMIN manages users, not data
+(D2741), and giving it the right to grant on a schema's objects would
+give its holders every table of every schema. Each privilege an object
+takes then has a grantor that holds it grantably, so the standard's
+rules of REVOKE and of abandoned privileges serve it unchanged.
+
+#### D3033. An object created in a schema takes its future privileges in the statement that creates it, in rounds while a grantor holds one
+
+CREATE TABLE, CREATE VIEW and CREATE SEQUENCE grant the new object, in
+the same statement and so the same transaction, each privilege on its
+schema's future objects of its kind whose grantor holds it on the
+object with grant option, by a GRANT of that grantor naming the object
+(`db/future/apply.rs`). Whoever runs the CREATE, the owner of the
+schema owns the object, so the owner's grants apply first. A grantee
+that holds a privilege grantably once the owner's grant is made grants
+its own, so the grants go in rounds until one grants none. A grant
+whose grantor does not hold it, such as SELECT on a view whose table
+the owner may not read, is passed over. If a grant fails the CREATE
+fails, and the files it made are discarded.
+
+#### D3034. REVOKE ON FUTURE takes the descriptors and what they abandon, and leaves the privileges objects took
+
+A REVOKE ON FUTURE takes the descriptors its grantor granted each
+grantee, or their grant option alone. A descriptor stands if its
+grantor owns its schema, or holds it grantably by one that stands, and
+what stands is a least fixed point found from the owners up, so a cycle
+of grants falls together as it does of a table's privileges. RESTRICT
+refuses a revoke that leaves one not standing (2B000) [ISO/IEC
+9075:1992 §11.37 SR18], and CASCADE takes those too. The privileges each
+object took are its own, granted by a GRANT, so the revoke leaves them,
+and REVOKE ON ALL or one naming the object takes them. A revoke of a
+role, and DROP ROLE, settle the descriptors with the other privileges
+(`db/roles/settle.rs`), DROP ROLE taking those to and by the role, and
+DROP SCHEMA takes the schema's.
+
+#### D3035. GRANT and REVOKE ON ALL act on each object as a statement naming it does, passing over those the grantor holds nothing on
+
+ON ALL is a GRANT or REVOKE of each object of the kind its schema holds,
+in the catalog's order, by the rules of one naming it, so what each
+warns of the statement warns of. An object on which the grantor holds
+no privilege would refuse the whole statement, so it is passed over and
+the statement warns (01007 or 01006), as it does of a temporary table
+not named with every privilege (D3031).
+
+#### D3036. A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text
+
+The statement locks its schema's name exclusively, and each object an
+ON ALL acts on. CREATE TABLE, VIEW and SEQUENCE hold their schema
+shared, so no object is made between what the statement saw and its
+commit. The statement is logged as its text, as every schema statement
+is, and a CREATE is logged as its own. Replay on a replica, or in
+recovery, defines them in their order against the same definitions, so
+each object takes the same privileges there.
+
+#### D3037. A checkpoint's image keeps the future privileges at its end, and an image without them reads with none
+
+The privileges on future objects are in the catalog, so a checkpoint's
+image keeps them, after the default roles, at its end. An image written
+before there were any ends before them, and its reader finds none, so
+the image's format stays at version 1 (`db/image.rs`).
+
+#### D3038. INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows
+
+DEFINITION_SCHEMA.FUTURE_PRIVILEGES has a row of each descriptor, with
+the grantor, the grantee or PUBLIC, the catalog and schema, the kind as
+TABLE, VIEW or SEQUENCE, the privilege and IS_GRANTABLE. Its view shows
+the rows whose grantee is the user, PUBLIC or an enabled role, or whose
+grantor is the user or an enabled role, as USAGE_PRIVILEGES does
+[ISO/IEC 9075:1992 §21.2.12]. There is no object name, as the objects
+are still to come.
 
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 

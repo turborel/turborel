@@ -39,7 +39,8 @@
 //!         indexes u32, each name (str), its table's generation u32,
 //!           locator (bytes),
 //!         sign-ins u32, each user (str), way u8,
-//!         default roles u32, each user (str), role (str)
+//!         default roles u32, each user (str), role (str),
+//!         future privileges (`catalog/future.rs`)
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
@@ -48,7 +49,9 @@
 //! (`db/users/sign_in.rs`, RULES.md D2731). Each user's default role comes
 //! last, so an image written before there were any ends before them and
 //! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
-//! D2602).
+//! D2602). \[EXTENSION\] The privileges on schemas' future objects come
+//! after them, so an image written before there were any ends before them
+//! and reads whole, with none (RULES.md D3037).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -169,6 +172,7 @@ impl Image {
         }
         crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
+        crate::catalog::future::put_future_grants(&mut out, &self.snapshot.future);
         Ok(out)
     }
 
@@ -249,6 +253,7 @@ impl Image {
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
+        snapshot.future = crate::catalog::future::future_grants(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -330,12 +335,37 @@ mod tests {
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
         let none = image(true).encode().unwrap();
-        for cut in [4, 8] {
+        for cut in [4, 8, 12] {
             let older = &none[..none.len() - cut];
             let old = Image::decode(older, &TypeRegistry::default()).unwrap();
             let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
             assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
         }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3037. The privileges on schemas'
+    /// future objects are kept at an image's end, after the default roles,
+    /// and read back. An image that ends before them, as one written before
+    /// there were any, reads whole with none.
+    #[test]
+    fn an_image_keeps_the_future_privileges_at_its_end() {
+        let mut kept = image(true);
+        kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
+        kept.snapshot.future = vec![crate::catalog::FutureGrant {
+            grantor: "ANN".into(),
+            grantee: None,
+            schema: "ANN".into(),
+            kind: crate::ast::SchemaObjects::Views,
+            action: crate::catalog::FutureAction::Trigger,
+            grantable: true,
+        }];
+        let read = Image::decode(&kept.encode().unwrap(), &TypeRegistry::default()).unwrap();
+        assert_eq!((&read.snapshot.future, &read.snapshot.default_roles), (&kept.snapshot.future, &kept.snapshot.default_roles));
+        kept.snapshot.future.clear();
+        let none = kept.encode().unwrap();
+        let older = &none[..none.len() - 4];
+        let old = Image::decode(older, &TypeRegistry::default()).unwrap();
+        assert!(old.snapshot.future.is_empty() && old.snapshot.default_roles == kept.snapshot.default_roles, "it reads whole");
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
