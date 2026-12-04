@@ -437,6 +437,7 @@ impl State {
             || cat.user_types().into_iter().any(|t| usage(&t.usage) || usage(&t.to_distinct.execute) || usage(&t.to_source.execute))
             || cat.routines().into_iter().any(|r| usage(&r.execute) || usage(&r.debug))
             || cat.embeddings().models.iter().any(|m| usage(&m.execute))
+            || cat.future_grants().iter().any(|g| of(&g.grantor, g.grantee.as_deref()))
     }
 
     /// `roles`, recorded.

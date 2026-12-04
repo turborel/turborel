@@ -39,7 +39,8 @@
 //!         indexes u32, each name (str), its table's generation u32,
 //!           locator (bytes),
 //!         sign-ins u32, each user (str), way u8,
-//!         default roles u32, each user (str), role (str)
+//!         default roles u32, each user (str), role (str),
+//!         future privileges (`catalog/future.rs`)
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
@@ -48,7 +49,9 @@
 //! (`db/users/sign_in.rs`, RULES.md D2731). Each user's default role comes
 //! last, so an image written before there were any ends before them and
 //! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
-//! D2602).
+//! D2602). \[EXTENSION\] The privileges on schemas' future objects come
+//! after them, so an image written before there were any ends before them
+//! and reads whole, with none (RULES.md D3037).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -169,6 +172,7 @@ impl Image {
         }
         crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
+        crate::catalog::future::put_future_grants(&mut out, &self.snapshot.future);
         Ok(out)
     }
 
@@ -249,6 +253,7 @@ impl Image {
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
+        snapshot.future = crate::catalog::future::future_grants(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,

@@ -105,6 +105,7 @@ mod files;
 mod fill;
 mod formats;
 mod functions;
+mod future;
 mod generated;
 mod graphs;
 mod hosted;

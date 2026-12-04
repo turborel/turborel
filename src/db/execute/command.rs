@@ -5,8 +5,8 @@
 use super::super::area::commands::{self, Command};
 use super::super::dynamic;
 use crate::ast::{
-    ConnectionStatement, DropObject, IndexStatement, RoleStatement, SavepointStatement, SchemaStatement, ServedStatement, SqlStatement,
-    UserStatement, VectorObject, VectorStatement,
+    ConnectionStatement, DropObject, IndexStatement, RoleStatement, SavepointStatement, SchemaPrivileges, SchemaStatement, ServedStatement,
+    SqlStatement, UserStatement, VectorObject, VectorStatement,
 };
 use crate::lexer::{Tok, Token, kw, lex};
 
@@ -40,8 +40,8 @@ fn schema_command(s: &SchemaStatement) -> Command {
         SchemaStatement::AlterDomain(_) => commands::ALTER_DOMAIN,
         SchemaStatement::Table(_) => commands::CREATE_TABLE,
         SchemaStatement::View(_) => commands::CREATE_VIEW,
-        SchemaStatement::Grant(_) => commands::GRANT,
-        SchemaStatement::Revoke(_) => commands::REVOKE,
+        SchemaStatement::Grant(_) | SchemaStatement::SchemaPrivileges(SchemaPrivileges::Grant(..)) => commands::GRANT,
+        SchemaStatement::Revoke(_) | SchemaStatement::SchemaPrivileges(SchemaPrivileges::Revoke(..)) => commands::REVOKE,
         SchemaStatement::Role(RoleStatement::Create { .. }) => commands::CREATE_ROLE,
         SchemaStatement::Role(RoleStatement::Grant { .. }) => commands::GRANT_ROLE,
         SchemaStatement::Role(RoleStatement::Revoke { .. }) => commands::REVOKE_ROLE,

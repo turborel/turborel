@@ -115,6 +115,10 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The privileges on schemas' future objects, in the
+    /// order granted, which its image keeps at its end (`db/image.rs`,
+    /// RULES.md D3037).
+    pub(super) future: Vec<crate::catalog::FutureGrant>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -191,6 +195,7 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            future: st.catalog.future_grants().to_vec(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -368,6 +373,7 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            future: Vec::new(),
         })
     }
 }
@@ -474,6 +480,7 @@ impl State {
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         catalog.set_roles(snapshot.roles.clone());
+        catalog.set_future_grants(snapshot.future.clone());
         self.catalog = Arc::from(catalog);
         Ok(())
     }
