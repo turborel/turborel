@@ -54,8 +54,7 @@ impl State {
         if self.users.protected(target) {
             return Some(format!("RULES.md D3062: the database's owner protects {target} from every holder of USER_ADMIN"));
         }
-        let counted = BEYOND_EVERY_HOLDER.into_iter().filter(|_| well_known);
-        if let Some(role) = counted.find(|r| granted_well_known(self, target, r)) {
+        if let Some(role) = BEYOND_EVERY_HOLDER.into_iter().filter(|_| well_known).find(|r| granted_well_known(self, target, r)) {
             return Some(format!("RULES.md D3061: {target} holds {role}, which puts it out of the reach of every holder of USER_ADMIN"));
         }
         let held = self.held_beyond(by, target, well_known)?;
