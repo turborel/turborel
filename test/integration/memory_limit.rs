@@ -311,7 +311,7 @@ fn a_reread_waits_for_a_change_another_thread_claimed() {
     let claimer = std::thread::spawn(move || {
         turborel::db::memory_hook::once_claimed(Box::new(move || {
             tell.send(()).unwrap();
-            drop(go.recv());
+            go.recv().unwrap();
         }));
         job.reread_memory().unwrap()
     });
