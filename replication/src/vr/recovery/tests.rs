@@ -15,7 +15,7 @@ fn me() -> Member {
 fn journal() -> Recovered {
     let configuration = vec![me(), Member { id: ReplicaId(2), address: "b:2".into() }, Member { id: ReplicaId(3), address: "c:3".into() }];
     let state = ViewState { epoch: 2, began: 5, configuration, highest: 3, view: 7, normal_view: 7, commit: 9, removed: false };
-    Recovered { state: Some(state.encode()), first: Lsn(4), records: vec![vec![1_u8]; 6], ..Recovered::default() }
+    Recovered { state: Some(state.encode()), first: Lsn(4), records: vec![vec![1_u8].into(); 6], ..Recovered::default() }
 }
 
 /// Verifies: [DESIGN] RULES.md D2914, D2916. Taken out, the state enters the

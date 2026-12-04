@@ -17,7 +17,7 @@ fn mark() -> Mark {
 }
 
 /// A log of two records after 4, marked at 6.
-fn log() -> (Vec<crate::Record>, Marks) {
+fn log() -> (Vec<Record>, Marks) {
     (vec![vec![1].into(), vec![2, 3].into()], Marks::from([(6, mark())]))
 }
 
