@@ -74,6 +74,7 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::StatementLogged(_)
             | Change::Spatial(_)

@@ -5,7 +5,9 @@
 //! users it manages, checked in the change that makes them
 //! (`users/admin.rs`, RULES.md D2743). A holder of REPLICATION_ADMIN runs
 //! ALTER DATABASE REPLICATION (`users/replication_admin.rs`, RULES.md
-//! D2952).
+//! D2952), and a holder of OPERATOR REPLICATION PRIMARY TO (RULES.md
+//! D3002, D3010). ALTER USER ... PROTECTED is the owner's alone
+//! (`users/protected.rs`, RULES.md D3062).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -17,16 +19,18 @@ impl Session {
     /// \[EXTENSION\] Runs the user statement `stmt`, ALTER DATABASE, or a
     /// statement of backups, outside a transaction. ALTER DATABASE OWNER TO
     /// is the owner's alone, ALTER DATABASE REPLICATION the owner's and a
-    /// holder's of REPLICATION_ADMIN (RULES.md D2952), and CREATE, ALTER
-    /// and DROP USER the owner's and a holder's of USER_ADMIN (RULES.md
-    /// D2743).
+    /// holder's of REPLICATION_ADMIN (RULES.md D2952), REPLICATION PRIMARY
+    /// TO a holder's of OPERATOR too (RULES.md D3002, D3010), and CREATE,
+    /// ALTER and DROP USER the owner's and a holder's of USER_ADMIN
+    /// (RULES.md D2743).
     ///
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction; -104 if the session's identifier is
     /// not the owner's, nor a holder's of the role that permits the
     /// statement; -104, SQLSTATE 42T01, if a holder names a user it does
-    /// not manage; -910 if no `Credentials` plug-in is set to make a
+    /// not manage, or a holder of OPERATOR runs an ALTER DATABASE it does
+    /// not permit; -910 if no `Credentials` plug-in is set to make a
     /// verifier; those of `Database::create_user`, `set_verifier`,
     /// `drop_user`, `Session::set_owner`, `reconfigure`, `hand_over`.
     pub(in crate::db) fn user_statement(&self, stmt: &UserStatement) -> Result<Completion> {
@@ -38,7 +42,7 @@ impl Session {
             return self.database_statement(stmt);
         }
         if matches!(stmt, UserStatement::Members { .. } | UserStatement::Primary { .. }) {
-            self.as_replication_admin("ALTER DATABASE REPLICATION")?;
+            self.as_replication_admin(matches!(stmt, UserStatement::Primary { .. }))?;
             return self.database_statement(stmt);
         }
         if self.inner.borrow().tx.is_some() {
@@ -93,6 +97,7 @@ impl Session {
                     })
                     .or_at(*at)
             }
+            UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
             UserStatement::StatementLog { name: (name, at), on } => self.db.statement_log_by(asker, name, *on).or_at(*at),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
@@ -119,6 +124,7 @@ impl Session {
             | UserStatement::Properties { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Protected { .. }
             | UserStatement::StatementLog { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Backup { .. }
@@ -140,7 +146,8 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Properties { name, .. }
         | UserStatement::Alter { name, .. }
         | UserStatement::RoleCreator { name, .. }
-        | UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
+        | UserStatement::Protected { name, .. } => Some((name, Act::Change)),
+        UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }

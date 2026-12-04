@@ -59,18 +59,6 @@ impl Analysis {
         self.transactions.contains(&tx) && self.committed.get(&tx).is_none_or(|&at| at >= durable)
     }
 
-    /// Notes the abort of `tx`, logged at `lsn`, with the timestamp `at` it
-    /// took, 0 for none.
-    fn aborted(&mut self, tx: TxId, lsn: Lsn, at: Timestamp) {
-        if at != 0 {
-            self.abandoned.push(at);
-        }
-        // A timestamp taken and not used is given never again.
-        self.highest.1 = self.highest.1.max(at);
-        self.rolled_back.insert(tx, lsn);
-        self.transactions.insert(tx);
-    }
-
     /// Notes the record `record`, logged at `lsn`.
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
         self.highest.0 = self.highest.0.max(record.tx);
@@ -86,7 +74,7 @@ impl Analysis {
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
             // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
-            Change::Abort { at } => self.aborted(record.tx, lsn, *at),
+            Change::Abort { at } => self.note_abort(record.tx, *at, lsn),
             Change::Insert { .. }
             | Change::InsertRows { .. }
             | Change::GroupLoaded(_)
@@ -110,6 +98,7 @@ impl Analysis {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::StatementLogged(_)
             | Change::Reconfiguration { .. }
@@ -120,6 +109,18 @@ impl Analysis {
             | Change::Trained { .. }
             | Change::Linked { .. } => {}
         }
+    }
+
+    /// Notes the abort of transaction `tx`, logged at `lsn`, which took the
+    /// commit timestamp `at`, 0 if it took none.
+    fn note_abort(&mut self, tx: TxId, at: Timestamp, lsn: Lsn) {
+        if at != 0 {
+            self.abandoned.push(at);
+        }
+        // A timestamp taken and not used is given never again.
+        self.highest.1 = self.highest.1.max(at);
+        self.rolled_back.insert(tx, lsn);
+        self.transactions.insert(tx);
     }
 
     /// The commit timestamp of transaction `tx`, if it committed.

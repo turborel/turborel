@@ -669,7 +669,7 @@ One more of ISO/IEC 9075-11 describes sequence generators.
 | PARTITIONS | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, PARENT_TABLE_CATALOG, PARENT_TABLE_SCHEMA, PARENT_TABLE_NAME, BOUND, PARTITION_LEVEL, IS_PARTITIONED | partition: the table it is a partition of, its bound as written, its level below the root, and YES if it is partitioned again ([Partitioned Tables](24-partitioning.md)) |
 | PARTITION_INDEXES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TEMPLATE_NAME, METHOD_NAME, IS_UNIQUE, PARTITION_CATALOG, PARTITION_SCHEMA, PARTITION_NAME, INDEX_NAME | index a partitioned table's index made on one of its partitions ([Partitioned Tables](24-partitioning.md)) |
 | SETTINGS | SETTING_NAME, SETTING_VALUE, VALUE_SOURCE, DEFAULT_VALUE, VALUE_KIND, IS_SESSION_SETTABLE, TAKES_EFFECT, DESCRIPTION, STARTED_VALUE, IS_PENDING | setting, its value for the session; of one taken at the next start, the value it started with, or null, and whether the value set waits for a restart |
-| USERS | USER_NAME, IS_OWNER, CREATE_ROLE, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT, SIGN_IN, DEFAULT_ROLE, STATEMENT_LOG | user: to the owner every one, to a holder of USER_ADMIN itself and the users it manages ([Managing users without the owner](../operator/05-users.md#managing-users-without-the-owner)), to another user itself; CREATE_ROLE YES if it may create a role; its limits, each NULL if it has none ([Limits of a user](../operator/05-users.md#limits-of-a-user)); SIGN_IN how it signs in, PASSWORD, CERTIFICATE or PASSWORD OR CERTIFICATE ([How a user signs in](../operator/05-users.md#how-a-user-signs-in)); DEFAULT_ROLE the role its sessions begin with, NULL if none ([Default role](../operator/05-users.md#default-role)); STATEMENT_LOG YES if the log of its statements is on ([A user's log of statements](../operator/05-users.md#a-users-log-of-statements)) |
+| USERS | USER_NAME, IS_OWNER, CREATE_ROLE, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT, SIGN_IN, DEFAULT_ROLE, PROTECTED, STATEMENT_LOG | user: to the owner every one, to a holder of USER_ADMIN itself and the users it manages and reaches ([Managing users without the owner](../operator/05-users.md#managing-users-without-the-owner)), to another user itself; CREATE_ROLE YES if it may create a role; its limits, each NULL if it has none ([Limits of a user](../operator/05-users.md#limits-of-a-user)); SIGN_IN how it signs in, PASSWORD, CERTIFICATE or PASSWORD OR CERTIFICATE ([How a user signs in](../operator/05-users.md#how-a-user-signs-in)); DEFAULT_ROLE the role its sessions begin with, NULL if none ([Default role](../operator/05-users.md#default-role)); PROTECTED YES if the owner protects it from every holder of USER_ADMIN ([Protected users](../operator/05-users.md#protected-users)); STATEMENT_LOG YES if the log of its statements is on ([A user's log of statements](../operator/05-users.md#a-users-log-of-statements)) |
 | STATEMENT_LOG | USER_NAME, ENTRY, PART, STATEMENT, BEGAN, ENDED, RETURNED_SQLSTATE, ROW_COUNT | a part of an entry of a user's log of statements, with the user as it signed in, the position of the entry's record, which orders the entries, the part's number from 1, the statement's text, in parts of 32767 characters where it is longer, when it began and ended, its SQLSTATE and the rows it changed or fetched; to the owner every entry, to a holder of USER_ADMIN those of the users it manages, to another user none ([A user's log of statements](../operator/05-users.md#a-users-log-of-statements)) |
 | MEMORY_RESERVATIONS | RESERVED_BY, BYTES | part of the memory budget reserved, as a buffer pool's |
 | CONNECTIONS | ID, USER_NAME, PEER, SECURE, STATE, APPLICATION, STATEMENT_TEXT, STATEMENT_BEGAN, TRANSACTION_BEGAN, WAITING_ON, LOCK_NAME, LOCK_HOLDER, BYTES_RECEIVED, BYTES_SENT, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT | connection a server serves: its user once authenticated, or NULL; where it came from, an address or `local`; whether it is secure; LOGIN, IDLE or RUNNING a statement; the attribute `application` its client gave, or NULL; the statement it runs and when it began, when its transaction began, and LOCK, IO or WORKER if it waits, with the lock and the connection holding it; the bytes of the protocol's frames it received and sent ([Monitoring](../operator/11-monitoring.md)); its user's limits, each NULL if it has none or before its login ([Limits of a user](../operator/05-users.md#limits-of-a-user)) |
@@ -750,16 +750,18 @@ and index methods, and the pages its files hold of that pool, which grow
 as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
-CONNECTION_ATTRIBUTES, DATABASES and DATABASE_COPIES show their rows to
-the database's owner alone, and any other user sees no rows.
-MEMORY_RESERVATIONS, FILES, JOBS, SERVER and REPLICAS show theirs to the
-owner and to a user granted the role MONITOR the owner created. A
-monitor sees FILES.PATH as the file's name with no directory,
+CONNECTION_ATTRIBUTES and DATABASES show their rows to the database's
+owner alone, and DATABASE_COPIES to the owner and a holder of OPERATOR
+([Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner)).
+Any other user sees no rows. MEMORY_RESERVATIONS, FILES, JOBS, SERVER
+and REPLICAS show theirs to the owner and to a user granted the role
+MONITOR, and REPLICAS to a holder of OPERATOR too. A monitor or an
+operator sees FILES.PATH as the file's name with no directory,
 JOBS.LAST_ERROR as the error's SQLCODE and SQLSTATE alone, and
 REPLICAS.ADDRESS as NULL. REPLICAS shows a holder of REPLICATION_ADMIN
 every row and column, as it shows the owner. BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS and
 RESTORE_POINTS show theirs to the owner and to a user granted the role
-BACKUP the owner created ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
+BACKUP ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
 RETAINED_HISTORY shows its row to the owner and to a holder of MONITOR.
 CONNECTIONS and STATEMENT_PROGRESS show the owner, and a holder of
 MONITOR, every connection, a holder of USER_ADMIN its own and those of

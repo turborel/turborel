@@ -80,6 +80,8 @@ fn every_kind() -> Vec<Record> {
         Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::PasswordOrCertificate },
+        Change::UserProtected { name: "ANN".into(), protected: true },
+        Change::UserProtected { name: "ANN".into(), protected: false },
         Change::UserStatementLog { name: "ANN".into(), on: true },
         Change::UserStatementLog { name: "ANN".into(), on: false },
         Change::StatementLogged(std::sync::Arc::new(crate::db::LoggedStatement {

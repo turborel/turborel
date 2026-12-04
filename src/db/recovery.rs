@@ -289,6 +289,7 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::StatementLogged(_)
             | Change::Sequence { .. }
@@ -330,6 +331,7 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
@@ -406,19 +408,11 @@ impl Database {
     pub(super) fn replay_definition(&self, change: &Change) -> Result<()> {
         self.change(|st| {
             match change {
-                Change::Schema { .. } => st.replay_schema(change)?,
-                Change::CreateIndex { name, table, columns, method, options, expressions } => {
-                    let spec = IndexSpec {
-                        name: name.clone(),
-                        table: table.clone(),
-                        columns: columns.clone(),
-                        method: method.clone(),
-                        options: options.clone(),
-                        nulls: false,
-                        expressions: expressions.clone(),
-                    };
-                    st.replay_index(&spec)?;
+                Change::Schema { sql, owner, engines, now, epochs, typed } => {
+                    let _typed = crate::binder::making_typed(*typed);
+                    st.reschema((sql, owner, *now), engines, None, epochs)?.discard();
                 }
+                Change::CreateIndex { .. } => replayed_index(change).map_or(Ok(()), |spec| st.replay_index(&spec))?,
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,
                 // Set as it was. An engine registered later is found as the
@@ -431,6 +425,7 @@ impl Database {
                 Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),
                 Change::UserRole { name, role } => st.users.replay_default_role(name, role.as_deref()),
                 Change::UserSignIn { name, sign_in } => st.users.replay_sign_in(name, Some(*sign_in)),
+                Change::UserProtected { name, protected } => st.users.replay_protected(name, *protected),
                 Change::UserStatementLog { name, on } => st.users.replay_statement_log(name, *on),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
@@ -466,19 +461,6 @@ impl Database {
 }
 
 impl State {
-    /// Makes `change`, a `<schema definition>`, again, as it was first
-    /// made, statically typed as it was.
-    ///
-    /// # Errors
-    ///
-    /// The definition's own.
-    fn replay_schema(&mut self, change: &Change) -> Result<()> {
-        let Change::Schema { sql, owner, engines, now, epochs, typed } = change else { return Ok(()) };
-        let _typed = crate::binder::making_typed(*typed);
-        self.reschema((sql, owner, *now), engines, None, epochs)?.discard();
-        Ok(())
-    }
-
     /// Rebuilds every index from its table's rows.
     pub(super) fn rebuild_indexes(&mut self) -> Result<()> {
         self.rebuild_indexes_where(|_| true)
@@ -534,6 +516,20 @@ impl State {
         use crate::settings::{MEMORY_WORK_BYTES, SPILL_BATCH_BYTES, batch_bytes, held_bytes};
         Area::new(held_bytes(self.settings.get(MEMORY_WORK_BYTES)), batch_bytes(self.settings.get(SPILL_BATCH_BYTES)))
     }
+}
+
+/// The index `change` makes, if it is a record of an index made.
+fn replayed_index(change: &Change) -> Option<IndexSpec> {
+    let Change::CreateIndex { name, table, columns, method, options, expressions } = change else { return None };
+    Some(IndexSpec {
+        name: name.clone(),
+        table: table.clone(),
+        columns: columns.clone(),
+        method: method.clone(),
+        options: options.clone(),
+        nulls: false,
+        expressions: expressions.clone(),
+    })
 }
 
 #[cfg(test)]

@@ -6,8 +6,10 @@ This appendix lists each setting as INFORMATION_SCHEMA.SETTINGS lists
 it ([Settings](../operator/04-settings.md)).
 
 Every setting is the database's to set. Its owner sets it by
-[SET DATABASE](../sql/statements/set-database.md), or as `turboreld`
-starts, by `--set NAME=VALUE` or a
+[SET DATABASE](../sql/statements/set-database.md), a holder of the role
+OPERATOR sets the operator's settings so
+([Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner)),
+or `turboreld` sets it as it starts, by `--set NAME=VALUE` or a
 [configuration file](../operator/02-turboreld.md#configuration-files). A
 setting marked *session* may also be set by a session for itself, by
 [SET](../sql/statements/set-setting.md). A setting that takes effect only
@@ -287,7 +289,7 @@ Each is described in a sentence.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
-- STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Each member of a group of replicas tells the others its room, and the primary refuses a change any member has no room for. Zero means no limit. A change holds at once.
+- STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Each member of a group of replicas tells the others its room, and the primary refuses a change any member has no room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.
 - STORAGE.PAGE_BYTES. The bytes of a page of the data file, a power of two.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES, or of a database kept in memory the pool its engine and index methods share, made with its first table; a change grows or shrinks the pool at once.
 - STORAGE.READ_AHEAD_PAGES. The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file. Zero means none. A change holds at once, a scan under way included.
@@ -394,7 +396,7 @@ Each is described in a sentence.
 - SERVER.SOCKET. The Unix socket or named pipe taken at, unless empty.
 - SERVER.TLS. Whether TCP connections may use TLS (ON), or must (REQUIRED).
 - SERVER.TLS_CERTIFICATE. The PEM file of the server's certificate chain, taken again for the connections after a change.
-- SERVER.TLS_CLIENT_CA. The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty.
+- SERVER.TLS_CLIENT_CA. The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty. SIGHUP takes it again from the configuration file if the file names it.
 - SERVER.TLS_KEY. The PEM file of the server's private key, taken again for the connections after a change.
 - SERVER.TLS_KEY_EXCHANGE. The key exchange groups TLS agrees keys by, by commas, in the order the server prefers them, read as each connection is secured and each link between members is made or taken. MLKEM1024 alone agrees by ML-KEM-1024, as CNSA 2.0 asks.
 - SERVER.TLS_LEAST_VERSION. The least version of TLS a client's connection takes, 1.3 alone or 1.2 too, read as each connection is secured; a replica's links take 1.3 alone whatever it says.

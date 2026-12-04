@@ -12,6 +12,7 @@
 //!       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
 //!     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
+//!     | ALTER USER <authorization identifier> [ NOT ] PROTECTED
 //!     | ALTER USER <authorization identifier> <user property>...
 //!     | ALTER USER <authorization identifier> SET STATEMENT LOG { ON | OFF }
 //! <user property> ::= <user limit> | <default role>
@@ -35,12 +36,12 @@
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
 //! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER, LIMIT,
-//! CERTIFICATE, SIGN, LOG and OFF are `<non-reserved word>`s of these
-//! extensions. A
+//! CERTIFICATE, SIGN, PROTECTED, LOG and OFF are `<non-reserved word>`s
+//! of these extensions. A
 //! `<user limit>` names each resource at most once (RULES.md D1485), and a
 //! `<default role>` is written at most once (RULES.md D2600). How a user
-//! signs in is RULES.md D2734 and D2735, and a user's log of statements
-//! RULES.md D2980.
+//! signs in is RULES.md D2734 and D2735, a user protected RULES.md D3062,
+//! and a user's log of statements RULES.md D2980.
 
 use super::Parser;
 use crate::ast::{DefaultRole, LimitedResource, SignInBy, SqlStatement, UserLimit, UserStatement};
@@ -73,6 +74,8 @@ const PASSWORD: &str = "PASSWORD";
 const CERTIFICATE: &str = "CERTIFICATE";
 const SIGN: &str = "SIGN";
 
+/// The `<non-reserved word>` of a user the owner protects (RULES.md D3062).
+const PROTECTED: &str = "PROTECTED";
 /// The `<non-reserved word>`s of a user's log of statements, after SET
 /// STATEMENT (RULES.md D2980).
 const LOG: &str = "LOG";
@@ -113,6 +116,13 @@ impl Parser {
         if self.accept_word(SIGN) {
             let by = self.sign_in_mechanisms()?;
             return Ok(SqlStatement::User(UserStatement::SignIn { name, by }));
+        }
+        if self.is_kw(kw::NOT) || self.is_word(PROTECTED) {
+            let protected = !self.accept_kw(kw::NOT);
+            if !self.accept_word(PROTECTED) {
+                return Err(self.syntax("expected PROTECTED"));
+            }
+            return Ok(SqlStatement::User(UserStatement::Protected { name, protected }));
         }
         if self.accept_kw(kw::SET) {
             return self.statement_log(name);

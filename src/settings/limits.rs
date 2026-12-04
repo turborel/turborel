@@ -63,7 +63,7 @@ pub(super) fn definitions() -> [Definition; 2] {
             ..defined(
                 ("STORAGE.MAX_BYTES", at_least(0), whole(0)),
                 DATABASE,
-                "The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Each member of a group of replicas tells the others its room, and the primary refuses a change any member has no room for. Zero means no limit. A change holds at once.",
+                "The most bytes the database's files may hold on disk, its data, log, catalog, side, spill and staged files, past which a change is refused with SQLSTATE 53100 while reads go on. The room its checkpoints need is kept within it. Each member of a group of replicas tells the others its room, and the primary refuses a change any member has no room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.",
             )
         },
         // The database's, so logged and held by every member (RULES.md D1483).

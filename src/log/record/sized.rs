@@ -50,6 +50,7 @@ impl Record {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::Spatial(_) => Ok(()),
         }

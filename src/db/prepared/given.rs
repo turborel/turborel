@@ -71,7 +71,7 @@ impl Session {
         let first = given.first().cloned().unwrap_or_else(|| vec![Value::Null; types.len()]);
         let mut params = Params::executing(p.outputs.expanded(first)).implying(p.implicit.clone()).giving(given, load);
         self.inner.borrow_mut().dynamic.positioned = None;
-        self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((commands::EXECUTE, &p.plans))))
+        self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((commands::EXECUTE, &p.plans)), None))
     }
 
     /// \[EXTENSION\] Executes `p` as `execute_prepared_rows` does, for the
@@ -105,6 +105,6 @@ impl Session {
         let first = vec![Value::Null; types.len()];
         let mut params = Params::executing(p.outputs.expanded(first)).implying(p.implicit.clone()).giving_lanes(lanes, types, load);
         self.inner.borrow_mut().dynamic.positioned = None;
-        self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((commands::EXECUTE, &p.plans))))
+        self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((commands::EXECUTE, &p.plans)), None))
     }
 }

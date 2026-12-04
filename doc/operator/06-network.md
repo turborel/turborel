@@ -236,6 +236,15 @@ Over TLS the place is given back before the server's closing message
 its socket open, outside the limit, for SERVER.IDLE_TIMEOUT_MS at most,
 or until the server hurries to stop if that is 0.
 
+Once it has shut down its side, the server reads what the client still
+sends, until the client closes, 64 KiB are read or a second passes, and
+only then closes the socket. A socket closed with bytes unread resets
+the connection, and on Windows the client would lose the reply it had
+not read yet, a refusal among them ([The end of a
+connection](../client/05-protocol.md#the-end-of-a-connection)). A client
+that sends past that or keeps its socket open longer is closed anyway,
+and holds no place meanwhile.
+
 ## What a connection holds
 
 A connection holds little memory of the server's, and none grows with
@@ -343,7 +352,8 @@ it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
 connection cancels the statement it runs, as a client's cancel does, then
 closes it, its transaction rolled back. The client is told so. A holder
 of USER_ADMIN ends and cancels the connections of the users it manages,
-and is refused those of the owner and of the holders, SQLSTATE 42T01
+and is refused those of the owner, of the holders and of the users
+beyond its reach, SQLSTATE 42T01
 ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)).
 

@@ -51,8 +51,9 @@
 //! user limits (28): authorization identifier | each of its CONNECTION,
 //!              STATEMENT and WORKER LIMIT: set u8 | limit u32
 //! trained (29): index | the state its method trained, bytes
-//! user statement log (33): authorization identifier | on u8
-//! statement logged (34): user | text | began i64 | ended i64 | SQLSTATE
+//! user protected (33): authorization identifier | protected u8
+//! user statement log (34): authorization identifier | on u8
+//! statement logged (35): user | text | began i64 | ended i64 | SQLSTATE
 //!              (str) | rows u64 (`db/users/statement_log.rs`)
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
@@ -406,8 +407,7 @@ pub enum Change {
         limits: crate::db::UserLimits,
     },
     /// \[EXTENSION\] A user's default role set, or taken away for none
-    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
-    /// transaction.
+    /// (`db/users/default_role.rs`, RULES.md D2602), outside any transaction.
     UserRole {
         /// The user's authorization identifier.
         name: String,
@@ -421,6 +421,13 @@ pub enum Change {
         name: String,
         /// How it signs in.
         sign_in: crate::db::SignIn,
+    },
+    /// \[EXTENSION\] A user the owner protects, or no more (`db/users/protected.rs`, RULES.md D3063), outside any transaction.
+    UserProtected {
+        /// The user's authorization identifier.
+        name: String,
+        /// Whether it is protected.
+        protected: bool,
     },
     /// \[EXTENSION\] A user's log of statements turned on or off
     /// (`db/users/statement_log.rs`, RULES.md D2981). Made outside any
@@ -503,12 +510,7 @@ impl Record {
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}
             Change::StatementUndone { from } => out.put_u64(from.0),
-            Change::Stale { through, index, row, key } => {
-                out.put_u64(through.0);
-                out.put_str(index);
-                out.put_u64(*row);
-                put_row(out, key);
-            }
+            Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
             Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
             Change::Schema { sql, owner, engines, now, epochs, typed } => {
                 put_schema(out, (owner, sql, *now), (engines, epochs), *typed);
@@ -526,7 +528,7 @@ impl Record {
             }
             Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
             Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
-            Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
+            Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),

@@ -11,6 +11,7 @@ use super::{Completion, Cursor, Session, State, rule};
 use crate::ast::{CursorSpecification, Updatability};
 use crate::binder::OutColumn;
 use crate::error::Result;
+use crate::lexer::Lexed;
 use crate::params::Params;
 use crate::txn::Txn;
 
@@ -24,18 +25,23 @@ impl Session {
     ///
     /// Any error of the cursor specification or of reading its rows.
     pub fn open_cursor(&self, sql: &str) -> Result<Cursor> {
-        self.logged(sql, || {
-            self.wait_if_hinted(sql)?;
-            // [ISO/IEC 9075:1992 §18.1 Table 22] It is a <direct select
-            // statement: multiple rows>.
-            self.open_with((commands::SELECT_ROWS, commands::UNRECOGNIZED), |call| self.open_in(call, sql, &Params::new()))
-        })
+        self.logged(sql, || self.open_lexed(sql, None))
+    }
+
+    /// `open_cursor` of `sql`, lexed whole as `lexed` gives it, if its
+    /// caller lexed it (`Session::direct`). Its entry in its user's log is
+    /// kept by its caller.
+    pub(super) fn open_lexed(&self, sql: &str, lexed: Option<Result<Lexed>>) -> Result<Cursor> {
+        self.wait_if_hinted(sql)?;
+        // [ISO/IEC 9075:1992 §18.1 Table 22] It is a <direct select
+        // statement: multiple rows>.
+        self.open_with((commands::SELECT_ROWS, commands::UNRECOGNIZED), |call| self.open_in(call, (sql, lexed), &Params::new()))
     }
 
     /// \[EXTENSION\] `open_cursor` of `sql`, with the parameters `params`,
     /// unhinted (`db/embedding/queue.rs`).
     pub(in crate::db) fn open_cursor_with(&self, sql: &str, params: &Params) -> Result<Cursor> {
-        self.open_with((commands::SELECT_ROWS, commands::UNRECOGNIZED), |call| self.open_in(call, sql, params))
+        self.open_with((commands::SELECT_ROWS, commands::UNRECOGNIZED), |call| self.open_in(call, (sql, None), params))
     }
 
     /// An unnamed cursor `open` opens in a call, as `open_cursor` opens
@@ -54,10 +60,10 @@ impl Session {
     }
 
     /// The cursor of `sql`, with the parameters `params`, in the call
-    /// `call`.
-    pub(super) fn open_in(&self, call: &super::Call<'_>, sql: &str, params: &Params) -> Result<Cursor> {
+    /// `call`. It is lexed as `lexed` gives it, if given.
+    pub(super) fn open_in(&self, call: &super::Call<'_>, (sql, lexed): (&str, Option<Result<Lexed>>), params: &Params) -> Result<Cursor> {
         // Lexed once, for its text and its parser alike.
-        let lexed = crate::lexer::lexed(sql);
+        let lexed = lexed.unwrap_or_else(|| crate::lexer::lexed(sql));
         let text = self.stop.activity().text_of(sql, || crate::system::Text::of_lexed(sql, lexed.as_ref().ok()));
         let timed = self.timed(call.state(), || sql.to_owned(), &text);
         let spec = Self::parse_lexed_cursor(call.state(), lexed?, params)?;

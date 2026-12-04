@@ -15,7 +15,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
 01-system	decision	D39	3f7a3ce993de1b04	
-01-system	decision	D42	91ccf70d48cdc96f	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+01-system	decision	D42	cc8e00fdc785667a	D42 now says a refused connection is closed as every connection is, its client read a bounded while first (D3090), which this outline of the server does not describe
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -285,8 +285,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
-05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	2d17ef662f8a65d2	
+05-catalog	tree	src/system	d51cc6eecb467ea9	
+06-tables	chapter	-	ccacd07ae8b19add	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -343,6 +343,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2752	7d1af319681616bc	
 06-tables	decision	D2753	ba70904192bb087e	
 06-tables	decision	D2754	526fabcc986816e6	
+06-tables	decision	D2890	c3ae051c4afe8277	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -440,7 +441,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	fd98cc770910af20	
+08-log	chapter	-	103370c78397bd78	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -508,7 +509,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	38847141f2c65682	
+08-log	item	src/log/record.rs#Change	d029565dc3354e2a	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -635,7 +636,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	e35f8e284eff3f86	
+11-server	chapter	-	3e23d22f67c05cf2	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -688,11 +689,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2758	52458743c2b9b5cc	
 11-server	decision	D2759	b8ff75ad2ac21036	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
+11-server	decision	D3006	83d0428c535757f8	
+11-server	decision	D3007	268f51771a407590	
+11-server	decision	D3060	82b97713a65b91ff	
+11-server	decision	D3061	87a4fdb491a0dc4c	
+11-server	decision	D3062	cd158d27708cfbe6	
+11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
-11-server	decision	D42	91ccf70d48cdc96f	
+11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	ecd7a00b4d88b386	D43 now says a user created takes its limits, way of signing in and default role in its record, a fact of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	

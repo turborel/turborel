@@ -7,7 +7,8 @@ use super::definitions::{self, create_index, defined, dropped, options, schema, 
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN, USER_STATEMENT_LOG,
+    STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE, USER_SIGN_IN,
+    USER_STATEMENT_LOG,
 };
 use super::lobs::lob_change;
 use super::{Change, RECORD_VERSION, Record, batch, groups, images, marks, table};
@@ -65,6 +66,7 @@ impl Record {
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
             USER_ROLE => crate::db::default_role_change(&mut r)?,
             USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
+            USER_PROTECTED => Change::UserProtected { name: r.str()?, protected: r.u8()? != 0 },
             USER_STATEMENT_LOG => crate::db::statement_log_change(&mut r)?,
             STATEMENT_LOGGED => Change::StatementLogged(Arc::new(crate::db::logged(&mut r)?)),
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },

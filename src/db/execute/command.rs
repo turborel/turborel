@@ -14,15 +14,17 @@ use crate::lexer::{Tok, Token, kw, lex};
 /// `stmt`, prepared. A positioned DELETE or UPDATE prepared is a
 /// `<preparable dynamic delete statement: positioned>` or `<preparable
 /// dynamic update statement: positioned>` [§17.6, §17.19, §17.20]. Any
-/// other is named as COMMAND_FUNCTION names it.
-pub(super) fn prepared_command(stmt: &SqlStatement) -> Command {
+/// other is named as COMMAND_FUNCTION names it. It gives COMMAND_FUNCTION's
+/// command too, so a statement's command is found once.
+pub(super) fn commands_of(stmt: &SqlStatement) -> (Command, Command) {
+    let command = command_of(stmt);
     if let SqlStatement::DeletePositioned { .. } = stmt {
-        return commands::PREPARABLE_DELETE_CURSOR;
+        return (command, commands::PREPARABLE_DELETE_CURSOR);
     }
     if let SqlStatement::UpdatePositioned { .. } = stmt {
-        return commands::PREPARABLE_UPDATE_CURSOR;
+        return (command, commands::PREPARABLE_UPDATE_CURSOR);
     }
-    command_of(stmt)
+    (command, command)
 }
 
 /// Whether `sql` begins as a `<get diagnostics statement>` does.
@@ -206,6 +208,7 @@ fn user_command(u: &UserStatement) -> Command {
         UserStatement::Alter { .. }
         | UserStatement::SignIn { .. }
         | UserStatement::RoleCreator { .. }
+        | UserStatement::Protected { .. }
         | UserStatement::StatementLog { .. }
         | UserStatement::Properties { .. } => commands::ALTER_USER,
         UserStatement::Drop { .. } => commands::DROP_USER,

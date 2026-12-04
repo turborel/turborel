@@ -58,8 +58,8 @@ it says it is ([Users and Authentication](../../operator/05-users.md)).
 The authorization identifier is an identifier. A regular one, such as
 `carol`, is folded to upper case, CAROL. A delimited one, such as
 `"carol"`, is taken as written. INFORMATION_SCHEMA.USERS lists the users
-to the owner, to a holder of USER_ADMIN itself and the users it manages,
-and to any other user itself alone.
+to the owner, to a holder of USER_ADMIN itself and the users it manages
+and reaches, and to any other user itself alone.
 
 A `<user limit>` gives the user a limit *(extension)*. CONNECTION LIMIT
 is the most connections of a server it may hold at once, STATEMENT LIMIT
@@ -120,8 +120,9 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | Neither PASSWORD nor CERTIFICATE is written, PASSWORD's literal is not, OR is not followed by CERTIFICATE, or a `<user limit>` or `<default role>` is not whole |
 | 42000 | -103 | A user, or a role, has the identifier, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role, or of a holder a role not granted to PUBLIC |
-| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder makes USER_ADMIN the default role |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder makes USER_ADMIN or OPERATOR the default role |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the identifier is one the database knows already |
+| 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES

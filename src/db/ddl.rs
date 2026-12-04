@@ -160,7 +160,7 @@ impl State {
                 let _typed = making_typed(*typed);
                 self.reschema((sql, owner, *now), engines, made, epochs)
             }
-            Change::Spatial(c) => self.apply_spatial(c),
+            Change::Spatial(c) => self.respatial(c),
             Change::Insert { .. }
             | Change::InsertRows { .. }
             | Change::GroupLoaded(_)
@@ -184,6 +184,7 @@ impl State {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
             | Change::StatementLogged(_)
             | Change::Sequence { .. }
@@ -193,12 +194,8 @@ impl State {
         }
     }
 
-    /// Makes `c`, a change of the spatial catalog, in a catalog of its own.
-    ///
-    /// # Errors
-    ///
-    /// The change's own.
-    fn apply_spatial(&mut self, c: &crate::catalog::SpatialChange) -> Result<Dropped> {
+    /// Makes the change `c` of the spatial catalog. It takes nothing away.
+    fn respatial(&mut self, c: &crate::catalog::SpatialChange) -> Result<Dropped> {
         let next = self.catalog.spatial().applied(c)?;
         let mut catalog = self.catalog.duplicate();
         catalog.set_spatial(next);
@@ -248,6 +245,7 @@ impl State {
                 | Change::UserLimits { .. }
                 | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
+                | Change::UserProtected { .. }
                 | Change::UserStatementLog { .. }
                 | Change::StatementLogged(_)
                 | Change::Sequence { .. }

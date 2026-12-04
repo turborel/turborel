@@ -124,6 +124,9 @@ pub(super) struct Snapshot {
     /// order granted, which its image keeps at its end (`db/image.rs`,
     /// RULES.md D3037).
     pub(super) future: Vec<crate::catalog::FutureGrant>,
+    /// \[EXTENSION\] The users the owner protects, by name, which its image
+    /// keeps at its end (`db/image.rs`, RULES.md D3063).
+    pub(super) protected: Vec<String>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -172,7 +175,6 @@ impl Snapshot {
         let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
             schemas: schemas_of(st),
@@ -184,7 +186,7 @@ impl Snapshot {
             views,
             indexes,
             privileges,
-            sequences,
+            sequences: st.catalog.sequences().into_iter().cloned().collect(),
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
             users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
@@ -200,6 +202,7 @@ impl Snapshot {
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
             statement_logs: (st.users.all_statement_logs().cloned().collect(), st.ran.statement_log.all(st.statement_retention())),
             future: st.catalog.future_grants().to_vec(),
+            protected: st.users.all_protected().cloned().collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -379,6 +382,7 @@ impl Snapshot {
             default_roles: Vec::new(),
             statement_logs: (Vec::new(), Vec::new()),
             future: Vec::new(),
+            protected: Vec::new(),
         })
     }
 }
@@ -482,8 +486,8 @@ impl State {
     }
 
     /// The users of `snapshot`, their verifiers, ways of signing in, owner,
-    /// creators of roles, limits, default roles and whose log of statements
-    /// is on.
+    /// creators of roles, limits, default roles, whom the owner protects
+    /// and whose log of statements is on.
     fn install_users(&mut self, snapshot: &Snapshot) {
         for (name, verifier) in &snapshot.users {
             self.users.replay_user(name, Some(verifier.clone()));
@@ -495,6 +499,7 @@ impl State {
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
+        snapshot.protected.iter().for_each(|n| self.users.replay_protected(n, true));
         for name in &snapshot.statement_logs.0 {
             self.users.replay_statement_log(name, true);
         }

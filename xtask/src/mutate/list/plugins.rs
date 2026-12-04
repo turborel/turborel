@@ -43,7 +43,7 @@ pub const PLUGINS: [Mutation; 10] = [
         package: Package::Core,
         breaks: "a user who is not the database's owner loads an extension",
         file: "src/db/extensions/session.rs",
-        original: ".filter(|o| *o != *self.auth())",
+        original: ".filter(|o| *o != me.as_str())",
         replacement: ".filter(|o| o.is_empty())",
         integration: &["plugin_failures::who_loads_what_from_where"],
         unit: &[],

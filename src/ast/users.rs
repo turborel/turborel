@@ -49,6 +49,15 @@ pub enum UserStatement {
         allowed: bool,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// \[NOT\] PROTECTED. The owner protects the user from every holder of
+    /// USER_ADMIN, or protects it no more (RULES.md D3062).
+    Protected {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether it is protected. It is false of NOT.
+        protected: bool,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// `<user property>`... The limits named are set, or taken away, and the
     /// others stay (RULES.md D1485). So is the default role, if written
     /// (RULES.md D2600).

@@ -48,18 +48,20 @@ pub(super) const LINKED: u8 = 30;
 pub(super) const USER_ROLE: u8 = 31;
 /// \[EXTENSION\] How a user signs in (RULES.md D2730).
 pub(super) const USER_SIGN_IN: u8 = 32;
+/// \[EXTENSION\] A user protected by the owner, or no more (RULES.md D3063).
+pub(super) const USER_PROTECTED: u8 = 33;
 /// \[EXTENSION\] A user's log of statements turned on or off (RULES.md
 /// D2981).
-pub(super) const USER_STATEMENT_LOG: u8 = 33;
+pub(super) const USER_STATEMENT_LOG: u8 = 34;
 /// \[EXTENSION\] A statement of a user whose log is on (RULES.md D2984).
-pub(super) const STATEMENT_LOGGED: u8 = 34;
+pub(super) const STATEMENT_LOGGED: u8 = 35;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 34] = [
+pub const KINDS: [u8; 35] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -92,6 +94,7 @@ pub const KINDS: [u8; 34] = [
     LINKED,
     USER_ROLE,
     USER_SIGN_IN,
+    USER_PROTECTED,
     USER_STATEMENT_LOG,
     STATEMENT_LOGGED,
 ];
@@ -135,6 +138,7 @@ impl Change {
             Change::UserLimits { .. } => USER_LIMITS,
             Change::UserRole { .. } => USER_ROLE,
             Change::UserSignIn { .. } => USER_SIGN_IN,
+            Change::UserProtected { .. } => USER_PROTECTED,
             Change::UserStatementLog { .. } => USER_STATEMENT_LOG,
             Change::StatementLogged(_) => STATEMENT_LOGGED,
             Change::Spatial(_) => SPATIAL,

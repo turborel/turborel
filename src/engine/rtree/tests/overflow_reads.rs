@@ -123,3 +123,36 @@ fn estimates_count_overflow_rows() {
     // threshold of ordinary entries beside it.
     assert!(estimated >= 300, "{estimated}");
 }
+
+/// Verifies: [DESIGN] D2890, D2752. The rows of a generation of more rows
+/// than a leaf holds are read in turns, each from the row after the last,
+/// and give every row once in row order, the last row id too, and none of
+/// another rectangle or generation, as a scan of the rectangle does.
+#[test]
+fn overflow_rows_are_read_in_turns_each_once() {
+    let tree = with_shared(0..0);
+    let turn = u64::try_from(tree.inner.capacity).unwrap();
+    let mut expected: Vec<u64> = (10_000..10_000_u64.saturating_add(turn.saturating_mul(3).saturating_add(5))).collect();
+    expected.extend([u64::MAX.saturating_sub(1), u64::MAX]);
+    for &row in &expected {
+        tree.insert(shared(), row).unwrap();
+    }
+    let beside = Bounds::new([100.0_f64, 100.0_f64], [110.0_f64, 121.0_f64]).unwrap();
+    for row in 0..turn.saturating_mul(2) {
+        tree.insert(beside, 90_000_u64.saturating_add(row)).unwrap();
+    }
+    let markers = markers(&tree);
+    assert_eq!(markers.len(), 2, "one entry stands for each rectangle's rows");
+    let mut found = Vec::new();
+    for marker in markers.iter().filter(|m| m.bounds.upper()[1].to_bits() == shared().upper()[1].to_bits()) {
+        let rows: Vec<u64> = tree.overflow_rows(marker).unwrap().map(|r| r.unwrap().0).collect();
+        assert!(rows.windows(2).all(|w| w[0] < w[1]), "in row order, each once");
+        assert_eq!(u64::try_from(rows.len()).unwrap(), marker.rows());
+        found.extend(rows);
+    }
+    let ordinary: Vec<u64> = ids(&tree, Some(shared())).into_iter().filter(|r| expected.contains(r) && !found.contains(r)).collect();
+    found.extend(ordinary);
+    found.sort_unstable();
+    assert_eq!(found, expected);
+    assert!(found.len() > tree.inner.capacity.saturating_mul(3), "more than three turns");
+}

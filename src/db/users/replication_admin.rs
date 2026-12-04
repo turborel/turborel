@@ -39,26 +39,35 @@ impl Database {
 }
 
 impl Session {
-    /// \[EXTENSION\] Checks that `what`, ALTER DATABASE REPLICATION MEMBERS
-    /// or PRIMARY TO, may run (RULES.md D2952, D2953). It runs outside a
-    /// transaction, by the owner or by a holder of REPLICATION_ADMIN, read
-    /// from the definitions as the statement begins.
+    /// \[EXTENSION\] Checks that ALTER DATABASE REPLICATION MEMBERS, or
+    /// PRIMARY TO if `primary`, may run (RULES.md D2952, D2953). It runs
+    /// outside a transaction, by the owner or by a holder of
+    /// REPLICATION_ADMIN, and PRIMARY TO by a holder of OPERATOR too
+    /// (RULES.md D3002, D3010), each read from the definitions as the
+    /// statement begins.
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 in a transaction; -104 if the session's identifier is
-    /// neither the owner's nor a holder's.
-    pub(in crate::db) fn as_replication_admin(&self, what: &str) -> Result<()> {
+    /// SQLCODE -917 in a transaction; -104, SQLSTATE 42T01, if a holder of
+    /// OPERATOR runs MEMBERS (RULES.md D3004); -104 if the session's
+    /// identifier is none of those that may run it.
+    pub(in crate::db) fn as_replication_admin(&self, primary: bool) -> Result<()> {
+        let what = "ALTER DATABASE REPLICATION";
         if self.inner.borrow().tx.is_some() {
             return fail(Code::TransactionState, format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first"));
         }
-        let me = self.auth().clone();
-        if self.db.snapshot()?.administers_replication(&me) {
+        let (st, me) = (self.db.snapshot()?, self.auth().clone());
+        if st.administers_replication(&me) || (primary && st.operator(&me)) {
             return Ok(());
         }
-        fail(
-            Code::Privilege,
-            format!("[EXTENSION] only the database's owner and a holder of REPLICATION_ADMIN run {what}, and {me} is neither"),
-        )
+        if let Some(refused) = st.operator_refused(&me, "ALTER DATABASE REPLICATION MEMBERS") {
+            return Err(refused);
+        }
+        let (who, verb, none) = if primary {
+            ("the database's owner, a holder of REPLICATION_ADMIN and a holder of OPERATOR", " PRIMARY TO", "none of them")
+        } else {
+            ("the database's owner and a holder of REPLICATION_ADMIN", "", "neither")
+        };
+        fail(Code::Privilege, format!("[EXTENSION] only {who} run {what}{verb}, and {me} is {none}"))
     }
 }
