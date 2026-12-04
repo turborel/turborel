@@ -38481,7 +38481,8 @@ is taken in, as the log is read and as an image is made, oldest first.
 #### D2987. INFORMATION_SCHEMA.STATEMENT_LOG shows every entry to the owner and a holder those of the users it manages, and USERS shows whose log is on
 
 STATEMENT_LOG (`system/statement_log.rs`) has USER_NAME, ENTRY, PART,
-STATEMENT, BEGAN, ENDED, SQLSTATE and ROW_COUNT. ENTRY is the position
+STATEMENT, BEGAN, ENDED, RETURNED_SQLSTATE and ROW_COUNT, the last two
+named as GET DIAGNOSTICS names them, as SQLSTATE is a reserved word. ENTRY is the position
 of the entry's record, which orders the entries. STATEMENT is a
 character string of at most 32767 characters, so a longer text is shown
 in several rows, numbered by PART from 1, in order. The owner sees every

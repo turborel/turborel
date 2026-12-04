@@ -493,7 +493,7 @@ turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 Â
 Run by ANN, which sees CAROL's statements and turns the log off:
 
 ```sql
-SELECT USER_NAME, STATEMENT, SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART;
+SELECT USER_NAME, STATEMENT, RETURNED_SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART;
 COMMIT;
 ALTER USER CAROL SET STATEMENT LOG OFF;
 SELECT USER_NAME, STATEMENT_LOG FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
@@ -501,11 +501,11 @@ COMMIT;
 ```
 
 ```
- USER_NAME                                                    | STATEMENT                                                    | SQLSTATE |            ROW_COUNT
---------------------------------------------------------------+--------------------------------------------------------------+----------+----------------------
- CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000    |                    1
- CAROL                                                        | COMMIT                                                       | 00000    |                    0
- CAROL                                                        | VALUES (1 / 0)                                               | 22012    |                    0
+ USER_NAME                                                    | STATEMENT                                                    | RETURNED_SQLSTATE |             ROW_COUNT
+--------------------------------------------------------------+--------------------------------------------------------------+-------------------+----------------------
+ CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000             |                     1
+ CAROL                                                        | COMMIT                                                       | 00000             |                     0
+ CAROL                                                        | VALUES (1 / 0)                                               | 22012             |                     0
 (3 rows)
 OK
 OK

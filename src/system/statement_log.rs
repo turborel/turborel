@@ -10,8 +10,9 @@
 //! tells them apart, and PART the part's number from 1. STATEMENT is the
 //! statement's text, whole, but for one longer than the longest character
 //! string, which is shown in parts of that length, in order. BEGAN and
-//! ENDED are when it began and ended, SQLSTATE its completion's or the
-//! condition that refused or failed it, and ROW_COUNT the rows it changed
+//! ENDED are when it began and ended, RETURNED_SQLSTATE its completion's
+//! or the condition's that refused or failed it, named as GET DIAGNOSTICS
+//! names it, as SQLSTATE is a reserved word, and ROW_COUNT the rows it changed
 //! or gave.
 
 use super::sizes::maybe;
@@ -41,7 +42,7 @@ impl SystemTable for StatementLog {
             text_column(("STATEMENT", MAX_CHARACTER_LENGTH), true),
             time_column("BEGAN"),
             time_column("ENDED"),
-            text_column(("SQLSTATE", SQLSTATE_LENGTH), true),
+            text_column(("RETURNED_SQLSTATE", SQLSTATE_LENGTH), true),
             counted("ROW_COUNT", false),
         ]
     }
