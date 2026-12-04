@@ -104,7 +104,7 @@ fn files_left_are_cleared() {
     }
     let work = WorkAreas::new(MemoryBudget::new(AREA << 1_i32));
     work.set_temp(TempFiles::new(Arc::clone(&fs), Path::new("/tmp"))).unwrap();
-    assert_eq!(fs.read_dir(Path::new("/tmp")).unwrap(), Vec::<std::path::PathBuf>::new());
+    assert_eq!(fs.read_dir(Path::new("/tmp")).unwrap(), Vec::<PathBuf>::new());
     let area = work.area(asked()).unwrap();
     assert_eq!(files(&fs), 1);
     drop(area);

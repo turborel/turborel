@@ -121,6 +121,7 @@ fn files_a_killed_process_left_are_removed_as_the_next_opens() {
     let crashed = opened(&dir, &kept, &[]).unwrap();
     define(&crashed);
     fill(&crashed, 0, 100);
+    std::fs::create_dir_all(dir.join("tmp")).unwrap();
     std::fs::write(dir.join("tmp").join("scratch-of-a-plug-in"), vec![1; 50_000]).unwrap();
     std::fs::create_dir_all(dir.join("transfer")).unwrap();
     for n in 0..3 {
