@@ -60,11 +60,10 @@ const POOL_PART: usize = 8;
 /// \[DESIGN\] A pool or cache set is held to half the budget it follows,
 /// so the two fit it and grants keep their share of it.
 const POOL_CAP_PART: usize = 2;
-/// The least MEMORY.BUDGET_BYTES takes, which a default follows down to.
+/// The least MEMORY.BUDGET_BYTES takes, which the budget follows a limit
+/// down to. The pool's and the cache's shares of it are then above the
+/// least their settings take.
 const LEAST_BUDGET: usize = 1 << 20;
-/// The least STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES take, which a
-/// default follows down to.
-const LEAST_POOL: usize = 1 << 16;
 
 /// \[DESIGN\] What gives the memory limit a database follows (RULES.md
 /// D2960). It is an extension point.
@@ -230,9 +229,9 @@ pub(crate) struct Sizes {
     pub(crate) cache: usize,
 }
 
-/// The budget's share of `limit`.
+/// The budget's share of `limit`, at least `LEAST_BUDGET`.
 fn budget_of(limit: usize) -> usize {
-    limit.checked_div(LIMIT_PARTS).unwrap_or(0).saturating_mul(BUDGET_PARTS)
+    limit.checked_div(LIMIT_PARTS).unwrap_or(0).saturating_mul(BUDGET_PARTS).max(LEAST_BUDGET)
 }
 
 /// The defaults of MEMORY.BUDGET_BYTES and of STORAGE.POOL_BYTES and
@@ -240,8 +239,8 @@ fn budget_of(limit: usize) -> usize {
 /// says.
 pub(crate) fn defaults_of(limit: Option<usize>) -> (usize, usize) {
     let Some(limit) = limit else { return (super::DEFAULT_BUDGET, crate::db::POOL_BYTES) };
-    let budget = budget_of(limit).max(LEAST_BUDGET);
-    (budget, budget.checked_div(POOL_PART).unwrap_or(0).max(LEAST_POOL))
+    let budget = budget_of(limit);
+    (budget, budget.checked_div(POOL_PART).unwrap_or(0))
 }
 
 /// The sizes `set`, the budget's, the pool's and the cache's values, are

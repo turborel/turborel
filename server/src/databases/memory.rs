@@ -56,9 +56,9 @@ impl Databases {
         self.0.home.follow_memory(share)
     }
 
-    /// Has `db`, served from now on, follow its share of the limit the
-    /// server follows, if it follows one. One that cannot is passed by, as
-    /// it is served all the same.
+    /// Has `db`, served from now on and counted among those served, follow
+    /// its share of the limit the server follows, if it follows one. One
+    /// that cannot is passed by, as it is served all the same.
     pub(super) fn share_memory(&self, db: &Database) {
         let share = self.0.memory.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if let Some(share) = share {

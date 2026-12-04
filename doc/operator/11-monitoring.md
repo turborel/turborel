@@ -293,6 +293,11 @@ summed as SERVER is read, so no statement waits on another to count.
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
+| MEMORY_LIMIT | the memory limit the database follows, or NULL for none ([Following a memory limit](04-settings.md#following-a-memory-limit)) |
+| MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, PROGRAM, or NONE |
+| MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
+| MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
+| POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

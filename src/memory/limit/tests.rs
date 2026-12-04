@@ -53,14 +53,16 @@ fn the_container_limit_is_read_or_refused_clearly() {
 }
 
 /// Verifies: [DESIGN] RULES.md D2961. Under a limit the budget's default
-/// is three quarters of it and the pool's an eighth of that, each at
-/// least its setting's least; under none they are the built-in ones. A
+/// is three quarters of it and the pool's an eighth of that, the budget
+/// at least its setting's least; under none they are the built-in ones. A
 /// value set is held to three quarters of the limit, and a pool or cache
 /// to half the budget held; under no limit each is as set.
 #[test]
 fn what_follows_the_limit_is_sized_of_it() {
     assert_eq!(defaults_of(Some(256 << 20_u32)), (192 << 20_u32, 24 << 20_u32));
-    assert_eq!(defaults_of(Some(1024)), (LEAST_BUDGET, LEAST_POOL), "at least the settings' least");
+    assert_eq!(defaults_of(Some(1024)), (LEAST_BUDGET, 128 << 10_u32), "the budget at least its setting's least");
+    let least = applied(Some(1024), Sizes { budget: 1 << 30_u32, pool: 1 << 30_u32, cache: 1 << 16_u32 });
+    assert_eq!(least, Sizes { budget: LEAST_BUDGET, pool: 512 << 10_u32, cache: 1 << 16_u32 }, "held to the least budget");
     assert_eq!(defaults_of(None), (crate::memory::DEFAULT_BUDGET, crate::db::POOL_BYTES));
     let set = Sizes { budget: 1 << 30_u32, pool: 600 << 20_u32, cache: 1 << 20_u32 };
     assert_eq!(applied(Some(1 << 30_u32), set), Sizes { budget: 768 << 20_u32, pool: 384 << 20_u32, cache: 1 << 20_u32 });

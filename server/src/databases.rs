@@ -196,8 +196,7 @@ impl Databases {
     /// its node (RULES.md D229, D1551), as `fail` does, on a thread of the
     /// server's runtime that may wait. It fails the database served by the
     /// name only if its node is the one stopped, so one opened again since
-    /// is served on. The database follows its share of the memory limit
-    /// from now on, if the server follows one (RULES.md D2965).
+    /// is served on.
     fn halting(&self, name: &str, db: &Database) {
         let (registry, name) = (Arc::downgrade(&self.0), name.to_owned());
         let told: turborel::plugin::hosted::Told = Arc::new(move |why: &str| {
@@ -210,7 +209,6 @@ impl Databases {
         });
         // A database closed already has no node to stop.
         drop(db.on_host_stop(told));
-        self.share_memory(db);
     }
 
     /// Fails the database `name` for `why` if the one served by the name is
@@ -244,7 +242,9 @@ impl Databases {
         }
         let served = Served::named(&name, opened)?;
         self.halting(&name, &served.db);
+        let db = served.db.clone();
         self.entries().insert(name.clone(), Entry { directory: None, state: State::Open(served) });
+        self.share_memory(&db);
         self.tell(&name, DatabaseChange::Opened);
         Ok(())
     }
@@ -309,6 +309,7 @@ impl Databases {
         };
         self.settle(name, state);
         let db = opened?;
+        self.share_memory(&db);
         if let Some(opener) = self.opener() {
             opener.served(name, &db);
         }

@@ -589,6 +589,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
+10-runtime	decision	D2521		
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
 10-runtime	decision	D2542	25fb085d7a181b04	
@@ -599,6 +600,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2547	3c78d40608c1b75f	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
+10-runtime	decision	D2960		
+10-runtime	decision	D2961		
+10-runtime	decision	D2962		
+10-runtime	decision	D2963		
+10-runtime	decision	D2964		
+10-runtime	decision	D2965		
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
@@ -617,6 +624,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
 10-runtime	item	src/memory.rs#MemoryBudget	2263695ec9ab09a3	
+10-runtime	item	src/memory/limit.rs#LimitSource		
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
 10-runtime	item	src/threads.rs#JobPolicy	f732c12a575a8b9d	
