@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 use turborel::db::{Database, OpenOptions};
+use turborel::diagnostics::Diagnostics;
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::Code;
@@ -18,6 +19,7 @@ use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
 mod bounded;
+mod early;
 mod nodes;
 mod simulated;
 
@@ -80,7 +82,21 @@ pub(super) fn addresses(ports: &[u16]) -> BTreeMap<ReplicaId, String> {
 
 /// Log node `me` of `nodes`, kept under `scratch`, on `runtime`.
 pub(super) fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
+    log_node_telling(scratch, runtime, (me, nodes), None)
+}
+
+/// Log node `me` as `log_node` makes it, telling its events to `sink` if
+/// one is given.
+pub(super) fn log_node_telling(
+    scratch: &Scratch,
+    runtime: &Runtime,
+    (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
+    sink: Option<Box<dyn Diagnostics>>,
+) -> (LogNode, Database) {
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
+    if let Some(sink) = sink {
+        db.set_diagnostics(sink).unwrap();
+    }
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
     let config = LogConfig {
@@ -115,9 +131,9 @@ pub(super) fn eventually(mut done: impl FnMut() -> bool) -> bool {
 #[test]
 fn three_log_nodes_serve_a_writer_through_a_failure() {
     let scratch = Scratch::new("three_log_nodes");
-    // Two I/O threads on purpose, for every node: work that blocks an
-    // I/O thread, as opening a group there did, starves the links and
-    // fails the test (RULES.md D3103).
+    // Two I/O threads on purpose, for every node: a race between links
+    // and the work of a node shows here first, as a link that opened a
+    // group before its creation did (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
     let mut running: Vec<Option<(LogNode, Database)>> = (1..=3).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();

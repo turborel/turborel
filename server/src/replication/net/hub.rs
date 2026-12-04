@@ -11,7 +11,7 @@
 //! its position to commit. A link's requests are answered in order, and a
 //! client wanting more at once opens more links.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -52,6 +52,10 @@ pub struct Hub {
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// The transports that took a link, by group, which a stop ends.
     taken: Mutex<BTreeMap<u64, Arc<TcpTransport>>>,
+    /// The groups held by no member here whose links were refused and told
+    /// once, until one is held. A peer links again every few ticks, so the
+    /// refusal is told once, not at each try.
+    unheld: Mutex<BTreeSet<u64>>,
 }
 
 impl Hub {
@@ -63,7 +67,7 @@ impl Hub {
     /// As `Security::of`.
     pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
         let security = Security::of(db)?;
-        Ok(Hub { listen, security, tick, serve, tasks: Mutex::default(), taken: Mutex::default() })
+        Ok(Hub { listen, security, tick, serve, tasks: Mutex::default(), taken: Mutex::default(), unheld: Mutex::default() })
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -120,7 +124,10 @@ impl Hub {
                     Ok(stream) => reading.read_all(stream).await,
                     Err(why) => Err(why),
                 };
-                if let Err(why) = read {
+                // A refusal told already reads as no reason.
+                if let Err(why) = read
+                    && !why.is_empty()
+                {
                     telling.tell(&Event::Replica { change: ReplicaChange::ConnectionRefused { peer: peer.to_string(), why } });
                 }
             });
@@ -142,7 +149,9 @@ impl Hub {
     }
 
     /// Reads the hello of `stream`, and hands it to its group's transport
-    /// or answers its requests.
+    /// or answers its requests. A member's link for a group held by no
+    /// member here is refused, told the first time and then with no
+    /// reason, an empty one, until the group is held.
     async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
         let mut bytes = [0_u8; hello::LEN];
         stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
@@ -161,7 +170,11 @@ impl Hub {
         let serve = Arc::clone(&self.serve);
         let found =
             tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
-        let transport = found.ok_or_else(|| format!("this node is a member of no group {group}"))?;
+        let Some(transport) = found else {
+            let first = self.unheld.lock().unwrap_or_else(PoisonError::into_inner).insert(group);
+            return Err(if first { format!("this node is a member of no group {group} yet") } else { String::new() });
+        };
+        self.unheld.lock().unwrap_or_else(PoisonError::into_inner).remove(&group);
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
         transport.hosted_frames(stream, from, offered).await
     }

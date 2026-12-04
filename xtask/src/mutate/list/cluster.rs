@@ -4,14 +4,14 @@
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
 //! read, the deadline of a record left PENDING and each step's isolation,
-//! a sync answered short taken as committed, a group opened on an I/O
-//! thread, and a whole number given a text setting on the command line (RULES.md
-//! R-TEST-9, D3101, D3102, D3106, D3109, D3110).
+//! a sync answered short taken as committed, a group a peer's link opens,
+//! its refusal told at each try, and a whole number given a text setting on the command line (RULES.md
+//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 13] = [
+pub const CLUSTER: [Mutation; 14] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -133,16 +133,23 @@ pub const CLUSTER: [Mutation; 13] = [
         unit: &["cluster::tests::bounded::a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed"],
     },
     Mutation {
-        name: "cluster-hub-transport-blocking",
+        name: "cluster-link-opens-group",
         package: Package::Server,
-        breaks: "a hub opens a group on an I/O thread, so the links its members need to commit go unread",
-        file: "server/src/replication/net/hub.rs",
-        original: "            tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!(\"the link's thread ended: {e}\"))?;",
-        replacement: "            serve.transport(group);",
+        breaks: "a peer's link opens a group not yet created here, as a member holding nothing that only recovers",
+        file: "server/src/cluster/logs.rs",
+        original: "        self.held(group).map(|held| Arc::clone(&held.transport))",
+        replacement: "        self.open(group, false).ok().map(|held| Arc::clone(&held.transport))",
         integration: &[],
-        unit: &[
-            "cluster::tests::three_log_nodes_serve_a_writer_through_a_failure",
-            "cluster::tests::bounded::a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed",
-        ],
+        unit: &["cluster::tests::early::a_link_before_its_group_is_created_is_refused_once_and_the_group_commits_once_created"],
+    },
+    Mutation {
+        name: "cluster-early-link-told",
+        package: Package::Server,
+        breaks: "each try of a peer's link for a group not held here is told, a flood rather than once",
+        file: "server/src/replication/net/hub.rs",
+        original: "            return Err(if first { format!(\"this node is a member of no group {group} yet\") } else { String::new() });",
+        replacement: "            return Err(format!(\"this node is a member of no group {group} yet {first}\"));",
+        integration: &[],
+        unit: &["cluster::tests::early::a_link_before_its_group_is_created_is_refused_once_and_the_group_commits_once_created"],
     },
 ];

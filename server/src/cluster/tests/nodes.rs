@@ -70,9 +70,9 @@ fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, 
 #[test]
 fn compute_nodes_write_ranges_kept_by_a_page_node() {
     let scratch = Scratch::new("compute_nodes");
-    // Two I/O threads on purpose, for every node: work that blocks an
-    // I/O thread, as opening a group there did, starves the links and
-    // fails the test (RULES.md D3103).
+    // Two I/O threads on purpose, for every node: a race between links
+    // and the work of a node shows here first, as a link that opened a
+    // group before its creation did (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = free_ports(4);
     let log_nodes = addresses(&ports[..3]);
