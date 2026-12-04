@@ -491,9 +491,10 @@ The member is then started with REPLICATION.MEMBERS naming it alone,
 under its number. As it starts, its log enters the epoch after its own,
 of it alone, and every change its log holds is committed. It serves as
 primary once it has held a view change of one, tells `taken_out` with
-the epoch, and removes the request. It is refused for a directory
-holding no journal of the group, and for a node whose replication
-plug-ins serve.
+the epoch, and removes the request. A member of a group of one already
+is kept as it is, and only its request removed. It is refused for a
+directory holding no journal of the group, and for a node whose
+replication plug-ins serve.
 
 The group of one takes changes, and grows again as any group does, by
 ALTER DATABASE REPLICATION MEMBERS and new members joining

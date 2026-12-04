@@ -19,7 +19,7 @@ use crate::replication::{done_at, done_at_once, eventually, line, rows_at};
 /// Settings each member is given beside its group's: SCRAM-SHA-256 over
 /// loopback TCP, so a test signs in by password, and verifiers quick to
 /// make.
-const PASSWORD_SETTINGS: [&str; 4] = ["--set", "SERVER.SCRAM_WITHOUT_TLS=ON", "--set", "SERVER.PASSWORD_ITERATIONS=10000"];
+pub(crate) const PASSWORD_SETTINGS: [&str; 4] = ["--set", "SERVER.SCRAM_WITHOUT_TLS=ON", "--set", "SERVER.PASSWORD_ITERATIONS=10000"];
 
 /// Whether the owner signs in at `running` by `password`.
 pub(crate) fn signs_in(running: &Running, password: &str) -> bool {

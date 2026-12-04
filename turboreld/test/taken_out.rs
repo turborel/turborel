@@ -10,13 +10,21 @@ use turborel_test_support::tls::pki;
 use turboreld::Command;
 
 use crate::program::{Running, config, running};
-use crate::recovered::{new_group, stopped};
+use crate::recovered::{PASSWORD_SETTINGS, new_group, stopped};
 use crate::replication::{connect, done_at, done_at_once, eventually, member_line, rows_at};
 
 /// Free loopback ports, `n` of them.
 fn ports(n: usize) -> Vec<u16> {
     let held: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap()).collect();
     held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+}
+
+/// The command line of member `me` of the group of `members` under
+/// `scratch`, with `PASSWORD_SETTINGS`, as `new_group` signs in by password.
+fn member(scratch: &Scratch, (me, members): (usize, &[(usize, u16)]), pki: &turborel_test_support::tls::Pki) -> Vec<String> {
+    let mut line = member_line(scratch, (me, members), pki);
+    line.extend(PASSWORD_SETTINGS.iter().map(|w| (*w).to_owned()));
+    line
 }
 
 /// Runs `alone` on the directory of the member of `line`, and gives what
@@ -60,7 +68,7 @@ fn a_member_taken_out_grows_back_to_three() {
     let pki = pki("turboreld-taken-out-pki");
     let ports = ports(5);
     let old: Vec<(usize, u16)> = (1..=3).map(|n| (n, ports[n - 1])).collect();
-    let lines: Vec<Vec<String>> = (1..=3).map(|me| member_line(&scratch, (me, &old), &pki)).collect();
+    let lines: Vec<Vec<String>> = (1..=3).map(|me| member(&scratch, (me, &old), &pki)).collect();
     let nodes = new_group(&lines);
     let held = alone(&lines[0]).unwrap_err();
     assert!(held.contains("a server holds it"), "{held}");
@@ -68,7 +76,7 @@ fn a_member_taken_out_grows_back_to_three() {
 
     assert!(alone(&lines[0]).unwrap().contains("group of one"));
     let one = [(1, ports[0])];
-    let first = running(config(&member_line(&scratch, (1, &one), &pki)));
+    let first = running(config(&member(&scratch, (1, &one), &pki)));
     assert!(eventually(|| done_at_once(&first, "INSERT INTO T VALUES (3)")), "the group of one takes changes");
     assert_eq!(rows_at(&first, "X", "SELECT K FROM T ORDER BY K"), ["1", "2", "3"]);
     assert_eq!(members_of(&first), ["1,YES,PRIMARY"]);
@@ -87,11 +95,11 @@ fn a_member_taken_out_grows_back_to_three() {
     let members = |m: &[(usize, u16)]| m.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect::<Vec<_>>().join(",");
     assert!(owner_did(&first, "COMMIT"));
     assert!(owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&two))));
-    let fourth = running(config(&member_line(&scratch, (4, &two), &pki)));
+    let fourth = running(config(&member(&scratch, (4, &two), &pki)));
     assert!(eventually(|| rows_at(&fourth, "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3", "4"]), "the fourth joins");
     let three = [(1, ports[0]), (4, ports[3]), (5, ports[4])];
     assert!(eventually(|| owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&three)))));
-    let fifth = running(config(&member_line(&scratch, (5, &three), &pki)));
+    let fifth = running(config(&member(&scratch, (5, &three), &pki)));
     assert!(done_at(&first, "INSERT INTO T VALUES (5)"));
     assert!(done_at(&first, "COMMIT WORK"));
     for node in [&first, &fourth, &fifth] {
@@ -112,7 +120,7 @@ fn alone_is_refused_but_on_a_member_that_ran() {
     let refused = alone(&lone).unwrap_err();
     assert!(refused.contains("REPLICATION.REPLICA names none"), "{refused}");
     let pki = pki("turboreld-alone-refused-pki");
-    let never = member_line(&scratch, (1, &[(1, 1), (2, 2)]), &pki);
+    let never = member(&scratch, (1, &[(1, 1), (2, 2)]), &pki);
     let refused = alone(&never).unwrap_err();
     assert!(refused.contains("holds no member's journal"), "{refused}");
 }
