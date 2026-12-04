@@ -70,7 +70,6 @@ use crate::spill::Area;
 use crate::storage::RowId;
 use crate::txn::Timestamp;
 use crate::txn::{NO_TRANSACTION, TxId};
-use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 
 /// Which of the log's definitions reading it replays. They are all, or those
@@ -407,9 +406,7 @@ impl Database {
     pub(super) fn replay_definition(&self, change: &Change) -> Result<()> {
         self.change(|st| {
             match change {
-                Change::Schema { sql, owner, engines, now, epochs, typed } => {
-                    st.replay_schema((sql, owner, *now), engines, epochs, *typed)?
-                }
+                Change::Schema { .. } => st.replay_schema(change)?,
                 Change::CreateIndex { name, table, columns, method, options, expressions } => {
                     let spec = IndexSpec {
                         name: name.clone(),
@@ -469,21 +466,16 @@ impl Database {
 }
 
 impl State {
-    /// Makes the `<schema definition>` `sql` of `owner` again, as it was
-    /// first made at `now`, statically typed if `typed`.
+    /// Makes `change`, a `<schema definition>`, again, as it was first
+    /// made, statically typed as it was.
     ///
     /// # Errors
     ///
     /// The definition's own.
-    fn replay_schema(
-        &mut self,
-        (sql, owner, now): (&str, &str, Now),
-        engines: &[(String, String)],
-        epochs: &[u64],
-        typed: bool,
-    ) -> Result<()> {
-        let _typed = crate::binder::making_typed(typed);
-        self.reschema((sql, owner, now), engines, None, epochs)?.discard();
+    fn replay_schema(&mut self, change: &Change) -> Result<()> {
+        let Change::Schema { sql, owner, engines, now, epochs, typed } = change else { return Ok(()) };
+        let _typed = crate::binder::making_typed(*typed);
+        self.reschema((sql, owner, *now), engines, None, epochs)?.discard();
         Ok(())
     }
 

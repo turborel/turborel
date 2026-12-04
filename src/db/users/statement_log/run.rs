@@ -160,15 +160,14 @@ impl Session {
     /// # Errors
     ///
     /// As `Session::own_snapshot`. RULES.md D2988. As `taking_changes` of a
-    /// database with a log that takes no change, as a following one.
+    /// database that takes no change, as a following one.
     fn begin_logged(&self, sql: &str) -> Result<Option<Logged>> {
         let st = self.own_snapshot()?;
         if !st.users.logs_statements(&self.started) {
             return Ok(None);
         }
-        if st.log.is_some() {
-            st.tx.taking_changes()?;
-        }
+        let taking = st.tx.taking_changes();
+        taking?;
         let entry = LoggedStatement {
             user: self.started.clone(),
             text: sql.to_owned(),
@@ -197,9 +196,7 @@ impl Database {
         let at = {
             let _gate = st.tx.gate.enter();
             // A database deposed since its statement began logs nothing more.
-            if log.is_some() {
-                st.tx.taking_changes()?;
-            }
+            st.tx.taking_changes()?;
             st.ran.statement_log.append(log, entry, st.statement_retention())?
         };
         match log.zip(at) {

@@ -166,6 +166,8 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | SQL.FUNCTION_CALLS | ON | ONE OF ON, OFF | at once | *session* |
 | STATEMENT.TIMEOUT_MS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | STATEMENTS.KEPT | 1000 | INTEGER FROM 0 TO 4294967295 | at once |  |
+| STATEMENT_LOG.RETAIN_BYTES | 16777216 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
+| STATEMENT_LOG.RETAIN_DAYS | 30 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | STORAGE.CACHE_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
 | STORAGE.CHECKSUM | XXH3_64 | A HASH FUNCTION | when the database is made |  |
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
@@ -279,6 +281,8 @@ Each is described in a sentence.
 - SQL.FUNCTION_CALLS. Whether a statement may call a function of no schema by NAME(arguments), one the program registered or a built-in routine of full-text search or of spatial data, ON, or takes calls of the schema's own functions alone, as SQL does, OFF. A definition, as a CHECK, is checked as it is written, and keeps its calls whatever the setting is later.
 - STATEMENT.TIMEOUT_MS. The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920). Zero means no limit.
 - STATEMENTS.KEPT. The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all, their COUNTING_SINCE beginning again as it is set to 0 and back.
+- STATEMENT_LOG.RETAIN_BYTES. The most bytes the entries of the users' logs of statements may hold, each its user's and its text's bytes and 41 more, past which the oldest are removed. Zero means no bound by size. It is logged and kept, so every member of a group of replicas removes the same entries.
+- STATEMENT_LOG.RETAIN_DAYS. The days an entry of a user's log of statements is kept after its statement ended, by the database's clock, before it is removed, oldest first. Zero means no bound by age. It is logged and kept, so every member of a group of replicas removes the same entries.
 - STORAGE.CACHE_BYTES. The bytes of the local cache of what is read from STORAGE.STORE and written but not yet synced, reserved of MEMORY.BUDGET_BYTES; past it, unsynced writes are put early and the least used reads let go, and a change moves the bound at once.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.

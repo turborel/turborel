@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use turborel::db::Database;
 use turborel::error::Code;
+use turborel_test_support::database::rows;
 use turborel_test_support::replication::Make;
 use turborel_test_support::replication::sim::Replicas;
 
@@ -26,9 +27,9 @@ fn entries(db: &Database) -> Vec<String> {
 /// of ANN's statements, a refused one among them, made on the primary
 /// before a checkpoint of its database and after it, are kept by each
 /// backup, the one crashed and opened again from its files among them. A
-/// backup refuses ANN's statement (-917) and keeps no entry of it. The
-/// primary crashed, the backup promoted holds every entry answered, takes
-/// ANN's next ones, and every replica then holds them.
+/// backup refuses ANN's statement, a read too (-917), and keeps no entry
+/// of it. The primary crashed, the backup promoted holds every entry
+/// answered, takes ANN's next ones, and every replica then holds them.
 #[test]
 fn every_replica_keeps_the_log_through_a_failover() {
     let make: Make = Arc::new(make_vr);
@@ -50,8 +51,8 @@ fn every_replica_keeps_the_log_through_a_failover() {
     assert_eq!(answered.len(), 2);
     group.moments(50).unwrap();
     assert_eq!(entries(&group.database(1).unwrap()), answered, "replayed");
-    let refused = group.database(1).unwrap().session("ANN").run("INSERT INTO T VALUES (2)").unwrap_err();
-    assert_eq!(refused.code, Code::TransactionState, "a backup keeps no entry");
+    let read = rows(&group.database(1).unwrap().session("ANN"), "SELECT K FROM T");
+    assert_eq!(read, Err(Code::TransactionState), "a backup keeps no entry, so it runs not even a read");
     assert_eq!(entries(&group.database(1).unwrap()), answered);
     group.crash(2).unwrap();
     group.moments(300).unwrap();

@@ -4393,6 +4393,7 @@ CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [WITH] PASSWORD 'literal'
 ALTER USER name SIGN IN BY { PASSWORD ['literal'] [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [NO] CREATE ROLE
+ALTER USER name SET STATEMENT LOG { ON | OFF }
 DROP USER name
 ALTER DATABASE OWNER TO name
 ```
@@ -4406,7 +4407,14 @@ keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
 password, by certificate or by either, shown in USERS' SIGN_IN, and a
 user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
 Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`, and
-`holds_user_admin` tells whether a user holds USER_ADMIN.
+`holds_user_admin` tells whether a user holds USER_ADMIN. ALTER USER ...
+SET STATEMENT LOG ON keeps each statement of the user, refused and
+failed ones too, with its text, times, SQLSTATE and rows, logged and
+synced before the reply, so every replica holds it. The owner and a
+holder see the entries in INFORMATION_SCHEMA.STATEMENT_LOG, bounded by
+STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES. Rust has
+`set_statement_log`, `logs_statements` and `statement_log` (RULES.md
+D2980 to D2989).
 
 ### A server's connections
 
@@ -4592,6 +4600,7 @@ PARTITIONS and PARTITION_INDEXES are extensions
 |---|---|
 | CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
+| STATEMENT_LOG | The entries of the users' logs of statements, to the owner, and to a holder of USER_ADMIN those of the users it manages (RULES.md D2987) |
 | STATEMENT_PROGRESS | How far each running statement has gone, a row for each scan, index scan, index join and sort by its number in the plan, and for an index's build and a load, with rows done and the planner's estimate, the rows each member read of a spread part beside them, shown as CONNECTIONS is (RULES.md D2640 to D2645) |
 | TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992), with when their counts began (RULES.md D2550) |
 | TABLE_ACTIVITY | Each table's scans and the rows they read, apart from its indexes' searches, its rows inserted, updated and deleted, and a column store's groups read, passed over and frozen, counted where the work is and summed as the view is read, with no statistics gathered (RULES.md D2680 to D2683), and when their counts began (RULES.md D2550) |

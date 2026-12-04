@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The log of one user's statements (RULES.md D2980 to
-//! D2992). The owner, or a holder of USER_ADMIN that manages the user,
+//! D2989). The owner, or a holder of USER_ADMIN that manages the user,
 //! turns it on and off by `ALTER USER name SET STATEMENT LOG ON|OFF`.
 //! Whether a user's log is on is kept with the user, logged, checkpointed
 //! and so replicated as its limits are (D2981).

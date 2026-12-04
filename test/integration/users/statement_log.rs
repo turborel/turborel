@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The log of one user's statements (RULES.md D2980 to
-//! D2992). The owner, or a holder of USER_ADMIN that manages the user,
+//! D2989). The owner, or a holder of USER_ADMIN that manages the user,
 //! turns it on by ALTER USER SET STATEMENT LOG. Each statement of the user
 //! is kept with its text, its times, its SQLSTATE and its rows, refused
 //! and failed ones too, and no other user's. INFORMATION_SCHEMA.STATEMENT_LOG

@@ -469,6 +469,16 @@ impl State {
             catalog.add_index(ix);
         }
         self.install_settings(snapshot)?;
+        self.install_users(snapshot);
+        catalog.set_roles(snapshot.roles.clone());
+        self.catalog = Arc::from(catalog);
+        Ok(())
+    }
+
+    /// The users of `snapshot`, their verifiers, ways of signing in, owner,
+    /// creators of roles, limits, default roles and logs of statements, and
+    /// the log's entries (RULES.md D2985).
+    fn install_users(&mut self, snapshot: &Snapshot) {
         for (name, verifier) in &snapshot.users {
             self.users.replay_user(name, Some(verifier.clone()));
         }
@@ -484,9 +494,6 @@ impl State {
             self.users.replay_statement_log(name, true);
         }
         self.ran.statement_log.install(entries, *floor);
-        catalog.set_roles(snapshot.roles.clone());
-        self.catalog = Arc::from(catalog);
-        Ok(())
     }
 
     /// The counters of `snapshot`'s sequence generators, each set at its

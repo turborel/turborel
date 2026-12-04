@@ -117,6 +117,7 @@ mod spatial_types;
 mod sql2023;
 mod sqlmm_fulltext;
 mod stamps;
+mod statement_log;
 mod stats;
 mod std_gaps;
 mod structured;
