@@ -741,7 +741,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	c0a41a5e6383ba8a	
+12-replication	chapter	-	ae78f34b45e226b6	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -834,9 +834,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3300	ea507ab39c2bc44a	
 12-replication	decision	D3301	07aae6c299723eea	
 12-replication	decision	D3302	d5575cf3193a1721	
-12-replication	decision	D3303		
-12-replication	decision	D3304		
-12-replication	decision	D3305		
+12-replication	decision	D3303	222a93887db2b707	
+12-replication	decision	D3304	5e64b4130a6a6477	
+12-replication	decision	D3305	27c9ee12e4be307d	
 12-replication	decision	D3306	e58ae88c61937256	
 12-replication	decision	D3307	6c3502fc01ddb159	
 12-replication	decision	D3308	1d8a70f4aef071d2	
@@ -854,7 +854,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a1d070a068c9fe75	
-12-replication	tree	replication/src/driver	c82d359c49eec6f5	
+12-replication	tree	replication/src/driver	0bab1f3c36ca7b8e	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
