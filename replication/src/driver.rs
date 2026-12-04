@@ -51,6 +51,7 @@ mod reads;
 mod restart;
 mod room;
 mod seams;
+mod services;
 mod spoken;
 mod transfer;
 
@@ -212,6 +213,8 @@ struct Core {
     /// \[DESIGN\] What each member's link speaks, as last told the
     /// consensus (`driver/spoken.rs`).
     spoken: spoken::Spoken,
+    /// \[EXTENSION\] Its services, as `driver/services.rs` keeps them.
+    services: services::Services,
 }
 
 /// \[EXTENSION\] What became of the hand-over last asked (RULES.md D1490).
@@ -261,6 +264,7 @@ impl Driver {
             own: BTreeMap::new(),
             doubted: BTreeMap::new(),
             pending: VecDeque::new(),
+            services: services::Services::default(),
             holds: Lsn(0),
             delivered: parts.delivered,
             assigned: None,
@@ -409,6 +413,7 @@ impl Driver {
     pub fn halt(&self, why: SqlError) {
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         core.failed.get_or_insert(why);
+        core.end_service();
         core.serving = None;
         core.gate_reads();
         drop(core);
@@ -572,6 +577,7 @@ impl Core {
         match role {
             Role::Primary { view } => {
                 self.serving = Some(view);
+                self.services.begin();
                 if matches!(self.handed, Handed::Waiting) {
                     self.handed = Handed::Idle;
                 }
@@ -580,6 +586,7 @@ impl Core {
                 self.pending.push_back(Effect::Serve(view));
             }
             Role::Backup => {
+                self.end_service();
                 self.serving = None;
                 self.doubted.append(&mut self.own);
                 self.pending.push_back(Effect::Stop);

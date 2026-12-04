@@ -830,6 +830,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2938	4d05e0192a69277b	
 12-replication	decision	D2939	b61884b07735c6ea	
 12-replication	decision	D2952	0e5a3f0adac06222	
+12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
 12-replication	decision	D38	2274628ff1bacfe1	
@@ -846,7 +847,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a1d070a068c9fe75	
-12-replication	tree	replication/src/driver	3b4c6102551be379	
+12-replication	tree	replication/src/driver	a4f8a1a2e81a44af	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	

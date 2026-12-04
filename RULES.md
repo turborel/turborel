@@ -1291,6 +1291,7 @@ as the core of its verification approach (§8).
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3083 | A kind of type and a family are known by the identity each declares, never by the address of its static |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -40591,6 +40592,24 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3112. A sync through a promoted database's log is answered by what its own service committed, never by a later service's start
+
+A replica's driver counts the log it took over committed as it begins to
+serve (D57). A commit of an earlier service of the same replica whose
+sync still waits then would be answered by that count, though the later
+view may hold another's record where its own was, and a commit whose
+record was replaced would be acknowledged. So the driver numbers its
+services as they begin, and keeps through where the log was committed
+as each ended. The log it gives a database it promotes is of that
+service. A sync through it is answered by the driver's commits while the
+service goes on, and once it ended, by where its log was committed as
+it ended: a record committed by then is committed, as a
+reconfiguration's record is just before its database is deposed, and
+any other fails as a connection lost (D1618). An append through it once
+a later service began is refused alike. The numbers are kept in memory
+alone. No journal, record, frame or other format holds them, so every
+format and protocol stays at version 1.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
