@@ -106,7 +106,8 @@ fn ranks_read_goes_with_its_statistics() {
     for term in ["grove2", "grove5"] {
         assert!(sent.terms.get(term).is_some_and(|t| t.documents > 50), "{term}: {:?}", sent.terms);
     }
-    let read = Arc::clone(st.index_of(&index).unwrap()).shipped_statistics(&[pattern_of(&measure)]).unwrap();
+    let statement = st.ranking_statistics(&index).unwrap().expect("the statement's");
+    let read = Arc::clone(st.index_of(&index).unwrap()).shipped_statistics(&[pattern_of(&measure)], &*statement).unwrap();
     assert_eq!(read.as_ref(), Some(&**sent), "the statement's own");
 }
 
