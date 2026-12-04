@@ -129,16 +129,16 @@ fn stored_points_read_in_one_pass_refuse_every_coordinate_not_finite() {
         assert_eq!(Geometry::from_value(&stored(&bytes)).unwrap().to_wkb(), bytes);
         for coordinate in 0..coordinates {
             let at = start.saturating_add(coordinate.saturating_mul(8));
-            for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 7.5] {
+            for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 7.5_f64] {
                 let mut changed = bytes.clone();
                 changed[at..at.saturating_add(8)].copy_from_slice(&value.to_le_bytes());
                 let read = Geometry::from_value(&stored(&changed));
-                if value.is_finite() {
-                    if line {
-                        assert_eq!(read.unwrap().to_wkb(), changed, "{text} {coordinate}");
-                    }
-                } else {
+                if !value.is_finite() {
                     assert_eq!(read.unwrap_err().code, Code::Corrupt, "{text} {coordinate} {value}");
+                    continue;
+                }
+                if line {
+                    assert_eq!(read.unwrap().to_wkb(), changed, "{text} {coordinate}");
                 }
             }
         }
