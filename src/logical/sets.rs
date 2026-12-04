@@ -266,7 +266,7 @@ fn same_node(a: &Expr, b: &Expr) -> bool {
         }
         Expr::Const(x) => {
             let Expr::Const(y) = b else { return false };
-            format!("{x:?}") == format!("{y:?}")
+            super::same_value(x, y)
         }
         Expr::Call(f, _) => {
             let Expr::Call(g, _) = b else { return false };

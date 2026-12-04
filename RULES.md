@@ -1195,6 +1195,10 @@ as the core of its verification approach (§8).
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
+| D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree |
+| D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
+| D2896 | A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place |
+| D2897 | Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -38888,6 +38892,139 @@ no lock is taken. A unit test runs a session for a second, holds that
 its mean is left, that a new session of a database that learnt a large
 mean reads none of its first statements, and that a slow one is read
 within a few statements and then at each.
+
+#### D2894. A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree
+
+The scan of D2752 asked at each entry it read, whatever the tree held,
+whether rows of an overflow tree were being given, read again the stripe
+it keeps (D1573), and tested the entry's count for the bit that marks
+overflow rows. A window over a tree of no duplicated rectangle, nearly
+every tree, so did more work at each entry, and at each call that gave
+one, than it did before D2752. Even a tree of duplicated rectangles holds
+an entry standing for overflow rows in few of its leaves.
+
+So the parse of a node gathers the counts of its entries as it reads
+them, and records of a leaf whether one has that bit
+(`Node::overflowing`). A scan takes the record with the leaf, and a leaf
+of none, of a tree of no stripe, is plain. A plain leaf is read by the
+loop a scan had before D1573 and D2752, which tests each entry against the
+window alone and gives it, with one test of a flag a call beside it. Any
+other leaf is read by the loop of D2752, which tests the stripe too and
+gives the rows of each entry standing for overflow rows in turn. The
+record is of the node as its parse found it, as scans alone read it and
+they read parsed nodes. A loop that kept the window and the stripe in
+locals, or searched the leaf for the next entry held, did more work a
+call than the plain loop, as most entries a window reads are given. The
+call reads a plain leaf alone inline, and all else, the next leaf and
+the loop of D2752, out of line. Set inline, that loop's state was made
+ready at every call, a plain leaf's too, and the call grew past what a
+consumer takes into its own loop, as it took a plain tree's scan. An
+intersection join pairs two leaves of none so too, by the loop it had
+before D2752, and any other pair by the loop that gives the rows of each
+entry standing for overflow rows, kept out of line.
+
+Gathering the counts made the parse's loop over entries, which tested
+each rectangle and count and could leave at each, longer than before,
+and a window or a nearest search parses a node at every few entries it
+gives. So the loop reads every entry and judges it with no branch,
+gathering whether every rectangle is sound and every leaf count names a
+row, and the node is refused after the loop if one is not. A rectangle
+it keeps is the one `Bounds::new` gives, and a node it refuses is one
+that refused before, as a unit test holds for a coordinate not a number,
+one infinite, a lower bound past its upper and a count of no row. A
+unit test scans a tree of distinct points, whole and by a window, and
+holds that the loop for overflow rows is never entered, and that a tree
+of a duplicated rectangle enters it and gives every row. A join of trees
+holding such entries gives every pair of their rows, as an earlier test
+holds, which pairing every pair of leaves as plain fails.
+
+#### D2895. The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part
+
+D15 lets the rule factoring disjunctions (D35) rewrite a filter whose
+conditions can raise an error, as it does any other. The rule compared
+conditions by their forms, written out as text, and it wrote out every
+conjunct of every filter, and of the filters of the tables under it,
+before it found nothing to factor. A conjunct holding a constant geometry,
+as a spatial search's window does, wrote out each of its bytes at every
+planning of its statement, which a prepared statement plans again for the
+values of its parameters each time it is opened. Text as an identity is
+also fragile, since it holds whatever a type's debugging form shows.
+
+Each rewrite of the rule starts from a disjunction among the filter's
+conjuncts, as a conjunct that is none has no operands to factor or to
+derive a condition from. So a filter of no disjunction is left as it is
+before its condition is copied or taken apart, and every plan is the one
+the rule gave before. Of a filter that holds one, two conjuncts are the
+same if they are of the same operators over the same parts, part by part
+(`logical/same.rs`), an equality's operands in either order. A constant
+is the same as one of the same type written alike, a number of the same
+digits and scale, an approximate one of the same bits. A subquery, the
+set of an IN predicate, a domain's checks, a sequence and a routine are
+the same only as one bound once, and a large object or an XML value is
+never, so a pair the comparison does not know to be the same is taken as
+two, and the rule then leaves a conjunct it might have taken out, which
+keeps the rows the filter keeps. The search for an IN predicate's set
+(D1067) compares constants the same way, and the shape of a prepared
+statement's plan (D45) compares a probe's `?` placed by an expression,
+and a join's bound shifted by one, so too, a plan of a placing not known
+to be the same not kept. A unit test applies the rule to
+a filter of comparisons and holds that it is not taken apart, that a
+disjunction whose operands share a conjunct still has it taken out, an
+equality's operands in either order, and that one of other constants
+shares none. Another holds conditions the same or not part by part, and
+one that a probe's `?` placed by a constant of another form, or by a call
+of a routine bound again, is not the same.
+
+#### D2896. A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place
+
+D2752 queues an entry standing for overflow rows as those rows from a
+row on, and each row found as itself, and each such item held the
+entry's rectangle, its generation and a row. That made every item of
+the queue larger than an ordinary entry's, so a search of a tree of no
+overflow rows moved and compared larger items too, and its queue held
+more memory for the same entries.
+
+So the rectangle and generation of each such entry the search queues are
+kept once, in a list beside the queue, charged with the queue's own
+room in its one reservation, and its items name them by their place in
+that list with
+the row. No item is then larger than an ordinary entry and its tag,
+which a check at compile time holds, so the queue of a tree of no
+overflow rows is as small as before D2752. The list is filled only from
+a leaf whose parse found such an entry (D2894), and its room is reserved
+before the leaf's entries are queued. A unit test queues the rows of two
+rectangles standing for overflow rows and holds that each row is given
+with its own rectangle in the order an exhaustive sort gives.
+
+A reservation of its own for the list was taken first. Each reservation
+counts its bytes in the budget every query shares, numbers itself and
+is entered in a shard of the budget's list, and each is undone at the
+end, so concurrent searches waited on each other at both. One
+reservation holds the queue and the list, as one held the queue before
+D2752, and a unit test holds that the list stays charged as the queue
+grows after it, in that one reservation.
+
+#### D2897. Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers
+
+A store of rows gives a column of an approximate type to an expression
+over vectors as values, one a row. D362 computes an approximate operand
+and a number in `f64` only when the operand is a column of approximate
+numbers or a constant, so arithmetic on such a column of values took
+each row's values by the rule of a row's evaluation. Each step then
+built a value, matched both operands' types and converted the exact
+operand of every row again, and its result was again a column of
+values, so each later step of the expression did the same.
+
+So a column of values, each an approximate number or null and one at
+least a number, is made a column of approximate numbers before its
+arithmetic, nulls kept by a mask, and the step computes in `f64` as for
+a column a store keeps as numbers. Its result is such a column, so a
+later step reads it as one. Any other value in the column leaves it to
+the rule of a row. The `f64` of an exact operand is the one a row's
+evaluation takes (`Decimal::to_f64`), and the flag of D362 keeps a
+quotient by zero or a result not finite to a row's evaluation, so every
+result is the one a row gives. A unit test computes such a column with
+a null by both and holds the result alike and of numbers.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 

@@ -6,7 +6,9 @@
 //! sibling of the left side is paired with the entire original right
 //! group, and the right side's sibling with the current left node.
 //! Entries standing for overflow rows give the pairs of their rows
-//! (`product.rs`).
+//! (`product.rs`). Two leaves of none, as their parse found, are paired by
+//! the loop of a plain tree, kept apart from the one that looks for such
+//! entries (RULES.md D2894).
 
 mod product;
 
@@ -65,9 +67,15 @@ struct Leaves {
     /// The pairs of the rows of a meeting pair of entries, either of which
     /// stands for overflow rows, not yet given.
     product: Option<Product>,
+    /// Neither leaf holds an entry standing for overflow rows.
+    plain: bool,
 }
 
 impl Leaves {
+    /// The next pair of leaves either of which holds an entry standing for
+    /// overflow rows, kept out of `Join::next` so a plain pair's call sets
+    /// up none of its state.
+    #[inline(never)]
     fn next(&mut self, trees: (&RTree, &RTree)) -> Option<Result<Joined>> {
         loop {
             if let Some(product) = &mut self.product {
@@ -87,13 +95,15 @@ impl Leaves {
         }
     }
 
-    /// The next pair of entries of the two leaves that meet.
+    /// The next pair of entries of the two leaves that meet. The entries
+    /// are read in place and copied only once they meet, so the loop
+    /// compares each pair as a plain tree's join did.
     fn next_meeting(&mut self) -> Option<(Entry, Entry)> {
-        while let Some(&left) = self.left.get(self.i) {
-            if let Some(&right) = self.right.get(self.j) {
+        while let Some(left) = self.left.get(self.i) {
+            if let Some(right) = self.right.get(self.j) {
                 self.j = self.j.saturating_add(1);
                 if left.bounds.intersects(right.bounds) {
-                    return Some((left, right));
+                    return Some((*left, *right));
                 }
             } else {
                 self.i = self.i.saturating_add(1);
@@ -139,7 +149,8 @@ impl Join {
             return Ok(());
         }
         if left.level == 0 && right.level == 0 {
-            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0, product: None });
+            let plain = !left.overflowing && !right.overflowing;
+            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0, product: None, plain });
             return Ok(());
         }
         if left.level >= right.level { self.children(current, left, Side::Left, b) } else { self.children(current, right, Side::Right, a) }
@@ -188,16 +199,41 @@ impl Join {
 impl Iterator for Join {
     type Item = Result<Joined>;
 
+    /// A plain pair of leaves' next meeting pair, read here, and all else
+    /// out of line in `next_pair`, so a consumer of the join may take this
+    /// loop into its own as it took a plain tree's (RULES.md D2894).
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(leaves) = &mut self.leaves
+            && leaves.plain
+            && let Some((left, right)) = leaves.next_meeting()
+        {
+            return Some(Ok(((left.bounds, left.id), (right.bounds, right.id))));
+        }
+        self.next_pair()
+    }
+}
+
+impl Join {
+    /// The next pair once the plain leaves in hand, if any, are done: of
+    /// leaves that are not plain, or of the leaves expanded after them.
+    #[inline(never)]
+    fn next_pair(&mut self) -> Option<Result<Joined>> {
         if self.failed {
             return None;
         }
         loop {
             if let Some(leaves) = &mut self.leaves {
-                match leaves.next((&self.left, &self.right)) {
+                let found = if leaves.plain {
+                    leaves.next_meeting().map(|(left, right)| Ok(((left.bounds, left.id), (right.bounds, right.id))))
+                } else {
+                    leaves.next((&self.left, &self.right))
+                };
+                match found {
                     Some(Ok(pair)) => return Some(Ok(pair)),
                     Some(Err(error)) => {
                         self.failed = true;
+                        self.leaves = None;
                         self.stack.clear();
                         return Some(Err(error));
                     }
@@ -207,6 +243,7 @@ impl Iterator for Join {
             let pair = self.stack.pop()?;
             if let Err(error) = self.expand(pair) {
                 self.failed = true;
+                self.leaves = None;
                 self.stack.clear();
                 return Some(Err(error));
             }

@@ -1,6 +1,7 @@
 //! \[DESIGN\] Arithmetic nodes over vectors (RULES.md D362). Two exact
 //! operands are computed as integers (`ints.rs`), but a quotient. An
-//! approximate one and a number are computed in `f64` (`floats.rs`). Two
+//! approximate one and a number are computed in `f64` (`floats.rs`), a
+//! column of values each approximate or null too (D2897). Two
 //! constants are computed once. Anything else, as intervals, datetimes,
 //! decimal floating-point numbers and quotients, takes each row's values
 //! by the rule a row's evaluation applies [X3.135-1986 §5.9]
@@ -8,7 +9,7 @@
 //! Both operands are evaluated whatever either gives, as a row's are, and
 //! a null constant makes every row null [GR1].
 
-use super::floats::{approx, is_approximate};
+use super::floats::{approx, is_approximate, made_floats};
 use super::ints::exact;
 use super::vector::{Vector, values};
 use crate::storage::Column;
@@ -31,6 +32,12 @@ pub(super) fn arith(op: ArithOp, (x, y): (&Vector<'_>, &Vector<'_>), count: usiz
         && let (Some(a), Some(b)) = (approx(x), approx(y))
     {
         return super::floats::arith(op, (&a, &b), count).map(|floats| Vector::Owned(Column::Floats(floats)));
+    }
+    if let Some(made) = made_floats(x) {
+        return arith(op, (&made, y), count);
+    }
+    if let Some(made) = made_floats(y) {
+        return arith(op, (x, &made), count);
     }
     let (a, b) = (x.seq(), y.seq());
     let made = (0..count).map(|n| value_arith(op, a.get(n), b.get(n)).ok()).collect::<Option<Vec<Value>>>()?;

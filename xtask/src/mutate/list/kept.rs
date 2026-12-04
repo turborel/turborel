@@ -3,13 +3,14 @@
 //! instant, a physical plan kept with its slots, read where they are at
 //! each execution (`physical/kept.rs`, D610), a write's plan of its object
 //! rows kept so too, a plan learned from executions whose plans keep one
-//! shape (`db/prepared/plans/learning.rs`), and what statements prepared
-//! alike share (`db/prepared/shared.rs`).
+//! shape (`db/prepared/plans/learning.rs`), what statements prepared
+//! alike share (`db/prepared/shared.rs`), and a probe's `?` found the same
+//! as one placed by another expression (D2895).
 
 use super::{Mutation, Package};
 
 /// The mutations of kept plans, in the order they run.
-pub const KEPT: [Mutation; 16] = [
+pub const KEPT: [Mutation; 17] = [
     Mutation {
         name: "kept-plan-definitions",
         package: Package::Core,
@@ -175,5 +176,15 @@ pub const KEPT: [Mutation; 16] = [
         replacement: "Hosted::new(Some(self), cx)",
         integration: &[],
         unit: &["db::dynamic::cursors::tests::an_updatable_dynamic_cursor_keeps_its_plan_between_opens"],
+    },
+    Mutation {
+        name: "kept-probe-slot-expression",
+        package: Package::Core,
+        breaks: "a probe's `?` placed by an expression found the same as one placed by another, so a plan of another placing is kept",
+        file: "src/physical/kept.rs",
+        original: " && same_held(self.expr.as_deref(), other.expr.as_deref())",
+        replacement: "",
+        integration: &[],
+        unit: &["physical::kept::tests::a_probe_slot_is_the_same_only_by_the_same_expression"],
     },
 ];

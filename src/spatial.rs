@@ -65,6 +65,18 @@ impl Bounds {
         Ok(Bounds { min_x, min_y, max_x, max_y })
     }
 
+    /// The rectangle `new` makes of `lower` and `upper`, and whether `new`
+    /// gives it rather than an error. A loop that reads many rectangles
+    /// takes this, branches on no rectangle, and refuses them all if any
+    /// is unsound, so no rectangle it keeps is other than `new` gives.
+    #[inline]
+    pub(crate) fn judged(lower: [f64; DIMENSIONS], upper: [f64; DIMENSIONS]) -> (Bounds, bool) {
+        let finite = lower.iter().chain(&upper).fold(true, |all, v| all & v.is_finite());
+        let [min_x, min_y] = lower.map(|v| v + 0.0_f64);
+        let [max_x, max_y] = upper.map(|v| v + 0.0_f64);
+        (Bounds { min_x, min_y, max_x, max_y }, finite && min_x <= max_x && min_y <= max_y)
+    }
+
     /// The degenerate rectangle at `coordinates`.
     ///
     /// # Errors
