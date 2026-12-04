@@ -13,6 +13,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Connection, Trust};
+use turborel_test_support::Scratch;
 use turborel_test_support::client::{done, rows};
 
 /// What asks for the test, where a control group may be made.
@@ -51,28 +52,35 @@ fn systemctl(args: &[&str]) {
 }
 
 /// `turboreld` started as this user in the scope `unit` of `limit` bytes,
-/// serving a database in memory on `port`, owned by X, who sees SERVER.
-fn started(unit: &str, limit: u64, port: u16) -> Child {
+/// serving a database kept in `scratch` on `port`, made with the owner
+/// OWNER, who sees SERVER, its events in `scratch`'s `log`.
+fn started(unit: &str, limit: u64, port: u16, scratch: &Scratch) -> Child {
     let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap();
-    let program = env!("CARGO_BIN_EXE_turboreld");
+    let password = scratch.path("password");
+    std::fs::write(&password, "secret\n").unwrap();
+    let (dir, log, program) = (scratch.path("db"), scratch.path("log"), env!("CARGO_BIN_EXE_turboreld"));
     Command::new("sudo")
         .args(["-n", "systemd-run", "--scope", "--quiet", &format!("--unit={unit}"), &format!("--uid={}", uid.trim())])
         .arg(format!("--property=MemoryMax={limit}"))
-        .args([program, "--memory", "--owner", "X", "--set", &format!("SERVER.PORT={port}"), "--set", "SERVER.TRUST_LOCAL=ON"])
+        .arg(program)
+        .args(["--dir", &dir.display().to_string(), "--log", &log.display().to_string()])
+        .args(["--owner", "OWNER", "--password-file", &password.display().to_string()])
+        .args(["--set", &format!("SERVER.PORT={port}"), "--set", "SERVER.TRUST_LOCAL=ON"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .unwrap()
 }
 
-/// A connection to the server on `port`, once it listens.
-fn connected(port: u16) -> Connection<std::net::TcpStream> {
+/// A connection to the server on `port` as OWNER, once it listens. Its
+/// events in `log` are shown if it never does.
+fn connected(port: u16, log: &std::path::Path) -> Connection<std::net::TcpStream> {
     let at: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
     let began = Instant::now();
     loop {
-        match connection::connect(at, "X", &mut Trust) {
+        match connection::connect(at, "OWNER", &mut Trust) {
             Ok(c) => return c,
-            Err(e) => assert!(began.elapsed() < PATIENCE, "the server never listened: {e}"),
+            Err(e) => assert!(began.elapsed() < PATIENCE, "the server never listened: {e}; {:?}", std::fs::read_to_string(log)),
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -123,11 +131,12 @@ fn a_container_limit_is_followed_as_it_moves() {
         return;
     }
     let (unit, port) = (format!("turborel-contained-{}", std::process::id()), free_port());
-    let mut child = started(&unit, 512 * MIB, port);
-    let mut c = connected(port);
+    let scratch = Scratch::new("turboreld-contained");
+    let mut child = started(&unit, 512 * MIB, port, &scratch);
+    let mut c = connected(port, &scratch.path("log"));
     c.set_autocommit(true);
     assert_eq!(shown(&mut c), of(512 * MIB), "the limit of its scope");
-    assert_eq!(done(&c.query("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER, F CHAR(200))").unwrap()), 0);
+    assert_eq!(done(&c.query("CREATE SCHEMA AUTHORIZATION OWNER CREATE TABLE T (K INTEGER, F CHAR(200))").unwrap()), 0);
     systemctl(&["set-property", "--runtime", &format!("{unit}.scope"), &format!("MemoryMax={}", 1024 * MIB)]);
     assert!(becomes(&mut c, &of(1024 * MIB)), "raised: {}", shown(&mut c));
     for k in 0..200 {
