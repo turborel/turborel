@@ -1270,6 +1270,9 @@ as the core of its verification approach (§8).
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
+| D3201 | Statistics whose pass found no row are not given of a table holding rows |
+| D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -22222,9 +22225,9 @@ gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread. A table made in this run, and every later pass, are
-gathered by the maintenance thread, so D473 keeps a table no plan reads
-from being gathered.
+maintenance thread. A table made in this run gathers its first once
+rows are committed to it (D3200). Every later pass is the maintenance
+thread's, so D473 keeps a table no plan reads from being gathered.
 
 For the bound to hold of the column store a sampled pass must cost its
 sample, not read the header of every group or list and hash every row
@@ -40185,6 +40188,84 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
+
+A table made in this run had no statistics until the maintenance thread
+made its first pass, which the end of the transaction committing its
+rows asks for (D31, D473, D2810). A plan made before that pass ended was
+made on the fixed selectivities, and one made after it on the table's
+statistics. Which a plan was made on turned on which thread came first.
+So the same statement could be planned two ways just after its tables
+were filled. Of a small table it was planned badly, as an equality was
+taken to keep a hundredth of its rows, none of a table of a few dozen.
+A graph's edge was then read by a scan of its adjacency index and a hash
+join, where the statistics have it walked from the vertex bound before.
+
+So while JOBS.POLICY is AUTOMATIC, the plan that first asks for the
+statistics of a table made, once rows are committed to it, gathers them
+itself, as the plan first asking of a table opened does (D1092). The
+engine is asked through `TableStorage::statistics_first`, whose default
+is `statistics`. Plans asking meanwhile wait for that pass, and a first
+pass of the maintenance thread holds the same lock, so a plan asking
+during it waits for it too (D1158). The pass is made once, and bounded
+as a table of more than twice the sample's rows is sampled. A table no
+row is committed to makes no pass, and a later pass is the maintenance
+thread's, so D473 still keeps a table no plan reads from being gathered.
+
+Under MANUAL or PAUSED no thread races the plan, as the maintenance runs
+only when the program asks. A plan there is made on the fixed
+selectivities until that run, as before, which is the same at each run
+and lets a test plan a table with no statistics. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`a_table_filled_is_planned_by_its_statistics_at_once` hold it, and the
+graph's test of Expand walked either way is planned the same at each
+run. The manual's examples run under AUTOMATIC, so an estimate one
+prints of a table just filled is the statistics', the same at each run.
+
+#### D3201. Statistics whose pass found no row are not given of a table holding rows
+
+A pass of a table that held no row finds no value of any column. Read
+after rows were committed, its statistics had every comparison keep
+none of them, as a column with no least value holds none. A table
+emptied and filled again was so planned as if each filter left nothing,
+until its next pass, which the rows written make due (D1464).
+
+So statistics whose pass found no row are not given while the table
+holds rows. The planner estimates on the fixed selectivities, as of a
+table it has no statistics of, and the maintenance thread gathers them
+again. Of a table still empty they are given as they are.
+
+#### D3202. While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread
+
+D3200 made a table's first pass the asking plan's. A table filled again
+after it raced as the first pass had. A table of a few rows, gathered at
+once, then given thousands by one commit, was planned by the few rows'
+statistics until the maintenance thread made its next pass, and by the
+thousands' after it. The manual's example of a full-text search planned
+in parts printed one estimate or the other as the threads came.
+
+Statistics are outgrown when the changes since their pass outnumber the
+rows it found and REFRESH_ROWS more. The maintenance made such a pass at
+once, without waiting out its spacing (D407). So while JOBS.POLICY is
+AUTOMATIC, the plan that finds them outgrown makes that pass itself,
+unless a thread is making one. It takes no lock, and no plan ever waits
+behind such a pass. A plan that finds one running plans by the
+statistics it has. While plans ask so, a round of the maintenance leaves
+an outgrown pass to the next plan, so one session's plans read the table
+as it is, the same at each run, and no other thread races them. A round
+asked to run now still makes it. Every other pass stays the maintenance
+thread's.
+
+Only a plan being made asks so. A plan learned asks whether it still
+fits its tables (D45, D839), and a query running asks of a graph's
+start, through `State::statistics_known`, which makes no such pass. So
+a statement run again from its plan never pays for a pass. A table that
+keeps growing is gathered by a plan each time it has more than doubled,
+each pass bounded by the sample. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one` hold it, and the full-text example prints the same estimate at each
+run.
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 
