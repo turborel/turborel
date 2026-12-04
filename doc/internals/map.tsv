@@ -37,7 +37,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
-02-invariants	chapter	-	e81a54352c8e5d14	
+02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D1640	d3a8b10576fe9764	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -59,7 +59,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D34	e90ba851fb2d7c6b	
 02-invariants	decision	D3400	eb4ba3ec71317d87	
 02-invariants	decision	D38	2274628ff1bacfe1	
-02-invariants	decision	D45	a546b280b14cfe83	
+02-invariants	decision	D45	c0b7131ecb6f3eef	
 02-invariants	decision	D470	7d0c387cd246d57f	
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
@@ -78,7 +78,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
 03-statements	chapter	-	98f6944fb7acf4b5	
 03-statements	decision	D105	dcc30fe3cc9567f8	
-03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
+03-statements	decision	D106	578b3b62b53f7fca	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D1086	cec1ea4b7148384c	
 03-statements	decision	D1089	8a4942c9c2435253	
 03-statements	decision	D1092	d857f726d54ec0b0	
@@ -144,7 +144,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
 03-statements	decision	D404	3537c06f4ad79466	
-03-statements	decision	D45	a546b280b14cfe83	
+03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
 03-statements	decision	D540	41f79d50a0af36de	
 03-statements	decision	D541	2ddb8de471de1d99	
@@ -294,7 +294,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	94ee44d134ed4490	
 06-tables	decision	D100	843615caa252f0ff	
-06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
+06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
 06-tables	decision	D1142	693ac927069953cb	
 06-tables	decision	D1146	84d1268ade12aa87	
@@ -532,7 +532,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	cc7d8fc402aa0d93	
+09-storage	chapter	-	233e295a3166bd2b	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -659,7 +659,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	8d89679f7bf5c1d7	
+11-server	chapter	-	97d2defbc95ec607	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -728,7 +728,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
-11-server	decision	D45	a546b280b14cfe83	
+11-server	decision	D45	c0b7131ecb6f3eef	
 11-server	decision	D450	59e6b499c3d1ec9c	
 11-server	decision	D533	9b0c61c3471082b1	
 11-server	decision	D55	1f02fdd3cdc4d082	
@@ -766,7 +766,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1504	685e25586d73c953	
 12-replication	decision	D1505	cda210a8e974e931	
 12-replication	decision	D1506	0728f0f1f792a6c5	
-12-replication	decision	D1507	89d173ae6f1fdc74	
+12-replication	decision	D1507	229d41c69533502d	D1507 now says the fragment grows only compatibly at version 1, which the chapter does not describe
 12-replication	decision	D1508	1daafe0a9cd80007	
 12-replication	decision	D1509	9d753e055d27f656	
 12-replication	decision	D1510	3d969c83860cc4b2	
@@ -865,7 +865,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
-13-plugins	chapter	-	d1f5df1a91b29204	
+13-plugins	chapter	-	e5ebd4ad450fc3a7	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	8de599b9a4a0325a	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
 13-plugins	decision	D154	99d293773746800c	
