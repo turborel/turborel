@@ -96,7 +96,11 @@ fn read(bytes: &[u8], mode: Mode) -> Result<(Dims, Body)> {
     Ok((g.dims, g.body))
 }
 
-/// SQLSTATE 2FF23, invalid well-known binary representation [§22].
+/// SQLSTATE 2FF23, invalid well-known binary representation [§22], built
+/// out of line, so each read of the reader below stays small enough to
+/// inline into the loops over a value's numbers (RULES.md D2880).
+#[cold]
+#[inline(never)]
 pub(super) fn wrong(detail: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_WKB, "§5.1.68", detail)
 }

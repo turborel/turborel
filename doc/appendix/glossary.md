@@ -63,6 +63,7 @@
 | procedure | A routine run by CALL, whose OUT and INOUT parameters give values back. [CREATE PROCEDURE](../sql/statements/create-procedure.md). |
 | read-only database *(extension)* | A database whose DATABASE.READ_ONLY is ON, which refuses every change, SQLSTATE 25006, and serves reads. [A read-only database](../operator/03-databases.md#a-read-only-database). |
 | replica *(extension)* | A member of a group of nodes that keep one database. The primary commits transactions, and the backup replicas follow its log. [Replication](../operator/09-replication.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
+| REPLICATION_ADMIN *(extension)* | The role of every database whose holders, the users the owner grants it to, change the members of the group of replicas and move its primary, as the owner does. [Managing replication without the owner](../operator/05-users.md#managing-replication-without-the-owner). |
 | routine | SQL kept in a schema under a name, a procedure or a function, invoked by that name and run with the privileges of its schema's owner. [SQL-Invoked Routines and Persistent Stored Modules](../sql/26-routines.md). |
 | row store *(extension)* | The built-in storage engine `rowstore`, the default, which keeps each row whole. [Tables and Indexes](../internals/06-tables.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |

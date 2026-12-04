@@ -13,6 +13,7 @@ mod default_roles;
 mod logged;
 mod protected;
 mod reach;
+mod replication_admin;
 mod sign_in;
 mod user_admin;
 

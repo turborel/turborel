@@ -215,6 +215,9 @@ than the owner, the holders, the users the owner protects and those that
 hold a role or privilege a holder lacks, and it gives them no right to
 make a role ([Managing users without the
 owner](../operator/05-users.md#managing-users-without-the-owner)).
+REPLICATION_ADMIN is another, whose holders change the members of the
+group of replicas and move its primary ([Managing replication without
+the owner](../operator/05-users.md#managing-replication-without-the-owner)).
 
 A role may own a schema too. A session that sets the role then uses
 what the schema holds as its owner. A routine or trigger of such a
@@ -234,8 +237,8 @@ schema runs with the role's privileges alone.
 Roles are of ISO/IEC 9075-2:2023, CREATE ROLE §12.4, GRANT of roles
 §12.5, DROP ROLE §12.6, REVOKE §12.7 and SET ROLE §19.3, Feature T331.
 A session of the standard begins with no role (§4.45.2), and a default
-role, a role a client names as it connects, and the role USER_ADMIN
-are extensions.
+role, a role a client names as it connects, and the roles USER_ADMIN
+and REPLICATION_ADMIN are extensions.
 Who may make a role is implementation-defined, and here it is the
 database's owner and the users it allows. SQL-86 and SQL-92 have no
 roles.

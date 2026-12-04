@@ -151,6 +151,11 @@ without the owner](../../operator/05-users.md#managing-users-without-the-owner))
 Only the database's owner grants it, to users alone, without the admin
 option, so the holders are the users it is granted to. A holder that
 grants a role it holds WITH ADMIN OPTION grants it as any user does.
+REPLICATION_ADMIN is another role of every database *(extension)*,
+whose holders change the members of the group of replicas and move its
+primary ([Managing replication without the
+owner](../../operator/05-users.md#managing-replication-without-the-owner)).
+It is granted as USER_ADMIN is, by the owner alone.
 
 GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
@@ -176,16 +181,16 @@ MODULE_PRIVILEGES show the privileges.
 7. Each role granted exists, and no grantee is the role or a role
    applicable for it, so no role is granted to itself in a cycle.
 8. The transaction is not READ ONLY.
-9. USER_ADMIN is granted to no role and not to PUBLIC, and not WITH
-   ADMIN OPTION.
+9. USER_ADMIN and REPLICATION_ADMIN are granted to no role and not to
+   PUBLIC, and not WITH ADMIN OPTION.
 
 ## PRIVILEGES
 
 Each privilege granted is held by its grantor with grant option, or it
 is not granted (SQLSTATE 01007). Each role granted is held by its
-grantor WITH ADMIN OPTION (SQLSTATE 0P000). USER_ADMIN is granted by the
-database's owner alone, its grantor its user identifier (SQLSTATE
-0P000).
+grantor WITH ADMIN OPTION (SQLSTATE 0P000). USER_ADMIN and
+REPLICATION_ADMIN are granted by the database's owner alone, its grantor
+its user identifier (SQLSTATE 0P000).
 
 ## ERRORS
 
@@ -194,7 +199,7 @@ database's owner alone, its grantor its user identifier (SQLSTATE
 | 42000 | -102 | The statement is not written as the synopsis shows: a column list of SELECT, among others |
 | 42000 | -103 | A rule above is broken |
 | 0A000 | -900 | The object is a character set other than SQL_TEXT, or a translation |
-| 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN and is not the database's owner |
+| 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN or REPLICATION_ADMIN and is not the database's owner |
 | 25000 | -917 | The transaction is READ ONLY |
 | 01007 | 0 | Not an error: a privilege was not held with grant option, and is not granted |
 
@@ -364,8 +369,8 @@ implementation [§4.7.1]. XML SCHEMA is Turborel's, granted as on a
 sequence generator, and so is XQUERY MODULE, of the XQuery modules
 Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
-DEBUG is an extension ([GRANT DEBUG](grant-debug.md)), and so is the
-role USER_ADMIN.
+DEBUG is an extension ([GRANT DEBUG](grant-debug.md)), and so are the
+roles USER_ADMIN and REPLICATION_ADMIN.
 
 ## SEE ALSO
 

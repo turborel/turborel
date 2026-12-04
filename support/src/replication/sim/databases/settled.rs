@@ -36,9 +36,9 @@ impl Replicas {
 
 /// What `db` holds that a run compares, its readers' rows and indexes and
 /// each user's limits, how it signs in, its default role, whether it holds
-/// USER_ADMIN and whether the owner protects it, read through the API so
-/// no session of a user ends as its database is opened again (RULES.md
-/// D1485, D2602, D2730, D2741, D3063).
+/// USER_ADMIN and REPLICATION_ADMIN and whether the owner protects it, read
+/// through the API so no session of a user ends as its database is opened
+/// again (RULES.md D1485, D2602, D2730, D2741, D2951, D3063).
 pub(super) fn held(db: &Database) -> Vec<String> {
     let mut found = contents(db, &READERS);
     for user in db.users().unwrap() {
@@ -47,6 +47,7 @@ pub(super) fn held(db: &Database) -> Vec<String> {
             db.sign_in(&user).unwrap(),
             db.default_role(&user).unwrap(),
             db.holds_user_admin(&user).unwrap(),
+            db.holds_replication_admin(&user).unwrap(),
             db.is_protected(&user).unwrap(),
         );
         found.push(format!("user {user}: {user_held:?}"));

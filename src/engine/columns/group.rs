@@ -90,6 +90,8 @@ const BY_ID: usize = 12;
 /// Bytes of a chain page's link.
 const LINK: usize = 8;
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a frozen row group is malformed: {why}"))
 }

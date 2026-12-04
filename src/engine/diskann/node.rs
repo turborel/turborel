@@ -270,6 +270,8 @@ fn short() -> SqlError {
     corrupt("a node record is short")
 }
 
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a DiskANN index is malformed: {why}"))
 }

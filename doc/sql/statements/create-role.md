@@ -38,8 +38,9 @@ which lists the users, does not show it.
 
 1. The name is no authorization identifier the database knows already.
    It is no user's, no role's, no schema's owner, and no grantor or
-   grantee of a privilege or a role. Nor is it PUBLIC, _SYSTEM or
-   USER_ADMIN, a role of every database *(extension)*.
+   grantee of a privilege or a role. Nor is it PUBLIC, _SYSTEM,
+   USER_ADMIN or REPLICATION_ADMIN, roles of every database
+   *(extension)*.
 2. With WITH ADMIN CURRENT_USER, the session has a current user. With
    WITH ADMIN CURRENT_ROLE, it has set a role.
 3. The transaction is not READ ONLY.

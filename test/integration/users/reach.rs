@@ -1,5 +1,6 @@
 //! \[EXTENSION\] The users a holder of USER_ADMIN does not reach for what
-//! they hold (RULES.md D3060, D3061, D3065). A holder alters and drops no
+//! they hold (RULES.md D3060, D3061, D3065,
+//! D3066). A holder alters and drops no
 //! user that holds BACKUP or MONITOR, nor one that holds a role, the right
 //! to create roles, a schema or a privilege it does not hold itself, and
 //! does not see its row. The owner's statements of such a user go on.
@@ -102,7 +103,9 @@ fn a_holder_reaches_no_user_that_holds_backup_or_monitor() {
 /// §4.42.4]. A user granted a role the holder does not hold, directly or
 /// through a role granted it, is out of reach (-104, 42T01). Once the role
 /// is granted to the holder, or to PUBLIC, the holder reaches it. A role
-/// both hold, as CLERK the holder grants, leaves it in reach. MC/DC pairs
+/// both hold, as CLERK the holder grants, leaves it in reach. A predefined
+/// role the holder lacks, REPLICATION_ADMIN, puts a user out of reach as
+/// any role does (RULES.md D3066). MC/DC pairs
 /// of the role: held by the holder against not (both granted the user),
 /// and granted the user against not (both lacking in the holder).
 #[test]
@@ -116,6 +119,8 @@ fn a_holder_reaches_no_user_granted_a_role_it_lacks() {
     assert!(reached(&db, "DAN") && out_of_reach(&db, "ERIN"), "AUDIT held now, not CHIEF");
     committed(&db, "OWNER", &["GRANT CHIEF TO PUBLIC"]);
     assert!(reached(&db, "ERIN"), "CHIEF granted to PUBLIC, so ADM holds it too");
+    committed(&db, "OWNER", &["GRANT REPLICATION_ADMIN TO fred"]);
+    assert!(out_of_reach(&db, "FRED"), "REPLICATION_ADMIN, a predefined role ADM lacks");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3060; [ISO/IEC 9075-2:2023 §12.4, IW141].

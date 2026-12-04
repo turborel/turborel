@@ -190,7 +190,11 @@ impl<'a> Reader<'a> {
         read
     }
 
-    /// The error for a malformed `what`, at the current offset.
+    /// The error for a malformed `what`, at the current offset. It is
+    /// built out of line, so each read above stays small enough to inline
+    /// into the loops that call it (RULES.md D2880).
+    #[cold]
+    #[inline(never)]
     pub fn corrupt(&self, why: &str) -> SqlError {
         if self.received {
             let msg = format!("[DESIGN] a {} received is malformed at byte {}: {why}", self.what, self.at);
