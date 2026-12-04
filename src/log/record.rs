@@ -379,6 +379,8 @@ pub enum Change {
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
+        /// Whether it owns the database, its first user (RULES.md D2791).
+        owns: bool,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
     /// any transaction.
@@ -523,7 +525,7 @@ impl Record {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
             Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
-            Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
+            Change::User { name, verifier, owns } => put_user(out, name, verifier.as_deref(), *owns),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),

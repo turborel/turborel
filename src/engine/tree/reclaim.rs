@@ -295,7 +295,7 @@ impl BLinkTree {
         }
         let mut pages = freeable.into_iter();
         while let Some(page) = pages.next() {
-            if self.pool.free_when_released(self.file, page).is_err() {
+            if self.pool.free(self.file, page).is_err() {
                 let kept: Vec<PageId> = std::iter::once(page).chain(pages).collect();
                 // Noted again. If that fails too, a crash costs their space.
                 self.note_retired(&kept).unwrap_or_default();

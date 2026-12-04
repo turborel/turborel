@@ -77,6 +77,8 @@ A row change names its table, the generation of the table's storage and
 the row's id, with the images redo and undo need (D25). An update keeps
 the row after whole and of the row before only the columns it changed
 (D475). Rows a statement inserts together are one record (D530).
+The first user's record makes it the owner too, so no log a crash or a
+view change cuts holds users and no owner (D2791).
 
 A definition is logged as its statement's text, with what the text alone
 would not tell a replay. That is the engine a table went to, its
@@ -535,8 +537,8 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599, D1615, D1618, D1628, D1629, D1641, D1643 and D1644 in
-  RULES.md.
+  to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644 and D2791
+  in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

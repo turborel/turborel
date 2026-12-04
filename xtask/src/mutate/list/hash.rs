@@ -1,12 +1,13 @@
 //! Mutations of the hash index cover its streams holding a discarded
 //! index, a row of a key inserted twice given once, its table's pages
-//! split and merged, and a key's entries kept in a tree past a page
-//! (RULES.md R-TEST-9, D34, D2751).
+//! split and merged, a key's entries kept in a tree past a page, and a
+//! remove from a table not of rows holding each page once (RULES.md
+//! R-TEST-9, D34, D2751).
 
 use super::{Mutation, Package};
 
 /// Each hash index mechanism broken alone, and the tests that fail.
-pub const HASH: [Mutation; 9] = [
+pub const HASH: [Mutation; 10] = [
     Mutation {
         name: "hash-key-stream-owner",
         package: Package::Core,
@@ -109,5 +110,15 @@ pub const HASH: [Mutation; 9] = [
             "engine::hash::overflow::tests::scans_and_keys_give_a_trees_entries",
             "index::hash::tests::hot::a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds",
         ],
+    },
+    Mutation {
+        name: "hash-remove-held-twice",
+        package: Package::Core,
+        breaks: "a remove from a table not of rows reads the page of the entry and then holds it again for writing",
+        file: "src/engine/hash/overflow.rs",
+        original: "return self.take_first((key, value), h, head);",
+        replacement: "drop((key, value, h, head));",
+        integration: &[],
+        unit: &["engine::hash::tests::a_remove_holds_each_page_once"],
     },
 ];

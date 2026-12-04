@@ -28,7 +28,7 @@ use std::hash::BuildHasher;
 use harness::{Bench, Case};
 use murmur::{MurmurBuildHasher, fmix64, murmur3_x64_128};
 use turborel::hash::crc::{CATALOGUE, Crc};
-use turborel::hash::xxhash::{Words, Xxh3BuildHasher, xxh3_64, xxh3_64_with_seed, xxh3_128, xxh64};
+use turborel::hash::xxhash::{Words, Xxh3, Xxh3BuildHasher, xxh3_64, xxh3_64_with_seed, xxh3_128, xxh64};
 
 /// Input sizes of the non-cryptographic functions. They are a word, a
 /// short key, a row's text, a short record, a page and a large block.
@@ -70,6 +70,27 @@ fn main() {
         bench.measure(case("MurmurHash3 x64 128"), || hash(input, KEY_BYTES, |d| murmur3_x64_128(d, 0).0));
     }
     maps(&bench);
+    streamed(&bench);
+}
+
+/// Appends of a streamed hash, as a plan's hash takes its parts.
+const APPENDS: usize = 32;
+
+/// XXH3-64 streamed, of `APPENDS` appends of 4 to 16 bytes each and then
+/// a digest, as a statement's parts are hashed one by one.
+fn streamed(bench: &Bench) {
+    let data: [u8; 16] = std::array::from_fn(|i| i as u8);
+    let parts: [&[u8]; APPENDS] = std::array::from_fn(|i| &data[..4 + i % 13]);
+    bench.measure(Case::new("XXH3-64 streamed, 32 appends of 4 to 16 bytes", "hashes"), || {
+        for _ in 0..MAP_KEYS / 16 {
+            let mut state = Xxh3::new();
+            for part in black_box(&parts) {
+                state.update(part);
+            }
+            black_box(state.digest64());
+        }
+        MAP_KEYS / 16
+    });
 }
 
 /// The hashers of the engine's maps, on a buffer pool's key of two words
