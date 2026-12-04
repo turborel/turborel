@@ -317,7 +317,8 @@ mod tests {
                 self.begun.lock().unwrap().send(()).unwrap();
                 self.let_go.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap();
             }
-            Arc::clone(&self.log) as Arc<dyn turborel::log::Log>
+            let log: Arc<dyn turborel::log::Log> = Arc::clone(&self.log);
+            log
         }
     }
 
@@ -352,12 +353,13 @@ mod tests {
         let (_scratch, fs, dir) = place("owner-recovery-reopen");
         let log = Arc::new(turborel::log::MemoryLog::new());
         let primary = Database::new();
-        primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+        let given: Arc<dyn Log> = Arc::clone(&log);
+        primary.set_log(given).unwrap();
         primary.create_user("ANN", b"old").unwrap();
-        let (begun, began) = std::sync::mpsc::channel();
-        let (let_go, held) = std::sync::mpsc::channel();
+        let (begun, reopen_started) = std::sync::mpsc::channel();
+        let (let_go, waiting) = std::sync::mpsc::channel();
         let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let holding = Holding { log: Arc::clone(&log), armed: Arc::clone(&armed), begun: begun.into(), let_go: held.into() };
+        let holding = Holding { log: Arc::clone(&log), armed: Arc::clone(&armed), begun: begun.into(), let_go: waiting.into() };
         let db = Database::new();
         db.set_setting("JOBS.POLICY", &turborel::value::Value::Char("MANUAL".into())).unwrap();
         db.set_log_storage(Box::new(holding)).unwrap();
@@ -376,7 +378,7 @@ mod tests {
             reopening.depose().unwrap();
             reopening.reopen().unwrap();
         });
-        began.recv_timeout(Duration::from_secs(30)).unwrap();
+        reopen_started.recv_timeout(Duration::from_secs(30)).unwrap();
         assert_eq!(db.owner().unwrap(), None, "the state a reopen begins from has no owner");
         let looked = next(&db, (&fs, &dir), &shown);
         assert_eq!(looked.err().and_then(|e| e.state), Some(turborel::error::SqlState::REOPENING), "made again");
