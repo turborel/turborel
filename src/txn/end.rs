@@ -277,10 +277,30 @@ impl Transactions {
         self.noted.load(Ordering::Acquire)
     }
 
-    /// The tables noted with maintenance due, forgotten.
+    /// \[DESIGN\] RULES.md D2810. Whether the maintenance job is to be
+    /// asked for. It is if a table is noted and the job has not been asked
+    /// for since it last took the tables noted, nor looks again itself. It
+    /// counts as asked from now. So the ends of a busy table's transactions
+    /// ask for the job once a round, not each.
+    pub(crate) fn ask_maintenance(&self) -> bool {
+        self.noted.load(Ordering::Acquire)
+            && !self.maintenance_asked.load(Ordering::Acquire)
+            && !self.maintenance_asked.swap(true, Ordering::AcqRel)
+    }
+
+    /// \[DESIGN\] RULES.md D2810. The maintenance job looks again itself
+    /// at the tables it noted again, as none could do work now, so no end
+    /// asks for it sooner.
+    pub(crate) fn maintenance_looks_again(&self) {
+        self.maintenance_asked.store(true, Ordering::Release);
+    }
+
+    /// The tables noted with maintenance due, forgotten. The job is to be
+    /// asked for again for any noted from now.
     pub(crate) fn take_maintenance(&self) -> BTreeSet<QualifiedName> {
         let mut noted = lock_builtin(&self.maintenance);
         self.noted.store(false, Ordering::Release);
+        self.maintenance_asked.store(false, Ordering::Release);
         mem::take(&mut *noted)
     }
 
