@@ -236,8 +236,8 @@ OK
  Project COUNT(*)
    Parallel  (degree=2, cut by keys of HOPS_ADJ)
      Aggregate group by [] computing [COUNT(*)]
-       Filter HOPS.ID > 1000  (est. rows=20)
-         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=60, cost=528.0)
+       Filter HOPS.ID > 1000  (est. rows=49)
+         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=59, cost=521.7)
 (17 rows)
 OK
 OK
