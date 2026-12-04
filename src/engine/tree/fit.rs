@@ -99,7 +99,7 @@ impl BLinkTree {
                 page.clear();
             }
             // Unlinked and emptied, so a failure leaves only space taken.
-            let _ = self.pool.free_when_released(self.file, split.right);
+            let _ = self.pool.free(self.file, split.right);
         }
     }
 }
