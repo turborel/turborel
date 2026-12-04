@@ -200,6 +200,7 @@ mod grouped;
 mod grouping_sets;
 mod held_lobs;
 mod held_records;
+mod held_writes;
 mod host_plugins;
 mod hybrid_layout;
 mod hypothetical;

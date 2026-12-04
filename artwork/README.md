@@ -15,7 +15,7 @@ Turborel's logos and its programs' icons. Their use is governed by
 The two icons are in the family of Turborel Studio's, a white rounded
 square holding a flat-shaded ribbon, and share its outline. Each is the
 `icon.svg` of its program's folder in the kit `turborel-icons-0.1.0.zip`,
-attached to issue 80, unchanged. The kit's SHA-256 is
+unchanged. The kit's SHA-256 is
 `2b2278c3d63ad2d2359ab16b01841465e598bb466d8a60dd63140533d4db6fbc`.
 
 The kit's `icon.icns` of the server and `icon.ico` of each program are
