@@ -241,6 +241,44 @@ fn grown_while_written(
     (node, nodes, told)
 }
 
+/// Why the first does not hold every key the writer was told committed,
+/// for the failure. It names the keys missing and says which of three it
+/// is. The first's read was refused; it holds a key past one missing, so
+/// rows are missing; or it lacks only the newest, so it lags. For the
+/// first and each of `others` it tells how many of the missing it holds,
+/// its last key, and the failure of its replay thread, which then follows
+/// no more. The events of each follow.
+fn told_missing(first: &Node, others: &[Node], told: &[i64]) -> String {
+    let read = rows(&first.db.session("Y"), "SELECT K FROM T ORDER BY K");
+    let held = keys(&first.db);
+    let missing: Vec<i64> = told.iter().copied().filter(|k| !held.contains(k)).collect();
+    let past = missing.first().is_some_and(|m| held.iter().any(|h| h > m));
+    let kind = match (&read, past) {
+        (Err(code), _) => format!("the first's read was refused ({code:?})"),
+        (Ok(_), true) => "the first holds a key past one missing, so rows are missing".to_owned(),
+        (Ok(_), false) => "the first lacks only the newest keys, so it lags".to_owned(),
+    };
+    let events = |n: &Node| {
+        let all = n.kept.all();
+        all.into_iter().filter(|e| !e.starts_with("Registered") && !e.starts_with("SettingChanged")).collect::<Vec<_>>()
+    };
+    let told_of = |n: &Node| {
+        let (has, failed) = (keys(&n.db), events(n).into_iter().filter(|e| e.contains("replica-apply") && e.contains("Failed")));
+        let replay = failed.collect::<Vec<_>>();
+        let replay = if replay.is_empty() { "its replay thread runs".to_owned() } else { format!("its replay thread FAILED {replay:?}") };
+        format!("holds {} of the missing, last {:?}, {replay}", missing.iter().filter(|k| has.contains(k)).count(), has.last())
+    };
+    let mut said = format!("{kind}: missing {missing:?} of {} told\nfirst {}", told.len(), told_of(first));
+    for (n, other) in others.iter().enumerate() {
+        said.push_str(&format!("\nmember {} {}", n + 2, told_of(other)));
+    }
+    said.push_str(&format!("\nFIRST EVENTS {:?}", events(first)));
+    for (n, other) in others.iter().enumerate() {
+        said.push_str(&format!("\nMEMBER {} EVENTS {:?}", n + 2, events(other)));
+    }
+    said
+}
+
 /// Verifies: [EXTENSION] RULES.md D2930, D2931, D2933 [VRR §7]. A
 /// database kept by no group, holding rows, is made a group of two by
 /// ALTER DATABASE REPLICATION MEMBERS while a writer goes on, and then of
@@ -265,7 +303,7 @@ fn a_single_database_grows_to_three_while_written() {
         let held = keys(&first.db);
         held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k))
     };
-    assert!(eventually(holds_told), "told {told:?}, held {:?}", keys(&first.db));
+    assert!(eventually(holds_told), "{}", told_missing(&first, &nodes, &told));
     let held = keys(&first.db);
     for member in &nodes {
         assert!(eventually(|| keys(&member.db).len() >= held.len()), "{:?}", member.kept.all());
