@@ -1190,6 +1190,8 @@ as the core of its verification approach (§8).
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
+| D2903 | An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place |
+| D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38629,6 +38631,45 @@ its count and its room that value is written, and only a block split
 encodes its two halves. The bytes written are those the owned postings
 gave, so the format is as it was. Decoding into owned postings stays for
 readers that keep them.
+
+#### D2903. An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place
+
+D1567 keeps an HNSW graph's nodes in arrays of atomics, so nodes are
+appended and lists written beside readers with no lock. A node's floats
+were words of those arrays, and a search copied a node's vector into a
+buffer one relaxed load at a time before measuring it. A relaxed load
+is never merged with its neighbours, so the copy of a vector of 64
+floats was 64 loads and stores where a plain slice is one copy or none,
+and a search of a wide beam spent a share of its time on them.
+
+A node's full vector is written once, as it is appended, and never
+changed after. So each node has a cell set once, holding its vector as
+a shared slice (`engine/hnsw/nodes.rs`). The append sets the cell before
+it publishes the node's count with release, so a reader that sees the
+node sees its vector, as before. A search reads the slice in place and
+the kernel measures it there, with no copy. A widened copy of the arrays
+shares each vector rather than copying it. A code stays in its atomic
+bytes, as codes are written again when a quantizer is trained. The
+memory a node is charged grows by its cell and its slice's counts
+(`VECTOR_CELL_BYTES`). Two other ways were weighed. A seqlock around a
+bulk copy still reads the words through atomics in safe code, so it
+buys nothing. A bulk load in the SIMD kernel crate would read memory
+that other threads write through atomics, which Rust's model makes a
+data race, so it is not taken. No unsafe code is added.
+
+#### D2904. A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone
+
+A search of a B-link index read each entry through a closure of
+`std::iter::from_fn`, mapped again to unwrap its key, and boxed. The
+compiler placed the closure's body in the map's call or out of it as
+the code around them changed, so a range read cost several percent more
+or less with no change of its own. The entries are now given by a
+struct of their own, `Within`, whose step is inlined, and a search
+boxes it in `Keys`, which unwraps the key in the same call
+(`index/blink/entries.rs`). Each entry is one call through the box,
+with the scan's step and the key's decoding in it. What is read and
+given is as before, so no test tells the two apart, and the benchmark
+of ranges is its check.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

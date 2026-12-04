@@ -2,12 +2,13 @@
 //! around it (RULES.md D2900 to D2909) cover a hash table's chain told from
 //! its slots whether a key of it may pass a page, and a sampled statement
 //! reading the CPU clock in its first spans alone, and a full-text block
-//! rewritten from its bytes in place.
+//! rewritten from its bytes in place, and an HNSW node's vector shared by a
+//! widened copy.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const KEPT_COSTS: [Mutation; 3] = [
+pub const KEPT_COSTS: [Mutation; 4] = [
     Mutation {
         name: "hash-chain-bound-widest-page",
         package: Package::Core,
@@ -40,5 +41,15 @@ pub const KEPT_COSTS: [Mutation; 3] = [
         replacement: "let left = if let Some(bytes) = whole.filter(|bytes| bytes.len() <= room.saturating_mul(2)) {",
         integration: &[],
         unit: &["index::fulltext::tests::blocks::a_block_is_rewritten_from_its_bytes_in_place"],
+    },
+    Mutation {
+        name: "hnsw-vector-copied-not-shared",
+        package: Package::Core,
+        breaks: "a widened copy of an HNSW graph's arrays copies each node's vector instead of sharing it",
+        file: "src/engine/hnsw/nodes.rs",
+        original: "let _first = to.set(Arc::clone(vector));",
+        replacement: "let _first = to.set(Arc::from(&**vector));",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_nodes_vector_is_read_in_place_and_shared_by_a_copy"],
     },
 ];

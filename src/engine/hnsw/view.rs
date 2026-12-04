@@ -122,12 +122,16 @@ fn live_row(nodes: &Nodes, id: u32) -> Option<u64> {
     (nodes.count(id) > 0).then(|| nodes.row(id))
 }
 
-/// Node `id`'s vector in `nodes`, its floats or its code decoded by
-/// `codec`, into `out`, of `dims` floats; `code` holds the code read.
+/// Node `id`'s vector in `nodes`, its floats read in place (RULES.md
+/// D2903) or its code decoded by `codec` into `out`, of `dims` floats;
+/// `code` holds the code read.
 #[inline]
-fn vector_of<'a>(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, id: u32, (code, out): (&mut Vec<u8>, &'a mut Vec<f32>)) -> &'a [f32] {
+fn vector_of<'a>(nodes: &'a Nodes, codec: Option<&Arc<dyn Codec>>, id: u32, (code, out): (&mut Vec<u8>, &'a mut Vec<f32>)) -> &'a [f32] {
     match codec {
         None => {
+            if let Some(vector) = nodes.vector(id) {
+                return vector;
+            }
             nodes.floats(id, out);
         }
         Some(codec) => {

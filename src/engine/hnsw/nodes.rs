@@ -16,9 +16,15 @@
 //! part old and part new. Every id it holds is a node's all the same, and
 //! a writer that must know a list reads it under that node's lock
 //! (`stripe.rs`).
+//!
+//! A node's full vector is written once, as it is appended, and never
+//! changed. So it is kept whole in a cell of its own, set once, and a
+//! search reads it as a plain slice the kernels measure in place, with no
+//! copy word by word (RULES.md D2903).
 
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
+use std::sync::{Arc, OnceLock};
 
 use super::graph::{NONE, slot};
 use crate::sync::Alone;
@@ -30,6 +36,10 @@ use crate::sync::Alone;
 pub const DEGREE_BITS: u32 = 16;
 /// The degree's bits.
 const DEGREE_MASK: u32 = (1 << DEGREE_BITS) - 1;
+
+/// \[DESIGN\] (RULES.md D2903) The bytes a node's full vector takes past
+/// its floats, its cell and the counts of its shared slice.
+pub const VECTOR_CELL_BYTES: usize = size_of::<OnceLock<Arc<[f32]>>>().saturating_add(size_of::<usize>().saturating_mul(2));
 
 /// What a node appended holds besides its lists.
 pub struct Fields<'a> {
@@ -65,7 +75,9 @@ pub struct Nodes {
     cap: usize,
     /// The upper blocks they hold room for.
     upper_cap: usize,
-    floats: Box<[AtomicU32]>,
+    /// Each node's full vector, set as it is appended, if full vectors
+    /// are kept (RULES.md D2903).
+    vectors: Box<[OnceLock<Arc<[f32]>>]>,
     codes: Box<[AtomicU8]>,
     norms: Box<[AtomicU32]>,
     rows: Box<[AtomicU64]>,
@@ -122,14 +134,14 @@ impl Nodes {
     /// for full vectors), with room for `cap` nodes and `upper_cap` upper
     /// blocks.
     pub fn new(dims: usize, m: (usize, usize), code_bytes: usize, (cap, upper_cap): (usize, usize)) -> Nodes {
-        let floats = if code_bytes == 0 { cap.saturating_mul(dims) } else { 0 };
+        let vectors = if code_bytes == 0 { cap } else { 0 };
         Nodes {
             dims,
             m,
             code_bytes,
             cap,
             upper_cap,
-            floats: atoms(floats),
+            vectors: (0..vectors).map(|_| OnceLock::new()).collect(),
             codes: atoms(cap.saturating_mul(code_bytes)),
             norms: atoms(cap),
             rows: atoms(cap),
@@ -154,7 +166,11 @@ impl Nodes {
         let (len, blocks) = (self.len(), self.blocks.0.load(Acquire));
         let out = Nodes::new(self.dims, self.m, code_bytes, (cap.max(len), upper_cap.max(blocks)));
         if code_bytes == self.code_bytes {
-            copy_u32(&self.floats, &out.floats);
+            out.vectors.iter().zip(&self.vectors).for_each(|(to, from)| {
+                if let Some(vector) = from.get() {
+                    let _first = to.set(Arc::clone(vector));
+                }
+            });
             copy_u8(&self.codes, &out.codes);
             copy_u32(&self.norms, &out.norms);
         }
@@ -214,7 +230,9 @@ impl Nodes {
         self.norms.get(at)?.store(fields.norm.to_bits(), Relaxed);
         self.upper_at.get(at)?.store(level_blocks.unwrap_or(NONE), Relaxed);
         match fields.vector {
-            Words::Floats(v) => span_of(&self.floats, at, self.dims).iter().zip(v).for_each(|(w, f)| w.store(f.to_bits(), Relaxed)),
+            Words::Floats(v) => {
+                let _first = self.vectors.get(at).map(|cell| cell.set(Arc::from(v.get(..self.dims).unwrap_or(v))));
+            }
             Words::Code(c) => span_of(&self.codes, at, self.code_bytes).iter().zip(c).for_each(|(w, b)| w.store(*b, Relaxed)),
         }
         self.len.0.store(at.saturating_add(1), Release);
@@ -285,20 +303,31 @@ impl Nodes {
         }
     }
 
+    /// Node `id`'s full vector, read in place, if full vectors are kept
+    /// and it is appended (RULES.md D2903).
+    #[inline]
+    pub fn vector(&self, id: u32) -> Option<&[f32]> {
+        self.vectors.get(slot(id))?.get().map(|vector| &**vector)
+    }
+
     /// Node `id`'s floats into `out`, if full vectors are kept.
     #[inline]
     pub fn floats(&self, id: u32, out: &mut [f32]) -> bool {
         if self.code_bytes != 0 {
             return false;
         }
-        span_of(&self.floats, slot(id), self.dims).iter().zip(out.iter_mut()).for_each(|(w, f)| *f = f32::from_bits(w.load(Relaxed)));
+        let vector = self.vector(id).unwrap_or_default();
+        if let Some((head, tail)) = out.split_at_mut_checked(vector.len().min(out.len())) {
+            head.copy_from_slice(vector.get(..head.len()).unwrap_or_default());
+            tail.fill(0.0);
+        }
         true
     }
 
     /// Node `id`'s floats appended to `out`, if full vectors are kept.
     #[inline]
     pub fn extend_floats(&self, id: u32, out: &mut Vec<f32>) {
-        out.extend(span_of(&self.floats, slot(id), self.dims).iter().map(|w| f32::from_bits(w.load(Relaxed))));
+        out.extend_from_slice(self.vector(id).unwrap_or_default());
     }
 
     /// Node `id`'s code appended to `out`, if codes are kept.
