@@ -17,9 +17,12 @@ use crate::txn::NO_TRANSACTION;
 /// A database of `A.T` (W, D, K, N, V, S), its primary key (W, D, K), of
 /// 120 rows of each of 20 districts, N null of every seventh and S one of
 /// thirteen names, with an index by name, `A.U` (K, V) with no index, and
-/// `A.P` (W, K, NAME, Q), its primary key (W, K), of 601 rows a W.
+/// `A.P` (W, K, NAME, Q), its primary key (W, K), of 601 rows a W. Its
+/// jobs run only when asked, so each plan is made by the statistics a test
+/// gathers and never by those of a pass on another thread (RULES.md D3200).
 fn filled() -> (Database, Session) {
     let db = Database::new();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
            CREATE TABLE T (W INTEGER NOT NULL, D INTEGER NOT NULL, K INTEGER NOT NULL, N INTEGER, V DECIMAL(8,2), S VARCHAR(12),
@@ -251,7 +254,6 @@ fn a_join_by_a_whole_unique_key_is_read_as_its_plan_reads() {
 #[test]
 fn a_join_by_a_whole_key_not_unique_pairs_every_row_of_the_key() {
     let (db, a) = filled();
-    db.set_job_policy(JobPolicy::Manual).unwrap();
     db.maintain().unwrap();
     a.run("CREATE TABLE M (A INTEGER NOT NULL, B INTEGER NOT NULL)").unwrap();
     let rows: Vec<String> = (0..=1800_i64).map(|b| format!("({}, {b})", b % 600)).collect();
@@ -359,7 +361,6 @@ fn shape(plan: &Plan) -> String {
 #[test]
 fn an_index_only_read_is_planned_alike_just_after_a_write() {
     let (db, a) = filled();
-    db.set_job_policy(JobPolicy::Manual).unwrap();
     db.maintain().unwrap();
     let sql = "SELECT T.W, T.D, T.K FROM T WHERE T.W = 1 AND T.K < 5";
     let settled = shape(&planned(&a, sql).1);

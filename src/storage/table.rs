@@ -324,6 +324,12 @@ pub trait TableStorage: Send + Sync {
     fn statistics(&self) -> Option<Arc<dyn Statistics>> {
         None
     }
+    /// As `statistics`, asked while the maintenance runs on threads of its own, which would make a table's first pass at
+    /// once. An engine may then make that pass itself on the asking thread, so a plan does not turn on which thread came
+    /// first (RULES.md D3200). The default is `statistics`.
+    fn statistics_first(&self) -> Option<Arc<dyn Statistics>> {
+        self.statistics()
+    }
     /// The passes that gathered them, for the database to note when one was made (COLUMN_STATISTICS, RULES.md D991). The default is none.
     fn statistics_passes(&self) -> u64 {
         0

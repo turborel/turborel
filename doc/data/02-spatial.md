@@ -453,7 +453,7 @@ OK
  Project COUNT(*)
    Parallel  (degree=2, cut by centres of STOPS_XY)
      Aggregate group by [] computing [COUNT(*)]
-       Filter STOPS.Y <> STOPS.X  (est. rows=405)
+       Filter STOPS.Y <> STOPS.X  (est. rows=409)
          IndexScan ANN.STOPS using STOPS_XY [rtree]: STOPS.X >= 100 AND STOPS.X <= 200 AND STOPS.Y >= 0 AND STOPS.Y <= 200  (est. rows=409, cost=3603.1)
 (17 rows)
 OK
