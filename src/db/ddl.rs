@@ -185,6 +185,8 @@ impl State {
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::UserProtected { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
@@ -244,6 +246,8 @@ impl State {
                 | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
                 | Change::UserProtected { .. }
+                | Change::UserStatementLog { .. }
+                | Change::StatementLogged(_)
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
                 | Change::Trained { .. }

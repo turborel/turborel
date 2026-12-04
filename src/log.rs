@@ -236,6 +236,13 @@ pub trait Log: Send + Sync {
             "[EXTENSION] RULES.md D57: the database is kept by no group of replicas, so it has no members to reconfigure",
         ))
     }
+    /// \[EXTENSION\] The members of the epoch of the group of replicas
+    /// keeping it, by number with their addresses, once its replica knows
+    /// them, so a change naming them is known done (RULES.md D2939). The
+    /// default is none, for a database kept by no group.
+    fn members(&self) -> Option<Vec<(u32, String)>> {
+        None
+    }
     /// \[EXTENSION\] Asks the group of replicas keeping it to hand primacy
     /// to `member` by one view change (RULES.md D1490), and returns once
     /// this replica, its primary, has given its view up for the member's.

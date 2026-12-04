@@ -23,21 +23,29 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Scratch};
 use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
 
-/// A writer at a database on a thread of its own, told to stop as it is
-/// dropped. It is not joined then, so a test that fails while a commit
-/// waits ends, not waiting for it.
+/// A writer at the databases of a group on a thread of its own, told to
+/// stop as it is dropped. It is not joined then, so a test that fails
+/// while a commit waits ends, not waiting for it.
 struct Writer {
     done: Arc<AtomicBool>,
     told: mpsc::Receiver<Vec<i64>>,
+    at: Arc<Mutex<Vec<Database>>>,
 }
 
 impl Writer {
-    /// Inserts keys from `from` up at `db`, as `write_until` does.
+    /// Inserts keys from `from` up at `db`, and at each database added,
+    /// as `write_until` does.
     fn at(db: &Database, from: i64) -> Writer {
         let (done, (tell, told)) = (Arc::new(AtomicBool::new(false)), mpsc::channel());
-        let (db, stop) = (db.clone(), Arc::clone(&done));
-        std::thread::spawn(move || drop(tell.send(write_until(&db, from, &stop))));
-        Writer { done, told }
+        let at = Arc::new(Mutex::new(vec![db.clone()]));
+        let (dbs, stop) = (Arc::clone(&at), Arc::clone(&done));
+        std::thread::spawn(move || drop(tell.send(write_until(&dbs, from, &stop))));
+        Writer { done, told, at }
+    }
+
+    /// Writes at `db` too, a member added, once the primary moves there.
+    fn also(&self, db: &Database) {
+        self.at.lock().unwrap().push(db.clone());
     }
 
     /// Stops it, and gives the keys whose commits returned.
@@ -102,7 +110,27 @@ fn joined(node: &Node) -> bool {
 /// D2938). It never answers a failure. What the change did is tested after.
 fn changed(db: &Database, sql: &str) {
     let ran = db.session("OWNER").run(sql);
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
+    assert!(answered(&ran), "{ran:?}");
+}
+
+/// Whether `ran`, a change of members asked once, was done or answered
+/// as a connection lost, its outcome unknown (SQLSTATE 08006, RULES.md
+/// D2938). What the change did is tested after.
+fn answered<T>(ran: &turborel::error::Result<T>) -> bool {
+    ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE)
+}
+
+/// The epoch all of `db`'s REPLICAS shows its members at, once they are
+/// at one.
+fn epoch(db: &Database) -> u64 {
+    let seen = || rows(&db.session("OWNER"), "SELECT EPOCH FROM INFORMATION_SCHEMA.REPLICAS").unwrap_or_default();
+    assert!(eventually(|| seen().windows(2).all(|w| w[0] == w[1])), "{:?}", seen());
+    seen().first().map_or(0, |e| e.parse().unwrap())
+}
+
+/// The members `db`'s REPLICAS shows, by number.
+fn shown(db: &Database) -> Vec<String> {
+    rows(&db.session("OWNER"), "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER").unwrap_or_default()
 }
 
 /// The members at `ports` that `which` numbers, from 1, as REPLICATION
@@ -123,24 +151,39 @@ fn logged_in(db: &Database) -> Session {
     }
 }
 
-/// Inserts keys from `from` up at `db` as Y, each committed on its own,
-/// until `done`. A statement refused, as the database is opened again or
-/// a member changed, has the writer log in again, as a client connects
+/// Inserts keys from `from` up as Y, each committed on its own, until
+/// `done`, at the first of the databases `at` holds. A statement refused,
+/// as the database is opened again, a member changed or the primary
+/// moved, has the writer log in again at the next, as a client connects
 /// again, and go on with the next key. Gives the keys whose commits
 /// returned.
-fn write_until(db: &Database, from: i64, done: &AtomicBool) -> Vec<i64> {
-    let (mut told, mut k, mut session) = (Vec::new(), from, logged_in(db));
+fn write_until(at: &Mutex<Vec<Database>>, from: i64, done: &AtomicBool) -> Vec<i64> {
+    let next = |n: usize| {
+        let dbs = at.lock().unwrap();
+        dbs[n % dbs.len()].clone()
+    };
+    let (mut told, mut k, mut n) = (Vec::new(), from, 0_usize);
+    let mut session = logged_in(&next(n));
     while !done.load(Ordering::SeqCst) {
         let wrote = session.run(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| session.commit());
         if wrote.is_ok() {
             told.push(k);
         } else {
             std::thread::sleep(Duration::from_millis(10));
-            session = logged_in(db);
+            n = n.wrapping_add(1);
+            session = logged_in(&next(n));
         }
         k += 1;
     }
     told
+}
+
+/// Asks `sql`, a change of members, of whichever of `dbs` serves as
+/// primary until one answers it done. Asked again after an outcome
+/// unknown, or once done, it is done and changes nothing (RULES.md D2939),
+/// and a backup refuses it (SQLCODE -917).
+fn asked(dbs: &[&Database], sql: &str) -> bool {
+    eventually(|| dbs.iter().any(|db| db.session("OWNER").run(sql).is_ok()))
 }
 
 /// The database `db` made a group of two in place, as OWNER, and then of
@@ -157,19 +200,27 @@ fn grown_while_written(
     let owner = db.session("OWNER");
     release(ports[0]);
     let ran = owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2])));
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
+    assert!(answered(&ran), "{ran:?}");
     // The statement ended its session's service, as its database was
     // opened again in place, so its client connects again.
     assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
     let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
+    writer.also(&nodes[0].db);
     assert!(eventually(|| joined(&nodes[0])), "member 2 joins: {:?}", nodes[0].kept.all());
     assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins: {:?}", nodes[0].kept.all());
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
-    assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "member 3 is added");
+    assert!(asked(&[db, &nodes[0].db], &third), "member 3 is added");
+    assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
+    let entered = epoch(db);
+    // Asked again once done, as after an outcome unknown, it is done and
+    // begins no epoch (RULES.md D2939).
+    assert!(asked(&[db, &nodes[0].db], &third), "the change asked again once done");
     nodes.push(start(scratch, (3, ports), None, runtime, false));
+    writer.also(&nodes[1].db);
     assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     let before = keys(db).len();
     assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins: {:?}", nodes[1].kept.all());
+    assert_eq!(epoch(db), entered, "the change asked again began no epoch");
     let told = writer.stopped();
     let node = grown.lock().unwrap().take().expect("the node made in place");
     (node, nodes, told)
@@ -193,8 +244,14 @@ fn a_single_database_grows_to_three_while_written() {
     let (db, kept, grown) = single(&scratch, &runtime, &[]);
     let (node, mut nodes, told) = grown_while_written((&scratch, &runtime), (&db, &grown), &ports);
     let first = Node { db, replica: node, kept };
+    // The first may be a backup now, the primary moved, so it comes to
+    // hold what the writer was told committed.
+    let holds_told = || {
+        let held = keys(&first.db);
+        held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k))
+    };
+    assert!(eventually(holds_told), "told {told:?}, held {:?}", keys(&first.db));
     let held = keys(&first.db);
-    assert!(held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k)), "told {told:?}, held {held:?}");
     for member in &nodes {
         assert!(eventually(|| keys(&member.db).len() >= held.len()), "{:?}", member.kept.all());
         assert!(told.iter().all(|k| keys(&member.db).contains(k)));
@@ -241,7 +298,10 @@ fn a_member_failing_as_it_joins_holds_nothing_back() {
     };
     on_primary(&nodes, insert(3));
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
-    on_primary(&nodes, |db| db.session("OWNER").run(&third).map(drop).map_err(|e| e.code));
+    on_primary(&nodes, |db| {
+        let ran = db.session("OWNER").run(&third);
+        if answered(&ran) { Ok(()) } else { ran.map(drop).map_err(|e| e.code) }
+    });
     let Node { db: failing, replica, kept: _ } = start(&scratch, (3, &ports), None, &runtime, false);
     replica.stop(&failing).unwrap();
     // A member stopped as it joins may hold no state to close cleanly on.

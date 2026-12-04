@@ -29,8 +29,7 @@ mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
 mod owner_recovery;
-// The count's mutations, beside the areas as `list.rs` holds no more
-// modules.
+// The count's mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "count.rs"]
 mod count;
 mod counted_groups;
@@ -42,10 +41,10 @@ mod keyed_loads;
 mod lane_runs;
 mod memory_limit;
 mod mended_lookups;
+mod node_settings;
 mod open_time;
 mod write_costs;
-// The measures of codes' mutations, beside the areas as `list.rs` holds
-// no more modules.
+// The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "vector_codes.rs"]
 mod vector_codes;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
@@ -98,6 +97,7 @@ mod like_coded;
 mod like_entries;
 mod like_pieces;
 mod links;
+mod lists;
 mod live_sizes;
 mod liveness;
 mod load_limits;
@@ -225,49 +225,7 @@ pub fn core() -> [&'static [Mutation]; 41] {
 
 /// Every area's mutations, in the order they run.
 pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
-    first().into_iter().chain(second()).chain(planner())
-}
-
-/// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 36] {
-    [
-        &super::predicates::PREDICATES,
-        &super::psm::PSM,
-        &super::modules::MODULES,
-        &super::ptf::PTF,
-        &super::sequences::SEQUENCES,
-        &super::generated::GENERATED,
-        &super::truncate::TRUNCATE,
-        &super::contents::CONTENTS,
-        &super::nulls::NULLS,
-        &super::with::WITH,
-        &super::search_cycle::SEARCH_CYCLE,
-        &super::composite::COMPOSITE,
-        &super::distinct::DISTINCT,
-        &super::bigint::BIGINT,
-        &super::wide_exact::WIDE_EXACT,
-        &super::call_floor::CALL_FLOOR,
-        &super::compiled_points::COMPILED_POINTS,
-        &super::patched::PATCHED,
-        &super::distinct_predicate::DISTINCT_PREDICATE,
-        &super::partitioned_joins::PARTITIONED_JOINS,
-        &super::grouping_sets::GROUPING_SETS,
-        &super::listagg::LISTAGG,
-        &super::null_ordering::NULL_ORDERING,
-        &super::windows::WINDOWS,
-        &super::window_values::WINDOW_VALUES,
-        &super::window_nested::WINDOW_NESTED,
-        &super::window_distinct::WINDOW_DISTINCT,
-        &super::width_bucket::WIDTH_BUCKET,
-        &super::filter::FILTER,
-        &super::user_limits::USER_LIMITS,
-        &super::sign_in::SIGN_INS,
-        &super::default_roles::DEFAULT_ROLES,
-        &super::user_admin::USER_ADMIN,
-        &super::operator::OPERATOR,
-        &super::cutoff::CUTOFFS,
-        &super::user_reach::USER_REACH,
-    ]
+    lists::first().into_iter().chain(second()).chain(planner())
 }
 
 /// The second half of the areas, in order, unnesting's last.
@@ -391,61 +349,11 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping()).chain(newest())
+    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(lists::closing()).chain(grouping()).chain(lists::newest())
 }
 
-/// The areas run after `last`, in order, in a list of their own as `last` holds no more.
-fn closing() -> [&'static [Mutation]; 45] {
-    [
-        &parameter_defaults::PARAMETER_DEFAULTS,
-        &call_modes::CALL_MODES,
-        &exports::EXPORTS,
-        &super::transport::TRANSPORT,
-        &super::homes::HOMES,
-        &parallel::PARALLEL,
-        &client_sync::CLIENT_SYNC,
-        &decode::DECODE,
-        &declared_types::DECLARED_TYPES,
-        &batches::BATCHES,
-        &late::LATE,
-        &group_table::GROUP_TABLE,
-        &text_lanes::TEXT_LANES,
-        &join_table::JOIN_TABLE,
-        &join_build::JOIN_BUILD,
-        &xxhash::XXHASH,
-        &semi_joins::SEMI_JOINS,
-        &grouped_parts::GROUPED_PARTS,
-        &pair_top::PAIR_TOP,
-        &placed_rows::PLACED_ROWS,
-        &first_groups::FIRST_GROUPS,
-        &like_pieces::LIKE_PIECES,
-        &like_coded::LIKE_CODED,
-        &like_entries::LIKE_ENTRIES,
-        &unread_texts::UNREAD_TEXTS,
-        &outer_steps::OUTER_STEPS,
-        &mark_joins::MARK_JOINS,
-        &skipping::SKIPPING,
-        &undo_memory::UNDO_MEMORY,
-        &own_copies::OWN_COPIES,
-        &shared_lines::SHARED_LINES,
-        &server_lines::SERVER_LINES,
-        &kernels::KERNELS,
-        &compiled::COMPILED,
-        &hot_rows::HOT_ROWS,
-        &debugger::DEBUGGER,
-        &morsel_memory::MORSEL_MEMORY,
-        &copy_columns::COPY_COLUMNS,
-        &keyed_loads::KEYED_LOADS,
-        &narrowed_windows::NARROWED_WINDOWS,
-        &spilled_joins::SPILLED_JOINS,
-        &vetted::VETTED,
-        &narrow_totals::NARROW_TOTALS,
-        &alike_runs::ALIKE_RUNS,
-        &coded_hashes::CODED_HASHES,
-    ]
-}
-
-/// The newer areas, in order, in a list of their own as `closing` holds no more.
+/// The newer areas, in order, in a list of their own as `closing` holds
+/// no more.
 fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
@@ -491,33 +399,6 @@ fn grouping() -> [&'static [Mutation]; 43] {
         &histories::HISTORIES,
         &histories::CLUSTER,
         &stalls::STALLS,
-    ]
-}
-
-/// The newest areas, in order, in a list of their own as `grouping` holds no more.
-fn newest() -> [&'static [Mutation]; 21] {
-    [
-        &member_tls::MEMBER_TLS,
-        &live_sizes::LIVE_SIZES,
-        &memory_limit::MEMORY_LIMIT,
-        &capabilities::CAPABILITIES,
-        &client_memory::CLIENT_MEMORY,
-        &formats::FORMATS,
-        &long_values::LONG_VALUES,
-        &walk_shares::WALK_SHARES,
-        &table_activity::TABLE_ACTIVITY,
-        &single_spread::SINGLE_SPREAD,
-        &tls_offer::TLS_OFFER,
-        &tls_default::TLS_DEFAULT,
-        &super::rtree_overflow::RTREE_OVERFLOW,
-        &held_frees::HELD_FREES,
-        &super::replication_admin::REPLICATION_ADMIN,
-        &kept_costs::KEPT_COSTS,
-        &connection_ends::CONNECTION_ENDS,
-        &owner_recovery::OWNER_RECOVERY,
-        &super::future_privileges::FUTURE_PRIVILEGES,
-        &super::member_ports::MEMBER_PORTS,
-        &memory_limit::replica_memory::REPLICA_MEMORY,
     ]
 }
 

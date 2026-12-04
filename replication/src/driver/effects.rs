@@ -184,7 +184,7 @@ impl Driver {
     /// The database promoted, serving `view`, once it holds the whole log. A
     /// promotion that fails as the service ends meanwhile is let go.
     fn serve(self: &Arc<Self>, db: &dyn Standby, view: u64) -> Result<()> {
-        {
+        let service = {
             let core = self.core()?;
             if core.serving != Some(view) {
                 return Ok(());
@@ -195,8 +195,11 @@ impl Driver {
                     "a primary serves once its database holds the log it took over: it holds through {holds} of {op}"
                 )));
             }
-        }
-        match db.promote(self.log()) {
+            core.services.last()
+        };
+        // Of this service alone, so a commit of it in flight as it ends is
+        // never answered by a later one (RULES.md D3112).
+        match db.promote(Arc::new(super::log::GroupLog::serving(Arc::clone(self), service))) {
             Ok(()) => {
                 let core = self.core()?;
                 if core.serving == Some(view) {

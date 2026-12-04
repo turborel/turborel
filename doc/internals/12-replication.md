@@ -188,6 +188,18 @@ stops the database's changes, each refused after as a connection lost
 lost too, even once the member rejoined and the log of a later view no
 longer reaches the record (D2792).
 
+A replica that serves again does so in a new service, and its start
+counts the log it took over committed. A commit of the earlier service
+still waiting on its sync is not answered by that count, as the later
+view may hold another's record at that position. The driver numbers its
+services as they begin and keeps, in memory alone, the position committed
+at the end of each. A promoted database writes through a log of
+its own service, so a sync through it is answered by what that service
+committed once it ended, and the log takes no record once a later
+service began (`driver/services.rs`, D3112). A record committed just
+before the service ended, as a reconfiguration's is, is still answered
+committed.
+
 ## 12.4 A database that follows
 
 A replica's database stands as its replica stands (D57).
@@ -353,7 +365,9 @@ recovered as any member (D2937). A change of members whose sync fails
 once the group is asked it is answered as a connection lost, its
 outcome unknown, and an abort of a transaction with no record that the
 log refuses as the epoch ends stops nothing, as it leaves nothing open
-there (D2938).
+there (D2938). A change naming exactly the members of the epoch the
+log's replica is in is done at once with no record, so a client asks
+again safely after an outcome unknown (D2939).
 
 ## 12.6 Reads
 

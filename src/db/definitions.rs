@@ -314,7 +314,7 @@ impl State {
             SchemaStatement::Table(t) => self.table_statement((schema, zone), t, (placed, made, epochs)),
             SchemaStatement::View(v) => {
                 let defined = self.create_view(schema, v)?;
-                self.grant_future_on(SchemaObjects::Views, &qualify(&v.name, schema)).map(|()| defined)
+                self.with_future(SchemaObjects::Views, &qualify(&v.name, schema), defined)
             }
             SchemaStatement::Grant(p) => {
                 let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
@@ -335,7 +335,7 @@ impl State {
             SchemaStatement::AlterDomain(a) => self.alter_domain((schema, zone), a),
             SchemaStatement::Sequence(d) => {
                 let defined = self.create_sequence(schema, d, epochs)?;
-                self.grant_future_on(SchemaObjects::Sequences, &qualify(&d.name, schema)).map(|()| defined)
+                self.with_future(SchemaObjects::Sequences, &qualify(&d.name, schema), defined)
             }
             SchemaStatement::AlterSequence(a) => self.alter_sequence(schema, a, epochs),
             SchemaStatement::Type(d) => self.create_user_type(schema, d),
@@ -372,12 +372,15 @@ impl State {
         t: &TableDefinition,
         (placed, made, epochs): (Option<&(String, u32)>, Option<&Made>, &mut Epochs),
     ) -> Result<Defined> {
-        let defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
+        let mut defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
         let granted = self.refresh_sys_graphs().and_then(|()| self.grant_future_on(SchemaObjects::Tables, &qualify(&t.name, schema)));
         if let Err(e) = granted {
             defined.made.iter().for_each(Made::discard);
             return Err(e);
         }
+        // [EXTENSION] RULES.md D3256 So no privilege of many schemas is
+        // granted or revoked before it commits.
+        defined.locks.push((super::future::future_lock(), LockMode::Shared));
         Ok(defined)
     }
 

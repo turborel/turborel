@@ -125,7 +125,7 @@ impl Catalog for MemoryCatalog {
     }
     fn remove_schema(&mut self, schema: &str) {
         self.schemas.retain(|(s, _)| s != schema);
-        self.future.retain(|g| g.schema != schema);
+        self.future.retain(|g| g.scope.schema() != Some(schema));
     }
     fn add_table(&mut self, desc: TableDesc) {
         self.tables.insert(desc.name.clone(), desc);

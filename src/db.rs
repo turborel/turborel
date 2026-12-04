@@ -186,10 +186,11 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, CutoffChange, RoleMade, SignIn, UserLimits, UserMade};
+pub use users::{Credentials, CutoffChange, LoggedStatement, RoleMade, SignIn, StatementLog, UserLimits, UserMade};
 pub(crate) use users::{
-    default_role_change, put_default_role, put_limits, put_sign_in, put_user, sign_in_change, user_change, user_limits,
+    default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
 };
+pub(crate) use users::{logged, put_logged, statement_log_change};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
@@ -376,6 +377,8 @@ pub struct Session {
     targets: RefCell<write::Targets>,
     /// \[EXTENSION\] What it keeps of its user's limits (`db/users/limits.rs`, RULES.md D1486).
     limits: users::Kept,
+    /// \[EXTENSION\] Whether it runs a statement it keeps an entry of now (`db/users/statement_log/run.rs`).
+    logging: users::Logging,
 }
 
 /// One call on a session. It holds the snapshot it runs against, and keeps
@@ -458,6 +461,7 @@ impl Session {
             running: RefCell::new(None),
             published: RefCell::new(None),
             limits: users::Kept::default(),
+            logging: users::Logging::default(),
         };
         // [EXTENSION] Its parts run as it on other members (RULES.md D1516),
         // told again wherever its authorization changes.

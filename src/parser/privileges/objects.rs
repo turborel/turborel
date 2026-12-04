@@ -12,21 +12,33 @@
 //!       FROM <grantee> [ { <comma> <grantee> }... ]
 //!       [ GRANTED BY <grantor> ] <drop behavior>
 //! <schema object set> ::=
-//!     { ALL | FUTURE } <schema object kind> IN SCHEMA <schema name>
+//!     { ALL | FUTURE } <schema object kind> IN <schema scope>
 //! <schema object kind> ::= TABLES | VIEWS | SEQUENCES
+//! <schema scope> ::=
+//!     SCHEMA <schema name>
+//!   | ALL SCHEMAS
+//!   | SCHEMAS OWNED BY <authorization identifier>
 //! ```
 //!
-//! FUTURE, TABLES, VIEWS and SEQUENCES are words, not reserved ones, so a
-//! table may still have any of those names. ALL is reserved, and FUTURE
-//! names the set only before one of the kinds.
+//! FUTURE, TABLES, VIEWS, SEQUENCES, SCHEMAS and OWNED are words, not
+//! reserved ones, so a table may still have any of those names. ALL is
+//! reserved, and FUTURE names the set only before one of the kinds. ALL
+//! SCHEMAS and SCHEMAS OWNED BY take every schema, or every one an
+//! identifier owns, those created later too (RULES.md D3250).
 
 use super::super::Parser;
-use crate::ast::{ObjectSet, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaObjects, SchemaPrivileges, TableName};
+use crate::ast::{
+    ObjectSet, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaObjects, SchemaPrivileges, SchemaScope, TableName,
+};
 use crate::error::Result;
 use crate::lexer::{Tok, delim, kw};
 
 /// The `<non-reserved word>` FUTURE of a `<schema object set>`.
 const FUTURE: &str = "FUTURE";
+/// The `<non-reserved word>` SCHEMAS of a `<schema scope>`.
+const SCHEMAS: &str = "SCHEMAS";
+/// The `<non-reserved word>` OWNED of a `<schema scope>`.
+const OWNED: &str = "OWNED";
 /// The `<non-reserved word>`s of the `<schema object kind>`s, each with its
 /// kind.
 const KINDS: [(&str, SchemaObjects); 3] =
@@ -146,16 +158,29 @@ impl Parser {
         let Some(kind) = kind_of(self.peek()) else { return Err(self.syntax("expected TABLES, VIEWS or SEQUENCES")) };
         self.advance();
         self.expect_kw(kw::IN)?;
-        self.expect_kw(kw::SCHEMA)?;
-        let (catalog, schema, at) = self.schema_name()?;
-        Ok(ObjectSet { future, kind, catalog, schema, at })
+        let start = self.here();
+        if self.accept_kw(kw::SCHEMA) {
+            let (catalog, schema, at) = self.schema_name()?;
+            return Ok(ObjectSet { future, kind, catalog, scope: SchemaScope::Schema(schema), at });
+        }
+        let scope = if self.accept_kw(kw::ALL) {
+            self.expect_word(SCHEMAS)?;
+            SchemaScope::All
+        } else if self.accept_word(SCHEMAS) {
+            self.expect_word(OWNED)?;
+            self.expect_kw(kw::BY)?;
+            SchemaScope::OwnedBy(self.identifier()?)
+        } else {
+            return Err(self.syntax("expected SCHEMA, ALL SCHEMAS or SCHEMAS OWNED BY"));
+        };
+        Ok(ObjectSet { future, kind, catalog: None, scope, at: start })
     }
 }
 
-/// The object name of a statement on `set`. It is the schema's, with no
-/// identifier yet.
+/// The object name of a statement on `set`. It is the schema's, or none of
+/// a set of many schemas, with no identifier yet.
 fn set_table(set: &ObjectSet) -> TableName {
-    TableName { auth: Some(set.schema.clone()), ident: String::new(), at: set.at }
+    TableName { auth: set.scope.schema().map(str::to_owned), ident: String::new(), at: set.at }
 }
 
 /// What each object of a set of `kind` is, as a grant names it.
@@ -199,7 +224,7 @@ mod tests {
         else {
             panic!("no grant")
         };
-        assert!(set.future && set.kind == SchemaObjects::Tables && set.schema == "S" && set.catalog.is_none());
+        assert!(set.future && set.kind == SchemaObjects::Tables && set.scope.schema() == Some("S") && set.catalog.is_none());
         assert_eq!(p.actions, Some(vec![Action::Select, Action::Insert(None)]));
         assert_eq!((p.grantees, p.grant_option, p.grantor.is_some()), (vec![Some("R".to_owned()), None], true, true));
         assert_eq!((p.table.auth.as_deref(), p.table.ident.as_str()), (Some("S"), ""));

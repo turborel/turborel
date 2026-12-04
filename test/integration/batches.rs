@@ -459,7 +459,7 @@ fn zero_groups_by_batch_give_no_row() {
 /// table, R or C.
 const COMPUTED: [&str; 9] = [
     "SELECT DISTINCT G * 2, -N FROM {t} WHERE K < 1000",
-    "SELECT DISTINCT N / 7 FROM {t}",
+    "SELECT DISTINCT FLOOR(N / 7) FROM {t}",
     "SELECT DISTINCT UPPER(S) FROM {t}",
     "SELECT DISTINCT CASE WHEN G > 3 THEN 'big' ELSE S END FROM {t}",
     "SELECT DISTINCT 1, G FROM {t} WHERE N > 300",

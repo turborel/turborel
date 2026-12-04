@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use super::{Kind, SqlType};
+use super::{FamilyIdentity, Kind, SqlType};
 use crate::value::{DataType, Value};
 
 /// A family of kinds of type in a hierarchy.
@@ -35,6 +35,9 @@ pub trait Family: Send + Sync + fmt::Debug {
 
     /// The kinds of the family, the root first.
     fn kinds(&self) -> &'static [Kind];
+
+    /// \[DESIGN\] Which family it is (RULES.md D3083).
+    fn identity(&self) -> FamilyIdentity;
 }
 
 /// The family of `t`, an extension type of one.
@@ -50,7 +53,7 @@ pub fn family_of(t: &DataType) -> Option<(&'static dyn Family, &'static dyn SqlT
 pub fn common_supertype(types: &[DataType]) -> Option<DataType> {
     let (family, first) = family_of(types.first()?)?;
     let kinds: Vec<&'static dyn SqlType> =
-        types.iter().map(|t| family_of(t).filter(|(f, _)| std::ptr::addr_eq(*f, family)).map(|(_, k)| k)).collect::<Option<_>>()?;
+        types.iter().map(|t| family_of(t).filter(|(f, _)| f.identity() == family.identity()).map(|(_, k)| k)).collect::<Option<_>>()?;
     let mut at: &'static dyn SqlType = first;
     while !kinds.iter().all(|k| family.is_subtype(*k, at)) {
         at = *family.supertype(at)?;
@@ -68,5 +71,5 @@ pub fn common_supertype(types: &[DataType]) -> Option<DataType> {
 /// family.
 pub fn assignable(target: &DataType, source: &DataType) -> Option<bool> {
     let ((f, to), (g, from)) = (family_of(target)?, family_of(source)?);
-    Some(std::ptr::addr_eq(f, g) && f.is_subtype(from, to))
+    Some(f.identity() == g.identity() && f.is_subtype(from, to))
 }

@@ -46,6 +46,9 @@ impl Session {
         let typed = st.settings.is_on(XQUERY_STATIC_TYPING);
         let _typed = making_typed(typed);
         st.acquire_name(tx, &QualifiedName::of_schema(name), LockMode::Exclusive)?;
+        // [EXTENSION] RULES.md D3256 Its objects take the privileges of many
+        // schemas as they stand.
+        st.acquire_name(tx, &super::future::future_lock(), LockMode::Shared)?;
         let fresh = self.definitions(self.db.snapshot()?)?;
         let mut next = State::clone(&fresh);
         let now = self.now.get();
@@ -85,6 +88,7 @@ impl Database {
         let typed = current.settings.is_on(XQUERY_STATIC_TYPING);
         let _typed = making_typed(typed);
         current.acquire_name(&holder, &QualifiedName::of_schema(&name), LockMode::Exclusive)?;
+        current.acquire_name(&holder, &super::future::future_lock(), LockMode::Shared)?;
         // Published before a checkpoint can see its record or its tables.
         let _gate = current.tx.gate.enter();
         self.noted(self.change(|st| {

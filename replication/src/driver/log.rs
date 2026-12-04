@@ -31,12 +31,23 @@ use crate::{
 /// documentation describes.
 pub struct GroupLog {
     driver: Arc<Driver>,
+    /// The service it was given to a promoted database for, if one
+    /// (RULES.md D3112).
+    service: Option<u64>,
 }
 
 impl GroupLog {
     /// The log of `driver`.
     pub fn of(driver: Arc<Driver>) -> GroupLog {
-        GroupLog { driver }
+        GroupLog { driver, service: None }
+    }
+
+    /// The log of `driver` a database promoted in service `service`
+    /// writes through. Its syncs are answered by what that service
+    /// committed alone, as the service that follows it may hold another's
+    /// record where its own was (RULES.md D3112).
+    pub fn serving(driver: Arc<Driver>, service: u64) -> GroupLog {
+        GroupLog { driver, service: Some(service) }
     }
 }
 
@@ -44,11 +55,12 @@ impl Driver {
     /// Appends `record`, at the position the consensus gives it. One the
     /// replica takes no record for is refused as a connection lost, so its
     /// client connects again, to the primary of the view then (RULES.md
-    /// D1490). The replica's service is ending, or it hands its view on.
-    fn append(&self, record: &[u8]) -> Result<Lsn> {
+    /// D1490). The replica's service is ending, or it hands its view on,
+    /// or the log is of a service that ended (`service`, RULES.md D3112).
+    fn append(&self, record: &[u8], service: Option<u64>) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
-        if core.serving.is_none() {
+        if core.serving.is_none() || service.is_some_and(|s| s != core.services.last()) {
             return Err(not_taken());
         }
         // One copy, shared by the consensus's window and this log's
@@ -112,21 +124,22 @@ impl Driver {
     /// it waits. A sync of a service ended fails as a connection lost even
     /// once the log no longer reaches its position, as the view that
     /// followed took the records after the last it kept (RULES.md D2792).
-    /// Only while it serves is a position past the log's end a misuse.
-    fn synced(&self, through: Lsn) -> Option<Result<()>> {
+    /// Only while it serves is a position past the log's end a misuse. A
+    /// sync through the log of `service` is answered by what that service
+    /// committed once it ended, never by a later one's (RULES.md D3112).
+    fn synced(&self, through: Lsn, service: Option<u64>) -> Option<Result<()>> {
         let core = match self.core() {
             Ok(core) => core,
             Err(e) => return Some(Err(e)),
         };
+        if let Some(kept) = service.and_then(|s| core.services.ended_with(s, through)) {
+            return Some(if kept { Ok(()) } else { Err(stopped_before(through)) });
+        }
         if through <= core.op() && core.committed >= through {
             return Some(Ok(()));
         }
         if core.serving.is_none() || through < core.service_start {
-            let why = format!(
-                "[EXTENSION] RULES.md D25, D57, D1618: the replica stopped serving before position {} was committed, so connect again",
-                through.0
-            );
-            return Some(Err(SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)));
+            return Some(Err(stopped_before(through)));
         }
         if through > core.op() {
             return Some(Err(misuse(&format!("the log has no position {} yet", through.0))));
@@ -148,12 +161,12 @@ impl Log for GroupLog {
     fn set_durability(&self, _durability: Durability) {}
 
     fn append(&self, record: &[u8]) -> Result<Lsn> {
-        self.driver.append(record)
+        self.driver.append(record, self.service)
     }
 
     fn sync(&self, through: Lsn) -> Result<()> {
         loop {
-            if let Some(synced) = self.driver.synced(through) {
+            if let Some(synced) = self.driver.synced(through, self.service) {
                 return synced;
             }
             self.driver.wait.wait(&self.driver)?;
@@ -200,6 +213,11 @@ impl Log for GroupLog {
         self.driver.hand_over(ReplicaId(member))
     }
 
+    fn members(&self) -> Option<Vec<(u32, String)>> {
+        let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(core.members.iter().map(|m| (m.id.0, m.address.clone())).collect()).filter(|members: &Vec<_>| !members.is_empty())
+    }
+
     fn end(&self) -> Lsn {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).end()
     }
@@ -222,6 +240,17 @@ impl Log for GroupLog {
     fn confirm_reads(&self) -> Result<()> {
         if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed()) }
     }
+}
+
+/// \[EXTENSION\] The failure of a sync of `through` whose service ended
+/// before it committed, as a connection lost, so the client connects again
+/// and finds whether it committed (RULES.md D25, D57, D1618).
+fn stopped_before(through: Lsn) -> SqlError {
+    let why = format!(
+        "[EXTENSION] RULES.md D25, D57, D1618: the replica stopped serving before position {} was committed, so connect again",
+        through.0
+    );
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
 }
 
 /// \[DESIGN\] The refusal of a record the replica takes none for now,

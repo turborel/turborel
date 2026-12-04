@@ -16,6 +16,11 @@ const SECTION: &str = "### USAGE on the character set";
 /// of their own (RULES.md D3030).
 const FUTURE: &str = "### Privileges on a schema's future objects";
 
+/// \[EXTENSION\] The heading of the sections of privileges on every
+/// schema's future objects, of GRANT's and REVOKE's pages, which run in a
+/// database of their own (RULES.md D3250).
+const WIDE: &str = "### Privileges on every schema's future objects";
+
 /// The examples of `page` in its section headed `heading`, up to the
 /// next heading.
 fn subsection(page: &str, heading: &str) -> Vec<Example> {
@@ -194,4 +199,15 @@ fn the_future_privilege_examples_run_as_printed() {
     turns(page, &subsection(page, FUTURE), &mut c, &[(0, 1), (1, 1), (0, 1), (2, 1)]);
     let page = "sql/statements/revoke.md";
     turns(page, &subsection(page, FUTURE), &mut c, &[(0, 1), (2, 1)]);
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3250, D3251, D3252, D3255.
+/// GRANT's section of privileges on every schema's future objects runs as
+/// printed, as ANN, BOB and CAROL, then REVOKE's, as ANN, BOB and CAROL.
+#[test]
+fn the_wide_future_privilege_examples_run_as_printed() {
+    let (_db, mut c) = staffed();
+    for page in ["sql/statements/grant.md", "sql/statements/revoke.md"] {
+        turns(page, &subsection(page, WIDE), &mut c, &[(0, 1), (1, 1), (2, 1)]);
+    }
 }
