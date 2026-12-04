@@ -211,16 +211,13 @@ impl Serve for Groups {
         }
     }
 
+    /// The transport of a group held. A link never makes a group: the
+    /// node opened every group it kept as it started, and makes a new one
+    /// only when asked to create it. A group opened at a peer's link, not
+    /// yet created here, would be a member holding nothing, recovering and
+    /// never answering, so the peer's link is refused until the group is
+    /// created and the peer links again (RULES.md D3103).
     fn transport(&self, group: u64) -> Option<Arc<TcpTransport>> {
-        let held = self.held(group).map_or_else(|| self.open(group, false), Ok);
-        match held {
-            Ok(held) => Some(Arc::clone(&held.transport)),
-            Err(e) => {
-                self.db.tell(&turborel::diagnostics::Event::Replica {
-                    change: turborel::diagnostics::ReplicaChange::ConnectionRefused { peer: format!("group {group}"), why: e.to_string() },
-                });
-                None
-            }
-        }
+        self.held(group).map(|held| Arc::clone(&held.transport))
     }
 }

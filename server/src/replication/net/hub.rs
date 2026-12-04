@@ -36,9 +36,9 @@ pub const SERVICE_HELLO: &[u8; 8] = b"TBSERV\0\x01";
 pub trait Serve: Send + Sync {
     /// The answer to a client's `request`. It may block, as a sync waits.
     fn answer(&self, request: &Request) -> Answer;
-    /// The transport of `group`, whose member's link the hub took, made if
-    /// the node learns the group so. None if the node holds no member. It
-    /// may block, as it opens the member, so the hub asks it on a blocking
+    /// The transport of `group`, whose member's link the hub took. None if
+    /// the node holds no member of it. It may wait for the node's groups,
+    /// which a group being opened holds, so the hub asks it on a blocking
     /// thread.
     fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
 }
@@ -155,9 +155,9 @@ impl Hub {
         }
         let offered = hello::offered(&mut stream).await?;
         let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
-        // Finding the transport may open the group's member, reading its
-        // files and waiting for another opening it, so it runs on a
-        // blocking thread and holds no I/O thread the links need.
+        // Finding the transport may wait while a group is opened, reading
+        // its files, so it runs on a blocking thread and holds no I/O
+        // thread the links need.
         let serve = Arc::clone(&self.serve);
         let found =
             tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
