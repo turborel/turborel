@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::{Database, Session, State};
 
 mod live;
-mod memory;
+pub(super) mod memory;
 mod options;
 mod own;
 use crate::ast::IsolationLevel;

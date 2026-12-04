@@ -100,13 +100,17 @@ impl Database {
     /// limit, or else settles what the last one left, and says to look
     /// again in `WATCH` while a limit is followed or a grace held. While the
     /// database is being opened again in place it leaves the limit to the
-    /// opening, which applies the settings, and looks again after.
+    /// opening, which applies the settings, and looks again after. A change
+    /// MEMORY.LIMIT_BYTES makes, set or put back, it leaves to what changed
+    /// the setting, which applies the settings next and tells the change
+    /// before it returns (RULES.md D3323).
     pub(in crate::db) fn watch_memory(&self) -> Result<Option<Duration>> {
         if self.refuse_while_reopening().is_err() {
             return Ok(Some(WATCH));
         }
         let st = self.snapshot()?;
-        if self.limit_read(&st) == st.memory.followed() {
+        let (read, followed) = (self.limit_read(&st), st.memory.followed());
+        if read == followed {
             self.memory_settled(&st);
         } else {
             self.apply_settings()?;
@@ -140,6 +144,8 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub(super) fn follow_limit(&self) -> Result<Option<bool>> {
+        #[cfg(feature = "test-hooks")]
+        hook::run();
         let st = self.snapshot()?;
         let now = self.limit_read(&st);
         let was = st.memory.follow(now.clone());
@@ -210,6 +216,33 @@ impl Database {
     fn give_back(&self) {
         if let Some(source) = self.background().follow.source() {
             source.give_back();
+        }
+    }
+}
+
+/// \[DESIGN\] A test's hook run once as this thread next follows the
+/// limit, after a setting changed and before the settings are applied, so
+/// a test does there what the job would (RULES.md D3323).
+#[cfg(feature = "test-hooks")]
+pub mod hook {
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// The hook this thread runs as it next follows the limit.
+        static NEXT: RefCell<Option<Box<dyn FnOnce()>>> = RefCell::new(None);
+    }
+
+    /// Runs `hook` once as this thread next follows the limit.
+    pub fn before_following(hook: Box<dyn FnOnce()>) {
+        NEXT.with(|next| *next.borrow_mut() = Some(hook));
+    }
+
+    /// Runs the hook this thread was given, if any, taken first so the
+    /// hook may follow the limit itself.
+    pub(super) fn run() {
+        let hook = NEXT.with(|next| next.borrow_mut().take());
+        if let Some(hook) = hook {
+            hook();
         }
     }
 }

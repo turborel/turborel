@@ -250,6 +250,43 @@ fn a_limit_not_read_is_told_and_followed_as_none() {
     assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
 }
 
+/// Runs `set` with the job's work done just before it follows the limit,
+/// after the setting changed, as the job `turborel-memory` may run then.
+/// It gives what that work saw the database follow.
+fn job_between(db: &Database, set: impl FnOnce()) -> turborel::memory::MemoryShown {
+    let (job, seen) = (db.clone(), Arc::new(Mutex::new(None)));
+    let saw = Arc::clone(&seen);
+    turborel::db::memory_hook::before_following(Box::new(move || *saw.lock().unwrap() = Some(job.reread_memory().unwrap())));
+    set();
+    seen.lock().unwrap().take().expect("the job's work ran")
+}
+
+/// Verifies: [DESIGN] RULES.md D3323. The job's work, run after
+/// MEMORY.LIMIT_BYTES is set and before the settings are applied, leaves
+/// the change to what set it, which follows it and tells it once, as
+/// information, before it returns, the budget sized of it. Put back to its
+/// default, the setting is left alike, and the source refused is told
+/// again, a warning. Regression test (R-TEST-7). The job took the change
+/// and told it on its own thread, so the set returned, now and then,
+/// before the change was told (`a_limit_not_read_is_told_and_followed_as_none`).
+#[test]
+fn a_change_of_the_limit_setting_is_followed_by_what_set_it() {
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    db.follow_memory(Arc::new(Unread)).unwrap();
+    let seen = job_between(&db, || db.set_setting("MEMORY.LIMIT_BYTES", &bytes(8 * MIB)).unwrap());
+    assert_eq!((seen.followed.limit, seen.followed.source), (None, SOURCE_CONTAINER), "left to the set");
+    assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20_u32), false)]);
+    assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
+    let seen = job_between(&db, || db.reset_setting("MEMORY.LIMIT_BYTES").unwrap());
+    assert_eq!((seen.followed.limit, seen.followed.source), (Some(8 * MIB), SOURCE_SETTING), "left to the reset");
+    let all = told(&kept);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert_eq!(all.last(), Some(&(Level::Warning, None, true)));
+    assert_eq!(db.memory_followed().unwrap().followed.source, SOURCE_CONTAINER);
+}
+
 /// The memory limits `kept` was told, each with its level, its limit, and
 /// whether it says why it could not be read.
 fn told(kept: &Kept) -> Vec<(Level, Option<u64>, bool)> {
