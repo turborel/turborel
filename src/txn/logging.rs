@@ -65,14 +65,20 @@ pub(crate) enum Held {
 impl Held {
     /// The error a change is refused with. It is SQLCODE -917, as for a
     /// change in a READ ONLY transaction [ISO/IEC 9075:1992 §13.6-§13.10
-    /// GR1].
+    /// GR1]. \[EXTENSION\] A retired database's is SQLSTATE TBR04, apart
+    /// from a backup's 25000, so a client tells a member removed from one
+    /// not serving as primary (RULES.md D3331).
     pub(crate) fn refusal(self) -> SqlError {
         let why = match self {
             Held::Following => "the database follows a log another replica writes, so it takes changes only once it is promoted",
             Held::Deposed => "the database was deposed as primary, so it takes no change until it is opened again",
             Held::Retired => "the database's replica was removed from its group, so it serves nothing until the server is stopped",
         };
-        SqlError::new(Code::TransactionState, format!("[DESIGN] RULES.md D57: {why}"))
+        let refused = SqlError::new(Code::TransactionState, format!("[DESIGN] RULES.md D57: {why}"));
+        match self {
+            Held::Retired => refused.with_state(SqlState::REMOVED),
+            Held::Following | Held::Deposed => refused,
+        }
     }
 }
 

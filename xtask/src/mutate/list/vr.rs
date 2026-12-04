@@ -1,9 +1,9 @@
 //! The mutations of replication (RULES.md R-TEST-9, D57) cover
 //! Viewstamped Replication's commit, acknowledgement, view change,
-//! windows, state transfer and recovery, and the driver's answer to a
-//! sync of a service that ended, in the crate
+//! windows, state transfer, recovery and a member's leaving, and the
+//! driver's answer to a sync of a service that ended, in the crate
 //! `turborel-replication`, whose tests, the simulator's sweeps among
-//! them, must catch each.
+//! them, must catch each, and a removed member's refusal in the core.
 
 use super::{Mutation, Package};
 
@@ -14,7 +14,7 @@ const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
 /// The mutations of replication, in the order they run.
-pub const VR: [Mutation; 19] = [
+pub const VR: [Mutation; 22] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
@@ -206,6 +206,39 @@ pub const VR: [Mutation; 19] = [
         original: "            return Some(committed >= through);",
         replacement: "            return Some(true);",
         integration: &["stale::a_sync_of_an_ended_service_is_never_answered_by_a_later_one"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-leaving-told-late",
+        package: Package::Replication,
+        breaks: "a replica of VR entering an epoch without it is told removed only once a quorum of the new members is normal (D3330)",
+        file: "replication/src/vr/reconfigure.rs",
+        original: "        if self.status == Status::Leaving {\n            leave(out);\n        }",
+        replacement: "        if self.status == Status::Removed {\n            leave(out);\n        }",
+        integration: &[
+            "leaving::a_member_entering_an_epoch_without_it_is_told_removed_at_once",
+            "leaving::a_member_leaving_brings_the_new_members_into_the_epoch",
+        ],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-deposed-leaving-told-twice",
+        package: Package::Replication,
+        breaks: "a primary of VR deposed as it begins leaving is told removed again as its database opens (D3330)",
+        file: "replication/src/vr/normal.rs",
+        original: "            if !deposed {",
+        replacement: "            if deposed || !deposed {",
+        integration: &["leaving::a_member_leaving_brings_the_new_members_into_the_epoch"],
+        unit: &[],
+    },
+    Mutation {
+        name: "removed-refused-as-backup",
+        package: Package::Core,
+        breaks: "a retired database refuses statements with a backup's SQLSTATE 25000, not TBR04 (D3331)",
+        file: "src/txn/logging.rs",
+        original: "            Held::Retired => refused.with_state(SqlState::REMOVED),",
+        replacement: "            Held::Retired => refused,",
+        integration: &["following_disk_full::a_retired_database_refuses_statements_as_removed_and_still_exports"],
         unit: &[],
     },
 ];

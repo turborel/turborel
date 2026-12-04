@@ -1322,6 +1322,8 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
+| D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
 
 ### The project
 
@@ -41080,6 +41082,45 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D3330. A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal
+
+A replica that learns of an epoch whose members do not name it, whether
+it enters that epoch as the mark commits, adopts it from behind, or
+learns it from a member's answer in its recovery, leaves the group. It
+was told `removed`, and its database retired, only once a quorum of the
+new members was normal in the epoch, or one it reached had seen a change
+of the epoch committed (D1421). A group that lost its majority as the
+change committed, its new members partly down or cut off, never reached
+either, so the member leaving served reads on, ever staler, while the
+others went on without it. That is how a member removed just after it
+was started again at a new address kept serving in a run of the fault
+suite, with one new member partitioned and another down. Now it is told
+and retired at once, the retirement before the event (D1431), and no
+record is delivered to its database after. It stays leaving in the
+consensus, answering GETSTATE, RECOVERY and the state transfers the new
+members fetch out of its log and its retired database's export, which a
+retirement leaves working, until a quorum of them is normal. It is then
+removed and told nothing more. Its state says it leaves, so as it starts
+again its database is retired again and it is told again, while a
+deposition as it begins leaving tells nothing twice. The epoch a removed
+primary's change began is still begun when its new members can learn it
+only from the member leaving
+(`replication/test/leaving.rs`, `replication/test/reconfigure.rs`), and a
+member removed after it moved to a new address stops serving with one
+new member down (`server/test/moved.rs`).
+
+#### D3331. A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000
+
+A retired database refused statements with SQLCODE -917 and SQLSTATE
+25000, the state a backup refuses a change with, so a client could not
+tell a member removed, which will never serve again, from a backup,
+which a client leaves for the primary. A retired database's refusal is
+now SQLSTATE TBR04, of Turborel's replication class, SQLCODE -917 still,
+so programs testing the SQLCODE see no change. The core's test retires a
+following database and reads TBR04 where a backup's change reads 25000,
+and imports the retired one's export into a new member's database
+(`test/integration/following_disk_full.rs`).
 
 ## 2. Project layout
 
