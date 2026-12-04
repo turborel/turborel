@@ -485,7 +485,7 @@ OK
  SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------
  MEMORY.BUDGET_BYTES                                          | 201326592                                                    | DEFAULT
- MEMORY.LIMIT_BYTES                                           | 268435456                                                    | DATABASE
+ MEMORY.LIMIT_BYTES                                           | 268435456                                                    | NODE
  STORAGE.CACHE_BYTES                                          | 25165824                                                     | DEFAULT
  STORAGE.POOL_BYTES                                           | 25165824                                                     | DEFAULT
 (4 rows)
