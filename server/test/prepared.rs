@@ -424,16 +424,17 @@ fn rows_of_a_data_change_statement_are_sent() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xix 1 A,
-/// xxi, xxvi, §9.2 GR3b v] RULES.md D3360, D3361. Over a connection, a
-/// `?`'s value longer than its INSERT's or UPDATE's column by more than
-/// spaces is refused with 22001, executed again from its kept plan too,
-/// and nothing is stored, as a literal of the same length is refused. A
-/// `?` compared with a column takes CHARACTER VARYING of the longest
-/// length, so a longer value is compared whole and finds no row. A value
-/// that fits raises nothing. Regression test (R-TEST-7). The value was cut
-/// with 01004, stored cut, and compared cut, finding the rows it began.
+/// xxi, xxvi, §6.13 GR12d ii, §9.2 GR3b v] RULES.md D391, D3360. Over a
+/// connection, a `?`'s value longer than its INSERT's or UPDATE's column is
+/// cast to the column's type, cut, and the statement completes with the
+/// warning 01004, executed again from its kept plan too. A literal of the
+/// same length is assigned, not cast, and is refused with 22001. A `?`
+/// compared with the column takes CHARACTER VARYING of the longest length,
+/// so a longer value is compared whole, finds no row and warns of nothing.
+/// A value that fits raises no warning. Regression test (R-TEST-7). The
+/// compared value was cut and found the rows it began.
 #[test]
-fn a_parameter_its_type_would_cut_is_refused() {
+fn a_parameter_cut_to_its_type_warns() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE V (K INTEGER, S VARCHAR(5))").unwrap();
     let server = start(&db, &[]);
@@ -441,21 +442,23 @@ fn a_parameter_its_type_would_cut_is_refused() {
     let text = |s: &str| Value::Char(s.into());
     let insert = c.prepare("INSERT INTO V VALUES (?, ?)").unwrap();
     for k in 1..=2 {
-        assert_eq!(state(&c.execute(&insert, &[int(k), text("abcdefgh")]).unwrap_err()).0, "22001", "insert {k}");
+        done(&c.execute(&insert, &[int(k), text("abcdefgh")]).unwrap());
+        assert_eq!(c.warning(), Some("01004"), "insert {k}");
     }
-    done(&c.execute(&insert, &[int(3), text("abcde")]).unwrap());
+    done(&c.execute(&insert, &[int(3), text("abc")]).unwrap());
     assert_eq!(c.warning(), None, "it fits");
     assert_eq!(state(&c.query("INSERT INTO V VALUES (4, 'abcdefgh')").unwrap_err()).0, "22001");
     let update = c.prepare("UPDATE V SET S = ? WHERE K = 3").unwrap();
-    assert_eq!(state(&c.execute(&update, &[text("uvwxyz")]).unwrap_err()).0, "22001", "update");
+    done(&c.execute(&update, &[text("uvwxyz")]).unwrap());
+    assert_eq!(c.warning(), Some("01004"), "update");
     let compared = c.prepare("SELECT K FROM V WHERE S = ? ORDER BY K").unwrap();
     assert_eq!(compared.inputs()[0].clone().data_type(), turborel::value::DataType::varying(turborel::value::MAX_CHARACTER_LENGTH));
     for _ in 0..2 {
         assert_eq!(rows(&c.execute(&compared, &[text("abcdefgh")]).unwrap()), Vec::<String>::new());
         assert_eq!(c.warning(), None, "compared whole");
     }
-    assert_eq!(rows(&c.execute(&compared, &[text("abcde")]).unwrap()), ["3"]);
-    assert_eq!(rows(&c.query("SELECT S FROM V ORDER BY K").unwrap()), ["abcde"]);
+    assert_eq!(rows(&c.execute(&compared, &[text("abcde")]).unwrap()), ["1", "2"]);
+    assert_eq!(rows(&c.query("SELECT S FROM V ORDER BY K").unwrap()), ["abcde", "abcde", "uvwxy"]);
     c.terminate().unwrap();
 }
 

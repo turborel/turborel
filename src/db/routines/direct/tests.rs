@@ -392,8 +392,7 @@ fn only_a_slot_of_the_type_or_a_constant_is_given() {
 /// Verifies: [DESIGN] RULES.md D940. A value cast with no warning to a
 /// type `settled` names is assigned to that type unchanged, so a slot's
 /// value is not assigned again. `Given::value` gives the value any CALL
-/// assigns, and none where the cast fails, as of a value its type would
-/// cut (RULES.md D3361).
+/// assigns, and none where the cast warns or fails.
 #[test]
 fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
     let exact = DataType::Exact { precision: 6, scale: 2, spelled: Spelled::Decimal };
@@ -415,7 +414,8 @@ fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
     for (to, values) in cases {
         assert!(super::super::call::settled(&to), "{to}");
         for v in values {
-            let cast = conformed(v.clone(), &to).unwrap();
+            let (cast, warning) = conformed(v.clone(), &to).unwrap();
+            assert!(warning.is_none(), "{v} to {to}");
             assert_eq!(shown(&assign(cast.clone(), &to, "RULE").unwrap()), shown(&cast), "{v} cast to {to}, assigned again");
             let given = Given::Slot { index: 0, settled: true }.value(&to, std::slice::from_ref(&v));
             assert_eq!(given.as_ref().map(shown), Some(shown(&cast)), "{v} given to {to}");
@@ -423,7 +423,7 @@ fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
     }
     // A warning, an exception, or no value at the place gives none.
     let slot = Given::Slot { index: 0, settled: true };
-    assert!(slot.value(&varying, &[text("too long")]).is_none(), "cut, 22001");
+    assert!(slot.value(&varying, &[text("too long")]).is_none(), "cut with a warning");
     assert!(slot.value(&integer(), &[text("x")]).is_none(), "no number");
     assert!(slot.value(&integer(), &[]).is_none(), "no value");
     let unsettled = Given::Slot { index: 0, settled: false };

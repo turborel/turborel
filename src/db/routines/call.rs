@@ -112,13 +112,15 @@ impl Given {
 
     /// The value the parameter of type `to` takes in an execution whose
     /// `?`s hold `slots`. None if it is not given that type cleanly, with
-    /// no exception, such as 22001 of a value its type would cut (RULES.md
-    /// D3361).
+    /// neither a warning nor an exception.
     pub(super) fn value(&self, to: &DataType, slots: &[Value]) -> Option<Value> {
         match self {
             Given::Constant(v) => Some(v.clone()),
             Given::Slot { index, settled } => {
-                let value = conformed(slots.get(*index)?.clone(), to).ok()?;
+                let (value, warning) = conformed(slots.get(*index)?.clone(), to).ok()?;
+                if warning.is_some() {
+                    return None;
+                }
                 if *settled { Some(value) } else { assign(value, to, ASSIGNS).ok() }
             }
         }

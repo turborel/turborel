@@ -11,8 +11,9 @@
 //! binary string's takes BINARY VARYING of the longest length, so its value
 //! is compared or combined whole and never cut to the other operand's
 //! length (RULES.md D3360). No `?` takes a string type of length 0
-//! (RULES.md D3362). A value its type would cut of more than spaces is the
-//! exception 22001, never a warning (RULES.md D3361).
+//! (RULES.md D3362). A value its type cuts, at an assigned site or past
+//! the longest length, is cast as CAST casts it, with the warning 01004
+//! (RULES.md D391, D3361).
 //!
 //! A statement bound to be kept between executions (RULES.md D45) binds
 //! each `?` its context types as a slot (`Expr::Dynamic`), whose value is
@@ -25,7 +26,7 @@ use std::sync::Arc;
 
 use super::Params;
 use crate::ast::{ParameterMode, TableName};
-use crate::error::{Code, Result, SqlError, SqlState, fail_with};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::lexer::Lexed;
 use crate::parser::Parser;
 use crate::value::cast_warned;
@@ -54,16 +55,13 @@ impl ParameterType {
     /// with `t` [ISO/IEC 9075-2:2023 §20.7 GR5a xvi to xviii, xix 1 B, xxi to
     /// xxiii]. A character string type is CHARACTER VARYING of the longest
     /// length, in its units, as [GR5a xxv 2 A] gives a `?` of LIKE, and
-    /// BINARY VARYING is BINARY VARYING of the longest length. Any other is
-    /// `t`. So a value is compared whole, never cut to a shorter operand's
-    /// length first, and '' gives no type of length 0. Character strings
-    /// compare as if the shorter were padded with spaces [§8.2 GR3b], so
-    /// the wider type changes no comparison. A fixed length binary string
-    /// stays BINARY of its length, as a shorter binary string is less than
-    /// one it begins that goes on in X'00' octets [§8.2 GR5c, IA219], and a
-    /// shorter value is extended with them as the cast extends it [§6.13
-    /// GR13a iii]. A longer one is 22001 (RULES.md D3361), and X'' alone
-    /// gives BINARY VARYING.
+    /// a binary string type is BINARY VARYING of the longest length. Any
+    /// other is `t`. So a value is compared whole, never cut to a shorter
+    /// operand's length first, and '' or X'' gives no type of length 0.
+    /// Character strings compare as if the shorter were padded with spaces
+    /// [§8.2 GR3b], so the wider type changes no comparison. Binary strings
+    /// are not padded [§8.2 GR5c, IA219], so a `?` beside a BINARY column
+    /// compares as a binary literal of its octets does.
     pub fn compared(t: DataType) -> ParameterType {
         ParameterType::Of(compared_type(t))
     }
@@ -92,10 +90,8 @@ impl ParameterType {
 pub(crate) fn compared_type(t: DataType) -> DataType {
     match t {
         DataType::Character { units, .. } | DataType::Varying { units, .. } => DataType::Varying { length: MAX_CHARACTER_LENGTH, units },
-        // Of BINARY, only the literal X'' is of length 0.
-        DataType::VarBinary { .. } | DataType::Binary { length: 0 } => DataType::VarBinary { length: MAX_BINARY_LENGTH },
-        DataType::Binary { .. }
-        | DataType::Exact { .. }
+        DataType::VarBinary { .. } | DataType::Binary { .. } => DataType::VarBinary { length: MAX_BINARY_LENGTH },
+        DataType::Exact { .. }
         | DataType::Approximate { .. }
         | DataType::DecFloat { .. }
         | DataType::Lob { .. }
@@ -192,24 +188,11 @@ fn untyped() -> SqlError {
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR5f, g] `value`, a dynamic parameter's, cast
-/// to `to` [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B].
-///
-/// # Errors
-///
-/// CAST's. \[DESIGN\] (RULES.md D3361) SQLSTATE 22001 of a string the
-/// cast would cut of more than spaces, where the cast warns 01004 [§6.13
-/// GR11d ii, GR12d ii, GR13]. That is the exception a store assignment
-/// raises [§9.2 GR3b ii, v, ix], so a value is never taken cut, compared or
-/// stored.
-pub(crate) fn conformed(value: Value, to: &DataType) -> Result<Value> {
-    match cast_warned(value, to)? {
-        (cast, None) => Ok(cast),
-        (_, Some(_)) => fail_with(
-            Code::Data,
-            SqlState::STRING_DATA_RIGHT_TRUNCATION,
-            format!("[DESIGN] the value of a <dynamic parameter specification> is longer than its type {to}, beyond spaces"),
-        ),
-    }
+/// to `to`'s data type, that type, and the warning the cast raises
+/// [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B], 01004 of a string cut to
+/// the type's length [§6.13 GR11d ii, GR12d ii, GR13] (RULES.md D391).
+pub(crate) fn conformed(value: Value, to: &DataType) -> Result<(Value, Option<SqlState>)> {
+    cast_warned(value, to)
 }
 
 impl Params {
@@ -375,15 +358,25 @@ impl Params {
     ///
     /// As `dynamic_value`.
     pub(crate) fn dynamic_typed(&self, index: usize, taken: Option<ParameterType>) -> Result<(Value, DataType)> {
+        self.dynamic_warned(index, taken).map(|(value, t, _)| (value, t))
+    }
+
+    /// `dynamic_typed`, and the warning its value's cast raises.
+    ///
+    /// # Errors
+    ///
+    /// As `dynamic_value`.
+    pub(crate) fn dynamic_warned(&self, index: usize, taken: Option<ParameterType>) -> Result<(Value, DataType, Option<SqlState>)> {
         let (Some(dynamic), Some(to)) = (&self.dynamic, taken) else { return Err(untyped()) };
         let to = to.sized();
         if let Some(slot) = dynamic.types.borrow_mut().get_mut(index) {
             *slot = Some(to.clone());
         }
         let t = to.data_type();
-        let Some(values) = &dynamic.values else { return Ok((Value::Null, t)) };
+        let Some(values) = &dynamic.values else { return Ok((Value::Null, t, None)) };
         let value = values.get(index).cloned().ok_or_else(untyped)?;
-        Ok((conformed(value, &t)?, t))
+        let (value, warning) = conformed(value, &t)?;
+        Ok((value, t, warning))
     }
 }
 

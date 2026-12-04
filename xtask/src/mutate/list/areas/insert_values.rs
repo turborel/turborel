@@ -1,11 +1,10 @@
 //! The mutations of an INSERT's rows and of the types `?`s take (RULES.md
-//! R-TEST-9, D390, D3360 to D3363) cover a `?` typed by another row's
-//! literal, not its object column; a `?` compared with a string and not
-//! widened, so its value is cut, '' giving CHARACTER(0); a value its type
-//! would cut taken cut, bound as a constant, as a CALL's argument is, or
-//! evaluated in a kept plan's slot; and a `?` result of a CASE refused.
-//! They cover a cursor that reads at OPEN the rows of an expression that
-//! warns as it runs too.
+//! R-TEST-9, D390, D391, D3360, D3362, D3363) cover a `?` typed by another
+//! row's literal, not its object column; a `?` cut by its cast without the
+//! warning, bound as a constant, as a CALL's argument is, or filled in a
+//! kept plan's slot, or warned only by a cursor that reads its rows at
+//! OPEN; a `?` compared with a string and not widened, so its value is
+//! cut, '' giving CHARACTER(0); and a `?` result of a CASE refused.
 
 use super::super::{Mutation, Package};
 
@@ -23,6 +22,36 @@ pub const INSERT_VALUES: [Mutation; 8] = [
             "insert_values::a_parameter_takes_its_object_columns_type_20_7",
             "prepared::prepared_writes_take_their_columns_types",
         ],
+        unit: &[],
+    },
+    Mutation {
+        name: "insert-parameter-cut-unwarned",
+        package: Package::Core,
+        breaks: "a `?` bound as a constant and cut by its cast raises no 01004 [§20.11 GR6c ii 2 B]",
+        file: "src/binder/expression.rs",
+        original: "Expr::Dynamic(Slot { index, data_type: t.clone(), at }) } else { warned(value, warning) };",
+        replacement: "Expr::Dynamic(Slot { index, data_type: t.clone(), at }) } else { warned(value, warning.filter(|_| false)) };",
+        integration: &["insert_values::a_parameter_cut_by_its_cast_is_warned_of_20_11"],
+        unit: &[],
+    },
+    Mutation {
+        name: "insert-slot-cut-unwarned",
+        package: Package::Core,
+        breaks: "a kept plan's slot filled with a value its cast cut raises no 01004 [§20.11 GR6c ii 2 B]",
+        file: "src/logical/dynamic.rs",
+        original: "            Ok((v, warning)) => warned(v, warning),",
+        replacement: "            Ok((v, warning)) => warned(v, warning.filter(|_| false)),",
+        integration: &["insert_values::a_parameter_cut_by_its_cast_is_warned_of_20_11"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cursor-warned-streamed",
+        package: Package::Core,
+        breaks: "a cursor whose plan holds a `?` its cast cut reads its rows as fetched, after its completion, so 01004 is lost [§3.3.4.1]",
+        file: "src/logical/expr.rs",
+        original: "Expr::Invoked(_) | Expr::Warned(..) => true,",
+        replacement: "Expr::Invoked(_) | Expr::Warned(..) => !matches!(self, Expr::Warned(..)),",
+        integration: &["warnings::a_cursor_compared_with_a_parameter_cut_warns_with_or_without_order_by"],
         unit: &[],
     },
     Mutation {
@@ -60,29 +89,6 @@ pub const INSERT_VALUES: [Mutation; 8] = [
         unit: &["params::dynamic::tests::no_parameter_takes_a_string_type_of_length_0"],
     },
     Mutation {
-        name: "parameter-cut-taken",
-        package: Package::Core,
-        breaks: "a `?`'s value its type cuts of more than spaces is taken cut, not refused with 22001 (D3361)",
-        file: "src/params/dynamic.rs",
-        original: "    match cast_warned(value, to)? {\n",
-        replacement: "    match cast_warned(value, to).map(|(cast, _)| (cast, None::<SqlState>))? {\n",
-        integration: &[
-            "insert_values::a_parameter_its_cast_would_cut_is_refused_20_11",
-            "prepared::compared::a_parameter_its_type_would_cut_is_22001",
-        ],
-        unit: &["params::dynamic::tests::a_value_its_type_would_cut_is_22001"],
-    },
-    Mutation {
-        name: "parameter-slot-cut-taken",
-        package: Package::Core,
-        breaks: "a kept plan's slot evaluated with a value its type cuts takes it cut, not refused with 22001 (D3361)",
-        file: "src/exec/eval.rs",
-        original: "    crate::params::conformed(value.clone(), &slot.data_type).map_err(|e| e.or_at(slot.at))\n",
-        replacement: "    crate::value::cast(value.clone(), &slot.data_type).map_err(|e| e.or_at(slot.at))\n",
-        integration: &["prepared::compared::a_parameter_its_type_would_cut_is_22001"],
-        unit: &[],
-    },
-    Mutation {
         name: "case-parameter-result-untyped",
         package: Package::Core,
         breaks: "a `?` result of a CASE takes no type from the other results [§20.7 GR5a xvii] (D3363)",
@@ -90,16 +96,6 @@ pub const INSERT_VALUES: [Mutation; 8] = [
         original: "        let taken = taken.or_else(|| set_type(&others, \"§6.9 SR7\").ok());\n",
         replacement: "        let taken = taken.or_else(|| set_type(&others[..0], \"§6.9 SR7\").ok());\n",
         integration: &["prepared::compared::a_parameter_compared_with_an_empty_string_keeps_its_value"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cursor-warned-streamed",
-        package: Package::Core,
-        breaks: "a cursor whose plan holds an expression that warns reads its rows as fetched, after its completion, so the warning is lost [§3.3.4.1]",
-        file: "src/logical/expr.rs",
-        original: "Expr::Invoked(_) | Expr::Warned(..) => true,",
-        replacement: "Expr::Invoked(_) | Expr::Warned(..) => !matches!(self, Expr::Warned(..)),",
-        integration: &["warnings::a_cursor_of_an_expression_that_warns_tells_its_warning"],
         unit: &[],
     },
 ];

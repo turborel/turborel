@@ -381,12 +381,13 @@ IN, BETWEEN, a simple CASE or a join's condition, or a result beside
 other results of a CASE, COALESCE or the rows of VALUES, it is CHARACTER
 VARYING(32767), so its value is compared whole, never cut to the length
 of the other operand first. So `? = ''` is true only of a value that is
-empty or spaces. Beside a BINARY VARYING it is BINARY VARYING(32767). A
-value longer than its `?`'s type by more than spaces is refused with
-SQLSTATE 22001, as a literal too long for its column is.
+empty or spaces. Beside a binary string it is BINARY VARYING(32767). A
+value is cast to its `?`'s type, so one longer than its column is cut to
+it, and the statement completes with the warning 01004.
 
 ```rust
-use turborel::db::Database;
+use turborel::db::{Completion, Database};
+use turborel::error::SqlState;
 use turborel::value::{DataType, MAX_CHARACTER_LENGTH, Value};
 
 fn main() -> Result<(), turborel::error::SqlError> {
@@ -408,8 +409,8 @@ fn main() -> Result<(), turborel::error::SqlError> {
     assert_eq!(rows("b")?, ["2"]);
     assert_eq!(rows("")?, ["1", "2", "3"]);
     let insert = ann.prepare("INSERT INTO T VALUES (?, 4)")?;
-    let long = ann.execute_prepared(&insert, &[Value::Char("an organization too long".into())]);
-    assert_eq!(long.map_err(|e| e.sqlstate().as_str().to_owned()), Err("22001".to_owned()));
+    let long = ann.execute_prepared(&insert, &[Value::Char("an organization too long".into())])?;
+    assert_eq!(long, Completion::Warning(SqlState::STRING_TRUNCATED));
     Ok(())
 }
 ```

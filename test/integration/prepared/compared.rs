@@ -1,9 +1,10 @@
 //! A `?` compared with a string, or whose type is combined with one's, takes
-//! a type that never cuts its value (RULES.md D3360, D3362), and a value its
-//! type would cut is 22001 (RULES.md D3361). Regression tests of issue 112,
+//! a type that never cuts its value (RULES.md D3360, D3362), and one
+//! assigned takes its site's type (RULES.md D3361). Regression tests of issue 112,
 //! where `? = ''` took CHARACTER(0) and so was true of any value.
 
 use turborel::db::{Completion, Database, Session};
+use turborel::error::SqlState;
 use turborel::params::Params;
 use turborel::value::{Binary, DataType, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH, Value};
 
@@ -122,13 +123,13 @@ fn a_parameter_in_a_join_keeps_its_value() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xxi, §8.2 GR3b, GR5c]
-/// RULES.md D3360, D3361. A `?` compared with a literal or a column shorter
-/// than its value is compared whole, not cut to the other's length: 'abc'
-/// is not 'ab', and a value 'b' followed by more than VARCHAR(20) holds
-/// is not 'b'. Beside a BINARY VARYING it is BINARY VARYING of the longest
-/// length, and beside X'' too. Beside a BINARY column it is the column's
-/// BINARY, and a longer value is 22001. Regression test (R-TEST-7). Each
-/// value was cut to the other's length and found equal.
+/// RULES.md D3360. A `?` compared with a literal or a column shorter than
+/// its value is compared whole, not cut to the other's length: 'abc' is
+/// not 'ab', and a value 'b' followed by more than VARCHAR(20) holds is not
+/// 'b'. Beside a binary string, X'' and a BINARY column among them, it is
+/// BINARY VARYING of the longest length, unpadded, as a binary literal is.
+/// Regression test (R-TEST-7). Each value was cut to the other's length,
+/// with a warning, and found equal.
 #[test]
 fn a_parameter_longer_than_the_other_operand_is_compared_whole() {
     let (_db, s) = issue();
@@ -142,47 +143,40 @@ fn a_parameter_longer_than_the_other_operand_is_compared_whole() {
     let (got, types) = thrice(&s, "SELECT ORGANIZATION FROM U WHERE B = ?", &[octets(&[1, 2, 3, 4, 5])]);
     assert_eq!((got, types), (vec![], vec![varbinary.clone()]), "five octets are not cut to four");
     let (got, types) = thrice(&s, "SELECT ORGANIZATION FROM U WHERE ? = X''", &[octets(&[1])]);
-    assert_eq!((got, types), (vec![], vec![varbinary]), "X'' gives no BINARY(0)");
-    assert_eq!(rows(&s, "SELECT ORGANIZATION FROM U WHERE F = ?", &[octets(&[1])]), ["b"], "padded as the column");
-    let p = s.prepare("SELECT ORGANIZATION FROM U WHERE F = ?").unwrap();
-    let cut = s.open_prepared(&p, &[octets(&[1, 0, 2])]).map(|_| ()).unwrap_err();
-    assert_eq!(cut.sqlstate().as_str(), "22001");
+    assert_eq!((got, types), (vec![], vec![varbinary.clone()]), "X'' gives no BINARY(0)");
+    let (got, types) = thrice(&s, "SELECT ORGANIZATION FROM U WHERE F = ?", &[octets(&[1, 0, 2])]);
+    assert_eq!((got, types), (vec![], vec![varbinary]), "three octets are not cut to two");
+    assert_eq!(rows(&s, "SELECT ORGANIZATION FROM U WHERE F = ?", &[octets(&[1, 0])]), ["b"]);
+    assert_eq!(rows(&s, "SELECT ORGANIZATION FROM U WHERE F = ?", &[octets(&[1])]), Vec::<String>::new(), "as X'01' is not");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xv, xix 1 A, xxvi, xxx, §9.2
-/// GR3b ii, v] RULES.md D3361. A `?` assigned to a column, by INSERT or
-/// UPDATE, or to a procedure's parameter, or the operand of a CAST, takes
-/// that type, and a value longer than it by more than spaces is refused
-/// with 22001, executed again from its kept plan too, and nothing is
-/// stored. Spaces past the length are cut. Regression test (R-TEST-7). The
-/// value was cut with the warning 01004 and stored.
+/// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xv, xix 1 A, xxvi, §20.11
+/// GR6c ii 2 B, §6.13 GR12d ii] RULES.md D391, D3361. A `?` assigned to a
+/// column by UPDATE, or the operand of a CAST, takes that type, not the
+/// longest, and a longer value is cast to it, cut with the warning 01004,
+/// executed again from its kept plan too. Of the issue's fix only the
+/// compared `?` widens.
 #[test]
-fn a_parameter_its_type_would_cut_is_22001() {
+fn a_parameter_assigned_keeps_its_sites_type() {
     let (_db, s) = issue();
     s.run("CREATE TABLE V (K INTEGER, S VARCHAR(5))").unwrap();
     s.run("INSERT INTO V VALUES (9, 'x')").unwrap();
-    s.run("CREATE PROCEDURE P (IN X VARCHAR(3)) MODIFIES SQL DATA INSERT INTO V VALUES (0, X)").unwrap();
-    let refused = |sql: &str, values: &[Value]| {
+    for (sql, t) in [("UPDATE V SET S = ? WHERE K = 9", 5), ("UPDATE V SET S = CAST(? AS VARCHAR(2)) WHERE K = 9", 2)] {
         let p = s.prepare(sql).unwrap();
+        let types: Vec<DataType> = p.inputs().iter().map(|t| t.clone().data_type()).collect();
+        assert_eq!(types, [DataType::varying(t)], "{sql}");
         for _ in 0..2 {
-            assert_eq!(s.execute_prepared(&p, values).unwrap_err().sqlstate().as_str(), "22001", "{sql}");
+            assert_eq!(s.execute_prepared(&p, &[text("uvwxyz")]).unwrap(), Completion::Warning(SqlState::STRING_TRUNCATED), "{sql}");
         }
-    };
-    refused("INSERT INTO V VALUES (?, ?)", &[int(1), text("abcdefgh")]);
-    refused("INSERT INTO V VALUES (1, 'a'), (2, ?)", &[text("abcdef")]);
-    refused("UPDATE V SET S = ? WHERE K = 9", &[text("uvwxyz")]);
-    refused("CALL P(?)", &[text("klmn")]);
-    refused("INSERT INTO V VALUES (3, CAST(? AS VARCHAR(2)))", &[text("abc")]);
-    let p = s.prepare("INSERT INTO V VALUES (?, ?)").unwrap();
-    assert_eq!(s.execute_prepared(&p, &[int(4), text("abc     ")]).unwrap(), Completion::Success, "spaces cut");
-    assert_eq!(crate::common::rows(&s, "SELECT K, S || '|' FROM V ORDER BY K").unwrap(), ["4,abc|", "9,x|"]);
+    }
+    assert_eq!(crate::common::rows(&s, "SELECT S FROM V").unwrap(), ["uv"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.6, §20.9, §20.11 GR6c ii 2 B, §20.7
-/// GR5a xxi] RULES.md D3360, D3361. Prepared and executed directly, by
-/// PREPARE and EXECUTE USING a program's parameters, the issue's statement
-/// gives one row, and its `?` compared with '' keeps the value 'b'. A
-/// value an INSERT's column would cut is 22001. Regression test (R-TEST-7).
+/// GR5a xxi] RULES.md D3360. Prepared and executed directly, by PREPARE
+/// and EXECUTE USING a program's parameters, the issue's statement gives
+/// one row, and its `?` compared with '' keeps the value 'b'. Regression
+/// test (R-TEST-7).
 #[test]
 fn prepare_and_execute_using_keep_the_value() {
     let (_db, s) = issue();
@@ -197,9 +191,4 @@ fn prepare_and_execute_using_keep_the_value() {
         s.execute("EXECUTE COUNTED INTO C USING V, V", &mut p).unwrap();
         assert_eq!(p.value("C").to_string(), "1");
     }
-    p.set("TEXT", text("INSERT INTO T VALUES (?, 4)"));
-    s.execute("PREPARE ADDED FROM TEXT", &mut p).unwrap();
-    p.set("V", text("an organization too long"));
-    assert_eq!(s.execute("EXECUTE ADDED USING V", &mut p).unwrap_err().sqlstate().as_str(), "22001");
-    assert_eq!(crate::common::rows(&s, "SELECT COUNT(*) FROM T").unwrap(), ["3"]);
 }

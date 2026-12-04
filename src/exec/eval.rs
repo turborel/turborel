@@ -89,8 +89,7 @@ pub fn eval(e: &Expr, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> {
 
 /// [ISO/IEC 9075:1992 §17.9 GR5f, GR5g] The value of `slot`, as
 /// `subqueries` hold it, cast to the slot's type as filling the slot would
-/// cast it (RULES.md D610), 22001 if the cast would cut it (RULES.md
-/// D3361).
+/// cast it, with the warning that raises (RULES.md D610).
 fn slot_value(slot: &Slot, subqueries: &dyn Subqueries) -> Result<Value> {
     let Some(value) = subqueries.slot(slot.index) else {
         return Err(broken(&format!("<dynamic parameter specification> {} has no value", slot.index.saturating_add(1))));
@@ -100,7 +99,11 @@ fn slot_value(slot: &Slot, subqueries: &dyn Subqueries) -> Result<Value> {
     if held(value, &slot.data_type) {
         return Ok(value.clone());
     }
-    crate::params::conformed(value.clone(), &slot.data_type).map_err(|e| e.or_at(slot.at))
+    let (v, warning) = cast_warned(value.clone(), &slot.data_type).map_err(|e| e.or_at(slot.at))?;
+    if let Some(state) = warning {
+        warn(subqueries, state);
+    }
+    Ok(v)
 }
 
 /// `e`, an expression other than a column, a constant or an operation of

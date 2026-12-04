@@ -310,8 +310,9 @@ impl Expr {
     /// `MAX_EXACT_PRECISION` digits. CASE and a truth value raise only
     /// through their parts. A function that opts in to index lookups (D34)
     /// or is `raise_free` (D106) never raises for accepted arguments, but
-    /// computing those can. An expression that warns as it returns
-    /// (`Warned`) counts as raising (RULES.md D15). Arithmetic on slots and constants alone is judged by their
+    /// computing those can. A `?`'s value whose cast cut it raises the
+    /// warning 01004 (RULES.md D391), so it counts as raising (RULES.md
+    /// D15). Arithmetic on slots and constants alone is judged by their
     /// types (`can_raise_typed`, RULES.md D613). A CAST of a constant raises
     /// only what casting it raises (RULES.md D774).
     pub fn can_raise(&self) -> bool {

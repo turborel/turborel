@@ -212,12 +212,12 @@ refused where it gives none [GR4]. A `?` in a row of an INSERT's VALUES
 takes its object column's type, whatever the other rows hold [ISO/IEC
 9075-2:2023 §20.7 GR5a xix 1 A] (RULES.md D390). A `?` compared with a
 character string, or whose type §9.5 combines with one's, is CHARACTER
-VARYING(32767), and one beside BINARY VARYING is BINARY VARYING(32767),
+VARYING(32767), and one beside a binary string is BINARY VARYING(32767),
 so its value is compared whole and '' never types it CHARACTER(0)
 [§20.7 GR5a xvi to xxiii] (RULES.md D3360, D3362). A `?` result of a CASE
 takes the other results' type [§20.7 GR5a xvii] (RULES.md D3363). A value
-is cast to its `?`'s type [§20.11 GR6c ii 2 B], and one that type would
-cut of more than spaces is 22001 (RULES.md D3361).
+is cast to its `?`'s type, a string too long cut with 01004 [§20.11 GR6c
+ii 2 B] (RULES.md D391, D3361).
 
 | Form | Rules | What Turborel does |
 |---|---|---|
@@ -639,7 +639,7 @@ in memory, in the log or on the wire. RULES.md D79 says how.
 | Feature | Rules | What Turborel does |
 |---|---|---|
 | CHARACTER LARGE OBJECT, NATIONAL CHARACTER LARGE OBJECT, BINARY LARGE OBJECT | §5.2 SR10, §6.1 SR1, SR10 to SR13, SR17 | CLOB, CHAR LARGE OBJECT, NCLOB, NCHAR LARGE OBJECT and BLOB too. A `<large object length>` of digits, with K, M or G as one token or two, of CHARACTERS or OCTETS of a CLOB. 4G if none is written (ID068), the longest (IL042, IL002, IL004), so T, P or more than 4G is SQLCODE -900, and 0 is -103. NATIONAL CHARACTER LARGE OBJECT is CHARACTER LARGE OBJECT, SQL_TEXT the one character set. |
-| Assignment and CAST | §6.13 SR7, GR10 to GR13, §9.1, §9.2 GR3b, GR3e | To and from the strings of its family alone, else SQLCODE -103. Stored, a value longer than its site is 22001 unless what is past it is spaces, which are cut. Retrieved or cast, it is cut with 01004 unless what is cut is spaces. A dynamic parameter's value is cast to its type [§17.9 GR5g], and one that type would cut of more than spaces is 22001 (RULES.md D3361). |
+| Assignment and CAST | §6.13 SR7, GR10 to GR13, §9.1, §9.2 GR3b, GR3e | To and from the strings of its family alone, else SQLCODE -103. Stored, a value longer than its site is 22001 unless what is past it is spaces, which are cut. Retrieved or cast, it is cut with 01004 unless what is cut is spaces. A dynamic parameter's value is cast to its type [§17.9 GR5g], with 01004 if it is cut (RULES.md D391). |
 | Comparing | §4.1, §8.2, §9.11, §9.12 SR3, §9.14 SR3 | Equality alone. `=`, `<>`, IN, a quantified `=`, MATCH, EXISTS of an equality and a join's equality read both operands a chunk at a time. ORDER BY, GROUP BY, DISTINCT, a set operation not ALL, MAX, MIN, `<`, UNIQUE, and a key of a constraint or an index refuse one, SQLCODE -103. |
 | `\|\|` | §6.32 SR3b i, SR6a i, GR2, GR3 | Of a large object and a string of its family, a large object of the sum of their lengths up to 4G, joined without a copy. |
 | CHAR_LENGTH, OCTET_LENGTH | §6.30 GR4, GR5 | From the value's counts, nothing read. |
@@ -1564,7 +1564,7 @@ distribution functions.
 | Ranks | §9.23 SR5 | ROW_NUMBER is the row's place, RANK and DENSE_RANK count the rows and peer groups before its own, PERCENT_RANK and CUME_DIST are the fractions SR5g and SR5h define. The four ranks need an ORDER BY, and none of the five takes a frame, else SQLCODE -103. |
 | NTILE | §6.10 GR1a, §9.23 SR5i | Each partition cut into the number of tiles given, the first MOD(rows, tiles) one row longer, a row's value its tile's number, of COUNT's type (IV084). The number is a `<simple value specification>` or `?`, exact numeric of scale 0 (a `?` INTEGER [§20.7 GR5a xxxii]), else SQLCODE -103. It is evaluated once, as the first partition is read, so of no rows it raises nothing. Null, each tile is null. Below 1, SQLSTATE 22014. |
 | LEAD and LAG | §6.10 GR1b, §9.23 SR5j | The extent of the row the offset after or before the current one in its partition, of the extent's type and collation derivation. The offset is an `<unsigned integer>`, 1 if not written, and 0 takes the current row's own extent. Past the partition, the default, evaluated for the current row (RULES.md D15), null if not written. |
-| Their default | SR5j iii | \[EXTENSION\] SR5j iii asks a default "compatible" with the extent, which would refuse `LAG(I, 1, 0)` of an INTEGER I, as 0 is NUMERIC. A default is taken where each of its type and the extent's is assignable to the other, and is cast to the extent's type, a string too long cut with SQLSTATE 01004 as CAST cuts it. Else SQLCODE -103. \[EXTENSION\] A `?` default takes the extent's type, where §20.7 GR5a gives it none, a string too long for it 22001 (RULES.md D3361). |
+| Their default | SR5j iii | \[EXTENSION\] SR5j iii asks a default "compatible" with the extent, which would refuse `LAG(I, 1, 0)` of an INTEGER I, as 0 is NUMERIC. A default is taken where each of its type and the extent's is assignable to the other, and is cast to the extent's type, a string too long cut with SQLSTATE 01004 as CAST cuts it. Else SQLCODE -103. \[EXTENSION\] A `?` default takes the extent's type, where §20.7 GR5a gives it none. |
 | Null treatment | §6.10 GR1b, GR1c, GR1d | IGNORE NULLS counts only the rows whose argument is not null, of LEAD, LAG, FIRST_VALUE, LAST_VALUE and NTH_VALUE. RESPECT NULLS, the default, counts every row. LEAD and LAG of offset 0 take the current row's extent under either. |
 | FIRST_VALUE, LAST_VALUE and NTH_VALUE | §6.10 GR1c, GR1d, §9.23 SR6 | The first, the last and the nth argument of the row's frame, its exclusion applied, of the argument's type and collation derivation. NTH_VALUE counts from the frame's first row, or from its last under FROM LAST. Its `<nth row>` is as NTILE's number of tiles, null giving null and below 1 SQLSTATE 22016. A frame of no such row gives null. |
 | Nested in an argument | §6.10 | A window function in the argument of LEAD, LAG, FIRST_VALUE, LAST_VALUE or NTH_VALUE is computed first, by its own window, or with the outer one's where they are alike and in one pass. |
@@ -5214,8 +5214,7 @@ topic. The Where column names the file that implements each.
 | 2023 §4.4.1, IA022, whether trailing X'00' octets of a binary string are significant | They are | `value/binary.rs` |
 | 2023 §8.2 GR5, IA219, a binary string beginning another, the rest X'00' | Less than it | `value/binary.rs` |
 | 2023 §5.3 SR20, IV191, the type of a `<binary string literal>` | BINARY of its octets | `binder/values.rs` |
-| 2023 §20.7 GR5a xvi to xxiii, IL006, the type of a dynamic parameter compared with a string or combined with one | CHARACTER VARYING of ML, 32767 characters, in the string's units; BINARY VARYING(32767) beside BINARY VARYING or X''; the other's type beside BINARY of a length (RULES.md D3360, D3364) | `params/dynamic.rs` |
-| 2023 §20.11 GR6c ii 2 B, a dynamic parameter's string value longer than its type | 22001 unless what is past it is spaces, which are cut, as a store assignment's [§9.2 GR3b] (RULES.md D3361) | `params/dynamic.rs` |
+| 2023 §20.7 GR5a xvi to xxiii, IL006, the type of a dynamic parameter compared with a string or combined with one | CHARACTER VARYING of ML, 32767 characters, in the string's units; BINARY VARYING(32767) beside a binary string; the other's type beside any other (RULES.md D3360, D3364) | `params/dynamic.rs` |
 | 2023 §6.32 SR6a, IL003 and IL007, the longest fixed and varying binary strings | 32,767 octets each | `value.rs` |
 | 2023 §6.1 SR6, SR7, IL007 and ID069, the maximum length of a varying string type written without one | 32,767 octets of a binary string, 32,767 characters of a character string | `parser/data_type.rs` |
 | 2023 §6.33 SR16c, IL046, the maximum length of LPAD and RPAD | 32,767 characters, 4G of a CLOB | `functions/trim.rs`, `functions/lobs/pad.rs` |

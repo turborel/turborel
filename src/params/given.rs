@@ -88,7 +88,14 @@ pub(crate) fn taken(given: &Given) -> Result<Vec<Row>> {
 ///
 /// # Errors
 ///
-/// CAST's, and 22001 of a value its type would cut (RULES.md D3361).
+/// CAST's, and SQLCODE -910 for a cast that warns. An execution of its own
+/// would tell the warning, so the row is executed alone.
 pub(crate) fn conformed_row(row: Row, types: &[DataType]) -> Result<Row> {
-    row.into_iter().zip(types).map(|(value, t)| super::conformed(value, t)).collect()
+    row.into_iter()
+        .zip(types)
+        .map(|(value, t)| match super::conformed(value, t)? {
+            (value, None) => Ok(value),
+            (_, Some(_)) => Err(SqlError::new(Code::Api, "[DESIGN] a value given with others warns as it is cast")),
+        })
+        .collect()
 }

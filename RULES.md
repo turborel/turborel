@@ -1284,11 +1284,11 @@ as the core of its verification approach (§8).
 | D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
 | D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
 | D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
-| D3360 | A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside BINARY VARYING the longest BINARY VARYING |
-| D3361 | A `?`'s value its type would cut of more than spaces is 22001, never cut with 01004 |
+| D3360 | A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside a binary string the longest BINARY VARYING |
+| D3361 | A `?` assigned keeps its site's type, and a value longer is cut by CAST with 01004, not refused with 22001 |
 | D3362 | No `?` takes a string type of length 0 |
 | D3363 | A `?` result of a CASE takes the type of the other results |
-| D3364 | A `?` compared with a number, a datetime or a fixed length binary string keeps the other operand's type |
+| D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
 
 ### The project
 
@@ -13706,9 +13706,9 @@ The cast stays a cast and not a store assignment, as the standard says.
 So 22001 is raised only by the assignment of a value longer than its
 column, as a literal's is.
 
-D3360 and D3361 replace this. A compared `?` takes a type that does not
-cut its value, and a value its type would cut is 22001, so the cut and
-its warning no longer arise.
+D3360 narrows this. A compared `?` takes a type that does not cut its
+value, so the cut and its warning arise only where a `?` is assigned to a
+shorter site or given more than the longest string (D3361).
 
 #### D392. A character large object a client writes is checked as each Append comes
 
@@ -40398,7 +40398,7 @@ noted password first, each again after that member restarts, all as a
 holder of MONITOR, while another member and a user of no such role show
 no row (`turboreld/test/recovery_outcome.rs`).
 
-#### D3360. A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside BINARY VARYING the longest BINARY VARYING
+#### D3360. A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside a binary string the longest BINARY VARYING
 
 A `?` takes the type of the other operand of a comparison, of the other
 predicands of IN, BETWEEN, DISTINCT and a quantified comparison, and the
@@ -40418,8 +40418,11 @@ VARYING of the longest length, `MAX_CHARACTER_LENGTH`, in the type's
 units, as [§20.7 GR5a xxv 2 A] types a `?` of LIKE. Character strings
 compare as if the shorter were padded with spaces [§8.2 GR3b], so the
 wider type changes no comparison but that of a value the narrower one
-would cut, which is now compared whole. Where the type is BINARY
-VARYING, the `?` takes BINARY VARYING of `MAX_BINARY_LENGTH`. It is an
+would cut, which is now compared whole. Where the type is a binary
+string type, the `?` takes BINARY VARYING of `MAX_BINARY_LENGTH`. Binary
+strings do not pad [§8.2 GR5c, IA219], so a `?` beside a BINARY column
+compares as a binary literal of its octets does, and a longer value is
+never cut to the column's length to match it. It is an
 implementation-defined choice of the type of a dynamic parameter, made
 in `ParameterType::compared` (`params/dynamic.rs`) and used by every
 binding of such a context (`binder/expression.rs`, `binder/predicates.rs`,
@@ -40429,7 +40432,7 @@ binding of such a context (`binder/expression.rs`, `binder/predicates.rs`,
 A context that assigns the `?`, an INSERT's or an UPDATE's column, a
 routine's parameter or a CAST's target, still gives it that type
 [§20.7 GR5a xv, xix 1 A, xxvi, xxx], so DESCRIBE tells a program what the
-site holds, and D3361 refuses a value too long for it. Rejected was
+site holds, and D3361 keeps the cast of a value too long for it. Rejected was
 comparing at the value's own length with the other operand's type kept.
 DESCRIBE would then tell a type the value need not fit, and a kept plan's
 slot (D45) would hold values of no one type.
@@ -40442,39 +40445,33 @@ times so a kept plan runs them, prepared, by PREPARE and EXECUTE USING,
 and over a connection (`test/integration/prepared/compared.rs`,
 `server/test/prepared.rs`).
 
-#### D3361. A `?`'s value its type would cut of more than spaces is 22001, never cut with 01004
+#### D3361. A `?` assigned keeps its site's type, and a value longer is cut by CAST with 01004, not refused with 22001
 
 A `?`'s value is cast to its type [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2
-B], and CAST cuts a string longer than its target with the warning
-01004 [§6.13 GR11d ii, GR12d ii, GR13]. D391 kept that cut and raised the
-warning. A program that does not read warnings, as many drivers do not,
-then stored or compared a value it never gave. So a value that its
-type would cut of anything but spaces is refused with 22001, the
-exception a store assignment of it raises [§9.2 GR3b ii, v, ix], and
-spaces past the length are cut as there. It is a choice of the
-implementation's that departs from §20.11's CAST for strings alone, made
-in `params::conformed`, which every place a `?`'s value is cast calls.
-Those are the binding of a constant, the filling of a kept plan's slot, a slot
-evaluated as its plan runs (`exec/eval.rs`), a CALL's argument given
-straight (D940), a fragment sent to another member and the rows of a
-load given by column (D1148). An explicit CAST of a `?` gives it the
-target's type, so `CAST(? AS VARCHAR(2))` of 'abc' is 22001 too, where
-the CAST of a literal is cut with 01004.
+B], which in SQL:2023 is still `CAST ( SV AS TDT )`, as in ISO/IEC
+9075:1992 §17.9 GR5g. CAST of a string to a shorter string cuts it, with
+the warning 01004 when what is cut is more than spaces [§6.13 GR11d ii,
+GR12d ii, GR13a ii, GR13b ii]. No rule of Part 2 makes a `?`'s input a
+store assignment, whose cut of more than spaces is the exception 22001
+[§9.2 GR3b ii, v, ix]. So a `?` assigned to an INSERT's or an UPDATE's
+column, a procedure's parameter or a CAST's target keeps that type
+[§20.7 GR5a xv, xix 1 A, xxvi, xxx], and a value too long for it is cut
+with 01004, as D391 says (`params::conformed`). The column then stores
+the cut value, which fits.
 
-The standard's three cases stay apart. A CAST of a string to a shorter
-string type cuts it with the warning 01004 [§6.13 GR11d ii, GR12d ii,
-GR13a ii, GR13b ii], and an explicit CAST written in a statement still
-does. A store assignment of a string longer than its site by more than
-spaces is the exception 22001, and spaces past it are cut silently [§9.2
-GR3b ii, v, ix]. A retrieval assignment, of a value given back to a
-program's host parameter, an output `?` of a CALL or a target of FETCH,
-cuts it with the warning 01004 [§9.1 GR7b, GR7e, GR7g]. Only the input
-of a `?`, a value coming into SQL, changes here, to store assignment's
-rule. D391 covered that input alone, so every retrieval keeps its 01004.
+The three cases stay as the standard has them. An explicit CAST cuts a
+string with 01004. A store assignment of a literal or an expression too
+long for its column is 22001, spaces past it cut silently. A retrieval
+assignment, of a value given back to a host parameter, an output `?` of
+a CALL or a target of FETCH, cuts it with 01004 [§9.1 GR7b, GR7e, GR7g]
+(`db/assignment.rs`).
 
-D3360 widens a compared `?`, so only a value longer than an assigned
-site, or than the longest string, is refused. D391's warning of a `?`
-no longer arises, and with it the warned constant it bound.
+Rejected was refusing a `?` too long for its type with 22001. It would
+depart from §20.11 for strings, and is not needed for issue 112. The
+wrong rows came of a compared `?` typed so that every value was cut,
+which D3360 and D3362 end, so no comparison or join cuts a value. A cut
+remains only where the `?` is assigned, or past the longest string, and
+the warning tells it.
 
 #### D3362. No `?` takes a string type of length 0
 
@@ -40496,17 +40493,15 @@ as taking no type (42000). It is taken in `binder/case.rs`, the results
 that are not `?`s bound first. A CASE whose results are all `?`s still
 gives none a type [GR5b].
 
-#### D3364. A `?` compared with a number, a datetime or a fixed length binary string keeps the other operand's type
+#### D3364. A `?` compared with a number, a datetime or an interval keeps the other operand's type
 
 D3360 widens strings alone. A `?` compared with a number keeps its exact
 or approximate type, so an index and a kept probe place the value as it
-is (D911), and a value of more digits is cast as CAST casts it,
-leading digits lost being 22003 [§6.13 GR8]. A datetime and an interval
-keep their types too. A BINARY
-of a length stays so, as a shorter binary string is less than one it
-begins that goes on in X'00' octets [§8.2 GR5c, IA219], and a value
-shorter than the column is extended with them as the column's own are
-[§6.13 GR13a iii]. A longer one is 22001 by D3361.
+is (D911), and a value of more digits is cast as CAST casts it, leading
+digits lost being 22003 [ISO/IEC 9075-2:2023 §6.13 GR8]. Widening it to
+DECFLOAT would lose that placement and the point reads of a kept probe.
+A datetime and an interval keep their types too, whose casts lose no
+field silently.
 
 ## 2. Project layout
 

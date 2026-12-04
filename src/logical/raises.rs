@@ -144,7 +144,7 @@ fn expr_raises(e: &Expr, judge: &Judge<'_>, depth: usize) -> bool {
     match e {
         Expr::Arith(a, op, b) => parts || !arith_safe((a, *op, b), types, deeper),
         Expr::Cast(x, to) => parts || !widens(x, to, types, deeper),
-        // An expression that warns as it is evaluated raises, as
+        // A `?` cut by its cast warns as it is evaluated (RULES.md D391), as
         // `Expr::can_raise` says.
         Expr::Domain(..) | Expr::NextValue(_) | Expr::Invoked(_) | Expr::Warned(..) => true,
         Expr::Subquery(s, _) => parts || (judge.subquery)(s, true),
