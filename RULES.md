@@ -1181,6 +1181,7 @@ as the core of its verification approach (§8).
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
+| D2842 | The tests are built optimized a little, with every check of a debug build kept |
 
 ### The project
 
@@ -38394,6 +38395,23 @@ Results of one distance still order by id, so a search gives the same
 nodes on every run. Of vectors of distinct distances nothing changes.
 The test searches a ring of nodes all at one distance from the query,
 of 200 and of 20,000, and holds that each search reaches the same few.
+
+#### D2842. The tests are built optimized a little, with every check of a debug build kept
+
+The suite grew past what the smallest hosted runner ran in the time
+`verify` allows, built unoptimized. Most of its time went to building
+indexes of a few thousand vectors, which an unoptimized build runs many
+times slower than an optimized one, though nothing in the work was more
+than the methods ask. So the test profile is built at the first level of
+optimization (`Cargo.toml`). Debug assertions and overflow checks stay
+on, so every check a test reached before it still reaches, and the
+tests and their data are the same. The tests run several times faster
+on each platform, against a longer build.
+
+`cargo xtask verify` builds the examples with the test profile too, so
+the plug-in tests find them in the same build directory and the tree is
+not built twice, once for each profile. A plain `cargo build` stays
+unoptimized, so a program built for debugging keeps its variables.
 
 ## 2. Project layout
 
