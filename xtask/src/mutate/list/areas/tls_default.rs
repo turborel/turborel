@@ -25,8 +25,10 @@ pub const TLS_DEFAULT: [Mutation; 8] = [
         package: Package::Client,
         breaks: "a client that names no tls_mode takes prefer, so plain TCP from a server in the middle",
         file: "client/src/settings/values.rs",
-        original: "    Prefer,\n    /// TLS or no connection.",
-        replacement: "    #[default]\n    Prefer,\n    /// TLS or no connection.",
+        original: "    Prefer,\n    /// TLS or no connection. The server's certificate is not checked.\n    Require,\n    /// TLS, the server's \
+                   certificate signed by an authority trusted, its\n    /// name not checked.\n    VerifyCa,\n    /// TLS, the \
+                   server's certificate signed by an authority trusted and\n    /// of the server's name.\n    #[default]\n",
+        replacement: "    #[default]\n    Prefer,\n    Require,\n    VerifyCa,\n",
         integration: &[],
         unit: &[MODE_DEFAULT],
     },

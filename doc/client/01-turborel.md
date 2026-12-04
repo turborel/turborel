@@ -445,7 +445,7 @@ and 2 if the connection was lost. `turborel extension` exits with 0 if
 its command succeeded and 1 if it failed.
 
 ```
-$ turborel -p 1 -U ann -c "VALUES 1"
+$ turborel -p 1 -U ann --tls ca.pem -c "VALUES 1"
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot connect: Connection refused (os error 61)
 $ echo $?
 1
