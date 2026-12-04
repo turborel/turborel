@@ -71,6 +71,31 @@ pub(super) fn approx<'v>(v: &'v Vector<'_>) -> Option<Approx<'v>> {
     }
 }
 
+/// A column of values, each an approximate number or null and one at
+/// least a number, made a column of approximate numbers, as a store of
+/// rows gives a column of them as values. So arithmetic on it is computed
+/// in `f64`, as on one a store keeps as numbers, and not value by value
+/// (RULES.md D2897).
+pub(super) fn made_floats(v: &Vector<'_>) -> Option<Vector<'static>> {
+    let Some(Column::Values(values)) = v.column() else { return None };
+    let mut numbers = Vec::with_capacity(values.len());
+    let mut nulls: Option<Mask> = None;
+    for (n, value) in values.iter().enumerate() {
+        match value {
+            Value::Approx(f) => numbers.push(*f),
+            Value::Null => {
+                nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);
+                numbers.push(0.0_f64);
+            }
+            _ => return None,
+        }
+    }
+    if nulls.as_ref().is_some_and(|nulls| nulls.count() == values.len()) {
+        return None;
+    }
+    Some(Vector::Owned(Column::Floats(Floats::new(numbers, nulls))))
+}
+
 /// `op` of `x` and `y`, `count` rows of each, in `f64`, or none if a row
 /// not null divides by 0 or gives a number not finite.
 pub(super) fn arith(op: ArithOp, (left, right): (&Approx<'_>, &Approx<'_>), count: usize) -> Option<Floats> {

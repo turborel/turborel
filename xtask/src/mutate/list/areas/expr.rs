@@ -1,8 +1,9 @@
 //! The mutations of expressions over vectors (RULES.md R-TEST-9, D362,
 //! D363, D1320) cover the flag of a batch's integer arithmetic, its rows
 //! null, the runs a result keeps, three-valued OR, the bits of a null
-//! truth value, the rows a CASE's WHEN leaves to the next, and the fields
-//! and casts of a vector of datetimes.
+//! truth value, the rows a CASE's WHEN leaves to the next, the fields and
+//! casts of a vector of datetimes, and the nulls of a column of
+//! approximate values computed as numbers (D2897).
 
 use super::super::{Mutation, Package};
 
@@ -24,7 +25,7 @@ const MOMENTS: &str = "batch_exprs::fields_and_casts_of_datetimes_give_by_batch_
 
 /// Mechanisms whose removal must fail the requirements of expressions
 /// over vectors.
-pub const EXPR: [Mutation; 16] = [
+pub const EXPR: [Mutation; 17] = [
     Mutation {
         name: "expr-flag-ignored",
         package: Package::Core,
@@ -184,5 +185,15 @@ pub const EXPR: [Mutation; 16] = [
         replacement: "            3 => floor_rem(made, 100),",
         integration: &[],
         unit: &[RULES, CASTS],
+    },
+    Mutation {
+        name: "expr-approximate-values-null",
+        package: Package::Core,
+        breaks: "a column of approximate values computed as numbers loses its nulls, so a null row gives a number (RULES.md D2897)",
+        file: "src/exec/batch/expr/floats.rs",
+        original: "                nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);\n",
+        replacement: "",
+        integration: &[],
+        unit: &["exec::batch::expr::tests::approximate_values_are_computed_as_numbers"],
     },
 ];

@@ -1198,6 +1198,7 @@ as the core of its verification approach (§8).
 | D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree |
 | D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
 | D2896 | A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place |
+| D2897 | Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -38885,6 +38886,28 @@ a leaf whose parse found such an entry (D2894), and its room is reserved
 before the leaf's entries are queued. A unit test queues the rows of two
 rectangles standing for overflow rows and holds that each row is given
 with its own rectangle in the order an exhaustive sort gives.
+
+#### D2897. Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers
+
+A store of rows gives a column of an approximate type to an expression
+over vectors as values, one a row. D362 computes an approximate operand
+and a number in `f64` only when the operand is a column of approximate
+numbers or a constant, so arithmetic on such a column of values took
+each row's values by the rule of a row's evaluation. Each step then
+built a value, matched both operands' types and converted the exact
+operand of every row again, and its result was again a column of
+values, so each later step of the expression did the same.
+
+So a column of values, each an approximate number or null and one at
+least a number, is made a column of approximate numbers before its
+arithmetic, nulls kept by a mask, and the step computes in `f64` as for
+a column a store keeps as numbers. Its result is such a column, so a
+later step reads it as one. Any other value in the column leaves it to
+the rule of a row. The `f64` of an exact operand is the one a row's
+evaluation takes (`Decimal::to_f64`), and the flag of D362 keeps a
+quotient by zero or a result not finite to a row's evaluation, so every
+result is the one a row gives. A unit test computes such a column with
+a null by both and holds the result alike and of numbers.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
