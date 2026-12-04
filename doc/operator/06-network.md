@@ -391,7 +391,8 @@ it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
 connection cancels the statement it runs, as a client's cancel does, then
 closes it, its transaction rolled back. The client is told so. A holder
 of USER_ADMIN ends and cancels the connections of the users it manages,
-and is refused those of the owner and of the holders, SQLSTATE 42T01
+and is refused those of the owner, of the holders and of the users
+beyond its reach, SQLSTATE 42T01
 ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)).
 
@@ -437,7 +438,7 @@ SELECT WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD FRO
 SERVER counts the database's transactions too, committed and rolled
 back, since it was opened, of every session, served or embedded. Each is
 counted as GET DIAGNOSTICS counts its session's. Of the server above, the
-owner's two earlier statements committed, after a rollback.
+owner's five earlier statements committed, after a rollback.
 
 ```sql
 ROLLBACK;
@@ -448,7 +449,7 @@ SELECT COMMITTED, ROLLED_BACK FROM INFORMATION_SCHEMA.SERVER;
 OK
             COMMITTED |          ROLLED_BACK
 ----------------------+----------------------
-                    2 |                    1
+                    5 |                    1
 (1 row)
 ```
 

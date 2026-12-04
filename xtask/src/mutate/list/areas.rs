@@ -40,6 +40,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod memory_limit;
 mod mended_lookups;
 mod open_time;
 mod write_costs;
@@ -228,7 +229,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 35] {
+fn first() -> [&'static [Mutation]; 36] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -265,6 +266,7 @@ fn first() -> [&'static [Mutation]; 35] {
         &super::user_admin::USER_ADMIN,
         &super::operator::OPERATOR,
         &super::cutoff::CUTOFFS,
+        &super::user_reach::USER_REACH,
     ]
 }
 
@@ -444,8 +446,7 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newer areas, in order, in a list of their own as `closing` holds
-/// no more.
+/// The newer areas, in order, in a list of their own as `closing` holds no more.
 fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
@@ -494,12 +495,12 @@ fn grouping() -> [&'static [Mutation]; 43] {
     ]
 }
 
-/// The newest areas, in order, in a list of their own as `grouping`
-/// holds no more.
-fn newest() -> [&'static [Mutation]; 19] {
+/// The newest areas, in order, in a list of their own as `grouping` holds no more.
+fn newest() -> [&'static [Mutation]; 20] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
+        &memory_limit::MEMORY_LIMIT,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,

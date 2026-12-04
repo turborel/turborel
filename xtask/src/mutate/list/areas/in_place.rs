@@ -1,17 +1,19 @@
 //! The mutations of a database made a group in place (RULES.md R-TEST-9,
-//! D2930 to D2937). The journal begun alone lets go of the positions the
+//! D2930 to D2938). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
 //! an export leaves the member file out; the node takes the member of the
 //! lowest number; a change of members keeps f + 1 of them; a node
 //! stopped lets its export go; a node started again, or a command on its
-//! stopped directory, takes the member its directory names.
+//! stopped directory, takes the member its directory names; an abort of no
+//! record refused between epochs stops nothing; and a change whose sync
+//! fails is answered as a connection lost.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 11] = [
+pub const IN_PLACE: [Mutation; 13] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -120,6 +122,26 @@ pub const IN_PLACE: [Mutation; 11] = [
         original: "    replication::adopt_named(&db, dir).map_err(|e| format!(\"{}: {e}\", dir.display()))?;\n",
         replacement: "",
         integration: &["grouped::a_program_made_a_group_in_place_is_taken_out_and_grows_back"],
+        unit: &[],
+    },
+    Mutation {
+        name: "unrecorded-abort-refused-stops",
+        package: Package::Core,
+        breaks: "an abort of a transaction with no record, refused between epochs, stops the database's changes, so the primary halts",
+        file: "src/txn/logging.rs",
+        original: "if e.code == Code::Connection && !self.reached_log() {",
+        replacement: "if e.code == Code::Connection && self.reached_log() {",
+        integration: &[],
+        unit: &["txn::tests::refused::an_abort_refused_between_epochs_stops_changes_only_for_records_left_open"],
+    },
+    Mutation {
+        name: "unknown-outcome-told-failed",
+        package: Package::Core,
+        breaks: "a change of members whose sync fails is answered as an I/O error though the group may have committed it",
+        file: "src/db/users.rs",
+        original: "st.tx.sync_appended(&*log, lsn).map_err(|e| super::standby::outcome_unknown(&e))?;",
+        replacement: "st.tx.sync_appended(&*log, lsn)?;",
+        integration: &["grouped::a_change_of_members_whose_sync_fails_is_answered_as_a_connection_lost"],
         unit: &[],
     },
 ];

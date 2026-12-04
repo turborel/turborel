@@ -479,7 +479,9 @@ impl Txn {
 
     /// Appends its abort record, naming the commit timestamp `at` it took
     /// and committed nothing the log holds at, 0 for none, unless the
-    /// database is held. A failed append stops the database's changes.
+    /// database is held. A failed append stops the database's changes, but
+    /// for one refused as a connection lost of a transaction with no record
+    /// in the log (RULES.md D2938).
     fn append_abort(&self, at: Timestamp) {
         let shared = &self.origin.shared;
         if shared.held().is_some() {
@@ -487,6 +489,13 @@ impl Txn {
         }
         let Some(log) = self.origin.log.as_ref() else { return };
         if let Err(e) = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode()) {
+            // [DESIGN] RULES.md D2938. Refused as its replica takes no
+            // record between views or epochs, the abort of a transaction
+            // with no record in the log leaves nothing open there, and the
+            // next record any primary appends covers its timestamp.
+            if e.code == Code::Connection && !self.reached_log() {
+                return;
+            }
             let why = format!(
                 "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
                 e.described()

@@ -175,6 +175,12 @@ impl MemoryPages {
         Ok((pool, file))
     }
 
+    /// Whether their pool, if made, still lets frames past its bound go
+    /// (`BufferPool::settling`).
+    pub(crate) fn settling(&self) -> bool {
+        lock_builtin(&self.made).as_ref().is_some_and(|(pool, _, _)| pool.settling())
+    }
+
     /// The bytes their pool was made of, if it was made.
     pub(crate) fn made_bytes(&self) -> Option<usize> {
         lock_builtin(&self.made).as_ref().map(|(_, _, bytes)| *bytes)

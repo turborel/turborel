@@ -144,6 +144,27 @@ definitions lie outside it, and a server bounds each connection's memory
 by settings of its own (D233). The core installs no allocator of its
 own, so it could not count at the allocator if it wanted to.
 
+The budget follows the memory limit its program gives it, a container's
+on Linux (D2960). A `LimitSource` gives the limit, and the job
+`turborel-memory` reads it again each second while one is followed. The
+node setting MEMORY.LIMIT_BYTES stands over it. Under a limit the defaults
+of the budget, the buffer pool and a store's cache are shares of it, and
+a value set is held to them (D2961). The quarter left is the process's
+own, its threads, its connections and what the allocator keeps, which
+the budget does not count. A library follows nothing until its program
+asks, so a test's sizes stay its own.
+
+A raised limit grows the pool in place (D2521). A lowered one would
+refuse a statement under way memory it had a moment before, so the
+budget keeps its limit before as a grace until every transaction open as
+it fell has ended (D2962). The pools let their clean frames past the new
+bound go at once, a checkpoint writes the dirty ones back, and the
+source gives the memory freed back to the system. A work area granted
+after the fall takes its share of the lower budget, so the fall moves a
+statement's speed, never its result. SERVER shows the limit, its source
+and the sizes held to it (D2963). A server divides one limit equally
+among the databases it serves, each with a budget of its own (D2965).
+
 ## 10.4 The program's allocator
 
 Which allocator serves the process is the program's choice, not the
@@ -155,6 +176,10 @@ threads, and an allocator that serves each thread from its own caches
 hands what a thread frees to its next request with no lock. An operator
 may build the program on the system's allocator instead. The library
 crates set none and leave the choice to whoever links them.
+
+jemalloc keeps the pages a free leaves for reuse and gives them back as
+they decay. The crate's `purge` asks every arena to give them back at
+once, which the server does as its limit falls (D2964).
 
 That crate is one of two allowed unsafe code, each block one call of
 jemalloc (R-SAFE-1). An allocator only makes allocation cheaper, and the
@@ -219,7 +244,9 @@ CPU of a cursor's later fetches is scaled from theirs by their time
 A random countdown of statements chooses which, its mean from the
 session's rate averaged over a window, so the time read,
 scaled to every call, estimates the statement's CPU without bias
-(D2546, D2547). A session times its waits for locks and
+(D2546, D2547). A new session draws its first countdown from the mean
+the database last learnt, so many short sessions read the clock about
+as rarely as a long one (D2892). A session times its waits for locks and
 for the log's sync as it wakes, and a server tells it how long its
 request waited for a worker (D2543). The tally keeps each statement's
 calls in fixed buckets of latency, and the identifier of its plan, a
@@ -274,10 +301,10 @@ and the pool's calls into its eviction policy all keep that rule.
 ## See also
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
-  D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472
-  and D1486, and
+  D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
+  D1486, D2960, D2961, D2962, D2963, D2964 and D2965, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
-- The contracts `BackgroundJob`, `Clock`, `Diagnostics` and `Spill`.
+- The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
   `src/diagnostics`, `src/db`, `src/txn`, `jemalloc/` and `turboreld/`.
 - Settings and Diagnostics in the Operator's Guide, for JOBS.POLICY, the

@@ -71,7 +71,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::{Row, RowId};
 use crate::txn::{Timestamp, TxId};
 use crate::value::Value;
-use crate::value::codec::{put_row, put_value, row, value};
+use crate::value::codec::{row, value};
 use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 
@@ -106,7 +106,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN,
+    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE, USER_SIGN_IN,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -410,8 +410,7 @@ pub enum Change {
         limits: crate::db::UserLimits,
     },
     /// \[EXTENSION\] A user's default role set, or taken away for none
-    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
-    /// transaction.
+    /// (`db/users/default_role.rs`, RULES.md D2602), outside any transaction.
     UserRole {
         /// The user's authorization identifier.
         name: String,
@@ -425,6 +424,13 @@ pub enum Change {
         name: String,
         /// How it signs in.
         sign_in: crate::db::SignIn,
+    },
+    /// \[EXTENSION\] A user the owner protects, or no more (`db/users/protected.rs`, RULES.md D3063), outside any transaction.
+    UserProtected {
+        /// The user's authorization identifier.
+        name: String,
+        /// Whether it is protected.
+        protected: bool,
     },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
@@ -495,12 +501,7 @@ impl Record {
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}
             Change::StatementUndone { from } => out.put_u64(from.0),
-            Change::Stale { through, index, row, key } => {
-                out.put_u64(through.0);
-                out.put_str(index);
-                out.put_u64(*row);
-                put_row(out, key);
-            }
+            Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
             Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
             Change::Schema { sql, owner, engines, now, epochs, typed } => {
                 put_schema(out, (owner, sql, *now), (engines, epochs), *typed);
@@ -516,12 +517,9 @@ impl Record {
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
-            Change::Setting { name, value } => {
-                out.put_str(name);
-                put_value(out, value.as_ref().unwrap_or(&Value::Null));
-            }
+            Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
             Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
-            Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
+            Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
@@ -581,6 +579,7 @@ impl Record {
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
             USER_ROLE => crate::db::default_role_change(&mut r)?,
             USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
+            USER_PROTECTED => Change::UserProtected { name: r.str()?, protected: r.u8()? != 0 },
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },

@@ -71,6 +71,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08006 | Connection exception: connection failure |
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced; decided when the database is opened again |
 | 08T01 | Connection exception: refused, not to be retried, as the node's operator holds the database REFUSED; its message is the operator's, and a client tries no other host |
+| 08T02 | Connection exception: refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; made again once it is open, which a client does on its own within its connect timeout |
 | 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
 | 0A000 | Feature not supported: valid SQL Turborel does not process |
 | 0A001 | Feature not supported: multiple server transactions |
@@ -311,7 +312,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 40001 | Transaction rollback: serialization failure |
 | 40002 | Transaction rollback: integrity constraint violation, at commit |
 | 42000 | Syntax error or access rule violation: a statement breaks a rule of its form, its names, its types or its privileges, run directly or prepared alike; an exact numeric literal of more digits than the maximum precision, 38, or an approximate one beyond the range of DOUBLE PRECISION |
-| 42T01 | Syntax error or access rule violation: a holder of USER_ADMIN named a user it does not manage, the owner, a holder or itself, a connection of one, or a new user's name the database knows already, or granted MONITOR or BACKUP to one; or a holder of OPERATOR ran a statement of the owner's the role does not permit. SQLCODE -104 |
+| 42T01 | Syntax error or access rule violation: a holder of USER_ADMIN named a user it does not manage, the owner, a holder or itself, a user the owner protects or one that holds BACKUP, MONITOR, or a role, schema, right or privilege the holder lacks, a connection of one, or a new user's name the database knows already, or granted MONITOR or BACKUP to one; or a holder of OPERATOR ran a statement of the owner's the role does not permit. SQLCODE -104 |
 | 42T02 | Syntax error or access rule violation: BACKUP DATABASE or RESCAN BACKUP TARGET named a target the node's BACKUP.TARGETS does not allow, nor ARCHIVE.TARGET, or one with a `..` step, or SET DATABASE named such an ARCHIVE.TARGET. Nothing is written. SQLCODE -104 |
 | 44000 | With check option violation |
 | 45000 | Unhandled user-defined exception: a SIGNAL or RESIGNAL of a condition declared with no SQLSTATE that no handler handled |

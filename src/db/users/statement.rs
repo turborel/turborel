@@ -5,7 +5,8 @@
 //! (`users/admin.rs`, RULES.md D2743). A holder of REPLICATION_ADMIN runs
 //! ALTER DATABASE REPLICATION (`users/replication_admin.rs`, RULES.md
 //! D2952), and a holder of OPERATOR REPLICATION PRIMARY TO (RULES.md
-//! D3002, D3010).
+//! D3002, D3010). ALTER USER ... PROTECTED is the owner's alone
+//! (`users/protected.rs`, RULES.md D3062).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -97,6 +98,7 @@ impl Session {
                     .or_at(*at)
             }
             UserStatement::Cutoff { name: (name, at), cutoff } => self.cutoff_statement(asker, name, cutoff.as_ref()).or_at(*at),
+            UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
@@ -123,6 +125,7 @@ impl Session {
             | UserStatement::Cutoff { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Protected { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
@@ -143,7 +146,8 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Properties { name, .. }
         | UserStatement::Cutoff { name, .. }
         | UserStatement::Alter { name, .. }
-        | UserStatement::RoleCreator { name, .. } => Some((name, Act::Change)),
+        | UserStatement::RoleCreator { name, .. }
+        | UserStatement::Protected { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }

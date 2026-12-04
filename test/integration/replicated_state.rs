@@ -70,7 +70,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 31] = [
+const WRITERS: [Writer; 32] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -213,6 +213,13 @@ const WRITERS: [Writer; 31] = [
             db.set_sign_in("F", SignIn::PasswordOrCertificate, None).unwrap();
         },
     },
+    Writer {
+        kind: 33,
+        run: |db| {
+            db.create_user("G", b"verifier").unwrap();
+            db.set_protected("G", true).unwrap();
+        },
+    },
 ];
 
 /// An IVF index built of enough rows to train, so what it trained is
@@ -307,8 +314,9 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
 /// and a database crashed after it and recovered, by the replay of its
 /// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
-/// and users, their limits, how they sign in and their default roles among
-/// them; the statements listed cover every kind.
+/// and users, their limits, how they sign in, their default roles and
+/// whether they are protected among them; the statements listed cover
+/// every kind.
 #[test]
 fn every_kind_of_record_is_written_and_replayed() {
     let mut covered: Vec<u8> = WRITERS.iter().map(|w| w.kind).chain(REPLICATED).collect();

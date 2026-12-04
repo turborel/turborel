@@ -2054,7 +2054,7 @@ roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 | SET ROLE | §19.3 SR1, GR1 to GR5 | 25001 in a transaction. The value is a character string (-103), trimmed and read as an identifier. 0P000 if the cell holds no user, or no authorization of the role is granted to the user or to PUBLIC. NONE removes the role. SET SESSION AUTHORIZATION removes it too [§19.2 GR8], and takes no role's name (28000). |
 | Default role | §4.45.2, §19.3 GR3 | [EXTENSION] A session of the standard begins with no role. A user may have a default role, set by DEFAULT ROLE and taken away by NO DEFAULT ROLE in CREATE and ALTER USER, which must be a role as it is set (-103). A session begins with it, as if SET ROLE of it ran first, where it is granted to the user or to PUBLIC then. Else it is passed over, the session begins with no role, and the diagnostics and a server's client are told, warning 01T03. It is logged and checkpointed with the user, and USERS shows it (RULES.md D2600 to D2604). A role revoked from the user stays the current role of its open sessions, and enabled [§4.42.4, §4.42.1.2, §12.7 GR], while a role dropped takes its privileges from them (RULES.md D2607). |
 | Role at sign-in | §19.3 GR2, GR3 | [EXTENSION] A connection may name a role, in Hello's or ChangeUser's tail 22, set before Ready by the rules of SET ROLE. One that is no role, or granted neither to the user nor to PUBLIC, refuses the login with 0P000 (RULES.md D2605, D2606). |
-| USER_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database, which no `<role definition>` creates and DROP ROLE does not drop (-103), and whose name no role or user takes (-103). Only the owner grants and revokes it, a GRANT by another refused as §12.5 GR1 refuses a grantor without the admin option (0P000) and a REVOKE as §12.7 AR1b does (-104). It is granted to users alone, not to PUBLIC or a role and not WITH ADMIN OPTION (-103). A REVOKE of it takes the authorizations to the grantees named whichever owner granted them. A user it is granted to runs CREATE, ALTER and DROP USER, END CONNECTION and CANCEL CONNECTION of each user but the owner, the holders and itself, and sees their rows of USERS and CONNECTIONS, else -104 and 42T01. It creates no user of an authorization identifier known [§12.4 SR1's list], gives the right to create roles only if it has it, and a default role only of a role granted to the user or to PUBLIC. A revoke takes the power at the next statement (RULES.md D2740 to D2749). |
+| USER_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database, which no `<role definition>` creates and DROP ROLE does not drop (-103), and whose name no role or user takes (-103). Only the owner grants and revokes it, a GRANT by another refused as §12.5 GR1 refuses a grantor without the admin option (0P000) and a REVOKE as §12.7 AR1b does (-104). It is granted to users alone, not to PUBLIC or a role and not WITH ADMIN OPTION (-103). A REVOKE of it takes the authorizations to the grantees named whichever owner granted them. A user it is granted to runs CREATE, ALTER and DROP USER, END CONNECTION and CANCEL CONNECTION of each user but the owner, the holders and itself, and sees their rows of USERS and CONNECTIONS, else -104 and 42T01. It reaches no user the owner protects by ALTER USER ... PROTECTED, nor one that holds BACKUP or MONITOR, nor one granted a role, directly or through a role, or a privilege it does not hold, or holds grantably where the holder does not, nor one allowed to create roles where the holder is not, nor a schema's owner, refused the same (RULES.md D3060 to D3065). It creates no user of an authorization identifier known [§12.4 SR1's list], gives the right to create roles only if it has it, and a default role only of a role granted to the user or to PUBLIC. A revoke takes the power at the next statement (RULES.md D2740 to D2749). |
 | REPLICATION_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database beside USER_ADMIN, created, dropped, named, granted and revoked by the same rules: by the owner alone (0P000, -104), to users alone, not WITH ADMIN OPTION (-103), a REVOKE taking the grants whichever owner made them. A user it is granted to runs ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO, and sees REPLICAS as the owner does, else -104 and 42000 as before. A revoke takes the power at the next statement. Each change is told with who ran it (RULES.md D2950 to D2956). |
 | Privileges on a schema's objects | §12.2, §12.3, §12.7; ISO/IEC 9075:1992 §11.36, §11.37 | \[EXTENSION\] GRANT and REVOKE ON ALL or FUTURE TABLES, VIEWS or SEQUENCES IN SCHEMA, a statement SQL:2023 lacks, whose BNF is Turborel's. ON ALL grants or revokes on each object of the kind the schema holds, as a statement naming it does, passing over one the grantor holds nothing on with 01007 or 01006. ON FUTURE keeps a descriptor of each privilege, which each object created in the schema takes in the statement that creates it, granted by its grantor where that holds it grantably. The schema's owner grants them, and so does a grantee WITH GRANT OPTION (-104 for one holding none). Tables and views take the six table privileges and sequence generators USAGE, with no column list (-103), a missing schema 3F000. REVOKE ON FUTURE takes the descriptors and what that abandons (2B000 with RESTRICT), and leaves the privileges objects took. They are logged as statements, kept in a checkpoint's image, and shown by INFORMATION_SCHEMA.FUTURE_PRIVILEGES (RULES.md D3030 to D3038). |
 | OPERATOR, MONITOR, BACKUP | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] Predefined roles of every database too, created by no `<role definition>` and dropped by no DROP ROLE (-103), granted to users alone and not WITH ADMIN OPTION (-103). The owner alone grants and revokes OPERATOR, and the owner or a holder of USER_ADMIN, for the users it manages, MONITOR and BACKUP (0P000 of a GRANT, -104 of a REVOKE, 42T01 of a user not managed). A holder of OPERATOR runs SET DATABASE of the operator's settings, ALTER DATABASE REPLICATION PRIMARY TO and CREATE and DROP DATABASE COPY, and is refused another statement of the owner's (42T01). A holder is read from the grants at each statement. A role MONITOR or BACKUP an earlier database created keeps its rule until dropped (RULES.md D3000 to D3009). |
@@ -4389,10 +4389,12 @@ on any number of threads
 No standard defines these (RULES.md D43). They run outside a
 transaction, by the database's owner. CREATE, ALTER and DROP USER run
 too by a holder of USER_ADMIN, for each user but the owner, the holders,
-the holders of OPERATOR and itself (RULES.md D2743, D3005). A holder of
-OPERATOR runs SET DATABASE of the operator's settings, ALTER DATABASE
-REPLICATION PRIMARY TO and CREATE and DROP DATABASE COPY (RULES.md
-D3002).
+the holders of OPERATOR and itself (RULES.md D2743, D3005), a user the
+owner protects, and one that holds BACKUP, MONITOR, or a role, schema,
+right or privilege the holder does not (RULES.md D3060 to D3062, D3067).
+A holder of OPERATOR runs SET DATABASE of the operator's settings, ALTER
+DATABASE REPLICATION PRIMARY TO and CREATE and DROP DATABASE COPY
+(RULES.md D3002).
 
 ```
 CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
@@ -4400,6 +4402,7 @@ ALTER USER name [WITH] PASSWORD 'literal'
 ALTER USER name SIGN IN BY { PASSWORD ['literal'] [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [NO] CREATE ROLE
 ALTER USER name REFUSE { CERTIFICATES ISSUED BEFORE { TIMESTAMP 'literal' | CURRENT_TIMESTAMP } | NO CERTIFICATES }
+ALTER USER name [NOT] PROTECTED
 DROP USER name
 ALTER DATABASE OWNER TO name
 ```
@@ -4418,14 +4421,17 @@ a certificate cutoff, and its certificates issued before it, by their
 notBefore, are refused at sign-in with SQLSTATE 28T01, shown in USERS'
 CERTIFICATE_CUTOFF (RULES.md D3020 to D3024). Rust has
 `refuse_certificates_before`, `certificate_cutoff` and
-`certificate_issued_in_time`.
+`certificate_issued_in_time`. ALTER USER ... PROTECTED, the owner's
+alone, puts a user out of every holder's reach, shown in USERS'
+PROTECTED, and Rust has `set_protected` and `is_protected` (RULES.md
+D3062 to D3064).
 
 ### A server's connections
 
 No standard defines these (RULES.md D42). They run by the database's
 owner, in a transaction or not, and by a holder of USER_ADMIN for a
-connection of a user it manages, which `ServedConnections::user_of`
-tells (RULES.md D2746). An ID of no connection served is SQLSTATE 08003.
+connection of a user it manages and reaches, which
+`ServedConnections::user_of` tells (RULES.md D2746, D3060). An ID of no connection served is SQLSTATE 08003.
 
 ```
 END CONNECTION id      -- ends it, cancels what it runs, rolls back its session
@@ -4624,7 +4630,8 @@ PARTITIONS and PARTITION_INDEXES are extensions
 
 | View | Shows |
 |---|---|
-| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), the memory limit it follows with its source, budget, reserved bytes and pool (RULES.md D2963), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| OWNER_RECOVERY | The outcome of the latest owner recovery staged on a member, STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and the log position by which its database held the new password, kept across restarts, shown on that member alone to the owner, a holder of REPLICATION_ADMIN and a holder of MONITOR (RULES.md D3270 to D3276) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
 | STATEMENT_PROGRESS | How far each running statement has gone, a row for each scan, index scan, index join and sort by its number in the plan, and for an index's build and a load, with rows done and the planner's estimate, the rows each member read of a spread part beside them, shown as CONNECTIONS is (RULES.md D2640 to D2645) |
 | TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992), with when their counts began (RULES.md D2550) |
@@ -5330,7 +5337,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
 | A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON, or while the node's DATABASE.HOLD is READ_ONLY or REFUSED, is 25006, of a read-only SQL-transaction [§14.10 GR1], the hold named first (RULES.md D1481, D1482, D2485) |
-| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. 08T01 for a refusal not to be retried, of a subclass beginning with T the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], sent while the node holds the database REFUSED, which a client gives as told and never fails over from (RULES.md D2486, D2487) |
+| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. 08T01 for a refusal not to be retried, of a subclass beginning with T the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], sent while the node holds the database REFUSED, which a client gives as told and never fails over from (RULES.md D2486, D2487). 08T02, of the same kind, for a login refused while the database is opened again in place, which a client makes again within its connect timeout (RULES.md D2918) |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
 | A conflict that rolls back a commit | 40001 |
@@ -5531,10 +5538,20 @@ in `memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
 | Setting | Default | Holds |
 |---|---|---|
 | MEMORY.BUDGET_BYTES | 1 GiB | The database's budget |
+| MEMORY.LIMIT_BYTES | 0, the node's | The bytes the process may hold, which the budget, the pool and a store's cache follow; zero follows the limit the program reads, as `turboreld` reads its container's `memory.max` of version 2's control groups on Linux, or none (RULES.md D2960) |
 | STORAGE.POOL_BYTES | 128 MiB | A database's buffer pool, of its data file, or for a database in memory shared by its engine and index methods and made with its first table |
 | (none) | 2 MiB | The pool of an engine or index method made in memory on its own |
 | MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted, as it starts, half of what is free of the grants' share, half of what the buffer pools leave of the budget (RULES.md D683), reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
 | SPILL.BATCH_BYTES | 16 KiB, from 4 KiB to 1 MiB | The bytes a spilled run is written in |
+
+Under a limit, the budget's default is three quarters of it and the
+pool's and the cache's an eighth of that, and a value set is held to them
+(RULES.md D2961). A limit is read again each second, so a raised one
+grows the pool within seconds. A lowered one keeps the budget before as a
+grace for the transactions open as it fell, lets the pools' frames past
+their bound go, and gives memory back by jemalloc's purge (RULES.md D2962,
+D2964). The databases a server serves share its limit equally (RULES.md
+D2965).
 
 A set function's accumulator holds its group's values in memory, past
 the work area too. LISTAGG's holds the values that fit in the 32,767

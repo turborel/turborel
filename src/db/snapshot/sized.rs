@@ -46,6 +46,7 @@ impl Snapshot {
             self.default_roles.len(),
             self.future.len(),
             self.cutoffs.len(),
+            self.protected.len(),
             self.modules.len(),
             self.structured_types.len(),
             self.casts.len(),
