@@ -438,10 +438,13 @@ member since removed.
 The statement returns once the group has committed the change. Its
 session may instead fail with SQLSTATE 08006, a lost connection, as the
 primary's epoch ends or its replica is started again before it learns
-the commit. The change may then have been made or not, so connect again
-and read INFORMATION_SCHEMA.REPLICAS before asking it again. The
-statement never fails as if the change was not made once the group was
-asked it.
+the commit. The change may then have been made or not. Connect again
+and ask it again. A statement naming exactly the members the group has
+is done at once and changes nothing, so asking again is safe whether or
+not the first was made. While the first is still being entered the
+statement is refused as a change pending, so ask once more after. INFORMATION_SCHEMA.REPLICAS shows the members
+the group has. The statement never fails as if the change was not made
+once the group was asked it.
 
 A member that leaves stops serving as soon as it learns it is no longer
 in the group, told as a `removed` event. It learns this from the epoch

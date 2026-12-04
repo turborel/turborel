@@ -332,7 +332,9 @@ recovered as any member (D2937). A change of members whose sync fails
 once the group is asked it is answered as a connection lost, its
 outcome unknown, and an abort of a transaction with no record that the
 log refuses as the epoch ends stops nothing, as it leaves nothing open
-there (D2938).
+there (D2938). A change naming exactly the members of the epoch the
+log's replica is in is done at once with no record, so a client asks
+again safely after an outcome unknown (D2939).
 
 ## 12.6 Reads
 
