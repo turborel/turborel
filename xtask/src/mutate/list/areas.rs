@@ -395,8 +395,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
     json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping()).chain(newest())
 }
 
-/// The areas run after `last`, in order, in a list of their own as `last`
-/// holds no more.
+/// The areas run after `last`, in order, in a list of their own as `last` holds no more.
 fn closing() -> [&'static [Mutation]; 45] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
@@ -447,8 +446,7 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newer areas, in order, in a list of their own as `closing` holds
-/// no more.
+/// The newer areas, in order, in a list of their own as `closing` holds no more.
 fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
