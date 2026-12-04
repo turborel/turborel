@@ -172,10 +172,25 @@ pub enum Event {
         owner: String,
     },
     /// \[EXTENSION\] The group of replicas keeping the database was asked
-    /// to reconfigure to `members`, and committed it (RULES.md D57).
+    /// to reconfigure to `members`, and committed it (RULES.md D57). It
+    /// tells who asked, for an audit of who changes the members (RULES.md
+    /// D2954).
     Reconfigured {
         /// The members, `number=host:port`, by commas.
         members: String,
+        /// The session user whose statement asked it, the owner or a holder
+        /// of REPLICATION_ADMIN, or none if the host program's API did.
+        by: Option<String>,
+    },
+    /// \[EXTENSION\] The primary handed the group's primacy to `member`,
+    /// and gave its view up for the member's (RULES.md D1490). It tells who
+    /// asked, for an audit of who moves the primary (RULES.md D2954).
+    HandedOver {
+        /// The member's number.
+        member: u32,
+        /// The session user whose statement asked it, the owner or a holder
+        /// of REPLICATION_ADMIN, or none if the host program's API did.
+        by: Option<String>,
     },
     /// A plug-in was registered, under its name.
     Registered {
@@ -448,6 +463,7 @@ impl Event {
             | Event::OwnerChanged { .. }
             | Event::OwnerKept { .. }
             | Event::Reconfigured { .. }
+            | Event::HandedOver { .. }
             | Event::Registered { .. }
             | Event::Listening { .. }
             | Event::Stopping { .. }

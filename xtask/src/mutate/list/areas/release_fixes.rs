@@ -4,12 +4,18 @@
 //! the other standards it cites apart. The graph algorithms' threads are
 //! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
 //! back. An installed package's file that cannot be read is refused. The
-//! program lets go of its database and its log as it returns.
+//! program lets go of its database and its log as it returns. The first
+//! user owns the database in the record that makes it, and a log that
+//! holds it apart from its ownership replays it as the owner. A sync of a
+//! record a later view took from the log is a connection lost. The builder
+//! of a malformed stored field's error is cold, so the reads of a field
+//! stay small enough to inline, and a stored line's points are read in one
+//! pass, each in its byte order (D2880).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 9] = [
+pub const RELEASE_FIXES: [Mutation; 14] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -102,5 +108,55 @@ pub const RELEASE_FIXES: [Mutation; 9] = [
         replacement: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).clone());",
         integration: &["closed::the_program_closes_its_log_as_it_returns"],
         unit: &[],
+    },
+    Mutation {
+        name: "first-user-owner-apart",
+        package: Package::Core,
+        breaks: "the first user's ownership is a record of its own after the user's, so a log cut between them holds users and no owner",
+        file: "src/db/users.rs",
+        original: "            st.define_user(name, verifier, (act, first))?;",
+        replacement: "            st.define_user(name, verifier, (act, false))?;\n            if first {\n                st.define_owner(name)?;\n            }",
+        integration: &["logged::the_first_user_owns_the_database_in_its_own_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "lone-first-user-owns-nothing",
+        package: Package::Core,
+        breaks: "a log that holds the first user apart from its ownership replays it owning nothing, so the database has users and no owner",
+        file: "src/db/users.rs",
+        original: "        if owns || (created && self.owner.is_none()) {",
+        replacement: "        if owns {",
+        integration: &["logged::a_first_user_logged_apart_from_its_ownership_replays_as_the_owner"],
+        unit: &[],
+    },
+    Mutation {
+        name: "taken-record-sync-misuse",
+        package: Package::Replication,
+        breaks: "a sync of a record a later view took from the log fails as a misuse, which a client does not try again, not as a connection lost",
+        file: "replication/src/driver/log.rs",
+        original: "        if through <= core.op() && core.committed >= through {",
+        replacement: "        if through > core.op() {\n            return Some(Err(misuse(\"no such position\")));\n        }\n        if core.committed >= through {",
+        integration: &["driver::ended::a_sync_of_a_record_a_later_view_took_is_a_connection_lost"],
+        unit: &[],
+    },
+    Mutation {
+        name: "corrupt-not-cold",
+        package: Package::Core,
+        breaks: "the builder of a malformed stored field's error is not cold, so it is inlined into each read of a field (D2880)",
+        file: "src/bytes.rs",
+        original: "    #[cold]\n    #[inline(never)]\n    pub fn corrupt(",
+        replacement: "    #[inline(never)]\n    pub fn corrupt(",
+        integration: &[],
+        unit: &["bytes::tests::every_builder_of_an_error_is_cold"],
+    },
+    Mutation {
+        name: "wkb-points-order",
+        package: Package::Core,
+        breaks: "a stored line's points, read in one pass, are read in the other byte order (D2880)",
+        file: "src/geometry/wkb.rs",
+        original: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, little))).collect();",
+        replacement: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, !little))).collect();",
+        integration: &[],
+        unit: &["geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite"],
     },
 ];

@@ -85,6 +85,7 @@ mod regex;
 mod regex_vectors;
 mod rekey;
 mod rename;
+mod replication_admin;
 mod roles;
 mod routines;
 mod rtree;

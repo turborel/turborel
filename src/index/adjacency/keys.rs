@@ -43,6 +43,8 @@ const ROW_BYTES: usize = 8;
 const VERSIONS_BYTES: usize = 4;
 
 /// The error of a key or value not of this layout.
+#[cold]
+#[inline(never)]
 pub fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] an adjacency index's entry is not of its layout")
 }

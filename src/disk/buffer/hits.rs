@@ -90,8 +90,15 @@ impl Hints {
     fn table(&self) -> &Table {
         match self.current.load(Ordering::Acquire).checked_sub(1) {
             None => &self.first,
-            Some(n) => self.more.get(n).and_then(OnceLock::get).unwrap_or(&self.first),
+            Some(n) => self.grown(n),
         }
+    }
+
+    /// Table `n` of `more`, the one read once a pool has grown. It is kept
+    /// out of line so `table`, read on every hit, stays small.
+    #[inline(never)]
+    fn grown(&self, n: usize) -> &Table {
+        self.more.get(n).and_then(OnceLock::get).unwrap_or(&self.first)
     }
 
     /// Makes a table for a pool of `frames` frames, if they are past half
@@ -171,7 +178,8 @@ impl Hints {
 
 /// Why a frame was not taken from its page.
 pub(super) enum Kept {
-    /// Its latch is held, for as long as one read of its page takes.
+    /// Its latch is held, for as long as one read of its page takes, or
+    /// one look at the frame by a thread that wants another (RULES.md D2831).
     Latched,
     /// It is pinned, for as long as its holder likes.
     Pinned,
@@ -386,7 +394,7 @@ mod tests {
                 let made = pool.new_page(file).map(|(id, _)| id);
                 // Refused while every frame is held, which costs a round.
                 if let Ok(id) = made {
-                    pool.free_when_released(file, id).unwrap();
+                    pool.free(file, id).unwrap();
                 }
             }
         };

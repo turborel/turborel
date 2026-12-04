@@ -26,7 +26,10 @@ pub(crate) fn invalid(rule: &str, detail: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_ARGUMENT, rule, detail)
 }
 
-/// The spatial condition `state` of the rule `rule`.
+/// The spatial condition `state` of the rule `rule`, built out of line
+/// (RULES.md D2880).
+#[cold]
+#[inline(never)]
 pub(crate) fn failed(state: SqlState, rule: &str, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) {rule}] {detail}")).with_state(state)
 }

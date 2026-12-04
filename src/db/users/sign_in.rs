@@ -220,7 +220,7 @@ impl State {
             return Err(refused(&why));
         }
         if let Some(new) = kept {
-            self.define_user(name, Some(new), Act::Change)?;
+            self.define_user(name, Some(new), (Act::Change, false))?;
         }
         self.define_sign_in(name, sign_in)
     }

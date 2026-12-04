@@ -96,7 +96,8 @@ impl Database {
     }
 
     /// \[EXTENSION\] ALTER DATABASE REPLICATION MEMBERS of a database kept
-    /// by no group, `members` as written and as `parsed` (RULES.md D2930).
+    /// by no group, `members` as written and as `parsed`, asked by `by`
+    /// (RULES.md D2930, D2954).
     /// `grouping` makes it a group of one, and the other members are added
     /// by reconfiguring that group. Its work ends the service the
     /// statement's call was admitted under, so it is done as the
@@ -105,13 +106,18 @@ impl Database {
     /// # Errors
     ///
     /// As `Grouping::group`, and as `Database::reconfigure` of the group.
-    pub(in crate::db) fn group_in_place(&self, grouping: &dyn Grouping, members: &str, parsed: &[(u32, String)]) -> Result<()> {
+    pub(in crate::db) fn group_in_place(
+        &self,
+        grouping: &dyn Grouping,
+        (members, parsed): (&str, &[(u32, String)]),
+        by: Option<&str>,
+    ) -> Result<()> {
         let _own = Database::unadmitted();
         grouping.group(self, parsed)?;
         if parsed.len() > 1 {
-            return self.reconfigure_parsed(members, parsed);
+            return self.reconfigure_parsed((members, parsed), by);
         }
-        self.emit(&Event::Reconfigured { members: members.to_owned() });
+        self.emit(&Event::Reconfigured { members: members.to_owned(), by: by.map(str::to_owned) });
         Ok(())
     }
 
