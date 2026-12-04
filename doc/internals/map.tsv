@@ -286,7 +286,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	93a2caddd11d5107	
+06-tables	chapter	-	69e4561c62b985aa	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -343,7 +343,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2752	7d1af319681616bc	
 06-tables	decision	D2753	ba70904192bb087e	
 06-tables	decision	D2754	526fabcc986816e6	
-06-tables	decision	D2890	0000000000000000	
+06-tables	decision	D2890	c3ae051c4afe8277	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
