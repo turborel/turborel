@@ -107,7 +107,8 @@ fn a_parameter_compared_with_an_empty_string_keeps_its_value() {
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 B, xxi, §7.3, §7.7]
 /// RULES.md D3360. In a join's condition, of a join to a row of VALUES
 /// beside '', and of a derived table of such VALUES, a `?` compared with ''
-/// keeps its value. Regression test (R-TEST-7).
+/// keeps its value, and one beside 'x' is not cut to its one character.
+/// Regression test (R-TEST-7).
 #[test]
 fn a_parameter_in_a_join_keeps_its_value() {
     let (_db, s) = issue();
@@ -120,6 +121,8 @@ fn a_parameter_in_a_join_keeps_its_value() {
     assert_eq!(rows(&s, on_value, &[b()]), ["2"]);
     let (values, types) = thrice(&s, "SELECT T.N FROM T JOIN (VALUES (''), (?)) AS V (X) ON T.ORGANIZATION = V.X ORDER BY T.N", &[b()]);
     assert_eq!((values, types), (vec!["2".to_owned()], vec![LONGEST]), "the rows' type, widened");
+    let (values, types) = thrice(&s, "SELECT T.N FROM T JOIN (VALUES ('x'), (?)) AS V (X) ON T.ORGANIZATION = V.X", &[text("bz")]);
+    assert_eq!((values, types), (vec![], vec![LONGEST]), "'bz' is not cut to 'b'");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xxi, §8.2 GR3b, GR5c]
