@@ -272,10 +272,10 @@ since the last one (D473, 6.8) and bounded by
 the sample (D31). The row store saves them at each checkpoint, so a
 reopened database plans by them at once (D1093). A table opened with
 none saved gathers them on the first asking plan's thread, plans asking
-meanwhile waiting for that one pass (D1092, D1158). A table made does
-so too once rows are committed to it, so the plans made just after it
-is filled do not turn on whether the background pass came first
-(D3200). No other plan waits. A pass that found no row is not read of
+meanwhile waiting for that one pass (D1092, D1158). While the
+maintenance runs on threads of its own, a table made does so too once
+rows are committed to it, so the plans made just after it is filled do
+not turn on whether the background pass came first (D3200). No other plan waits. A pass that found no row is not read of
 a table holding rows, as it would have every filter keep none (D3201).
 
 A statement plans through one view of its statistics. A table's

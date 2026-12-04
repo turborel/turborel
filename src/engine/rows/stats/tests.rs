@@ -68,20 +68,16 @@ fn a_large_table_is_sampled_and_a_small_one_read_whole() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1092, first statistics. A table made has
-/// none while no row is committed to it, and asking makes no pass. A table
-/// opened gathers them on the thread of the plan that first asks, which is
-/// given them at once. Those asking after are given the same, and no pass
-/// is made again. MC/DC of the pass made by the asking takes a table
-/// opened with none (made) against one not opened, and one with some.
+/// none until a pass is made. A table opened gathers them on the thread of
+/// the plan that first asks, which is given them at once. Those asking
+/// after are given the same, and no pass is made again. MC/DC of the pass
+/// made by the asking takes a table opened with none (made) against one
+/// not opened, and one with some.
 #[test]
 fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
-    let empty = table_of(0);
-    assert!(empty.statistics().is_none(), "a table made of no row");
-    assert_eq!(empty.gathered.passes(), 0);
-    // Its rows counted as it opened, not as changes (`rows/counted.rs`).
     let table = table_of(1_000);
-    table.gathered.changes.store(0, std::sync::atomic::Ordering::Relaxed);
-    assert!(table.statistics().is_none(), "not opened");
+    assert!(table.statistics().is_none(), "a table made");
+    assert_eq!(table.gathered.passes(), 0);
     table.gathered.gather_when_asked();
     let stats = table.statistics().expect("gathered by the asking");
     assert!(stats.rows().is_some_and(|rows| (rows - 1_000.0_f64).abs() < 0.5_f64));
@@ -90,23 +86,29 @@ fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
     assert_eq!(table.gathered.passes(), 1, "made once");
 }
 
-/// Verifies: [DESIGN] RULES.md D3200. A table made gathers its first
+/// Verifies: [DESIGN] RULES.md D3200. Asked as the maintenance on threads
+/// of its own asks (`statistics_first`), a table made gathers its first
 /// statistics on the thread of the plan that first asks once rows are
 /// committed to it, and they count its rows. No pass is made again. A
 /// regression test (R-TEST-7). Planned before the maintenance thread made
 /// its pass, a table of rows had none, and an equality on it was taken to
 /// keep a hundredth of its rows, none of a small table. MC/DC of the first
-/// pass takes rows committed (made) against none (`a_table_opened_...`).
+/// pass takes rows committed (made) against none, and asked so (made)
+/// against asked as a plan under a policy run by the program.
 #[test]
 fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
+    let empty = table_of(0);
+    assert!(empty.statistics_first().is_none(), "no row committed");
+    assert_eq!(empty.gathered.passes(), 0);
     let table = table_of(35);
-    let stats = table.statistics().expect("gathered by the asking");
+    assert!(table.statistics().is_none(), "not asked so");
+    let stats = table.statistics_first().expect("gathered by the asking");
     assert!(stats.rows().is_some_and(|rows| (rows - 35.0_f64).abs() < 0.5_f64));
     let value = Value::Exact(Decimal::new(7, 0));
     let equal = stats.selectivity(1, crate::value::CompOp::Eq, &value).unwrap();
     assert!((equal * 35.0_f64 - 3.5_f64).abs() < 0.6_f64, "about a tenth of the rows: {equal}");
     assert_eq!(table.gathered.passes(), 1);
-    assert!(table.statistics().is_some());
+    assert!(table.statistics_first().is_some());
     assert_eq!(table.gathered.passes(), 1, "made once");
 }
 

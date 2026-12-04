@@ -776,12 +776,13 @@ says how the jobs JOBS lists are run
 
 COLUMN_STATISTICS *(extension)* shows what the planner's statistics
 hold of each column of a base table, the figures it estimates the rows
-of a query by. The plan that first reads a table's statistics gathers
-them, once rows are committed to the table, and the database's
-maintenance gathers them again as the table changes
-([Databases](../operator/03-databases.md#background-work)). Reading the
-view reads them as a plan does. Of a table no row was ever committed to
-each figure is NULL.
+of a query by. While the maintenance runs on threads of its own, the
+plan that first reads a table's statistics gathers them, once rows are
+committed to the table, and the maintenance gathers them again as the
+table changes ([Databases](../operator/03-databases.md#background-work)).
+Under JOBS.POLICY MANUAL they are gathered when the program runs the
+maintenance. Reading the view reads them as a plan does. Until they are
+gathered each figure is NULL.
 
 | Column | |
 |---|---|

@@ -247,8 +247,8 @@ under the checkpoint gate (D55). No transaction's end waits for it
 (D31). A plan waits for no pass but one. A table opened with no
 statistics saved has its first pass made by the plan that first asks
 for them, and plans asking meanwhile wait for that pass (D1092, D1158).
-A table made has its first pass made so once rows are committed to it
-(D3200). Every later pass is the maintenance job's (D35). A failure leaves the
+While the maintenance runs on threads of its own, a table made has its
+first pass made so once rows are committed to it (D3200). Every later pass is the maintenance job's (D35). A failure leaves the
 work for a later call.
 
 This rules out a commit that pays for a freeze, and a query that stalls

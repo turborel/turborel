@@ -184,8 +184,7 @@ fn rules_read_statistics() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D35 (the row store). A new table has no
-/// statistics while no row is committed to it, and the first ask after
-/// gathers them (RULES.md D3200); `analyze` gathers them; a table opened again
+/// statistics until gathered; `analyze` gathers them; a table opened again
 /// has none until first asked for, and the first ask gathers them from
 /// its newest committed rows, a bounded pass (RULES.md D1092), leaving
 /// nothing due.
@@ -203,7 +202,7 @@ fn tables_opened_have_statistics() {
     for n in 0..30 {
         t.insert(NO_TRANSACTION, vec![number(n)]).unwrap();
     }
-    assert_eq!(t.statistics().and_then(|s| s.rows()), Some(30.0), "30 rows committed: gathered by the first asking");
+    assert!(t.statistics().is_none(), "30 changes: not due, and nothing ended");
     t.analyze().unwrap();
     assert_eq!(t.statistics().and_then(|s| s.rows()), Some(30.0));
     let meta = t.meta();

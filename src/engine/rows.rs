@@ -381,7 +381,11 @@ impl TableStorage for RowTable {
 
     /// A table opened has those a checkpoint saved, else none until the plan first asking gathers them (RULES.md D1092, D1093).
     fn statistics(&self) -> Option<Arc<dyn Statistics>> {
-        self.statistics_asked()
+        self.statistics_asked(false)
+    }
+
+    fn statistics_first(&self) -> Option<Arc<dyn Statistics>> {
+        self.statistics_asked(true)
     }
 
     fn statistics_passes(&self) -> u64 {

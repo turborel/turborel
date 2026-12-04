@@ -453,6 +453,7 @@ mod statistical_set_functions;
 mod statistics;
 mod statistics_background;
 mod statistics_estimates;
+mod statistics_first;
 mod statistics_kept;
 mod statistics_small;
 mod statistics_stamped;

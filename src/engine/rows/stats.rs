@@ -16,10 +16,12 @@
 //! Its first statistics are those a checkpoint saved (`stats/saved.rs`,
 //! RULES.md D1093). If none were saved, the plan that first asks gathers
 //! them itself once recovery is done, and plans asking meanwhile wait for
-//! that one pass (RULES.md D1092, D1158). A table made gathers its first
-//! so too, once rows are committed to it, so no plan of a table holding
-//! rows is made without statistics while the maintenance thread is yet to
-//! make its pass (RULES.md D3200). If that pass fails, the database's
+//! that one pass (RULES.md D1092, D1158). While the maintenance runs on
+//! threads of its own, a table made gathers its first so too, once rows
+//! are committed to it, so no plan of a table holding rows turns on
+//! whether the maintenance thread made that pass first (RULES.md D3200).
+//! Under a policy that runs the maintenance only as the program asks, the
+//! first pass is that run's. If that pass fails, the database's
 //! maintenance thread gathers them (`TableStorage::maintain`), and the
 //! planner estimates without them meanwhile. Statistics whose pass found
 //! no row tell nothing of the rows committed since, so a table holding
@@ -309,14 +311,14 @@ impl Gathered {
     }
 
     /// Whether no pass has gathered them, and a table opened is to gather
-    /// its first as asked, or rows were committed to a table made. The
-    /// plan that asks then makes the first pass (`RowTable::gather_first`).
-    /// The lock of the statistics is not taken once a pass was made, as
-    /// every plan asks this.
-    fn first_due(&self) -> bool {
+    /// its first as asked, or, if `made` says a table made does too, rows
+    /// were committed to it. The plan that asks then makes the first pass
+    /// (`RowTable::gather_first`). The lock of the statistics is not taken
+    /// once a pass was made, as every plan asks this.
+    fn first_due(&self, made: bool) -> bool {
         let unseen = self.passes.load(Ordering::Acquire) == 0;
-        let asked = self.when_asked.load(Ordering::Relaxed) || self.changes.load(Ordering::Relaxed) > 0;
-        unseen && asked && self.get().is_none()
+        let filled = made && self.changes.load(Ordering::Relaxed) > 0;
+        unseen && (self.when_asked.load(Ordering::Relaxed) || filled) && self.get().is_none()
     }
 }
 
@@ -421,16 +423,16 @@ impl RowTable {
         self.gathered.due() && self.gathered.wanted()
     }
 
-    /// Gathers the first statistics of a table opened, or of a table made
-    /// once rows are committed to it, on the thread of the plan first
-    /// asking for them. Those asking meanwhile wait until they are gathered
+    /// Gathers the first statistics of a table opened, or, if `made`, of a
+    /// table made once rows are committed to it, on the thread of the plan
+    /// first asking for them. Those asking meanwhile wait until they are gathered
     /// (RULES.md D1092, D1158, D3200). It is tried once, and a failure
     /// leaves them due for the maintenance thread. A first pass of the
     /// maintenance thread holds the same lock (`gather_if_due`), so the
     /// asking plan waits for it too.
-    fn gather_first(&self) {
+    fn gather_first(&self, made: bool) {
         let gathered = &self.gathered;
-        if !gathered.first_due() {
+        if !gathered.first_due(made) {
             return;
         }
         let mut tried = lock_builtin(&gathered.first);
@@ -447,10 +449,11 @@ impl RowTable {
     }
 
     /// Its statistics, as a plan asks for them (`TableStorage::statistics`).
-    /// A table opened's first, and a table made's once it holds committed
-    /// rows, are gathered by the asking.
-    pub(super) fn statistics_asked(&self) -> Option<Arc<dyn Statistics>> {
-        self.gather_first();
+    /// A table opened's first are gathered by the asking, and, if `made`
+    /// asks it (`TableStorage::statistics_first`), a table made's once it
+    /// holds committed rows.
+    pub(super) fn statistics_asked(&self, made: bool) -> Option<Arc<dyn Statistics>> {
+        self.gather_first(made);
         self.gathered.answer(u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX))
     }
 

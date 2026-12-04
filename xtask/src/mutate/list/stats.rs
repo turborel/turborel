@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of sampled statistics, in the order they run.
-pub const STATS: [Mutation; 18] = [
+pub const STATS: [Mutation; 19] = [
     Mutation {
         name: "stats-large-read-whole",
         package: Package::Core,
@@ -55,10 +55,20 @@ pub const STATS: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a table made of committed rows gives the plans made before the maintenance thread's pass no statistics",
         file: "src/engine/rows/stats.rs",
-        original: "        let asked = self.when_asked.load(Ordering::Relaxed) || self.changes.load(Ordering::Relaxed) > 0;",
-        replacement: "        let asked = self.when_asked.load(Ordering::Relaxed);",
-        integration: &["column_statistics::statistics_gathered_by_the_job_are_stamped_when"],
+        original: "        let filled = made && self.changes.load(Ordering::Relaxed) > 0;",
+        replacement: "        let filled = false;",
+        integration: &["statistics_first::a_table_filled_is_planned_by_its_statistics_at_once"],
         unit: &["engine::rows::stats::tests::a_table_made_gathers_its_first_statistics_once_rows_are_committed"],
+    },
+    Mutation {
+        name: "stats-first-asked-as-by-a-program",
+        package: Package::Core,
+        breaks: "a table filled while the maintenance runs on its own threads is planned without statistics until that thread's pass",
+        file: "src/db/state.rs",
+        original: "        let stats = if automatic { storage.statistics_first() } else { storage.statistics() };",
+        replacement: "        let stats = storage.statistics();",
+        integration: &["statistics_first::a_table_filled_is_planned_by_its_statistics_at_once"],
+        unit: &[],
     },
     Mutation {
         name: "stats-empty-pass-given",

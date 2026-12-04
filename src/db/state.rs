@@ -38,6 +38,7 @@ use crate::stats::keyed::{KeyIndex, Keyed};
 use crate::storage::{StorageEngine, TableOption, TableStorage};
 use crate::sync::lock_builtin;
 use crate::system::SystemTables;
+use crate::threads::JobPolicy;
 use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
 use crate::value::collation::Collation;
 use crate::value::types::TypeRegistry;
@@ -470,7 +471,10 @@ impl State {
     pub fn statistics(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
         let storage = self.storage.get(table)?;
         let (wanted, passes) = (storage.statistics_wanted(), storage.statistics_passes());
-        let stats = storage.statistics();
+        // While the maintenance runs on its own threads, a table's first
+        // pass is the asking plan's (RULES.md D3200).
+        let automatic = JobPolicy::of(self.settings.word(settings::JOBS_POLICY)) == JobPolicy::Automatic;
+        let stats = if automatic { storage.statistics_first() } else { storage.statistics() };
         if storage.statistics_passes() != passes
             && let Ok(lock) = self.lock_of(table)
         {
