@@ -38817,10 +38817,15 @@ they read parsed nodes. A loop that kept the window and the stripe in
 locals, or searched the leaf for the next entry held, did more work a
 call than the plain loop, as most entries a window reads are given. The
 loop of D2752 is kept out of line, since set inline its state was made
-ready at every call, a plain leaf's too. A
+ready at every call, a plain leaf's too. An intersection join pairs two
+leaves of none so too, by the loop it had before D2752, and any other
+pair by the loop that gives the rows of each entry standing for overflow
+rows, kept out of line. A
 unit test scans a tree of distinct points, whole and by a window, and
 holds that the loop for overflow rows is never entered, and that a tree
-of a duplicated rectangle enters it and gives every row.
+of a duplicated rectangle enters it and gives every row. A join of trees
+holding such entries gives every pair of their rows, as an earlier test
+holds, which pairing every pair of leaves as plain fails.
 
 #### D2895. The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part
 

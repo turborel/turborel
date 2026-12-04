@@ -6,7 +6,8 @@
 //! old generation dropped at once, an overflow tree the meta page does not
 //! name, generations given twice, rows read in turns that stop at the
 //! first (D2890), a leaf read for overflow rows that holds none or not
-//! read for them though it holds some (D2894), and a nearest search's
+//! read for them though it holds some (D2894), a join's pair of leaves
+//! paired as plain though one holds some (D2894), and a nearest search's
 //! overflow rows named by another rectangle's place (D2896).
 
 use super::{Mutation, Package};
@@ -29,7 +30,7 @@ const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWE
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 19] = [
+pub const RTREE_OVERFLOW: [Mutation; 20] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -219,5 +220,15 @@ pub const RTREE_OVERFLOW: [Mutation; 19] = [
         replacement: "                Item::Rows(0, 0)\n",
         integration: &[],
         unit: &["engine::rtree::tests::overflow_reads::nearest_neighbours_keep_each_rectangles_overflow_rows_apart"],
+    },
+    Mutation {
+        name: "rtree-overflow-join-plain",
+        package: Package::Core,
+        breaks: "a join pairs two leaves as plain though one holds an entry standing for overflow rows, so that entry pairs as one row",
+        file: "src/engine/rtree/join.rs",
+        original: "            let plain = !left.overflowing && !right.overflowing;\n",
+        replacement: "            let plain = true;\n",
+        integration: &[],
+        unit: &["engine::rtree::tests::overflow_reads::a_join_pairs_every_overflow_row"],
     },
 ];

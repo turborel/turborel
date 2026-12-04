@@ -6,7 +6,9 @@
 //! sibling of the left side is paired with the entire original right
 //! group, and the right side's sibling with the current left node.
 //! Entries standing for overflow rows give the pairs of their rows
-//! (`product.rs`).
+//! (`product.rs`). Two leaves of none, as their parse found, are paired by
+//! the loop of a plain tree, kept apart from the one that looks for such
+//! entries (RULES.md D2894).
 
 mod product;
 
@@ -65,9 +67,15 @@ struct Leaves {
     /// The pairs of the rows of a meeting pair of entries, either of which
     /// stands for overflow rows, not yet given.
     product: Option<Product>,
+    /// Neither leaf holds an entry standing for overflow rows.
+    plain: bool,
 }
 
 impl Leaves {
+    /// The next pair of leaves either of which holds an entry standing for
+    /// overflow rows, kept out of `Join::next` so a plain pair's call sets
+    /// up none of its state.
+    #[inline(never)]
     fn next(&mut self, trees: (&RTree, &RTree)) -> Option<Result<Joined>> {
         loop {
             if let Some(product) = &mut self.product {
@@ -139,7 +147,8 @@ impl Join {
             return Ok(());
         }
         if left.level == 0 && right.level == 0 {
-            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0, product: None });
+            let plain = !left.overflowing && !right.overflowing;
+            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0, product: None, plain });
             return Ok(());
         }
         if left.level >= right.level { self.children(current, left, Side::Left, b) } else { self.children(current, right, Side::Right, a) }
@@ -194,7 +203,12 @@ impl Iterator for Join {
         }
         loop {
             if let Some(leaves) = &mut self.leaves {
-                match leaves.next((&self.left, &self.right)) {
+                let found = if leaves.plain {
+                    leaves.next_meeting().map(|(left, right)| Ok(((left.bounds, left.id), (right.bounds, right.id))))
+                } else {
+                    leaves.next((&self.left, &self.right))
+                };
+                match found {
                     Some(Ok(pair)) => return Some(Ok(pair)),
                     Some(Err(error)) => {
                         self.failed = true;
