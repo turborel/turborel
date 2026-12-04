@@ -303,7 +303,7 @@ impl Run {
             next = next.checked_add(1).unwrap();
             let s = db.session("APP");
             match s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()) {
-                Ok(_) => committed.push(next),
+                Ok(()) => committed.push(next),
                 Err(e) => last = e.to_string(),
             }
             drop(s.rollback());

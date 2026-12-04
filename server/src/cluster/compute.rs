@@ -78,6 +78,9 @@ struct Writer {
     address: String,
     /// The clock it waits by, its patience and its tick.
     timing: (Arc<dyn Clock>, Duration, Duration),
+    /// Whether its database writes, promoted. A try to serve again that
+    /// fails leaves it false, so the next watch tries again.
+    serving: AtomicBool,
 }
 
 /// An error of the compute node's.
@@ -190,7 +193,14 @@ impl Writer {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
         })?;
         let waits = (Arc::clone(clock), config.patience, config.tick);
-        let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone(), timing: waits };
+        let writer = Writer {
+            db: db.clone(),
+            log,
+            nonce: turborel_replication::nonce(),
+            address: config.address.clone(),
+            timing: waits,
+            serving: AtomicBool::new(false),
+        };
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
         patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
@@ -203,6 +213,7 @@ impl Writer {
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
         writer.serve_from(holds)?;
+        writer.serving.store(true, Ordering::Release);
         Ok(writer)
     }
 
@@ -230,15 +241,24 @@ impl Writer {
         }
     }
 
-    /// Serves again if the database's log failed. Whether the node goes
-    /// on: it stops once another writer holds the range.
+    /// Serves again if the database's log failed, or an earlier try to
+    /// serve again did (RULES.md D3115). Whether the node goes on: it stops
+    /// once another writer holds the range.
     fn watch_once(&self) -> bool {
-        let Some(why) = self.db.log_failure() else { return true };
-        let Err(e) = self.serve_again() else { return true };
+        let failure = self.db.log_failure();
+        if failure.is_none() && self.serving.load(Ordering::Acquire) {
+            return true;
+        }
+        let why = failure.map_or_else(|| "an earlier try to serve again failed".to_owned(), |e| e.msg);
+        self.serving.store(false, Ordering::Release);
+        let Err(e) = self.serve_again() else {
+            self.serving.store(true, Ordering::Release);
+            return true;
+        };
         if e.code == Code::Api {
             // Another writer holds the range now, or the database is
             // gone: the node stops.
-            let _stopped = self.db.stop_node(&format!("{}; then {}", why.msg, e.msg));
+            let _stopped = self.db.stop_node(&format!("{why}; then {}", e.msg));
             return false;
         }
         self.db.tell(&turborel::diagnostics::Event::Failed(e));

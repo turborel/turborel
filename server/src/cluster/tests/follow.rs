@@ -90,6 +90,6 @@ fn a_writer_whose_log_stays_short_of_its_claim_fails_in_time() {
     let waits: &dyn Clock = &clock;
     let timing = (waits, Duration::from_secs(1_u64), Duration::from_millis(10_u64));
     let failed = caught_up((Lsn(10_u64), Lsn(1_u64)), timing, read, |_| Ok(()));
-    assert!(failed.is_err_and(|e| e.to_string().contains("D3114")));
+    assert!(failed.is_err_and(|e| e.msg.contains("short of the claim")));
     assert!(clock.now() >= Duration::from_secs(1_u64));
 }
