@@ -57,16 +57,18 @@ fn a_filter_of_no_disjunction_is_not_taken_apart() {
 fn a_shared_conjunct_of_a_disjunction_is_still_taken_out() {
     let a = compared(0, CompOp::Gt, 1);
     let (x, y) = (compared(1, CompOp::Gt, 2), compared(1, CompOp::Gt, 3));
-    let cond = Cond::Or(Box::new(and(a.clone(), x.clone())), Box::new(and(a.clone(), y.clone())));
-    let (out, taken) = applied(cond);
-    let Some(LogicalPlan::Filter { cond, .. }) = out else { panic!("factored") };
-    assert!(same_cond(&cond, &and(a.clone(), Cond::Or(Box::new(x.clone()), Box::new(y.clone())))), "{cond:?}");
+    let either = |p: &Cond, q: &Cond| Cond::Or(Box::new(and(p.clone(), x.clone())), Box::new(and(q.clone(), y.clone())));
+    let factored = |given: Cond| match applied(given) {
+        (Some(LogicalPlan::Filter { cond, .. }), taken) => (cond, taken),
+        (other, _) => panic!("factored: {other:?}"),
+    };
+    let shared = and(a.clone(), Cond::Or(Box::new(x.clone()), Box::new(y.clone())));
+    let (common, taken) = factored(either(&a, &a));
+    assert!(same_cond(&common, &shared), "{common:?}");
     assert_eq!(taken, 1);
     let e = compared(0, CompOp::Eq, 5);
     let flipped = Cond::Compare(number(5), CompOp::Eq, Expr::Column(0));
-    let (out, _) = applied(Cond::Or(Box::new(and(e.clone(), x.clone())), Box::new(and(flipped, y.clone()))));
-    let Some(LogicalPlan::Filter { cond, .. }) = out else { panic!("factored, either order") };
-    assert!(same_cond(&cond, &and(e, Cond::Or(Box::new(x.clone()), Box::new(y.clone())))), "{cond:?}");
-    let other = Cond::Or(Box::new(and(compared(0, CompOp::Gt, 4), x)), Box::new(and(a, y)));
-    assert!(applied(other).0.is_none(), "no conjunct shared");
+    let (ordered, _) = factored(either(&e, &flipped));
+    assert!(same_cond(&ordered, &and(e, Cond::Or(Box::new(x.clone()), Box::new(y.clone())))), "either order: {ordered:?}");
+    assert!(applied(either(&compared(0, CompOp::Gt, 4), &a)).0.is_none(), "no conjunct shared");
 }
