@@ -209,6 +209,39 @@ fn a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D2900, D2751. Whether a chain may hold a
+/// key past a page is told from its slots. A chain of 1,000 keys of a row
+/// each, made several pages long as its shape is held, may not, and holds
+/// no key `heavy` finds. A chain of one key of 300 entries over two pages,
+/// neither holding a page of them, may, and `heavy` finds the key.
+/// Regression test (R-TEST-7). Each page an insert added to a chain read
+/// and copied every entry of it, and counted each key, to find none past
+/// a page.
+#[test]
+fn a_chain_tells_from_its_slots_whether_a_key_outgrew_a_page() {
+    let (pool, file) = pool(64);
+    let light = HashTable::create(Arc::clone(&pool), file).unwrap().of_rows();
+    light.hold_shape();
+    for n in 0..1_000 {
+        light.insert(&other(n), &row(n)).unwrap();
+    }
+    let head = light.head(0).unwrap();
+    let pages = light.chain(head).unwrap().0;
+    assert!(pages.len() > 2 && light.buckets() == 1, "{} pages in {} buckets", pages.len(), light.buckets());
+    assert!(!light.may_outgrow(head).unwrap(), "no key of a row passes a page");
+    assert!(light.heavy(&pages, None).unwrap().is_empty());
+    let plain = HashTable::create(pool, file).unwrap();
+    plain.hold_shape();
+    for n in 0..300_u64 {
+        plain.insert(HOT, &n.to_le_bytes()).unwrap();
+    }
+    let hot_head = plain.head(0).unwrap();
+    let hot_pages = plain.chain(hot_head).unwrap().0;
+    assert_eq!(hot_pages.len(), 2, "the key's entries over two pages");
+    assert!(plain.may_outgrow(hot_head).unwrap(), "a key over two pages may pass one");
+    assert_eq!(plain.heavy(&hot_pages, None).unwrap().len(), 1);
+}
+
 /// Verifies: [DESIGN] RULES.md D2751. A table not of rows, a spill area's,
 /// keeps a key of many entries in its chain, in the order added, and a
 /// value of a marker's length is a value there. A table of rows refuses a

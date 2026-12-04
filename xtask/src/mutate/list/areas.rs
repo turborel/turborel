@@ -35,6 +35,7 @@ mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
+mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
 mod mended_lookups;
@@ -487,7 +488,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 13] {
+fn newest() -> [&'static [Mutation]; 14] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -502,6 +503,7 @@ fn newest() -> [&'static [Mutation]; 13] {
         &super::rtree_overflow::RTREE_OVERFLOW,
         &held_frees::HELD_FREES,
         &super::replication_admin::REPLICATION_ADMIN,
+        &kept_costs::KEPT_COSTS,
     ]
 }
 
