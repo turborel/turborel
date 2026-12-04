@@ -39,6 +39,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
+02-invariants	decision	D1640	0000000000000000	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
 02-invariants	decision	D19	e3562c4d5bfc3b70	
 02-invariants	decision	D220	79999babea857988	
@@ -56,6 +57,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D30	b5dc0e6e974366d1	
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	e90ba851fb2d7c6b	
+02-invariants	decision	D3400	0000000000000000	
 02-invariants	decision	D38	2274628ff1bacfe1	
 02-invariants	decision	D45	a546b280b14cfe83	
 02-invariants	decision	D470	7d0c387cd246d57f	
