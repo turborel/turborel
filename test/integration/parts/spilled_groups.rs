@@ -311,8 +311,8 @@ fn a_crossing_second_grouping_past_the_grant_gives_its_rows() {
 fn a_pairs_first_rows_past_the_grant_are_the_plans() {
     let (db, a, threads) = table();
     let queries = [
-        "SELECT 1, G, COUNT(DISTINCT N / 2) FROM C WHERE G < 8000 GROUP BY G ORDER BY 3 DESC FETCH FIRST 2 ROWS ONLY",
-        "SELECT 1, G, COUNT(DISTINCT N / 40) FROM C WHERE G < 8000 GROUP BY G ORDER BY 3 DESC OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY",
+        "SELECT 1, G, COUNT(DISTINCT FLOOR(N / 2)) FROM C WHERE G < 8000 GROUP BY G ORDER BY 3 DESC FETCH FIRST 2 ROWS ONLY",
+        "SELECT 1, G, COUNT(DISTINCT FLOOR(N / 40)) FROM C WHERE G < 8000 GROUP BY G ORDER BY 3 DESC OFFSET 1 ROWS FETCH FIRST 2 ROWS ONLY",
     ];
     let in_memory: Vec<Vec<String>> = queries.iter().map(|q| alone(&a, q)).collect();
     let groups: u64 = alone(&a, "SELECT COUNT(*) FROM (SELECT G FROM C WHERE G < 8000 GROUP BY G) AS X").concat().parse().unwrap();
