@@ -501,7 +501,7 @@ impl HashTable {
             self.shape.store(grown.packed(), Ordering::Release);
             let mut stay = Rewriter::over(self, pages.clone());
             self.each_entry((&pages, staying), &mut |h, e| if h & wide == image { Ok(()) } else { stay.push(h, e) })?;
-            stay.finish()?.iter().try_for_each(|p| self.pool.free_when_released(self.file, *p))
+            stay.finish()?.iter().try_for_each(|p| self.pool.free(self.file, *p))
         })?;
         self.write_directory(directory, grown)?;
         self.write_meta(directory, grown)
@@ -542,7 +542,7 @@ impl HashTable {
             self.each_entry((&gone, gone_held), &mut |h, e| merged.push(h, e))?;
             let freed = merged.finish()?;
             self.shape.store(after.packed(), Ordering::Release);
-            freed.iter().chain(&gone).try_for_each(|p| self.pool.free_when_released(self.file, *p))
+            freed.iter().chain(&gone).try_for_each(|p| self.pool.free(self.file, *p))
         })?;
         self.write_directory(directory, after)?;
         self.write_meta(directory, after)
