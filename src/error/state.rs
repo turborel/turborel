@@ -1,16 +1,12 @@
-//! \[EXTENSION\] SQLSTATE values beside SQLCODE values. Each is a class of
-//! two characters and a subclass of three [ISO/IEC 9075:1992 §22.1, Table
-//! 23]. X3.135-1986 has only SQLCODE, and SQLSTATE is its successor's
-//! preferred status parameter.
+//! \[EXTENSION\] SQLSTATE values beside SQLCODE values. Each is a class of two characters and a subclass of three
+//! [ISO/IEC 9075:1992 §22.1, Table 23]. X3.135-1986 has only SQLCODE, and SQLSTATE is its successor's preferred
+//! status parameter.
 //!
-//! A statement that breaks a Format, Syntax Rule or Access Rule raises
-//! syntax error or access rule violation, 42000, whether it is invoked
-//! directly [ISO/IEC 9075-2:2023 §22.1 GR6a] or prepared [§20.7 GR6c].
-//! SQL:2023's classes [§24.1, Table 40] have neither SQL-92's class 2A of
-//! direct invocation nor its 37 of dynamic SQL, and the newer standard
-//! prevails (RULES.md D971). Conditions this implementation defines are in
-//! class TB, as a class beginning with T is implementation-defined
-//! [§24.1]. The subclass is the SQLCODE's digits.
+//! A statement that breaks a Format, Syntax Rule or Access Rule raises syntax error or access rule violation,
+//! 42000, whether it is invoked directly [ISO/IEC 9075-2:2023 §22.1 GR6a] or prepared [§20.7 GR6c]. SQL:2023's
+//! classes [§24.1, Table 40] have neither SQL-92's class 2A of direct invocation nor its 37 of dynamic SQL, and
+//! the newer standard prevails (RULES.md D971). Conditions this implementation defines are in class TB, as a
+//! class beginning with T is implementation-defined [§24.1]. The subclass is the SQLCODE's digits.
 
 use std::fmt;
 

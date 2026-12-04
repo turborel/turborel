@@ -576,7 +576,7 @@ fn a_following_database_opens_through_what_its_group_knows_committed() {
 
 /// Verifies: [DESIGN] RULES.md D1427. A login begun before its database
 /// was deposed and opened again in place is refused as a connection
-/// rejected (SQLSTATE 08004), as its exchange may have read the users of
+/// rejected (SQLSTATE 08T02), as its exchange may have read the users of
 /// the state the reopen began from, which has none. Regression test
 /// (R-TEST-7). A node that listed a user refused their login as a wrong
 /// password.
