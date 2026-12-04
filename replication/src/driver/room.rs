@@ -20,11 +20,20 @@
 //! A report is the tag, the start's number, and the bytes the files hold
 //! less the free pages, the reserve, and the limit, each eight bytes. One
 //! malformed is dropped as one lost.
+//!
+//! \[DESIGN\] The database's own room also bounds the log the driver
+//! keeps (RULES.md D3421). Retention keeps no more of the log before the
+//! last checkpoint than its share of the database's limit
+//! (`Space::retained`), whatever REPLICATION.RETAIN_BYTES asks, so the
+//! journal in `log/` stands within the limit beside the files. As the
+//! bound first bites, and again as it bites at another value, the database
+//! is told (`Standby::tell_bound`).
 
 use std::collections::BTreeMap;
 
 use turborel::bytes::{Put, Reader};
 use turborel::db::Standby;
+use turborel::diagnostics::StorageBound;
 use turborel::files::{Space, UNBOUNDED};
 
 use super::{Core, Driver};
@@ -55,12 +64,29 @@ pub(super) struct Rooms {
     told: Option<(Space, u64)>,
     /// The last room each member told.
     heard: BTreeMap<ReplicaId, Space>,
+    /// The bytes retention was last held to by the limit, if it was, and
+    /// the bound to tell, once it bites anew.
+    retained: (Option<u64>, Option<StorageBound>),
 }
 
 impl Rooms {
     /// None heard yet, for a driver whose start is numbered `start`.
     pub(super) fn new(start: u64) -> Rooms {
-        Rooms { start, own: None, told: None, heard: BTreeMap::new() }
+        Rooms { start, own: None, told: None, heard: BTreeMap::new(), retained: (None, None) }
+    }
+
+    /// \[DESIGN\] The bytes of the log before the last checkpoint that
+    /// retention keeps of the `asked` REPLICATION.RETAIN_BYTES, held to
+    /// their share of its database's limit (RULES.md D3421). A bound that
+    /// bites anew is kept to tell.
+    pub(super) fn retained(&mut self, asked: u64) -> u64 {
+        let Some(own) = self.own else { return asked };
+        let kept = own.retained(asked);
+        let bites = (kept < asked).then_some(kept);
+        if bites != self.retained.0 {
+            self.retained = (bites, bites.map(|kept| StorageBound::Retained { kept, asked, max: own.max }));
+        }
+        kept
     }
 
     /// The report of `own`, as a frame.
@@ -120,15 +146,19 @@ impl Driver {
     /// \[DESIGN\] Looks at the room of `db`, its database, to tell the
     /// group at the next tick, and gives `db` the least room the members
     /// told (RULES.md D1483). A driver failed still does, as its database
-    /// keeps serving reads.
+    /// keeps serving reads. A bound retention met anew is told to `db`
+    /// (RULES.md D3421).
     pub fn share_room(&self, db: &dyn Standby) {
         let own = db.space();
-        let least = {
+        let (least, bound) = {
             let mut core = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             core.rooms.own = own;
-            core.rooms.least(&core.transport.members())
+            (core.rooms.least(&core.transport.members()), core.rooms.retained.1.take())
         };
         db.hold_group(least);
+        if let Some(bound) = bound {
+            db.tell_bound(bound);
+        }
     }
 }
 

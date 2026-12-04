@@ -30,8 +30,10 @@
 use std::time::Duration;
 
 mod replica;
+mod storage;
 
 pub use replica::ReplicaChange;
+pub use storage::StorageBound;
 
 use crate::db::Opened;
 use crate::error::{Code, SqlError};
@@ -247,6 +249,12 @@ pub enum Event {
         /// Why.
         cause: Overdue,
     },
+    /// \[DESIGN\] STORAGE.MAX_BYTES bound a file the database grows on its
+    /// own, as `bound` says (RULES.md D3420 to D3424).
+    StorageBound {
+        /// Where, and by how much.
+        bound: StorageBound,
+    },
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -453,6 +461,7 @@ impl Event {
             | Event::SlowStatement { .. }
             | Event::FilesReopened { .. }
             | Event::CheckpointOverdue { .. }
+            | Event::StorageBound { .. }
             | Event::StopHurried { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }

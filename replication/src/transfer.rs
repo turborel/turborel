@@ -35,7 +35,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::plugin::payload::replication::{file_owner_name, file_owner_of};
 
 pub use self::pages::{BLOCK, PageDifferences};
@@ -60,6 +60,10 @@ pub const ANSWER: u8 = crate::capabilities::tags::ANSWER;
 ///   another fetch, is asked again (`Fetching::request` after
 ///   `Fetching::waited`), never installed. An answer of another export
 ///   than the fetch began with restarts the fetch.
+/// * \[DESIGN\] A built-in fetch whose staged write is refused at
+///   STORAGE.MAX_BYTES (SQLSTATE 53100) lets what it staged go and begins
+///   again from the manifest after `ROOM_WAIT_TICKS`, rather than failing
+///   (RULES.md D3423).
 /// * Frames begin with `REQUEST` or `ANSWER`.
 pub trait StateTransfer: Send + Sync {
     /// Its name, for the operator.
@@ -107,6 +111,11 @@ pub trait Fetching: Send {
 pub const PIECE: usize = 1 << 20;
 /// \[DESIGN\] The ticks a fetch waits for an answer before it asks again.
 pub(crate) const ASK_AGAIN_TICKS: u64 = 5;
+/// \[DESIGN\] The ticks a fetch waits, once a staged write was refused
+/// at STORAGE.MAX_BYTES, before it begins again from the manifest (RULES.md
+/// D3423). They are those after which a member's room unchanged is told
+/// again (`driver/room.rs`), the cadence at which the group looks at room.
+pub(crate) const ROOM_WAIT_TICKS: u64 = crate::vr::HEARTBEAT_TICKS;
 /// What a frame is called in errors.
 const FRAME: &str = "state transfer frame";
 /// A request for the manifest, or for a piece of a file.
@@ -191,6 +200,14 @@ pub(crate) fn unstage(fs: &dyn FileSystem, files: &mut Vec<ExportedFile>) -> Res
     Ok(())
 }
 
+/// \[DESIGN\] Whether `e`, a fetch's failure to stage, is a write refused
+/// at STORAGE.MAX_BYTES (SQLSTATE 53100, RULES.md D3423). The fetch then
+/// lets what it staged go and waits `ROOM_WAIT_TICKS` to begin again,
+/// rather than failing the driver, and the database told it refused.
+pub(crate) fn refused_for_room(e: &SqlError) -> bool {
+    e.sqlstate() == SqlState::DISK_FULL
+}
+
 /// The state a fetch staged in `files` of `fs`, its image `image`, once it
 /// is `done`.
 pub(crate) fn fetched_state(
@@ -239,7 +256,7 @@ impl StateTransfer for WholeFiles {
             files: Vec::new(),
             at: 0,
             done: false,
-            waited: ASK_AGAIN_TICKS,
+            waited: (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS),
             open: None,
         }))
     }
@@ -288,17 +305,19 @@ struct Fetch {
     /// How far the file being fetched is staged.
     at: u64,
     done: bool,
-    waited: u64,
+    /// The ticks waited since the last request, and those to wait before
+    /// the next.
+    waited: (u64, u64),
     /// The staged file being written.
     open: Option<(usize, Box<dyn DiskFile>)>,
 }
 
 impl Fetching for Fetch {
     fn request(&mut self) -> Option<Vec<u8>> {
-        if self.done || self.waited < ASK_AGAIN_TICKS {
+        if self.done || self.waited.0 < self.waited.1 {
             return None;
         }
-        self.waited = 0;
+        self.waited = (0, ASK_AGAIN_TICKS);
         if self.image.is_none() {
             return Some(request(self.number, MANIFEST, 0, 0));
         }
@@ -307,10 +326,29 @@ impl Fetching for Fetch {
     }
 
     fn waited(&mut self) {
-        self.waited = self.waited.saturating_add(1);
+        self.waited.0 = self.waited.0.saturating_add(1);
     }
 
     fn take(&mut self, frame: &[u8]) -> Result<bool> {
+        let taken = self.take_answer(frame);
+        taken.or_else(|e| {
+            if !refused_for_room(&e) {
+                return Err(e);
+            }
+            self.restart()?;
+            self.waited = (0, ROOM_WAIT_TICKS);
+            Ok(false)
+        })
+    }
+
+    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
+        fetched_state(self.done, self.fs, self.image, self.files)
+    }
+}
+
+impl Fetch {
+    /// `take`'s work, the answer `frame` taken and staged.
+    fn take_answer(&mut self, frame: &[u8]) -> Result<bool> {
         let mut r = Reader::received(frame, FRAME);
         if r.u8()? != ANSWER || r.u64()? != self.number {
             return Ok(self.done);
@@ -338,16 +376,10 @@ impl Fetching for Fetch {
             },
             other => return Err(r.corrupt(&format!("{other} is the tag of no answer"))),
         }
-        self.waited = ASK_AGAIN_TICKS;
+        self.waited = (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS);
         Ok(self.done)
     }
 
-    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        fetched_state(self.done, self.fs, self.image, self.files)
-    }
-}
-
-impl Fetch {
     /// Writes the piece `r` holds, of the file open, the next file opened
     /// once it is whole. False if it is of no file open, or not where the
     /// fetch is in it.
@@ -405,6 +437,19 @@ impl Staged {
     /// The export of `image` whose files `files` lists, staged in `fs`.
     pub(crate) fn new(fs: Arc<dyn FileSystem>, image: Vec<u8>, files: Vec<ExportedFile>) -> Staged {
         Staged { fs, image, files, open: BTreeMap::new() }
+    }
+}
+
+/// \[DESIGN\] What was staged goes once the export is let go, installed
+/// or not, as an install copies it into place and nothing reads it after
+/// (RULES.md D3423). So it takes no room STORAGE.MAX_BYTES counts until
+/// the next fetch begins.
+impl Drop for Staged {
+    fn drop(&mut self) {
+        self.open.clear();
+        for staged in &self.files {
+            self.fs.discard(&staged.path);
+        }
     }
 }
 

@@ -3,7 +3,8 @@
 //! nothing needs that could not be removed (`FileSystem::discard`). It
 //! also tells when FILES.MAX_OPEN is too low for the work, that is, when
 //! more files are opened again in a minute than it lets be open. That is
-//! told at most once a minute.
+//! told at most once a minute, and so is a write of a scratch file refused
+//! at STORAGE.MAX_BYTES (`room/scratch.rs`).
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -23,11 +24,13 @@ const WINDOW: Duration = Duration::from_secs(60);
 pub(super) struct Teller {
     events: RwLock<Arc<dyn Diagnostics>>,
     window: Mutex<Window>,
+    /// When a scratch write refused was last told.
+    bound: Mutex<Option<Instant>>,
 }
 
 impl Default for Teller {
     fn default() -> Teller {
-        Teller { events: RwLock::new(Arc::new(NoDiagnostics)), window: Mutex::default() }
+        Teller { events: RwLock::new(Arc::new(NoDiagnostics)), window: Mutex::default(), bound: Mutex::default() }
     }
 }
 
@@ -54,6 +57,17 @@ impl Registry {
     /// Tells failure `e`, which no caller is left to tell.
     pub(super) fn tell_failed(&self, e: &SqlError) {
         self.tell(&Event::Failed(e.clone()));
+    }
+
+    /// Whether a scratch write refused at `now` is told, as none was in the
+    /// last span. If so, it is noted as told.
+    pub(super) fn bound_due(&self, now: Instant) -> bool {
+        let mut told = self.teller.bound.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.is_some_and(|at| now.saturating_duration_since(at) < WINDOW) {
+            return false;
+        }
+        *told = Some(now);
+        true
     }
 
     /// Counts a file opened again, at `now`. Past the limit in the span, it

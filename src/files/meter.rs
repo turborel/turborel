@@ -18,7 +18,9 @@
 //! are in the directory. A backup's target and the archive's are not, as
 //! they are elsewhere. A file written there by another file system than
 //! the database's, as a state transfer of pages writes its staged files,
-//! is counted as the database next opens.
+//! is counted as the database next opens, unless that file system tells
+//! the count as it writes, as a state transfer's staging does
+//! (`room/staged.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,9 +31,9 @@ use super::{FileKind, Handle, Registry};
 use crate::disk::io::{DiskFile, FileSystem, OpenMode};
 use crate::error::Result;
 
-/// How many parts of the count are kept apart, the side files and the
-/// catalog (`Part::at`).
-const PARTS_KEPT: usize = 2;
+/// How many parts of the count are kept apart, the side files, the
+/// catalog and a state transfer's staged files (`Part::at`).
+const PARTS_KEPT: usize = 3;
 
 /// The parts of the count kept apart, as the room a checkpoint needs is
 /// derived from them (`room.rs`).
@@ -41,6 +43,9 @@ pub(super) enum Part {
     Shadow,
     /// The catalog's files.
     Catalog,
+    /// A state transfer's staged files, which an install copies into place
+    /// (`room/scratch.rs`).
+    Transfer,
     /// Every other file.
     Other,
 }
@@ -51,13 +56,13 @@ impl Part {
         match FileKind::of(path) {
             FileKind::Shadow => Part::Shadow,
             FileKind::Catalog => Part::Catalog,
+            FileKind::Transfer => Part::Transfer,
             FileKind::Data
             | FileKind::Log
             | FileKind::Undo
             | FileKind::Groups
             | FileKind::Spill
             | FileKind::Opened
-            | FileKind::Transfer
             | FileKind::Plugin
             | FileKind::Server
             | FileKind::Other => Part::Other,
@@ -69,6 +74,7 @@ impl Part {
         match self {
             Part::Shadow => Some(0),
             Part::Catalog => Some(1),
+            Part::Transfer => Some(2),
             Part::Other => None,
         }
     }
@@ -82,6 +88,13 @@ pub(super) struct Cell {
     /// Whether it is still counted. A file removed while a handle of it is
     /// open moves the count no more.
     live: AtomicBool,
+}
+
+impl Cell {
+    /// The file's length as the count holds it.
+    pub(super) fn bytes(&self) -> u64 {
+        self.bytes.load(Ordering::Acquire)
+    }
 }
 
 /// \[DESIGN\] What the count is of: the file system the database was given,
@@ -166,6 +179,27 @@ impl Meter {
             Arc::new(Cell { bytes: AtomicU64::new(bytes), part, live: AtomicBool::new(true) })
         });
         Some(Arc::clone(found))
+    }
+
+    /// The length the count holds of the file at `path`, none if it holds
+    /// none.
+    pub(super) fn length_of(&self, path: &Path) -> u64 {
+        self.cells().get(path).map_or(0, |cell| cell.bytes())
+    }
+
+    /// Counts the file at `path`, if it is in the counted directory, as
+    /// `bytes` long, written by no handle of the manager's but through a
+    /// file system that tells the count (`room/staged.rs`).
+    pub(super) fn outside(&self, path: &Path, bytes: u64) {
+        if !self.counts(path) {
+            return;
+        }
+        let cell = {
+            let mut cells = self.cells();
+            let made = || Arc::new(Cell { bytes: AtomicU64::new(0), part: Part::of(path), live: AtomicBool::new(true) });
+            Arc::clone(cells.entry(path.to_path_buf()).or_insert_with(made))
+        };
+        self.moved(&cell, cell.bytes.swap(bytes, Ordering::AcqRel), bytes);
     }
 
     /// Stops counting the file at `path`, removed, and every file under it,

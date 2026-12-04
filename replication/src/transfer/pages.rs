@@ -21,8 +21,8 @@ use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
 use turborel::error::Result;
 
 use super::{
-    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, StateTransfer, clear, fetched_state, manifest_read, put_manifest,
-    stamp, unstage,
+    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, ROOM_WAIT_TICKS, StateTransfer, clear, fetched_state, manifest_read,
+    put_manifest, refused_for_room, stamp, unstage,
 };
 use crate::ReplicaId;
 
@@ -92,7 +92,7 @@ impl StateTransfer for PageDifferences {
             needed: Vec::new(),
             open: None,
             done: false,
-            waited: ASK_AGAIN_TICKS,
+            waited: (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS),
         }))
     }
 
@@ -181,15 +181,17 @@ struct Fetch {
     /// name, if it has one.
     open: Option<Opened>,
     done: bool,
-    waited: u64,
+    /// The ticks waited since the last request, and those to wait before
+    /// the next.
+    waited: (u64, u64),
 }
 
 impl Fetching for Fetch {
     fn request(&mut self) -> Option<Vec<u8>> {
-        if self.done || self.waited < ASK_AGAIN_TICKS {
+        if self.done || self.waited.0 < self.waited.1 {
             return None;
         }
-        self.waited = 0;
+        self.waited = (0, ASK_AGAIN_TICKS);
         let file = u32::try_from(self.file).unwrap_or(u32::MAX);
         Some(match self.phase {
             Phase::Manifest => request(self.number, MANIFEST, 0, (0, 0)),
@@ -202,10 +204,31 @@ impl Fetching for Fetch {
     }
 
     fn waited(&mut self) {
-        self.waited = self.waited.saturating_add(1);
+        self.waited.0 = self.waited.0.saturating_add(1);
     }
 
+    /// A staged write refused at STORAGE.MAX_BYTES lets the fetch go back
+    /// to the manifest after `ROOM_WAIT_TICKS` (RULES.md D3423).
     fn take(&mut self, frame: &[u8]) -> Result<bool> {
+        let taken = self.take_answer(frame);
+        taken.or_else(|e| {
+            if !refused_for_room(&e) {
+                return Err(e);
+            }
+            self.restart()?;
+            self.waited = (0, ROOM_WAIT_TICKS);
+            Ok(false)
+        })
+    }
+
+    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
+        fetched_state(self.done, self.fs, self.image, self.files)
+    }
+}
+
+impl Fetch {
+    /// `take`'s work, the answer `frame` taken and staged.
+    fn take_answer(&mut self, frame: &[u8]) -> Result<bool> {
         let mut r = Reader::received(frame, FRAME);
         if r.u8()? != ANSWER || r.u64()? != self.number {
             return Ok(self.done);
@@ -227,16 +250,10 @@ impl Fetching for Fetch {
         } else if what != MANIFEST {
             return Err(r.corrupt(&format!("{what} is the tag of no answer")));
         }
-        self.waited = ASK_AGAIN_TICKS;
+        self.waited = (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS);
         Ok(self.done)
     }
 
-    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        fetched_state(self.done, self.fs, self.image, self.files)
-    }
-}
-
-impl Fetch {
     /// A summary answered. Each block hashing as the fetcher's own is
     /// copied in, and the rest asked for in runs. Then the next summary is
     /// asked for, or the file's runs once it is summarized.

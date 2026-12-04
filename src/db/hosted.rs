@@ -12,6 +12,7 @@ use super::state::State;
 use crate::disk::buffer::MakeEviction;
 use crate::disk::io::{FileSystem, OsFileSystem};
 use crate::error::Result;
+use crate::files::Staging;
 use crate::plugin::bridge::hosted::files::PluginFiles;
 use crate::plugin::bridge::hosted::trust::PluginKeys;
 use crate::plugin::errors::{host_failed, invalid_manifest};
@@ -77,6 +78,20 @@ impl Database {
         };
         // Or a store's, if STORAGE.STORE names one (RULES.md D1530).
         self.stored(local)
+    }
+
+    /// \[DESIGN\] The file system a replica's state transfer stages
+    /// through, `inner` wrapped so the staged files count against
+    /// STORAGE.MAX_BYTES as they are written, and grow only as it admits
+    /// (RULES.md D3423, `files/room/staged.rs`). It may be made before the
+    /// database opens, and counts once it has.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn staging_file_system(&self, inner: Arc<dyn FileSystem>) -> Result<Arc<dyn FileSystem>> {
+        let registry = Arc::clone(&self.snapshot()?.files);
+        Ok(Arc::new(Staging::over(inner, registry)))
     }
 
     /// \[EXTENSION\] The keyrings host plug-ins serve (RULES.md D252),
