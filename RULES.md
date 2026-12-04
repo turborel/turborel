@@ -1208,6 +1208,7 @@ as the core of its verification approach (§8).
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
+| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38983,6 +38984,40 @@ group's members may meet the old group's, as the old members still run
 or their machines are reused, so the state taken out keeps the highest
 number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
 a new member numbered no higher, as for any group.
+
+#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord
+
+A replica's database is opened again in place as its node starts, as
+it is deposed, and as a member taken out first serves alone. Until it
+is open its users and rows are those of its last checkpoint, so a login
+meanwhile is refused with SQLCODE -919 and SQLSTATE 08004, as is one
+during which it was opened again (D1413, D1427). The refusal is right,
+and it passes. A test of the program that connected once, at a moment a
+test runner's load put inside a reopen, failed at random.
+
+So the tests' logins at a member (`turboreld/test/replication.rs`
+`past_reopen`) connect again while refused for a reopen, each 20 ms,
+for at most the patience every step of a group is given, as a reopen
+applies what the group committed past the database's checkpoint, which
+is such a step. A refusal is a reopen's only if its message says the
+database is opened again, as other refusals share the SQLSTATE. Any
+other outcome is taken at once, and the last refusal past the bound
+fails the test. Every helper that logs in at a member does so, and none
+sleeps a set time.
+
+The manual's examples run on a group of three in one process
+(`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
+soon as the first member served, and a view change as the members
+settled could depose it before the change committed. They now make the
+owner, and make it own the database, again until each shows done,
+within the same bound.
+
+The client and the command-line client do not connect again of their
+own accord. A refusal for a reopen is told only by its message, which
+a client is not to read, and an application may prefer another member
+of its target list (D201), which the client already tries next. The
+manual tells the operator that such a login is refused with 08004 and
+that the client connects again.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
