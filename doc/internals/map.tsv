@@ -597,7 +597,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	fc98c4d3ba370df6	
-10-runtime	decision	D2547	3c78d40608c1b75f	
+10-runtime	decision	D2547	24937730db972d46	D2547 changed only in how its test sets the rate of reads
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
