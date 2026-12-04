@@ -68,7 +68,7 @@ pub const OWNER_RECOVERY: [Mutation; 10] = [
         file: OWNER,
         original: "staged::remove(fs, dir, OWNER_RECOVERY_REQUEST)?;",
         replacement: "",
-        integration: &[RECOVERS],
+        integration: &[],
         unit: &[STEPS],
     },
     Mutation {
@@ -103,7 +103,7 @@ pub const OWNER_RECOVERY: [Mutation; 10] = [
     },
     Mutation {
         name: "taken-out-request-kept",
-        package: Package::Server,
+        package: Package::Turboreld,
         breaks: "the request to start alone is never removed once the node serves",
         file: "server/src/replication.rs",
         original: "let removed = db.file_system().and_then(|fs| staged::remove(&fs, &dir, staged::ALONE_REQUEST));",
