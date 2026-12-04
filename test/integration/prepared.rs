@@ -10,6 +10,7 @@ use turborel::params::ParameterType;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Value};
 
+mod compared;
 mod specialization;
 
 fn text(s: &str) -> Value {
