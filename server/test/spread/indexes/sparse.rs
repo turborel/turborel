@@ -2,7 +2,7 @@
 //! (RULES.md D1579, D1581), as every method's are compared (`indexes.rs`).
 
 use turborel::db::Database;
-use turborel::error::SqlError;
+use turborel::error::{Code, SqlError};
 use turborel_test_support::database::{rows, sparse_vector};
 
 use super::super::group::Group;
@@ -57,12 +57,14 @@ fn an_inverted_index_setup_a_view_change_cuts_short_is_made_again() {
     for (step, name) in ["spread-sparse-cut-schema", "spread-sparse-cut-rows", "spread-sparse-cut-index"].into_iter().enumerate() {
         let case = case(name, &[]);
         let mut group = Group::new(name, 3);
-        let at = group.primary();
-        let db = &group.nodes[at].db;
         let (filled, index) = case.filled.split_at(case.filled.len() - 1);
-        let begun = || -> Result<(), SqlError> {
-            db.create_user("OWNER", b"x")?;
-            db.set_owner("OWNER")?;
+        // The try a view change cuts short, itself tried again whole if an
+        // early view change cuts it short first.
+        group.on_primary(|db: &Database| -> Result<(), SqlError> {
+            if db.owner()?.is_none() {
+                db.create_user("OWNER", b"x")?;
+            }
+            Group::begun(db).map_err(|code| SqlError::new(code, "dropping schema Y".to_owned()))?;
             db.schema(case.tables)?;
             let s = db.session("Y");
             for sql in filled.iter().take(if step > 0 { filled.len() } else { 0 }) {
@@ -73,13 +75,15 @@ fn an_inverted_index_setup_a_view_change_cuts_short_is_made_again() {
                 s.run(&index[0])?;
             }
             Ok(())
-        };
-        begun().unwrap();
-        let expected = rows(&db.session("Y"), case.counted).unwrap();
-        let held = |node: &Database| {
-            rows(&node.session("Y"), case.counted).as_ref() == Ok(&expected) && (step < 2 || node.index_stamp("TSV").is_ok())
-        };
+        });
+        let mut expected = Err(Code::Connection);
+        assert!(eventually(|| {
+            expected = rows(&group.nodes[group.primary()].db.session("Y"), case.counted);
+            expected.is_ok()
+        }));
+        let held = |node: &Database| rows(&node.session("Y"), case.counted) == expected && (step < 2 || node.index_stamp("TSV").is_ok());
         assert!(group.nodes.iter().all(|n| eventually(|| held(&n.db))), "{name}: every member holds what the try made");
+        let at = group.primary();
         group.stop(at);
         assert!(eventually(|| group.nodes.iter().enumerate().any(|(me, n)| me != at && n.serves())), "{name}: another member serves");
         group.restart(at);
