@@ -41,6 +41,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
 | CLUSTER.RANGES | page and compute nodes | the ranges a page node keeps, by commas, or the one range a compute node writes |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
+| CLUSTER.LOG_WAIT_MS | compute and log nodes | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
 
@@ -107,14 +108,18 @@ committed, and is told so. The Client Reference has the calls.
 | Node lost | What follows |
 |---|---|
 | A log node | its ranges go on while most log nodes stand; a log node started again catches up from the others |
-| Most log nodes | commits wait, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
+| Most log nodes | commits wait for CLUSTER.LOG_WAIT_MS, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
 | A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
 
 A compute node whose commit could not be confirmed refuses changes for
-a moment, claims its range again and serves on. A compute node that
+a moment, claims its range again and serves on. Its client is told the
+commit is in doubt, SQLSTATE 08006, and may find it committed or not.
+A change refused meanwhile fails with SQLSTATE 08006, a connection
+lost, or 25000 while the node follows its log again, and the client
+runs it again a moment later. A compute node that
 finds another has claimed its range stops, since the range is that
 node's. A compute node reads its pages as of the checkpoint it started
 from, which its page node keeps for CLUSTER.KEEP_SECONDS after a newer

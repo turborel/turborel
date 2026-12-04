@@ -45,6 +45,9 @@ pub struct LogConfig {
     pub tick: Duration,
     /// The bytes before the floor each group's journal keeps.
     pub retain_bytes: u64,
+    /// How long a member holds a sync before it answers with the log as
+    /// it is, half a compute node's wait so it asks again within it.
+    pub hold: Duration,
 }
 
 /// A group's member as the node holds it.
@@ -166,7 +169,7 @@ impl Groups {
         let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
         // A sync is held half a writer's wait at most, so it is answered
         // before the writer gives up and asks again.
-        let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.tick.saturating_mul(50)));
+        let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.hold));
         let relay: Arc<dyn Standby> = Arc::<turborel_replication::service::Relay>::clone(member.relay());
         let jobs = Database::new();
         let job = DriverJob::add_over(&jobs, member.driver(), config.tick, relay)?;

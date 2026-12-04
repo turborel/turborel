@@ -74,10 +74,15 @@ later view may have replaced records the old primary appended and never
 committed. So a sync names its view, and only the primary of that view
 answers it (D3102). Any other refuses it as in doubt, and the database
 holds the commit in doubt as a replica holds one (D25), refusing changes
-until its node resolves it by claiming again and reading the log. An
-append is asked once, since asked again it could be appended twice.
-Status, reads and syncs are asked again within the writer's wait, of
-each node in turn. A member holds a sync half that wait at most
+until its node resolves it by claiming again and reading the log. Nor
+does the group's committed position say a record is the writer's, as a
+later view may have reached it with another record in its place. The
+log keeps each record's view until a sync of that view answers it
+committed (`Unsynced`), and a sync through a position asks each view
+whose records it covers, so a record of a view that ended is in doubt.
+An append is asked once, since asked again it could be appended twice.
+Status, reads and syncs are asked again within the writer's wait,
+CLUSTER.LOG_WAIT_MS, of each node in turn. A member holds a sync half that wait at most
 (`LogMember::waiting`) and then answers with the log as it is
 (`Driver::synced_within`), so a group that cannot commit holds no thread
 of its node and the node stops at once. The writer asks again while it

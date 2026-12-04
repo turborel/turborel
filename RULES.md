@@ -39672,11 +39672,21 @@ committed, so a position alone does not say the record there is the
 writer's. A sync names its view, and only the primary of that view
 answers it. Any other refuses it as in doubt, and the writer's database
 holds the commit in doubt as a replica's does (D25), resolving it by
-reading the log again after it claims again. Appends are asked once,
+reading the log again after it claims again. The writer knows a record
+committed only by an answer to a sync of the record's own view, never
+by the group's committed position, which a later view may have reached
+with another record in its place. A sync through a position so asks
+each view whose records it covers, at that view's last record, and one
+of a view that ended leaves the commit in doubt. Appends are asked once,
 since asked again they might be appended twice. Status, reads and syncs
 are asked again within the writer's wait, of each log node in turn,
-starting at the primary last named. A member holds a sync half the
-writer's wait at most and then answers with the log as it is, and a
+starting at the primary last named. The writer's wait is
+CLUSTER.LOG_WAIT_MS, ten seconds by default, ten view timeouts at the
+default tick, so a primary lost and replaced leaves no commit in doubt,
+and past it a commit is in doubt only when most log nodes are gone, for
+as long as the operator says a writer waits for them. A member holds a
+sync half its own CLUSTER.LOG_WAIT_MS at most and then answers with the
+log as it is, and a
 writer told a position short of its own asks again within its wait.
 Short once the wait is spent, the record is in doubt, never committed. So
 a sync that a group no longer able to commit cannot answer holds no

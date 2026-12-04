@@ -41,7 +41,9 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
-use crate::settings::cluster::{ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE};
+use crate::settings::cluster::{
+    ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE,
+};
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
 /// \[EXTENSION\] What a node is of the cluster.
@@ -142,7 +144,14 @@ pub fn log_config(db: &Database, dir: &std::path::Path) -> Result<logs::LogConfi
     let own = nodes.get(&me).cloned().ok_or_else(|| refused(&format!("CLUSTER.NODE {} is no log node of CLUSTER.LOG_NODES", me.0)))?;
     let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).unwrap_or(own);
     let retain_bytes = u64::try_from(settings::count(db, RETAIN_BYTES)).unwrap_or(u64::MAX);
-    Ok(logs::LogConfig { members: (me, nodes), listen, dir: dir.to_path_buf(), tick: tick(db), retain_bytes })
+    let hold = log_wait(db).checked_div(2).unwrap_or_default();
+    Ok(logs::LogConfig { members: (me, nodes), listen, dir: dir.to_path_buf(), tick: tick(db), retain_bytes, hold })
+}
+
+/// \[EXTENSION\] How long a compute node waits for most log nodes to
+/// answer (CLUSTER.LOG_WAIT_MS).
+pub fn log_wait(db: &Database) -> Duration {
+    Duration::from_millis(u64::try_from(settings::count(db, LOG_WAIT_MS)).unwrap_or(u64::MAX))
 }
 
 /// \[EXTENSION\] The address a compute node's claim tells its clients
@@ -243,6 +252,7 @@ pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
         page_nodes: page_nodes(db)?,
         address: address(db),
         tick: tick(db),
+        log_wait: log_wait(db),
         patience: tick(db).saturating_mul(PATIENCE_TICKS),
         cache_bytes: CACHE_BYTES,
     })

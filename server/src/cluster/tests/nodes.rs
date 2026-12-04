@@ -37,6 +37,7 @@ fn compute(
         page_nodes: vec![page.to_owned()],
         address: format!("compute{range}:7400"),
         tick: TICK,
+        log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(30),
         cache_bytes: 16 << 20,
     };

@@ -319,6 +319,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | CLUSTER.KEEP_SECONDS | 86400 | INTEGER FROM 1 TO 4294967295 | at the next start | *node* |
 | CLUSTER.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| CLUSTER.LOG_WAIT_MS | 10000 | INTEGER FROM 10 TO 4294967295 | at the next start | *node* |
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
@@ -373,6 +374,7 @@ Each is described in a sentence.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
+- CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
 - CLUSTER.RANGES. The ranges a page node keeps, by commas, or the one range a compute node writes, each a number from 1.

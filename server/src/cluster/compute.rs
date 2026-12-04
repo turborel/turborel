@@ -52,6 +52,9 @@ pub struct ComputeConfig {
     pub address: String,
     /// The time between its ticks.
     pub tick: Duration,
+    /// How long it waits for most log nodes to answer, a commit's sync
+    /// among them, before it fails, a commit then in doubt.
+    pub log_wait: Duration,
     /// How long it waits for the log and page nodes as it starts.
     pub patience: Duration,
     /// The bytes of its store's cache.
@@ -105,7 +108,7 @@ impl ComputeNode {
     pub fn start(db: &Database, config: &ComputeConfig) -> Result<ComputeNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
-        let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (wait, config.tick)));
+        let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)));
         let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
         let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
         ComputeNode::start_over(db, config, (client, pages))

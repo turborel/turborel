@@ -22,6 +22,7 @@ mod bounded;
 mod early;
 mod nodes;
 mod simulated;
+mod views;
 
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
@@ -105,6 +106,7 @@ pub(super) fn log_node_telling(
         dir: scratch.path(&format!("log{me}")),
         tick: Duration::from_millis(20),
         retain_bytes: 1 << 20,
+        hold: Duration::from_secs(1),
     };
     (LogNode::start(&db, runtime.handle(), config).unwrap(), db)
 }

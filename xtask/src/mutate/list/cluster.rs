@@ -5,13 +5,14 @@
 //! over ranges, its reads past a later write, its prepares past a later
 //! read, the deadline of a record left PENDING and each step's isolation,
 //! a sync answered short taken as committed, a group a peer's link opens,
-//! its refusal told at each try, and a whole number given a text setting on the command line (RULES.md
+//! its refusal told at each try, a record of an ended view taken as
+//! committed by a later view's commit, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 14] = [
+pub const CLUSTER: [Mutation; 15] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -151,5 +152,15 @@ pub const CLUSTER: [Mutation; 14] = [
         replacement: "            return Err(format!(\"this node is a member of no group {group} yet {first}\"));",
         integration: &[],
         unit: &["cluster::tests::early::a_link_before_its_group_is_created_is_refused_once_and_the_group_commits_once_created"],
+    },
+    Mutation {
+        name: "cluster-sync-other-view",
+        package: Package::Server,
+        breaks: "a later view's commit past a record of an ended view is taken as that record committed",
+        file: "server/src/cluster/service_log.rs",
+        original: "            if *of == view {",
+        replacement: "            if *of > 0 {",
+        integration: &[],
+        unit: &["cluster::tests::views::a_later_views_commit_settles_only_its_own_records"],
     },
 ];

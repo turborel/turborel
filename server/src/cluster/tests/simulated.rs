@@ -162,11 +162,19 @@ fn plan() -> Plan {
     plan
 }
 
-/// Commits rows to `db` while the faults last, giving those committed.
+/// The rows a run commits at least, faults or not.
+const ENOUGH: usize = 21;
+
+/// Commits rows to `db` while the faults last, and on past them until
+/// enough are committed or a minute is spent, giving those committed. A
+/// commit refused or in doubt is no row committed, as a client is told,
+/// and the next is tried after a tick, as the compute node claims its
+/// range again and serves on.
 fn write(db: &Database, sim: &Sim) -> Vec<u64> {
     let mut committed = Vec::new();
     let mut next = 0_u64;
-    while !sim.calm() {
+    let mut calm = None;
+    while !sim.calm() || (committed.len() < ENOUGH && calm.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(60)) {
         next = next.checked_add(1).unwrap();
         let s = db.session("APP");
         if s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()).is_ok() {
@@ -234,6 +242,7 @@ fn compute_node(sim: &Arc<Sim>, pages: &Arc<PageNode>) -> (ComputeNode, Database
         page_nodes: Vec::new(),
         address: "compute1:7400".into(),
         tick: TICK,
+        log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(60),
         cache_bytes: 16 << 20,
     };
@@ -258,9 +267,12 @@ fn page_and_compute_nodes_converge_over_a_simulated_log() {
     let pages = page_node(&sim, &store);
     assert!(eventually(|| pages.replayed(1).is_some()), "the page node opens range 1: {:?}", pages.failure(1));
     let (first, db) = compute_node(&sim, &pages);
-    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").unwrap();
+    // A schema in doubt may have committed, so it is asked again until
+    // it is made or found made.
+    let made = || db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").is_ok() || holding(&db).is_ok();
+    assert!(eventually(made), "the schema is made");
     let committed = write(&db, &sim);
-    assert!(committed.len() > 20, "{} rows committed", committed.len());
+    assert!(committed.len() >= ENOUGH, "{} rows committed", committed.len());
     let holds_all = |node: &Database| held(node).is_some_and(|rows| committed.iter().all(|k| rows.contains(k)));
     assert!(eventually(|| holds_all(&db)), "the compute node holds every row committed: {}", lacking(&db, &committed));
     assert!(eventually(|| pages.database(1).is_some_and(|p| held(&p) == held(&db))), "the page node follows");

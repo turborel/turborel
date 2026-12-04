@@ -30,6 +30,10 @@ pub const KEEP_SECONDS: &str = "CLUSTER.KEEP_SECONDS";
 /// \[EXTENSION\] The location of the target a page node keeps its ranges
 /// in, or empty for a directory in its own.
 pub const STORE: &str = "CLUSTER.STORE";
+/// \[EXTENSION\] The milliseconds a compute node waits for most log nodes
+/// to answer, a commit's sync among them, before it fails, a commit then
+/// in doubt. A log node holds a sync half as long (RULES.md D3102).
+pub const LOG_WAIT_MS: &str = "CLUSTER.LOG_WAIT_MS";
 
 /// \[EXTENSION\] The roles of a node.
 pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE];
@@ -44,6 +48,12 @@ pub const COMPUTE: &str = "COMPUTE";
 
 /// \[DESIGN\] The default of CLUSTER.KEEP_SECONDS, a day.
 const DEFAULT_KEEP_SECONDS: usize = 86_400;
+/// \[DESIGN\] The default of CLUSTER.LOG_WAIT_MS, ten seconds: a hundred
+/// ticks at the default tick, ten view timeouts, so a primary lost and
+/// replaced, even twice in a row, leaves no commit in doubt. Past it a
+/// commit is in doubt only when most log nodes are gone, and how long a
+/// writer may wait for them is the operator's to say.
+const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
@@ -51,7 +61,7 @@ pub(super) fn definitions() -> impl Iterator<Item = Definition> {
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 7] {
+fn nodes() -> [Definition; 8] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -91,6 +101,12 @@ fn nodes() -> [Definition; 7] {
             text,
             empty(),
             "The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.",
+        ),
+        node(
+            LOG_WAIT_MS,
+            Kind::Integer { min: 10, max: i128::from(u32::MAX) },
+            whole(DEFAULT_LOG_WAIT_MS),
+            "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
         ),
     ]
 }

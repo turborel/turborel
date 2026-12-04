@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Trust};
-use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
@@ -129,21 +129,52 @@ impl Cluster {
         child.wait().unwrap();
     }
 
-    /// Commits a write to each range through `ranges` at the first try, or
-    /// fails telling every node's diagnostics. A key ending in an even
-    /// digit is range 1's, an odd one range 2's.
-    fn writes_at_once(&self, ranges: &Arc<Ranges>) {
-        let mut txn = ranges.begin();
-        txn.put("probe0", "x");
-        txn.put("probe1", "x");
-        if let Err(e) = txn.commit() {
-            panic!("both ranges take a write at the first try: {e}\n{}", self.told());
-        }
+    /// Commits a write to each range through `ranges`, run again as a
+    /// client is told to, and reads it back, or fails telling every node's
+    /// diagnostics. A key ending in an even digit is range 1's, an odd one
+    /// range 2's. The write is the same each try, so one whose outcome was
+    /// unknown is safe to run again.
+    fn writes_each_range(&self, ranges: &Arc<Ranges>, value: &str) {
+        let mut last = None;
+        let commits = || {
+            let mut txn = ranges.begin();
+            txn.put("probe0", value);
+            txn.put("probe1", value);
+            let outcome = txn.commit();
+            let again = outcome.as_ref().is_err_and(told_again);
+            last = outcome.err();
+            last.is_none() || !again
+        };
+        assert!(eventually(commits) && last.is_none(), "both ranges take a write: {last:?}\n{}", self.told());
+        let want = (Ok(Some(value.to_string())), Ok(Some(value.to_string())));
+        let mut read = None;
+        let holds = || {
+            let mut txn = ranges.begin();
+            let got = (txn.get("probe0"), txn.get("probe1"));
+            drop(txn.commit());
+            let held = got == want;
+            read = Some(got);
+            held
+        };
+        assert!(eventually(holds), "both ranges hold the write committed: {read:?}\n{}", self.told());
+    }
+
+    /// Makes each range's tables through `ranges`, asked again as a client
+    /// is told to, as making them is done once whatever the tries.
+    fn prepares(&self, ranges: &Ranges) {
+        let mut last = None;
+        let made = || {
+            let outcome = ranges.prepare_ranges(&[1_u64, 2_u64]);
+            let again = outcome.as_ref().is_err_and(told_again);
+            last = outcome.err();
+            last.is_none() || !again
+        };
+        assert!(eventually(made) && last.is_none(), "the ranges are made: {last:?}\n{}", self.told());
     }
 
     /// Waits for each range's compute node now to say it listens for
     /// clients. A compute node listens only once its range takes writes
-    /// (RULES.md D3111), so a first try at each range then commits.
+    /// (RULES.md D3111).
     fn ready(&self) {
         let says = |name: &String| {
             let told = std::fs::read_to_string(self.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
@@ -204,6 +235,17 @@ impl Drop for Cluster {
 }
 
 /// Whether `done` comes true within `PATIENCE`.
+/// Whether a client is told to run a transaction that failed so again:
+/// one refused for a conflict (SQLSTATE 40001), one whose outcome is
+/// unknown, or one refused while a range's compute node claims it again
+/// (SQLSTATE class 25), as the operator's guide says.
+fn told_again(e: &RangeError) -> bool {
+    match e {
+        RangeError::Conflict(_) | RangeError::Unknown(_) => true,
+        RangeError::Failed(failure) => failure.sqlstate.starts_with("25"),
+    }
+}
+
 fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < PATIENCE {
@@ -269,16 +311,14 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut round = 0u32;
     let first = cluster.client(0);
     cluster.ready();
-    if let Err(e) = first.prepare_ranges(&[1, 2]) {
-        panic!("the ranges are made at the first try: {e}\n{}", cluster.told());
-    }
-    cluster.writes_at_once(&first);
+    cluster.prepares(&first);
+    cluster.writes_each_range(&first, "first");
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
         // The faults of the workload before may have left range 1's
         // compute node new and starting.
         cluster.ready();
         let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
-        cluster.writes_at_once(&ranges);
+        cluster.writes_each_range(&ranges, &format!("workload {n}"));
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
         let spec = Spec {
             workload: workload.clone(),

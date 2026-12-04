@@ -13,6 +13,13 @@
 //! commit in doubt. The records its writer appended and the group has not
 //! yet committed are held here, so a read of the log sees them.
 //!
+//! A record is known committed only by an answer to a sync naming the
+//! view it was appended in, from the primary of that view (RULES.md
+//! D3102). That the group committed past its position says nothing, as a
+//! later view may hold another's record there, so each record's view is
+//! kept until such an answer, whatever the group is known committed
+//! through.
+//!
 //! The service keeps the records a page node's checkpoints may still need,
 //! as its floor says, so the database's own truncation lets nothing go.
 //! The bytes between two positions are counted from the records it
@@ -47,6 +54,58 @@ pub struct ServiceLog {
     held: Mutex<BTreeMap<Lsn, (u64, Vec<u8>)>>,
     /// The bytes and the records appended, to count bytes between positions.
     counted: (AtomicU64, AtomicU64),
+    /// The records appended not yet known synced, each with its view.
+    unsynced: Mutex<Unsynced>,
+}
+
+/// The records a writer appended, by position, each with the view it was
+/// appended in and whether a sync of that view answered it committed.
+#[derive(Default)]
+pub(super) struct Unsynced {
+    /// The records past `floor`, by position.
+    pub(super) records: BTreeMap<Lsn, (u64, bool)>,
+    /// Through where every record appended is known synced.
+    pub(super) floor: Lsn,
+}
+
+impl Unsynced {
+    /// Notes a sync of view `view` answered committed through `at`: each
+    /// record of that view through it is committed, as the primary of a
+    /// view replaces none of its own. Those of other views stay as they
+    /// were. The records known synced from the first are let go.
+    pub(super) fn synced(&mut self, view: u64, at: Lsn) {
+        for (_, (of, done)) in self.records.range_mut(..=at) {
+            if *of == view {
+                *done = true;
+            }
+        }
+        while let Some(entry) = self.records.first_entry() {
+            if !entry.get().1 {
+                break;
+            }
+            self.floor = *entry.key();
+            entry.remove();
+        }
+    }
+
+    /// The syncs that settle every record through `through`: for each
+    /// view with a record not known synced, the last such record of it,
+    /// in the order appended. None if `through` is no record appended.
+    pub(super) fn asks(&self, through: Lsn) -> Option<Vec<(Lsn, u64)>> {
+        if through > self.floor && !self.records.contains_key(&through) {
+            return None;
+        }
+        let mut asks: Vec<(Lsn, u64)> = Vec::new();
+        for (&at, &(view, done)) in self.records.range(..=through) {
+            if done {
+                continue;
+            }
+            asks.retain(|&(_, of)| of != view);
+            asks.push((at, view));
+        }
+        asks.sort_unstable();
+        Some(asks)
+    }
 }
 
 /// The error of a log that takes no appends.
@@ -68,6 +127,7 @@ impl ServiceLog {
             committed: AtomicU64::new(0),
             held: Mutex::default(),
             counted: (AtomicU64::new(0), AtomicU64::new(0)),
+            unsynced: Mutex::default(),
         }
     }
 
@@ -89,6 +149,8 @@ impl ServiceLog {
         self.epoch.store(epoch, Ordering::Release);
         self.end.fetch_max(epoch.saturating_add(1), Ordering::AcqRel);
         self.committed.fetch_max(epoch, Ordering::AcqRel);
+        // Every record before the claim, committed with it, is settled.
+        *self.unsynced.lock().unwrap_or_else(PoisonError::into_inner) = Unsynced { records: BTreeMap::new(), floor: Lsn(epoch) };
         Ok(epoch)
     }
 
@@ -98,6 +160,7 @@ impl ServiceLog {
     pub fn forget(&self) {
         self.epoch.store(0, Ordering::Release);
         self.held.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).records.clear();
         let committed = self.committed.load(Ordering::Acquire);
         self.end.store(committed.saturating_add(1), Ordering::Release);
     }
@@ -155,8 +218,10 @@ impl Log for ServiceLog {
         }
         let (view, positions) = self.client.append((epoch, self.nonce.load(Ordering::Acquire)), records)?;
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut unsynced = self.unsynced.lock().unwrap_or_else(PoisonError::into_inner);
         for (at, record) in positions.iter().zip(records) {
             held.insert(*at, (view, record.clone()));
+            unsynced.records.insert(*at, (view, false));
             let bytes = u64::try_from(record.len()).unwrap_or(u64::MAX);
             self.counted.0.fetch_add(bytes, Ordering::Relaxed);
             self.counted.1.fetch_add(1, Ordering::Relaxed);
@@ -168,22 +233,24 @@ impl Log for ServiceLog {
     }
 
     fn sync(&self, through: Lsn) -> Result<()> {
-        if self.committed.load(Ordering::Acquire) >= through.0 {
-            return Ok(());
-        }
-        let view = {
-            let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-            held.range(..=through).next_back().map(|(_, (view, _))| *view)
-        };
-        let Some(view) = view else {
+        // Each record is known committed only by a sync of its own view,
+        // never by the group's committed position alone (RULES.md D3102),
+        // so a record of a view that ended leaves the sync in doubt.
+        let asks = self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).asks(through);
+        let Some(asks) = asks else {
             return Err(SqlError::new(
                 Code::Api,
                 format!("[EXTENSION] RULES.md D3105: position {} is no record this log appended", through.0),
             ));
         };
-        let committed =
-            self.client.sync(through, view).map_err(|e| SqlError::new(Code::Io, e.msg).with_state(SqlState::CONNECTION_FAILURE))?;
-        self.committed_through(committed);
+        for (at, view) in asks {
+            // As a connection lost, so each change the database refuses
+            // after is told so too, and its client connects again.
+            let committed =
+                self.client.sync(at, view).map_err(|e| SqlError::new(Code::Connection, e.msg).with_state(SqlState::CONNECTION_FAILURE))?;
+            self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).synced(view, committed);
+            self.committed_through(committed);
+        }
         Ok(())
     }
 
