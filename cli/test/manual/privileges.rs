@@ -11,6 +11,19 @@ use crate::common::Scratch;
 /// and REVOKE's pages, which run in a database of their own.
 const SECTION: &str = "### USAGE on the character set";
 
+/// \[EXTENSION\] The heading of the sections of privileges on a schema's
+/// future objects, of GRANT's and REVOKE's pages, which run in a database
+/// of their own (RULES.md D3030).
+const FUTURE: &str = "### Privileges on a schema's future objects";
+
+/// The examples of `page` in its section headed `heading`, up to the
+/// next heading.
+fn subsection(page: &str, heading: &str) -> Vec<Example> {
+    let text = text_of(page);
+    let (_, from) = text.split_once(&format!("\n{heading}\n")).unwrap_or_else(|| panic!("{page} has no {heading}"));
+    examples_in(from.split("\n#").next().unwrap_or_default())
+}
+
 /// The examples of `page` before its section of USAGE on the character
 /// set.
 fn before_section(page: &str) -> Vec<Example> {
@@ -167,6 +180,18 @@ fn the_character_set_grants_run_as_printed() {
     let mut ann = Client::of(&db, "ANN");
     let scratch = Scratch::new("manual-character-set-usage");
     for page in ["sql/statements/grant.md", "sql/statements/revoke.md"] {
-        assert!(ann.section(page, SECTION, &scratch) > 0, "{page} shows the section's examples");
+        assert!(ann.run(page, &subsection(page, SECTION), Some(&scratch)) > 0, "{page} shows the section's examples");
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3030, D3032, D3033, D3034.
+/// GRANT's section of privileges on a schema's future objects runs as
+/// printed, as ANN, BOB, ANN and CAROL, then REVOKE's, as ANN and CAROL.
+#[test]
+fn the_future_privilege_examples_run_as_printed() {
+    let (_db, mut c) = staffed();
+    let page = "sql/statements/grant.md";
+    turns(page, &subsection(page, FUTURE), &mut c, &[(0, 1), (1, 1), (0, 1), (2, 1)]);
+    let page = "sql/statements/revoke.md";
+    turns(page, &subsection(page, FUTURE), &mut c, &[(0, 1), (2, 1)]);
 }

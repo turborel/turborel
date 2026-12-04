@@ -238,6 +238,9 @@ on each, and a parallel part hands its workers' counts to the thread
 that reads its results. The thread's CPU time is read from the
 scheduler's own count for about one statement a second of a session,
 since each read is a system call and the kernel's formatting (D2542).
+That statement reads it in the first spans of its work alone, and the
+CPU of a cursor's later fetches is scaled from theirs by their time
+(D2901).
 A random countdown of statements chooses which, its mean from the
 session's rate averaged over a window, so the time read,
 scaled to every call, estimates the statement's CPU without bias

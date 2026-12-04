@@ -261,10 +261,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("view", *view);
             json.number("primary", u64::from(*primary));
         }
-        ReplicaChange::Serving { view } => {
-            json.text("change", "serving");
-            json.number("view", *view);
-        }
+        ReplicaChange::Serving { view } => numbered(json, "serving", ("view", *view)),
         ReplicaChange::Stopped => json.text("change", "stopped"),
         ReplicaChange::FrameRefused { from, why } => {
             json.text("change", "frame_refused");
@@ -300,13 +297,22 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("position", *position);
         }
         ReplicaChange::Foreign { position } => positioned(json, "foreign", *position),
+        ReplicaChange::OwnerRecovered => json.text("change", "owner_recovered"),
+        ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
+        ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
 }
 
 /// The fields of a replica's change `change` that names a log position.
 fn positioned(json: &mut Json, change: &str, position: u64) {
+    numbered(json, change, ("position", position));
+}
+
+/// The fields of a replica's change `change` that names one number, its
+/// field `name` of `value`.
+fn numbered(json: &mut Json, change: &str, (name, value): (&str, u64)) {
     json.text("change", change);
-    json.number("position", position);
+    json.number(name, value);
 }
 
 /// The fields of checkpoints overdue, the log keeping `changes` row

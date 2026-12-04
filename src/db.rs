@@ -106,6 +106,7 @@ mod files;
 mod fill;
 mod formats;
 mod functions;
+mod future;
 mod generated;
 mod graphs;
 mod hosted;
@@ -183,8 +184,10 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, SignIn, UserLimits};
-pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, sign_in_change, user_limits};
+pub use users::{Credentials, SignIn, UserLimits, UserMade};
+pub(crate) use users::{
+    default_role_change, put_default_role, put_limits, put_sign_in, put_user, sign_in_change, user_change, user_limits,
+};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
@@ -193,7 +196,7 @@ pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
 pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
-pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, OpenOptions, Opened, POOL_BYTES};
+pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;

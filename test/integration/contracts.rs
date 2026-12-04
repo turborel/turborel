@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
+use turborel::ast::SchemaObjects;
 use turborel::catalog::{
-    ActionTime, Actions, Catalog, ColumnDesc, Horizon, IndexDesc, MemoryCatalog, PrivilegeDesc, QualifiedName, TableDesc, TransitionNames,
-    TriggerDesc, TriggerEvent, TriggerLevel, ViewDesc,
+    ActionTime, Actions, Catalog, ColumnDesc, FutureAction, FutureGrant, Horizon, IndexDesc, MemoryCatalog, PrivilegeDesc, QualifiedName,
+    TableDesc, TransitionNames, TriggerDesc, TriggerEvent, TriggerLevel, ViewDesc,
 };
 use turborel::db::{CatalogFiles, CatalogStorage, CatalogStore, Database, FileFormats, FileLogs, LogStorage, OpenedLog, StorePlace};
 use turborel::disk::buffer::{BufferPool, Clock};
@@ -257,6 +258,33 @@ fn memory_catalog_keeps_the_trigger_contract() {
     assert_eq!(idents(catalog.triggers_on(&t)), vec!["Z", "A"]);
     assert_eq!(idents(copy.triggers()), vec!["Z", "M", "B", "A"], "the duplicate is independent");
     assert_eq!(copy.trigger(&m).map(|d| d.event.clone()), Some(TriggerEvent::Insert));
+}
+
+/// Verifies: [EXTENSION] `Catalog` contract, for `MemoryCatalog`, of the
+/// privileges on schemas' future objects (RULES.md D3030). Those set are
+/// returned in their order, a duplicate keeps its own, and a schema
+/// removed takes its own with it, leaving the others.
+#[test]
+fn memory_catalog_keeps_the_future_privileges_contract() {
+    let mut catalog = MemoryCatalog::default();
+    catalog.create_schema("A", "A", Vec::new());
+    catalog.create_schema("B", "B", Vec::new());
+    let grant = |schema: &str, grantee: Option<&str>, action| FutureGrant {
+        grantor: schema.into(),
+        grantee: grantee.map(str::to_owned),
+        schema: schema.into(),
+        kind: SchemaObjects::Tables,
+        action,
+        grantable: false,
+    };
+    let set =
+        vec![grant("B", Some("R"), FutureAction::Select), grant("A", None, FutureAction::Insert), grant("B", None, FutureAction::Delete)];
+    catalog.set_future_grants(set.clone());
+    assert_eq!(catalog.future_grants(), set.as_slice(), "in their order");
+    let copy = catalog.duplicate();
+    catalog.remove_schema("B");
+    assert_eq!(catalog.future_grants(), &set[1..2], "the schema's go with it");
+    assert_eq!(copy.future_grants(), set.as_slice(), "the duplicate is independent");
 }
 
 /// A scalar function that breaks the contract, as it calls back into the
