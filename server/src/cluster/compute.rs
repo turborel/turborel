@@ -129,7 +129,7 @@ impl ComputeNode {
         patiently(timing, || writer.log.claim(writer.nonce, &writer.address))?;
         let (manifest, _) = patiently(timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let target = Arc::new(PagesTarget::new(config.range, pages, manifest));
+        let target = Arc::new(PagesTarget::new(config.range, pages, manifest, (config.tick.saturating_mul(100), config.tick)));
         let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;

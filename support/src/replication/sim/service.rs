@@ -158,7 +158,13 @@ fn target(runner: &Runner<Relays>, rng: &mut Rng) -> usize {
 /// Writer `writer` asks replica `index` whether its claim `nonce`, at
 /// `at` in `view`, is committed: held if it is, given up if refused in
 /// doubt, else asked again later.
-fn claimed(runner: &Runner<Relays>, rng: &mut Rng, (index, writer): (usize, &mut Writer), (nonce, at, view): (u64, Lsn, u64), told: &mut Told) {
+fn claimed(
+    runner: &Runner<Relays>,
+    rng: &mut Rng,
+    (index, writer): (usize, &mut Writer),
+    (nonce, at, view): (u64, Lsn, u64),
+    told: &mut Told,
+) {
     let answer = ask(runner, rng, index, &Request::Sync { group: GROUP, through: at, view });
     if let Some(Answer::Synced(committed)) = answer
         && committed >= at

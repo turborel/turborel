@@ -76,7 +76,11 @@ fn compute_nodes_write_ranges_kept_by_a_page_node() {
     let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
     let listen = format!("127.0.0.1:{}", ports[3]);
     let (pages, _page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
-    assert!(eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()), "both ranges are opened: {:?}", (pages.failure(1), pages.failure(2)));
+    assert!(
+        eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()),
+        "both ranges are opened: {:?}",
+        (pages.failure(1), pages.failure(2))
+    );
 
     let (one, one_db) = compute(1, &log_nodes, &listen);
     let (two, two_db) = compute(2, &log_nodes, &listen);

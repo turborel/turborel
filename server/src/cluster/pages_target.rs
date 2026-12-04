@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::error::{Code, Result, SqlError};
@@ -29,6 +30,8 @@ pub struct PagesTarget {
     /// The manifest of the checkpoint pinned.
     pinned: u64,
     own: MemoryTarget,
+    /// How long a read asks the page nodes again, and how often.
+    wait: (Duration, Duration),
 }
 
 /// An error of the page nodes' answers.
@@ -51,14 +54,28 @@ fn after(name: &str, pinned: u64) -> bool {
 
 impl PagesTarget {
     /// \[EXTENSION\] The store of `range` over the page nodes `pages`, as
-    /// of manifest `pinned`.
-    pub fn new(range: u64, pages: Vec<Arc<dyn Ask>>, pinned: u64) -> PagesTarget {
-        PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own: MemoryTarget::new(&format!("pages:{range}")) }
+    /// of manifest `pinned`, a read asking them again for up to `wait.0`
+    /// every `wait.1` while none answers.
+    pub fn new(range: u64, pages: Vec<Arc<dyn Ask>>, pinned: u64, wait: (Duration, Duration)) -> PagesTarget {
+        PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own: MemoryTarget::new(&format!("pages:{range}")), wait }
+    }
+
+    /// A page node's answer to `request`, asked again while none answers,
+    /// as a link lost or a page node started again leaves it for a while.
+    fn ask(&self, request: &Request) -> Result<Answer> {
+        let began = Instant::now();
+        loop {
+            let tried = self.ask_once(request);
+            if tried.is_ok() || began.elapsed() >= self.wait.0 {
+                return tried;
+            }
+            std::thread::sleep(self.wait.1);
+        }
     }
 
     /// A page node's answer to `request`, from the one last answering or
     /// the next.
-    fn ask(&self, request: &Request) -> Result<Answer> {
+    fn ask_once(&self, request: &Request) -> Result<Answer> {
         let count = self.pages.len();
         let first = self.at.load(Ordering::Relaxed);
         let mut last = failed("CLUSTER.PAGE_NODES names no page node");

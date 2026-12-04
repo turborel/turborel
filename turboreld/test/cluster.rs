@@ -10,6 +10,7 @@
 
 mod links;
 
+use std::fmt::Write as _;
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -86,7 +87,11 @@ struct Cluster {
 
 /// The program run with `line`, as a process.
 fn spawn(line: &[String]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_turboreld")).args(line).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+    // What a node writes to its standard error, a failure to start among
+    // it, is kept beside its log.
+    let log = line.iter().skip_while(|a| *a != "--log").nth(1).unwrap();
+    let errors = std::fs::OpenOptions::new().create(true).append(true).open(format!("{log}.err")).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_turboreld")).args(line).stdout(Stdio::null()).stderr(errors).spawn().unwrap()
 }
 
 impl Cluster {
@@ -112,7 +117,7 @@ impl Cluster {
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });
-        let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0') % 2 == 0 { 1 } else { 2 });
+        let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0').is_multiple_of(2) { 1 } else { 2 });
         Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, Duration::from_secs(2))))
     }
 
@@ -125,8 +130,12 @@ impl Cluster {
     /// Every node's diagnostics, for a test that fails.
     fn told(&self) -> String {
         let dir = std::fs::read_dir(self.nodes.scratch.path("")).unwrap();
-        let logs = dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "log"));
-        logs.map(|p| format!("{}:\n{}", p.display(), std::fs::read_to_string(&p).unwrap_or_default())).collect()
+        let told = |p: &std::path::Path| p.extension().is_some_and(|x| x == "log" || x == "err");
+        let mut out = String::new();
+        for path in dir.filter_map(Result::ok).map(|e| e.path()).filter(|p| told(p)) {
+            writeln!(out, "{}:\n{}", path.display(), std::fs::read_to_string(&path).unwrap_or_default()).unwrap();
+        }
+        out
     }
 }
 

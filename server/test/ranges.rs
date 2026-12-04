@@ -35,7 +35,7 @@ fn client(servers: &[(Running, Database)], me: u64, deadline: Duration) -> Arc<R
         connection.set_read_timeout(Some(Duration::from_secs(20)))?;
         Ok(connection)
     });
-    let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0') % 2 == 0 { 1 } else { 2 });
+    let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0').is_multiple_of(2) { 1 } else { 2 });
     Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, deadline)))
 }
 
