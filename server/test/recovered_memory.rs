@@ -18,6 +18,9 @@ use crate::replication::{Node, eventually, on_primary, ports, primary, start};
 /// The budget each member runs with, 8 MiB, so the rows written pass it
 /// and the peak its log may reach.
 const BUDGET: usize = 8 << 20;
+/// The buffer pool each member runs with, 1 MiB, an eighth of the
+/// budget, as its default under a container's limit is.
+const POOL: usize = 1 << 20;
 /// The rounds of a member stopped and started again.
 const ROUNDS: u64 = 4;
 /// Transactions written in each phase of a round.
@@ -27,14 +30,15 @@ const BATCH: u64 = 10;
 /// The characters of each row's filler.
 const FILLER: usize = 2000;
 
-/// Gives the group of `nodes` the budget, by its owner on its primary,
+/// Gives the group of `nodes` the budget and the pool, by its owner on its primary,
 /// once each member follows it.
 fn budgeted(nodes: &[Node]) {
     let first = primary(nodes, "X");
     first.db.create_user("OWNER", b"x").unwrap();
     first.db.set_owner("OWNER").unwrap();
-    let sql = format!("SET DATABASE MEMORY.BUDGET_BYTES = {BUDGET}");
-    on_primary(nodes, |db| db.session("OWNER").run(&sql).map(drop).map_err(|e| e.code));
+    for sql in [format!("SET DATABASE MEMORY.BUDGET_BYTES = {BUDGET}"), format!("SET DATABASE STORAGE.POOL_BYTES = {POOL}")] {
+        on_primary(nodes, |db| db.session("OWNER").run(&sql).map(drop).map_err(|e| e.code));
+    }
     assert!(eventually(|| nodes.iter().all(follows)), "each member follows the budget");
 }
 
