@@ -1,0 +1,167 @@
+//! \[EXTENSION\] The one listener of a node of the cluster's services
+//! (RULES.md D3103). A log node is a member of many groups, one a range,
+//! and a page node serves many, each over one address. So the hub takes
+//! every connection. A member's link names its group in its offer
+//! (RULES.md D1683), and the hub hands it to that group's transport, which
+//! reads it as its own listener would. A client's link begins with the
+//! service's hello, `TBSERV`, and carries its requests, each a frame
+//! answered by a frame (`turborel_replication::service`).
+//!
+//! A request is answered on a thread that may block, as a sync waits for
+//! its position to commit. A link's requests are answered in order, and a
+//! client wanting more at once opens more links.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+use turborel::db::Database;
+use turborel::diagnostics::{Event, ReplicaChange};
+use turborel::error::{Code, Result, SqlError};
+use turborel_replication::service::{Answer, Refusal, Request};
+
+use super::super::member_tls::Security;
+use super::{HELLO, TcpTransport, hello, host_and_port, read_frame, refused, sockets, write_frame};
+use crate::listening::addresses;
+
+/// \[EXTENSION\] The hello of a client's link to a service, its name and
+/// version.
+pub const SERVICE_HELLO: &[u8; 8] = b"TBSERV\0\x01";
+
+/// \[EXTENSION\] What a node behind a hub serves.
+pub trait Serve: Send + Sync {
+    /// The answer to a client's `request`. It may block, as a sync waits.
+    fn answer(&self, request: &Request) -> Answer;
+    /// The transport of `group`, whose member's link the hub took, made if
+    /// the node learns the group so. None if the node holds no member.
+    fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
+}
+
+/// \[EXTENSION\] A node's listener for its groups' links and its clients'.
+pub struct Hub {
+    listen: String,
+    security: Option<Security>,
+    tick: Duration,
+    serve: Arc<dyn Serve>,
+    tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// The transports that took a link, by group, which a stop ends.
+    taken: Mutex<BTreeMap<u64, Arc<TcpTransport>>>,
+}
+
+impl Hub {
+    /// \[EXTENSION\] The hub listening at `listen`, its links secured by
+    /// `db`'s member TLS if its settings name it, serving `serve`.
+    ///
+    /// # Errors
+    ///
+    /// As `Security::of`.
+    pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
+        let security = Security::of(db)?;
+        Ok(Hub { listen, security, tick, serve, tasks: Mutex::default(), taken: Mutex::default() })
+    }
+
+    /// \[EXTENSION\] Listens on `runtime`, what happens told through `db`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its address is malformed, -915 if it cannot listen.
+    pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
+        let (host, port) = host_and_port(&self.listen)?;
+        let address = addresses(&host, port)?.into_iter().next().ok_or_else(|| refused(&format!("{} names no address", self.listen)))?;
+        let listener = runtime
+            .block_on(TcpListener::bind(address))
+            .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3103: cannot listen at {address}: {e}")))?;
+        let (accepting, telling) = (Arc::clone(self), db.clone());
+        let task = runtime.spawn(async move { accepting.accept_all(listener, telling).await });
+        self.tasks.lock().unwrap_or_else(PoisonError::into_inner).push(task);
+        Ok(())
+    }
+
+    /// \[EXTENSION\] Stops listening and reading, every link ended.
+    pub fn stop(&self) {
+        for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+            task.abort();
+        }
+        self.taken.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// Takes connections until stopped, each read on a task of its own.
+    async fn accept_all(self: Arc<Self>, listener: TcpListener, db: Database) {
+        loop {
+            let (stream, peer) = match sockets::accepted(&listener, self.tick).await {
+                Ok(accepted) => accepted,
+                Err(e) => {
+                    if e.kind() != std::io::ErrorKind::Interrupted {
+                        tokio::time::sleep(self.tick).await;
+                    }
+                    continue;
+                }
+            };
+            let (reading, telling) = (Arc::clone(&self), db.clone());
+            let task = tokio::spawn(async move {
+                let read = match stream {
+                    Ok(stream) => reading.read_all(stream).await,
+                    Err(why) => Err(why),
+                };
+                if let Err(why) = read {
+                    telling.tell(&Event::Replica { change: ReplicaChange::ConnectionRefused { peer: peer.to_string(), why } });
+                }
+            });
+            let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+            tasks.retain(|t| !t.is_finished());
+            tasks.push(task);
+        }
+    }
+
+    /// Reads a connection, secured if the links are.
+    async fn read_all(&self, stream: TcpStream) -> std::result::Result<(), String> {
+        match &self.security {
+            Some(security) => {
+                let secured = security.acceptor().accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
+                self.route(secured).await
+            }
+            None => self.route(stream).await,
+        }
+    }
+
+    /// Reads the hello of `stream`, and hands it to its group's transport
+    /// or answers its requests.
+    async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+        let mut bytes = [0_u8; hello::LEN];
+        stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
+        let (name, from) = hello::read_hello(&bytes);
+        if name == SERVICE_HELLO.as_slice() {
+            return self.answer_all(stream).await;
+        }
+        if name != HELLO.as_slice() {
+            return Err("not a hello of a member or a client of the cluster".to_owned());
+        }
+        let offered = hello::offered(&mut stream).await?;
+        let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
+        let transport = self.serve.transport(group).ok_or_else(|| format!("this node is a member of no group {group}"))?;
+        self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
+        transport.hosted_frames(stream, from, offered).await
+    }
+
+    /// Answers each request `stream` carries, in order, until it ends.
+    async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+        loop {
+            let frame = read_frame(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
+            let answer = match Request::decode(&frame) {
+                Ok(request) => {
+                    let serve = Arc::clone(&self.serve);
+                    tokio::task::spawn_blocking(move || serve.answer(&request))
+                        .await
+                        .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
+                }
+                Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
+            };
+            let bytes = answer.encode().map_err(|e| e.to_string())?;
+            write_frame(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
+        }
+    }
+}

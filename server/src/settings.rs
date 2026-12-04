@@ -5,9 +5,10 @@
 //! (`mark_started`). So a change of one read later takes effect with no
 //! restart. One that cannot be read is read as its default. The native
 //! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`,
-//! those of a replica's links' TLS in `member_tls.rs`, and those of what
-//! TLS offers in `offered.rs`.
+//! those of a replica's links' TLS in `member_tls.rs`, those of what TLS
+//! offers in `offered.rs`, and a cluster node's in `cluster.rs`.
 
+pub mod cluster;
 pub mod member_tls;
 mod offered;
 mod protocol;
@@ -271,7 +272,7 @@ pub fn replication() -> [Definition; 5] {
 /// The node's settings, those of `replication`, of its links' TLS and of
 /// its seeding.
 fn node_settings() -> impl Iterator<Item = Definition> {
-    replication().into_iter().chain(member_tls::definitions()).chain(seeding::definitions())
+    replication().into_iter().chain(member_tls::definitions()).chain(seeding::definitions()).chain(cluster::definitions())
 }
 
 /// \[EXTENSION\] Declares the replica's settings on `db` not yet declared,

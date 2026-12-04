@@ -1,0 +1,212 @@
+//! \[EXTENSION\] A log node (RULES.md D3100, D3101, D3103). It is a member
+//! of every range's group, each a group of Viewstamped Replication over
+//! the node's links, its member holding the log and no database
+//! (`turborel_replication::service`). Each group's member keeps its
+//! journal and its relay's state in `cluster/g<range>` of the node's
+//! directory, and is turned by jobs of the node's own database, as a
+//! replica's driver is (`DriverJob::add_over`).
+//!
+//! One hub takes every link (`replication/net/hub.rs`). A member's link
+//! names its group, and the node hands it to that group's member. A group
+//! the node holds no member of is learned so, and its member recovers from
+//! the group, as a replica whose journal holds nothing does (RULES.md
+//! D57). A client's request is answered by its group's member. A group is
+//! made new only by a client's creation, which a client sends only when
+//! every log node answers that it holds none (`cluster/client.rs`). As
+//! the node starts, each group in its directory is opened again.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use tokio::runtime::Handle;
+use turborel::db::{Database, Standby};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::error::{Code, Result, SqlError};
+use turborel_replication::driver::{Blocking, Ticks, Unwatched};
+use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Request, Status, group_dir};
+use turborel_replication::{Configuration, DriverJob, Joined, Lsn, Member, ReplicaId, WholeFiles, staging_dir};
+
+use crate::replication::{Hub, Serve, TcpTransport};
+
+/// The directory of a node's groups within its own.
+pub const GROUPS_DIR: &str = "cluster";
+
+/// \[EXTENSION\] How a log node is made.
+pub struct LogConfig {
+    /// The node's number, and the address of each log node by its number.
+    pub members: (ReplicaId, BTreeMap<ReplicaId, String>),
+    /// The address it takes links at.
+    pub listen: String,
+    /// Its directory.
+    pub dir: PathBuf,
+    /// The time between its consensus's ticks.
+    pub tick: Duration,
+    /// The bytes before the floor each group's journal keeps.
+    pub retain_bytes: u64,
+}
+
+/// A group's member as the node holds it.
+struct Held {
+    member: Arc<LogMember>,
+    transport: Arc<TcpTransport>,
+}
+
+/// The groups of a node, and what makes another.
+struct Groups {
+    db: Database,
+    runtime: Handle,
+    config: LogConfig,
+    held: Mutex<BTreeMap<u64, Arc<Held>>>,
+}
+
+/// \[EXTENSION\] A log node started.
+pub struct LogNode {
+    groups: Arc<Groups>,
+    hub: Arc<Hub>,
+}
+
+/// An error of the node's.
+fn refused(why: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3101: {why}"))
+}
+
+/// The groups kept in `dir`, by the names of their directories.
+fn kept_groups(fs: &dyn FileSystem, dir: &Path) -> Result<Vec<u64>> {
+    if !fs.exists(dir)? {
+        return Ok(Vec::new());
+    }
+    let names = fs.read_dir(dir)?;
+    let mut groups: Vec<u64> = names.iter().filter_map(|path| path.file_name()?.to_str()?.strip_prefix('g')?.parse::<u64>().ok()).collect();
+    groups.sort_unstable();
+    Ok(groups)
+}
+
+impl LogNode {
+    /// \[EXTENSION\] Starts the log node `config` says, its members turned
+    /// by jobs of `db`, its node's own database, and its hub listening on
+    /// `runtime`. Each group kept in its directory is opened again.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the node is none of the log nodes; -915 if its
+    /// files cannot be read or it cannot listen; as a group fails to open.
+    pub fn start(db: &Database, runtime: &Handle, config: LogConfig) -> Result<LogNode> {
+        if !config.members.1.contains_key(&config.members.0) {
+            return Err(refused(&format!("CLUSTER.NODE {} is no log node of CLUSTER.LOG_NODES", config.members.0.0)));
+        }
+        let (listen, tick) = (config.listen.clone(), config.tick);
+        let kept = kept_groups(&OsFileSystem, &config.dir.join(GROUPS_DIR))?;
+        let groups = Arc::new(Groups { db: db.clone(), runtime: runtime.clone(), config, held: Mutex::default() });
+        for group in kept {
+            groups.open(group, false)?;
+        }
+        let serve: Arc<dyn Serve> = Arc::clone(&groups) as Arc<dyn Serve>;
+        let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
+        hub.serve(runtime, db)?;
+        Ok(LogNode { groups, hub })
+    }
+
+    /// \[EXTENSION\] The groups it holds a member of.
+    pub fn groups(&self) -> Vec<u64> {
+        self.groups.held.lock().unwrap_or_else(PoisonError::into_inner).keys().copied().collect()
+    }
+
+    /// \[EXTENSION\] What it holds of `group`, if it holds a member.
+    pub fn status(&self, group: u64) -> Option<Status> {
+        self.groups.held(group).map(|held| held.member.status())
+    }
+
+    /// \[EXTENSION\] Stops the node: its hub, its links and its members'
+    /// drivers.
+    pub fn stop(&self) {
+        self.hub.stop();
+        let held = std::mem::take(&mut *self.groups.held.lock().unwrap_or_else(PoisonError::into_inner));
+        for held in held.values() {
+            held.transport.stop();
+            held.member.driver().settle(refused("the log node stopped"));
+            // A relay retired lets its log go, so nothing holds it after.
+            let _gone = held.member.relay().retire();
+        }
+    }
+}
+
+impl Groups {
+    /// The member of `group` held, if any.
+    fn held(&self, group: u64) -> Option<Arc<Held>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).get(&group).cloned()
+    }
+
+    /// The member of `group`, opened if not held, new if `new` and it holds
+    /// nothing, and started.
+    fn open(&self, group: u64, new: bool) -> Result<Arc<Held>> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(open) = held.get(&group) {
+            return Ok(Arc::clone(open));
+        }
+        let config = &self.config;
+        let (transport, inbox) = TcpTransport::hosted(&self.db, config.members.clone(), (config.tick, group))?;
+        let dir = group_dir(&config.dir.join(GROUPS_DIR), group);
+        let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        let joined = Joined {
+            transport: Arc::clone(&transport) as Arc<dyn turborel_replication::Transport>,
+            inbox,
+            ticker: Arc::new(Ticks::every(config.tick)),
+            wait: Arc::new(Blocking { most: config.tick }),
+            watch: Arc::new(Unwatched),
+            transfer: Arc::new(WholeFiles::new(Arc::clone(&fs), staging_dir(&dir))),
+        };
+        let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
+        let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
+        let member = Arc::new(LogMember::open(group, &files, joined)?);
+        let relay: Arc<dyn Standby> = Arc::clone(member.relay()) as Arc<dyn Standby>;
+        let job = DriverJob::add_over(&self.db, member.driver(), config.tick, relay)?;
+        transport.serve_hosted(&self.runtime, &self.db, self.db.job_asker(job));
+        self.db.request_job(job, Duration::ZERO);
+        let opened = Arc::new(Held { member, transport });
+        held.insert(group, Arc::clone(&opened));
+        Ok(opened)
+    }
+}
+
+impl Serve for Groups {
+    fn answer(&self, request: &Request) -> Answer {
+        let group = request.group();
+        if let Some(held) = self.held(group) {
+            return held.member.handle(request, true);
+        }
+        match request {
+            Request::Create { .. } => match self.open(group, true) {
+                Ok(_) => Answer::Done,
+                Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
+            },
+            Request::Status { .. } => {
+                Answer::Status(Status { known: false, serving: false, committed: Lsn(0), epoch: 0, leader: String::new(), floor: Lsn(0) })
+            }
+            Request::Claim { .. }
+            | Request::Append { .. }
+            | Request::Sync { .. }
+            | Request::Read { .. }
+            | Request::Floor { .. }
+            | Request::Pin { .. }
+            | Request::Unpin { .. }
+            | Request::Get { .. }
+            | Request::List { .. }
+            | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+        }
+    }
+
+    fn transport(&self, group: u64) -> Option<Arc<TcpTransport>> {
+        let held = self.held(group).map_or_else(|| self.open(group, false), Ok);
+        match held {
+            Ok(held) => Some(Arc::clone(&held.transport)),
+            Err(e) => {
+                self.db.tell(&turborel::diagnostics::Event::Replica {
+                    change: turborel::diagnostics::ReplicaChange::ConnectionRefused { peer: format!("group {group}"), why: e.to_string() },
+                });
+                None
+            }
+        }
+    }
+}
