@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::FileSystem;
@@ -32,6 +32,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::{Lsn, ReplicaId};
 
 use super::client::LogClient;
+use super::clock::{Clock, passed, wall};
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
@@ -63,7 +64,7 @@ pub struct ComputeConfig {
 
 /// \[EXTENSION\] A compute node started.
 pub struct ComputeNode {
-    log: Arc<ServiceLog>,
+    writer: Arc<Writer>,
     stopping: Arc<AtomicBool>,
     watch: Mutex<Option<JoinHandle<()>>>,
 }
@@ -81,19 +82,19 @@ fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3107: {why}"))
 }
 
-/// `attempt`'s outcome once it succeeds, tried every `tick` until
-/// `patience` is spent.
-fn patiently<T>((patience, tick): (Duration, Duration), mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
-    let began = Instant::now();
+/// `attempt`'s outcome once it succeeds, tried every `tick` of `clock`
+/// until `patience` is spent.
+fn patiently<T>(clock: &dyn Clock, (patience, tick): (Duration, Duration), mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    let began = clock.now();
     loop {
         let e = match attempt() {
             Ok(done) => return Ok(done),
             Err(e) => e,
         };
-        if began.elapsed() >= patience {
+        if passed(clock, began, patience) {
             return Err(e);
         }
-        std::thread::sleep(tick);
+        clock.sleep(tick);
     }
 }
 
@@ -121,36 +122,43 @@ impl ComputeNode {
     ///
     /// As `start`'s.
     pub fn start_over(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>)) -> Result<ComputeNode> {
-        let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
-        let timing = (config.patience, config.tick);
-        patiently(timing, || {
-            client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
-        })?;
-        let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone() };
-        // Asked again until a primary takes it, as the log nodes may be
-        // choosing one; a claim taken twice is the node's own both times.
-        patiently(timing, || writer.log.claim(writer.nonce, &writer.address))?;
-        let (manifest, _) = patiently(timing, || PagesTarget::pin(config.range, &pages))?;
-        let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let target = Arc::new(PagesTarget::new(config.range, pages, manifest, (config.tick.saturating_mul(100), config.tick)));
-        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
-        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
-        db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;
-        let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
-        writer.serve_from(holds)?;
+        let writer = Arc::new(Writer::open(db, config, (client, pages), &wall())?);
         let stopping = Arc::new(AtomicBool::new(false));
-        let (watching, tick, kept) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer.log));
+        let (watching, tick, watcher) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer));
         // Through the thread manager's builder, labeled and given its stack
         // (RULES.md D55, R-SAFE-5).
         let watch = turborel::threads::builder(format!("turborel-compute-{}", config.range))
-            .spawn(move || writer.watch(&watching, tick))
+            .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3107: no thread for the watch: {e}")))?;
-        Ok(ComputeNode { log: kept, stopping, watch: Mutex::new(Some(watch)) })
+        Ok(ComputeNode { writer, stopping, watch: Mutex::new(Some(watch)) })
+    }
+
+    /// \[EXTENSION\] Starts as `start_over` does, waiting by `clock`, with
+    /// no thread: its watch runs at each `step`, as a simulator calls it,
+    /// so a run is the same each time its seed is (RULES.md D3113).
+    ///
+    /// # Errors
+    ///
+    /// As `start`'s.
+    pub fn stepped(
+        db: &Database,
+        config: &ComputeConfig,
+        nodes: (Arc<LogClient>, Vec<Arc<dyn Ask>>),
+        clock: &Arc<dyn Clock>,
+    ) -> Result<ComputeNode> {
+        let writer = Arc::new(Writer::open(db, config, nodes, clock)?);
+        Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None) })
+    }
+
+    /// \[EXTENSION\] Watches its database once, as its watch's thread does
+    /// at each tick. Whether the node goes on, not stopped.
+    pub fn step(&self) -> bool {
+        !self.stopping.load(Ordering::Acquire) && self.writer.watch_once()
     }
 
     /// \[EXTENSION\] The claim it writes under.
     pub fn epoch(&self) -> u64 {
-        self.log.epoch()
+        self.writer.log.epoch()
     }
 
     /// \[EXTENSION\] Stops its watch. The database is deposed by its
@@ -165,6 +173,35 @@ impl ComputeNode {
 }
 
 impl Writer {
+    /// Opens `db` as range `config.range`'s writer over `client` and
+    /// `pages`, waiting by `clock`, as the module's documentation tells.
+    fn open(
+        db: &Database,
+        config: &ComputeConfig,
+        (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>),
+        clock: &Arc<dyn Clock>,
+    ) -> Result<Writer> {
+        let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
+        let timing = (config.patience, config.tick);
+        patiently(&**clock, timing, || {
+            client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
+        })?;
+        let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone() };
+        // Asked again until a primary takes it, as the log nodes may be
+        // choosing one; a claim taken twice is the node's own both times.
+        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
+        let (manifest, _) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
+        let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+        let wait = (config.tick.saturating_mul(100), config.tick);
+        let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
+        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
+        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
+        db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;
+        let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
+        writer.serve_from(holds)?;
+        Ok(writer)
+    }
+
     /// Follows the log from past `holds` through the node's claim, and
     /// promotes the database to write.
     fn serve_from(&self, holds: Lsn) -> Result<()> {
@@ -187,16 +224,25 @@ impl Writer {
     fn watch(&self, stopping: &AtomicBool, tick: Duration) {
         while !stopping.load(Ordering::Acquire) {
             std::thread::sleep(tick);
-            let Some(why) = self.db.log_failure() else { continue };
-            let Err(e) = self.serve_again() else { continue };
-            if e.code == Code::Api {
-                // Another writer holds the range now, or the database is
-                // gone: the node stops.
-                let _stopped = self.db.stop_node(&format!("{}; then {}", why.msg, e.msg));
+            if !self.watch_once() {
                 return;
             }
-            self.db.tell(&turborel::diagnostics::Event::Failed(e));
         }
+    }
+
+    /// Serves again if the database's log failed. Whether the node goes
+    /// on: it stops once another writer holds the range.
+    fn watch_once(&self) -> bool {
+        let Some(why) = self.db.log_failure() else { return true };
+        let Err(e) = self.serve_again() else { return true };
+        if e.code == Code::Api {
+            // Another writer holds the range now, or the database is
+            // gone: the node stops.
+            let _stopped = self.db.stop_node(&format!("{}; then {}", why.msg, e.msg));
+            return false;
+        }
+        self.db.tell(&turborel::diagnostics::Event::Failed(e));
+        true
     }
 
     /// Serves again after the log failed, if the claim in force is still

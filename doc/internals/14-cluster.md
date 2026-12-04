@@ -192,9 +192,18 @@ over loopback, and as processes killed outright and started again while
 clients run transactions over ranges, whose histories the checker of
 12.9 reads for every anomaly SERIALIZABLE excludes.
 
+A page node and compute nodes run over the simulator's log group too,
+all on one thread. The nodes wait by the simulator's clock
+(`cluster/clock.rs`), whose waits move the world on, and run no thread of
+their own: their steps and their databases' jobs run at each turn in an
+order the seed draws (D3113). So a seed runs alike each time, a failure
+names its seed, and a sweep of seeds covers what one run misses. Every
+row whose commit was answered must be held by the compute node, by the
+page node that follows it, and by a compute node started in its place.
+
 ## See also
 
-- Decisions D25, D1621 and D3100 to D3109 in RULES.md.
+- Decisions D25, D1621 and D3100 to D3113 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `client/src/ranges` for

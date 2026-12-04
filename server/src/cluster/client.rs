@@ -10,14 +10,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rustls::ClientConfig;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::service::{Answer, Refusal, Request, Status};
 use turborel_replication::{Lsn, ReplicaId};
 
+use super::clock::{Clock, passed, wall};
 use crate::replication::{Ask, Asking};
 
 /// An error of the client's, the service's answer `what` said.
@@ -33,6 +33,8 @@ pub struct LogClient {
     primary: AtomicU32,
     /// How long a request is asked again, and how long between.
     wait: (Duration, Duration),
+    /// The time it waits by.
+    clock: Arc<dyn Clock>,
 }
 
 impl LogClient {
@@ -54,7 +56,13 @@ impl LogClient {
     /// number, as `new` makes one, as a simulator gives it its members.
     pub fn over(group: u64, nodes: BTreeMap<u32, Arc<dyn Ask>>, wait: (Duration, Duration)) -> LogClient {
         let first = nodes.keys().next().copied().unwrap_or(0);
-        LogClient { group, nodes, primary: AtomicU32::new(first), wait }
+        LogClient { group, nodes, primary: AtomicU32::new(first), wait, clock: wall() }
+    }
+
+    /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
+    #[must_use]
+    pub fn timed(self, clock: Arc<dyn Clock>) -> LogClient {
+        LogClient { clock, ..self }
     }
 
     /// \[EXTENSION\] Its group.
@@ -77,7 +85,7 @@ impl LogClient {
     /// SQLCODE -919, SQLSTATE 08006, if no primary answered within the
     /// wait, or the link failed asking what is not asked again.
     pub fn ask(&self, request: &Request, again: bool) -> Result<Answer> {
-        let deadline = Instant::now().checked_add(self.wait.0).unwrap_or_else(Instant::now);
+        let began = self.clock.now();
         loop {
             let node = self.primary.load(Ordering::Relaxed);
             let asking = self.nodes.get(&node).ok_or_else(|| refused("CLUSTER.LOG_NODES names no log node"))?;
@@ -96,10 +104,10 @@ impl LogClient {
                     e.msg
                 }
             };
-            if Instant::now() >= deadline {
+            if passed(&*self.clock, began, self.wait.0) {
                 return Err(refused(&format!("no log node answered for range {} in time: {failed}", self.group)));
             }
-            thread::sleep(self.wait.1);
+            self.clock.sleep(self.wait.1);
         }
     }
 
@@ -193,16 +201,16 @@ impl LogClient {
     ///
     /// As `ask`; SQLCODE -919 if the view ended, so the record is in doubt.
     pub fn sync(&self, through: Lsn, view: u64) -> Result<Lsn> {
-        let deadline = Instant::now().checked_add(self.wait.0).unwrap_or_else(Instant::now);
+        let began = self.clock.now();
         loop {
             let answer = self.ask(&Request::Sync { group: self.group, through, view }, true)?;
             // A member holds a sync a while at most, and answers with the
             // log as it is, so a sync not reached yet is asked again.
             if let Answer::Synced(at) = answer
                 && at < through
-                && Instant::now() < deadline
+                && !passed(&*self.clock, began, self.wait.0)
             {
-                thread::sleep(self.wait.1);
+                self.clock.sleep(self.wait.1);
                 continue;
             }
             return synced(&answer, through);

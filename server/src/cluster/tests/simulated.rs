@@ -1,21 +1,30 @@
 //! A page node and a compute node over the log service in the simulator
-//! (RULES.md D3105, D3106, D3107). The group of three log members is the
-//! simulator's, each the real driver over the real relay, meeting lost
-//! frames, partitions, crashes and failing disks as its moments pass on a
-//! thread of their own. The nodes are the real ones, asking the members
-//! through the real wire and the real handler, each request or answer
-//! lost as the run's seed says, and a sync answered once it is committed
-//! or its wait is spent, as a log node's listener answers it. The compute
-//! node asks the page node in place, its requests lost alike.
+//! (RULES.md D3105, D3106, D3107, D3113). The group of three log members
+//! is the simulator's, each the real driver over the real relay, meeting
+//! lost frames, partitions, crashes and failing disks as its moments pass.
+//! The nodes are the real ones, asking the members through the real wire
+//! and the real handler, each request or answer lost as the run's seed
+//! says, and a sync answered once it is committed or its wait is spent,
+//! as a log node's listener answers it. The compute node asks the page
+//! node in place, its requests lost alike.
+//!
+//! One thread runs it all. The nodes wait by the simulator's clock, whose
+//! waits move the world on, and run no thread of their own: their steps,
+//! and their databases' jobs, run at each turn in an order the seed
+//! draws. So a run is the same each time its seed is, and a failure names
+//! its seed. TURBOREL_SIM_SEEDS gives the seeds, as a count from 0 or a
+//! range `from..to`.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel::threads::JobPolicy;
 use turborel_replication::service::{Answer, LogMember, Request};
 use turborel_replication::{Consensus, Member, Recovered, ReplicaId, Vr, VrOptions};
 use turborel_test_support::database::rows;
@@ -23,8 +32,10 @@ use turborel_test_support::replication::Make;
 use turborel_test_support::replication::sim::{Plan, Relays, Rng, Runner, plans};
 
 use super::super::client::LogClient;
+use super::super::clock::Clock;
 use super::super::compute::{ComputeConfig, ComputeNode};
 use super::super::pages::{PageNode, PagesConfig};
+use super::super::pages_target::PagesTarget;
 use super::configured;
 use crate::replication::Ask;
 use crate::settings::REPLICATION_TLS;
@@ -33,14 +44,23 @@ use crate::settings::REPLICATION_TLS;
 const LOST: u32 = 20;
 /// The tick of the nodes.
 const TICK: Duration = Duration::from_millis(10);
-/// The real time between two of the simulator's moments.
+/// The simulated time of one of the simulator's moments.
 const MOMENT: Duration = Duration::from_micros(400);
+/// The turns a wait for the nodes to converge takes at most, a minute.
+const PATIENCE: u32 = 6_000;
+/// The rows a run commits at least, faults or not.
+const ENOUGH: usize = 21;
+/// The seeds run unless TURBOREL_SIM_SEEDS says.
+const SEEDS: std::ops::Range<u64> = 0..3;
 
-/// The simulator's run, shared by its thread and the nodes' requests.
+/// The simulator's run, the clock the nodes wait by.
 struct Sim {
     runner: Mutex<Runner<Relays>>,
     rng: Mutex<Rng>,
-    stopping: AtomicBool,
+    /// The moments passed.
+    moments: AtomicU64,
+    /// The first violation the world found.
+    violation: Mutex<Option<String>>,
 }
 
 /// An error of a request or answer lost.
@@ -54,24 +74,38 @@ impl Sim {
         self.rng.lock().unwrap_or_else(PoisonError::into_inner).chance(LOST)
     }
 
-    /// Moves the world on a moment at a time until it is over or stopped.
-    fn run(&self) -> std::result::Result<(), String> {
-        while !self.stopping.load(Ordering::Acquire) {
-            {
-                let mut runner = self.runner.lock().unwrap_or_else(PoisonError::into_inner);
-                if runner.world().over() {
-                    return Ok(());
-                }
-                runner.moment()?;
-            }
-            std::thread::sleep(MOMENT);
+    /// A number below `bound` the seed draws.
+    fn draw(&self, bound: u64) -> u64 {
+        self.rng.lock().unwrap_or_else(PoisonError::into_inner).below(bound)
+    }
+
+    /// Moves the world on a moment, unless it is over.
+    fn moment(&self) {
+        self.moments.fetch_add(1, Ordering::Relaxed);
+        let mut runner = self.runner.lock().unwrap_or_else(PoisonError::into_inner);
+        if runner.world().over() {
+            return;
         }
-        Ok(())
+        if let Err(violation) = runner.moment() {
+            self.violation.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(violation);
+        }
     }
 
     /// Whether the faults have stopped.
     fn calm(&self) -> bool {
         self.runner.lock().unwrap_or_else(PoisonError::into_inner).world().calm()
+    }
+}
+
+impl Clock for Sim {
+    fn now(&self) -> Duration {
+        MOMENT.saturating_mul(u32::try_from(self.moments.load(Ordering::Relaxed)).unwrap_or(u32::MAX))
+    }
+    fn sleep(&self, time: Duration) {
+        let count = time.as_micros().checked_div(MOMENT.as_micros()).unwrap_or(0).max(1);
+        for _ in 0..count {
+            self.moment();
+        }
     }
 }
 
@@ -104,15 +138,17 @@ impl SimMember {
 }
 
 impl Ask for SimMember {
+    /// Asked once, a sync held as a member holds it: answered once it is
+    /// committed or a hundred ticks of the simulator passed.
     fn ask(&self, request: &Request) -> Result<Answer> {
-        let deadline = Instant::now().checked_add(TICK.saturating_mul(100)).unwrap_or_else(Instant::now);
+        let began = self.sim.now();
         loop {
             let answer = self.once(request)?;
             let (Request::Sync { through, .. }, Answer::Synced(at)) = (request, &answer) else { return Ok(answer) };
-            if at >= through || Instant::now() >= deadline {
+            if at >= through || self.sim.now().saturating_sub(began) >= TICK.saturating_mul(100) {
                 return Ok(answer);
             }
-            std::thread::sleep(TICK);
+            self.sim.sleep(TICK);
         }
     }
     fn address(&self) -> &str {
@@ -147,11 +183,13 @@ fn make_vr(members: &[Member], me: ReplicaId, recovered: Option<Recovered>) -> B
     })
 }
 
-/// A client of range 1 asking the simulator's members.
+/// A client of range 1 asking the simulator's members, waiting by its
+/// clock.
 fn client(sim: &Arc<Sim>) -> Arc<LogClient> {
     let member = |index: usize| -> Arc<dyn Ask> { Arc::new(SimMember { sim: Arc::clone(sim), index, address: format!("log{index}") }) };
     let nodes: BTreeMap<u32, Arc<dyn Ask>> = (1..=3_u32).zip(0..3_usize).map(|(id, i)| (id, member(i))).collect();
-    Arc::new(LogClient::over(1, nodes, (TICK.saturating_mul(100), TICK)))
+    let clock: Arc<dyn Clock> = Arc::<Sim>::clone(sim);
+    Arc::new(LogClient::over(1, nodes, (TICK.saturating_mul(100), TICK)).timed(clock))
 }
 
 /// A plan of three members whose faults last long enough for the nodes to
@@ -162,45 +200,115 @@ fn plan() -> Plan {
     plan
 }
 
-/// The rows a run commits at least, faults or not.
-const ENOUGH: usize = 21;
-
-/// Commits rows to `db` while the faults last, and on past them until
-/// enough are committed or a minute is spent, giving those committed. A
-/// commit refused or in doubt is no row committed, as a client is told,
-/// and the next is tried after a tick, as the compute node claims its
-/// range again and serves on.
-fn write(db: &Database, sim: &Sim) -> Vec<u64> {
-    let mut committed = Vec::new();
-    let mut next = 0_u64;
-    let mut calm = None;
-    while !sim.calm() || (committed.len() < ENOUGH && calm.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(60)) {
-        next = next.checked_add(1).unwrap();
-        let s = db.session("APP");
-        if s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()).is_ok() {
-            committed.push(next);
-        }
-        drop(s.rollback());
-        std::thread::sleep(TICK);
-    }
-    committed
+/// The run of a seed: the simulator, the page node and the compute nodes
+/// started, each with its database.
+struct Run {
+    sim: Arc<Sim>,
+    pages: Arc<PageNode>,
+    /// The database the page node tells its failures through.
+    told: Database,
+    computes: Vec<(ComputeNode, Database)>,
 }
 
-/// Whether `done` comes true within a minute.
-fn eventually(mut done: impl FnMut() -> bool) -> bool {
-    let began = Instant::now();
-    while began.elapsed() < Duration::from_secs(60) {
-        if done() {
-            return true;
-        }
-        std::thread::sleep(TICK);
+impl Run {
+    /// A run of `seed`, its page node started.
+    fn new(seed: u64) -> Run {
+        let make: Make = Arc::new(make_vr);
+        let runner = Runner::plugged(seed, plan(), (&make, Relays::default()), None).unwrap();
+        let sim = Arc::new(Sim {
+            runner: Mutex::new(runner),
+            rng: Mutex::new(Rng::new(seed)),
+            moments: AtomicU64::new(0),
+            violation: Mutex::default(),
+        });
+        let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("store"));
+        let config = PagesConfig {
+            listen: String::new(),
+            ranges: vec![1],
+            log_nodes: BTreeMap::new(),
+            tick: TICK,
+            keep_seconds: 3600,
+            cache_bytes: 16 << 20,
+        };
+        let pages = Arc::new(PageNode::stepped(store, config, BTreeMap::from([(1_u64, client(&sim))])));
+        Run { sim, pages, told: configured(&[(REPLICATION_TLS, "OFF")]), computes: Vec::new() }
     }
-    false
-}
 
-/// The rows of T in `db`, if it reads them.
-fn held(db: &Database) -> Option<Vec<u64>> {
-    holding(db).ok()
+    /// A tick of the world, then each node's step and each database's jobs,
+    /// from a first the seed draws. A job that fails is told as an event,
+    /// and its database goes on as it would.
+    fn turn(&self) {
+        self.sim.sleep(TICK);
+        let first = self.sim.draw(4);
+        for at in 0..4_u64 {
+            match first.saturating_add(at).checked_rem(4).unwrap_or(0) {
+                0 => self.pages.step(&self.told),
+                1 => drop(self.pages.run_due()),
+                2 => {
+                    for (node, _) in &self.computes {
+                        // A node that stopped stays as it stopped.
+                        let _goes = node.step();
+                    }
+                }
+                _ => self.computes.iter().for_each(|(_, db)| drop(db.run_due())),
+            }
+        }
+    }
+
+    /// Whether `done` comes true within a minute of turns.
+    fn eventually(&self, mut done: impl FnMut() -> bool) -> bool {
+        for _ in 0..PATIENCE {
+            if done() {
+                return true;
+            }
+            self.turn();
+        }
+        done()
+    }
+
+    /// Starts a compute node writing range 1 once the page node keeps a
+    /// checkpoint of it, and gives its database.
+    fn compute_node(&mut self) -> Database {
+        let asked: Arc<dyn Ask> = Arc::new(Pages { sim: Arc::clone(&self.sim), node: Arc::clone(&self.pages) });
+        let pinned = self.eventually(|| PagesTarget::pin(1, std::slice::from_ref(&asked)).is_ok());
+        assert!(pinned, "the page node keeps a checkpoint: {:?}", self.pages.failure(1));
+        let db = configured(&[(REPLICATION_TLS, "OFF")]);
+        db.set_job_policy(JobPolicy::Manual).unwrap();
+        let config = ComputeConfig {
+            range: 1,
+            log_nodes: BTreeMap::new(),
+            page_nodes: Vec::new(),
+            address: "compute1:7400".into(),
+            tick: TICK,
+            log_wait: TICK.saturating_mul(100),
+            patience: Duration::from_secs(60),
+            cache_bytes: 16 << 20,
+        };
+        let clock: Arc<dyn Clock> = Arc::<Sim>::clone(&self.sim);
+        let node = ComputeNode::stepped(&db, &config, (client(&self.sim), vec![asked]), &clock).unwrap();
+        self.computes.push((node, db.clone()));
+        db
+    }
+
+    /// Commits rows to `db` while the faults last, and on past them until
+    /// enough are committed or a minute of turns is spent, giving those
+    /// committed. A commit refused or in doubt is no row committed, as a
+    /// client is told, and the next is tried a turn later, as the compute
+    /// node claims its range again and serves on.
+    fn write(&self, db: &Database) -> Vec<u64> {
+        let (mut committed, mut next, mut calm) = (Vec::new(), 0_u64, 0_u32);
+        while !self.sim.calm() || (committed.len() < ENOUGH && calm < PATIENCE) {
+            calm = calm.saturating_add(u32::from(self.sim.calm()));
+            next = next.checked_add(1).unwrap();
+            let s = db.session("APP");
+            if s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()).is_ok() {
+                committed.push(next);
+            }
+            drop(s.rollback());
+            self.turn();
+        }
+        committed
+    }
 }
 
 /// The keys `db` holds, in order, or why they cannot be read.
@@ -209,79 +317,85 @@ fn holding(db: &Database) -> std::result::Result<Vec<u64>, String> {
     Ok(read.iter().filter_map(|k| k.trim().parse().ok()).collect())
 }
 
-/// What `db` lacks of `committed`, or why it cannot be read, for a test
-/// that fails.
-fn lacking(db: &Database, committed: &[u64]) -> String {
+/// Whether `db` holds every row of `committed`.
+fn holds_all(db: &Database, committed: &[u64]) -> bool {
+    holding(db).is_ok_and(|rows| committed.iter().all(|k| rows.contains(k)))
+}
+
+/// What `db` lacks of `committed`, or why it cannot be read.
+fn lacks(db: &Database, committed: &[u64]) -> String {
     match holding(db) {
-        Ok(rows) => format!("it lacks {:?}", committed.iter().filter(|k| !rows.contains(k)).collect::<Vec<_>>()),
-        Err(why) => format!("it cannot be read: {why}"),
+        Ok(rows) => format!("{:?}", committed.iter().filter(|k| !rows.contains(k)).collect::<Vec<_>>()),
+        Err(why) => format!("unread: {why}"),
     }
 }
 
-/// Starts a page node keeping range 1 in `store`, over `sim`.
-fn page_node(sim: &Arc<Sim>, store: &Arc<dyn BackupTarget>) -> Arc<PageNode> {
-    let db = configured(&[(REPLICATION_TLS, "OFF")]);
-    let config = PagesConfig {
-        listen: String::new(),
-        ranges: vec![1],
-        log_nodes: BTreeMap::new(),
-        tick: TICK,
-        keep_seconds: 3600,
-        cache_bytes: 16 << 20,
-    };
-    let clients = BTreeMap::from([(1_u64, client(sim))]);
-    Arc::new(PageNode::start_over(&db, Arc::clone(store), config, clients).unwrap())
+/// What `db` lacks of `committed`, and what the page node lacks, which
+/// follows the log apart, for a test that fails. A row the page node holds
+/// and `db` lacks reached the log and was lost applying or reading it; one
+/// both lack may never have reached it, its commit answered wrongly.
+fn lacking(run: &Run, db: &Database, committed: &[u64]) -> String {
+    let pages = run.pages.database(1).map_or_else(|| "unopened".to_string(), |p| lacks(&p, committed));
+    format!("it lacks {}, the page node lacks {pages}", lacks(db, committed))
 }
 
-/// Starts a compute node writing range 1 over `sim` and `pages`.
-fn compute_node(sim: &Arc<Sim>, pages: &Arc<PageNode>) -> (ComputeNode, Database) {
-    let db = configured(&[(REPLICATION_TLS, "OFF")]);
-    let config = ComputeConfig {
-        range: 1,
-        log_nodes: BTreeMap::new(),
-        page_nodes: Vec::new(),
-        address: "compute1:7400".into(),
-        tick: TICK,
-        log_wait: TICK.saturating_mul(100),
-        patience: Duration::from_secs(60),
-        cache_bytes: 16 << 20,
-    };
-    let asked: Arc<dyn Ask> = Arc::new(Pages { sim: Arc::clone(sim), node: Arc::clone(pages) });
-    (ComputeNode::start_over(&db, &config, (client(sim), vec![asked])).unwrap(), db)
+/// The run of `seed`, as the test's documentation tells, giving the rows
+/// committed and the moments the run took, which a run of the same seed
+/// gives alike.
+fn converge(seed: u64) -> (Vec<u64>, u64) {
+    let mut run = Run::new(seed);
+    assert!(run.eventually(|| run.pages.replayed(1).is_some()), "the page node opens range 1: {:?}", run.pages.failure(1));
+    let db = run.compute_node();
+    // A schema in doubt may have committed, so it is asked again until it
+    // is made or found made.
+    let made = || db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").is_ok() || holding(&db).is_ok();
+    assert!(run.eventually(made), "the schema is made");
+    let committed = run.write(&db);
+    assert!(committed.len() >= ENOUGH, "{} rows committed", committed.len());
+    assert!(run.eventually(|| holds_all(&db, &committed)), "the compute node holds every row committed: {}", lacking(&run, &db, &committed));
+    let follows = |db: &Database| run.pages.database(1).is_some_and(|p| holding(&p).ok() == holding(db).ok());
+    assert!(run.eventually(|| follows(&db)), "the page node follows");
+    let first = run.computes.first().map(|(node, _)| node.epoch()).unwrap();
+    let again = run.compute_node();
+    assert!(run.computes.last().map(|(node, _)| node.epoch()).unwrap() > first);
+    let all = run.eventually(|| holds_all(&again, &committed));
+    assert!(all, "the second compute node holds every row committed: {}", lacking(&run, &again, &committed));
+    let violation = run.sim.violation.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    assert_eq!(violation, None, "the log group stays safe");
+    for (node, _) in &run.computes {
+        node.stop();
+    }
+    run.pages.stop();
+    (committed, run.sim.moments.load(Ordering::Relaxed))
 }
 
-/// Verifies: [EXTENSION] RULES.md D3105, D3106, D3107. Over a log group
-/// of the simulator under faults, a page node follows range 1 and a
+/// The seeds TURBOREL_SIM_SEEDS gives, as a count from 0 or a range
+/// `from..to`, or `SEEDS`.
+fn seeds() -> std::ops::Range<u64> {
+    let given = std::env::var("TURBOREL_SIM_SEEDS").unwrap_or_default();
+    match given.split_once("..") {
+        Some((from, to)) => from.trim().parse().unwrap_or(SEEDS.start)..to.trim().parse().unwrap_or(SEEDS.end),
+        None => given.trim().parse().map_or(SEEDS, |count| 0..count),
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3105, D3106, D3107, D3113. Over a log
+/// group of the simulator under faults, a page node follows range 1 and a
 /// compute node writes it, each through requests and answers lost. Every
 /// row whose commit was answered is held by the compute node once the
 /// faults stop, and by the page node, which follows it. A second compute
-/// node, started in the first's place, fences it and holds every row.
+/// node, started in the first's place, fences it and holds every row. A
+/// seed run again runs alike, committing the same rows in as many moments,
+/// and a seed that fails is named.
 #[test]
 fn page_and_compute_nodes_converge_over_a_simulated_log() {
-    let make: Make = Arc::new(make_vr);
-    let runner = Runner::plugged(7, plan(), (&make, Relays::default()), None).unwrap();
-    let sim = Arc::new(Sim { runner: Mutex::new(runner), rng: Mutex::new(Rng::new(7)), stopping: AtomicBool::new(false) });
-    let moving = Arc::clone(&sim);
-    let world = std::thread::spawn(move || moving.run());
-    let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("store"));
-    let pages = page_node(&sim, &store);
-    assert!(eventually(|| pages.replayed(1).is_some()), "the page node opens range 1: {:?}", pages.failure(1));
-    let (first, db) = compute_node(&sim, &pages);
-    // A schema in doubt may have committed, so it is asked again until
-    // it is made or found made.
-    let made = || db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").is_ok() || holding(&db).is_ok();
-    assert!(eventually(made), "the schema is made");
-    let committed = write(&db, &sim);
-    assert!(committed.len() >= ENOUGH, "{} rows committed", committed.len());
-    let holds_all = |node: &Database| held(node).is_some_and(|rows| committed.iter().all(|k| rows.contains(k)));
-    assert!(eventually(|| holds_all(&db)), "the compute node holds every row committed: {}", lacking(&db, &committed));
-    assert!(eventually(|| pages.database(1).is_some_and(|p| held(&p) == held(&db))), "the page node follows");
-    let (second, again) = compute_node(&sim, &pages);
-    assert!(second.epoch() > first.epoch());
-    assert!(eventually(|| holds_all(&again)), "the second compute node holds every row committed: {}", lacking(&again, &committed));
-    first.stop();
-    second.stop();
-    pages.stop();
-    sim.stopping.store(true, Ordering::Release);
-    world.join().unwrap().unwrap();
+    let seeds = seeds();
+    let first = seeds.start;
+    for seed in seeds {
+        let outcome = catch_unwind(AssertUnwindSafe(|| converge(seed)));
+        let Ok(ran) = outcome else { panic!("seed {seed} fails; run it alone with TURBOREL_SIM_SEEDS={seed}..{}", seed.saturating_add(1)) };
+        if seed == first {
+            assert_eq!(converge(seed), ran, "seed {seed} run again runs alike");
+        }
+    }
 }

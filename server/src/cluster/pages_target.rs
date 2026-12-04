@@ -13,12 +13,13 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
+use super::clock::{Clock, passed, wall};
 use crate::replication::Ask;
 
 /// \[EXTENSION\] A compute node's store over the page nodes.
@@ -32,6 +33,8 @@ pub struct PagesTarget {
     own: MemoryTarget,
     /// How long a read asks the page nodes again, and how often.
     wait: (Duration, Duration),
+    /// The time it waits by.
+    clock: Arc<dyn Clock>,
 }
 
 /// An error of the page nodes' answers.
@@ -57,19 +60,26 @@ impl PagesTarget {
     /// of manifest `pinned`, a read asking them again for up to `wait.0`
     /// every `wait.1` while none answers.
     pub fn new(range: u64, pages: Vec<Arc<dyn Ask>>, pinned: u64, wait: (Duration, Duration)) -> PagesTarget {
-        PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own: MemoryTarget::new(&format!("pages:{range}")), wait }
+        let own = MemoryTarget::new(&format!("pages:{range}"));
+        PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own, wait, clock: wall() }
+    }
+
+    /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
+    #[must_use]
+    pub fn timed(self, clock: Arc<dyn Clock>) -> PagesTarget {
+        PagesTarget { clock, ..self }
     }
 
     /// A page node's answer to `request`, asked again while none answers,
     /// as a link lost or a page node started again leaves it for a while.
     fn ask(&self, request: &Request) -> Result<Answer> {
-        let began = Instant::now();
+        let began = self.clock.now();
         loop {
             let tried = self.ask_once(request);
-            if tried.is_ok() || began.elapsed() >= self.wait.0 {
+            if tried.is_ok() || passed(&*self.clock, began, self.wait.0) {
                 return tried;
             }
-            std::thread::sleep(self.wait.1);
+            self.clock.sleep(self.wait.1);
         }
     }
 

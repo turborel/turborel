@@ -34,6 +34,7 @@ use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
 use turborel::error::{Code, Result, SqlError};
+use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 use turborel_replication::service::{Answer, Pinned, Refusal, Request, Status};
 use turborel_replication::{Lsn, ReplicaId};
@@ -92,6 +93,9 @@ struct Ranges {
     store: Arc<dyn BackupTarget>,
     stopping: AtomicBool,
     config: PagesConfig,
+    /// Whether its ranges' databases run their jobs only when asked, as a
+    /// simulator asks (RULES.md D3113).
+    manual: bool,
 }
 
 /// \[EXTENSION\] A page node started.
@@ -155,11 +159,7 @@ impl PageNode {
         config: PagesConfig,
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
-        let made = |(number, client): (u64, Arc<LogClient>)| {
-            (number, Arc::new(Range { number, client, open: OnceLock::new(), failed: Mutex::default() }))
-        };
-        let kept = clients.into_iter().map(made).collect();
-        let ranges = Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config });
+        let ranges = Ranges::of(store, config, clients, false);
         let mut threads = Vec::new();
         for range in ranges.kept.values() {
             let (keeping, of) = (Arc::clone(&ranges), Arc::clone(range));
@@ -172,6 +172,31 @@ impl PageNode {
             threads.push(thread);
         }
         Ok(PageNode { ranges, hub: None, threads: Mutex::new(threads) })
+    }
+
+    /// \[EXTENSION\] Starts as `start_over` does with no thread: each
+    /// range is kept a step at each `step`, and its database runs its jobs
+    /// at each `run_due`, as a simulator calls them, so a run is the same
+    /// each time its seed is (RULES.md D3113).
+    pub fn stepped(store: Arc<dyn BackupTarget>, config: PagesConfig, clients: BTreeMap<u64, Arc<LogClient>>) -> PageNode {
+        PageNode { ranges: Ranges::of(store, config, clients, true), hub: None, threads: Mutex::default() }
+    }
+
+    /// \[EXTENSION\] Keeps each range a step, as its thread does at each
+    /// turn, a failure told through `db`.
+    pub fn step(&self, db: &Database) {
+        for range in self.ranges.kept.values() {
+            let _wait = self.ranges.keep_once(range, db);
+        }
+    }
+
+    /// \[EXTENSION\] Runs the jobs due of each range's database opened.
+    ///
+    /// # Errors
+    ///
+    /// As a database's `run_due`.
+    pub fn run_due(&self) -> Result<()> {
+        self.ranges.kept.values().filter_map(|range| range.open.get()).try_for_each(|open| open.db.run_due())
     }
 
     /// \[EXTENSION\] Its answer to a compute node's `request`, as its
@@ -222,6 +247,15 @@ impl PageNode {
 }
 
 impl Ranges {
+    /// The ranges of `clients`, kept in `store` as `config` says.
+    fn of(store: Arc<dyn BackupTarget>, config: PagesConfig, clients: BTreeMap<u64, Arc<LogClient>>, manual: bool) -> Arc<Ranges> {
+        let made = |(number, client): (u64, Arc<LogClient>)| {
+            (number, Arc::new(Range { number, client, open: OnceLock::new(), failed: Mutex::default() }))
+        };
+        let kept = clients.into_iter().map(made).collect();
+        Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config, manual })
+    }
+
     /// Whether the node stops.
     fn stopping(&self) -> bool {
         self.stopping.load(Ordering::Acquire)
@@ -231,24 +265,32 @@ impl Ranges {
     /// failure is told through `db` and tried again a tick later.
     fn keep(&self, range: &Range, db: &Database) {
         while !self.stopping() {
-            let kept = match range.open.get() {
-                Some(open) => follow(range, open),
-                None => self.open(range).map(|open| {
-                    // The thread alone opens it, so it is never set before.
-                    let _first = range.open.set(open);
-                    true
-                }),
-            };
-            match kept {
-                Ok(true) => {}
-                Ok(false) => std::thread::sleep(self.config.tick),
-                Err(e) => {
-                    if range.open.get().is_none() {
-                        *range.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(e.to_string());
-                    }
-                    db.tell(&turborel::diagnostics::Event::Failed(e));
-                    std::thread::sleep(self.config.tick.saturating_mul(10));
+            std::thread::sleep(self.keep_once(range, db));
+        }
+    }
+
+    /// Keeps `range` a step: made and opened, or followed. How long to
+    /// wait before the next: none after records replayed, a tick when none
+    /// came, ten after a failure, told through `db`.
+    fn keep_once(&self, range: &Range, db: &Database) -> Duration {
+        let kept = match range.open.get() {
+            Some(open) => follow(range, open),
+            None => self.open(range).map(|open| {
+                // A range is kept by one thread or step at a time, so it
+                // is never set before.
+                let _first = range.open.set(open);
+                true
+            }),
+        };
+        match kept {
+            Ok(true) => Duration::ZERO,
+            Ok(false) => self.config.tick,
+            Err(e) => {
+                if range.open.get().is_none() {
+                    *range.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(e.to_string());
                 }
+                db.tell(&turborel::diagnostics::Event::Failed(e));
+                self.config.tick.saturating_mul(10)
             }
         }
     }
@@ -259,6 +301,9 @@ impl Ranges {
             return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.number)));
         }
         let db = Database::new();
+        if self.manual {
+            db.set_job_policy(JobPolicy::Manual)?;
+        }
         let seconds = i128::from(self.config.keep_seconds);
         db.set_setting("STORAGE.RETAIN_SECONDS", &Value::Exact(Decimal::new(seconds, 0)))?;
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));

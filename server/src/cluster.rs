@@ -27,6 +27,7 @@
 //! (`turborel_replication::service`), protocol version 1.
 
 pub mod client;
+pub mod clock;
 pub mod compute;
 pub mod logs;
 pub mod pages;

@@ -1257,6 +1257,7 @@ as the core of its verification approach (§8).
 | D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
 | D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
 | D3111 | A compute node listens for clients only once its range takes writes |
+| D3113 | A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -39859,6 +39860,19 @@ compute node's listening line waits for every range to take writes. A
 node that cannot do so within its patience exits with the cause and
 never listens. A node that later finds another has claimed its range
 stops listening as it stops (D3107).
+
+#### D3113. A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread
+
+A log client, a compute node's store over the page nodes and a compute
+node starting wait by a clock (`cluster/clock.rs`), the wall clock in a
+node. A simulator gives its own, whose waits move its world on. A compute
+node or a page node can be started with no thread of its own, its watch
+or each range's keeping run a step at a time as the simulator calls
+them, and the page node's databases running their jobs only when asked
+(JOBS.POLICY MANUAL). So the simulator runs every node on one thread,
+in an order its seed draws, and a run is the same each time its seed is.
+A run that fails names its seed, which runs it again alike. The nodes a
+server starts keep their threads and the wall clock, as before.
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 
