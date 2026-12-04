@@ -102,11 +102,9 @@ pub(super) struct Rows {
 impl Iterator for Rows {
     type Item = Result<(RowId, u64)>;
 
-    /// Each entry is read where the scan lends it, so a row copies no key
-    /// or value (RULES.md D809, D2890).
     fn next(&mut self) -> Option<Self::Item> {
-        let entry = self.scan.next_entry()?;
-        Some(entry.and_then(|(_, (key, value))| Ok((row_of(key)?, word(value)?))))
+        let entry = self.scan.next()?;
+        Some(entry.and_then(|(key, value)| Ok((row_of(&key)?, word(&value)?))))
     }
 }
 
