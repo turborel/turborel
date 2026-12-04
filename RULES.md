@@ -1202,6 +1202,7 @@ as the core of its verification approach (§8).
 | D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
 | D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
 | D2907 | A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one |
+| D2908 | A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
 | D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
@@ -38865,6 +38866,20 @@ keys have a tree. A UNIQUE check looks up a key that is absent and costs
 little else, so it paid for the space. The scan is now boxed, made only
 when a key's chain names a tree, and the reader of a key with none is
 small. The reader's steps are inlined. What is read is as before.
+
+#### D2908. A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound
+
+A forward scan of a B-link tree bounds itself past the last entry it
+took by writing that entry's key into its lower bound's bytes (D840), so
+it allocates no bound per leaf. An index's range of an equality probe
+was bounded below by its value's anchor, made with room for the anchor
+alone. The first entry the scan took, the anchor and a row id, did not
+fit, so every search of one key grew its bound once, a realloc that
+copied it. Under an allocator with a lock per arena that was a lock
+taken by every search. The range's bounds are now made with room for
+each value and an entry's row id after them (`bound_room` in
+`index/blink.rs`), and the anchor is written into that room rather than
+made apart and joined. A search of one key allocates its bound once.
 
 #### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
 
