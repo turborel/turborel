@@ -1,7 +1,8 @@
 //! A `?` compared with a string, or whose type is combined with one's, takes
 //! a type that never cuts its value (RULES.md D3360, D3362), and one
-//! assigned takes its site's type (RULES.md D3361). Regression tests of issue 112,
-//! where `? = ''` took CHARACTER(0) and so was true of any value.
+//! assigned takes its site's type (RULES.md D3361). Regression tests of the
+//! statements that compare a `?` with '', where `? = ''` took CHARACTER(0)
+//! and so was true of any value.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::SqlState;
@@ -10,11 +11,11 @@ use turborel::value::{Binary, DataType, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH,
 
 use super::{all, text};
 
-/// A session of ANN over the issue's T (ORGANIZATION VARCHAR(20), N
+/// A session of ANN over T (ORGANIZATION VARCHAR(20), N
 /// INTEGER), holding ('a',1), ('b',2), ('c',3), and U (ORGANIZATION
 /// VARCHAR(20), B VARBINARY(4), F BINARY(2)), holding ('b', X'01020304',
 /// X'01').
-fn issue() -> (Database, Session) {
+fn organizations() -> (Database, Session) {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (ORGANIZATION VARCHAR(20), N INTEGER) \
@@ -49,15 +50,15 @@ fn rows(s: &Session, sql: &str, values: &[Value]) -> Vec<String> {
 const LONGEST: DataType = DataType::varying(MAX_CHARACTER_LENGTH);
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xxi, §20.11 GR6c ii 2 B, §8.2
-/// GR3b] RULES.md D3360, D3362. Each statement of issue 112 returns the
-/// rows the issue expects. A `?` compared with '' is CHARACTER VARYING of
+/// GR3b] RULES.md D3360, D3362. Each statement that compares a `?` with ''
+/// returns the rows its filter selects. A `?` compared with '' is CHARACTER VARYING of
 /// the longest length, so 'b' is compared whole and `? = ''` is false of
 /// it, and the `?` compared with the column takes the longest too. The
 /// literals and the CAST give the same rows. Regression test (R-TEST-7).
 /// The first two statements gave every row.
 #[test]
-fn the_statements_of_issue_112_return_their_rows() {
-    let (_db, s) = issue();
+fn the_statements_comparing_a_parameter_with_an_empty_string_return_their_rows() {
+    let (_db, s) = organizations();
     let b = || text("b");
     let (none, types) = thrice(&s, "SELECT N FROM T WHERE ? = '' ORDER BY N", &[b()]);
     assert_eq!((none, types), (Vec::<String>::new(), vec![LONGEST]), "no row, and no type of length 0");
@@ -79,7 +80,7 @@ fn the_statements_of_issue_112_return_their_rows() {
 /// compared ''.
 #[test]
 fn a_parameter_compared_with_an_empty_string_keeps_its_value() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     let b = || text("b");
     for (sql, expected) in [
         ("SELECT N FROM T WHERE ? = '' ORDER BY N", vec![]),
@@ -111,7 +112,7 @@ fn a_parameter_compared_with_an_empty_string_keeps_its_value() {
 /// Regression test (R-TEST-7).
 #[test]
 fn a_parameter_in_a_join_keeps_its_value() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     let b = || text("b");
     let joined = "SELECT T.N FROM T JOIN U ON T.ORGANIZATION = U.ORGANIZATION AND ? = '' ORDER BY T.N";
     assert_eq!(rows(&s, joined, &[b()]), Vec::<String>::new());
@@ -135,7 +136,7 @@ fn a_parameter_in_a_join_keeps_its_value() {
 /// with a warning, and found equal.
 #[test]
 fn a_parameter_longer_than_the_other_operand_is_compared_whole() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     assert_eq!(rows(&s, "SELECT N FROM T WHERE ? = 'ab' ORDER BY N", &[text("abc")]), Vec::<String>::new());
     assert_eq!(rows(&s, "SELECT N FROM T WHERE ? = 'ab' AND N = 1", &[text("ab ")]), ["1"], "spaces pad");
     let long = format!("b{}x", " ".repeat(20));
@@ -157,11 +158,10 @@ fn a_parameter_longer_than_the_other_operand_is_compared_whole() {
 /// GR6c ii 2 B, §6.13 GR12d ii] RULES.md D391, D3361. A `?` assigned to a
 /// column by UPDATE, or the operand of a CAST, takes that type, not the
 /// longest, and a longer value is cast to it, cut with the warning 01004,
-/// executed again from its kept plan too. Of the issue's fix only the
-/// compared `?` widens.
+/// executed again from its kept plan too. Only the compared `?` widens.
 #[test]
 fn a_parameter_assigned_keeps_its_sites_type() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     s.run("CREATE TABLE V (K INTEGER, S VARCHAR(5))").unwrap();
     s.run("INSERT INTO V VALUES (9, 'x')").unwrap();
     for (sql, t) in [("UPDATE V SET S = ? WHERE K = 9", 5), ("UPDATE V SET S = CAST(? AS VARCHAR(2)) WHERE K = 9", 2)] {
@@ -184,7 +184,7 @@ fn a_parameter_assigned_keeps_its_sites_type() {
 /// (R-TEST-7). The value was cut with 01004 and found the row.
 #[test]
 fn a_parameter_past_the_longest_string_is_refused_not_cut() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     let longest = usize::try_from(MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
     s.run("CREATE TABLE L (K INTEGER, S VARCHAR(32767))").unwrap();
     let add = s.prepare("INSERT INTO L VALUES (1, ?)").unwrap();
@@ -200,12 +200,12 @@ fn a_parameter_past_the_longest_string_is_refused_not_cut() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.6, §20.9, §20.11 GR6c ii 2 B, §20.7
 /// GR5a xxi] RULES.md D3360. Prepared and executed directly, by PREPARE
-/// and EXECUTE USING a program's parameters, the issue's statement gives
-/// one row, and its `?` compared with '' keeps the value 'b'. Regression
+/// and EXECUTE USING a program's parameters, `? = '' OR ORGANIZATION = ?`
+/// gives one row, and its `?` compared with '' keeps the value 'b'. Regression
 /// test (R-TEST-7).
 #[test]
 fn prepare_and_execute_using_keep_the_value() {
-    let (_db, s) = issue();
+    let (_db, s) = organizations();
     let mut p = Params::new().declare("TEXT", DataType::varying(200), Value::Null).declare("V", DataType::varying(30), text("b")).declare(
         "C",
         DataType::Exact { precision: 9, scale: 0, spelled: turborel::value::Spelled::Numeric },

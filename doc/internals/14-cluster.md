@@ -12,8 +12,8 @@ is tested.
 
 ## 14.1 Three kinds of node
 
-The split follows issue 84's range design, its section 4 (D3100). Each
-node is a `turboreld` whose node settings name its part (D3104).
+The split gives each kind of node one job, so the log, the pages and
+the statements grow apart (D3100). Each node is a `turboreld` whose node settings name its part (D3104).
 CLUSTER.ROLE is LOG, PAGES or COMPUTE, and NONE, the default, leaves a
 database as chapter 12 describes it. The settings are node settings,
 taken as the database opens and never kept, so a node is what its
@@ -158,8 +158,8 @@ transaction within one range commits as chapter 7 describes. Routing a
 key to its range, and connecting to that range's writer, are the
 client's (`turborel_client::ranges`).
 
-A transaction over several ranges is the protocol of issue 84's design,
-run by its client (D3109). It takes a timestamp from the client's hybrid
+A transaction over several ranges is run by its client, by timestamps,
+intents and one range's record of its outcome (D3109). It takes a timestamp from the client's hybrid
 clock, past every timestamp the client has seen. A key holds its value,
 the timestamps of its last write and its latest read, and at most one
 intent. A read below the key's write is refused, and a read raises the
@@ -179,9 +179,9 @@ Each step on a range is one SERIALIZABLE transaction of its database, so
 two steps on one key are ordered by the certification of 7.8. A
 conflict on a key orders two transactions as their timestamps do, or one
 of them is refused, so the transactions committed are serializable in
-the order of their timestamps. That is the argument of the design's
-section 4, with the push standing for the rule that a range never
-validates below a timestamp it has already read at.
+the order of their timestamps. A range never
+validates a write below a timestamp it has already read at, and the push
+is how a transaction meets that rule without being refused.
 
 ## 14.7 Failures
 

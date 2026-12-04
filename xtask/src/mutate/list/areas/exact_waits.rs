@@ -1,11 +1,11 @@
-//! The mutations of the corrections of issue 75 (R-TEST-9). Text cast to
-//! an exact type is read exactly (RULES.md D1470). A wait a signal
-//! interrupts is made again with the time left, in the client and in the
-//! server (D1471). Views and routine bodies nest at most `MAX_EXPANDED`
-//! deep, a view's privileges are found once for each it reads, and WKT's
-//! parentheses are bounded as they are read (D1473). Every thread has the
-//! stack the deepest statement needs (D1472). An exact number's double is
-//! rounded once (D1474).
+//! The mutations of exact casts, waits, nesting and stacks (R-TEST-9).
+//! Text cast to an exact type is read exactly (RULES.md D1470). A wait a
+//! signal interrupts is made again with the time left, in the client and
+//! in the server (D1471). Views and routine bodies nest at most
+//! `MAX_EXPANDED` deep, a view's privileges are found once for each it
+//! reads, and WKT's parentheses are bounded as they are read (D1473).
+//! Every thread has the stack the deepest statement needs (D1472). An
+//! exact number's double is rounded once (D1474).
 
 use super::super::{Mutation, Package};
 

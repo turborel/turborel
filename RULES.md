@@ -36471,8 +36471,8 @@ will name the group in its frames, behind a capability of its own.
 
 #### D1880. The simulator runs many groups on many nodes under one seed, each generator split from it in one order
 
-The writes that scale of issue 84 put many groups on many nodes, ranges
-with leaders of their own and a cluster of writers over shared storage.
+The cluster's writes that scale (D3100 to D3109) put many groups on many
+nodes, ranges with leaders of their own and a cluster of writers over shared storage.
 A fault there falls on a node, and so on every group with a replica on
 it at once, which a run of one group never shows. So the simulator also
 runs many groups at once (`support/src/replication/sim/cluster.rs`).
@@ -40818,8 +40818,8 @@ reset after it as a failure.
 
 #### D3100. A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log
 
-Issue 84's range design (`doc/internals`, the cluster's chapter) splits a
-database's work in three. A log node keeps the logs of the cluster's
+The cluster (`doc/internals`, the cluster's chapter) splits a database's
+work in three. A log node keeps the logs of the cluster's
 ranges, each a VR group (D57) of the log nodes, whose members keep only
 the log. A page node follows ranges and keeps their pages in a store
 (D1530). A compute node writes one range and keeps nothing of its own.
@@ -40992,8 +40992,8 @@ of each range, RANGES by default.
 
 #### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
 
-A transaction over ranges is the protocol of issue 84's design, section
-4, run by the client. It takes a timestamp from the client's hybrid
+A transaction over ranges is run by the client, by timestamps, intents
+and an anchor's record, as follows. It takes a timestamp from the client's hybrid
 clock, past every timestamp it has seen, its low bits naming the client.
 The clock counts microseconds from the start of 2026, so a timestamp
 with its ten client bits keeps within a BIGINT's eighteen digits for
@@ -41790,7 +41790,7 @@ xxiii]. Its value is then cast to that type [§20.11 GR6c ii 2 B]. Taken
 as it stands, that rule types the `?` of `? = ''` as CHARACTER(0), the
 type of '' [§5.3 SR17, NOTE 129]. Every value was cut to '', with only
 the warning 01004, and `? = ''` was true of any value, so a filter that
-should select some rows selected all of them (issue 112). A `?` compared
+should select some rows selected all of them. A `?` compared
 with 'ab' was cut to two characters, so 'abc' equalled 'ab', and one
 compared with a VARCHAR(20) column was cut to twenty.
 
@@ -41818,8 +41818,8 @@ comparing at the value's own length with the other operand's type kept.
 DESCRIBE would then tell a type the value need not fit, and a kept plan's
 slot (D45) would hold values of no one type.
 
-The tests run every statement of issue 112, `? = ''`, `'' = ?` and
-`? <> ''` alone and in CASE, IN, BETWEEN, DISTINCT, a quantified
+The tests run the statements that compare a `?` with '', `? = ''`,
+`'' = ?` and `? <> ''` alone and in CASE, IN, BETWEEN, DISTINCT, a quantified
 comparison, COALESCE, NULLIF, GREATEST, joins and VALUES, a value longer
 than a literal or a column, and binary strings, each executed three
 times so a kept plan runs them, prepared, by PREPARE and EXECUTE USING,
@@ -41848,7 +41848,7 @@ a CALL or a target of FETCH, cuts it with 01004 [§9.1 GR7b, GR7e, GR7g]
 (`db/assignment.rs`).
 
 Rejected was refusing a `?` too long for its type with 22001. It would
-depart from §20.11 for strings, and is not needed for issue 112. The
+depart from §20.11 for strings, and no wrong row needs it. The
 wrong rows came of a compared `?` typed so that every value was cut,
 which D3360 and D3362 end, so no comparison or join cuts a value. A cut
 remains only where the `?` is assigned, or past the longest string, and
@@ -42098,6 +42098,7 @@ file under a target's directory is a module of that target.
 | R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. A change to the lasting design follows R-DOC-10. | review |
 | R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for, in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manual, and CONFORMANCE.md lists every feature. | review |
 | R-DOC-10 | A change that makes anything Volume VI, Internals (`doc/internals/`), states untrue **shall** update the chapter that states it in the same commit. Each chapter is mapped in `doc/internals/map.tsv` to the decisions, rules, items, module trees and workspace members it rests on, and every decision or rule a chapter cites is mapped. When a mapped target changes, the chapter is brought true and resealed by `cargo xtask internals --seal`, or the change is declared to leave it true, with the reason, by `cargo xtask internals --seal --unaffected CHAPTER "REASON"`. The volume states no constant, layout or measurement that a decision or the code holds. Its running prose has no colon, dash, bold text, number with a unit or word of history. | `cargo xtask verify` (map, seals, citations, style); review (truth) |
+| R-DOC-11 | No comment, document, test or mutation list **shall** cite a tracker's issue or pull request by its number. An issue is the tracker's history, and the repository stands on its own, so a text says what it rests on in its own words or by a decision of this file. The standards' texts and vendored sources are others' words and are not searched. | `cargo xtask verify` (tracker citations) |
 
 ### R-CONST: no magic numbers or strings
 
@@ -42222,7 +42223,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, citations of the tracker, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |

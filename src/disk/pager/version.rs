@@ -13,7 +13,7 @@
 //! database's pages are kept whole by its shadowed data file and its
 //! checkpoints (internals, the storage chapter). The floor is for what
 //! knows a page's last version, as page redo and the coherence of a
-//! cluster's caches do (issue 84).
+//! cluster's caches do (internals, the cluster's chapter).
 //!
 //! This module is the one place a page's version is written, read and
 //! checked. Those parts call it, and make no version of their own.

@@ -1,8 +1,8 @@
 //! \[EXTENSION\] Transactions over ranges (RULES.md D3108, D3109). A
 //! cluster's ranges each have their own writer, a compute node, so writes
 //! to different ranges commit on different nodes. A transaction over
-//! several ranges is coordinated here, by its client, as the design of
-//! issue 84 lays out (`doc/internals`, the cluster's chapter).
+//! several ranges is coordinated here, by its client, as the cluster's
+//! chapter of `doc/internals` lays out.
 //!
 //! Each range keeps a space of keys, the table KV of the schema the client
 //! names, and the transaction records of the transactions anchored there,

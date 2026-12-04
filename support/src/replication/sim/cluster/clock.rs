@@ -23,7 +23,8 @@ use super::super::{Rng, Weather};
 use super::post::Post;
 
 /// The bits of a hybrid stamp below its wall reading, for its logical
-/// count, as the commit timestamp keeps them (issue 84 design, §8.5).
+/// count. The commit timestamp keeps the same split, so a stamp orders as
+/// one integer and sixteen bits count the events of one wall reading.
 const LOGICAL_BITS: u32 = 16;
 /// Milliseconds a moment stands for, so offsets are in moments too.
 const MS_PER_MOMENT: i64 = 1;
