@@ -12,7 +12,7 @@ use super::super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the requirements of a following
 /// database's history.
-pub const FOLLOWED_HISTORY: [Mutation; 14] = [
+pub const FOLLOWED_HISTORY: [Mutation; 15] = [
     Mutation {
         name: "covered-floor",
         package: Package::Core,
@@ -114,6 +114,16 @@ pub const FOLLOWED_HISTORY: [Mutation; 14] = [
         original: "self.file_kept((id, at), replaced, shared, row.is_none());",
         replacement: "let _ = (replaced, shared);",
         integration: &["followed_history::a_snapshot_held_on_a_following_database_reads_its_rows_while_later_commits_replay"],
+        unit: &[],
+    },
+    Mutation {
+        name: "recovery-stamp-unread",
+        package: Package::Core,
+        breaks: "a database recovering takes no commit its replay reads past the image as stamped, so its undo store's life begins at the image's",
+        file: "src/db/files/reopened.rs",
+        original: "                *stamped = (*stamped).max(*at);",
+        replacement: "                let _ = at;",
+        integration: &["recovery::recovery_holds_stamped_the_commits_past_its_image"],
         unit: &[],
     },
     Mutation {
