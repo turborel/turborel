@@ -16,6 +16,7 @@ mod locked;
 pub(super) mod method;
 mod numbered;
 mod ranking;
+mod retired;
 mod search;
 mod size;
 mod stop;

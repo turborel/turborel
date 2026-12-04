@@ -34,7 +34,9 @@ A setting marked *node* is the node's alone
 ([Replication](../operator/09-replication.md)). Its value is never logged
 or kept with the database, which other nodes may share. It is given as
 the node starts, by `--set`, a configuration file, or the program before
-it opens the database, and it lasts while the node runs. SET DATABASE
+it opens the database, and it lasts while the node runs. A member of a
+replica group sets it so whether it is the primary or a backup, and keeps
+it as its role changes and as it fetches the primary's database. SET DATABASE
 changes such a setting for the running database alone, and
 INFORMATION_SCHEMA.SETTINGS shows its value with VALUE_SOURCE NODE. A
 plug-in may declare a setting of its own to be a node's.
@@ -106,6 +108,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | LOG.SEGMENT_BYTES | 67108864 | INTEGER FROM 4096 TO 2147483648 | when the database is made |  |
 | LOG.SYNC_AFTER_MS | 1000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | MEMORY.BUDGET_BYTES | 1073741824 | INTEGER FROM 1048576 TO 9223372036854775807 | at once |  |
+| MEMORY.LIMIT_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | MEMORY.WORK_BYTES | 268435456 | INTEGER FROM 65536 TO 9223372036854775807 | at once | *session* |
 | OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.COMPUTE_KEYS_AFTER_GROUPING | ON | ONE OF ON, OFF | at once | *session* |
@@ -171,6 +174,8 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | SQL.FUNCTION_CALLS | ON | ONE OF ON, OFF | at once | *session* |
 | STATEMENT.TIMEOUT_MS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | STATEMENTS.KEPT | 1000 | INTEGER FROM 0 TO 4294967295 | at once |  |
+| STATEMENT_LOG.RETAIN_BYTES | 16777216 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
+| STATEMENT_LOG.RETAIN_DAYS | 30 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | STORAGE.CACHE_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
 | STORAGE.CHECKSUM | XXH3_64 | A HASH FUNCTION | when the database is made |  |
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
@@ -250,6 +255,7 @@ Each is described in a sentence.
 - LOG.SEGMENT_BYTES. The bytes after which a segment of the log is ended and the next begun.
 - LOG.SYNC_AFTER_MS. The milliseconds after a commit of LOG.COMMIT_SYNC OFF within which the log is synced, by a job of its own if nothing else syncs it first. Zero means none, the commit then synced only by the log's next sync for another reason.
 - MEMORY.BUDGET_BYTES. The bytes the database's buffer pools, work areas and caches may reserve in all, with the files of a database kept in memory, its pages, temporary tables and spills; lowering it takes back none they hold.
+- MEMORY.LIMIT_BYTES. The bytes the process may hold, which MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES follow as it changes; zero follows the limit the program reads, as a server reads its container's, or none. Their defaults become three quarters of it for the budget and an eighth of that for the pool and the cache, and a value set is held to that budget, and to half of it for the pool and the cache. A change holds at once.
 - MEMORY.WORK_BYTES. The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. As it starts, it holds half of what is free of the grants' share, half of what the buffer pools leave of MEMORY.BUDGET_BYTES, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.
 - OPTIMIZER.MAX_PASSES. The most passes the optimizer makes over a plan.
 - PLANNER.DP_BUDGET. The connected subsets of a query's joined tables up to which ADAPTIVE join ordering finds the cheapest plan exactly. Past it the search is linearized, and parts of a greedy plan are planned again by dynamic programming until this many table entries are made.
@@ -285,6 +291,8 @@ Each is described in a sentence.
 - SQL.FUNCTION_CALLS. Whether a statement may call a function of no schema by NAME(arguments), one the program registered or a built-in routine of full-text search or of spatial data, ON, or takes calls of the schema's own functions alone, as SQL does, OFF. A definition, as a CHECK, is checked as it is written, and keeps its calls whatever the setting is later.
 - STATEMENT.TIMEOUT_MS. The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920). Zero means no limit.
 - STATEMENTS.KEPT. The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all, their COUNTING_SINCE beginning again as it is set to 0 and back.
+- STATEMENT_LOG.RETAIN_BYTES. The most bytes the entries of the users' logs of statements may hold, each its user's and its text's bytes and 41 more, past which the oldest are removed. Zero means no bound by size. It is logged and kept, so every member of a group of replicas removes the same entries.
+- STATEMENT_LOG.RETAIN_DAYS. The days an entry of a user's log of statements is kept after its statement ended, by the database's clock, before it is removed, oldest first. Zero means no bound by age. It is logged and kept, so every member of a group of replicas removes the same entries.
 - STORAGE.CACHE_BYTES. The bytes of the local cache of what is read from STORAGE.STORE and written but not yet synced, reserved of MEMORY.BUDGET_BYTES; past it, unsynced writes are put early and the least used reads let go, and a change moves the bound at once.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.

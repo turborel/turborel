@@ -83,8 +83,9 @@ its operands' scales summed, each up to 38. A quotient of exact numbers
 keeps at least 6 digits after the point, more as its operands' scales
 and its divisor's digits need, and fewer only where its integer digits
 need the room. It is truncated, its trailing zeros dropped, so 10 / 4
-is 2.5 and 1 / 3 is 0.333333. Division by zero is refused, and so is a
-result past 38 digits.
+is 2.5 and 1 / 3 is 0.333333. So the quotient of two integers is no
+integer. MOD gives the remainder and FLOOR the whole part below it.
+Division by zero is refused, and so is a result past 38 digits.
 
 ```sql
 VALUES (1 + 2 * 3, -(4 - 6), 10 / 4, 2.50 * 2, 1E0 / 3);

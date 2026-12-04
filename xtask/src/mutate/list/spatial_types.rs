@@ -1,19 +1,19 @@
 //! Mutations of SQL/MM Spatial's type family, its ordering, its large
 //! object input and its Information Schema, its methods, its catalog
 //! procedures and the routines written in Rust (RULES.md R-TEST-9,
-//! D120, D121, D125).
+//! D120, D121, D125, D3083).
 
 use super::{Mutation, Package};
 
 /// Each must fail the tests it names.
-pub const SPATIAL_TYPES: [Mutation; 21] = [
+pub const SPATIAL_TYPES: [Mutation; 22] = [
     Mutation {
         name: "spatial-family-assignable",
         package: Package::Core,
         breaks: "a value of a supertype is stored to a column of a subtype without TREAT",
         file: "src/value/types/family.rs",
-        original: "Some(std::ptr::addr_eq(f, g) && f.is_subtype(from, to))",
-        replacement: "Some(std::ptr::addr_eq(f, g))",
+        original: "Some(f.identity() == g.identity() && f.is_subtype(from, to))",
+        replacement: "Some(f.identity() == g.identity())",
         integration: &["spatial_types::geometry_types_are_column_types_with_subtyping"],
         unit: &[],
     },
@@ -219,5 +219,15 @@ pub const SPATIAL_TYPES: [Mutation; 21] = [
         replacement: "        drop(binder.value_expression(&read, scope).map_err(|e| f.read_failed(e))?);\n",
         integration: &["spatial_catalog::rust_routines_read_and_write_tables"],
         unit: &[],
+    },
+    Mutation {
+        name: "vector-identity-st-vector",
+        package: Package::Core,
+        breaks: "VECTOR declares ST_Vector's identity, so it is taken as a spatial support type and its errors name that type's hint (D3083)",
+        file: "src/vector/kind.rs",
+        original: "Identity::Builtin(Builtin::Vector)",
+        replacement: "Identity::Builtin(Builtin::Support(crate::geometry::support::Support::Vector))",
+        integration: &[],
+        unit: &["value::types::identity::tests::every_kind_built_in_declares_an_identity_of_its_own"],
     },
 ];

@@ -160,13 +160,7 @@ impl State {
                 let _typed = making_typed(*typed);
                 self.reschema((sql, owner, *now), engines, made, epochs)
             }
-            Change::Spatial(c) => {
-                let next = self.catalog.spatial().applied(c)?;
-                let mut catalog = self.catalog.duplicate();
-                catalog.set_spatial(next);
-                self.catalog = Arc::from(catalog);
-                Ok(Dropped::default())
-            }
+            Change::Spatial(c) => self.respatial(c),
             Change::Insert { .. }
             | Change::InsertRows { .. }
             | Change::GroupLoaded(_)
@@ -190,11 +184,23 @@ impl State {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::Linked { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
+    }
+
+    /// Makes the change `c` of the spatial catalog. It takes nothing away.
+    fn respatial(&mut self, c: &crate::catalog::SpatialChange) -> Result<Dropped> {
+        let next = self.catalog.spatial().applied(c)?;
+        let mut catalog = self.catalog.duplicate();
+        catalog.set_spatial(next);
+        self.catalog = Arc::from(catalog);
+        Ok(Dropped::default())
     }
 }
 
@@ -239,6 +245,9 @@ impl State {
                 | Change::UserLimits { .. }
                 | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
+                | Change::UserProtected { .. }
+                | Change::UserStatementLog { .. }
+                | Change::StatementLogged(_)
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
                 | Change::Trained { .. }

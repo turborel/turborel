@@ -12,7 +12,14 @@
 //!       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
 //!     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
+//!     | ALTER USER <authorization identifier> [ NOT ] PROTECTED
 //!     | ALTER USER <authorization identifier> <user property>...
+//!     | ALTER USER <authorization identifier> <certificate cutoff>
+//!     | ALTER USER <authorization identifier> SET STATEMENT LOG { ON | OFF }
+//! <certificate cutoff> ::=
+//!       REFUSE CERTIFICATES ISSUED BEFORE <cutoff time>
+//!     | REFUSE NO CERTIFICATES
+//! <cutoff time> ::= TIMESTAMP <timestamp string> | CURRENT_TIMESTAMP
 //! <user property> ::= <user limit> | <default role>
 //! <default role> ::=
 //!       DEFAULT ROLE <role name>
@@ -34,13 +41,16 @@
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
 //! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER, LIMIT,
-//! CERTIFICATE and SIGN are `<non-reserved word>`s of these extensions. A
-//! `<user limit>` names each resource at most once (RULES.md D1485), and a
+//! CERTIFICATE, SIGN, REFUSE, CERTIFICATES, ISSUED, BEFORE, PROTECTED,
+//! LOG and OFF are `<non-reserved word>`s of these extensions. A `<user
+//! limit>` names each resource at most once (RULES.md D1485), and a
 //! `<default role>` is written at most once (RULES.md D2600). How a user
-//! signs in is RULES.md D2734 and D2735.
+//! signs in is RULES.md D2734 and D2735, a `<certificate cutoff>` RULES.md
+//! D3020, a user protected RULES.md D3062, and a user's log of statements
+//! RULES.md D2980.
 
 use super::Parser;
-use crate::ast::{DefaultRole, LimitedResource, SignInBy, SqlStatement, UserLimit, UserStatement};
+use crate::ast::{CutoffTime, DefaultRole, LimitedResource, SignInBy, SqlStatement, UserLimit, UserStatement};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, kw};
 
@@ -69,6 +79,18 @@ const LIMIT: &str = "LIMIT";
 const PASSWORD: &str = "PASSWORD";
 const CERTIFICATE: &str = "CERTIFICATE";
 const SIGN: &str = "SIGN";
+
+/// The `<non-reserved word>`s of a `<certificate cutoff>` (RULES.md D3020).
+const REFUSE: &str = "REFUSE";
+const CERTIFICATES: &str = "CERTIFICATES";
+const ISSUED: &str = "ISSUED";
+const BEFORE: &str = "BEFORE";
+/// The `<non-reserved word>` of a user the owner protects (RULES.md D3062).
+const PROTECTED: &str = "PROTECTED";
+/// The `<non-reserved word>`s of a user's log of statements, after SET
+/// STATEMENT (RULES.md D2980).
+const LOG: &str = "LOG";
+const OFF: &str = "OFF";
 
 /// What a statement of users sets beside how the user signs in, its `<user
 /// limit>`s and its `<default role>` if written.
@@ -106,6 +128,20 @@ impl Parser {
             let by = self.sign_in_mechanisms()?;
             return Ok(SqlStatement::User(UserStatement::SignIn { name, by }));
         }
+        if self.accept_word(REFUSE) {
+            let cutoff = self.certificate_cutoff()?;
+            return Ok(SqlStatement::User(UserStatement::Cutoff { name, cutoff }));
+        }
+        if self.is_kw(kw::NOT) || self.is_word(PROTECTED) {
+            let protected = !self.accept_kw(kw::NOT);
+            if !self.accept_word(PROTECTED) {
+                return Err(self.syntax("expected PROTECTED"));
+            }
+            return Ok(SqlStatement::User(UserStatement::Protected { name, protected }));
+        }
+        if self.accept_kw(kw::SET) {
+            return self.statement_log(name);
+        }
         let allowed = !self.accept_kw(kw::NO);
         if self.accept_kw(kw::CREATE) {
             if !self.accept_word(ROLE) {
@@ -119,6 +155,25 @@ impl Parser {
         self.accept_kw(kw::WITH);
         let password = self.password(PASSWORD)?;
         Ok(SqlStatement::User(UserStatement::Alter { name, password }))
+    }
+
+    /// `STATEMENT LOG { ON | OFF }`, after SET of an `<alter user
+    /// statement>` naming the user `name` (RULES.md D2980).
+    fn statement_log(&mut self, name: (String, usize)) -> Result<SqlStatement> {
+        if !self.accept_word(STATEMENT) {
+            return Err(self.syntax("expected STATEMENT LOG"));
+        }
+        if !self.accept_word(LOG) {
+            return Err(self.syntax("expected LOG"));
+        }
+        let on = if self.accept_kw(kw::ON) {
+            true
+        } else if self.accept_word(OFF) {
+            false
+        } else {
+            return Err(self.syntax("expected ON or OFF"));
+        };
+        Ok(SqlStatement::User(UserStatement::StatementLog { name, on }))
     }
 
     /// `<alter database statement>`, after ALTER DATABASE.
@@ -270,5 +325,82 @@ impl Parser {
         }
         let password = self.literal_password();
         Ok(SignInBy { password: Some(password), certificate: self.or_certificate()? })
+    }
+
+    /// `<certificate cutoff>`, after REFUSE: the cutoff, none of NO
+    /// CERTIFICATES (RULES.md D3020).
+    fn certificate_cutoff(&mut self) -> Result<Option<CutoffTime>> {
+        let none = self.accept_kw(kw::NO);
+        if !self.accept_word(CERTIFICATES) {
+            return Err(self.syntax("expected CERTIFICATES or NO CERTIFICATES"));
+        }
+        if none {
+            return Ok(None);
+        }
+        self.expect_word(ISSUED)?;
+        self.expect_word(BEFORE)?;
+        if self.accept_kw(kw::CURRENT_TIMESTAMP) {
+            return Ok(Some(CutoffTime::Now));
+        }
+        if !self.accept_kw(kw::TIMESTAMP) {
+            return Err(self.syntax("expected TIMESTAMP or CURRENT_TIMESTAMP"));
+        }
+        let at = self.here();
+        Ok(Some(CutoffTime::Timestamp(self.character_string_literal("timestamp string")?, at)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a statement of a certificate cutoff reads as.
+    #[derive(Debug, PartialEq)]
+    enum Read {
+        /// The cutoff it sets, or none where it takes the cutoff away.
+        Cutoff(Option<CutoffTime>),
+        /// The SQLCODE of its refusal.
+        Refused(i32),
+    }
+
+    /// What the statement `sql`, of the user `ANN`, reads as.
+    fn cutoff(sql: &str) -> Read {
+        let mut p = Parser::new(sql).unwrap();
+        p.expect_kw(kw::ALTER).unwrap();
+        p.expect_kw(kw::USER).unwrap();
+        let stmt = match p.alter_or_drop_user(true) {
+            Ok(stmt) => stmt,
+            Err(e) => return Read::Refused(e.sqlcode()),
+        };
+        let SqlStatement::User(UserStatement::Cutoff { name, cutoff }) = stmt else { panic!("{sql}: {stmt:?}") };
+        assert_eq!(name.0, "ANN", "{sql}");
+        Read::Cutoff(cutoff)
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3020. A `<certificate cutoff>` is
+    /// REFUSE CERTIFICATES ISSUED BEFORE a TIMESTAMP `<timestamp string>`,
+    /// kept as written with where it begins, or CURRENT_TIMESTAMP, and
+    /// REFUSE NO CERTIFICATES takes the cutoff away. Each word missing, a
+    /// cutoff of no TIMESTAMP nor CURRENT_TIMESTAMP, and a timestamp of no
+    /// literal are refused (SQLCODE -102).
+    #[test]
+    fn a_certificate_cutoff_is_a_timestamp_now_or_none() {
+        let at = "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP ".len();
+        let written = CutoffTime::Timestamp("2026-12-01 00:00:00".into(), at);
+        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-01 00:00:00'"), Read::Cutoff(Some(written)));
+        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE CURRENT_TIMESTAMP"), Read::Cutoff(Some(CutoffTime::Now)));
+        assert_eq!(cutoff("ALTER USER ann REFUSE NO CERTIFICATES"), Read::Cutoff(None));
+        for wrong in [
+            "ALTER USER ann REFUSE",
+            "ALTER USER ann REFUSE NO",
+            "ALTER USER ann REFUSE CERTIFICATES",
+            "ALTER USER ann REFUSE CERTIFICATES ISSUED",
+            "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE",
+            "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE DATE '2026-12-01'",
+            "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP 7",
+            "ALTER USER ann REFUSE CERTIFICATES BEFORE CURRENT_TIMESTAMP",
+        ] {
+            assert_eq!(cutoff(wrong), Read::Refused(-102), "{wrong}");
+        }
     }
 }

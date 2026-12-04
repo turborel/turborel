@@ -17,6 +17,7 @@ use super::super::{ALL, KINDS, LrKind, LrValue};
 use super::text_of;
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::value::types::{Builtin, Identity};
 use crate::value::types::{Descriptor, ExtensionType, ExtensionValue, Kind as TypeKind, TypeParams};
 use crate::value::{Bucket, DataType, SqlType, Value};
 
@@ -74,14 +75,13 @@ pub fn data_type_of(kind: LrKind) -> DataType {
 /// The linear referencing type of the data type `t`, if it is one.
 pub fn of_data_type(t: &DataType) -> Option<LrKind> {
     let DataType::Extension(e) = t else { return None };
-    let held: &dyn SqlType = *e.kind;
-    TYPES.iter().find(|ty| std::ptr::addr_eq(held, *ty)).map(|ty| ty.kind)
+    if let Identity::Builtin(Builtin::LinearReferencing(kind)) = e.kind.identity() { Some(kind) } else { None }
 }
 
 /// The stored form of `v`, if it is a value of a linear referencing type.
 pub fn payload(v: &Value) -> Option<&[u8]> {
     let Value::Extension(e) = v else { return None };
-    TYPES.iter().any(|ty| std::ptr::addr_eq(e.kind, ty)).then_some(e.bytes.as_ref())
+    matches!(e.kind.identity(), Identity::Builtin(Builtin::LinearReferencing(_))).then_some(e.bytes.as_ref())
 }
 
 /// The most specific type of `v`, a value of a linear referencing type.
@@ -143,6 +143,10 @@ impl LrType {
 impl SqlType for LrType {
     fn name(&self) -> &str {
         self.kind.type_name()
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::LinearReferencing(self.kind))
     }
 
     fn written(&self, _: &DataType) -> String {

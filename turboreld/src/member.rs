@@ -24,7 +24,7 @@ use turborel::db::{Database, LOCK};
 use turborel::disk::io::FileSystem;
 use turborel::error::SqlError;
 use turborel_server::password::Pbkdf2;
-use turborel_server::replication::{self, JOURNAL, staged};
+use turborel_server::replication::{self, JOURNAL, outcome, staged};
 
 use crate::{Config, Store, config_file};
 
@@ -47,6 +47,8 @@ fn on_member(
     turborel_server::settings::declare(&db).map_err(|e| e.to_string())?;
     turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
     config_file::given(&db, config, entries)?.iter().try_for_each(|g| g.set(&db))?;
+    // A directory made a group in place names its member (RULES.md D2937).
+    replication::adopt_named(&db, dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     if !replication::replicated(&db) {
         return Ok(None);
     }
@@ -67,7 +69,8 @@ fn on_member(
 /// writes so to `out` (RULES.md D2910). It gives whether it was one. The
 /// verifier is made of SERVER.PASSWORD_ITERATIONS as `config` gives it,
 /// as the database's own is not read, and names its iterations, so it is
-/// proven against whatever the database's setting is.
+/// proven against whatever the database's setting is. The recovery's
+/// outcome is kept STAGED, in place of any earlier recovery's.
 ///
 /// # Errors
 ///
@@ -80,6 +83,9 @@ pub(crate) fn staged_recovery(
     let staged = on_member(config, |db, fs, dir| {
         let verifier = Pbkdf2::of(db).make(&read()?).map_err(|e| e.to_string())?;
         staged::stage_owner_recovery(fs, dir, verifier.as_bytes()).map_err(|e| e.to_string())?;
+        // Kept after the request, so a crash between leaves no outcome
+        // STAGED of a request that is not there (RULES.md D3272).
+        outcome::keep(fs, dir, &outcome::Outcome::staged_now()).map_err(|e| e.to_string())?;
         Ok("the owner's new password is staged: the group's primary logs it once this member runs again".to_owned())
     })?;
     let Some(said) = staged else { return Ok(false) };

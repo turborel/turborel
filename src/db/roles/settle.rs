@@ -17,7 +17,7 @@ use std::sync::Arc;
 use super::super::State;
 use super::super::revoke::{Abandoned, granted, standing, with_grants};
 use super::super::usage::holds;
-use crate::catalog::{Catalog, QualifiedName, Roles, SYSTEM_GRANTOR, UsageDesc, Who, owner_of, usage_held};
+use crate::catalog::{Catalog, FutureGrant, QualifiedName, Roles, SYSTEM_GRANTOR, UsageDesc, Who, owner_of, usage_held};
 use crate::error::{Code, Result};
 
 /// What a change of role authorizations abandons [ISO/IEC 9075-2:2023
@@ -81,12 +81,7 @@ fn every_grant(catalog: &dyn Catalog) -> Vec<String> {
     }
     for g in catalog.future_grants() {
         let grantee = g.grantee.as_deref().unwrap_or("PUBLIC");
-        all.push(format!(
-            "a privilege {} granted {grantee} on schema {}'s future {}",
-            g.grantor,
-            g.schema,
-            super::super::future::kind_name(g.kind)
-        ));
+        all.push(format!("a privilege {} granted {grantee} on {}", g.grantor, super::super::future::future_named(&g.scope, g.kind)));
     }
     all
 }
@@ -155,7 +150,10 @@ impl State {
             m.execute.retain(to);
         }
         catalog.set_embeddings(embeddings);
-        let future = self.catalog.future_grants().iter().filter(|g| g.grantee.as_deref() != Some(role) && g.grantor != role).cloned();
+        // [EXTENSION] RULES.md D3258 And none on the schemas it owned.
+        let owned = crate::ast::SchemaScope::OwnedBy(role.to_owned());
+        let of_role = |g: &&FutureGrant| g.grantee.as_deref() == Some(role) || g.grantor == role || g.scope == owned;
+        let future = self.catalog.future_grants().iter().filter(|g| !of_role(g)).cloned();
         catalog.set_future_grants(future.collect());
         self.catalog = Arc::from(catalog);
     }

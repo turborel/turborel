@@ -81,9 +81,11 @@ sockets or memory nodes, because the core reads no system's topology
 (D3). EXECUTOR.WORKERS of 0 means the processors the process may run
 on. They are counted as the database starts and again as any setting
 changes or a program asks, as `turboreld` does on SIGHUP, never as a
-statement is planned (D405). On Linux the count is the process's
-affinity and its control group's quota, whatever thread asks, since a
-session's thread may be held to fewer (D682, D2520). A setting a
+statement is planned (D405). On Linux the count is the processors the
+process's threads allowed more than one may run on, or those it started
+on if every thread is held to one, within its control group's cpuset
+and quota, whatever thread asks, since a session's thread or the first
+may be held to fewer (D682, D2520, D3070). A setting a
 program names, as the server names SERVER.WORKERS, has a default that
 follows the count (`threads/processors.rs`). The rest is told in 4.5.
 
@@ -144,6 +146,27 @@ definitions lie outside it, and a server bounds each connection's memory
 by settings of its own (D233). The core installs no allocator of its
 own, so it could not count at the allocator if it wanted to.
 
+The budget follows the memory limit its program gives it, a container's
+on Linux (D2960). A `LimitSource` gives the limit, and the job
+`turborel-memory` reads it again each second while one is followed. The
+node setting MEMORY.LIMIT_BYTES stands over it. Under a limit the defaults
+of the budget, the buffer pool and a store's cache are shares of it, and
+a value set is held to them (D2961). The quarter left is the process's
+own, its threads, its connections and what the allocator keeps, which
+the budget does not count. A library follows nothing until its program
+asks, so a test's sizes stay its own.
+
+A raised limit grows the pool in place (D2521). A lowered one would
+refuse a statement under way memory it had a moment before, so the
+budget keeps its limit before as a grace until every transaction open as
+it fell has ended (D2962). The pools let their clean frames past the new
+bound go at once, a checkpoint writes the dirty ones back, and the
+source gives the memory freed back to the system. A work area granted
+after the fall takes its share of the lower budget, so the fall moves a
+statement's speed, never its result. SERVER shows the limit, its source
+and the sizes held to it (D2963). A server divides one limit equally
+among the databases it serves, each with a budget of its own (D2965).
+
 ## 10.4 The program's allocator
 
 Which allocator serves the process is the program's choice, not the
@@ -155,6 +178,10 @@ threads, and an allocator that serves each thread from its own caches
 hands what a thread frees to its next request with no lock. An operator
 may build the program on the system's allocator instead. The library
 crates set none and leave the choice to whoever links them.
+
+jemalloc keeps the pages a free leaves for reuse and gives them back as
+they decay. The crate's `purge` asks every arena to give them back at
+once, which the server does as its limit falls (D2964).
 
 That crate is one of two allowed unsafe code, each block one call of
 jemalloc (R-SAFE-1). An allocator only makes allocation cheaper, and the
@@ -276,10 +303,10 @@ and the pool's calls into its eviction policy all keep that rule.
 ## See also
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
-  D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472
-  and D1486, and
+  D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
+  D1486, D2960, D2961, D2962, D2963, D2964 and D2965, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
-- The contracts `BackgroundJob`, `Clock`, `Diagnostics` and `Spill`.
+- The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
   `src/diagnostics`, `src/db`, `src/txn`, `jemalloc/` and `turboreld/`.
 - Settings and Diagnostics in the Operator's Guide, for JOBS.POLICY, the

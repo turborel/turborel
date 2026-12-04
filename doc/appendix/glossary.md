@@ -90,5 +90,5 @@
 | unknown | The truth of a comparison with a null, neither true nor false. |
 | user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate, as the user signs in by password, by certificate or by either. [CREATE USER](../sql/statements/create-user.md), and [How a user signs in](../operator/05-users.md#how-a-user-signs-in). |
 | user limit *(extension)* | The most connections, statements or executor workers one user's sessions hold at once, set by CREATE USER or ALTER USER. [Limits of a user](../operator/05-users.md#limits-of-a-user). |
-| USER_ADMIN *(extension)* | The role of every database whose holders, the users the owner grants it to, manage the users other than the owner and the holders. [Managing users without the owner](../operator/05-users.md#managing-users-without-the-owner). |
+| USER_ADMIN *(extension)* | The role of every database whose holders, the users the owner grants it to, manage the users other than the owner, the holders, the users the owner protects and those that hold more than they do. [Managing users without the owner](../operator/05-users.md#managing-users-without-the-owner). |
 | view | A table whose rows are those of its query, found each time it is read. [CREATE VIEW](../sql/statements/create-view.md). |

@@ -49,6 +49,15 @@ pub enum UserStatement {
         allowed: bool,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// \[NOT\] PROTECTED. The owner protects the user from every holder of
+    /// USER_ADMIN, or protects it no more (RULES.md D3062).
+    Protected {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether it is protected. It is false of NOT.
+        protected: bool,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// `<user property>`... The limits named are set, or taken away, and the
     /// others stay (RULES.md D1485). So is the default role, if written
     /// (RULES.md D2600).
@@ -59,6 +68,24 @@ pub enum UserStatement {
         limits: Vec<UserLimit>,
         /// The `<default role>`, if written.
         role: Option<DefaultRole>,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// `<certificate cutoff>`. The user's certificates issued before the
+    /// cutoff sign it in no more, or with none any of its certificates does
+    /// again (RULES.md D3020).
+    Cutoff {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// The cutoff, none of REFUSE NO CERTIFICATES.
+        cutoff: Option<CutoffTime>,
+    },
+    /// SET STATEMENT LOG { ON | OFF }. The log of the user's statements is
+    /// turned on or off (RULES.md D2980).
+    StatementLog {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether ON is written.
+        on: bool,
     },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
     Drop {
@@ -167,6 +194,17 @@ pub struct SignInBy {
     pub password: Option<Option<String>>,
     /// Whether CERTIFICATE is written.
     pub certificate: bool,
+}
+
+/// \[EXTENSION\] `<cutoff time>` ::= TIMESTAMP `<timestamp string>` |
+/// CURRENT_TIMESTAMP, the instant before which a user's certificates were
+/// issued that sign it in no more (RULES.md D3020, D3021).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CutoffTime {
+    /// TIMESTAMP, its `<timestamp string>` and where it begins.
+    Timestamp(String, usize),
+    /// CURRENT_TIMESTAMP, the database clock's instant as it runs.
+    Now,
 }
 
 /// \[EXTENSION\] `<default role>` ::= DEFAULT ROLE `<role name>` | NO DEFAULT

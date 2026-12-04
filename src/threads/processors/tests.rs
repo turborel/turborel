@@ -11,6 +11,11 @@ fn reader(files: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |path: &str| files.get(path).cloned()
 }
 
+/// The processors the status `status` allows, by its list.
+fn allowed_of(status: &str) -> Option<usize> {
+    allowed::list_of(status).and_then(listed)
+}
+
 /// Verifies: [DESIGN] RULES.md D2520. The processors allowed are counted
 /// from the status's list of ranges and single processors, and a status
 /// with no list, or a list not of numbers, counts none.
@@ -22,6 +27,7 @@ fn the_affinity_is_counted_from_the_status() {
     assert_eq!(allowed_of("Cpus_allowed_list:\tz\n"), None);
     assert_eq!(allowed_of("Cpus_allowed_list:\t3-1\n"), None, "a range backwards");
     assert_eq!(listed("0-63"), Some(64), "as the machine's online list reads");
+    assert_eq!(listed("0-3,2-5,5"), Some(6), "a processor named twice counts once");
     assert!(online() >= 1);
 }
 

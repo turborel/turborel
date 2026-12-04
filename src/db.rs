@@ -25,6 +25,7 @@
 //! | `Credentials`       | none, no password kept | CREATE and ALTER USER (RULES.md D43) |
 //! | `ServedConnections` | none, no connection served | END and CANCEL CONNECTION (RULES.md D42) |
 //! | `ServedDatabases`   | none, no other database served | OPEN and CLOSE DATABASE (RULES.md D1552) |
+//! | `Grouping`          | none, kept by no group stays so | REPLICATION MEMBERS of a database kept by no group (RULES.md D2930) |
 //! | `SqlType`           | SQL's standard types  | data types (RULES.md D53)        |
 //! | `Collation`         | UCS_BASIC, UNICODE and others | comparison of strings (RULES.md D60) |
 //! | `XQueryFunction`    | the core of fn:       | XQuery's function calls (RULES.md D106) |
@@ -46,6 +47,7 @@
 //! | `Embedder`          | the feature-hashing models | CREATE EMBEDDING MODEL (RULES.md D101) |
 //! | `PackageCrypto`     | none in the core      | packages' digests and signatures (RULES.md D173) |
 //! | `Spreader`, `PartLink` | none, every part read on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511) |
+//! | `LimitSource`       | `Contained`, `GivenLimit` | the memory limit the budgets follow (`follow_memory`, RULES.md D2960) |
 //!
 //! Plus the settings (`settings.rs`, RULES.md D36), plug-ins' too, per database and session.
 //! \[DESIGN\] A `Database` is a cheap handle that sessions share, on any number of threads (RULES.md D27). Each statement runs
@@ -184,10 +186,11 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, RoleMade, SignIn, UserLimits, UserMade};
+pub use users::{Credentials, CutoffChange, LoggedStatement, RoleMade, SignIn, StatementLog, UserLimits, UserMade};
 pub(crate) use users::{
-    default_role_change, put_default_role, put_limits, put_sign_in, put_user, sign_in_change, user_change, user_limits,
+    default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
 };
+pub(crate) use users::{logged, put_logged, statement_log_change};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
@@ -200,9 +203,9 @@ pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, P
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;
-pub use standby::Standby;
+pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
-pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
+pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
@@ -374,6 +377,8 @@ pub struct Session {
     targets: RefCell<write::Targets>,
     /// \[EXTENSION\] What it keeps of its user's limits (`db/users/limits.rs`, RULES.md D1486).
     limits: users::Kept,
+    /// \[EXTENSION\] Whether it runs a statement it keeps an entry of now (`db/users/statement_log/run.rs`).
+    logging: users::Logging,
 }
 
 /// One call on a session. It holds the snapshot it runs against, and keeps
@@ -456,6 +461,7 @@ impl Session {
             running: RefCell::new(None),
             published: RefCell::new(None),
             limits: users::Kept::default(),
+            logging: users::Logging::default(),
         };
         // [EXTENSION] Its parts run as it on other members (RULES.md D1516),
         // told again wherever its authorization changes.

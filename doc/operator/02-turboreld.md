@@ -257,8 +257,12 @@ a certificate renewed in place secures the connections after
 ([TLS](06-network.md#tls)), and those each replica presents to its group's
 other members ([Certificates of the members](09-replication.md#certificates-of-the-members)).
 It has each database served count again the processors the server may
-run on, by its affinity, as `taskset -p` sets it, and its control
-group's quota. The default of SERVER.WORKERS and the threads parallel
+run on. They are those its threads may run on, as `taskset -a -p` gives
+them, within its control group's cpuset, and no more than the group's
+quota. A thread held to one processor is taken as placed there and not
+counted, and if every thread is, the processors the server started on
+are counted. To hold a running server to one processor, narrow its
+control group's cpuset or quota. The default of SERVER.WORKERS and the threads parallel
 statements use follow the count, so a container given more or fewer
 processors uses them without a restart
 ([Limits on connections](06-network.md#limits-on-connections)).
@@ -275,6 +279,12 @@ was and is told in the event log as a failure. It does not stop the
 server. Windows has no such signal. There the event log is rotated with
 the server stopped, TLS's files are taken again as their settings
 change, and a hold or BACKUP.TARGETS is changed by a restart.
+
+The server follows its container's memory limit with no signal, read
+each second. Each database served takes an equal share of it, its
+budget, buffer pool and cache sized of that share, and a lowered limit
+gives the memory freed back to the system
+([Following a memory limit](04-settings.md#following-a-memory-limit)).
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once

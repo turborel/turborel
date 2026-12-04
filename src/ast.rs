@@ -132,7 +132,9 @@ pub use query::{
     TableExpression, TableReference, UnnestTable, Updatability, ValuesRow, WithElement, WithQuery, from_table_names,
 };
 
-pub use privileges::{Action, ObjectSet, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaObjects, SchemaPrivileges};
+pub use privileges::{
+    Action, ObjectSet, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaObjects, SchemaPrivileges, SchemaScope,
+};
 pub use psm::{
     Assignment, AssignmentSource, AssignmentTarget, CaseStatement, CaseWhen, CompoundStatement, ConditionDeclaration, ConditionValue,
     ControlStatement, ForStatement, HandlerDeclaration, HandlerType, IfStatement, Iterated, Iteration, Label, LocalCursor,
@@ -167,7 +169,7 @@ pub use target::{ElementPosition, ParameterSpecification, TargetKind};
 pub use transaction::{AccessMode, IsolationLevel, SavepointStatement, TransactionModes};
 pub use triggers::{ActionTime, Referencing, TriggerDefinition, TriggerEvent, TriggerLevel};
 pub use user_types::{TypeDefinition, TypeOption};
-pub use users::{CopyPoint, DefaultRole, LimitedResource, SignInBy, UserLimit, UserStatement};
+pub use users::{CopyPoint, CutoffTime, DefaultRole, LimitedResource, SignInBy, UserLimit, UserStatement};
 pub use window::{
     Exclusion, Frame, FrameBound, FrameUnits, NestedWindow, OffsetFunction, RankKind, RowMarker, ValueFunction, Which, WindowDefinition,
     WindowFunction, WindowKind, WindowOver, WindowSpecification,

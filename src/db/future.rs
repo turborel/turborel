@@ -21,9 +21,12 @@
 //! Each statement locks its schema exclusively, which a CREATE in the
 //! schema holds shared, so no object is created between what a statement
 //! saw and its commit, and a replay finds what it found (RULES.md D3036).
-//! It is logged as its text, as every schema statement is.
+//! One of many schemas locks the name `future_lock` gives, which every
+//! CREATE of a table, view or sequence generator holds shared (RULES.md
+//! D3256). Each is logged as its text, as every schema statement is.
 
 mod apply;
+mod wide;
 
 use std::sync::Arc;
 
@@ -31,26 +34,37 @@ pub(super) use apply::standing;
 
 use super::definitions::Defined;
 use super::{Completion, State, rule};
-use crate::ast::{Action, DropBehavior, ObjectSet, PrivilegeDefinition, RevokeStatement, SchemaObjects, SchemaPrivileges, TableName};
-use crate::catalog::{FutureAction, FutureGrant, QualifiedName, TemporaryKind, applicable, owner_of, sole};
+use crate::ast::{
+    Action, DropBehavior, ObjectSet, PrivilegeDefinition, RevokeStatement, SchemaObjects, SchemaPrivileges, SchemaScope, TableName,
+};
+use crate::catalog::{FutureAction, FutureGrant, QualifiedName, TemporaryKind, applicable, module_of_schema, owner_of, sole};
 use crate::error::{At, Code, Result, SqlError, SqlState};
 use crate::settings::CATALOG_NAME;
 use crate::txn::LockMode;
 
-/// The name a statement on `set` locks, its schema's, in the definitions
-/// `st`.
+/// \[EXTENSION\] RULES.md D3256 The name a statement on the sets of many
+/// schemas locks exclusively, and each CREATE of a table, view or sequence
+/// generator shared. It names no object, so no other statement takes it.
+/// It is the name of the Definition Schema's table of those privileges.
+pub(super) fn future_lock() -> QualifiedName {
+    QualifiedName { auth: crate::system::DEFINITION_SCHEMA.to_owned(), ident: "FUTURE_PRIVILEGES".to_owned() }
+}
+
+/// The name a statement on `set` locks, its schema's, or `future_lock` of
+/// many schemas, in the definitions `st`.
 ///
 /// # Errors
 ///
 /// SQLCODE -103 and SQLSTATE 3F000 if the set names a catalog other than
 /// the one there is.
 pub(super) fn set_lock(st: &State, set: &ObjectSet) -> Result<QualifiedName> {
+    let SchemaScope::Schema(schema) = &set.scope else { return Ok(future_lock()) };
     let ours = st.settings.get(CATALOG_NAME).to_string();
     if let Some(other) = set.catalog.as_ref().filter(|c| **c != ours.trim_end()) {
         let msg = format!("[EXTENSION] RULES.md D3030: the one catalog is {}, not {other}", ours.trim_end());
         return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME).or_at(set.at));
     }
-    Ok(QualifiedName::of_schema(&set.schema))
+    Ok(QualifiedName::of_schema(schema))
 }
 
 /// The objects of `kind` the statements name, in plural, as a message
@@ -60,6 +74,16 @@ pub(super) const fn kind_name(kind: SchemaObjects) -> &'static str {
         SchemaObjects::Tables => "tables",
         SchemaObjects::Views => "views",
         SchemaObjects::Sequences => "sequence generators",
+    }
+}
+
+/// The future objects of `kind` of `scope`, as a message names them.
+pub(super) fn future_named(scope: &SchemaScope, kind: SchemaObjects) -> String {
+    let kind = kind_name(kind);
+    match scope {
+        SchemaScope::Schema(s) => format!("schema {s}'s future {kind}"),
+        SchemaScope::All => format!("every schema's future {kind}"),
+        SchemaScope::OwnedBy(u) => format!("the future {kind} of the schemas {u} owns"),
     }
 }
 
@@ -114,12 +138,12 @@ fn asked(kind: SchemaObjects, actions: Option<&[Action]>) -> Result<Vec<FutureAc
 /// Whether `g` and `h` are of the same privilege on the same set of future
 /// objects.
 fn same_privilege(g: &FutureGrant, h: &FutureGrant) -> bool {
-    g.schema == h.schema && g.kind == h.kind && g.action == h.action
+    g.scope == h.scope && g.kind == h.kind && g.action == h.action
 }
 
 /// Whether `g` is of the set `set`.
 fn of_set(g: &FutureGrant, set: &ObjectSet) -> bool {
-    g.schema == set.schema && g.kind == set.kind
+    g.scope == set.scope && g.kind == set.kind
 }
 
 /// The `<table name>` a grant on the object `name` of a set writes, at
@@ -144,8 +168,8 @@ impl State {
     /// REVOKE it makes.
     pub(super) fn schema_privileges(&mut self, cell: (&str, Option<&str>), s: &SchemaPrivileges) -> Result<Defined> {
         let set = s.set();
-        if !self.catalog.schema_exists(&set.schema) {
-            let msg = format!("[EXTENSION] RULES.md D3030: there is no schema {}", set.schema);
+        if let Some(schema) = set.scope.schema().filter(|name| !self.catalog.schema_exists(name)) {
+            let msg = format!("[EXTENSION] RULES.md D3030: there is no schema {schema}");
             return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME).or_at(set.at));
         }
         let made = match s {
@@ -169,19 +193,20 @@ impl State {
         Ok(defined)
     }
 
-    /// \[EXTENSION\] RULES.md D3032 What `a` holds of the privileges on the
-    /// future objects of `kind` of schema `schema`, and those of them
-    /// grantably. The owner of the schema holds each, grantably. Anyone
-    /// else holds those granted it or PUBLIC, and those of a role
-    /// applicable for it if it is a role [ISO/IEC 9075-2:2023 §4.42.4].
-    fn future_held(&self, a: &str, schema: &str, kind: SchemaObjects) -> (Vec<FutureAction>, Vec<FutureAction>) {
+    /// \[EXTENSION\] RULES.md D3032, D3251 What `a` holds of the privileges
+    /// on the future objects of `kind` of `scope`, and those of them
+    /// grantably. One that grants them of its own right (`wide::rooted`)
+    /// holds each, grantably. Anyone else holds those granted it or PUBLIC,
+    /// and those of a role applicable for it if it is a role [ISO/IEC
+    /// 9075-2:2023 §4.42.4].
+    fn future_held(&self, a: &str, scope: &SchemaScope, kind: SchemaObjects) -> (Vec<FutureAction>, Vec<FutureAction>) {
         let who = sole(&*self.catalog, a);
-        if who.includes(owner_of(&*self.catalog, schema)) {
+        if wide::rooted(&*self.catalog, self.users.owner(), who, scope) {
             let all = FutureAction::of(kind).to_vec();
             return (all.clone(), all);
         }
         let (mut held, mut grantable) = (Vec::new(), Vec::new());
-        for g in self.catalog.future_grants().iter().filter(|g| g.schema == schema && g.kind == kind && who.holds(g.grantee.as_deref())) {
+        for g in self.catalog.future_grants().iter().filter(|g| g.scope == *scope && g.kind == kind && who.holds(g.grantee.as_deref())) {
             if !held.contains(&g.action) {
                 held.push(g.action);
             }
@@ -199,17 +224,19 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if `a` neither owns the schema nor holds any privilege
-    /// on its future objects of the kind, as one that holds no privilege on
-    /// an object grants none [§11.36 AR1].
+    /// SQLCODE -104 if `a` neither grants them of its own right nor holds
+    /// any privilege on the future objects of the kind, as one that holds
+    /// no privilege on an object grants none [§11.36 AR1].
     fn grant_future(&mut self, a: &str, set: &ObjectSet, (p, asked): (&PrivilegeDefinition, &[FutureAction])) -> Result<Defined> {
-        let (held, grantable) = self.future_held(a, &set.schema, set.kind);
+        let (held, grantable) = self.future_held(a, &set.scope, set.kind);
         if held.is_empty() {
-            let msg = format!(
-                "[EXTENSION] RULES.md D3032: {a} neither owns schema {} nor holds a privilege on its future {}",
-                set.schema,
-                kind_name(set.kind)
-            );
+            let why = match &set.scope {
+                SchemaScope::Schema(s) => format!("owns schema {s}"),
+                SchemaScope::All => "owns the database".to_owned(),
+                SchemaScope::OwnedBy(u) => format!("owns the database nor is {u}"),
+            };
+            let named = future_named(&set.scope, set.kind);
+            let msg = format!("[EXTENSION] RULES.md D3032, D3251: {a} neither {why} nor holds a privilege on {named}");
             return Err(SqlError::new(Code::Privilege, msg));
         }
         let granted: Vec<FutureAction> = asked.iter().copied().filter(|x| grantable.contains(x)).collect();
@@ -220,7 +247,7 @@ impl State {
                 let new = FutureGrant {
                     grantor: a.to_owned(),
                     grantee: grantee.clone(),
-                    schema: set.schema.clone(),
+                    scope: set.scope.clone(),
                     kind: set.kind,
                     action: *action,
                     grantable: p.grant_option,
@@ -257,16 +284,15 @@ impl State {
         } else {
             all.retain(|g| !named(g));
         }
-        let stands = standing(&*self.catalog, &all);
+        let stands = standing(&*self.catalog, self.users.owner(), &all);
         if let Some((lost, _)) = all.iter().zip(&stands).find(|(_, s)| !**s)
             && r.behavior == DropBehavior::Restrict
         {
             let msg = format!(
-                "[EXTENSION] RULES.md D3034: it abandons a privilege {} granted {} on schema {}'s future {}: revoke it with CASCADE",
+                "[EXTENSION] RULES.md D3034: it abandons a privilege {} granted {} on {}: revoke it with CASCADE",
                 lost.grantor,
                 lost.grantee.as_deref().unwrap_or(crate::system::PUBLIC),
-                lost.schema,
-                kind_name(lost.kind)
+                future_named(&lost.scope, lost.kind)
             );
             return Err(rule(msg).with_state(SqlState::DEPENDENT_PRIVILEGES));
         }
@@ -274,18 +300,21 @@ impl State {
         Ok(Defined { completion: completed(warned, SqlState::PRIVILEGE_NOT_REVOKED), ..Defined::default() })
     }
 
-    /// `grants`, the privileges on schemas' future objects, recorded.
-    pub(super) fn put_future(&mut self, grants: Vec<FutureGrant>) {
+    /// `grants`, the privileges on schemas' future objects, recorded, those
+    /// of one schema first and each in its order, as an image keeps them
+    /// (`catalog/future.rs`).
+    pub(super) fn put_future(&mut self, mut grants: Vec<FutureGrant>) {
+        grants.sort_by_key(|g| g.scope.schema().is_none());
         let mut catalog = self.catalog.duplicate();
         catalog.set_future_grants(grants);
         self.catalog = Arc::from(catalog);
     }
 
-    /// The objects of the set `set` its schema holds, in the catalog's
-    /// order. A declared local temporary table is no object of a schema
-    /// [ISO/IEC 9075:1992 §10.3 SR1].
+    /// The objects of the set `set` its schemas hold, in the catalog's
+    /// order. A declared local temporary table, and a module's declared
+    /// table, are no object of a schema [ISO/IEC 9075:1992 §10.3 SR1].
     fn objects_in(&self, set: &ObjectSet) -> Vec<QualifiedName> {
-        let within = |name: &QualifiedName| name.auth == set.schema;
+        let within = |name: &QualifiedName| module_of_schema(&name.auth).is_none() && wide::takes(&*self.catalog, &set.scope, &name.auth);
         match set.kind {
             SchemaObjects::Tables => {
                 let declared = |t: &crate::catalog::TableDesc| t.temporary.is_some_and(|t| t.kind == TemporaryKind::Declared);
@@ -345,7 +374,7 @@ impl State {
             }
             let one =
                 PrivilegeDefinition { actions: self.set_actions(&name, p.actions.as_deref()), table: named(&name, set.at), ..p.clone() };
-            warned |= matches!(self.grant(a, &set.schema, &one)?.completion, Completion::Warning(_));
+            warned |= matches!(self.grant(a, &name.auth, &one)?.completion, Completion::Warning(_));
             defined.locks.push((name, LockMode::Exclusive));
         }
         defined.completion = completed(warned, SqlState::PRIVILEGE_NOT_GRANTED);
@@ -370,7 +399,7 @@ impl State {
                 continue;
             }
             let one = RevokeStatement { actions: self.set_actions(&name, r.actions.as_deref()), table: named(&name, set.at), ..r.clone() };
-            let made = self.revoke((a, &set.schema), &one)?;
+            let made = self.revoke((a, &name.auth), &one)?;
             warned |= matches!(made.completion, Completion::Warning(_));
             defined.dropped.absorb(made.dropped);
             defined.locks.extend(made.locks);

@@ -169,7 +169,7 @@ fn committed(group: &[Member], k: u32) {
 /// databases were created in their directories, a backup's disk fills, and
 /// its journal and its database fail. It is started again in place, and
 /// each try fails of I/O while the disk is full, logins refused as its
-/// database is being opened again (SQLSTATE 08004). The primary and the
+/// database is being opened again (SQLSTATE 08T02). The primary and the
 /// other backup still commit. Once the disk has room, the member is
 /// started again with no restart of its node. It takes logins, catches up
 /// with what was committed meanwhile, and follows what is committed after.
@@ -192,7 +192,7 @@ fn a_member_whose_disk_filled_serves_again_once_it_has_room() {
     committed(&group, 2);
     until("its journal failed", &|| !full.takes_logins());
     let refused = full.db.login_service().unwrap_err();
-    assert_eq!(refused.sqlstate(), SqlState::CONNECTION_REJECTED, "being opened again: {refused}");
+    assert_eq!(refused.sqlstate(), SqlState::REOPENING, "being opened again: {refused}");
     // Tried again a while, its disk still full.
     thread::sleep(TICK * 100_u32);
     committed(&group, 3);

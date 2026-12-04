@@ -83,6 +83,9 @@ statements.
 | LIMIT | none | in CREATE and ALTER USER, after CONNECTION, STATEMENT or WORKER |
 | CERTIFICATE | none | in CREATE USER, after the user's name, WITH or OR, and in ALTER USER, after SIGN IN BY or OR |
 | SIGN | none | in ALTER USER, before IN BY |
+| REFUSE | none | in ALTER USER, after the user's name |
+| CERTIFICATES | none | in ALTER USER, after REFUSE or REFUSE NO |
+| ISSUED | none | in ALTER USER, after REFUSE CERTIFICATES |
 | DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, and in CREATE and DROP DATABASE COPY |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |
@@ -244,7 +247,7 @@ or a window's name is a window row pattern measure.
 | Word | Reserved by | Read only |
 |---|---|---|
 | TRIGGER | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
-| BEFORE | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| BEFORE | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER, and in ALTER USER after ISSUED |
 | AFTER | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
 | INSTEAD | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
 | REFERENCING | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |

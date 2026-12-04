@@ -52,7 +52,7 @@ impl Session {
     /// Any error of the statement, which is then undone [X3.135-1986 §7.3
     /// GR3b i]; SQLCODE -914 if undoing it failed too.
     pub fn execute(&self, sql: &str, params: &mut Params) -> Result<Completion> {
-        self.execute_as(sql, params, None, None)
+        self.logged(sql, || self.execute_as(sql, params, None, None))
     }
 
     /// `call`'s work timed as that of `sql`, whose text `plans` keeps if

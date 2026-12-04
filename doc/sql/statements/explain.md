@@ -361,10 +361,12 @@ hashed rather than probed by the index of their key. The offers could
 be many times more than estimated, and so many probes would cost more
 than reading the parts once (PLANNER.ESTIMATE_MARGIN). Above the joins,
 a phase of predicate transfer reads the three tables first, the
-suppliers in Oslo filtering the offers by a Bloom filter of their keys
-and those offers the parts, so each join is given only the rows that
-can match (PLANNER.PREDICATE_TRANSFER). Its line tells the chain's
-tables and the filters it makes. The offers' suppliers and the
+suppliers in Oslo filtering the offers by a Bloom filter of their keys,
+so each join is given only the rows that can match
+(PLANNER.PREDICATE_TRANSFER). Its line tells the chain's tables and the
+filters it makes. It makes one. The offers kept name nearly every part,
+so a filter of them would drop too few parts to pay, and no filter is
+made of them. The offers' suppliers and the
 suppliers' keys are read by their join alone, so the projection over it
 gives them as NULL and the join above carries no copy of them:
 
@@ -375,7 +377,7 @@ INSERT INTO SUPPLIERS VALUES (1, 'Oslo'), (2, 'Lima'), (3, 'Pune'), (4, 'Kyiv'),
 CREATE TABLE OFFERS (PART INTEGER, SUPPLIER INTEGER, PRICE INTEGER);
 INSERT INTO OFFERS
   WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 5000)
-  SELECT I - I / 1000 * 1000 + 1, I - I / 10 * 10 + 1, I FROM N;
+  SELECT MOD(I, 1000) + 1, MOD(I, 10) + 1, I FROM N;
 COMMIT;
 EXPLAIN SELECT PARTS.NAME, SUPPLIERS.CITY, OFFERS.PRICE FROM PARTS, OFFERS, SUPPLIERS
   WHERE PARTS.ID = OFFERS.PART AND OFFERS.SUPPLIER = SUPPLIERS.ID AND SUPPLIERS.CITY = 'Oslo';
@@ -409,15 +411,86 @@ OK
        Filter SUPPLIERS.CITY = 'Oslo'
          Scan ANN.SUPPLIERS
  -- physical:
- PredicateTransfer of 3 leaves, 2 steps
+ PredicateTransfer of 3 leaves, 1 steps
    Project PARTS.NAME, SUPPLIERS.CITY, OFFERS.PRICE
      HashJoin PARTS.ID = OFFERS.PART  (join order by DPccp: (PARTS (OFFERS SUPPLIERS)))
        SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
        Project OFFERS.PART, NULL, OFFERS.PRICE, NULL, SUPPLIERS.CITY
          HashJoin OFFERS.SUPPLIER = SUPPLIERS.ID
            SeqScan ANN.OFFERS  (rows=5000, cost=5000.0)
-           Filter SUPPLIERS.CITY = 'Oslo'  (est. rows=0)
+           Filter SUPPLIERS.CITY = 'Oslo'  (est. rows=2)
              SeqScan ANN.SUPPLIERS  (rows=10, cost=10.0)
+(29 rows)
+```
+
+A condition two joins away from the largest table makes a filter of
+each table on the way. A fifth of the buyers are in Oslo. Their deals
+are a fifth of all, and the items of those deals a fifth of the items.
+The buyers in Oslo filter the deals, and those deals the items, before
+any join is built. Each filter is expected to drop most of the rows it
+filters, and those rows are worth more than the filters cost. A filter
+expected to keep more than half its table's keys is not made, and a
+phase whose filters would drop too few rows to pay for them is not
+planned:
+
+```sql
+CREATE TABLE BUYERS (ID INTEGER PRIMARY KEY, CITY VARCHAR(20));
+INSERT INTO BUYERS
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 100)
+  SELECT I, CASE MOD(I, 5) WHEN 0 THEN 'Oslo' WHEN 1 THEN 'Lima' WHEN 2 THEN 'Pune' WHEN 3 THEN 'Kyiv' ELSE 'Rome' END
+  FROM N;
+CREATE TABLE DEALS (ID INTEGER PRIMARY KEY, BUYER INTEGER);
+INSERT INTO DEALS
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2000)
+  SELECT I, MOD(I, 100) + 1 FROM N;
+CREATE TABLE ITEMS (DEAL INTEGER, QTY INTEGER);
+INSERT INTO ITEMS
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 10000)
+  SELECT MOD(I, 2000) + 1, I FROM N;
+COMMIT;
+EXPLAIN SELECT BUYERS.CITY, ITEMS.QTY FROM ITEMS, DEALS, BUYERS
+  WHERE ITEMS.DEAL = DEALS.ID AND DEALS.BUYER = BUYERS.ID AND BUYERS.CITY = 'Oslo';
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project BUYERS.CITY, ITEMS.QTY
+   Filter ITEMS.DEAL = DEALS.ID AND DEALS.BUYER = BUYERS.ID AND BUYERS.CITY = 'Oslo'
+     Product
+       Product
+         Scan ANN.ITEMS
+         Scan ANN.DEALS
+       Scan ANN.BUYERS
+ -- rules: push_filter_into_product
+ -- optimized:
+ Project BUYERS.CITY, ITEMS.QTY
+   Filter DEALS.BUYER = BUYERS.ID
+     Product
+       Filter ITEMS.DEAL = DEALS.ID
+         Product
+           Scan ANN.ITEMS
+           Scan ANN.DEALS
+       Filter BUYERS.CITY = 'Oslo'
+         Scan ANN.BUYERS
+ -- physical:
+ PredicateTransfer of 3 leaves, 2 steps
+   Project BUYERS.CITY, ITEMS.QTY
+     HashJoin ITEMS.DEAL = DEALS.ID  (join order by DPccp: (ITEMS (DEALS BUYERS)))
+       SeqScan ANN.ITEMS  (rows=10000, cost=10000.0)
+       Project DEALS.ID, NULL, NULL, BUYERS.CITY
+         HashJoin DEALS.BUYER = BUYERS.ID
+           SeqScan ANN.DEALS  (rows=2000, cost=2000.0)
+           Filter BUYERS.CITY = 'Oslo'  (est. rows=20)
+             SeqScan ANN.BUYERS  (rows=100, cost=100.0)
 (29 rows)
 ```
 
@@ -974,7 +1047,7 @@ EXPLAIN INSERT INTO SALES SELECT 'west', SUPPLIER, PRICE FROM OFFERS WHERE PART 
  -- physical:
  Insert into ANN.SALES
    Project 'west', OFFERS.SUPPLIER, OFFERS.PRICE
-     Filter OFFERS.PART = 1  (est. rows=4999)
+     Filter OFFERS.PART = 1  (est. rows=5)
        SeqScan ANN.OFFERS  (rows=5000, cost=5000.0)
  -- maintains: none
  -- point path: its rows written straight in a procedure

@@ -44,6 +44,11 @@ impl Session {
     /// in a transaction. SQLCODE -104 for a schema of another authorization
     /// identifier. SQLCODE -917 for one in a READ ONLY transaction.
     pub fn direct(&self, sql: &str) -> Result<Direct> {
+        self.logged(sql, || self.direct_unlogged(sql))
+    }
+
+    /// `direct`'s work, whose entry in its user's log `direct` keeps.
+    fn direct_unlogged(&self, sql: &str) -> Result<Direct> {
         // It is told apart by its first tokens. It is lexed whole once,
         // here, and a statement run is parsed from those tokens. A text
         // that does not lex whole is told apart by its first tokens alone,

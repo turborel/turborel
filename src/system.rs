@@ -52,6 +52,7 @@ mod retained;
 mod settings;
 mod sizes;
 mod spatial;
+mod statement_log;
 mod statements;
 mod totals;
 mod users;
@@ -64,7 +65,9 @@ pub use graph_runs::{GraphRun, GraphRuns, Held, Status};
 /// place. It holds the latest runs of the graph algorithms
 /// (`system/graph_runs.rs`), the tallies of its statements
 /// (`system/statements.rs`, RULES.md D521), the last version 7 UUID it
-/// made (RULES.md D183), and when its counts began (RULES.md D2550).
+/// made (RULES.md D183), when its counts began (RULES.md D2550), and the
+/// entries of its log of statements, which an image it is opened from
+/// replaces (RULES.md D2985).
 #[derive(Debug, Default)]
 pub struct Ran {
     /// The latest runs of the graph algorithms.
@@ -80,6 +83,8 @@ pub struct Ran {
     /// statement's progress, under the feature `test-hooks` alone (RULES.md
     /// D2642).
     pub pace: crate::exec::progress::Paced,
+    /// \[EXTENSION\] The entries of the log of statements (RULES.md D2985).
+    pub statement_log: crate::db::StatementLog,
 }
 
 /// \[EXTENSION\] When counts began, in microseconds from 1970, by the
@@ -177,6 +182,12 @@ impl Seen<'_> {
     /// §4.42.4], as `GRANT MONITOR TO` a user grants it (RULES.md D3000).
     pub fn may_monitor(&self) -> bool {
         may_monitor(self.state, self.auth)
+    }
+
+    /// \[DESIGN\] The memory limit the database follows and what is sized
+    /// of it now, as INFORMATION_SCHEMA.SERVER shows them (RULES.md D2963).
+    pub fn memory(&self) -> crate::memory::MemoryShown {
+        self.state.memory_shown()
     }
 
     /// \[DESIGN\] Whether the statement's user takes the database's backups
@@ -283,6 +294,7 @@ pub(crate) fn builtin() -> SystemTables {
     let mut tables: Vec<Arc<dyn SystemTable>> = vec![
         Arc::new(settings::Settings),
         Arc::new(users::Users),
+        Arc::new(statement_log::StatementLog),
         Arc::new(memory::MemoryReservations),
         Arc::new(jobs::Jobs),
         Arc::new(host_plugins::HostPlugins),

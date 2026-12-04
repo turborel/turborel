@@ -89,7 +89,7 @@ impl Learnt {
     /// not outgrow it. Else it is moved.
     pub(crate) fn now(&self, st: &State) -> Fit {
         let (reads, looked) = (&self.reads, Looked { st, seen: None });
-        if reads.iter().zip(self.known.iter()).any(|(t, &known)| !known && st.statistics(t).is_some()) {
+        if reads.iter().zip(self.known.iter()).any(|(t, &known)| !known && st.statistics_known(t).is_some()) {
             return Fit::Moved;
         }
         if !reads.iter().zip(self.rows.iter()).any(|(t, &was)| drifted(was, looked.rows(t), refresh(st, t))) {
@@ -126,7 +126,7 @@ impl Looked<'_> {
 
     /// `table`'s statistics, if any.
     fn statistics(self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
-        self.seen.map_or_else(|| self.st.statistics(table), |seen| seen.statistics(self.st, table))
+        self.seen.map_or_else(|| self.st.statistics_known(table), |seen| seen.statistics(self.st, table))
     }
 }
 

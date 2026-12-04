@@ -38,6 +38,7 @@ mod plan;
 mod postings;
 mod ranged;
 mod rank;
+mod retired;
 mod search;
 mod topk;
 mod write;
@@ -341,6 +342,8 @@ pub struct FullTextIndex {
     /// terms are written (`beside.rs`, RULES.md D1568).
     building: RwLock<()>,
     discarded: AtomicBool,
+    /// What its statistics leave out, of versions writes retired.
+    retired: Mutex<retired::Retired>,
     /// The ranking its Rank uses (FULLTEXT.RANKING), changed in place.
     ranking: Mutex<Arc<dyn Ranking>>,
     /// The rankings it may name.
@@ -372,6 +375,7 @@ impl FullTextIndex {
             ranking: Mutex::new(Arc::new(Bm25)),
             rankings: built_in(),
             discarded: AtomicBool::new(false),
+            retired: Mutex::default(),
             #[cfg(test)]
             blocks_read: AtomicU64::new(0),
         }
@@ -385,18 +389,6 @@ impl FullTextIndex {
     /// The stop words it does not post.
     pub fn stop_words(&self) -> &StopWords {
         &self.reading.stop
-    }
-
-    /// \[EXTENSION\] The ranking its Rank uses, as FULLTEXT.RANKING names
-    /// it now.
-    pub fn ranking(&self) -> Arc<dyn Ranking> {
-        Arc::clone(&lock_builtin(&self.ranking))
-    }
-
-    /// The weights it ranks by, as its options set them now.
-    pub fn weights(&self) -> Weights {
-        let [k1, b] = &self.weights;
-        Weights { k1: f64::from_bits(k1.load(Ordering::Acquire)), b: f64::from_bits(b.load(Ordering::Acquire)) }
     }
 
     /// The lock of `row`'s stripe.
@@ -523,6 +515,9 @@ impl Index for FullTextIndex {
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)
+    }
+    fn retire(&self, key: &Key, row: RowId, retiring: bool) -> Result<bool> {
+        self.retire_entry(key, row, retiring)
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)

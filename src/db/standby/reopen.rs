@@ -20,7 +20,9 @@
 //! Opened again in place, it is the same handle, and keeps its jobs,
 //! settings, sinks and the system tables registered since. Its state is
 //! made again as it was before it was first opened from its files, and its
-//! files are opened again into it. A session begun before is refused from
+//! files are opened again into it. Its database's values come back from
+//! them, and its node's values, in none of them, are kept as they were
+//! before it was opened again (RULES.md D3321). A session begun before is refused from
 //! then on (`database/service.rs`), and so is a change of the definitions
 //! a call of it makes outside a transaction, though the call began before
 //! (`database/admitted.rs`). Its first opening is kept, created in
@@ -80,7 +82,7 @@ impl Database {
     /// through where its group knows them committed (`Log::committed`),
     /// followed as `Standby::replay` follows them (RULES.md D1413). Returns
     /// through where it then holds the log.
-    fn follow_committed(&self) -> Result<Lsn> {
+    pub(super) fn follow_committed(&self) -> Result<Lsn> {
         let holds = self.holds_through()?;
         let Some(log) = self.snapshot()?.log.clone() else { return Ok(holds) };
         let through = log.committed();
@@ -202,7 +204,8 @@ impl Database {
     }
 
     /// Ends its service in place and begins another over `opening`'s state,
-    /// the one it was first opened with. The new service starts with no
+    /// the one it was first opened with, its node's settings as they are
+    /// now (`Settings::take_node_values`). The new service starts with no
     /// transactions, and its sequences' counters are those the log replayed
     /// anew sets. The system tables registered since it was first opened (a
     /// replica's REPLICAS) are the handle's, and are kept. Its files are
@@ -226,13 +229,16 @@ impl Database {
         if let Some(files) = &files {
             lock(&files.held)?.take();
         }
-        let fresh = State {
+        let mut fresh = State {
             generation: current.generation.saturating_add(1),
             tx: Arc::new(Transactions::default()),
             sequences: Arc::default(),
             system: current.system.clone(),
             ..(*opening.state).clone()
         };
+        // [DESIGN] RULES.md D3321. A node's values are in no image nor
+        // log, so those set since the first opening are carried over.
+        fresh.settings.take_node_values(&current.settings);
         drop(current);
         self.restart_service(fresh)
     }

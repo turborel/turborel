@@ -20,6 +20,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::spatial::curves::tin::ElementKind;
 use crate::spatial::formats::wkt;
+use crate::value::types::{Builtin, Identity};
 use crate::value::types::{Descriptor, ExtensionType, ExtensionValue, TypeParams};
 use crate::value::{Bucket, DataType, SqlType, Value};
 
@@ -251,6 +252,10 @@ fn unkeyed() -> SqlError {
 impl SqlType for TinElementType {
     fn name(&self) -> &'static str {
         ST_TINELEMENT
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::TinElement)
     }
 
     fn written(&self, _: &DataType) -> String {
