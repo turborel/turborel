@@ -12,9 +12,9 @@
 //! (`standby/reopen.rs`). Its service is ended, so the sessions of the
 //! service before are refused from then on and their clients connect
 //! again, to the same address. A login meanwhile is refused as the
-//! database is being opened again. It is recovered from its files and
-//! closed cleanly, a checkpoint holding every change, so its log need hold
-//! none. Its directory is then changed, by what the grouping gives, to
+//! database is being opened again (SQLSTATE 08T02, RULES.md D2918). It is
+//! recovered from its files and closed cleanly, a checkpoint holding every
+//! change, so its log need hold none. Its directory is then changed, by what the grouping gives, to
 //! hold the group's journal in place of its log, beginning where that log
 //! ended. Opened again over the group's log storage, it follows from
 //! there, and its replica promotes it as it serves. So the positions of

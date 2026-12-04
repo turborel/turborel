@@ -370,7 +370,8 @@ at the last, takes the state (D1493).
 A database served alone is made a group's first member in place, with
 no state taken at all (D2930, D2931). ALTER DATABASE REPLICATION MEMBERS
 on it asks the grouping its server set, and the database is recovered
-and closed cleanly in place, its handle kept and its sessions ended. Its
+and closed cleanly in place, its handle kept and its sessions ended. A
+login meanwhile is told to connect again (SQLSTATE 08T02, D2918). Its
 files then hold every record of its log, so the group's journal starts
 with none. The journal is begun with every position before the clean
 image's let go and a state of view 0 naming the node alone, so the
