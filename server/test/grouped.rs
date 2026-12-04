@@ -265,7 +265,8 @@ fn stopped_in_time(nodes: Vec<Node>) {
     let (tell, told) = mpsc::channel();
     std::thread::spawn(move || {
         nodes.into_iter().for_each(Node::stop);
-        drop(tell.send(()));
+        // The test may have failed and gone, no one left to tell.
+        let _gone = tell.send(());
     });
     assert!(told.recv_timeout(Duration::from_secs(60)).is_ok(), "a node did not stop in time, its database's close waiting");
 }
