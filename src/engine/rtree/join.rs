@@ -199,7 +199,26 @@ impl Join {
 impl Iterator for Join {
     type Item = Result<Joined>;
 
+    /// A plain pair of leaves' next meeting pair, read here, and all else
+    /// out of line in `next_pair`, so a consumer of the join may take this
+    /// loop into its own as it took a plain tree's (RULES.md D2894).
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(leaves) = &mut self.leaves
+            && leaves.plain
+            && let Some((left, right)) = leaves.next_meeting()
+        {
+            return Some(Ok(((left.bounds, left.id), (right.bounds, right.id))));
+        }
+        self.next_pair()
+    }
+}
+
+impl Join {
+    /// The next pair once the plain leaves in hand, if any, are done: of
+    /// leaves that are not plain, or of the leaves expanded after them.
+    #[inline(never)]
+    fn next_pair(&mut self) -> Option<Result<Joined>> {
         if self.failed {
             return None;
         }
@@ -214,6 +233,7 @@ impl Iterator for Join {
                     Some(Ok(pair)) => return Some(Ok(pair)),
                     Some(Err(error)) => {
                         self.failed = true;
+                        self.leaves = None;
                         self.stack.clear();
                         return Some(Err(error));
                     }
@@ -223,6 +243,7 @@ impl Iterator for Join {
             let pair = self.stack.pop()?;
             if let Err(error) = self.expand(pair) {
                 self.failed = true;
+                self.leaves = None;
                 self.stack.clear();
                 return Some(Err(error));
             }
