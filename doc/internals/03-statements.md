@@ -275,7 +275,9 @@ none saved gathers them on the first asking plan's thread, plans asking
 meanwhile waiting for that one pass (D1092, D1158). While the
 maintenance runs on threads of its own, a table made does so too once
 rows are committed to it, so the plans made just after it is filled do
-not turn on whether the background pass came first (D3200). No other plan waits. A pass that found no row is not read of
+not turn on whether the background pass came first (D3200). A plan
+that finds a table's statistics outgrown, its changes past the rows of
+its last pass, makes that pass too (D3202). No other plan waits. A pass that found no row is not read of
 a table holding rows, as it would have every filter keep none (D3201).
 
 A statement plans through one view of its statistics. A table's
@@ -408,7 +410,7 @@ few executions and then not at all.
   D381, D382, D384, D385, D386, D404, D473, D540 to D542, D550, D580,
   D640, D641, D651, D665, D666, D675, D752, D790, D1086, D1089, D1092,
   D1093, D1112, D1158, D1181, D1201, D1241, D1305, D1306, D1473, D2840,
-  D3200 and D3201, and
+  D3200 to D3202, and
   the rules R-CF-6 and R-ERR-4.
 - The contracts `Rule`, `TableStorage`, `Statistics`, `Index`,
   `IndexMethod` and `Catalog`.

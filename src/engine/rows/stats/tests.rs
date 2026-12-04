@@ -94,7 +94,9 @@ fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
 /// its pass, a table of rows had none, and an equality on it was taken to
 /// keep a hundredth of its rows, none of a small table. MC/DC of the first
 /// pass takes rows committed (made) against none, and asked so (made)
-/// against asked as a plan under a policy run by the program.
+/// against asked as a plan under a policy run by the program. Once its
+/// changes outnumber the rows of its last pass and REFRESH_ROWS more, the
+/// asking plan makes the next pass too, and not before (D3202).
 #[test]
 fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
     let empty = table_of(0);
@@ -110,6 +112,20 @@ fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
     assert_eq!(table.gathered.passes(), 1);
     assert!(table.statistics_first().is_some());
     assert_eq!(table.gathered.passes(), 1, "made once");
+    let value = |v: u64| Value::Exact(Decimal::new(i128::from(v), 0));
+    let more = |rows: u64| {
+        for n in 0..rows {
+            table.insert(NO_TRANSACTION, vec![value(n), value(n % 10), value(0)]).unwrap();
+        }
+    };
+    more(40);
+    assert!(table.statistics_first().is_some());
+    assert_eq!(table.gathered.passes(), 1, "40 changes of 35 rows: not past REFRESH_ROWS more");
+    more(60);
+    assert!(table.statistics().and_then(|s| s.rows()).is_some_and(|rows| rows < 36.0_f64), "not asked so");
+    let rows = table.statistics_first().and_then(|s| s.rows());
+    assert!(rows.is_some_and(|rows| (rows - 135.0_f64).abs() < 0.5_f64), "outgrown, gathered by the asking: {rows:?}");
+    assert_eq!(table.gathered.passes(), 2);
 }
 
 /// Verifies: [DESIGN] RULES.md D3201. Statistics whose pass found no row

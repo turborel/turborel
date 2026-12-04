@@ -1185,6 +1185,7 @@ as the core of its verification approach (§8).
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
+| D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
 
 ### The project
 
@@ -38490,6 +38491,28 @@ So statistics whose pass found no row are not given while the table
 holds rows. The planner estimates on the fixed selectivities, as of a
 table it has no statistics of, and the maintenance thread gathers them
 again. Of a table still empty they are given as they are.
+
+#### D3202. While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread
+
+D3200 made a table's first pass the asking plan's. A table filled again
+after it raced as the first pass had. A table of a few rows, gathered at
+once, then given thousands by one commit, was planned by the few rows'
+statistics until the maintenance thread made its next pass, and by the
+thousands' after it. The manual's example of a full-text search planned
+in parts printed one estimate or the other as the threads came.
+
+Statistics are outgrown when the changes since their pass outnumber the
+rows it found and REFRESH_ROWS more. The maintenance makes such a pass
+at once, without waiting out its spacing (D407). So while JOBS.POLICY is
+AUTOMATIC, the plan that finds them outgrown makes that pass itself, as
+it does a first one, and the maintenance thread's outgrown pass holds
+the same lock, so a plan asking during it waits for it. Every other pass
+stays the maintenance thread's. A table that keeps growing is gathered
+by a plan each time it has more than doubled, each pass bounded by the
+sample, and a plan made from a prepared statement asks for nothing. The
+test `a_table_made_gathers_its_first_statistics_once_rows_are_committed`
+holds it, and the full-text example prints the same estimate at each
+run.
 
 ## 2. Project layout
 

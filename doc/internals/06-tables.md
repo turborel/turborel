@@ -248,7 +248,8 @@ under the checkpoint gate (D55). No transaction's end waits for it
 statistics saved has its first pass made by the plan that first asks
 for them, and plans asking meanwhile wait for that pass (D1092, D1158).
 While the maintenance runs on threads of its own, a table made has its
-first pass made so once rows are committed to it (D3200). Every later pass is the maintenance job's (D35). A failure leaves the
+first pass made so once rows are committed to it (D3200), and an
+outgrown pass too (D3202). Every later pass is the maintenance job's (D35). A failure leaves the
 work for a later call.
 
 This rules out a commit that pays for a freeze, and a query that stalls
@@ -534,8 +535,8 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582 and D3200 in
-  RULES.md,
+  to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582, D3200 and
+  D3202 in RULES.md,
   and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.

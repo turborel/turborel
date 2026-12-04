@@ -122,6 +122,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D32	516c593a297e6476	
 03-statements	decision	D3200	3016bc861bb4f5e7	
 03-statements	decision	D3201	8b96eb96246fceac	
+03-statements	decision	D3202	0000000000000000	
 03-statements	decision	D34	e90ba851fb2d7c6b	
 03-statements	decision	D340	1578a356b5b5968b	
 03-statements	decision	D35	4f6e262f9659f0e5	
@@ -350,6 +351,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D31	fa52b9a1fb8dadfe	
 06-tables	decision	D3200	3016bc861bb4f5e7	
+06-tables	decision	D3202	0000000000000000	
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
