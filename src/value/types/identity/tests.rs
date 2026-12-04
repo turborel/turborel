@@ -14,13 +14,14 @@ use crate::value::{DataType, SqlType};
 fn every_kind() -> Vec<&'static dyn SqlType> {
     let spatial = [crate::geometry::kinds(), crate::geometry::support::kinds(), crate::spatial::lr::sql::kinds()];
     let mut all: Vec<&'static dyn SqlType> = spatial.into_iter().flatten().map(|k| **k).collect();
-    all.extend([
-        *crate::vector::VECTOR_KIND,
-        **crate::geometry::tin_element_kind(),
+    let more: [&'static dyn SqlType; 5] = [
+        crate::vector::VECTOR_KIND,
+        *crate::geometry::tin_element_kind(),
         &crate::value::types::uuid::UUID_TYPE,
         &crate::fulltext::types::FULLTEXT_TYPE,
         &crate::fulltext::types::FT_PATTERN_TYPE,
-    ]);
+    ];
+    all.extend(more);
     all
 }
 
@@ -43,7 +44,7 @@ fn every_kind_built_in_declares_an_identity_of_its_own() {
     assert!(identities.iter().all(|i| matches!(i, Identity::Builtin(_))), "each declared");
     let vector = &crate::vector::VECTOR_KIND;
     assert_eq!(vector.identity(), Identity::Builtin(Builtin::Vector));
-    assert_eq!(support_kind(**vector), None);
+    assert_eq!(support_kind(*vector), None);
     assert_eq!(crate::geometry::of_data_type(&typed(vector)), None);
     assert_eq!(lr_of(&typed(vector)), None);
     let st_vector = crate::geometry::support::kind_of(Support::Vector);
