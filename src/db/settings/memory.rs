@@ -106,8 +106,8 @@ impl Database {
         } else {
             self.apply_settings()?;
         }
-        let st = self.snapshot()?;
-        let following = st.memory.followed().source != SOURCE_NONE || st.memory.grace() > 0;
+        let now = self.snapshot()?;
+        let following = now.memory.followed().source != SOURCE_NONE || now.memory.grace() > 0;
         Ok(following.then_some(WATCH))
     }
 

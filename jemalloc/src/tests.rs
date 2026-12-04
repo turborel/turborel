@@ -231,11 +231,11 @@ fn dirty_pages() -> usize {
     let read = unsafe { mallctl(c"thread.arena".as_ptr(), (&raw mut arena).cast(), &raw mut len, std::ptr::null_mut(), 0) };
     assert_eq!(read, 0_i32);
     let name = std::ffi::CString::new(format!("stats.arenas.{arena}.pdirty")).unwrap();
-    let (mut pages, mut len) = (0_usize, size_of::<usize>());
-    // SAFETY: as above, `old` a `usize` of `len` bytes, as jemalloc writes
-    // a count of pages.
-    let read = unsafe { mallctl(name.as_ptr(), (&raw mut pages).cast(), &raw mut len, std::ptr::null_mut(), 0) };
-    assert_eq!(read, 0_i32);
+    let (mut pages, mut pages_len) = (0_usize, size_of::<usize>());
+    // SAFETY: as above, `old` a `usize` of `pages_len` bytes, as jemalloc
+    // writes a count of pages.
+    let counted = unsafe { mallctl(name.as_ptr(), (&raw mut pages).cast(), &raw mut pages_len, std::ptr::null_mut(), 0) };
+    assert_eq!(counted, 0_i32);
     pages
 }
 
