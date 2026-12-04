@@ -451,7 +451,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	d55008a4cd16236f	
+08-log	chapter	-	c3472537bd25ebcb	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -748,7 +748,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	4ddc3fb39a6b5030	
+12-replication	chapter	-	3287452422bc5672	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -840,11 +840,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
-12-replication	decision	D3300	ea507ab39c2bc44a	
+12-replication	decision	D3300	33030fa18e3737d8	
 12-replication	decision	D3301	07aae6c299723eea	
 12-replication	decision	D3302	d5575cf3193a1721	
-12-replication	decision	D3303	222a93887db2b707	
-12-replication	decision	D3304	5e64b4130a6a6477	
+12-replication	decision	D3303	3eb2fcc7dcd6ea8e	
+12-replication	decision	D3304	9480215bfdde8802	
 12-replication	decision	D3305	27c9ee12e4be307d	
 12-replication	decision	D3306	e58ae88c61937256	
 12-replication	decision	D3307	6c3502fc01ddb159	
@@ -868,7 +868,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	2e043a4505a8df33	
+12-replication	tree	replication/src/driver	002c2f79f45de218	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
