@@ -378,13 +378,15 @@ pub enum Change {
         /// Its value, or none for its default again.
         value: Option<Value>,
     },
-    /// \[EXTENSION\] A user created, or given a new verifier; or, with
-    /// none, dropped (`db/users.rs`). Made outside any transaction.
+    /// \[EXTENSION\] A user created, given a new verifier or cutoff, or with
+    /// none dropped (`db/users.rs`). Made outside any transaction.
     User {
         /// Its authorization identifier.
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
+        /// What it does to the user's certificate cutoff (RULES.md D3022).
+        cutoff: crate::db::CutoffChange,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
     /// any transaction.
@@ -520,7 +522,7 @@ impl Record {
                 out.put_str(name);
                 put_value(out, value.as_ref().unwrap_or(&Value::Null));
             }
-            Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
+            Change::User { name, verifier, cutoff } => put_user(out, name, verifier.as_deref(), *cutoff),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),

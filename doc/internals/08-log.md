@@ -80,7 +80,10 @@ the row after whole and of the row before only the columns it changed
 A definition is logged as its statement's text, with what the text alone
 would not tell a replay. That is the engine a table went to, its
 storage's generation, the statement's current timestamp and the epochs
-of any sequence counters it made (D25, D62).
+of any sequence counters it made (D25, D62). A user's certificate
+cutoff is logged in the user's own record, its verifier as it was, as
+the record's flags say, so a replica and a replay alter the user as the
+primary did (D3022).
 
 The records are logical. They speak of tables, generations and row ids,
 and none names a page of the data file. An engine may lay out its pages
@@ -534,8 +537,8 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599, D1615, D1618, D1628, D1629, D1641, D1643 and D1644 in
-  RULES.md.
+  to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644 and D3022
+  in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

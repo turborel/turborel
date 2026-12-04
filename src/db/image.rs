@@ -39,16 +39,18 @@
 //!         indexes u32, each name (str), its table's generation u32,
 //!           locator (bytes),
 //!         sign-ins u32, each user (str), way u8,
-//!         default roles u32, each user (str), role (str)
+//!         default roles u32, each user (str), role (str),
+//!         cutoffs u32, each user (str), cutoff i64
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
 //! indexes, so an image written before there were any ends before it and
 //! reads whole, each of its users signing in as its verifier says
 //! (`db/users/sign_in.rs`, RULES.md D2731). Each user's default role comes
-//! last, so an image written before there were any ends before them and
+//! next, so an image written before there were any ends before them and
 //! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
-//! D2602).
+//! D2602). Each user's certificate cutoff comes last, likewise
+//! (`db/users/cutoff.rs`, RULES.md D3022).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -169,6 +171,7 @@ impl Image {
         }
         crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
+        crate::db::users::put_cutoffs(&mut out, &self.snapshot.cutoffs);
         Ok(out)
     }
 
@@ -249,6 +252,7 @@ impl Image {
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
+        snapshot.cutoffs = crate::db::users::cutoffs(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -315,25 +319,28 @@ mod tests {
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731. How each user
-    /// signs in, and then each user's default role, are kept at an image's
-    /// end and read back. An image that ends before the default roles, or
-    /// before both, as one written before there were any, reads whole
-    /// with none kept, so its users sign in as their verifiers say and
-    /// have no default role.
+    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731, D3022. How each
+    /// user signs in, then each user's default role, then each user's
+    /// certificate cutoff, are kept at an image's end and read back. An
+    /// image that ends before the cutoffs, before the default roles too,
+    /// or before all three, as one written before there were any, reads
+    /// whole with none kept, so its users sign in as their verifiers say,
+    /// have no default role and refuse no certificate by its time.
     #[test]
     fn an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end() {
         let mut kept = image(true);
         kept.snapshot.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
         kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
+        kept.snapshot.cutoffs = vec![("ANN".into(), -5), ("BOB".into(), i64::MAX)];
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
+        assert_eq!(read.snapshot.cutoffs, kept.snapshot.cutoffs);
         let none = image(true).encode().unwrap();
-        for cut in [4, 8] {
+        for cut in [4, 8, 12] {
             let older = &none[..none.len() - cut];
             let old = Image::decode(older, &TypeRegistry::default()).unwrap();
-            let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
+            let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty() && old.snapshot.cutoffs.is_empty();
             assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
         }
     }

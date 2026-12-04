@@ -44,9 +44,10 @@ fn every_kind() -> Vec<Record> {
         Change::LobStale { through: Lsn(u64::MAX), table: table(), ids: vec![0, 9, u64::MAX] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
-        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]) },
-        Change::User { name: "ANN".into(), verifier: Some(vec![]) },
-        Change::User { name: "ANN".into(), verifier: None },
+        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]), cutoff: crate::db::CutoffChange::Kept },
+        Change::User { name: "ANN".into(), verifier: Some(vec![]), cutoff: crate::db::CutoffChange::Set(-1) },
+        Change::User { name: "ANN".into(), verifier: Some(vec![9]), cutoff: crate::db::CutoffChange::Taken },
+        Change::User { name: "ANN".into(), verifier: None, cutoff: crate::db::CutoffChange::Kept },
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
@@ -342,4 +343,44 @@ fn records_made_from_held_rows_are_their_changes() {
     assert_eq!(Record::decode(&made, &TypeRegistry::default()).unwrap().encode(), made, "read back as written");
     let delete = Change::Delete { table: table(), generation: 3, row: 9, before: before.clone() };
     assert_eq!(delete_record(4, (&table(), 3), 9, &before), Record { tx: 4, change: delete }.encode());
+}
+
+/// The record of a user `ANN` of the flags `flags` and the bytes `rest`
+/// after them, as one written by `put_user`.
+fn user_record(flags: u8, rest: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![RECORD_VERSION, kinds::USER];
+    bytes.extend_from_slice(&7_u64.to_le_bytes());
+    bytes.put_str("ANN");
+    bytes.push(flags);
+    bytes.extend_from_slice(rest);
+    bytes
+}
+
+/// Verifies: [EXTENSION] RULES.md D3022. A user's record of an earlier
+/// build, its verifier byte 1 or 0, reads as it was written, keeping the
+/// user's cutoff as it is. A record that keeps a verifier and sets or takes
+/// away a cutoff reads so. A flag no record sets, a cutoff changed by a
+/// record of no verifier, and a record that both sets and takes away a
+/// cutoff are refused as corrupt (SQLCODE -916). MC/DC pairs of the flags'
+/// refusal: a flag no record sets against none (2 against 1, both of a
+/// verifier), and a cutoff on a record of no verifier against one of a
+/// verifier (32 against 1 | 32).
+#[test]
+fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
+    use crate::db::CutoffChange;
+    let decoded = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).map(|r| r.change).map_err(|e| e.code);
+    let mut verifier = Vec::new();
+    verifier.put_bytes(b"v");
+    let read = |flags: u8, rest: &[u8]| match decoded(&user_record(flags, rest)) {
+        Ok(Change::User { verifier, cutoff, .. }) => Ok((verifier, cutoff)),
+        other => Err(other.err()),
+    };
+    assert_eq!(read(1, &verifier), Ok((Some(b"v".to_vec()), CutoffChange::Kept)), "an earlier build's");
+    assert_eq!(read(0, &[]), Ok((None, CutoffChange::Kept)), "an earlier build's drop");
+    let set = [verifier.clone(), 5_u64.to_le_bytes().to_vec()].concat();
+    assert_eq!(read(1 | 32, &set), Ok((Some(b"v".to_vec()), CutoffChange::Set(5))));
+    assert_eq!(read(1 | 64, &verifier), Ok((Some(b"v".to_vec()), CutoffChange::Taken)));
+    for (flags, rest) in [(2, &verifier), (1 | 128, &verifier), (32, &set), (64, &verifier), (1 | 32 | 64, &set)] {
+        assert_eq!(read(flags, rest), Err(Some(Code::Corrupt)), "flags {flags}");
+    }
 }

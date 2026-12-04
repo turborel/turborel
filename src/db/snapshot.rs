@@ -115,6 +115,9 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The certificate cutoff of each user with one, which
+    /// its image keeps at its end, after the default roles (RULES.md D3022).
+    pub(super) cutoffs: Vec<(String, i64)>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -191,6 +194,7 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            cutoffs: st.users.all_cutoffs().map(|(n, c)| (n.clone(), *c)).collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -368,6 +372,7 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            cutoffs: Vec::new(),
         })
     }
 }
@@ -473,6 +478,7 @@ impl State {
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
+        snapshot.cutoffs.iter().for_each(|(n, c)| self.users.replay_cutoff(n, crate::db::CutoffChange::Set(*c)));
         catalog.set_roles(snapshot.roles.clone());
         self.catalog = Arc::from(catalog);
         Ok(())

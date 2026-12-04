@@ -194,7 +194,12 @@ as a wrong password is. Each user takes passwords, certificates or both,
 and the core answers the mechanisms through two questions, which
 verifier a password is checked against and whether a certificate may
 name the user, so a user a mechanism may not sign in looks to it like a
-user not there and is refused the same way (D2730, D2732, D2733). Failed sign-ins slow the address they came from
+user not there and is refused the same way (D2730, D2732, D2733). A
+user may keep a certificate cutoff. The TLS handshake hands the
+mechanism the certificate's notBefore with its common name, and once
+the certificate is found the user's, one issued before the cutoff is
+refused with a code of its own, so its holder knows to get a new one
+(D3021, D3023). Failed sign-ins slow the address they came from
 and never the user, because locking a user out would let anyone lock out
 anyone (D43).
 
@@ -425,8 +430,8 @@ the shared listener for nothing a database needs.
 - Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
-  D1415, D1417, D1427, D1550, D1551, D1552, D1619 and D2755 to D2759
-  in RULES.md.
+  D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
+  D3021 and D3023 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

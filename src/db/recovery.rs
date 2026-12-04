@@ -420,7 +420,7 @@ impl Database {
                 // setting is used, and a plug-in's setting is kept until it is
                 // declared.
                 Change::Setting { name, value } => st.settings.set(name, value.as_ref())?,
-                Change::User { name, verifier } => st.users.replay_user(name, verifier.clone()),
+                Change::User { name, verifier, cutoff } => st.users.replay_altered(name, verifier.clone(), *cutoff),
                 Change::Owner { name } => st.users.replay_owner(name),
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
                 Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),

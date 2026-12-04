@@ -180,7 +180,7 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, SignIn, UserLimits};
+pub use users::{Credentials, CutoffChange, SignIn, UserLimits};
 pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, sign_in_change, user_limits};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,

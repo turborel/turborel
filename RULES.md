@@ -1179,6 +1179,11 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D3020 | A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away |
+| D3021 | A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff |
+| D3022 | The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did |
+| D3023 | A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's |
+| D3024 | The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF |
 
 ### The project
 
@@ -38347,6 +38352,101 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D3020. A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away
+
+D2730 gave users that sign in by certificate alone. When a client's
+certificate is lost or its key leaks, the server could not refuse that
+user's certificates but by taking its authority out of
+SERVER.TLS_CLIENT_CA, which shuts out every user of the authority, or by
+waiting for the certificate to expire. A user now keeps a cutoff, and its
+certificates issued before it sign it in no more. The grammar of D43 is
+widened by a form of `<alter user statement>`.
+
+```text
+<alter user statement> ::= ... | ALTER USER <authorization identifier> <certificate cutoff>
+<certificate cutoff> ::=
+      REFUSE CERTIFICATES ISSUED BEFORE <cutoff time>
+    | REFUSE NO CERTIFICATES
+<cutoff time> ::= TIMESTAMP <timestamp string> | CURRENT_TIMESTAMP
+```
+
+REFUSE, CERTIFICATES, ISSUED and BEFORE are non-reserved words, read
+only there. A new cutoff takes the place of the one before, earlier or
+later, and REFUSE NO CERTIFICATES takes it away. It is a form apart, as
+SIGN IN BY is, not a `<user property>`, since CREATE USER has no
+certificate of the user yet to refuse. The API's
+`Database::refuse_certificates_before` sets it unchecked, and
+`certificate_cutoff` reads it (`db/users/cutoff.rs`). Sessions already
+signed in go on, as for a new password, and the connection controls end
+them. Stricter mappings of a certificate, by its serial number or a list
+of revoked ones, are not made, as the cutoff closes the window of a leak
+with one instant kept per user.
+
+#### D3021. A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff
+
+The time compared is the certificate's notBefore [RFC 5280 §4.1.2.5],
+the time its authority issued it from, read by the server as the TLS
+handshake ends (`turborel_protocol::der::not_before`) and carried to the
+mechanism as `Peer::issued`. It is in seconds, and the cutoff in
+microseconds, so a cutoff within a second refuses a certificate issued
+in that second, never one issued after the statement in a later one. A
+certificate issued at the cutoff exactly is taken, as it was not issued
+before it. A timestamp string is read as a TIMESTAMP literal's, in UTC
+unless it writes its `<time zone interval>`, as a copy's point is
+(D1543), and CURRENT_TIMESTAMP is the database clock's instant as the
+statement runs, so a test's fixed clock gives it. A certificate whose
+validity cannot be read has no time to compare, and is refused while
+the user keeps a cutoff, as it cannot be shown to be issued after it. A
+cutoff in the future refuses every certificate until it passes.
+
+#### D3022. The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did
+
+The cutoff must hold on every member of a group and across a restart,
+and it is an alter of the user, whose limits, way and default role go
+in the one user's record too. So it is kept in the user's entry and logged in the user's
+record, kind 16, with the user's verifier as it was. That record's byte
+after the name was 1 of a verifier kept and 0 of a user dropped. It is
+now a byte of flags. Bit 0 is the verifier kept, bit 5 says the cutoff
+follows the verifier as eight bytes, and bit 6 that the cutoff is taken
+away. A record of no verifier drops its user and changes no cutoff, so
+any other flag on it, both bits 5 and 6, or a flag no record sets is
+refused as corrupt (SQLCODE -916). A record an earlier build wrote sets
+bit 0 alone or nothing and reads as it did, keeping the cutoff as it
+is, and so does every record of a new verifier or a new user. Bits 1 to
+4 are left to the other flags of a user's record. Replay sets the
+verifier, then does what the flags say to the cutoff
+(`Users::replay_altered`). A user dropped loses its cutoff. A
+checkpoint's image keeps the cutoffs after the default roles, each a
+name and eight bytes after their count, so an image written before ends
+where they would begin and reads whole with none. The log and the image
+stay version 1, and as a log record the cutoff reaches every replica.
+
+#### D3023. A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's
+
+The mechanism `certificate` first finds the certificate the user's, its
+common name the user named and the user one that signs in by
+certificate (D2732), and refuses any other as before. Only then does it
+compare the cutoff (`Step::Superseded`). So a refusal by the cutoff
+tells only a client holding a verified certificate of that user, which
+knows whose it is, that its certificate is too old. That client is
+better served by a refusal it can act on, a new certificate, than by
+the words of another user's certificate. It is SQLSTATE 28T01, a
+subclass of invalid authorization specification beginning with T, which
+is the implementation's [ISO/IEC 9075-2:2023 §24.1], and SQLCODE -919,
+as every refusal of a sign-in, saying `the certificate was issued before
+<user>'s cutoff`. It is counted as a failed login and told as one.
+
+#### D3024. The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF
+
+Setting a cutoff changes a user, so it is an ALTER USER, run by the
+owner and by a holder of USER_ADMIN of the users it manages (D2743), and
+refused with 42T01 of the owner, the holders and the holder itself
+(D2748). A user that signs in by password alone may keep one, which
+holds once it signs in by certificate, so the order of the statements
+does not matter. INFORMATION_SCHEMA.USERS shows it in
+CERTIFICATE_CUTOFF, a TIMESTAMP(6) WITH TIME ZONE in UTC, null where the
+user keeps none, to those who see the user's row (D2747).
 
 ## 2. Project layout
 
