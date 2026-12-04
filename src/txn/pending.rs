@@ -159,7 +159,8 @@ impl TxLog {
     /// # Errors
     ///
     /// The error of an earlier write that failed, or the log's. A failure
-    /// leaves the transaction able only to roll back.
+    /// leaves the transaction able only to roll back. One in doubt stops
+    /// the database's changes (`Transactions::appended`).
     fn write(&self, shared: &Transactions, tx: TxId, last: Option<&Record>) -> Result<Option<Lsn>> {
         let ends = last.is_some();
         let (mut bytes, mut record_ends, from) = {
@@ -182,7 +183,7 @@ impl TxLog {
         // Appended with the buffer unlocked, because the log is a plug-in
         // (RULES.md R-ERR-4). Its session writes under the gate, and a
         // checkpoint with the gate shut, so the two never write it at once.
-        let written = self.log.append_run(&bytes, &record_ends);
+        let written = shared.appended(self.log.append_run(&bytes, &record_ends));
         let mut held = lock_builtin(&self.held);
         // Its buffers hold its next records, unless it holds some already.
         if held.ends.is_empty() {
@@ -451,6 +452,13 @@ impl Txn {
     /// logged.
     pub(super) fn reached_log(&self) -> bool {
         self.pending.get().is_some_and(|tx_log| lock_builtin(&tx_log.held).reached)
+    }
+
+    /// \[DESIGN\] Whether a write of its records was answered in doubt, so
+    /// its commit record may stand and no abort record follows it (RULES.md
+    /// D3401).
+    pub(super) fn written_in_doubt(&self) -> bool {
+        self.pending.get().is_some_and(|tx_log| lock_builtin(&tx_log.held).lost.as_ref().is_some_and(|e| e.code == Code::InDoubt))
     }
 
     /// \[DESIGN\] RULES.md D1250. Drops every record it holds, as it rolls

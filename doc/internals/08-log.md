@@ -313,6 +313,12 @@ snapshot counts it (D25, D441). Recovery decides when the database is
 opened again. The transaction commits if its record reached the disk and
 is undone if not.
 
+A log may answer an append in doubt, the record perhaps stored though
+the append failed, as a replica's log does when its journal write fails
+part way. The database takes that answer for a transaction's records or
+a definition as it takes a failed sync, and the commit it touched is in
+doubt the same way, with no abort record after it (D3401).
+
 ## 8.8 Checkpoints
 
 The data file is shadowed (D30). Every write to it, an evicted page

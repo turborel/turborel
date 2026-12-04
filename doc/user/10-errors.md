@@ -41,8 +41,8 @@ shows `no data`.
 A statement that fails is undone, and the transaction goes on, unless
 the failure rolls it back, as a COMMIT refused does (SQLSTATE class 40).
 A COMMIT in doubt (SQLCODE -922, SQLSTATE 08007) is neither. The
-database could not make it durable, and decides it when it is opened
-again.
+database could not make it durable, or could not tell whether its log
+holds it, and decides it when it is opened again from its log.
 
 ## Where an error is placed
 

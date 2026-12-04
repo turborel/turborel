@@ -23,6 +23,7 @@ mod cluster;
 mod contract;
 mod databases;
 mod disk_full;
+mod doubt;
 mod driver;
 mod durable;
 mod engines;
