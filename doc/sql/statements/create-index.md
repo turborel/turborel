@@ -735,7 +735,7 @@ OK
  Project COUNT(*), SUM(READINGS.READING)
    Parallel  (degree=2, cut by hashes of READINGS_SENSOR)
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
-       Filter READINGS.READING < 50  (est. rows=67)
+       Filter READINGS.READING < 50  (est. rows=100)
          IndexScan ANN.READINGS using READINGS_SENSOR [hash]: READINGS.SENSOR = 3  (est. rows=200, cost=1726.0)
 (17 rows)
 OK

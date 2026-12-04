@@ -59,7 +59,7 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -919, with SQLSTATE 08006 if its database was opened again
-    /// since it began, or 08004 while it is being opened again.
+    /// since it began, or 08T02 while it is being opened again.
     pub fn check_service(&self) -> Result<()> {
         self.db.refuse_earlier(self.service)?;
         self.db.refuse_while_reopening()

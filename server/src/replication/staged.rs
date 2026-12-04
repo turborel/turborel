@@ -94,7 +94,7 @@ fn path(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Writes `bytes` as the request `name` in `dir`, whole or not at all.
-fn write(fs: &Arc<dyn FileSystem>, dir: &Path, (name, bytes): (&str, &[u8])) -> Result<()> {
+pub(super) fn write(fs: &Arc<dyn FileSystem>, dir: &Path, (name, bytes): (&str, &[u8])) -> Result<()> {
     let writing = path(dir, &format!("{name}{WRITING}"));
     if fs.exists(&writing)? {
         fs.remove(&writing)?;
@@ -108,7 +108,7 @@ fn write(fs: &Arc<dyn FileSystem>, dir: &Path, (name, bytes): (&str, &[u8])) -> 
 }
 
 /// The request `name` in `dir`, if there is one.
-fn read(fs: &Arc<dyn FileSystem>, dir: &Path, name: &str) -> Result<Option<Vec<u8>>> {
+pub(super) fn read(fs: &Arc<dyn FileSystem>, dir: &Path, name: &str) -> Result<Option<Vec<u8>>> {
     let at = path(dir, name);
     if !fs.exists(&at)? {
         return Ok(None);

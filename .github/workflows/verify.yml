@@ -59,6 +59,21 @@ jobs:
           cargo test --workspace --features turborel-test-support/replication --test integration --
           durability:: faults:: fenced:: damage:: log_durability:: recovery:: checkpoints:: store::
 
+  # turboreld in a control group of version 2 whose memory limit moves
+  # while it runs, made by systemd through sudo, which a hosted Linux
+  # runner allows (RULES.md D2960). Elsewhere the test passes itself by.
+  cgroup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: A container's memory limit followed
+        timeout-minutes: 60
+        env:
+          TURBOREL_CGROUP_TEST: "1"
+        run: cargo test -p turboreld --test turboreld -- contained:: --nocapture
+
   coverage:
     runs-on: ubuntu-latest
     steps:

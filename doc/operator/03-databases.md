@@ -418,6 +418,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-checkpoint` | checkpoints |
 | `turborel-maintenance` | statistics, zone maps and freezing |
 | `turborel-log-sync` | the log's deferred syncs |
+| `turborel-memory` | the memory limit the budgets follow, read again each second while one is followed ([Settings](04-settings.md#following-a-memory-limit)) |
 | `turborel-read-ahead` | pages read ahead |
 | `turborel-assertion-totals` | folding the totals assertions keep |
 | `turborel-rekey` | writing the files again in the formats their settings name ([The files' formats](07-encryption.md#the-files-formats)) |

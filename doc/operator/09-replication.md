@@ -302,10 +302,11 @@ crash, or as it stops serving as primary, holds what it held. The
 records its group had committed that it had applied are applied again
 as it opens, before it takes a login. A login made while it is being
 opened, or one during which it was opened again, is refused with
-SQLSTATE 08004, never as a wrong password. The refusal passes once the
-database is open, so the client connects again then. Neither the client
-nor `turborel` does so of its own accord, though one given several hosts
-tries the next. A session begun before it was
+SQLSTATE 08T02, never as a wrong password. The refusal passes once the
+database is open. The client library and `turborel` connect again on
+their own within their connect timeout, each wait twice the one before,
+and one given several hosts tries the others in each round. A session
+begun before it was
 opened again fails its next request with SQLSTATE 08006, a connection
 lost, so its client connects again. So does a statement it had begun
 that changes the database outside a transaction, as CREATE USER, SET
@@ -336,7 +337,7 @@ the replica rejoins the group, and the database is opened again holding
 what the group committed. While the disk stays full each try fails, the
 journal's or the database's, and the next waits twice as long, up to 64
 ticks of REPLICATION.TICK_MS. Meanwhile a login is refused with SQLSTATE
-08004, as the database is being opened again. Once the disk has room the
+08T02, as the database is being opened again. Once the disk has room the
 replica serves again and catches up with what the group committed, with
 no restart of the server. A commit whose journal write failed stays in
 doubt.
@@ -640,6 +641,39 @@ A member may be stopped and started again while it asks, and asks again
 until its own database holds the new password. The request is the
 member's own, so a member started again from another directory knows
 nothing of it.
+
+### Where a recovery stands
+
+The member keeps the outcome of its latest recovery after it removes the
+request, in the file `owner-recovery-outcome` of its directory, and
+shows it in INFORMATION_SCHEMA.OWNER_RECOVERY. It survives a restart of
+the member, and the next `user recover` replaces it. STATE is STAGED as
+the command writes it, ASKED once the member noted the owner's password
+and asks, RECOVERED once its database holds the new one, and SUPERSEDED
+if the owner's password changed first. STAGED_AT is when the command
+staged it, and ENDED_AT when it was recovered or superseded.
+RECOVERED_LSN is the position of the group's log the member had applied
+as it first held the new password, the record that set it at or before.
+No password or verifier is shown.
+
+Only the member that staged the recovery decides it, so only it shows a
+row. Every other member, and a member that staged none, shows none, as
+here.
+
+```sql
+SELECT STATE, STAGED_AT, ENDED_AT, RECOVERED_LSN FROM INFORMATION_SCHEMA.OWNER_RECOVERY;
+```
+
+```
+ STATE      | STAGED_AT                        | ENDED_AT                         |        RECOVERED_LSN
+------------+----------------------------------+----------------------------------+----------------------
+(0 rows)
+```
+
+A superseded recovery's password does not sign in, so the owner may not
+be able to read the view. A holder of MONITOR or of REPLICATION_ADMIN
+reads it as the owner does, and any other user sees no row
+([Monitoring](11-monitoring.md#who-sees-what)).
 
 The recovery material is the member's directory, which the command takes
 only while no server holds it and only if it holds the member's journal,

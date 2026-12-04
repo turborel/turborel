@@ -3,7 +3,11 @@
 //! draws on it by reserving a share. A buffer pool reserves its frames'
 //! pages as it is made, and holds them until it is dropped. A reservation
 //! that would pass the limit is refused (SQLCODE -918). Lowering the limit
-//! takes nothing back. It limits the reservations made after.
+//! takes nothing back. It limits the reservations made after. A limit
+//! lowered as the memory limit the budget follows falls may keep a grace
+//! of the limit before, under which reservations are still granted until
+//! the transactions open as it fell have ended (RULES.md D2962), so a
+//! statement under way never fails for memory that was just there.
 //!
 //! A plug-in is given the budget as it is registered (`Host`), so its caches
 //! draw on the same limit as the built-in ones. Each reservation says what
@@ -13,9 +17,10 @@
 //! once do not wait on one lock. A reservation's size is its own atomic,
 //! which the list reads without a lock.
 //!
-//! The limit is the setting MEMORY.BUDGET_BYTES (`settings.rs`). A database
-//! has one budget, shared by every snapshot of its definitions. It is told
-//! the setting's value whenever a change of it is published.
+//! The limit is the setting MEMORY.BUDGET_BYTES (`settings.rs`), held to
+//! what a memory limit followed allows (`memory/limit.rs`). A database has
+//! one budget, shared by every snapshot of its definitions. It is told the
+//! setting's value whenever a change of it is published.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -28,6 +33,13 @@ use crate::error::{Code, Result, SqlError};
 use crate::files::plugins::PluginFiles;
 use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
+
+mod limit;
+
+pub use limit::{
+    Contained, Followed, GivenLimit, LimitSource, MemoryShown, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
+};
+pub(crate) use limit::{Follow, Sizes, applied, defaults_of};
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several
@@ -62,6 +74,11 @@ type Shard = Mutex<BTreeMap<u64, Arc<Held>>>;
 #[derive(Debug)]
 pub struct MemoryBudget {
     limit: AtomicUsize,
+    /// The limit before it fell, held while the transactions open then
+    /// run, 0 for none (RULES.md D2962).
+    grace: AtomicUsize,
+    /// The memory limit it follows, as last read (`memory/limit.rs`).
+    followed: Mutex<Followed>,
     reserved: AtomicUsize,
     /// The bytes of its standing reservations, held while the database is
     /// open, as its buffer pools (RULES.md D683).
@@ -81,6 +98,8 @@ impl MemoryBudget {
     pub fn new(limit: usize) -> Arc<MemoryBudget> {
         Arc::new(MemoryBudget {
             limit: AtomicUsize::new(limit),
+            grace: AtomicUsize::new(0),
+            followed: Mutex::default(),
             reserved: AtomicUsize::new(0),
             standing: AtomicUsize::new(0),
             planned: AtomicUsize::new(0),
@@ -135,6 +154,34 @@ impl MemoryBudget {
         self.limit.store(limit, Ordering::Release);
     }
 
+    /// \[DESIGN\] The limit before it fell that reservations are granted
+    /// under while the transactions open then run, 0 for none (RULES.md
+    /// D2962).
+    pub fn grace(&self) -> usize {
+        self.grace.load(Ordering::Acquire)
+    }
+
+    /// Grants reservations under `bytes` though its limit be lower, until
+    /// `end_grace`.
+    pub(crate) fn hold_grace(&self, bytes: usize) {
+        self.grace.fetch_max(bytes, Ordering::AcqRel);
+    }
+
+    /// Holds reservations to its limit alone again.
+    pub(crate) fn end_grace(&self) {
+        self.grace.store(0, Ordering::Release);
+    }
+
+    /// \[DESIGN\] The memory limit it follows, as last read (RULES.md D2960).
+    pub fn followed(&self) -> Followed {
+        lock_builtin(&self.followed).clone()
+    }
+
+    /// Notes `followed` as the limit it follows, and gives the one before.
+    pub(crate) fn follow(&self, followed: Followed) -> Followed {
+        std::mem::replace(&mut *lock_builtin(&self.followed), followed)
+    }
+
     /// Reserves `bytes` of it for `what`, until the reservation is dropped.
     ///
     /// # Errors
@@ -154,7 +201,7 @@ impl MemoryBudget {
     /// Counts `bytes` more reserved, for `what`, if they fit its limit, or
     /// past it while this thread undoes work (`Undoing`).
     fn take(&self, bytes: usize, what: &str) -> Result<()> {
-        let (limit, undoing) = (self.limit(), Undoing::active());
+        let (limit, undoing) = (self.limit().max(self.grace()), Undoing::active());
         let mut reserved = self.reserved.load(Ordering::Acquire);
         loop {
             let Some(after) = reserved.checked_add(bytes).filter(|&n| n <= limit || undoing) else {
@@ -413,6 +460,30 @@ mod tests {
         let refused = a.resize(101).unwrap_err();
         assert_eq!(refused.code, Code::Resources);
         assert!(refused.msg.contains("the frontier needs 91 bytes"), "{}", refused.msg);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2962. Under a grace of the limit before
+    /// it fell, a reservation past the lower limit is granted up to the
+    /// grace and refused past it (SQLCODE -918). Once the grace ends, the
+    /// lower limit holds. A second grace keeps the greater.
+    #[test]
+    fn a_grace_grants_up_to_the_limit_before() {
+        let budget = MemoryBudget::new(100);
+        let a = budget.reserve(80, "a").unwrap();
+        budget.hold_grace(100);
+        budget.set_limit(50);
+        budget.hold_grace(60);
+        assert_eq!((budget.limit(), budget.grace()), (50, 100));
+        let b = budget.reserve(20, "b").unwrap();
+        assert_eq!(budget.reserve(1, "c").err().map(|e| e.code), Some(Code::Resources), "past the grace");
+        drop(b);
+        budget.end_grace();
+        assert_eq!(budget.grace(), 0);
+        assert_eq!(budget.reserve(1, "c").err().map(|e| e.code), Some(Code::Resources), "the lower limit holds");
+        drop(a);
+        assert!(budget.reserve(50, "d").is_ok());
+        assert_eq!(budget.follow(Followed { limit: Some(9), ..Followed::default() }), Followed::default());
+        assert_eq!(budget.followed().limit, Some(9));
     }
 
     /// Verifies: [DESIGN] RULES.md D38. Sessions reserving, growing and

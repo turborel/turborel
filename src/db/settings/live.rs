@@ -4,7 +4,8 @@
 //! (`threads/processors.rs`). The buffer pool of the data file, or of a
 //! database in memory once made, takes STORAGE.POOL_BYTES, and a store's
 //! cache STORAGE.CACHE_BYTES, each growing or shrinking in place
-//! (`disk/buffer/pool/resize.rs`, `disk/store/cache.rs`).
+//! (`disk/buffer/pool/resize.rs`, `disk/store/cache.rs`), each held to the
+//! memory limit followed (`memory.rs`, RULES.md D2961).
 //!
 //! A growth is reserved of the memory budget. So a change the budget has
 //! no room for is refused before it is made (SQLCODE -918), and leaves the
@@ -25,15 +26,15 @@ impl State {
     ///
     /// SQLCODE -918 if the budget has no room for the growth.
     pub(super) fn room_taken(&self, key: settings::Key, value: &Value) -> Result<()> {
-        let (made, before, after) = if key == settings::POOL_BYTES {
-            let made = self.rekey.data().is_some() || self.pages.made_bytes().is_some();
-            (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
+        let made = if key == settings::POOL_BYTES {
+            self.rekey.data().is_some() || self.pages.made_bytes().is_some()
         } else if key == STORAGE_CACHE_BYTES {
-            let made = self.files.caches();
-            (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
+            self.files.caches()
         } else {
             return Ok(());
         };
+        // Each as held to the memory limit followed (RULES.md D2961).
+        let (before, after) = self.held_sizes(settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value));
         let more = after.saturating_sub(before);
         let (reserved, limit) = (self.memory.reserved(), self.memory.limit());
         if !made || reserved.saturating_add(more) <= limit {
@@ -60,7 +61,8 @@ impl Database {
         if st.jobs.processors().ask().is_some() {
             self.follow_count(st)?;
         }
-        let pool = settings::pool_bytes(st.settings.get(settings::POOL_BYTES));
+        let sizes = st.memory_sizes();
+        let pool = sizes.pool;
         st.pages.resize(pool)?;
         if let Some((data, _)) = st.rekey.data() {
             data.resize(pool)?;
@@ -69,7 +71,7 @@ impl Database {
         // first value applied is taken as it is, and each change after moves
         // it.
         if let Some(files) = self.files()? {
-            let (want, before) = (settings::pool_bytes(st.settings.get(STORAGE_CACHE_BYTES)), st.files.cache_bytes());
+            let (want, before) = (sizes.cache, st.files.cache_bytes());
             let cached = files.dir.0.resize_cache((before != 0 && before != want).then_some(want))?;
             st.files.hold_cache(cached, want);
         }

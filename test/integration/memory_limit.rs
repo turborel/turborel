@@ -1,0 +1,264 @@
+//! The memory limit a database's budgets follow while it runs (RULES.md
+//! D2960 to D2963). A program gives the limit's source, here a limit the
+//! test sets (`GivenLimit`) in place of a container's, so a raised or
+//! lowered limit is tested where no control group can be changed.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use turborel::catalog::TableDesc;
+use turborel::db::{Database, OpenOptions};
+use turborel::diagnostics::{Event, Level};
+use turborel::engine::rows::{RowStore, TableOptions};
+use turborel::error::{Code, Result, SqlError};
+use turborel::memory::{GivenLimit, Host, LimitSource, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING};
+use turborel::storage::{StorageEngine, TableStorage};
+use turborel::value::{Decimal, Value};
+
+use crate::common::{Kept, Scratch, fetched, os};
+
+const MIB: usize = 1 << 20;
+/// The longest a test waits for the job to take a change it takes within
+/// seconds. The bound only turns a hang into a failure (R-TEST-5).
+const PATIENCE: Duration = Duration::from_secs(60);
+/// The threads running statements while the limit changes.
+const LOAD_THREADS: usize = 4;
+/// The rounds of statements each runs.
+const LOAD_ROUNDS: usize = 30;
+/// The times the limit falls and rises meanwhile.
+const FLIPS: usize = 12;
+
+fn bytes(n: usize) -> Value {
+    Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0))
+}
+
+/// A database in memory following `limit`, given in bytes, and the limit.
+fn following(limit: usize) -> (Database, Arc<GivenLimit>) {
+    let db = Database::new();
+    let given = Arc::new(GivenLimit::new(Some(limit)));
+    db.follow_memory(given.clone()).unwrap();
+    (db, given)
+}
+
+/// A table A.T of `rows` rows of 100 characters each, made by doubling.
+fn filled(db: &Database, rows: u32) {
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, FILL CHAR(100))").unwrap();
+    let s = db.session("A");
+    s.run(&format!("INSERT INTO T VALUES (1, '{}')", "p".repeat(100))).unwrap();
+    let mut held: u32 = 1;
+    while held < rows {
+        s.run(&format!("INSERT INTO T SELECT K + {held}, FILL FROM T")).unwrap();
+        held = held.saturating_mul(2);
+    }
+    s.commit().unwrap();
+}
+
+/// Verifies: [DESIGN] RULES.md D2960, D2961, D2963. Under a limit the
+/// defaults of MEMORY.BUDGET_BYTES and STORAGE.POOL_BYTES are three
+/// quarters of it and an eighth of that, shown as the settings' defaults.
+/// A pool set past half the budget is held to half. MEMORY.LIMIT_BYTES set
+/// stands over the source, and put back to its default the source is read
+/// again. A source with no limit leaves the built-in defaults and a value
+/// set as it is, and a database following none shows NONE.
+#[test]
+fn what_follows_a_limit_is_sized_of_it() {
+    let (db, given) = following(256 * MIB);
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source), (Some(256 * MIB), SOURCE_PROGRAM));
+    assert_eq!((shown.budget, shown.pool), (192 * MIB, 24 * MIB));
+    assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (192 * MIB).to_string(), "the default followed");
+    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap().to_string(), (24 * MIB).to_string());
+    db.set_setting("STORAGE.POOL_BYTES", &bytes(200 * MIB)).unwrap();
+    assert_eq!(db.memory_followed().unwrap().pool, 96 * MIB, "half the budget");
+    db.set_setting("MEMORY.LIMIT_BYTES", &bytes(64 * MIB)).unwrap();
+    let shown = db.memory_followed().unwrap();
+    assert_eq!(
+        (shown.followed.limit, shown.followed.source, shown.budget, shown.pool),
+        (Some(64 * MIB), SOURCE_SETTING, 48 * MIB, 24 * MIB)
+    );
+    db.reset_setting("MEMORY.LIMIT_BYTES").unwrap();
+    assert_eq!(db.memory_followed().unwrap().followed.limit, Some(256 * MIB), "the source's again");
+    given.set(None);
+    let shown = db.reread_memory().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source, shown.budget, shown.pool), (None, SOURCE_PROGRAM, 1024 * MIB, 200 * MIB));
+    let shown = Database::new().memory_followed().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source, shown.budget, shown.pool), (None, SOURCE_NONE, 1024 * MIB, 128 * MIB));
+}
+
+/// Verifies: [DESIGN] RULES.md D2960, D2961, D2521. A limit raised while
+/// the database runs is read again by the job `turborel-memory` within
+/// seconds, with nothing asked of it, and the buffer pool made grows in
+/// place to its share of the new budget.
+#[test]
+fn a_raised_limit_grows_the_pool_within_seconds() {
+    let (db, given) = following(64 * MIB);
+    filled(&db, 1);
+    assert!((6 * MIB..7 * MIB).contains(&db.memory().unwrap().1), "a pool of 6 MiB");
+    given.set(Some(1024 * MIB));
+    let began = Instant::now();
+    while db.memory().unwrap().1 < 96 * MIB && began.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(db.memory().unwrap().1 >= 96 * MIB, "the pool grown: {:?}", db.memory_followed());
+    assert_eq!(db.memory().unwrap().0, 768 * MIB);
+    assert!(db.jobs().iter().any(|j| j.label == "turborel-memory" && j.runs > 0));
+}
+
+/// Verifies: [DESIGN] RULES.md D2961, D2962. While sessions sort, spilling,
+/// and insert on threads of their own, the limit falls and rises again and
+/// again, and every statement finishes. Once they end, the budget and the
+/// pool are those of the last limit, what is reserved fits the budget, no
+/// grace is held, and memory was given back.
+#[test]
+fn a_limit_changed_under_load_fails_no_statement() {
+    let scratch = Scratch::new("memory-limit-load");
+    let db = Database::new();
+    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(512 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    filled(&db, 1024);
+    let failures: Mutex<Vec<SqlError>> = Mutex::default();
+    std::thread::scope(|threads| {
+        for t in 0..LOAD_THREADS {
+            let (db, failures) = (&db, &failures);
+            threads.spawn(move || {
+                if let Err(e) = load(db, t) {
+                    failures.lock().unwrap().push(e);
+                }
+            });
+        }
+        for flip in 0..FLIPS {
+            given.set(Some(if flip % 2 == 0 { 16 * MIB } else { 512 * MIB }));
+            db.reread_memory().unwrap();
+            std::thread::yield_now();
+        }
+        given.set(Some(16 * MIB));
+        db.reread_memory().unwrap();
+    });
+    let failures = failures.into_inner().unwrap();
+    assert!(failures.is_empty(), "{failures:?}");
+    let shown = db.reread_memory().unwrap();
+    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 << 19_u32, 0));
+    assert!(shown.reserved <= shown.budget, "{shown:?}");
+    assert!(given.given_back() > 0);
+    db.close().unwrap();
+}
+
+/// The statements of load thread `t`, each round a sort that spills past a
+/// work area of 64 KiB, and a row inserted, committed.
+fn load(db: &Database, t: usize) -> Result<()> {
+    let s = db.session("A");
+    s.run("SET MEMORY.WORK_BYTES = 65536")?;
+    for round in 0..LOAD_ROUNDS {
+        let sorted = fetched(&s, "SELECT K, FILL FROM T ORDER BY FILL DESC, K")?;
+        if sorted < 1024 {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] a sort gave {sorted} rows")));
+        }
+        s.run(&format!("INSERT INTO T VALUES ({}, 'load')", 10_000 + t * LOAD_ROUNDS + round))?;
+        s.commit()?;
+    }
+    Ok(())
+}
+
+/// A plug-in engine that keeps the budget it is given where the test
+/// reaches it, so a test reserves of it as a plug-in's cache would.
+struct Holder {
+    rows: RowStore,
+    host: Arc<Mutex<Option<Host>>>,
+}
+
+impl StorageEngine for Holder {
+    fn name(&self) -> &'static str {
+        "holder"
+    }
+    fn attach(&self, host: &Host) -> Result<()> {
+        self.rows.attach(host)?;
+        *self.host.lock().unwrap() = Some(host.clone());
+        Ok(())
+    }
+    fn create_table(&self, desc: &TableDesc) -> Result<Box<dyn TableStorage>> {
+        self.rows.create_table(desc)
+    }
+}
+
+/// The insert that doubles A.T, growing the file in memory that keeps it,
+/// whose bytes are reserved of the budget.
+const DOUBLED: &str = "INSERT INTO T SELECT K + 100000, FILL FROM T";
+
+/// Verifies: [DESIGN] RULES.md D2962. A limit that falls below what is
+/// reserved keeps the budget's limit before as a grace for the transactions
+/// open then. A statement of one, growing the file that keeps its table in
+/// memory, reserves its bytes under the grace and finishes. Once that
+/// transaction has ended the grace ends, and the same insert in the next
+/// is refused (SQLCODE -918), as the lower limit holds, until what was
+/// reserved is given back.
+#[test]
+fn a_transaction_under_way_keeps_the_memory_it_had() {
+    let host = Arc::new(Mutex::new(None));
+    let db = Database::new();
+    db.register_engine(Box::new(Holder { rows: RowStore::in_memory(TableOptions::default()), host: Arc::clone(&host) })).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    filled(&db, 1024);
+    let budget = Arc::clone(&host.lock().unwrap().as_ref().unwrap().memory);
+    let cache = budget.reserve(40 * MIB, "a cache").unwrap();
+    let s = db.session("A");
+    s.run("INSERT INTO T VALUES (0, 'open')").unwrap();
+    given.set(Some(32 * MIB));
+    let shown = db.reread_memory().unwrap();
+    assert_eq!((shown.budget, shown.grace), (24 * MIB, 48 * MIB));
+    assert!(shown.reserved > shown.budget, "{shown:?}");
+    s.run(DOUBLED).unwrap();
+    s.run(DOUBLED).unwrap();
+    s.commit().unwrap();
+    assert_eq!(db.reread_memory().unwrap().grace, 0, "ended with the transactions open then");
+    assert_eq!(s.run(DOUBLED).err().map(|e| e.code), Some(Code::Resources), "the lower limit holds");
+    s.rollback().unwrap();
+    drop(cache);
+    s.run(DOUBLED).unwrap();
+    s.commit().unwrap();
+}
+
+/// A source whose limit cannot be read, as a container's off Linux.
+struct Unread;
+
+impl LimitSource for Unread {
+    fn limit(&self) -> Result<Option<usize>> {
+        Err(SqlError::new(Code::Unsupported, "[DESIGN] no limit can be read here"))
+    }
+    fn kind(&self) -> &'static str {
+        SOURCE_CONTAINER
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2960, D2963. A source whose limit cannot
+/// be read is followed as no limit, the budgets keeping their settings,
+/// and why is shown and told once to the diagnostics, a warning.
+/// MEMORY.LIMIT_BYTES set gives a limit in its place, told as information.
+#[test]
+fn a_limit_not_read_is_told_and_followed_as_none() {
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    db.follow_memory(Arc::new(Unread)).unwrap();
+    db.reread_memory().unwrap();
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source, shown.budget), (None, SOURCE_CONTAINER, 1024 * MIB));
+    assert!(shown.followed.refused.as_deref().is_some_and(|why| why.contains("no limit can be read")), "{shown:?}");
+    db.set_setting("MEMORY.LIMIT_BYTES", &bytes(8 * MIB)).unwrap();
+    assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20_u32), false)]);
+    assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
+}
+
+/// The memory limits `kept` was told, each with its level, its limit, and
+/// whether it says why it could not be read.
+fn told(kept: &Kept) -> Vec<(Level, Option<u64>, bool)> {
+    kept.events()
+        .into_iter()
+        .filter_map(|e| {
+            let level = e.level();
+            let Event::MemoryLimit { limit, refused, .. } = e else { return None };
+            Some((level, limit, refused.is_some()))
+        })
+        .collect()
+}

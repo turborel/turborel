@@ -13,6 +13,7 @@ use crate::disk::encoding::Pipeline;
 use crate::disk::io::OsFileSystem;
 use crate::disk::pager::Pager;
 use crate::engine::record::Reference;
+use crate::error::Code;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
 use crate::settings::Configurable;
