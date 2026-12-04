@@ -153,8 +153,8 @@ impl PageNode {
         config: PagesConfig,
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
-        let range = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range { number, client, open: OnceLock::new() }));
-        let kept = clients.into_iter().map(range).collect();
+        let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range { number, client, open: OnceLock::new() }));
+        let kept = clients.into_iter().map(made).collect();
         let ranges = Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config });
         let mut threads = Vec::new();
         for range in ranges.kept.values() {

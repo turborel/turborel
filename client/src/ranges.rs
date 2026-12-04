@@ -124,9 +124,14 @@ pub struct Txn {
     prepared: bool,
 }
 
-/// The microseconds since the epoch, now.
+/// \[DESIGN\] The start of the clock's count, 2026-01-01 UTC in seconds
+/// of the Unix epoch, so a timestamp with its client bits keeps within the
+/// eighteen digits of a BIGINT for three decades.
+const CLOCK_EPOCH: Duration = Duration::from_secs(1_767_225_600);
+
+/// The microseconds since the clock's epoch, now.
 fn micros() -> u64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().saturating_sub(CLOCK_EPOCH);
     u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
 }
 

@@ -38524,6 +38524,9 @@ of each range, RANGES by default.
 A transaction over ranges is the protocol of issue 84's design, section
 4, run by the client. It takes a timestamp from the client's hybrid
 clock, past every timestamp it has seen, its low bits naming the client.
+The clock counts microseconds from the start of 2026, so a timestamp
+with its ten client bits keeps within a BIGINT's eighteen digits for
+three decades.
 A key holds its value, the timestamps of its write and of its latest
 read, and at most one intent. A read at a timestamp below the key's
 write is refused, and raises the key's read timestamp. An intent of
