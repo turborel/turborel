@@ -248,9 +248,11 @@ under the checkpoint gate (D55). No transaction's end waits for it
 statistics saved has its first pass made by the plan that first asks
 for them, and plans asking meanwhile wait for that pass (D1092, D1158).
 While the maintenance runs on threads of its own, a table made has its
-first pass made so once rows are committed to it (D3200), and an
-outgrown pass too (D3202). Every later pass is the maintenance job's (D35). A failure leaves the
-work for a later call.
+first pass made so once rows are committed to it (D3200). A pass whose
+statistics the changes since have outgrown is made by the next plan to
+ask, which waits for none another thread runs (D3202). Every other
+later pass is the maintenance job's (D35). A failure leaves the work
+for a later call.
 
 This rules out a commit that pays for a freeze, and a query that stalls
 because its statistics are due. The price is that a table's layout and

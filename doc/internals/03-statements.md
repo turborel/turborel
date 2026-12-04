@@ -277,7 +277,10 @@ maintenance runs on threads of its own, a table made does so too once
 rows are committed to it, so the plans made just after it is filled do
 not turn on whether the background pass came first (D3200). A plan
 that finds a table's statistics outgrown, its changes past the rows of
-its last pass, makes that pass too (D3202). No other plan waits. A pass that found no row is not read of
+its last pass, makes that pass itself unless one is running, and the
+maintenance then leaves it to the plans (D3202). A plan finding one
+running plans by the statistics it has. No other plan waits, and a
+cached plan asks for no pass. A pass that found no row is not read of
 a table holding rows, as it would have every filter keep none (D3201).
 
 A statement plans through one view of its statistics. A table's
