@@ -120,7 +120,7 @@ fn changed(db: &Database, sql: &str) {
 /// Whether `ran`, a change of members asked once, was done or answered
 /// as a connection lost, its outcome unknown (SQLSTATE 08006, RULES.md
 /// D2938). What the change did is tested after.
-fn answered<T>(ran: &turborel::error::Result<T>) -> bool {
+fn answered<T>(ran: &Result<T>) -> bool {
     ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE)
 }
 
