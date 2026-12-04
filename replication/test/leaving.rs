@@ -60,7 +60,7 @@ fn run_apart(group: &mut Group, (a, b): (ReplicaId, ReplicaId), times: u32) {
 #[test]
 fn a_member_entering_an_epoch_without_it_is_told_removed_at_once() {
     let mut group = with_two_records();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     for _ in 0_u32..20_u32 {
         settle_without(&mut group, &[TWO]);
         group.tick();
@@ -91,7 +91,7 @@ fn a_member_entering_an_epoch_without_it_is_told_removed_at_once() {
 #[test]
 fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     let mut group = with_two_records();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[2, 3]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[2, 3]) });
     settle_without(&mut group, &[THREE]);
     let leaving = group.node(ONE);
     assert_eq!(epochs(&leaving.outputs), vec![(1, vec![2, 3])], "{:?}", leaving.outputs);
@@ -120,7 +120,7 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     group.settle();
     // The primary's database wrote the record itself, so only the backup's
     // is given it.
-    let all: Vec<Vec<u8>> = ["a", "b", "r", "c"].into_iter().map(record).collect();
+    let all: Vec<turborel_replication::Record> = ["a", "b", "r", "c"].into_iter().map(record).collect();
     let backup = if primary == TWO { THREE } else { TWO };
     assert!(committed(&group.node(primary).outputs).contains(&4), "{:?}", group.node(primary).outputs);
     assert_eq!(group.node(primary).applied, all[..3], "{:?}", group.node(primary).outputs);
