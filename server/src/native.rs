@@ -232,7 +232,8 @@ async fn serve(connection: Connection) {
         }
         Ok(())
     };
-    let _ = services.idle(closing).await;
+    // Boxed, as the close's drain makes the future large.
+    let _ = services.idle(Box::pin(closing)).await;
 }
 
 /// A refusal of the connection's establishment (SQLSTATE 08004).

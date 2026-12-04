@@ -376,9 +376,9 @@ impl Arrival {
             // told. The stream is closed as any is, so a client still
             // sending its handshake reads the alert before the end on every
             // platform (RULES.md D3090).
-            Ok(Err(Unsecured { why, mut transport })) => {
+            Ok(Err(Unsecured { why, transport: mut given })) => {
                 told(&broken(why.to_string()));
-                crate::transport::ending::end(&mut *transport).await;
+                crate::transport::ending::end(&mut *given).await;
                 None
             }
             // The handshake ran past SERVER.LOGIN_TIMEOUT_MS, or the server
