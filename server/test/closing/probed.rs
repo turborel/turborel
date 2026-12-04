@@ -102,7 +102,7 @@ impl Probe {
     pub fn start(db: &Database) -> Probe {
         let (told, closed) = channel();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let (bound, address) = std::sync::mpsc::channel();
+        let (bound, address) = channel();
         let mut server = Server::new(db.clone()).unwrap();
         server.add_authenticator(Arc::new(Trust)).unwrap();
         let thread = std::thread::spawn(move || {

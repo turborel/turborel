@@ -144,15 +144,15 @@ mod tests {
             });
             end(&mut near).await;
             assert_eq!(client.await.unwrap(), b"last", "the last reply, then the end");
-            let (mut near, mut far) = tokio::io::duplex(SINK);
-            far.write_all(b"hello").await.unwrap();
-            drop(far);
-            assert_eq!(drained(&mut near, DRAINED_BYTES).await, 5, "until the client closes");
-            let (mut near, mut far) = tokio::io::duplex(SINK);
-            let flood = tokio::spawn(async move { while far.write_all(&[0_u8; SINK]).await.is_ok() {} });
-            let taken = drained(&mut near, DRAINED_BYTES).await;
+            let (mut closing, mut closed) = tokio::io::duplex(SINK);
+            closed.write_all(b"hello").await.unwrap();
+            drop(closed);
+            assert_eq!(drained(&mut closing, DRAINED_BYTES).await, 5, "until the client closes");
+            let (mut flooded, mut flooding) = tokio::io::duplex(SINK);
+            let flood = tokio::spawn(async move { while flooding.write_all(&[0_u8; SINK]).await.is_ok() {} });
+            let taken = drained(&mut flooded, DRAINED_BYTES).await;
             assert!((DRAINED_BYTES..DRAINED_BYTES.saturating_add(SINK)).contains(&taken), "{taken}");
-            drop(near);
+            drop(flooded);
             flood.await.unwrap();
         });
     }
