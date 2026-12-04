@@ -48,6 +48,7 @@ mod member_hangup;
 mod password_file;
 mod program;
 mod recovered;
+mod recovery_outcome;
 mod replication;
 mod subcommands;
 mod taken_out;

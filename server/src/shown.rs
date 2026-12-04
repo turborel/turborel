@@ -55,6 +55,7 @@ use turborel::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, Spelled, V
 
 use crate::auth::Peer;
 
+pub(crate) use activity::{time, time_column};
 pub(crate) use attributes::ConnectionAttributes;
 use attributes::application;
 pub(crate) use progress::StatementProgress;

@@ -35,6 +35,7 @@
 
 mod member_tls;
 mod net;
+pub mod outcome;
 mod owner;
 mod parts;
 mod shown;
