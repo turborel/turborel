@@ -470,9 +470,9 @@ impl Binder<'_> {
 
     /// [§6.9 SR5-SR7, GR2] The CASE of conditions `whens`, each with its
     /// result, NULL if none, and the ELSE result `otherwise`, NULL if none.
-    /// At least one result is not NULL. The type is theirs [§9.3], and each
-    /// is cast to it. A `?` result takes `taken`, else the type of the
-    /// others [ISO/IEC 9075-2:2023 §20.7 GR5a xvii] (RULES.md D3363).
+    /// At least one result is not NULL. The type is theirs [§9.3], each cast
+    /// to it. A `?` result takes `taken`, else the type of the others, none
+    /// of all `?`s [ISO/IEC 9075-2:2023 §20.7 GR5a xvii, GR5b] (D3363).
     fn results(
         &self,
         whens: Vec<(Cond, Option<&ValueExpression>)>,
@@ -485,7 +485,7 @@ impl Binder<'_> {
             bound.push(result.filter(|v| dynamic_of(v).is_none()).map(|v| self.typed_by(v, taken.clone(), scope)).transpose()?);
         }
         let others: Vec<DataType> = bound.iter().flatten().map(|(_, t)| t.clone()).collect();
-        let taken = taken.or_else(|| set_type(&others, "§6.9 SR7").ok());
+        let taken = taken.or_else(|| set_type(&others, "§6.9 SR7").ok().filter(|_| !others.is_empty()));
         for (slot, v) in bound.iter_mut().zip(&written) {
             if slot.is_none()
                 && let Some(v) = v

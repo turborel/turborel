@@ -94,9 +94,12 @@ pub const INSERT_VALUES: [Mutation; 9] = [
         package: Package::Core,
         breaks: "a `?` result of a CASE takes no type from the other results [§20.7 GR5a xvii] (D3363)",
         file: "src/binder/case.rs",
-        original: "        let taken = taken.or_else(|| set_type(&others, \"§6.9 SR7\").ok());\n",
-        replacement: "        let taken = taken.or_else(|| set_type(&others[..0], \"§6.9 SR7\").ok());\n",
-        integration: &["prepared::compared::a_parameter_compared_with_an_empty_string_keeps_its_value"],
+        original: "        let taken = taken.or_else(|| set_type(&others, \"§6.9 SR7\").ok().filter(|_| !others.is_empty()));\n",
+        replacement: "        let taken = taken.or_else(|| set_type(&others[..0], \"§6.9 SR7\").ok().filter(|_| !others.is_empty()));\n",
+        integration: &[
+            "prepared::compared::a_parameter_compared_with_an_empty_string_keeps_its_value",
+            "prepared::a_parameter_with_no_type_is_refused",
+        ],
         unit: &[],
     },
     Mutation {
