@@ -155,7 +155,7 @@ fn prepared(group: &Group<'_>) {
 }
 
 /// `work` done on the member serving, as `on_primary` does it.
-fn on_primary_of(group: &Group<'_>, work: impl Fn(&Database) -> Result<(), turborel::error::Code>) {
+fn on_primary_of(group: &Group<'_>, work: impl Fn(&Database) -> Result<(), Code>) {
     let up = group.up();
     let found = eventually(|| up.iter().any(|n| n.serves() && work(&n.db).is_ok()));
     assert!(found, "no member serves and commits");
