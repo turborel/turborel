@@ -47,8 +47,10 @@ mod keys;
 mod member_hangup;
 mod password_file;
 mod program;
+mod recovered;
 mod replication;
 mod subcommands;
+mod taken_out;
 // SIGHUP is Unix's.
 #[cfg(unix)]
 mod targets;

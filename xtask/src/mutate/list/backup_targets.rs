@@ -4,8 +4,7 @@
 //! scheme compared as any other, links not followed and ARCHIVE.TARGET not
 //! allowed. Of the statements, a backup and SET DATABASE of ARCHIVE.TARGET
 //! not held, and SQL setting the list. Of the program, SIGHUP not taking
-//! it again and a reload telling a reset it did not make. Of the server,
-//! SERVER not showing it.
+//! it again. Of the server, SERVER not showing it.
 
 use super::{Mutation, Package};
 
@@ -17,7 +16,7 @@ const LISTED: &str = "backups::targets::a_backup_holder_backs_up_only_to_a_liste
 const OWNER: &str = "backups::targets::the_owner_is_held_to_the_targets_and_cannot_widen_them";
 
 /// The mutations of BACKUP.TARGETS.
-pub const BACKUP_TARGETS: [Mutation; 12] = [
+pub const BACKUP_TARGETS: [Mutation; 11] = [
     Mutation {
         name: "targets-allow-all",
         package: Package::Core,
@@ -113,20 +112,10 @@ pub const BACKUP_TARGETS: [Mutation; 12] = [
         package: Package::Turboreld,
         breaks: "SIGHUP leaves BACKUP.TARGETS as it was, the file changed",
         file: "turboreld/src/held.rs",
-        original: "\"DATABASE.HOLD_MESSAGE\", \"BACKUP.TARGETS\"];",
-        replacement: "\"DATABASE.HOLD_MESSAGE\", \"BACKUP.NONE\"];",
+        original: "\"SERVER.TLS_CLIENT_CA\", \"BACKUP.TARGETS\"];",
+        replacement: "\"SERVER.TLS_CLIENT_CA\", \"BACKUP.NONE\"];",
         integration: &[],
         unit: &["held::tests::a_reload_takes_the_targets_of_backups_from_the_file"],
-    },
-    Mutation {
-        name: "targets-reload-resets-defaults",
-        package: Package::Turboreld,
-        breaks: "a reload puts back to its default a setting at its default already, telling a change it did not make",
-        file: "turboreld/src/held.rs",
-        original: "let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| self.is_set(name)).collect();",
-        replacement: "let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| self.is_set(name) || true).collect();",
-        integration: &[],
-        unit: &["held::tests::a_reload_tells_no_refusal_without_its_message", "held::tests::retakes_run_one_at_a_time"],
     },
     Mutation {
         name: "targets-not-shown",

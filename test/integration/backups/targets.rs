@@ -27,7 +27,6 @@ fn listed(scratch: &Scratch) -> Database {
     }
     db.set_owner("OWNER").unwrap();
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE BACKUP").unwrap();
     owner.run("GRANT BACKUP TO B").unwrap();
     owner.commit().unwrap();
     let targets = format!(" {} ; memory:kept ", scratch.path("kept").display());

@@ -51,7 +51,9 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction, -104 if the session's identifier is
-    /// not the owner's, nor of BACKUP's of the first three, and -920 if
+    /// not the owner's, nor a holder's of BACKUP of the first three nor of
+    /// OPERATOR of the copies, with SQLSTATE 42T01 if it holds OPERATOR
+    /// (RULES.md D3004), and -920 if
     /// canceled. Else as `Database::backup`,
     /// `create_restore_point`, `rescan_target`, `create_copy` or
     /// `drop_copy` fails. SQLCODE -104, SQLSTATE 42T02, of a target the
@@ -74,12 +76,12 @@ impl Session {
                 self.db.rescan_target(location)?;
             }
             UserStatement::CreateCopy { location: (location, at), point } => {
-                self.as_owner("CREATE DATABASE COPY")?;
+                self.as_operator("CREATE DATABASE COPY", true)?;
                 let options = CopyOptions { dir: PathBuf::from(location), target: target_of(point)? };
                 self.db.create_copy(&options).or_at(*at)?;
             }
             UserStatement::DropCopy { location: (location, at) } => {
-                self.as_owner("DROP DATABASE COPY")?;
+                self.as_operator("DROP DATABASE COPY", true)?;
                 self.db.drop_copy(&PathBuf::from(location)).or_at(*at)?;
             }
             UserStatement::Create { .. }
@@ -96,12 +98,14 @@ impl Session {
     }
 
     /// \[DESIGN\] Refuses `what`, a statement of backups, in a transaction,
-    /// or of a user neither the owner nor one the role BACKUP the owner
-    /// created is applicable to (RULES.md D2481).
+    /// or of a user neither the owner nor one the predefined role BACKUP is
+    /// applicable to (RULES.md D2481, D3000).
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 in a transaction; -104 of another user.
+    /// SQLCODE -917 in a transaction; -104 of another user, with SQLSTATE
+    /// 42T01 of a holder of OPERATOR, which the role does not permit
+    /// (RULES.md D3004).
     fn as_backer(&self, what: &str) -> Result<()> {
         if self.inner.borrow().tx.is_some() {
             let msg = format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first");
@@ -112,6 +116,6 @@ impl Session {
             return Ok(());
         }
         let msg = format!("[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs {what}, and {auth} is neither");
-        Err(SqlError::new(Code::Privilege, msg))
+        Err(st.operator_refused(&auth, what).unwrap_or_else(|| SqlError::new(Code::Privilege, msg)))
     }
 }

@@ -11,6 +11,7 @@
 //! the statement's text, is checked as the statement is made
 //! (`State::role_statement`), and again as it is replayed.
 
+mod predefined;
 mod revoke;
 mod settle;
 
@@ -21,10 +22,12 @@ use super::{Session, State, rule};
 use crate::ast::{DropBehavior, Grantor, RoleStatement, SetRole, ValueSpecification};
 use crate::binder;
 use crate::catalog::{Catalog, QualifiedName, RoleAuthorization, Roles, SYSTEM_GRANTOR, Who, predefined};
+
 use crate::error::{At, Code, Result, SqlError, SqlState, fail, fail_with};
 use crate::params::{ParameterType, Params};
 use crate::system::DEFINITION_SCHEMA;
 use crate::value::{DataType, Value};
+pub use predefined::{OPERATOR_SETTINGS, operator_setting};
 
 /// [ISO/IEC 9075-2:2023 §5.4 SR20] PUBLIC, which no `<authorization
 /// identifier>` may be, so no role may take it.
@@ -119,32 +122,6 @@ impl Session {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §12.4 SR1] {name} is a user's authorization identifier")).or_at(*at));
         }
         Ok(roles_lock())
-    }
-
-    /// \[EXTENSION\] RULES.md D2741, D2951. Checks that a GRANT or REVOKE of
-    /// a predefined role, USER_ADMIN or REPLICATION_ADMIN, by the grantor it
-    /// writes or omits, is the owner's,
-    /// as the owner changes outside any transaction and is read as the
-    /// statement runs.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -104, SQLSTATE 0P000 of a GRANT as the standard refuses a
-    /// grantor that does not administer the role [§12.5 GR1], if the
-    /// grantor is not the owner's user identifier.
-    fn predefined_access(&self, st: &State, r: &RoleStatement) -> Result<()> {
-        let (roles, grantor) = match r {
-            RoleStatement::Grant { roles, grantor, .. } | RoleStatement::Revoke { roles, grantor, .. } => (roles, *grantor),
-            RoleStatement::Create { .. } | RoleStatement::Drop { .. } => return Ok(()),
-        };
-        let Some((role, at)) = roles.iter().find(|(role, _)| predefined(role)) else { return Ok(()) };
-        let a = self.grantor(st, grantor).or_at(*at)?;
-        if st.users.owner() == Some(a.as_str()) {
-            return Ok(());
-        }
-        let msg = format!("[EXTENSION] RULES.md D2741: only the database's owner grants and revokes {role}, and {a} is not it");
-        let refused = SqlError::new(Code::Privilege, msg).or_at(*at);
-        Err(if matches!(r, RoleStatement::Grant { .. }) { refused.with_state(SqlState::INVALID_ROLE_SPECIFICATION) } else { refused })
     }
 
     /// [ISO/IEC 9075-2:2023 §19.3] SET ROLE `role`. The current role of the
@@ -377,7 +354,7 @@ impl State {
                 }
             }
             if predefined(role) {
-                predefined_granted(role, &roles, grantees, admin).or_at(*at)?;
+                predefined::predefined_granted(role, &roles, grantees, admin).or_at(*at)?;
             } else if !roles.administers(a, role) {
                 let msg = format!("[ISO/IEC 9075-2:2023 §12.5 GR1] {a} holds {role} WITH ADMIN OPTION by none of its applicable roles");
                 return Err(SqlError::new(Code::Privilege, msg).with_state(SqlState::INVALID_ROLE_SPECIFICATION).or_at(*at));
@@ -438,6 +415,7 @@ impl State {
             || cat.user_types().into_iter().any(|t| usage(&t.usage) || usage(&t.to_distinct.execute) || usage(&t.to_source.execute))
             || cat.routines().into_iter().any(|r| usage(&r.execute) || usage(&r.debug))
             || cat.embeddings().models.iter().any(|m| usage(&m.execute))
+            || cat.future_grants().iter().any(|g| of(&g.grantor, g.grantee.as_deref()))
     }
 
     /// `roles`, recorded.
@@ -453,26 +431,6 @@ impl State {
 fn granted_on_tables(cat: &dyn Catalog, of: &dyn Fn(&str, Option<&str>) -> bool) -> bool {
     let tables = cat.tables().into_iter().map(|t| &t.name).chain(cat.views().into_iter().map(|v| &v.name));
     tables.into_iter().any(|t| cat.privileges(t).iter().any(|p| of(&p.grantor, p.grantee.as_deref())))
-}
-
-/// \[EXTENSION\] RULES.md D2741, D2951. That the predefined role `role`,
-/// USER_ADMIN or REPLICATION_ADMIN, is granted to users alone, so its
-/// holders are the users it is granted to, and without the admin option,
-/// so the owner alone grants it. Whether the grantor is the owner was
-/// checked as the statement ran (`Session::predefined_access`).
-///
-/// # Errors
-///
-/// SQLCODE -103 if WITH ADMIN OPTION is written, or a grantee is PUBLIC or
-/// a role.
-fn predefined_granted(role: &str, roles: &Roles, grantees: &[Option<String>], admin: bool) -> Result<()> {
-    if admin {
-        return Err(rule(format!("[EXTENSION] RULES.md D2741: {role} is granted without the admin option, as the owner alone grants it")));
-    }
-    if grantees.iter().any(|g| g.as_deref().is_none_or(|name| roles.is_role(name))) {
-        return Err(rule(format!("[EXTENSION] RULES.md D2741: {role} is granted to users alone, not to PUBLIC or a role")));
-    }
-    Ok(())
 }
 
 /// That `role` is a role of `roles`.

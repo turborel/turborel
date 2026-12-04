@@ -50,6 +50,7 @@ mod characters;
 mod conformance;
 mod constraints;
 mod descriptors;
+mod future;
 mod graph_statistics;
 mod graph_types;
 mod graphs;
@@ -115,6 +116,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     tables.extend(descriptors::tables());
     tables.extend(constraints::tables());
     tables.extend(privileges::tables());
+    tables.extend(future::tables());
     tables.extend(options::tables());
     tables.extend(sequences::tables());
     tables.extend(periods::tables());

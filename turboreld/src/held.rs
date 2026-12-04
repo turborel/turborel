@@ -1,16 +1,19 @@
-//! \[DESIGN\] The node's hold on each database `turboreld` serves, taken
-//! again from its configuration file on SIGHUP (RULES.md D2488). The hold,
-//! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, is the node's and kept nowhere,
-//! so the file is where the operator changes it with no restart. Each
-//! database's file is its own, `--config` for the default and
-//! `turboreld.toml` in the directory of one served beside it. A value
-//! `--set` gave stays, as the command line wins at the start. A setting
-//! the file no longer names goes back to its default, so taking a line out
-//! lifts the hold. A file that cannot be read changes nothing, and a value
-//! refused leaves its setting as it was. Each failure is told on the
-//! database's sink. BACKUP.TARGETS, the node's bound on where backups go,
-//! is taken again alike, a line taken out allowing every target again
-//! (RULES.md D3054).
+//! \[DESIGN\] The node's hold on each database `turboreld` serves, and the
+//! settings its operator changes with no session, taken again from its
+//! configuration file on SIGHUP (RULES.md D2488, D3007). The hold,
+//! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, and STORAGE.MAX_BYTES are the
+//! node's and kept nowhere, so the file is where the operator changes them
+//! with no restart. SERVER.TLS_CLIENT_CA is the database's, logged and
+//! kept, and the file changes it as a restart would. Each database's file
+//! is its own, `--config` for the default and `turboreld.toml` in the
+//! directory of one served beside it. A value `--set` gave stays, as the
+//! command line wins at the start. A node's setting the file no longer
+//! names goes back to its default, so taking a line out lifts the hold,
+//! and a logged one stays as it is, as at a start. A file that cannot be
+//! read changes nothing, and a value refused leaves its setting as it was.
+//! Each failure is told on the database's sink.
+//! BACKUP.TARGETS, the node's bound on where backups go, is taken again
+//! alike, a line taken out allowing every target again (RULES.md D3054).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,12 +27,13 @@ use turborel::value::Value;
 
 use crate::config_file;
 
-/// The settings of the hold, and the targets backups may name, which
-/// SIGHUP takes again.
-const HOLD: [&str; 3] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "BACKUP.TARGETS"];
+/// The settings SIGHUP takes again, the hold's, those an operator
+/// changes with no session and the targets backups may name (RULES.md
+/// D2488, D3007, D3054).
+const RETAKEN: [&str; 5] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS"];
 
-/// The databases whose hold SIGHUP takes again, by name, the default's
-/// named by nothing.
+/// The databases whose hold and settings SIGHUP takes again, by name, the
+/// default's named by nothing.
 pub(crate) type Holds = Arc<Mutex<BTreeMap<String, Held>>>;
 
 /// A database whose hold SIGHUP takes again, with where it comes from.
@@ -46,28 +50,28 @@ pub(crate) struct Held {
 impl Held {
     /// `db`, its hold taken from `file`, but for what `set` gives.
     pub(crate) fn new(db: Database, file: Option<PathBuf>, set: &[(String, Value)]) -> Held {
-        let set = set.iter().filter(|(n, _)| HOLD.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
+        let set = set.iter().filter(|(n, _)| RETAKEN.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
         Held { db, file, set }
     }
 
-    /// Reads its file again and sets the hold as the file says, each
-    /// setting `--set` gave kept and each the file does not name put back
-    /// to its default. Those the file names are set first, the message
-    /// before the hold, and those it does not are put back after, the hold
-    /// before the message. So a client turned away is told the message the
-    /// file now gives, never the one before nor none. One at its default
-    /// already is left be, so a reload tells no change it did not make.
-    /// Each failure is told on its database's sink, the setting it is of
-    /// left as it was.
+    /// Reads its file again and sets the hold and the other settings
+    /// retaken as the file says, each setting `--set` gave kept. Each of
+    /// the node's the file does not name is put back to its default, and
+    /// each logged one it does not name stays (`kept_unnamed`). Those the
+    /// file names are set first, the message before the hold, and those it
+    /// does not are put back after, the hold before the message. So a
+    /// client turned away is told the message the file now gives, never the
+    /// one before nor none. Each failure is told on its database's sink,
+    /// the setting it is of left as it was.
     pub(crate) fn retake(&self) {
         let entries = match self.entries() {
             Ok(entries) => entries,
             Err(why) => return self.told(&why),
         };
-        let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let own = RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
         let (mut given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
-        let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| self.is_set(name)).collect();
+        let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| !self.kept_unnamed(name)).collect();
         given.sort_by_key(|(name, _)| set_last(name));
         gone.sort_by_key(|(name, _)| !set_last(name));
         let set = given.into_iter().filter_map(|(name, value)| Some((name, self.db.set_setting(name, value?))));
@@ -79,11 +83,15 @@ impl Held {
         }
     }
 
-    /// Whether the setting `name` holds a value given, not its default, so
-    /// a file that no longer names it puts it back (RULES.md D3054).
-    fn is_set(&self, name: &str) -> bool {
+    /// Whether the setting `name` stays as it is when the file does not
+    /// name it. A logged setting does, as SQL sets it too and a start
+    /// leaves the value kept, and so does one not declared. A node's
+    /// setting does not, as a start without the line would give its
+    /// default, unless it holds its default already and has nothing to put
+    /// back (RULES.md D3007).
+    fn kept_unnamed(&self, name: &str) -> bool {
         let listed = self.db.settings().unwrap_or_default();
-        listed.iter().any(|l| l.definition.name.eq_ignore_ascii_case(name) && l.source != Source::Default)
+        !listed.iter().any(|l| l.definition.node && l.source != Source::Default && l.definition.name.eq_ignore_ascii_case(name))
     }
 
     /// The entries of its file read again, none if it has none.
@@ -93,9 +101,9 @@ impl Held {
         config_file::read(&text).map_err(|refusal| format!("{}:{refusal}", path.display()))
     }
 
-    /// Tells `why` the hold was not taken again on its database's sink.
+    /// Tells `why` a setting was not taken again on its database's sink.
     fn told(&self, why: &str) {
-        let msg = format!("[DESIGN] SIGHUP kept the hold as it was: {why}");
+        let msg = format!("[DESIGN] SIGHUP kept the setting as it was: {why}");
         self.db.tell(&Event::Failed(SqlError::new(Code::Api, msg)));
     }
 }
@@ -252,5 +260,36 @@ mod tests {
         std::fs::write(&file, "[BACKUP]\nTARGETS = 'memory:kept'\n").unwrap();
         Held::new(db.clone(), Some(file), &given).retake();
         assert_eq!(value(&db, "BACKUP.TARGETS"), "memory:given", "--set wins");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3007. A reload takes STORAGE.MAX_BYTES
+    /// and SERVER.TLS_CLIENT_CA from the file as it is, as it takes the
+    /// hold. A line taken out puts the node's limit back to its default,
+    /// and leaves the logged client CA as it is, as a start would. A value
+    /// `--set` gave stays whatever the file says. MC/DC of a setting put
+    /// back as the file no longer names it, a node's (put back) and a
+    /// logged one (kept).
+    #[test]
+    fn a_reload_takes_the_operators_settings_from_the_file() {
+        let scratch = Scratch::new("turboreld-held-operator");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        turborel_server::settings::declare(&db).unwrap();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n[SERVER]\nTLS_CLIENT_CA = 'ca.pem'\n").unwrap();
+        held.retake();
+        let both = |of: &Database| (value(of, "STORAGE.MAX_BYTES"), value(of, "SERVER.TLS_CLIENT_CA"));
+        assert_eq!(both(&db), ("1000000000".into(), "ca.pem".into()));
+        std::fs::write(&file, "").unwrap();
+        held.retake();
+        assert_eq!(both(&db), ("0".into(), "ca.pem".into()), "the node's limit put back, the logged authorities kept");
+        std::fs::write(&file, "[SERVER]\nTLS_CLIENT_CA = ''\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "SERVER.TLS_CLIENT_CA"), "", "emptied as the file says");
+        let given = [("storage.max_bytes".to_owned(), Value::Exact(turborel::value::Decimal::new(2_000_000_000, 0)))];
+        db.set_setting("STORAGE.MAX_BYTES", &given[0].1).unwrap();
+        std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n").unwrap();
+        Held::new(db.clone(), Some(file), &given).retake();
+        assert_eq!(value(&db, "STORAGE.MAX_BYTES"), "2000000000", "--set wins");
     }
 }

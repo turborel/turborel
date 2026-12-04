@@ -26,7 +26,6 @@ fn a_database_held_refused_turns_its_clients_away() {
     db.schema("CREATE SCHEMA AUTHORIZATION CAROL CREATE TABLE T (K INTEGER)").unwrap();
     let server = start(&db, &[]);
     let mut owner = server.connect("OWNER");
-    owner.query("CREATE ROLE BACKUP").unwrap();
     owner.query("GRANT BACKUP TO BOB").unwrap();
     owner.query("COMMIT").unwrap();
     let (mut bob, mut carol) = (server.connect("BOB"), server.connect("CAROL"));
