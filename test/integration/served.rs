@@ -138,3 +138,29 @@ fn a_holder_ends_the_connections_of_the_users_it_manages() {
     assert_eq!(refused(&adm, "END CONNECTION 2").0, "08003", "no user told");
     assert!(asked.0.lock().unwrap().is_empty(), "nothing asked");
 }
+
+/// Verifies: [EXTENSION] RULES.md D3060, D3062, D3065. A holder of
+/// USER_ADMIN is refused, SQLSTATE 42T01, nothing asked, the connections
+/// of a user the owner protects, and of one granted a role the holder
+/// lacks. It ends them again once the user is protected no more and the
+/// role is revoked. The owner ends them throughout.
+#[test]
+fn a_holder_ends_no_connection_of_a_user_beyond_its_reach() {
+    let db = Database::new();
+    for user in ["OWNER", "ADM", "ADM2", "CAROL"] {
+        db.create_user(user, b"").unwrap();
+    }
+    crate::roles::committed(&db, "OWNER", &["GRANT USER_ADMIN TO adm", "CREATE ROLE AUDIT"]);
+    let told = Told::default();
+    db.set_served_connections(Box::new(told.clone())).unwrap();
+    let adm = db.session("ADM");
+    db.set_protected("CAROL", true).unwrap();
+    assert_eq!(refused(&adm, "END CONNECTION 2").0, "42T01", "protected");
+    db.set_protected("CAROL", false).unwrap();
+    crate::roles::committed(&db, "OWNER", &["GRANT AUDIT TO carol"]);
+    assert_eq!(refused(&adm, "CANCEL CONNECTION 2").0, "42T01", "a role ADM lacks");
+    exec(&db.session("OWNER"), "CANCEL CONNECTION 2").unwrap();
+    crate::roles::committed(&db, "OWNER", &["REVOKE AUDIT FROM carol CASCADE"]);
+    exec(&adm, "END CONNECTION 2").unwrap();
+    assert_eq!(*told.0.0.lock().unwrap(), ["cancel 2", "end 2"]);
+}

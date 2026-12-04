@@ -1,0 +1,127 @@
+//! The lists of areas `first`, `closing` and `newest`, in a module of
+//! their own as `areas.rs` holds no more.
+
+use super::Mutation;
+
+/// The first half of the areas, in order.
+pub(super) fn first() -> [&'static [Mutation]; 37] {
+    [
+        &super::super::predicates::PREDICATES,
+        &super::super::psm::PSM,
+        &super::super::modules::MODULES,
+        &super::super::ptf::PTF,
+        &super::super::sequences::SEQUENCES,
+        &super::super::generated::GENERATED,
+        &super::super::truncate::TRUNCATE,
+        &super::super::contents::CONTENTS,
+        &super::super::nulls::NULLS,
+        &super::super::with::WITH,
+        &super::super::search_cycle::SEARCH_CYCLE,
+        &super::super::composite::COMPOSITE,
+        &super::super::distinct::DISTINCT,
+        &super::super::bigint::BIGINT,
+        &super::super::wide_exact::WIDE_EXACT,
+        &super::super::call_floor::CALL_FLOOR,
+        &super::super::compiled_points::COMPILED_POINTS,
+        &super::super::patched::PATCHED,
+        &super::super::distinct_predicate::DISTINCT_PREDICATE,
+        &super::super::partitioned_joins::PARTITIONED_JOINS,
+        &super::super::grouping_sets::GROUPING_SETS,
+        &super::super::listagg::LISTAGG,
+        &super::super::null_ordering::NULL_ORDERING,
+        &super::super::windows::WINDOWS,
+        &super::super::window_values::WINDOW_VALUES,
+        &super::super::window_nested::WINDOW_NESTED,
+        &super::super::window_distinct::WINDOW_DISTINCT,
+        &super::super::width_bucket::WIDTH_BUCKET,
+        &super::super::filter::FILTER,
+        &super::super::user_limits::USER_LIMITS,
+        &super::super::sign_in::SIGN_INS,
+        &super::super::default_roles::DEFAULT_ROLES,
+        &super::super::user_admin::USER_ADMIN,
+        &super::super::operator::OPERATOR,
+        &super::super::cutoff::CUTOFFS,
+        &super::super::user_reach::USER_REACH,
+        &super::super::statement_log::STATEMENT_LOG,
+    ]
+}
+
+/// The areas run after `last`, in order, in a list of their own as `last`
+/// holds no more.
+pub(super) fn closing() -> [&'static [Mutation]; 45] {
+    [
+        &super::parameter_defaults::PARAMETER_DEFAULTS,
+        &super::call_modes::CALL_MODES,
+        &super::exports::EXPORTS,
+        &super::super::transport::TRANSPORT,
+        &super::super::homes::HOMES,
+        &super::parallel::PARALLEL,
+        &super::client_sync::CLIENT_SYNC,
+        &super::decode::DECODE,
+        &super::declared_types::DECLARED_TYPES,
+        &super::batches::BATCHES,
+        &super::late::LATE,
+        &super::group_table::GROUP_TABLE,
+        &super::text_lanes::TEXT_LANES,
+        &super::join_table::JOIN_TABLE,
+        &super::join_build::JOIN_BUILD,
+        &super::xxhash::XXHASH,
+        &super::semi_joins::SEMI_JOINS,
+        &super::grouped_parts::GROUPED_PARTS,
+        &super::pair_top::PAIR_TOP,
+        &super::placed_rows::PLACED_ROWS,
+        &super::first_groups::FIRST_GROUPS,
+        &super::like_pieces::LIKE_PIECES,
+        &super::like_coded::LIKE_CODED,
+        &super::like_entries::LIKE_ENTRIES,
+        &super::unread_texts::UNREAD_TEXTS,
+        &super::outer_steps::OUTER_STEPS,
+        &super::mark_joins::MARK_JOINS,
+        &super::skipping::SKIPPING,
+        &super::undo_memory::UNDO_MEMORY,
+        &super::own_copies::OWN_COPIES,
+        &super::shared_lines::SHARED_LINES,
+        &super::server_lines::SERVER_LINES,
+        &super::kernels::KERNELS,
+        &super::compiled::COMPILED,
+        &super::hot_rows::HOT_ROWS,
+        &super::debugger::DEBUGGER,
+        &super::morsel_memory::MORSEL_MEMORY,
+        &super::copy_columns::COPY_COLUMNS,
+        &super::keyed_loads::KEYED_LOADS,
+        &super::narrowed_windows::NARROWED_WINDOWS,
+        &super::spilled_joins::SPILLED_JOINS,
+        &super::vetted::VETTED,
+        &super::narrow_totals::NARROW_TOTALS,
+        &super::alike_runs::ALIKE_RUNS,
+        &super::coded_hashes::CODED_HASHES,
+    ]
+}
+
+/// The newest areas, in order, in a list of their own as `grouping`
+/// holds no more.
+pub(super) fn newest() -> [&'static [Mutation]; 21] {
+    [
+        &super::member_tls::MEMBER_TLS,
+        &super::live_sizes::LIVE_SIZES,
+        &super::memory_limit::MEMORY_LIMIT,
+        &super::capabilities::CAPABILITIES,
+        &super::client_memory::CLIENT_MEMORY,
+        &super::formats::FORMATS,
+        &super::long_values::LONG_VALUES,
+        &super::walk_shares::WALK_SHARES,
+        &super::table_activity::TABLE_ACTIVITY,
+        &super::single_spread::SINGLE_SPREAD,
+        &super::tls_offer::TLS_OFFER,
+        &super::tls_default::TLS_DEFAULT,
+        &super::super::rtree_overflow::RTREE_OVERFLOW,
+        &super::held_frees::HELD_FREES,
+        &super::super::replication_admin::REPLICATION_ADMIN,
+        &super::kept_costs::KEPT_COSTS,
+        &super::connection_ends::CONNECTION_ENDS,
+        &super::owner_recovery::OWNER_RECOVERY,
+        &super::super::future_privileges::FUTURE_PRIVILEGES,
+        &super::super::member_ports::MEMBER_PORTS,
+        &super::super::wide_future::WIDE_FUTURE,
+    ]
+}

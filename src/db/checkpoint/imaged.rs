@@ -22,6 +22,10 @@ impl State {
     ///
     /// `Snapshot::of`'s.
     pub(super) fn image_of(&self, clean: bool, (through, start): (Lsn, Lsn)) -> Result<Image> {
+        let mut snapshot = Snapshot::of(self)?;
+        // [EXTENSION] RULES.md D2985. The entries whose records are before
+        // `through`, which the gate shut makes all of them taken in.
+        snapshot.statement_logs.1.retain(|(at, _)| *at < through.0);
         Ok(Image {
             clean,
             through,
@@ -31,7 +35,7 @@ impl State {
             wall: self.tx.last_wall(),
             covered: self.tx.covered_image(),
             stamped: self.tx.stamped(),
-            snapshot: Snapshot::of(self)?,
+            snapshot,
             // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
             indexes: self
                 .indexes

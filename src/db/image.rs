@@ -40,8 +40,12 @@
 //!           locator (bytes),
 //!         sign-ins u32, each user (str), way u8,
 //!         default roles u32, each user (str), role (str),
-//!         future privileges (`catalog/future.rs`)
-//!         cutoffs u32, each user (str), cutoff i64
+//!         future privileges (`catalog/future.rs`),
+//!         cutoffs u32, each user (str), cutoff i64,
+//!         protected users u32, each user (str),
+//!         statement logs u32, each user (str), statement log entries
+//!           u32, each position u64, entry (`db/users/statement_log.rs`),
+//!         wide future privileges (`catalog/future.rs`)
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
@@ -51,9 +55,15 @@
 //! next, so an image written before there were any ends before them and
 //! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
 //! D2602). \[EXTENSION\] The privileges on schemas' future objects come
-//! after them, so an image written before there were any ends before them
-//! and reads whole, with none (RULES.md D3037). Each user's certificate
-//! cutoff comes last, likewise (`db/users/cutoff.rs`, RULES.md D3022).
+//! after them (RULES.md D3037), each user's certificate cutoff after
+//! those (`db/users/cutoff.rs`, RULES.md D3022), the users the owner
+//! protects after those (`db/users/protected.rs`, RULES.md D3063), then
+//! the users whose log of statements is on and the log's entries, from
+//! whose `through` on a record of the log is replayed into it (RULES.md
+//! D2985), and last the privileges on the future objects of every schema
+//! or of the schemas one identifier owns (RULES.md D3257). Each section that may be missing reads as none when
+//! the image ends before it, so an image of each earlier shape, written
+//! before any of them or before those after any one, reads whole.
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -176,6 +186,10 @@ impl Image {
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
         crate::catalog::future::put_future_grants(&mut out, &self.snapshot.future);
         crate::db::users::put_cutoffs(&mut out, &self.snapshot.cutoffs);
+        crate::db::users::put_protected_users(&mut out, &self.snapshot.protected);
+        let (logs, entries) = &self.snapshot.statement_logs;
+        crate::db::users::put_kept(&mut out, logs, entries);
+        crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
         Ok(out)
     }
 
@@ -258,6 +272,9 @@ impl Image {
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
         snapshot.future = crate::catalog::future::future_grants(&mut r)?;
         snapshot.cutoffs = crate::db::users::cutoffs(&mut r)?;
+        snapshot.protected = crate::db::users::protected_users(&mut r)?;
+        snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
+        snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
         r.finish()?;
         Ok(Image {
             features,
@@ -324,56 +341,83 @@ mod tests {
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731, D3022. How each
-    /// user signs in, then each user's default role, then each user's
-    /// certificate cutoff, are kept at an image's end and read back. An
-    /// image that ends before the cutoffs, before the future privileges,
-    /// the default roles or all of them, as one written before there were any, reads
-    /// whole with none kept, so its users sign in as their verifiers say,
-    /// have no default role and refuse no certificate by its time.
-    #[test]
-    fn an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end() {
+    /// The sections at an image's end, sign-ins, default roles, future
+    /// privileges of one schema, certificate cutoffs, protected users, logs
+    /// of statements and future privileges of many schemas, each kept with
+    /// one of its kind.
+    fn tail() -> Image {
         let mut kept = image(true);
-        kept.snapshot.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
-        kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
-        kept.snapshot.cutoffs = vec![("ANN".into(), -5), ("BOB".into(), i64::MAX)];
-        let bytes = kept.encode().unwrap();
-        let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
-        assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
-        assert_eq!(read.snapshot.cutoffs, kept.snapshot.cutoffs);
-        let none = image(true).encode().unwrap();
-        for cut in [4, 8, 12, 16] {
-            let older = &none[..none.len() - cut];
-            let old = Image::decode(older, &TypeRegistry::default()).unwrap();
-            let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty() && old.snapshot.cutoffs.is_empty();
-            assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
-        }
+        let s = &mut kept.snapshot;
+        s.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
+        s.default_roles = vec![("ANN".into(), "CLERK".into())];
+        let (kind, action) = (crate::ast::SchemaObjects::Views, crate::catalog::FutureAction::Trigger);
+        let scope = crate::ast::SchemaScope::Schema("ANN".into());
+        let grant = crate::catalog::FutureGrant { grantor: "ANN".into(), grantee: None, scope, kind, action, grantable: true };
+        let wide = crate::catalog::FutureGrant { scope: crate::ast::SchemaScope::OwnedBy("BOB".into()), ..grant.clone() };
+        s.future = vec![grant, wide];
+        s.cutoffs = vec![("ANN".into(), -5), ("BOB".into(), i64::MAX)];
+        s.protected = vec!["ANN".into(), "BOB".into()];
+        let entry = crate::db::LoggedStatement {
+            user: "BOB".into(),
+            text: "COMMIT".into(),
+            began: 1,
+            ended: 2,
+            state: crate::error::SqlState::SUCCESSFUL_COMPLETION,
+            rows: 0,
+        };
+        s.statement_logs = (vec!["BOB".into()], vec![(70, std::sync::Arc::new(entry))]);
+        kept
     }
 
-    /// Verifies: [EXTENSION] RULES.md D3037. The privileges on schemas'
-    /// future objects are kept at an image's end, after the default roles,
-    /// and read back. An image that ends before them, and so before the
-    /// certificate cutoffs after them (RULES.md D3022), as one written
-    /// before there were any, reads whole with none.
+    /// The bytes of each section at `kept`'s end, in the order written.
+    fn tail_lengths(kept: &Image) -> [usize; 7] {
+        let s = &kept.snapshot;
+        let mut sections = [(); 7].map(|()| Vec::new());
+        crate::db::users::put_sign_ins(&mut sections[0], &s.sign_ins);
+        crate::db::users::put_default_roles(&mut sections[1], &s.default_roles);
+        crate::catalog::future::put_future_grants(&mut sections[2], &s.future);
+        crate::db::users::put_cutoffs(&mut sections[3], &s.cutoffs);
+        crate::db::users::put_protected_users(&mut sections[4], &s.protected);
+        crate::db::users::put_kept(&mut sections[5], &s.statement_logs.0, &s.statement_logs.1);
+        crate::catalog::future::put_wide_future_grants(&mut sections[6], &s.future);
+        sections.map(|section| section.len())
+    }
+
+    /// Whether each section at the end of `s`'s image holds anything, in
+    /// the order written.
+    fn held(s: &Snapshot) -> [bool; 7] {
+        let future = s.future.iter().any(|g| g.scope.schema().is_some());
+        let wide = s.future.iter().any(|g| g.scope.schema().is_none());
+        let (cutoffs, protected, logs) = (!s.cutoffs.is_empty(), !s.protected.is_empty(), !s.statement_logs.0.is_empty());
+        [!s.sign_ins.is_empty(), !s.default_roles.is_empty(), future, cutoffs, protected, logs, wide]
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731, D2981, D2985,
+    /// D3022, D3037, D3063, D3257. How each user signs in, each user's
+    /// default role, the privileges on one schema's future objects, each
+    /// user's certificate cutoff, the users the owner protects, whose log
+    /// of statements is on with the log's entries, and the privileges on
+    /// many schemas' future objects, are kept at an image's end in that
+    /// order and read back. An image that ends before any of them,
+    /// as one of each earlier shape does, reads whole, with those it holds
+    /// as written and none of the rest, so its users sign in as their
+    /// verifiers say, have no default role, no future privileges, refuse no
+    /// certificate by its time, have no protection and no log.
     #[test]
-    fn an_image_keeps_the_future_privileges_at_its_end() {
-        let mut kept = image(true);
-        kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
-        kept.snapshot.future = vec![crate::catalog::FutureGrant {
-            grantor: "ANN".into(),
-            grantee: None,
-            schema: "ANN".into(),
-            kind: crate::ast::SchemaObjects::Views,
-            action: crate::catalog::FutureAction::Trigger,
-            grantable: true,
-        }];
-        let read = Image::decode(&kept.encode().unwrap(), &TypeRegistry::default()).unwrap();
-        assert_eq!((&read.snapshot.future, &read.snapshot.default_roles), (&kept.snapshot.future, &kept.snapshot.default_roles));
-        kept.snapshot.future.clear();
-        let none = kept.encode().unwrap();
-        let older = &none[..none.len() - 8];
-        let old = Image::decode(older, &TypeRegistry::default()).unwrap();
-        assert!(old.snapshot.future.is_empty() && old.snapshot.default_roles == kept.snapshot.default_roles, "it reads whole");
+    fn an_image_keeps_its_tail_and_reads_each_earlier_shape() {
+        let kept = tail();
+        let bytes = kept.encode().unwrap();
+        let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
+        assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", kept.snapshot));
+        let mut cut = 0;
+        for (missing, length) in tail_lengths(&kept).into_iter().enumerate().rev() {
+            cut += length;
+            let old = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
+            let as_written = held(&old.snapshot).iter().enumerate().all(|(i, h)| *h == (i < missing));
+            let entries = old.snapshot.statement_logs.1.is_empty() == (missing <= 5);
+            assert!(entries && as_written, "cut before section {missing}");
+            assert_eq!(old.indexes, kept.indexes);
+        }
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count

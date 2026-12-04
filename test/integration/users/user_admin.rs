@@ -218,28 +218,36 @@ fn a_holder_revoked_mid_session_is_refused_from_its_next_statement() {
     assert_eq!((db.is_user("G1").unwrap(), db.is_user("G2").unwrap(), db.is_user("G3").unwrap()), (true, true, false));
 }
 
-/// Verifies: [EXTENSION] RULES.md D2744. A holder drops a user that owns a
-/// schema, which stays its identifier's, and makes no user of that name
-/// again (-104, 42T01), so it takes over nothing the user owned. Nor of a
-/// dropped holder's name, whose grant of USER_ADMIN stays, nor of any
-/// identifier the database knows, a schema's owner or a grantee. The owner
-/// makes the user again, and it owns its schema as before. A name the
-/// database knows of nothing is made. MC/DC pairs of the refusal: a name
-/// known against one not (both created), creating against dropping (both
-/// of CAROL, known), and a name no role's against a role's (both known).
+/// Verifies: [EXTENSION] RULES.md D2744, D3060. A holder does not drop a
+/// user that owns a schema (-104, 42T01), as it holds more than the
+/// holder. Once the owner drops it, its schema stays its identifier's, and
+/// a holder makes no user of that name again (-104, 42T01), so it takes
+/// over nothing the user owned. Nor of a dropped holder's name, whose
+/// grant of USER_ADMIN stays, nor of any identifier the database knows, a
+/// schema's owner or a grantee. A user the holder made, granted a role,
+/// and dropped, is no user it makes again. The owner makes the user
+/// again, and it owns its schema as before. A name the database knows of
+/// nothing is made. MC/DC pairs of the refusal: a name known against one
+/// not (both created), creating against dropping (both of DAN, known), and
+/// a name no role's against a role's (both known).
 #[test]
 fn a_holder_makes_no_user_of_a_name_the_database_knows() {
     let db = managed();
     db.schema("CREATE SCHEMA AUTHORIZATION CAROL CREATE TABLE N (K INTEGER)").unwrap();
     committed(&db, "CAROL", &["INSERT INTO N VALUES (7)"]);
     let a = db.session("ADM");
-    a.run("DROP USER carol").unwrap();
+    assert_eq!(refusal(&a, "DROP USER carol"), not_managed(), "a schema's owner holds more than ADM");
+    db.session("OWNER").run("DROP USER carol").unwrap();
     assert_eq!(refusal(&a, "CREATE USER carol CERTIFICATE"), not_managed(), "a dropped user's schema");
     db.session("OWNER").run("DROP USER adm2").unwrap();
     assert_eq!(refusal(&a, "CREATE USER adm2 PASSWORD 'p'"), not_managed(), "a dropped holder's grant");
     assert_eq!(refusal(&a, "CREATE USER a CERTIFICATE"), not_managed(), "a schema's owner");
     assert_eq!(refusal(&a, "CREATE USER audit CERTIFICATE"), (Code::SyntaxRule, "42000".to_owned()), "a role's name, as for the owner");
-    assert!(!db.is_user("CAROL").unwrap() && !db.is_user("ADM2").unwrap());
+    a.run("CREATE USER dan CERTIFICATE").unwrap();
+    committed(&db, "ADM", &["GRANT CLERK TO dan"]);
+    a.run("DROP USER dan").unwrap();
+    assert_eq!(refusal(&a, "CREATE USER dan CERTIFICATE"), not_managed(), "a grantee of CLERK");
+    assert!(!db.is_user("CAROL").unwrap() && !db.is_user("ADM2").unwrap() && !db.is_user("DAN").unwrap());
     a.run("CREATE USER fresh CERTIFICATE").unwrap();
     db.session("OWNER").run("CREATE USER carol PASSWORD 'c'").unwrap();
     assert_eq!(rows(&db.session("CAROL"), "SELECT K FROM N").unwrap(), ["7"]);

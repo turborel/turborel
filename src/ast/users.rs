@@ -49,6 +49,15 @@ pub enum UserStatement {
         allowed: bool,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// \[NOT\] PROTECTED. The owner protects the user from every holder of
+    /// USER_ADMIN, or protects it no more (RULES.md D3062).
+    Protected {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether it is protected. It is false of NOT.
+        protected: bool,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// `<user property>`... The limits named are set, or taken away, and the
     /// others stay (RULES.md D1485). So is the default role, if written
     /// (RULES.md D2600).
@@ -69,6 +78,14 @@ pub enum UserStatement {
         name: (String, usize),
         /// The cutoff, none of REFUSE NO CERTIFICATES.
         cutoff: Option<CutoffTime>,
+    },
+    /// SET STATEMENT LOG { ON | OFF }. The log of the user's statements is
+    /// turned on or off (RULES.md D2980).
+    StatementLog {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether ON is written.
+        on: bool,
     },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
     Drop {

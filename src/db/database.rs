@@ -126,6 +126,9 @@ struct Shared {
     /// \[EXTENSION\] What each user's sessions hold now under its limits
     /// (`users/limits.rs`, RULES.md D1486).
     gauges: super::users::Gauges,
+    /// \[EXTENSION\] Whether any user's log of statements is on in the
+    /// snapshot published last (`database/published.rs`, RULES.md D2983).
+    statement_logs: AtomicBool,
     /// \[DESIGN\] (RULES.md D1584) Where the log stood as each index's last
     /// run of its whole structure asked for was logged, so asks made
     /// before it are taken as answered (`Database::whole_wanted`).
@@ -175,6 +178,7 @@ impl Database {
             counts: counts::Counts::default(),
             prepared: super::prepared::Shared::default(),
             gauges: super::users::Gauges::default(),
+            statement_logs: AtomicBool::new(false),
             wholes: Mutex::default(),
         });
         db.serve_read_ahead();

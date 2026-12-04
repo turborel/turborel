@@ -1,11 +1,13 @@
 //! \[EXTENSION\] The user statements a session runs, CREATE, ALTER and
 //! DROP USER, ALTER DATABASE and the statements of backups (RULES.md D43).
 //! The owner runs each. A holder of USER_ADMIN runs CREATE, ALTER and DROP
-//! USER of the users it manages, checked in the change that makes them
+//! USER, ALTER USER SET STATEMENT LOG among them (RULES.md D2980), of the
+//! users it manages, checked in the change that makes them
 //! (`users/admin.rs`, RULES.md D2743). A holder of REPLICATION_ADMIN runs
 //! ALTER DATABASE REPLICATION (`users/replication_admin.rs`, RULES.md
 //! D2952), and a holder of OPERATOR REPLICATION PRIMARY TO (RULES.md
-//! D3002, D3010).
+//! D3002, D3010). ALTER USER ... PROTECTED is the owner's alone
+//! (`users/protected.rs`, RULES.md D3062).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -97,6 +99,8 @@ impl Session {
                     .or_at(*at)
             }
             UserStatement::Cutoff { name: (name, at), cutoff } => self.cutoff_statement(asker, name, cutoff.as_ref()).or_at(*at),
+            UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
+            UserStatement::StatementLog { name: (name, at), on } => self.db.statement_log_by(asker, name, *on).or_at(*at),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
@@ -123,6 +127,8 @@ impl Session {
             | UserStatement::Cutoff { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Protected { .. }
+            | UserStatement::StatementLog { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
@@ -143,7 +149,9 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Properties { name, .. }
         | UserStatement::Cutoff { name, .. }
         | UserStatement::Alter { name, .. }
-        | UserStatement::RoleCreator { name, .. } => Some((name, Act::Change)),
+        | UserStatement::RoleCreator { name, .. }
+        | UserStatement::Protected { name, .. }
+        | UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }

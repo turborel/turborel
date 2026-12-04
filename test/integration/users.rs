@@ -13,8 +13,11 @@ mod cutoff;
 mod default_roles;
 mod logged;
 mod operator;
+mod protected;
+mod reach;
 mod replication_admin;
 mod sign_in;
+mod statement_log;
 mod user_admin;
 
 /// A credentials plug-in, `reversed`, whose verifier is the user's name, a
@@ -266,7 +269,7 @@ fn the_users_table_shows_each_who_it_may() {
     assert_eq!(shown("DAVE"), Vec::<String>::new());
     assert_eq!(
         rows(&db.session("ANN"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'USERS'"),
-        Ok(vec!["9".into()])
+        Ok(vec!["11".into()])
     );
 }
 

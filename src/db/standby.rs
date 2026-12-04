@@ -59,8 +59,8 @@ mod reopen;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-pub(in crate::db) use self::grouped::outcome_unknown;
 pub use self::grouped::{Grouping, Regrouping};
+pub(in crate::db) use self::grouped::{already_members, outcome_unknown};
 use self::merge::{Merged, Stream};
 pub(in crate::db) use self::reopen::Opening;
 use super::export::StateSource;
@@ -217,6 +217,9 @@ fn scope(record: &Record) -> Scope {
         | Change::UserLimits { .. }
         | Change::UserRole { .. }
         | Change::UserSignIn { .. }
+        | Change::UserProtected { .. }
+        | Change::UserStatementLog { .. }
+        | Change::StatementLogged(_)
         | Change::Reconfiguration { .. }
         | Change::Sequence { .. }
         | Change::Checkpoint
