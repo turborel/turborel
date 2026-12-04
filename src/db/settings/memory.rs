@@ -209,7 +209,8 @@ impl Database {
     fn hold_grace(&self, st: &State) {
         let mut held = lock_builtin(&self.background().follow.held_for);
         held.retain(|&tx| st.tx.stop_of(tx).is_some());
-        held.extend(st.tx.open().into_iter().filter(|tx| !held.contains(tx)).collect::<Vec<_>>());
+        let fresh: Vec<_> = st.tx.open().into_iter().filter(|tx| !held.contains(tx)).collect();
+        held.extend(fresh);
         if held.is_empty() {
             st.memory.end_grace();
         } else {
