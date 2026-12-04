@@ -77,6 +77,7 @@ fn a_value_longer_than_any_string_is_07006() {
     assert_eq!(state(text("a".repeat(longest)), &varying), Ok((longest, None)));
     let bytes = |n: u32| Value::Binary(Binary::new(vec![1; usize::try_from(n).unwrap_or(0)]));
     let state = |v: Value, t: &DataType| conformed(v, t).map(|_| ()).map_err(|e| e.sqlstate());
-    assert_eq!(state(bytes(MAX_BINARY_LENGTH + 1), &DataType::VarBinary { length: MAX_BINARY_LENGTH }), past);
-    assert_eq!(state(bytes(MAX_BINARY_LENGTH), &DataType::VarBinary { length: MAX_BINARY_LENGTH }), Ok(()));
+    let longest = DataType::VarBinary { length: MAX_BINARY_LENGTH };
+    assert_eq!(state(bytes(MAX_BINARY_LENGTH + 1), &longest), Err(SqlState::RESTRICTED_DATA_TYPE));
+    assert_eq!(state(bytes(MAX_BINARY_LENGTH), &longest), Ok(()));
 }
