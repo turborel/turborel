@@ -116,6 +116,9 @@ one holds it WITH ADMIN OPTION. The owner's REVOKE takes the grant
 whichever owner made it, so a new owner revokes what the former owner
 granted. The holder's power ends at its next statement ([Managing users
 without the owner](../../operator/05-users.md#managing-users-without-the-owner)).
+REPLICATION_ADMIN *(extension)* is revoked so too, and its holder's next
+change of the replica group is refused ([Managing replication without
+the owner](../../operator/05-users.md#managing-replication-without-the-owner)).
 
 REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 
@@ -130,8 +133,8 @@ REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 ## PRIVILEGES
 
 None of privileges, as a user revokes only what it granted. Of roles, the
-revoker holds each WITH ADMIN OPTION, and of USER_ADMIN it is the
-database's owner.
+revoker holds each WITH ADMIN OPTION, and of USER_ADMIN or
+REPLICATION_ADMIN it is the database's owner.
 
 ## ERRORS
 
@@ -139,7 +142,7 @@ database's owner.
 |---|---|---|
 | 42000 | -102 | No `<drop behavior>` is written, or the statement is not written as the synopsis shows |
 | 42000 | -103 | A rule above is broken |
-| 42000 | -104 | The revoker holds a role named not WITH ADMIN OPTION, or revokes USER_ADMIN and is not the database's owner |
+| 42000 | -104 | The revoker holds a role named not WITH ADMIN OPTION, or revokes USER_ADMIN or REPLICATION_ADMIN and is not the database's owner |
 | 2B000 | -103 | RESTRICT, and a privilege, view, constraint, assertion, trigger or routine would be abandoned, a column or domain of a schema left without USAGE is of the collation, a grant of USAGE on the sequence generator, the registered XML Schema or the registered XQuery module, or a registered XML Schema or XQuery module using it, would be abandoned, or a column, view, constraint, generated column or grant would be lost or abandoned with a privilege on a distinct type or its function |
 | 23000 | -201 | A constraint no longer holds of the rows of a table reverted |
 | 25000 | -917 | The transaction is READ ONLY |
@@ -280,8 +283,8 @@ as of a registered XML Schema. SQL-86 has no REVOKE. ISO/IEC
 EXECUTE on a routine. Losing it over USAGE on a domain or collation is
 Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
-(T332). The role USER_ADMIN, and its revoke by the owner whoever granted
-it, are an extension.
+(T332). The roles USER_ADMIN and REPLICATION_ADMIN, and their revoke by
+the owner whoever granted them, are an extension.
 
 ## SEE ALSO
 

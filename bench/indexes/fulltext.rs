@@ -33,10 +33,8 @@ const THREADS: [usize; 3] = [1, 4, 8];
 /// times `DOCUMENTS` documents whatever the threads searching.
 const CORPUS_THREADS: usize = 4;
 
-/// The workloads, on each thread count. Inserts go into an empty index,
-/// then searches read one index of a fixed size, so the work of a search
-/// does not grow with the threads.
-pub fn workloads(bench: &Bench) {
+/// The inserts into an empty index alone, on each thread count.
+pub fn inserts(bench: &Bench) {
     for threads in THREADS {
         bench.measure_fresh(
             Case::new("insert, documents of 12 words, fulltext", "documents").threads(threads),
@@ -44,6 +42,13 @@ pub fn workloads(bench: &Bench) {
             |index| insert(&*index, threads, threads as u64 * DOCUMENTS),
         );
     }
+}
+
+/// The workloads, on each thread count. Inserts go into an empty index,
+/// then searches read one index of a fixed size, so the work of a search
+/// does not grow with the threads.
+pub fn workloads(bench: &Bench) {
+    inserts(bench);
     let total = CORPUS_THREADS as u64 * DOCUMENTS;
     let full: Arc<dyn Index> = Arc::from(index(bench));
     insert(&*full, CORPUS_THREADS, total);

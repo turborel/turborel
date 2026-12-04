@@ -35,6 +35,8 @@ fn api(message: String) -> SqlError {
     SqlError::new(Code::Api, message)
 }
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] sealed data is malformed: {why}"))
 }

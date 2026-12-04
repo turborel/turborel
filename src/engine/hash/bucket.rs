@@ -37,6 +37,8 @@ const NONE: u64 = u64::MAX;
 pub(super) type Entry = (Vec<u8>, Vec<u8>);
 
 /// The error for a page that is not a bucket's page.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a hash table's bucket page is malformed: {why}"))
 }
@@ -201,6 +203,23 @@ pub(super) fn find_counted(page: &[u8], key: &[u8], wanted: u32) -> Result<(Vec<
         }
     }
     Ok((out, to.saturating_sub(from)))
+}
+
+/// The most bytes the entries of one fragment take in `page`, their slots
+/// too, as `size` counts them. Every entry of a key is of its fragment, so
+/// no key's entries take more of the page than this. It reads the slots
+/// and lengths alone, and copies nothing.
+pub(super) fn widest(page: &[u8]) -> Result<usize> {
+    let (count, slots) = layout(page)?;
+    let (mut widest, mut run, mut last) = (0_usize, 0_usize, None);
+    for n in 0..count {
+        let (f, at) = slot(page, slots, n)?;
+        let bytes = entry_at(page, at, slots)?.1.1.saturating_sub(at).saturating_add(SLOT);
+        run = if last == Some(f) { run.saturating_add(bytes) } else { bytes };
+        last = Some(f);
+        widest = widest.max(run);
+    }
+    Ok(widest)
 }
 
 /// Adds the entry of `key` and `value`, of fragment `f`, to `page`, its
