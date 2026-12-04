@@ -34,7 +34,9 @@ A setting marked *node* is the node's alone
 ([Replication](../operator/09-replication.md)). Its value is never logged
 or kept with the database, which other nodes may share. It is given as
 the node starts, by `--set`, a configuration file, or the program before
-it opens the database, and it lasts while the node runs. SET DATABASE
+it opens the database, and it lasts while the node runs. A member of a
+replica group sets it so whether it is the primary or a backup, and keeps
+it as its role changes and as it fetches the primary's database. SET DATABASE
 changes such a setting for the running database alone, and
 INFORMATION_SCHEMA.SETTINGS shows its value with VALUE_SOURCE NODE. A
 plug-in may declare a setting of its own to be a node's.

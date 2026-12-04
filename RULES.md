@@ -1318,6 +1318,9 @@ as the core of its verification approach (§8).
 | D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
+| D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
+| D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
+| D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
 
 ### The project
 
@@ -41015,6 +41018,49 @@ and would hold again for a user made later of the same name. So DROP
 USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
+
+#### D3320. Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's
+
+A setting marked node (`Definition::node`) is the member's alone, never
+logged, and the manual says each member's file gives it. A replica's
+program used to hold every setting not read as the database opens until
+its node served as primary, as a database's setting is logged and only
+a primary logs. That held the node's too, so a backup ran with
+STORAGE.MAX_BYTES at 0 DEFAULT, told the group it had unlimited room, and
+the primary's room check (D1483) was weaker than configured. So the
+program splits what it defers. The node's settings are set on the
+database once it is opened to follow, before its node starts for a
+database served beside the default and once the server is made for the
+default, whatever the member's role. Only the database's wait. The test
+starts three members from files giving STORAGE.MAX_BYTES,
+MEMORY.LIMIT_BYTES, BACKUP.TARGETS and PLUGINS.REQUIRE_SIGNED, reads them
+as NODE on each, and has the primary refuse a change at a backup's cap,
+after that backup restarts and after a failover
+(`turboreld/test/node_settings.rs`).
+
+#### D3321. A database opened again in place keeps its node's values as they were, as no image or log holds them
+
+A deposition, a state transfer and a regroup end the database's service
+and begin it again from the state it had before it was first opened from
+its files (D57). Its database's values come back from its image and its
+log, but a node's are in neither, so a value given after the first
+opening, as the primary's settings given at start and every SIGHUP and
+SET DATABASE of a node's setting are, was lost, and a primary deposed ran
+with no cap. The state begun again takes the node's values of the state
+that ends (`Settings::take_node_values`), each a node's in both, and
+nothing else. The tests set the node's settings after the first opening
+and check each as NODE, and a change refused at the cap, after each of
+the three (`test/integration/node_settings_kept.rs`).
+
+#### D3322. A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile
+
+A backup applies the group's log and logs nothing, so a database's
+setting its file gives cannot be set there without forking the members'
+definitions. It is held, as before, and logged by the node once it serves
+as primary, so a file that differs from the group's value changes it at
+the next failover to that node. The manual says so beside the node's
+settings, which hold on every member at once (D3320), so nothing a
+backup's file gives is left unexplained.
 
 ## 2. Project layout
 

@@ -120,6 +120,7 @@ pub(super) fn newest() -> [&'static [Mutation]; 21] {
         &super::kept_costs::KEPT_COSTS,
         &super::connection_ends::CONNECTION_ENDS,
         &super::owner_recovery::OWNER_RECOVERY,
+        &super::node_settings::NODE_SETTINGS,
         &super::super::future_privileges::FUTURE_PRIVILEGES,
         &super::super::member_ports::MEMBER_PORTS,
         &super::super::wide_future::WIDE_FUTURE,
