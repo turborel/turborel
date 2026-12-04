@@ -80,6 +80,8 @@ pub mod kernels;
 #[cfg(feature = "database")]
 pub mod logs;
 pub mod ports;
+#[cfg(feature = "client")]
+pub mod ranges;
 #[cfg(feature = "server")]
 pub mod relay;
 #[cfg(feature = "replication")]

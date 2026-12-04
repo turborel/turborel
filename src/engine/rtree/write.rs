@@ -165,8 +165,16 @@ impl RTree {
         let (left, right) = entries.split_at_checked(split.at).ok_or_else(|| corrupt("a split position is past its entries"))?;
         let stamp = self.fresh_stamp()?;
         let (new, mut page) = self.inner.pool.new_page(self.inner.file)?;
-        let right =
-            Node { level: node.level, stamp: node.stamp, right: node.right, pending: false, retired: false, entries: right.to_vec() };
+        let overflowing = node.level == 0 && right.iter().any(Entry::overflowed);
+        let right = Node {
+            level: node.level,
+            stamp: node.stamp,
+            right: node.right,
+            pending: false,
+            retired: false,
+            overflowing,
+            entries: right.to_vec(),
+        };
         *page = right.bytes()?;
         drop(page);
         node.entries = left.to_vec();

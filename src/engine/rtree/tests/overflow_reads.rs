@@ -156,3 +156,51 @@ fn overflow_rows_are_read_in_turns_each_once() {
     assert_eq!(found, expected);
     assert!(found.len() > tree.inner.capacity.saturating_mul(3), "more than three turns");
 }
+
+/// Verifies: [DESIGN] D2894, D2752. A scan of a tree none of whose leaves
+/// holds an entry standing for overflow rows never enters the loop that
+/// looks for them, the whole tree and a window alike, and a scan of a tree
+/// holding one enters it and gives every one of its rows.
+#[test]
+fn only_a_leaf_holding_overflow_rows_is_read_for_them() {
+    let plain = tree();
+    fill(&plain, 0..2_000);
+    let window = Bounds::new([100.0_f64, 100.0_f64], [400.0_f64, 400.0_f64]).unwrap();
+    let before = scan::overflowing_reads();
+    assert_eq!(plain.scan(None).count(), 2_000);
+    let expected = (0..2_000).filter(|&i| window.intersects(point(i))).count();
+    assert_eq!(plain.scan(Some(window)).map(Result::unwrap).count(), expected);
+    assert_eq!(scan::overflowing_reads(), before, "the plain tree's scan never looks for overflow rows");
+    let duplicated = with_shared(0..300);
+    assert_eq!(markers(&duplicated).len(), 1);
+    let rows: Vec<u64> = duplicated.scan(Some(shared())).map(|e| e.unwrap().1).filter(|&row| row >= 10_000).collect();
+    assert_eq!(rows.len(), 300);
+    assert!(scan::overflowing_reads() > before, "the leaf holding the overflow rows is read for them");
+}
+
+/// Verifies: [DESIGN] D2896, D2752. Of two rectangles each standing for
+/// overflow rows, nearest neighbours give each rectangle's rows with its
+/// own rectangle, in the order an exhaustive sort gives, as each item of
+/// the search names its rectangle and generation by their place beside
+/// the queue.
+#[test]
+fn nearest_neighbours_keep_each_rectangles_overflow_rows_apart() {
+    let other = Bounds::new([300.0_f64, 300.0_f64], [305.0_f64, 310.0_f64]).unwrap();
+    let tree = with_shared(0..300);
+    for row in 0..300_u64 {
+        tree.insert(other, 20_000_u64.saturating_add(row)).unwrap();
+    }
+    assert_eq!(markers(&tree).len(), 2);
+    let budget = MemoryBudget::new(usize::MAX);
+    let query = Bounds::point([200.0_f64, 205.0_f64]).unwrap();
+    let mut expected: Vec<(f64, u64, Bounds)> = (0..2_000).map(|i| (query.distance(point(i)), u64::from(i), point(i))).collect();
+    expected.extend((10_000..10_300).map(|row| (query.distance(shared()), row, shared())));
+    expected.extend((20_000..20_300).map(|row| (query.distance(other), row, other)));
+    expected.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let found: Vec<(f64, u64, Bounds)> = tree.nearest(query, &budget).unwrap().map(|e| e.map(|(d, b, row)| (d, row, b)).unwrap()).collect();
+    assert_eq!(found.len(), expected.len());
+    assert!(
+        found.iter().zip(&expected).all(|(f, e)| f.1 == e.1 && f.2 == e.2 && f.0.total_cmp(&e.0).is_eq()),
+        "each row with its rectangle"
+    );
+}

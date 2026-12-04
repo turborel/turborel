@@ -4,8 +4,13 @@
 //! leaf, a count of rows not kept, overflow rows skipped by a scan, a look
 //! up, nearest neighbours, a join, a packed load or an estimate, a load's
 //! old generation dropped at once, an overflow tree the meta page does not
-//! name, generations given twice, and rows read in turns that stop at the
-//! first (D2890).
+//! name, generations given twice, rows read in turns that stop at the
+//! first (D2890), a leaf read for overflow rows that holds none or not
+//! read for them though it holds some (D2894), a join's pair of leaves
+//! paired as plain though one holds some (D2894), a node's unsound
+//! rectangle kept by the parse that judges them all at once (D2894), a
+//! nearest search's overflow rows named by another rectangle's place, and
+//! the list of their rectangles left uncharged as its queue grows (D2896).
 
 use super::{Mutation, Package};
 
@@ -21,10 +26,13 @@ const PACK: &str = "engine::rtree::tests::overflow_reads::a_packed_load_makes_lo
 const LOAD: &str = "engine::rtree::tests::overflow_reads::a_load_over_overflow_rows_keeps_them";
 const ESTIMATE: &str = "engine::rtree::tests::overflow_reads::estimates_count_overflow_rows";
 const TURNS: &str = "engine::rtree::tests::overflow_reads::overflow_rows_are_read_in_turns_each_once";
+const ONLY: &str = "engine::rtree::tests::overflow_reads::only_a_leaf_holding_overflow_rows_is_read_for_them";
+const NODE: &str = "src/engine/rtree/node.rs";
+const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWED != 0;\n";
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 16] = [
+pub const RTREE_OVERFLOW: [Mutation; 22] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -100,8 +108,8 @@ pub const RTREE_OVERFLOW: [Mutation; 16] = [
         package: Package::Core,
         breaks: "nearest neighbours skip every other overflow row",
         file: "src/engine/rtree/nearest.rs",
-        original: "(bounds, generation), row.checked_add(1))",
-        replacement: "(bounds, generation), row.checked_add(2))",
+        original: "let Some(from) = row.checked_add(1)",
+        replacement: "let Some(from) = row.checked_add(2)",
         integration: &[],
         unit: &[NEAREST],
     },
@@ -184,5 +192,65 @@ pub const RTREE_OVERFLOW: [Mutation; 16] = [
         replacement: "self.from = None;",
         integration: &[],
         unit: &[TURNS],
+    },
+    Mutation {
+        name: "rtree-overflow-every-leaf",
+        package: Package::Core,
+        breaks: "every leaf a scan reads is read by the loop that looks for overflow rows, a leaf of none too",
+        file: NODE,
+        original: FOUND,
+        replacement: "        self.overflowing = level == 0;\n",
+        integration: &[],
+        unit: &[ONLY],
+    },
+    Mutation {
+        name: "rtree-overflow-no-leaf",
+        package: Package::Core,
+        breaks: "no leaf is read for overflow rows, so a scan gives an entry standing for them as one row",
+        file: NODE,
+        original: FOUND,
+        replacement: "        self.overflowing = false;\n",
+        integration: &[],
+        unit: &[ONLY, PAST],
+    },
+    Mutation {
+        name: "rtree-overflow-nearest-place",
+        package: Package::Core,
+        breaks: "a nearest search names every overflow entry by the first one's place, so another rectangle's rows are sought",
+        file: "src/engine/rtree/nearest.rs",
+        original: "                Item::Rows(overflowed.len().saturating_sub(1), 0)\n",
+        replacement: "                Item::Rows(0, 0)\n",
+        integration: &[],
+        unit: &["engine::rtree::tests::overflow_reads::nearest_neighbours_keep_each_rectangles_overflow_rows_apart"],
+    },
+    Mutation {
+        name: "rtree-overflow-join-plain",
+        package: Package::Core,
+        breaks: "a join pairs two leaves as plain though one holds an entry standing for overflow rows, so that entry pairs as one row",
+        file: "src/engine/rtree/join.rs",
+        original: "            let plain = !left.overflowing && !right.overflowing;\n",
+        replacement: "            let plain = true;\n",
+        integration: &[],
+        unit: &["engine::rtree::tests::overflow_reads::a_join_pairs_every_overflow_row"],
+    },
+    Mutation {
+        name: "rtree-overflow-nearest-beside",
+        package: Package::Core,
+        breaks: "a nearest search's queue, grown, charges its own room alone, so the list beside it is no longer held (RULES.md D2896)",
+        file: "src/engine/rtree/nearest/runs.rs",
+        original: ".and_then(|own| own.checked_add(self.beside))",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::rtree::nearest::runs::tests::bytes_beside_the_runs_stay_charged_as_they_grow"],
+    },
+    Mutation {
+        name: "rtree-node-judged-sound",
+        package: Package::Core,
+        breaks: "a node's parse keeps a rectangle not finite or reversed, as it judges every one and refuses none (RULES.md D2894)",
+        file: NODE,
+        original: "            sound &= judged;\n",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::rtree::tests::damage::invalid_node_fields_are_refused"],
     },
 ];

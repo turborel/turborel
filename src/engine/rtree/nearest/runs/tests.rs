@@ -57,3 +57,19 @@ fn runs_charge_their_room_first() {
     assert_eq!(runs.pop().unwrap(), Some((1, 0)));
     assert_eq!(runs.pop().unwrap(), None);
 }
+
+/// Verifies: [DESIGN] RULES.md D2896. Bytes kept beside the runs are
+/// charged with their room in one reservation, and stay charged as the
+/// runs grow after.
+#[test]
+fn bytes_beside_the_runs_stay_charged_as_they_grow() {
+    let budget = MemoryBudget::new(usize::MAX);
+    let mut held = budget.reserve(0, "runs").unwrap();
+    let mut runs = Runs::new();
+    runs.add(3, [(1, 0), (3, 1), (2, 2)].into_iter(), &mut held).unwrap();
+    runs.hold_beside(100, &mut held).unwrap();
+    runs.add(1_000, (0..1_000_u64).map(|n| (n, n)), &mut held).unwrap();
+    let own = bytes::<(u64, u64)>(runs.arena.capacity(), runs.places.capacity(), runs.heads.capacity()).unwrap();
+    assert_eq!(Some(held.bytes()), own.checked_add(100));
+    assert_eq!(budget.reservations().len(), 1, "one reservation holds both");
+}

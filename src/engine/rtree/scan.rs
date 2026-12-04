@@ -9,13 +9,16 @@
 //! that may hold them (`stripe.rs`, RULES.md D1573). An entry standing for
 //! overflow rows gives each of them in turn, read from the overflow tree
 //! as the scan reaches it (`overflow.rs`, RULES.md D2752), whose rows the
-//! pin keeps until it ends.
+//! pin keeps until it ends. Whether a leaf holds such an entry is read
+//! once as it is parsed. A leaf of none, of a tree of no stripe, is read
+//! by the loop that reads a plain tree, which tests each entry against
+//! the window alone (RULES.md D2894).
 
 use std::sync::atomic::Ordering;
 
 use super::node::{Entry, Node};
 use super::overflow::Rows;
-use super::{Pin, RTree, Visit, Visits, corrupt};
+use super::{Pin, RTree, Stripe, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Result, SqlError};
 use crate::spatial::Bounds;
@@ -30,6 +33,10 @@ pub struct Scan {
     walk: Walk,
     entries: Vec<Entry>,
     at: usize,
+    /// Whether the leaf in `entries` holds no entry standing for overflow
+    /// rows and the tree has no stripe, so each entry is tested against
+    /// the window alone.
+    plain: bool,
     /// The overflow rows of the entry read last and its rectangle, if it
     /// stands for some.
     rows: Option<(Bounds, Rows)>,
@@ -38,7 +45,40 @@ pub struct Scan {
 
 impl Scan {
     pub(super) fn new(tree: RTree, bounds: Option<Bounds>) -> Scan {
-        Scan { walk: Walk::new(tree, bounds), entries: Vec::new(), at: 0, rows: None, failed: false }
+        Scan { walk: Walk::new(tree, bounds), entries: Vec::new(), at: 0, plain: true, rows: None, failed: false }
+    }
+
+    /// The next entry of the leaf in `entries` that the window and the
+    /// stripe hold, the place moved past it.
+    fn next_held(&mut self) -> Option<Entry> {
+        let (window, stripe) = (self.walk.bounds, self.walk.tree.stripe());
+        while let Some(&entry) = self.entries.get(self.at) {
+            self.at = self.at.saturating_add(1);
+            if held(window, stripe, entry.bounds) {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The next row of a leaf that holds an entry standing for overflow
+    /// rows, each of those rows in turn, or none once the leaf is done.
+    fn next_overflowing(&mut self) -> Option<Result<(Bounds, RowId)>> {
+        #[cfg(test)]
+        OVERFLOWING_READS.with(|n| n.set(n.get().saturating_add(1)));
+        loop {
+            if let Some(row) = self.next_row() {
+                return Some(row);
+            }
+            let entry = self.next_held()?;
+            if !entry.overflowed() {
+                return Some(Ok((entry.bounds, entry.id)));
+            }
+            match self.walk.tree.overflow_rows(&entry) {
+                Ok(rows) => self.rows = Some((entry.bounds, rows)),
+                Err(error) => return Some(Err(error)),
+            }
+        }
     }
 
     /// The next of the overflow rows being read, if any is left.
@@ -56,43 +96,68 @@ impl Scan {
 impl Iterator for Scan {
     type Item = Result<(Bounds, RowId)>;
 
+    /// A plain leaf's next entry the window holds, read here, and all else
+    /// out of line in `next_leaf`, so a consumer of the scan may take this
+    /// loop into its own as it took a plain tree's (RULES.md D2894).
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if self.plain
+            && let Some(entry) = self.next_plain()
+        {
+            return Some(Ok((entry.bounds, entry.id)));
+        }
+        self.next_leaf()
+    }
+}
+
+impl Scan {
+    /// The next entry of a plain leaf that the window holds, the place
+    /// moved past it.
+    #[inline]
+    fn next_plain(&mut self) -> Option<Entry> {
+        while let Some(&entry) = self.entries.get(self.at) {
+            self.at = self.at.saturating_add(1);
+            if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The next entry or row once the plain leaf in hand, if any, is done:
+    /// of a leaf that is not plain, or of the leaves read after it.
+    #[inline(never)]
+    fn next_leaf(&mut self) -> Option<Result<(Bounds, RowId)>> {
         if self.failed {
             return None;
         }
         loop {
-            if let Some(row) = self.next_row() {
-                self.failed = row.is_err();
-                return Some(row);
+            if self.plain
+                && let Some(entry) = self.next_plain()
+            {
+                return Some(Ok((entry.bounds, entry.id)));
             }
-            if let Some(&entry) = self.entries.get(self.at) {
-                self.at = self.at.saturating_add(1);
-                let striped = self.walk.tree.stripe().is_none_or(|s| s.holds(entry.bounds));
-                if self.walk.bounds.is_some_and(|b| !b.intersects(entry.bounds)) || !striped {
-                    continue;
-                }
-                if !entry.overflowed() {
-                    return Some(Ok((entry.bounds, entry.id)));
-                }
-                match self.walk.tree.overflow_rows(&entry) {
-                    Ok(rows) => self.rows = Some((entry.bounds, rows)),
-                    Err(error) => {
-                        self.failed = true;
-                        return Some(Err(error));
-                    }
-                }
-            } else {
-                match self.walk.leaf_into(&mut self.entries) {
-                    Ok(true) => self.at = 0,
-                    Ok(false) => return None,
-                    Err(error) => {
-                        self.failed = true;
-                        return Some(Err(error));
-                    }
+            if !self.plain
+                && let Some(found) = self.next_overflowing()
+            {
+                self.failed = found.is_err();
+                return Some(found);
+            }
+            match self.walk.leaf_into(&mut self.entries) {
+                Ok(Some(overflowing)) => (self.at, self.plain) = (0, !overflowing && self.walk.tree.stripe().is_none()),
+                Ok(None) => return None,
+                Err(error) => {
+                    (self.failed, self.plain) = (true, false);
+                    return Some(Err(error));
                 }
             }
         }
     }
+}
+
+/// Whether the window and the stripe of a scan hold `bounds`.
+fn held(window: Option<Bounds>, stripe: Option<Stripe>, bounds: Bounds) -> bool {
+    window.is_none_or(|b| b.intersects(bounds)) && stripe.is_none_or(|s| s.holds(bounds))
 }
 
 pub(super) struct Walk {
@@ -133,15 +198,16 @@ impl Walk {
         Ok(self.visit_into(&mut node)?.map(|id| (id, node)))
     }
 
-    /// The next leaf's entries, into `entries`, reusing both buffers;
-    /// false once the walk is done.
-    pub(super) fn leaf_into(&mut self, entries: &mut Vec<Entry>) -> Result<bool> {
+    /// The next leaf's entries, into `entries`, reusing both buffers, and
+    /// whether one of them stands for overflow rows; none once the walk
+    /// is done.
+    pub(super) fn leaf_into(&mut self, entries: &mut Vec<Entry>) -> Result<Option<bool>> {
         let mut node = std::mem::replace(&mut self.scratch, Node::empty(0, 0));
-        let mut found = false;
+        let mut found = None;
         while self.visit_into(&mut node)?.is_some() {
             if node.level == 0 {
                 std::mem::swap(&mut node.entries, entries);
-                found = true;
+                found = Some(node.overflowing);
                 break;
             }
         }
@@ -176,4 +242,19 @@ impl Walk {
         }
         Ok(Some(visit.id))
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The calls of this thread's scans to the loop that looks for
+    /// overflow rows and the stripe, for a test that a scan of a plain
+    /// tree never makes one.
+    static OVERFLOWING_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The calls of this thread's scans to the loop that looks for overflow
+/// rows and the stripe.
+#[cfg(test)]
+pub(super) fn overflowing_reads() -> u64 {
+    OVERFLOWING_READS.with(std::cell::Cell::get)
 }

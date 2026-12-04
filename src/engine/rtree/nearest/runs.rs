@@ -60,11 +60,13 @@ pub(super) struct Runs<T> {
     arena: Vec<T>,
     places: Vec<Run>,
     heads: BinaryHeap<Head<T>>,
+    /// The bytes its owner keeps beside it, charged with its own room.
+    beside: usize,
 }
 
 impl<T: Ord + Copy> Runs<T> {
     pub(super) fn new() -> Self {
-        Self { arena: Vec::new(), places: Vec::new(), heads: BinaryHeap::new() }
+        Self { arena: Vec::new(), places: Vec::new(), heads: BinaryHeap::new(), beside: 0 }
     }
 
     /// Adds the first `count` of `items` as one run, charging `held` for
@@ -110,6 +112,20 @@ impl<T: Ord + Copy> Runs<T> {
         Ok(Some(taken))
     }
 
+    /// Charges `held` for `beside` bytes its owner keeps beside the runs,
+    /// with the runs' own room, so one reservation holds both and a search
+    /// that keeps nothing beside them takes no other (RULES.md D2896).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget refuses the room.
+    pub(super) fn hold_beside(&mut self, beside: usize, held: &mut Reservation) -> Result<()> {
+        let own = bytes::<T>(self.arena.capacity(), self.places.capacity(), self.heads.capacity()).ok_or_else(exhausted)?;
+        held.resize(own.checked_add(beside).ok_or_else(exhausted)?)?;
+        self.beside = beside;
+        Ok(())
+    }
+
     /// Forgets every item, keeping the room already reserved.
     pub(super) fn clear(&mut self) {
         self.arena.clear();
@@ -126,7 +142,7 @@ impl<T: Ord + Copy> Runs<T> {
         if (arena, runs, heads) == (self.arena.capacity(), self.places.capacity(), self.heads.capacity()) {
             return Ok(());
         }
-        held.resize(bytes::<T>(arena, runs, heads).ok_or_else(exhausted)?)?;
+        held.resize(bytes::<T>(arena, runs, heads).and_then(|own| own.checked_add(self.beside)).ok_or_else(exhausted)?)?;
         self.arena.try_reserve_exact(arena.saturating_sub(self.arena.len())).map_err(|_| exhausted())?;
         self.places.try_reserve_exact(runs.saturating_sub(self.places.len())).map_err(|_| exhausted())?;
         self.heads.try_reserve_exact(heads.saturating_sub(self.heads.len())).map_err(|_| exhausted())?;

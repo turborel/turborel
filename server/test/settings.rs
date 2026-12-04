@@ -188,7 +188,7 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
 /// names, the database's then the server's, each with its default, the
 /// values it takes, when a change takes effect, whether a session sets
 /// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. The
-/// server's are those of its default, SERVER.DATABASES among them
+/// server's, CLUSTER's among them (RULES.md D3104), are those of its default, SERVER.DATABASES among them
 /// (RULES.md D1551). It lists no setting that is not declared.
 #[test]
 fn appendix_c_lists_every_setting_as_declared() {
@@ -198,7 +198,7 @@ fn appendix_c_lists_every_setting_as_declared() {
     let mut listed = db.settings().unwrap();
     listed.sort_by(|a, b| a.definition.name.cmp(&b.definition.name));
     let (server, own): (Vec<_>, Vec<_>) =
-        listed.iter().partition(|l| l.definition.name.starts_with("SERVER.") || l.definition.name.starts_with("REPLICATION."));
+        listed.iter().partition(|l| ["SERVER.", "REPLICATION.", "CLUSTER."].iter().any(|p| l.definition.name.starts_with(p)));
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doc/appendix/c-settings.md");
     let page = std::fs::read_to_string(path).unwrap();
     for (heading, section) in

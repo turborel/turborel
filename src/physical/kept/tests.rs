@@ -328,3 +328,44 @@ fn a_hash_join_is_of_the_shape_of_one_by_more_keys() {
     assert!(!same_shape(&three, &two), "fewer keys");
     assert!(!same_shape(&two, &join(vec![key(4, 1), key(2, 0)])), "another key");
 }
+
+/// A routine that gives its argument, for a call whose identity counts.
+struct Given;
+
+impl crate::functions::ScalarFunction for Given {
+    fn name(&self) -> &'static str {
+        "GIVEN"
+    }
+    fn return_type(&self, _: &[DataType]) -> Result<DataType> {
+        Ok(INT)
+    }
+    fn call(&self, args: &[Value]) -> Result<Value> {
+        Ok(args.first().cloned().unwrap_or(Value::Null))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2895, D613. A `?` of a probe placed by an
+/// expression is the same as one placed by the same expression part by
+/// part, and another if a constant of it is of another form, as `1.0` is
+/// of `1`, or a routine it calls is another bound alike. So a plan of one
+/// shape is kept only if its placing is that of the plan it stands for.
+#[test]
+fn a_probe_slot_is_the_same_only_by_the_same_expression() {
+    use crate::functions::ScalarRef;
+    use crate::value::ArithOp;
+    use std::sync::Arc;
+    let shifted = |n: Value| ProbeSlot {
+        expr: Some(Box::new(Expr::Arith(Box::new(Expr::Dynamic(slot(0))), ArithOp::Add, Box::new(Expr::Const(n))))),
+        ..ProbeSlot::of(Place::Key(0), slot(0))
+    };
+    assert_eq!(shifted(int(1)), shifted(int(1)), "the same expression");
+    assert_ne!(shifted(int(1)), shifted(Value::Exact(Decimal::new(10, 1))), "a constant of another form");
+    assert_ne!(shifted(int(1)), ProbeSlot::of(Place::Key(0), slot(0)), "the slot alone");
+    let routine = ScalarRef(Arc::new(Given));
+    let called = |f: &ScalarRef| ProbeSlot {
+        expr: Some(Box::new(Expr::Call(f.clone(), vec![Expr::Dynamic(slot(0))]))),
+        ..ProbeSlot::of(Place::Key(0), slot(0))
+    };
+    assert_eq!(called(&routine), called(&routine), "one routine bound once");
+    assert_ne!(called(&routine), called(&ScalarRef(Arc::new(Given))), "another bound alike");
+}

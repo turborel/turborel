@@ -19,7 +19,7 @@ use super::probe::{Compared, placed_as_is};
 use crate::db::State;
 use crate::error::{Code, Result, fail};
 use crate::index::Probe;
-use crate::logical::{Cond, Expr, Placing, Slot, filled_expr_as};
+use crate::logical::{Cond, Expr, Placing, Slot, filled_expr_as, same_held};
 use crate::value::{CompOp, DataType, Value, cast_warned, held};
 
 mod filled;
@@ -56,11 +56,11 @@ impl ProbeSlot {
 }
 
 impl PartialEq for ProbeSlot {
-    /// One place and slot, and expressions written alike, as an
-    /// expression compares no other way.
+    /// One place and slot, and the same expressions part by part, an
+    /// expression not known to be the same taken as another (RULES.md
+    /// D2895).
     fn eq(&self, other: &ProbeSlot) -> bool {
-        let written = |e: &Option<Box<Expr>>| e.as_ref().map(|e| format!("{e:?}"));
-        self.place == other.place && self.slot == other.slot && written(&self.expr) == written(&other.expr)
+        self.place == other.place && self.slot == other.slot && same_held(self.expr.as_deref(), other.expr.as_deref())
     }
 }
 
