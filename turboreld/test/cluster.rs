@@ -243,6 +243,15 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut round = 0u32;
     let first = cluster.client(0);
     assert!(eventually(|| first.prepare_ranges(&[1, 2]).is_ok()), "the cluster serves:\n{}", cluster.told());
+    // A key ending in an even digit is range 1's, an odd one range 2's.
+    let writes = || {
+        let mut txn = first.begin();
+        txn.put("probe0", "x");
+        txn.put("probe1", "x");
+        txn.commit()
+    };
+    let mut last = None;
+    assert!(eventually(|| writes().map_err(|e| last = Some(e.to_string())).is_ok()), "both ranges take writes: {last:?}\n{}", cluster.told());
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
         let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
