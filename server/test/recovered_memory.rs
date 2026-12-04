@@ -7,20 +7,22 @@
 //! committed is held by every member at the end.
 
 use turborel::db::Database;
+use turborel::error::Code;
 use turborel::log::HELD_LOG_SHARE;
 use turborel::value::{Decimal, Value};
 use turborel_replication::driver::LOG_HELD;
+use turborel_test_support::database::rows;
 
 use crate::common::Scratch;
 use crate::replication::{Node, eventually, on_primary, ports, start};
 
-/// The budget each member runs with, 32 MiB, so the rows written pass it
-/// several times over.
-const BUDGET: usize = 32 << 20;
+/// The budget each member runs with, 8 MiB, so the rows written pass it
+/// and the peak its log may reach.
+const BUDGET: usize = 8 << 20;
 /// The rounds of a member stopped and started again.
 const ROUNDS: u64 = 4;
 /// Transactions written in each phase of a round.
-const PHASE: u64 = 40;
+const PHASE: u64 = 60;
 /// Rows a transaction inserts, as the issue's workload does.
 const BATCH: u64 = 10;
 /// The characters of each row's filler.
@@ -31,20 +33,24 @@ fn budgeted(node: &Node) {
     node.db.set_setting("MEMORY.BUDGET_BYTES", &Value::Exact(Decimal::new(i128::try_from(BUDGET).unwrap(), 0))).unwrap();
 }
 
-/// The bytes `db`'s replica log holds, as MEMORY_RESERVATIONS shows them.
-fn log_held(db: &Database) -> Option<usize> {
+/// The bytes `db`'s replica log holds, as MEMORY_RESERVATIONS shows them,
+/// none if no reservation is the log's, or the refusal of a database not
+/// open to sessions yet.
+fn log_held(db: &Database) -> Result<Option<usize>, Code> {
     let sql = format!("SELECT BYTES FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS WHERE RESERVED_BY = '{LOG_HELD}'");
-    let rows = turborel_test_support::database::rows(&db.session("Y"), &sql).ok()?;
-    rows.first().and_then(|b| b.parse().ok())
+    let rows = rows(&db.session("Y"), &sql)?;
+    Ok(rows.first().and_then(|b| b.parse().ok()))
 }
 
-/// Checks each member's log within its share of the budget at its peak,
-/// half of it (`HELD_LOG_SHARE`), and its reservations within the limit
-/// plus that peak, as the log alone may pass the limit.
+/// Checks the log of each member open to sessions within the peak its
+/// share of the budget allows (`HELD_LOG_SHARE`), half the budget, and its
+/// reservations within the limit and that peak, as the log alone may pass
+/// the limit.
 fn within_budget(nodes: &[Node]) {
     let peak = BUDGET / HELD_LOG_SHARE * 8;
     for node in nodes {
-        let held = log_held(&node.db).expect("the replica's log is counted in MEMORY_RESERVATIONS");
+        let Ok(held) = log_held(&node.db) else { continue };
+        let held = held.expect("the replica's log is counted in MEMORY_RESERVATIONS");
         assert!(held <= peak, "a log of {held} bytes, past {peak}");
         let (limit, reserved) = node.db.memory().unwrap();
         assert!(reserved <= limit + peak, "{reserved} reserved of {limit}");
@@ -95,7 +101,7 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
     let mut nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, me == 1)).collect();
     nodes.iter().for_each(budgeted);
     on_primary(&nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE R (K INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)").map_err(|e| e.code)
+        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE R (K INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)").map(drop).map_err(|e| e.code)
     });
     let mut next = written(&nodes, 0);
     for round in 0..ROUNDS {
