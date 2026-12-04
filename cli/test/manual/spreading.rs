@@ -2,7 +2,7 @@
 //! run as printed, on a group of three members in one process, as the
 //! chapter of replication's are (`replication.rs`).
 
-use super::replication::{connected, eventually, member, ports};
+use super::replication::{connected, eventually, member, owned, ports};
 use super::{Client, Example, examples};
 use crate::common::Scratch;
 
@@ -18,8 +18,8 @@ fn the_spreading_examples_run_as_printed() {
     let ports = ports(3);
     let group: Vec<_> = (1..=3).map(|me| member(&scratch, me, &ports, &runtime)).collect();
     let first = &group[0];
-    assert!(eventually(|| first.replica.driver().serving().is_some() && first.db.create_user("OWNER", b"x").is_ok()));
-    first.db.set_owner("OWNER").unwrap();
+    assert!(eventually(|| first.replica.driver().serving().is_some()));
+    owned(&first.db);
     assert!(eventually(|| connected(&first.db) == Some(3)), "its links are up");
     first
         .db

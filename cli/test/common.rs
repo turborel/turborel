@@ -93,10 +93,12 @@ pub struct Seat {
 
 /// Runs `text` as standard input, `typed` if so, at `seat`, with the
 /// command line `args` besides the connection's to `server` as X, over an
-/// SQL-agent as the program does.
+/// SQL-agent as the program does. It connects over plain TCP, chosen by
+/// `--tls-mode disable`, as the test's server offers no TLS and these
+/// tests are of the session, not of TLS (`tls_modes.rs`).
 pub fn session(server: &Running, args: &[&str], text: &str, typed: bool, mut seat: Seat) -> Script {
     let port = server.address.port().to_string();
-    let mut line: Vec<String> = ["-U", "X", "-p", port.as_str()].iter().map(|a| (*a).to_owned()).collect();
+    let mut line: Vec<String> = ["-U", "X", "-p", port.as_str(), "--tls-mode", "disable"].iter().map(|a| (*a).to_owned()).collect();
     line.extend(args.iter().map(|a| (*a).to_owned()));
     let environment = std::mem::take(&mut seat.environment);
     let env = |name: &str| environment.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone());
