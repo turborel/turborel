@@ -629,6 +629,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 10-runtime	decision	D3070	538fd1bd17cd0955	
+10-runtime	decision	D3326	0000000000000000	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
