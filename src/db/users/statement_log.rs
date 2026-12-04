@@ -236,9 +236,9 @@ mod tests {
         bad[at] = b'a';
         assert!(logged(&mut Reader::new(&bad, "entry")).is_err(), "no SQLSTATE");
         for on in [true, false] {
-            let mut out = Vec::new();
-            put_statement_log(&mut out, "BOB", on);
-            let read = statement_log_change(&mut Reader::new(&out, "switch")).unwrap();
+            let mut switch = Vec::new();
+            put_statement_log(&mut switch, "BOB", on);
+            let read = statement_log_change(&mut Reader::new(&switch, "switch")).unwrap();
             assert!(matches!(read, Change::UserStatementLog { ref name, on: was } if name == "BOB" && was == on), "{on}");
         }
     }
