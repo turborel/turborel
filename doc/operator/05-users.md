@@ -619,11 +619,13 @@ logged, so on a group of replicas a holder turns it on at the primary
 and every member follows, a backup promoted among them, and it holds
 across a restart. SET DATABASE runs while it is ON, so the holder turns
 it OFF again, and so may the owner. The node's hold, DATABASE.HOLD and
-its message, stays the host's, set in the configuration file and taken
-again on SIGHUP, never by SQL
+its message, is not the holder's. It is the node's own stop switch, set
+from the host by `--set` or the configuration file and taken again on
+SIGHUP, and SQL sets it for no one, the owner included
 ([A hold on a database](03-databases.md#a-hold-on-a-database)). The
 owner grants OPERATOR to whom it chooses, so a hold a holder could lift
-would be one the owner could lift too. A grant is a change, so grant the
+would be one the owner could lift too. A holder asking for it is
+refused as the owner is, SQLSTATE 42000, and told where it is set. A grant is a change, so grant the
 role before the database is read only. A user without the role is
 refused the switch with SQLSTATE 42000, as any of the operator's
 settings, whatever other role it holds.
@@ -678,7 +680,7 @@ SET DATABASE DATABASE.READ_ONLY = 'OFF';
 
 ```
 OK
-turborel: SQLCODE -104 (SQLSTATE 42000): DATABASE.HOLD is the node's, which the host sets; SQL may not
+turborel: SQLCODE -104 (SQLSTATE 42000): DATABASE.HOLD is the node's own, which SQL sets for no one; its operator gives it by turboreld's --set or configuration file, which SIGHUP reads again
 OK
 ```
 

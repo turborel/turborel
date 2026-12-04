@@ -43,7 +43,7 @@ pub const SETTINGS_PLUGINS: [Mutation; 12] = [
         package: Package::Core,
         breaks: "the owner sets a host plug-in's setting with SET DATABASE",
         file: "src/db/session.rs",
-        original: "        if host {\n            return fail(Code::Privilege, format!(\"[DESIGN] {} is the node's, which the host sets; SQL may not\", definition.name));\n        }\n        if let Some(refused)",
+        original: "        if host {\n            return fail(Code::Privilege, host_set(&definition.name));\n        }\n        if let Some(refused)",
         replacement: "        if let Some(refused)",
         integration: &["host_plugins::eviction::a_host_policy_changes_which_pages_are_evicted"],
         unit: &[],

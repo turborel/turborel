@@ -587,9 +587,11 @@ DATABASE.HOLD is the node operator's hold on the database, OFF, READ_ONLY
 or REFUSED. Where DATABASE.READ_ONLY is the database's, set by the owner
 or a holder of OPERATOR, the hold is the node's, given by `--set` or the
 configuration file, never logged or kept, and never set by SQL, so the
-owner it holds cannot lift it. A holder of OPERATOR sets it in SQL no
-more than the owner does, as the owner grants that role to whom it
-chooses. A change takes effect at once. SIGHUP reads the configuration file
+owner it holds cannot lift it. It is the node's own stop switch, set
+from the host, and SQL sets it for no one. A holder of OPERATOR is
+refused it as the owner is, SQLSTATE 42000, told where it is set, since
+the owner grants that role to whom it chooses and a hold a holder could
+lift would be one the owner could lift through it. A change takes effect at once. SIGHUP reads the configuration file
 again and takes the hold and its message from it, for the default and
 for each database served beside it, so a hold is put on and lifted with
 no restart ([turboreld](02-turboreld.md)). It holds across a restart as

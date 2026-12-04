@@ -133,7 +133,7 @@ fn the_hold_stays_the_hosts() {
             assert_eq!(refusal(&db, user, sql), (Code::Privilege, "42000".to_owned()), "{user} {sql}");
         }
         let e = db.session("OPS").run(sql).unwrap_err();
-        assert!(e.msg.contains("which the host sets"), "{}", e.msg);
+        assert!(e.msg.contains("SQL sets for no one") && e.msg.contains("configuration file"), "{}", e.msg);
     }
     db.set_setting("DATABASE.HOLD", &Value::Char("READ_ONLY".into())).unwrap();
     let ops = db.session("OPS");
