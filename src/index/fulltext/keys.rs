@@ -144,8 +144,16 @@ pub(super) fn overflow_key(term: &[u8], docno: DocNo, chunk: u16) -> Vec<u8> {
 
 /// The key of the document numbered `docno`.
 pub(super) fn number_key(docno: DocNo) -> Vec<u8> {
-    let mut key = vec![NUMBER];
-    key.extend_from_slice(&docno_bytes(docno));
+    number_key_bytes(docno).to_vec()
+}
+
+/// The key of the document numbered `docno`, on the stack, for a look up
+/// that keeps no copy of it (RULES.md D2906).
+pub(super) fn number_key_bytes(docno: DocNo) -> [u8; 1 + DOCNO_BYTES] {
+    let mut key = [NUMBER; 1 + DOCNO_BYTES];
+    if let Some(rest) = key.get_mut(1..) {
+        rest.copy_from_slice(&docno_bytes(docno));
+    }
     key
 }
 

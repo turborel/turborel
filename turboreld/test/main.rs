@@ -51,4 +51,7 @@ mod recovered;
 mod replication;
 mod subcommands;
 mod taken_out;
+// SIGHUP is Unix's.
+#[cfg(unix)]
+mod targets;
 mod users;

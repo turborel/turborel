@@ -157,14 +157,28 @@ impl Decimal {
     /// Units and a power of ten that are each an `f64` exactly give it by
     /// one division, which rounds once. Any other is read from its digits,
     /// as Rust's parsing rounds to nearest. NaN only if parsing failed,
-    /// which it cannot.
+    /// which it cannot. The units of the first are taken as an `i64`, one
+    /// instruction to an `f64` where an `i128` takes a library call, and
+    /// it is inlined, as every approximate operation on an exact number
+    /// comes here. The others are apart.
+    #[inline]
     pub fn to_f64(&self) -> f64 {
-        let power = usize::try_from(self.scale).ok().and_then(|s| EXACT_POWERS.get(s));
-        match power {
-            Some(power) if self.units.unsigned_abs() <= EXACT_UNITS => nearest_f64(self.units) / power,
-            _ if self.scale == 0 => nearest_f64(self.units),
-            _ => format!("{}e-{}", self.units, self.scale).parse().unwrap_or(f64::NAN),
+        if let Some(power) = usize::try_from(self.scale).ok().and_then(|s| EXACT_POWERS.get(s))
+            && let Ok(units) = i64::try_from(self.units)
+            && units.unsigned_abs() <= EXACT_UNITS
+        {
+            return exact_f64(units) / power;
         }
+        self.rounded_f64()
+    }
+
+    /// `to_f64` of units or a power of ten not each an `f64` exactly.
+    #[cold]
+    fn rounded_f64(&self) -> f64 {
+        if self.scale == 0 {
+            return nearest_f64(self.units);
+        }
+        format!("{}e-{}", self.units, self.scale).parse().unwrap_or(f64::NAN)
     }
 
     /// Strip trailing fractional zeros so that 1.50 and 1.5 look the same,
@@ -194,7 +208,7 @@ const EXACT_POWERS: [f64; 23] =
     [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
 
 /// The most units an `f64` holds exactly with every integer below, 2^53.
-const EXACT_UNITS: u128 = 1 << f64::MANTISSA_DIGITS;
+const EXACT_UNITS: u64 = 1 << f64::MANTISSA_DIGITS;
 
 /// The `f64` nearest to `n`.
 #[expect(
@@ -203,6 +217,18 @@ const EXACT_UNITS: u128 = 1 << f64::MANTISSA_DIGITS;
     reason = "RULES.md R-DEV-3: the nearest f64 is the intent, and std has no i128-to-f64 conversion function"
 )]
 fn nearest_f64(n: i128) -> f64 {
+    n as f64
+}
+
+/// `n`, of at most `EXACT_UNITS` in magnitude, as the `f64` that holds it
+/// exactly.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "RULES.md R-DEV-3: n is within 2^53, so the f64 holds it exactly, and std has no i64-to-f64 conversion function"
+)]
+#[inline]
+fn exact_f64(n: i64) -> f64 {
     n as f64
 }
 
@@ -302,18 +328,21 @@ mod tests {
     ///
     /// Decision `power.is_some() && units <= 2^53`, then `scale == 0`. The
     /// MC/DC pair (TT, FT) shows the power, 1E-23 against 1E-22, and (TT,
-    /// TF) shows the units, 2^53 against 2^53 + 1 at scale 1. A scale of 0
-    /// past 2^53 is cast. Regression test (R-TEST-7). It fails without the
+    /// TF) shows the units, 2^53 against 2^53 + 1 at scale 1, and -2^53
+    /// is within as 2^53 is. Units are first taken as an `i64`, which only
+    /// units past 2^53 fail, so that term adds no pair. A scale of 0 past
+    /// 2^53 is cast. Regression test (R-TEST-7). It fails without the
     /// fix, where the units and the power were each rounded and then their
     /// quotient, so the values below were one place off.
     #[test]
     fn to_f64_rounds_once() {
-        let cases: [(i128, u32, f64); 8] = [
+        let cases: [(i128, u32, f64); 9] = [
             (1, 22, 1e-22),                                                                      // T T
             (1, 23, 1e-23),                                                                      // F T
             (13, 38, 1.3e-37),                                                                   // F T
             (9_007_199_254_740_992, 1, 900_719_925_474_099.2),                                   // T T
             (9_007_199_254_740_993, 1, 900_719_925_474_099.3),                                   // T F
+            (-9_007_199_254_740_992, 1, -900_719_925_474_099.2),                                 // T T
             (20_062_827_503_801_437_255_781_353_093_375_376_325, 1, 2.006_282_750_380_143_9e36), // T F
             (-94_064_182_737_892_138_642_800_473_590_285_821_601, 2, -9.406_418_273_789_214e35), // T F
             (45_707_023_208_350_855_981_026_425_969_163_772_549, 38, 0.457_070_232_083_508_55),  // F T

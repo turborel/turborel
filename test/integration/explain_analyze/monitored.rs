@@ -29,7 +29,6 @@ fn watched(dir: &std::path::Path) -> Database {
     )
     .unwrap();
     let owner = db.session("OWNER");
-    exec(&owner, "CREATE ROLE MONITOR").unwrap();
     exec(&owner, "GRANT MONITOR TO M").unwrap();
     owner.commit().unwrap();
     db

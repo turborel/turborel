@@ -100,6 +100,11 @@ impl Scram {
         Scram { binding, ..self }
     }
 
+    /// The channel binding it takes, as `channel_binding` set it.
+    pub fn binding(&self) -> ChannelBinding {
+        self.binding
+    }
+
     /// It, its keys kept in `cache` and taken from it, which its clones
     /// share.
     #[must_use]
@@ -118,7 +123,12 @@ impl Scram {
     fn prove(&mut self, challenge: &[u8]) -> Result<Vec<u8>> {
         let Some(exchange) = &mut self.exchange else { return Err(crate::connection::failed("[DESIGN] SCRAM was not begun")) };
         if self.binding == ChannelBinding::Require && !exchange.is_bound() {
-            return Err(refused("channel binding is required, and this connection is not bound"));
+            // Named as the setting is, so a program sees how to take it
+            // unbound, knowingly (RULES.md D3213).
+            return Err(refused(
+                "channel binding is required, and this connection is not bound: TLS alone binds one, TLS 1.2 only by a certificate \
+                 that defines a binding, and channel_binding prefer takes it unbound, chosen knowingly",
+            ));
         }
         let first = exchange.read(challenge).map_err(|e| Failure::from(&e))?;
         let keys = match &self.cache {

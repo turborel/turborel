@@ -32,21 +32,22 @@ ROLLBACK undoes it.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or holds the role OPERATOR.
 3. The database's files are kept in a store.
 4. The directory is of a copy of the database.
 5. The copy has no copy of its own, and is not open in the same process.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner's, or a user's granted the role OPERATOR
+([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
 | TB910 | -910 | The database is not kept in a store, the directory is of no copy of it, or the copy has copies or is open |
 | TB915 | -915 | The store cannot be written |
 

@@ -1108,10 +1108,10 @@ as the core of its verification approach (§8).
 | D1888 | Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly |
 | D1889 | Turborel's own histories are checked at every isolation level |
 | D2480 | A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL |
-| D2481 | The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else |
+| D2481 | The role BACKUP lets a user take backups and restore points and read the backup views, and nothing else |
 | D2482 | MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back |
 | D2483 | A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark |
-| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing |
+| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, as the owner |
 | D2485 | The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it |
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
@@ -1184,15 +1184,23 @@ as the core of its verification approach (§8).
 | D2793 | A user created takes its limits, its way of signing in and its default role in the record that makes it |
 | D2794 | A new verifier and the way of signing in that SIGN IN BY gives with it are one record |
 | D2795 | A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did |
+| D2796 | The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has |
+| D2797 | A user's record takes the user's default role away by a flag of its own, and sets limits taken away |
+| D2798 | A user dropped may create roles no more by the record that drops it |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 | D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
+| D2903 | An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place |
+| D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
+| D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
+| D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
 | D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
@@ -1200,6 +1208,7 @@ as the core of its verification approach (§8).
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
+| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -1207,6 +1216,17 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3000 | MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped |
+| D3001 | The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages |
+| D3002 | A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner |
+| D3003 | The operator's settings bound what the node gives the database and change nothing of what the data is |
+| D3004 | A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01 |
+| D3005 | A holder of USER_ADMIN manages no holder of OPERATOR, and makes neither role a user's default |
+| D3006 | A holder of a predefined role is read from the grants at each statement, so a revoke takes the power from the holder's next statement |
+| D3007 | SIGHUP takes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA again from the configuration file as a start would |
+| D3008 | A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back |
+| D3009 | A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be |
+| D3010 | OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either |
 | D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
 | D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
 | D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
@@ -1216,7 +1236,23 @@ as the core of its verification approach (§8).
 | D3036 | A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text |
 | D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
+| D3050 | The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed |
+| D3051 | A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused |
+| D3052 | A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened |
+| D3053 | SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too |
+| D3054 | The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP |
+| D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
+| D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
+| D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
+| D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
+| D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
+| D3213 | A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly |
+| D3214 | TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike |
+| D3215 | `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them |
+| D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
+| D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 
 ### The project
 
@@ -1252,6 +1288,7 @@ crates below are the only exceptions, each listed as its crate's
 | `turborel-cli` | rpassword | a password read without its echo (D46) |
 | `turboreld` | tokio | the program's runtime and its signals (D42) |
 | `turboreld` | rpassword | a password read without its echo (D46) |
+| `turboreld` | rcgen | a database's own certificate authority, `tls init` (D3215) |
 | `turborel-test-support` | tokio, with the features `client` or `server` | a server for tests to connect to |
 | `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
@@ -3174,8 +3211,9 @@ pluggable log allows replicated or remote ones.
 
 Password hashing, TLS, encryption at rest and cryptographic hashes may
 use vetted crates. They do so only in the crates beside the core, the
-server, the client, the protocol, `turborel-aes` and the test support
-crate, and in a plug-in's own program. The core stays free of
+server, the client, the protocol, `turborel-aes`, `turboreld` for its
+certificates (D3215) and the test support crate, and in a plug-in's own
+program. The core stays free of
 dependencies (D3). Cryptography
 written here would be unreviewed and likely wrong, and a server needs it.
 
@@ -3191,7 +3229,15 @@ R-SAFE-4 requires this record of each dependency.
 | aws-lc-rs | 1.18.2 | ISC AND (Apache-2.0 OR ISC) | all cryptography |
 | rustls | 0.23.46 | Apache-2.0, ISC or MIT | TLS, in the client only under feature `tls` |
 | tokio-rustls | 0.26.6 | MIT or Apache-2.0 | TLS in the server |
-| rcgen | 0.14.10 | MIT or Apache-2.0 | test certificates, test support feature `tls` |
+| rcgen | 0.14.10 | MIT or Apache-2.0 | certificates of `turboreld tls init` (D3215), and of tests |
+| pem | 4.0.0 | MIT | rcgen's PEM |
+| yasna | 0.6.0 | MIT or Apache-2.0 | rcgen's DER |
+| time | 0.3.55 | MIT or Apache-2.0 | rcgen's dates |
+| time-core | 0.1.9 | MIT or Apache-2.0 | rcgen's dates |
+| deranged | 0.5.9 | MIT or Apache-2.0 | rcgen's dates |
+| num-conv | 0.2.2 | MIT or Apache-2.0 | rcgen's dates |
+| powerfmt | 0.2.1 | MIT or Apache-2.0 | rcgen's dates |
+| base64 | 0.23.1 | MIT or Apache-2.0 | rcgen's PEM |
 | rustls-native-certs | 0.8.5 | Apache-2.0, ISC or MIT | platform roots, client feature `system-roots` |
 | security-framework | 3.7.0 | MIT or Apache-2.0 | macOS keychain |
 | security-framework-sys | 2.17.0 | MIT or Apache-2.0 | macOS keychain |
@@ -4181,8 +4227,10 @@ SERVER.MAX_CONNECTIONS connections are served. Past them a connection is
 refused with a reply that tells why (SQLSTATE 08004), while fewer than
 SERVER.MAX_REFUSALS refusals are in flight. Past those it is closed at
 once (`server/src/server.rs`). A refused connection holds its place until
-its client closes it, or for a bounded while (`Wire::close_refusing`).
-So a flood of connections costs a bounded number of replies.
+its refusal is sent and its side shut down. What its client still sends
+is then read for a bounded while before the close, as for every
+connection the server closes (D3090). So a flood of connections costs a
+bounded number of replies.
 
 An operator ends a connection with `END CONNECTION id`, or cancels its
 work with `CANCEL CONNECTION id` (the owner only, else SQLCODE -104). A
@@ -4274,7 +4322,10 @@ new password ends none, since they proved themselves at login.
 The owner is a user, the first one created or another made owner, so a
 database never has users but no owner. The first user owns it in the
 record that makes it (D2791), and a user created takes its limits, way
-of signing in and default role in that record too (D2793). Only the owner runs
+of signing in and default role in that record too (D2793). The limits
+and default role one ALTER USER changes are one record too (D2796), and
+a user dropped may create roles no more by its record (D2798). Only the
+owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -9916,8 +9967,9 @@ and its owner answers for the rest. This limit is stated in the manual.
 
 #### D204. TLS by mode, and channel binding disabled, preferred or required
 
-`tls_mode` is `disable`, `prefer` (the default), `require`, `verify-ca`
-or `verify-full`, for TCP alone, as a local socket is private.
+`tls_mode` is `disable`, `prefer`, `require`, `verify-ca` or
+`verify-full` (the default, D3210), for TCP alone, as a local socket is
+private.
 `prefer` and `require` encrypt and check that the server holds its
 certificate's key, not who signed it. They keep out an eavesdropper,
 not a server in the middle. `verify-ca` checks the certificate against
@@ -9927,7 +9979,8 @@ TLS stream begins with its handshake, so `prefer` reconnects in the
 clear when the server is reached but its handshake fails. It never
 doubles the wait for a server that cannot be reached.
 
-`channel_binding` is `disable`, `prefer` or `require`. `disable` makes
+`channel_binding` is `disable`, `prefer` or `require`, by default
+`require` over TLS its mode verifies and `prefer` elsewhere (D3212). `disable` makes
 SCRAM unbound even over TLS, and `prefer` binds where the connection
 has a binding (D43). `require` refuses, before any connection, settings
 whose mechanism binds nothing or whose transport is not TLS, and SCRAM
@@ -15198,10 +15251,9 @@ connection whose session's open transaction holds the lock.
 
 Statement texts carry values, so who sees them is narrowed. The
 database's owner sees every connection. So does a user for whom the
-role MONITOR is applicable, if the owner created that role. So the right
-is given and taken back by the standard's own statements, CREATE ROLE
-MONITOR, GRANT MONITOR TO a user and REVOKE, and a role of that name
-another user created gives nothing. Any other user sees their own
+role MONITOR is applicable, a role of every database (D3000). So the
+right is given and taken back by the standard's own statements, GRANT
+MONITOR TO a user and REVOKE. Any other user sees their own
 connections alone.
 
 The server's three tables of its connections are narrowed as follows.
@@ -15234,7 +15286,9 @@ The tally sits on every statement's path, so it costs a statement a few
 counts and no shared lock. A text is normalized once, for a prepared
 statement in what it keeps between executions and for a direct one in
 its session's activity. A direct one is lexed once, its normalized text
-made of the tokens its parser reads (`lexer::Lexed`).
+made of the tokens its parser reads (`lexer::Lexed`). Through
+`Session::direct` the tokens that tell the statement apart are taken from
+that one lexing too (`db/direct.rs`).
 
 Each session tallies its own runs in a map only it writes, under a lock
 that only a reader of the table takes besides. A statement takes that
@@ -31123,8 +31177,8 @@ So a connection taken past the limit gets a place among the refusals in
 flight, of which there are at most SERVER.MAX_REFUSALS, 16 by default
 (`place`, `server/src/server.rs`). One with a place is secured as any
 connection is, then told SQLSTATE 08004, "the server has as many
-connections as it takes", and held at most 500 ms for its client to
-close it (`REFUSED_WITHIN`, `server/src/native.rs`). One past them all
+connections as it takes", and closed as D3090 has it, its client's bytes
+read for a bounded while first. One past them all
 is closed at once and told nothing. 0 tells none. Each place is given
 back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
@@ -36537,15 +36591,14 @@ EXPLAIN, by the same reading of its first words that direct SQL uses
 ANALYZE is refused so too. A table named EXPLAIN is still prepared, as
 the words that follow tell it from the statement.
 
-#### D2481. The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else
+#### D2481. The role BACKUP lets a user take backups and restore points and read the backup views, and nothing else
 
 A backup is an operator's daily work, and one who takes it need not
 hold the database. Before, the owner alone took one. Now a user for whom
-the role BACKUP is applicable, if the owner created that role, takes it
-too, as MONITOR is given (D520). The owner creates it and grants it with
-the standard's statements, and REVOKE takes it back. A role of that name
-another user created gives nothing. No catalog change is made, as a role
-and its grants are kept already.
+the role BACKUP is applicable, a role of every database (D3000), takes
+it too, as MONITOR is given (D520). The owner grants it with the
+standard's statements, and REVOKE takes it back. No catalog change is
+made, as a role and its grants are kept already.
 
 The role allows BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
 TARGET (`db/backup/statements.rs`, `as_backer`), and the rows of
@@ -36588,14 +36641,13 @@ stay. A monitor that holds the privileges sees the plan as any user
 does. EXPLAIN ANALYZE runs its statement, so a monitor is refused it as
 any user lacking the privileges is.
 
-#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing
+#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, as the owner
 
 An operator who sets a node up has no session yet. `turboreld user add
 NAME --monitor` adds a user and grants it MONITOR, and `turboreld user
 grant NAME ROLE` grants MONITOR or BACKUP to a user there. Each opens
 the database as the other user commands do and runs, as the owner,
-CREATE ROLE if no role of that name the owner created is there, then
-GRANT, and commits (`turboreld/src/users.rs`, `granted`). So the right
+GRANT of the role, every database's (D3000), and commits (`turboreld/src/users.rs`, `granted`). So the right
 is the one the owner gives in SQL, kept and revoked so. A database with
 no owner, or another role, is refused, saying why.
 
@@ -36814,7 +36866,7 @@ TOTAL_BYTES is the sum of those not null, so of the parts counted.
 COUNTED, YES or NO as the Information Schema says whether one is, is
 NO while the store's parts are not yet counted, and YES once they are
 and of a database in no store, which has nothing to count. The owner and a user granted
-the role MONITOR the owner created see the row, as `Seen::may_monitor`
+the role MONITOR see the row, as `Seen::may_monitor`
 says (D520), and any other user none. It is the database's own, so a
 program embedding the library reads it too, and who may read a
 server's SERVER bears on it not at all.
@@ -38482,6 +38534,44 @@ earlier build wrote sets bit 0 alone, or bits 0 and 1, and reads as it
 was written, its limits, way and role each a record of its own after
 it. So the log's format stays version 1.
 
+#### D2796. The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has
+
+ALTER USER may change a user's limits and its default role in one
+statement (D1485, D2601). The limits were a record of their own and the
+role a record after it, each committed alone, so a log cut between them
+held the limits changed and the old role. The statement was refused as
+a connection lost or in doubt, and run again it changed nothing more.
+
+Both now go in one user's record with the verifier the user has, which
+replay sets as it was (`Database::change_user_properties`). A statement
+of one of them logs that record too. A new verifier, and a new way of
+signing in with one, are that record as before (D2794), and a way alone
+is the one record it was. The API's calls that set limits or a default
+role alone log the records of their own kinds as before.
+
+#### D2797. A user's record takes the user's default role away by a flag of its own, and sets limits taken away
+
+A user created takes no limit and no role it is not given, so its
+record named only what it gave (D2795). A user changed may have its
+limits and its role taken away. So a record that changes a user writes
+its limits whenever the statement names one, none of each taken away,
+and bit 5 of its flags takes the user's default role away. A record
+that sets both bit 4 and bit 5 is refused as corrupt (SQLCODE -916). No
+record of an earlier build sets bit 5, so the log's format stays
+version 1.
+
+#### D2798. A user dropped may create roles no more by the record that drops it
+
+A user dropped lost its leave to create roles (IW141) by a record of
+its own after the user's. That record asked that the user be there, and
+it was dropped already, so DROP USER of a user with the leave was
+refused and changed nothing. Now replay of the record that drops a user
+takes the leave away with its limits, its way of signing in and its
+default role (`Users::replay_user`), and no record follows. A log of an
+earlier build holds no such record either, as no such drop was made.
+So a user of the name created later may create no role until it is
+given leave.
+
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
 The end of a transaction that leaves a table with maintenance due notes
@@ -38643,6 +38733,30 @@ reads a finite one back
 and the mutation `wkb-points-order` reads the points in the other byte
 order.
 
+#### D2890. An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation
+
+A scan, a join or nearest neighbours that met an entry standing for
+overflow rows (D2752) read them through a B-link scan of the overflow
+tree. That scan copies each entry it takes into its own buffer, and its
+iterator gave each row as a new key and a new value, two allocations
+and two copies a row, beside the scan's first reads of one entry and
+then sixteen. A window over rows sharing one rectangle so gave each of
+them several times slower than a window over as many ordinary entries,
+which the R-tree reads as one copy of each leaf.
+
+The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
+A turn is one probe from a key (`BLinkTree::first_from`, D859), from the
+generation's first row or the row after the last turn's last. It shows
+each entry under its leaf's latch, or from the thread's copy of the
+leaf, and the turn keeps the row and its count of each entry of the
+generation until it holds as many rows as an R-tree leaf holds. A turn
+holds no latch and no page after it returns, as a scan holds none
+between calls, and the rows a scan may still read stay until its pin
+ends (D2752), so a turn reads what a scan of the overflow tree would.
+The share is a leaf's, so the rows held are as many as the scan holds of
+its own leaf, however many rows share the rectangle. Dropping a
+generation reads all its rows in one turn, as it gathered them before.
+
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
 D2751 moves a key's entries to its tree once they take more than a
@@ -38701,6 +38815,72 @@ its count and its room that value is written, and only a block split
 encodes its two halves. The bytes written are those the owned postings
 gave, so the format is as it was. Decoding into owned postings stays for
 readers that keep them.
+
+#### D2903. An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place
+
+D1567 keeps an HNSW graph's nodes in arrays of atomics, so nodes are
+appended and lists written beside readers with no lock. A node's floats
+were words of those arrays, and a search copied a node's vector into a
+buffer one relaxed load at a time before measuring it. A relaxed load
+is never merged with its neighbours, so the copy of a vector of 64
+floats was 64 loads and stores where a plain slice is one copy or none,
+and a search of a wide beam spent a share of its time on them.
+
+A node's full vector is written once, as it is appended, and never
+changed after. So each node has a cell set once, holding its vector as
+a shared slice (`engine/hnsw/nodes.rs`). The append sets the cell before
+it publishes the node's count with release, so a reader that sees the
+node sees its vector, as before. A search reads the slice in place and
+the kernel measures it there, with no copy. A widened copy of the arrays
+shares each vector rather than copying it. A code stays in its atomic
+bytes, as codes are written again when a quantizer is trained. The
+memory a node is charged grows by its cell and its slice's counts
+(`VECTOR_CELL_BYTES`). Two other ways were weighed. A seqlock around a
+bulk copy still reads the words through atomics in safe code, so it
+buys nothing. A bulk load in the SIMD kernel crate would read memory
+that other threads write through atomics, which Rust's model makes a
+data race, so it is not taken. No unsafe code is added.
+
+#### D2904. A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone
+
+A search of a B-link index read each entry through a closure of
+`std::iter::from_fn`, mapped again to unwrap its key, and boxed. The
+compiler placed the closure's body in the map's call or out of it as
+the code around them changed, so a range read cost several percent more
+or less with no change of its own. The entries are now given by a
+struct of their own, `Within`, whose step is inlined, and a search
+boxes it in `Keys`, which unwraps the key in the same call
+(`index/blink/entries.rs`). Each entry is one call through the box,
+with the scan's step and the key's decoding in it. What is read and
+given is as before, so no test tells the two apart, and the benchmark
+of ranges is its check.
+
+#### D2905. A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call
+
+D1497 reads a segment of a hash table's first pages from its directory
+the first time a bucket of it is used, so `slots` holds that read beside
+its lookup. With it in the same body, `slots`, `head` and `placed` grew
+past what the compiler inlines, and every probe of the table made three
+calls before it read a page. A key absent from the table, which a
+UNIQUE check looks for, costs little else, so the calls showed. The read
+of the directory is now a call of its own, cold and out of line
+(`slots_read` in `engine/hash/heads.rs`), and the three steps are
+inlined. What is read is as before, so no test tells the two apart, and
+the benchmark of absent keys is its check.
+
+#### D2906. A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated
+
+A search of a full-text index gives each document it finds by its
+number's entry, a look up in the index's tree. Each look up built its
+key in a new vector, copied the entry's value out into another, and
+decoded the copy, so a search of a common word made two allocations and
+two frees for each of the thousands of documents it gave, and they were
+a tenth of its time. The tree now has `get_with`, which hands a reader
+the value where it lies in its leaf, under the leaf's latch, and gives
+what the reader makes of it (`engine/tree/write.rs`). A search builds
+the key on the stack and decodes the entry in place
+(`index/fulltext/search.rs`), and allocates nothing for it. What is
+given is as before.
 
 #### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
 
@@ -38814,6 +38994,40 @@ or their machines are reused, so the state taken out keeps the highest
 number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
 a new member numbered no higher, as for any group.
 
+#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord
+
+A replica's database is opened again in place as its node starts, as
+it is deposed, and as a member taken out first serves alone. Until it
+is open its users and rows are those of its last checkpoint, so a login
+meanwhile is refused with SQLCODE -919 and SQLSTATE 08004, as is one
+during which it was opened again (D1413, D1427). The refusal is right,
+and it passes. A test of the program that connected once, at a moment a
+test runner's load put inside a reopen, failed at random.
+
+So the tests' logins at a member (`turboreld/test/replication.rs`
+`past_reopen`) connect again while refused for a reopen, each 20 ms,
+for at most the patience every step of a group is given, as a reopen
+applies what the group committed past the database's checkpoint, which
+is such a step. A refusal is a reopen's only if its message says the
+database is opened again, as other refusals share the SQLSTATE. Any
+other outcome is taken at once, and the last refusal past the bound
+fails the test. Every helper that logs in at a member does so, and none
+sleeps a set time.
+
+The manual's examples run on a group of three in one process
+(`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
+soon as the first member served, and a view change as the members
+settled could depose it before the change committed. They now make the
+owner, and make it own the database, again until each shows done,
+within the same bound.
+
+The client and the command-line client do not connect again of their
+own accord. A refusal for a reopen is told only by its message, which
+a client is not to read, and an application may prefer another member
+of its target list (D201), which the client already tries next. The
+manual tells the operator that such a login is refused with 08004 and
+that the client connects again.
+
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
 Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
@@ -38919,6 +39133,153 @@ owner grants each power apart, to whom it trusts with it. A holder can
 remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
+
+#### D3000. MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped
+
+A program that runs a database for its owner needs a monitoring user
+and a backup user on every member of a group, and so far each needed the
+owner to create the role first. MONITOR and BACKUP are now predefined as
+USER_ADMIN is (D2740). The catalog knows each with no descriptor
+(`catalog/roles.rs`, `PREDEFINED`), so CREATE ROLE of either name is
+refused and no one drops it. No format changes and nothing is upgraded
+as a database opens. A role that is in no descriptor needs none written,
+and every member of a group knows it alike because each runs the same
+code, so no logged upgrade is needed to make the members agree.
+
+A database made before keeps a descriptor its owner or another user
+created by CREATE ROLE. Such a descriptor keeps the rule it had.
+It gives the power only if the owner made it, as before (D520, D2481),
+so a role of the name another user created still gives nothing. Its creator may drop
+it, and the role of every database is there in its place. The old data
+reads as it did.
+
+#### D3001. The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages
+
+The table of predefined roles says of each whether a holder of
+USER_ADMIN may grant it (`delegated`). USER_ADMIN and OPERATOR are the
+owner's alone, as either reaches past the users a holder manages.
+MONITOR and BACKUP give a view and backups and no power over a user, so
+a holder that makes a user may also give it one. It does so only for a
+user it manages (D2743), refused 42T01 otherwise (D2748), and other
+refusals are 0P000 of a GRANT and -104 of a REVOKE as for USER_ADMIN
+(D2741). Every predefined role is granted to users alone and without
+the admin option, checked as the grant is made and as it is replayed,
+so its holders are the users it is granted to. A revoke by the owner or
+an allowed holder takes the grant whoever made it, so a holder takes back
+what the owner gave a user it manages. The checks are in one place
+(`db/roles/predefined.rs`).
+
+#### D3002. A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner
+
+A hosting service runs a tenant's database without the tenant's
+password. OPERATOR, the owner's to grant, gives a user the statements of
+the owner's that run the node and leave the data as it is. Those are SET
+DATABASE of the operator's settings (D3003), ALTER DATABASE REPLICATION
+PRIMARY TO, and CREATE and DROP DATABASE COPY. Each but PRIMARY TO asks
+`Session::as_operator`, which lets the owner through, a holder through
+where the statement is one the role permits, and refuses everyone else
+as before. PRIMARY TO asks the check of the group's statements, which
+lets a holder of OPERATOR through as well (D3010). OPERATOR gives no right on a table, no user statement and no
+backup, so a service grants BACKUP and MONITOR too where it takes the
+backups and watches the sessions. ALTER DATABASE OWNER TO and
+REPLICATION MEMBERS stay the owner's, as they change who holds the
+database and where its data lives.
+
+#### D3003. The operator's settings bound what the node gives the database and change nothing of what the data is
+
+The list is `OPERATOR_SETTINGS`. It has the room and memory the node
+gives (STORAGE.MAX_BYTES, the caches and the pool, MEMORY.BUDGET_BYTES,
+FILES.MAX_OPEN), its threads and maintenance (EXECUTOR.WORKERS,
+SERVER.WORKERS, JOBS.POLICY), what it tells (DIAGNOSTICS), its
+connections and their time limits, and the TLS its clients meet. A
+setting that changes what is kept or how, as the archive, encryption,
+the formats, the log and DATABASE.READ_ONLY, is the owner's, as is a
+setting of SQL a session may set too. The node's own settings, the
+plug-ins' and the hold, stay outside SQL as before (D2485).
+
+#### D3004. A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01
+
+A program running a database needs to tell a statement its role does
+not reach from a role it lacks. So a holder of OPERATOR refused another
+setting, the rest of ALTER DATABASE, a user statement, a backup, an
+extension or a statement of what a server serves fails with 42T01, the
+subclass a holder of USER_ADMIN is refused with (D2748), and its
+message names the role. Every check of the owner's statements asks
+`State::operator_refused`, so the code is the same wherever the holder
+is turned away. A user holding nothing keeps the codes it had.
+
+#### D3005. A holder of USER_ADMIN manages no holder of OPERATOR, and makes neither role a user's default
+
+A holder of USER_ADMIN may set a managed user's password and so become
+it (D2749). Were a holder of OPERATOR managed so, USER_ADMIN would reach
+the node's operations, which the owner grants alone. So a holder of
+OPERATOR is not managed, as the owner and the holders of USER_ADMIN are
+not, and is refused 42T01. A holder makes no predefined role the owner
+alone grants a user's default role, as it does not hold it to give.
+MONITOR and BACKUP it may make one, as it grants them.
+
+#### D3006. A holder of a predefined role is read from the grants at each statement, so a revoke takes the power from the holder's next statement
+
+No session caches whether its user holds a predefined role. Each
+check reads the committed grants as the statement runs (D2742), so a
+revoke the owner commits refuses the holder's next statement, though its
+session set the role. A revoke not yet committed refuses nothing, and
+what the holder did before stays. On a group the grant and the revoke
+are logged and replicated as every role's are, so each member refuses
+the holder once the revoke reaches it (D57).
+
+#### D3007. SIGHUP takes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA again from the configuration file as a start would
+
+An operator without a session changes the storage limit and the
+client CA in the configuration file. SIGHUP reads the file again and
+takes these as it takes the hold (D2485), for each database the program
+serves, and `--set` still wins. A setting the file names is set to its
+value. A setting of the node's that the file no longer names goes back to
+its default, as a restart would leave it, so STORAGE.MAX_BYTES removed
+from the file is 0 again. A setting logged with the database that the
+file does not name keeps the value SQL gave it, as a start would, so
+SERVER.TLS_CLIENT_CA set by SQL is not lost to a file that never named
+it. On a group SERVER.TLS_CLIENT_CA is logged, so a node's file setting
+it changes it for the group as SET DATABASE would.
+
+#### D3008. A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back
+
+A holder makes and drops copies and moves the primary, so it sees
+what it acts on. DATABASE_COPIES shows its rows to the owner and a
+holder, and REPLICAS to them and to a holder of MONITOR, with ADDRESS
+null to all but the owner as a monitor sees it (`Seen::operates`). A
+member's address is where its data lives, which the owner alone
+places.
+
+#### D3009. A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be
+
+SERVER.TLS_CLIENT_CA names the authorities whose certificates sign
+users in. A holder that sets it to an authority of its own may sign in
+as any user that signs in by a certificate. A service that runs the TLS
+of its tenants' databases needs the setting, so the role keeps it, and
+the manual says so. The owner grants OPERATOR only to whom it would
+trust with those users, and signs in by password alone, which no
+authority reaches.
+
+#### D3010. OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either
+
+The issue of OPERATOR names ALTER DATABASE REPLICATION PRIMARY TO among
+its statements and says the role of the group's members does not cover
+it, while REPLICATION_ADMIN (D2952) permits both statements of the
+group. So a holder of either moves the primary, the one check of the
+group's statements letting a holder of OPERATOR through for PRIMARY TO
+alone (`Session::as_replication_admin`). OPERATOR does not include
+REPLICATION_ADMIN's MEMBERS. A node's operator moves the primary among
+the machines it runs, while which machines keep the data is the owner's
+to choose, or a holder's of REPLICATION_ADMIN, so a holder of OPERATOR
+alone is refused MEMBERS with 42T01 (D3004). A holder of both runs both,
+and neither role gives the other, as D2956 holds of USER_ADMIN and
+REPLICATION_ADMIN. The five predefined roles share one table and one set
+of grant and revoke rules (D3001), REPLICATION_ADMIN granted by the
+owner alone as USER_ADMIN and OPERATOR are. A holder of USER_ADMIN
+manages no holder of REPLICATION_ADMIN either, as it would otherwise
+set the holder's password, sign in as it and change the group, which the
+owner grants alone (D2749, D3005).
 
 #### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
 
@@ -39041,6 +39402,108 @@ grantor is the user or an enabled role, as USAGE_PRIVILEGES does
 [ISO/IEC 9075:1992 §21.2.12]. There is no object name, as the objects
 are still to come.
 
+#### D3050. The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed
+
+A holder of BACKUP could send every byte of the database to any
+directory of the node, made if missing, or to any scheme a provider or an
+extension serves (D166, D2481). So a credential meant for scheduled
+backups could copy the database where the operator never chose, or fill
+a disk the database needs. The node's setting BACKUP.TARGETS bounds it
+(`settings/hold/targets.rs`). It lists locations, or prefixes of
+locations, parted by `;` as PLUGINS.DIRECTORIES is, a separator no
+location needs.
+
+BACKUP DATABASE and RESCAN BACKUP TARGET name a target, and each is held
+to the list before it opens the target (`db/backup/allowed.rs`). CREATE
+RESTORE POINT names none, its record going to the log and so to the
+archive, so it has nothing to hold. CREATE DATABASE COPY writes a store's
+copy for the owner, not a backup, and is left to its own privileges.
+
+Empty, as it is by default, allows every target, so a program that embeds
+the database and an existing node behave as before. ARCHIVE.TARGET is
+always allowed, as though listed, below it too, so a backup may go beside
+the archive the operator set without listing it twice. A program's own
+calls, `Database::backup` and the others, are the host's, as the list is,
+and are not held.
+
+#### D3051. A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused
+
+The list must hold what the provider will open, not what the text looks
+like (`backup/allowed.rs`). A location's scheme is the one `scheme_of`
+finds, or `dir` if it names none, so a bare path and `dir:PATH` are one
+location, and a drive's letter is a path's. The scheme is compared whole,
+in lower case as `Targets` keys its providers, so a listed scheme allows
+no scheme it begins and a listed directory allows no other scheme.
+
+A directory's path is made absolute against the process's directory, as
+the directory target takes it. The deepest part of it that is there is
+canonicalized, its links followed, and the rest, not there yet and so no
+link, is kept as written. A listed directory is resolved the same way,
+and holds the paths at or below it, a whole step at a time, so a sibling
+whose name it begins is not held. A link inside a listed directory to one
+outside resolves outside and is refused, and a link to nothing cannot be
+resolved and is refused. Another scheme's rest is compared as text, at or
+below the listed rest, a step being parted by `/` or `\`, as a provider's
+own paths are.
+
+A location with a `..` step is refused whatever it lands on, by either
+separator and of any scheme. A directory that is not there cannot be
+canonicalized, and another scheme's provider may take the step anywhere,
+so refusing the step is the one rule that holds for all. Comparing makes
+nothing and writes nothing, so a refusal leaves no trace. A link made
+between the comparison and the backup is outside what a statement can do,
+as SQL makes no link.
+
+#### D3052. A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened
+
+A refusal by the operator's bound is an access rule violation, as every
+refusal of a privilege is, so it is SQLCODE -104 of class 42. A subclass
+beginning with T is the implementation's [ISO/IEC 9075-2:2023 §24.1], and
+42T01 is taken (D2748), so it is 42T02 (`error/targets.rs`). A client
+tells it from the plain -104 of a user who may not back up at all. The
+check runs after the user's privilege is checked and before the target
+is opened, so a directory target is never made and no history entry is
+written.
+
+#### D3053. SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too
+
+ARCHIVE.TARGET is always allowed (D3050), and the owner sets it by SQL.
+Unbounded, the owner could set it anywhere, then archive the log there or
+back up to it, and the list would bound nothing. So SET DATABASE of
+ARCHIVE.TARGET is held to BACKUP.TARGETS alike, with SQLSTATE 42T02. The
+ARCHIVE.TARGET it replaces counts for nothing in that check, and an empty
+one, which archives nowhere, is taken. An ARCHIVE.TARGET the operator
+gives by `--set` or the configuration file is the host's and is taken as
+given.
+
+#### D3054. The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP
+
+The list is the operator's bound on the node, as the hold is (D2485), so
+it is a node's setting that SQL never sets (`HOST_ONLY`). The owner is
+held to it as any holder of BACKUP is. An exception for the owner was
+weighed and declined. The owner is a user like any other at the node's
+edge, a credential that can leak, and its reach to other places is the
+same risk the list exists to bound. An operator who wants a target
+anywhere lists it.
+
+It is set by `--set` or the configuration file as the program starts.
+SIGHUP takes it again from the file with the hold (D2488,
+`turboreld/src/held.rs`), a value `--set` gave staying, and a line taken
+out putting it back to empty, as for each node's setting retaken
+(D3007). Windows has no SIGHUP, and there it changes with
+a restart.
+
+#### D3055. INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds
+
+The operator needs to see what the node holds now, after a reload, from
+a client. INFORMATION_SCHEMA.SETTINGS shows it as every setting, with
+VALUE_SOURCE NODE once given, and SERVER, the view of the node's own
+state, shows it too, in its last column BACKUP_TARGETS
+(`server/src/shown/server.rs`). It is read as the row is, from the
+database's settings, so a SIGHUP's list shows at the next read. SERVER is
+for the owner and the holders of MONITOR, who see where backups may go and
+nothing they could change.
+
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 
 Rank weighs by a snapshot of its index's statistics that its statement
@@ -39081,6 +39544,255 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
+#### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
+
+The spread tests set up a replica group on its primary and then wait for
+a member to serve, and for each member to hold what the primary wrote,
+each wait thirty seconds at most (`PATIENCE`). A member chosen primary in
+a view change serves only once its database holds the whole log it took
+over (`Driver::serve`), and a backup applies the log in order. So either
+wait may first see a member apply every record the setup wrote, an index
+built on one thread among them. A slow host took longer than that bound
+to apply an HNSW index of long vectors, and a test failed with no member
+serving though nothing was wrong but the time.
+
+A member applies the records a primary wrote by the same work that wrote
+them, as its index is built as the primary's was, on as many threads. So
+the time every try of the setup took on a primary bounds what a member
+may need to apply them, on a host alike, and the waits give that time
+past their patience (`Group::applied`). The patience keeps its own share
+for the view change, the promotion and the reads after. The bound thus
+grows with the work and with the host's own speed, and no constant is
+widened for a slow host. A member that never serves still fails the
+test, once that time is spent.
+
+#### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
+
+A socket closed with bytes unread resets the connection instead of
+ending it. Windows then throws away what the client had received and not
+yet read, so a client whose Hello was in flight as the server refused it
+lost the Error and saw its connection lost, SQLSTATE 08006 where the
+server had sent 08004 or 08T01. Linux and macOS deliver the bytes before
+the reset, which hid it there. The same reset follows any last reply
+sent with the client's bytes unread. Those are a refusal before Hello, a
+login refused once its Hello is read with requests pipelined behind it,
+a Terminate with requests behind it, a request that fails the
+connection, an operator's end, a server stopping and a TLS handshake
+refused after its alert.
+
+So every connection the server closes ends in one place
+(`transport/ending.rs`). Its last reply is written, its side is shut
+down, so the client reads the end after the reply, and what the client
+sends is read and thrown away until it closes, 64 KiB are taken or a
+second runs out. Only then is the socket closed. The bytes are the
+largest window a TCP header offers unscaled [RFC 9293 §3.1], which
+holds a login message and its header four times over. The second is
+the least retransmission timeout RFC 6298 §2.4 lets a TCP sender keep,
+longer than a round trip and the client's turn to run. A client that
+keeps to the protocol has sent less and closes sooner, and it reads the
+reply and then the end on every platform. One that sends past the bytes
+or keeps the socket open past the second is closed, and may see a reset.
+
+The drain is a wait of the connection's task on the runtime, never a
+thread's, and the shutdown before it gives back the connection's place
+under SERVER.MAX_CONNECTIONS or among the refusals in flight
+(`holding.rs`). So a client slow to close holds a socket for the bound
+and nothing the server counts. A connection the server closes while it
+waits on the client, as at SERVER.IDLE_TIMEOUT_MS, drains within that
+wait too, and a server that hurries ends the drain. A refused TLS
+handshake gives its stream back, its alert sent (`Unsecured`,
+`server/src/tls.rs`), to be closed so too. A handshake past
+SERVER.LOGIN_TIMEOUT_MS is dropped, having nothing more to tell.
+
+A transport says whether its shutdown ends its peer's reads while the
+peer may still send (`Transport::half_closes`). TCP and Unix sockets do,
+and a stream TLS secures does as its socket does. A named pipe does not,
+so its client would wait out the drain for an end that never comes, and
+it is closed at once, as a plug-in's transport is unless it says
+otherwise.
+
+The tests write a Hello with pings behind it to a server that refuses it,
+past the limit and held REFUSED, requests behind a Terminate and behind
+one that fails the connection, and a TLS handshake refused with more
+behind it. Each reads the reply and then a clean end, where the reset
+had failed the read on Linux too. A client that sends as fast as it can,
+and one that sends a byte at a time, each never closing, have their
+writes fail, cut off by the bytes and by the time
+(`server/test/closing.rs`). The tests' reader of a refusal now takes a
+reset after it as a failure.
+
+#### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
+
+Until now a client that named no `tls_mode` took `prefer`. It tried TLS
+without checking who signed the certificate, and fell back to plain TCP
+when the server offered none. So by default a server in the middle, or
+one that simply answered unencrypted, read and changed everything,
+password proofs among it, and the client never knew. A default must be
+safe for those who never read the manual, and the safe mode is the one
+that checks the server is the one named. So the default is now
+`verify-full`, in the library (`TlsMode::default`), in a URI, in the
+environment and in a service file alike. A client given no `tls_mode`
+refuses a server whose certificate does not verify for its name, and
+one that offers no TLS at all.
+
+The weaker modes stay, and work as D204 says when named. A test, a
+program on one machine, or a network the operator trusts may name
+`disable`, `prefer` or `require`, and then takes what it asked for.
+
+A Unix socket or a named pipe takes no TLS whatever the mode, as it is
+private to the machine (D204). So the TLS configuration is built only
+when a host of the settings is reached by TCP. Settings of sockets alone
+connect without trusting any authority, as before.
+
+#### D3211. The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another
+
+`turborel` had no mode. It took plain TCP unless `--tls` or
+`--tls-system-roots` was named, and then verified the server fully. Its
+default now follows the library's (D3210). `--tls-mode MODE` names one
+of the five modes, else TURBOREL_TLS_MODE, else `verify-full`. Over TCP
+it verifies the server unless told otherwise, and `--tls FILE` or
+`--tls-system-roots` names what it trusts. `disable` is plain TCP, and
+every TLS option named with it is refused, as it would be ignored.
+`prefer` reconnects in the clear as the library does. A TLS option named
+with `--socket` is refused, as a socket takes no TLS. The mode names
+none and is the default, so `--socket` alone is taken as before.
+
+The connection's banner says "over TLS" when the connection is, so a
+user sees what was taken. A password is asked for only once the TLS
+configuration is built, so a client that would be refused for trusting
+no authority says so before asking for one.
+
+The manual's examples, run by the test suite, connect to servers of
+their own in plain TCP. Their runner names `--tls-mode disable`, as
+TLS is no part of what they show. The tests of TLS are their own.
+
+#### D3212. Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere
+
+A SCRAM proof bound to the TLS channel proves the server at the end of
+the channel is the one that knows the password's keys, so a server in
+the middle that holds a certificate the client trusts still cannot
+relay the login (D43). `prefer` takes a binding when one is there, but a
+server in the middle that offers SCRAM-SHA-256 without `-PLUS` makes the
+client log in unbound. `require` closes that, but refuses settings that
+cannot bind, a certificate login or plain TCP among them, so it cannot
+be the default for every connection.
+
+So `channel_binding` defaults by the connection. Over TLS the mode
+verifies (`verify-ca` or `verify-full`), with a mechanism that binds
+(SCRAM), it is `require`. Elsewhere, over a socket, over TLS not
+verified, by a password sent in the clear of TLS or by a certificate,
+it is `prefer`, as before. The settings keep `channel_binding` as an
+`Option`, none when no one named it, and `Settings::binding_for` decides
+for each target as it is reached. A mode named always prevails, so
+`channel_binding prefer` takes an unbound login knowingly. The command
+line decides the same (`--channel-binding`), and a binding required with
+no password to prove by SCRAM is refused before connecting, saying so.
+
+turboreld offers SCRAM-SHA-256-PLUS over TLS 1.3 by `tls-exporter` and
+over TLS 1.2 by `tls-server-end-point`, so a server of Turborel binds at
+every verified connection and the default refuses nothing it served
+before. A certificate whose signature defines no hash binds nothing
+over TLS 1.2, and the refusal says so.
+
+#### D3213. A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly
+
+A default that refuses must say what to do, or users turn it off
+blindly. Each refusal names its cause and the two ways out, trusting the
+server or a weaker mode named knowingly, with the library's setting and
+the command line's option side by side.
+
+No authority trusted, under a mode that verifies, is refused before any
+connection, naming `tls_roots` (`--tls FILE`), `tls_system_roots`
+(`--tls-system-roots`) and `--tls-mode`, with what `require` and
+`disable` give. A handshake that fails over a certificate not verified
+names `tls_roots` and `require`. One that ends, is reset or reads no TLS
+record, as a server that offers no TLS answers, says the server offers
+none, naming its SERVER.TLS, and `disable` or `prefer`. A client built
+without the feature `tls` names the feature and `disable`, and SCRAM
+refused unbound names what binds and `channel_binding prefer`. Each is
+SQLSTATE 08001 or 08006 as before, or 28000 for the binding. A server
+offering no TLS answers a client's first record with an Error and reads
+what the client still sends before it closes (D3090), so the client
+reads no TLS record, never a reset, and tells it the same way. A client
+that refuses the server's certificate sends rustls's alert before it
+closes, so the server's handshake fails as D3090 says, its stream read
+out and closed, and nothing is reset under the client's own refusal.
+
+#### D3214. TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike
+
+The environment named every connection setting a user sets once for
+all programs but the trusted authorities. With `verify-full` the
+default, the authorities are what a user names most, so
+TURBOREL_TLS_ROOTS gives `tls_roots`, after the URI and before a service
+file, as the other variables do (D202). The command line reads it too,
+after `--tls`, and reads TURBOREL_TLS_MODE after `--tls-mode`.
+
+#### D3215. `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them
+
+A default of `verify-full` needs a server whose certificate a client
+can verify, and a first-time user has none. Making one by hand takes a
+tool and a page of options. So `turboreld --dir PATH tls init [--name
+NAME]...` makes, on a database no server holds, a certificate authority
+of the database's own and a server certificate it signs, of
+`localhost`, 127.0.0.1, ::1 and each name given, ECDSA P-256 and valid
+ten years from the day (to the 28th of the month, so a 29th of
+February made into a common year still exists). It writes PATH/tls/ca.pem,
+chain.pem and key.pem, the key readable by its owner alone on Unix, and
+sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
+kept with the database as any setting. A client trusting `ca.pem`
+(`--tls`, `tls_roots`) then verifies the server by the default, by name
+or by address, from its first connection, as the README's quick start
+does.
+
+The authority's key signs once and is dropped. It is never written, so
+nothing on the disk can sign another certificate a client of the
+authority trusts. A certificate renewed or a name added is made by
+removing the directory and running `tls init` again. Files already there
+are never written over.
+
+rcgen, which the tests used for their certificates (D26), makes them.
+It signs through aws-lc-rs, the one cryptography the project uses, and
+is now a dependency of `turboreld` too, recorded in D3 and D26.
+
+#### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
+
+A member is named by `localhost` and a port fixed before it starts, as
+each member must know the others' addresses, so its port cannot be the
+one the system chooses as it listens. The tests of `turboreld` chose one
+by listening on port 0 at 127.0.0.1, let it go, and started the member
+there later. The system gives its connections their own ports from that
+same range, so a client of any test running meanwhile could take the
+port, and so could a listener on ::1, which `localhost` may name and
+127.0.0.1 never held. A member's start then failed with "Address
+already in use", as `held::a_backup_promoted_while_held_is_held_by_its_own_node`
+did at [::1].
+
+So every test that starts members takes their ports from one place,
+`turborel_test_support::ports`. The ports come from 20000 up to 32000,
+below the range the system gives on Linux (32768), macOS and Windows
+(49152), where no choice of the system lands. Each is held by listeners
+on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
+IPv6 loopback, until its member is about to listen there, which lets it
+go (`release`). A process tries them from a place of its own, its number
+spreading 97 places 120 ports apart, and never gives a port twice, so no
+other test of the process nor another test process takes it meanwhile.
+The server's, the command-line client's and `turboreld`'s tests share
+it, where the first two had copies of their own that held 127.0.0.1
+alone. Handing each member the listener the test holds would need a way
+into the server that only tests use, and a retry would hide the race,
+so neither is taken.
+
+#### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
+
+A member stopped and started again listens on the port its group knows
+it by, which may still have connections in TIME_WAIT from before. The
+links' listener and the clients' are bound by the runtime's TCP
+listener, which sets SO_REUSEADDR on Unix, so such a port is taken
+again at once. On Windows the option would let a second listener take
+a port already listened on, so it is not set there, and a port left in
+TIME_WAIT does not refuse a listener. SO_REUSEPORT is never set, as it
+would let two members share a port and split its connections.
 
 ## 2. Project layout
 
