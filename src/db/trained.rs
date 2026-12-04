@@ -52,9 +52,20 @@ impl State {
     ///
     /// As `log_trained`, the first; the others are logged still.
     pub(super) fn log_trained_of(&self, table: &QualifiedName) -> Result<()> {
+        self.log_trained_in(&self.named_indexes_of(table))
+    }
+
+    /// Logs what each of `indexes`, found by `named_indexes_of`, trained of
+    /// its own, as `log_trained`. Maintenance finds a table's indexes once
+    /// for its pass and gives them here.
+    ///
+    /// # Errors
+    ///
+    /// As `log_trained`, the first; the others are logged still.
+    pub(super) fn log_trained_in(&self, indexes: &[(&str, &Arc<dyn Index>)]) -> Result<()> {
         let mut failed = None;
-        for (name, index) in self.named_indexes_of(table) {
-            if let Err(e) = self.log_trained(&name, &*index) {
+        for (name, index) in indexes {
+            if let Err(e) = self.log_trained(name, &***index) {
                 failed = failed.or(Some(e));
             }
         }
@@ -70,10 +81,11 @@ impl State {
         }
     }
 
-    /// The indexes of `table` the state has, each with its name.
-    pub(super) fn named_indexes_of(&self, table: &QualifiedName) -> Vec<(String, Arc<dyn Index>)> {
-        let names = self.catalog.indexes(table).into_iter().map(|ix| ix.name.clone());
-        names.filter_map(|name| self.index_of(&name).ok().map(Arc::clone).map(|index| (name, index))).collect()
+    /// The indexes of `table` the state has, each with its name, borrowed
+    /// from the state, so finding them copies no name.
+    pub(super) fn named_indexes_of(&self, table: &QualifiedName) -> Vec<(&str, &Arc<dyn Index>)> {
+        let found = self.catalog.indexes(table).into_iter().filter_map(|ix| self.indexes.get_key_value(ix.name.as_str()));
+        found.map(|(name, index)| (name.as_str(), index)).collect()
     }
 
     /// Tells each index whether the database follows a log another replica

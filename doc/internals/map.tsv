@@ -384,7 +384,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	decision	D1546	ddece8125b909512	
-07-transactions	decision	D1607	4050b8d142a673e6	
+07-transactions	decision	D1607	da0f83b92bdb6b88	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
 07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
 07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 07-transactions	decision	D19	e3562c4d5bfc3b70	
@@ -437,7 +437,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	8de5028a1f07379a	
+07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
 08-log	chapter	-	0d915098ba086a66	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
@@ -471,7 +471,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1598	7dc3311da0eafee7	
 08-log	decision	D1599	1ff12a45d2679d95	
 08-log	decision	D160	494d80b189bcdbb5	
-08-log	decision	D1607	4050b8d142a673e6	
+08-log	decision	D1607	da0f83b92bdb6b88	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true
 08-log	decision	D1615	24eb491f43b9a227	
 08-log	decision	D1618	519dd777c3ee29cc	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
 08-log	decision	D1628	c248b00672d10a21	
@@ -743,7 +743,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1579	ce39a16f94ff1f86	
 12-replication	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 12-replication	decision	D1584	2b096b8856f4d571	
-12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1607	da0f83b92bdb6b88	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true
 12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
 12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	

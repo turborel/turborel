@@ -78,6 +78,8 @@ use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
 use crate::value::Value;
 
 mod reopened;
+#[cfg(feature = "test-hooks")]
+pub use reopened::opened_stamped;
 mod reopening;
 mod running;
 use reopening::{segment_place, undo_log};
