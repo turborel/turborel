@@ -49,6 +49,7 @@ mod default_roles;
 mod diagnostics;
 mod ending;
 mod exports;
+mod future_privileges_replicated;
 mod handing;
 mod held;
 mod held_syncs;

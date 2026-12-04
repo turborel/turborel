@@ -138,3 +138,53 @@ pub enum Action {
     /// `methods` \[SR6\].
     SelectMethods,
 }
+
+/// \[EXTENSION\] RULES.md D3030 `<schema object kind>` ::= TABLES | VIEWS |
+/// SEQUENCES, the objects of a schema a `<schema object set>` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SchemaObjects {
+    /// TABLES, its base tables.
+    Tables,
+    /// VIEWS, its views.
+    Views,
+    /// SEQUENCES, its sequence generators.
+    Sequences,
+}
+
+/// \[EXTENSION\] RULES.md D3030 `<schema object set>` ::= { ALL | FUTURE }
+/// `<schema object kind>` IN SCHEMA `<schema name>`.
+#[derive(Debug, Clone)]
+pub struct ObjectSet {
+    /// FUTURE was written, the objects created in the schema from now on;
+    /// else ALL, those it holds now.
+    pub future: bool,
+    /// The `<schema object kind>`.
+    pub kind: SchemaObjects,
+    /// The `<catalog name>` of the `<schema name>`, if written.
+    pub catalog: Option<String>,
+    /// The `<unqualified schema name>`.
+    pub schema: String,
+    /// Where the `<schema name>` begins.
+    pub at: usize,
+}
+
+/// \[EXTENSION\] RULES.md D3030 `<schema privilege statement>`, GRANT or
+/// REVOKE of privileges ON a `<schema object set>`. Its statement's object
+/// name is the schema's alone, whose identifier each object of the set
+/// takes in turn, and its object is a table or a sequence generator.
+#[derive(Debug, Clone)]
+pub enum SchemaPrivileges {
+    /// GRANT ... ON `<schema object set>` TO ...
+    Grant(ObjectSet, PrivilegeDefinition),
+    /// REVOKE ... ON `<schema object set>` FROM ...
+    Revoke(ObjectSet, RevokeStatement),
+}
+
+impl SchemaPrivileges {
+    /// Its `<schema object set>`.
+    pub fn set(&self) -> &ObjectSet {
+        match self {
+            SchemaPrivileges::Grant(set, _) | SchemaPrivileges::Revoke(set, _) => set,
+        }
+    }
+}
