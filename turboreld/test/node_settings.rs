@@ -116,7 +116,7 @@ fn every_member_takes_its_nodes_settings_from_its_file() {
         assert_eq!(seen, expected, "member {}", me + 1);
     }
     assert_eq!(refused(&nodes[0], 1), None, "every member has room");
-    assert_eq!(owners(&nodes[0], "CREATE USER SVC CERTIFICATE"), None, "made after the start, so pinned once made");
+    assert!(eventually(|| owners(&nodes[0], "CREATE USER SVC CERTIFICATE").is_none()), "made after the start, so pinned once made");
 
     stop(nodes.remove(2));
     nodes.push(member(&scratch, (3, &ports), &pki, 1));

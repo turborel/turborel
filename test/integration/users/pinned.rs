@@ -59,8 +59,10 @@ fn serviced() -> Database {
     for user in ["OWNER", "ADM", "DAN"] {
         db.create_user(user, format!("{user}:x").as_bytes()).unwrap();
     }
-    let made = ["GRANT USER_ADMIN TO adm", "CREATE USER svc CERTIFICATE", "ALTER USER svc PROTECTED", "GRANT MONITOR, BACKUP TO svc"];
-    committed(&db, "OWNER", &made);
+    // A user statement runs outside a transaction, so each is committed.
+    for sql in ["GRANT USER_ADMIN TO adm", "CREATE USER svc CERTIFICATE", "ALTER USER svc PROTECTED", "GRANT MONITOR, BACKUP TO svc"] {
+        committed(&db, "OWNER", &[sql]);
+    }
     db
 }
 
@@ -173,7 +175,8 @@ fn each_member_pins_by_its_own_setting_kept_over_a_reopen() {
     backup.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap();
     assert!(refused_as(&backup, "OWNER", "DROP USER svc", DROPPED), "promoted");
     backup.depose().unwrap();
-    backup.reopen().unwrap();
+    let holds = backup.reopen().unwrap();
+    give(&backup, &log, holds, last(&log));
     assert_eq!(backup.setting("USERS.PINNED").unwrap().to_string(), "SVC", "kept over the reopen");
     backup.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap();
     assert!(refused_as(&backup, "OWNER", "DROP USER svc", DROPPED), "promoted again");
