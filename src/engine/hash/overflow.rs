@@ -313,7 +313,7 @@ impl HashTable {
             gained = gained.saturating_add(signed(&key, &value));
             kept.push(hash(&key), (key, value))?;
         }
-        kept.finish()?.iter().try_for_each(|p| self.pool.free_when_released(self.file, *p))?;
+        kept.finish()?.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
         Ok(gained)
     }
 
@@ -362,7 +362,7 @@ impl HashTable {
                     chain.push(h, (key.to_vec(), value.clone()))?;
                 }
             }
-            chain.finish()?.iter().try_for_each(|p| self.pool.free_when_released(self.file, *p))?;
+            chain.finish()?.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
             lock_builtin(&self.trees).remove(&meta.0);
             tree.free()?;
             Ok(gained)

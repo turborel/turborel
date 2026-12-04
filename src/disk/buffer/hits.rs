@@ -387,7 +387,7 @@ mod tests {
                 let made = pool.new_page(file).map(|(id, _)| id);
                 // Refused while every frame is held, which costs a round.
                 if let Ok(id) = made {
-                    pool.free_when_released(file, id).unwrap();
+                    pool.free(file, id).unwrap();
                 }
             }
         };

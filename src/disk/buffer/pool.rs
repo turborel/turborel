@@ -355,46 +355,26 @@ impl BufferPool {
         }
     }
 
-    /// Frees page `id` of pager file `file`, in the pool and in its file.
-    /// A latch on its frame is waited out a bounded while, as any thread may
-    /// hold it for a moment that no one else counts on (RULES.md D2831).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if `file` is not a registered pager file, or the page is
-    /// pinned, or latched for longer than any one read takes (the latch may
-    /// be the caller's own); the pager's errors of freeing it.
-    pub fn free(&self, file: FileId, id: PageId) -> Result<()> {
-        self.free_page(file, id, false)
-    }
-
-    /// Frees page `id` of pager file `file` as `free` does, once no one
-    /// pins it either. It is for a structure whose readers lock nothing. They may
-    /// be reading the page, each for as long as one read takes, and find it
-    /// no longer theirs when they look again (`engine/hash.rs`).
+    /// Frees page `id` of pager file `file`, in the pool and in its file,
+    /// once no one holds its frame. A latch or a pin on the frame is waited
+    /// out a bounded while, as another thread may hold either for a moment
+    /// whatever page the frame holds (RULES.md D2831). Readers that lock
+    /// nothing may be reading the page meanwhile, each for as long as one
+    /// read takes, and find it no longer theirs when they look again
+    /// (`engine/hash.rs`). Either hold is waited for a bounded while only
+    /// (`claim.rs`), as it may be the calling thread's own, which no pool
+    /// tracks. A pin is waited for longer than a latch, as a reader holding
+    /// a pin may wait for a frame for another page meanwhile.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if `file` is not a registered pager file, or the page
-    /// stays held, pinned or latched by a read that hit by its hint, for
-    /// longer than any one read takes (the hold may be the caller's own);
-    /// the pager's errors of freeing it.
-    pub fn free_when_released(&self, file: FileId, id: PageId) -> Result<()> {
-        self.free_page(file, id, true)
-    }
-
-    /// `free`, waiting for a pin to be let go if `wait`, else refusing a
-    /// page pinned. A latch is always waited for (RULES.md D2831). Either
-    /// hold is waited for a bounded while only (`claim.rs`), as it may be
-    /// the calling thread's own, which no pool tracks. A pin is waited for
-    /// longer than a latch, as a reader holding a pin may wait for a frame
-    /// for another page meanwhile.
-    fn free_page(&self, file: FileId, id: PageId, wait: bool) -> Result<()> {
+    /// stays pinned or latched for longer than any one read takes (the hold
+    /// may be the caller's own); the pager's errors of freeing it.
+    pub fn free(&self, file: FileId, id: PageId) -> Result<()> {
         let pager = self.pager(file)?;
         let key = Key { file, id: id.0 };
         let held = || SqlError::new(Code::Api, format!("[DESIGN] page {} of file {} is held, so it cannot be freed", id.0, file.0));
-        // A pin is refused at once unless `wait`, as no rounds are slept.
-        let pin_rounds = if wait { claim::FREE_PIN_ROUNDS } else { 0 };
         let mut round = 0_u32;
         loop {
             let mut map = self.map(key)?;
@@ -407,10 +387,12 @@ impl BufferPool {
                 frame.settled();
                 continue;
             }
-            // Held if pinned, or latched. A latch is a read that hit by its
-            // hint, or any thread's look at the frame for a moment, a read
-            // whose stale hint names it or an eviction weighing it
-            // (`hits.rs`, `claim.rs`). The pins are looked at again under the
+            // Held if pinned, or latched. Either may be another thread's for a
+            // moment. A read whose stale hint names the frame latches it, and
+            // an eviction weighing it latches it (`hits.rs`, `claim.rs`). A
+            // read of a page still mapped to the frame while it is filled for
+            // this one pins it until it sees the page is not its own
+            // (`settled_holding`). The pins are looked at again under the
             // latch (`Frame::taken`).
             let taken = if frame.pins.load(Ordering::Acquire) > 0 { Err(Kept::Pinned) } else { frame.taken() };
             let mut content = match taken {
@@ -418,7 +400,7 @@ impl BufferPool {
                 Err(kept) => {
                     drop(map);
                     let rounds = match kept {
-                        Kept::Pinned => pin_rounds,
+                        Kept::Pinned => claim::FREE_PIN_ROUNDS,
                         Kept::Latched => claim::FREE_ROUNDS,
                     };
                     if claim::latch_wait(&mut round, rounds) {

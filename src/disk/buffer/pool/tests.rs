@@ -1,5 +1,5 @@
-//! Unit tests of freeing a page whose frame is held. A latch another thread
-//! holds for a moment is waited out, and a pin is refused (RULES.md D2831).
+//! Unit tests of freeing a page whose frame is held. A latch or a pin
+//! another thread holds for a moment is waited out (RULES.md D2831).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,48 +11,61 @@ use crate::disk::memory::MemoryFileSystem;
 use crate::hash::HashFunction;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
+/// The frame holding page `id` of `file`, found by the page table, as two
+/// pages' hints may share a slot.
+fn frame_of(pool: &BufferPool, file: FileId, id: PageId) -> &Frame {
+    let key = Key { file, id: id.0 };
+    let index = *pool.map(key).unwrap().get(&key).unwrap();
+    pool.frames.get(index).unwrap()
+}
+
+/// The answer of a free of page `id` of `file` on a thread of its own,
+/// while this one holds its frame until the free is seen waiting for it,
+/// when `let_go` lets it go. A free that refuses the page answers first.
+fn freed_while_held(pool: &BufferPool, (file, id): (FileId, PageId), let_go: impl FnOnce()) -> Result<()> {
+    let waits = pool.counts().held_waits;
+    std::thread::scope(|threads| {
+        let (told, answer) = mpsc::channel();
+        threads.spawn(move || told.send(pool.free(file, id)).unwrap());
+        let answered = loop {
+            if let Ok(freed) = answer.try_recv() {
+                break Some(freed);
+            }
+            if pool.counts().held_waits > waits {
+                break None;
+            }
+            std::thread::yield_now();
+        };
+        let_go();
+        answered.unwrap_or_else(|| answer.recv().unwrap())
+    })
+}
+
 /// Verifies: [DESIGN] RULES.md D2831. A page whose frame another thread
 /// latches, as a read whose stale hint names the frame latches it while it
-/// looks, is freed once that latch is let go, the free waiting for it
-/// meanwhile. A page pinned is still refused at once (SQLCODE -910), with
-/// no wait, and freed once the pin is let go. Regression test (R-TEST-7).
-/// A free refused a page whose frame it found latched, so a grouping run
-/// in parallel that spilled failed now and then, as its threads freed the
-/// pages of their runs in one area while the others read theirs.
+/// looks, is freed once the latch is let go, the free waiting for it
+/// meanwhile. So is a page whose frame another thread pins, as a read of a
+/// page still mapped to the frame pins it until it sees the page is not its
+/// own. Each freed page is gone from the pager. Regression test (R-TEST-7).
+/// A free refused a page whose frame it found latched or pinned at once,
+/// so a grouping run in parallel that spilled failed now and then, as its
+/// threads freed the pages of their runs in one area while the others read
+/// and wrote theirs.
 #[test]
-fn a_free_waits_out_a_latch_another_thread_holds_and_refuses_a_pin() {
+fn a_free_waits_out_a_latch_or_a_pin_another_thread_holds() {
     let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
     let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/f"), hash, Pipeline::none(), 4096).unwrap();
     let pool = BufferPool::new(4, Box::new(Clock::new(4))).unwrap();
     let file = pool.add_pager(Arc::new(pager));
     let (a, b) = (pool.new_page(file).unwrap().0, pool.new_page(file).unwrap().0);
-    // Its frame by the page table, as two pages' hints may share a slot.
-    let key = Key { file, id: a.0 };
-    let index = *pool.map(key).unwrap().get(&key).unwrap();
-    let (frame, shared) = (pool.frames.get(index).unwrap(), &pool);
-    let freed = std::thread::scope(|threads| {
-        let looking = frame.content.read().unwrap();
-        let (told, answer) = mpsc::channel();
-        threads.spawn(move || told.send(shared.free(file, a)).unwrap());
-        // The latch is let go once the free is seen waiting for it. A free
-        // that refuses the page answers first.
-        let answered = loop {
-            if let Ok(freed) = answer.try_recv() {
-                break Some(freed);
-            }
-            if pool.counts().held_waits > 0 {
-                break None;
-            }
-            std::thread::yield_now();
-        };
-        drop(looking);
-        answered.unwrap_or_else(|| answer.recv().unwrap())
-    });
-    assert!(freed.is_ok(), "freed once the latch was let go: {freed:?}");
-    let waits = pool.counts().held_waits;
-    let held = pool.write(file, b).unwrap();
-    assert_eq!(pool.free(file, b).err().map(|e| e.code), Some(Code::Api), "a page pinned is refused");
-    assert_eq!(pool.counts().held_waits, waits, "at once");
-    drop(held);
-    assert!(pool.free(file, b).is_ok(), "and freed once let go");
+    let looking = frame_of(&pool, file, a).content.read().unwrap();
+    let latched = freed_while_held(&pool, (file, a), move || drop(looking));
+    assert!(latched.is_ok(), "freed once the latch was let go: {latched:?}");
+    let frame = frame_of(&pool, file, b);
+    frame.pins.fetch_add(1, Ordering::AcqRel);
+    let pinned = freed_while_held(&pool, (file, b), move || drop(Pin(frame)));
+    assert!(pinned.is_ok(), "freed once the pin was let go: {pinned:?}");
+    for id in [a, b] {
+        assert_eq!(pool.read(file, id.0).err().map(|e| e.code), Some(Code::Api), "page {} freed in the pager", id.0);
+    }
 }

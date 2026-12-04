@@ -335,12 +335,10 @@ bound with STORAGE.CACHE_BYTES the same way (D1535). A page wanted while every f
 after a bounded wait for frames busy only for a moment. It cannot wait
 longer, because the latch it waits for may be its own thread's (D30). An
 undo waits longer, but also only for a bounded while (D19). A page is
-freed only when nothing holds its frame. A latch on the frame may be any
-thread's look at it for a moment, a read whose hint has gone stale or an
-eviction weighing the frame, so a free waits it out for a bounded while.
-A pin is a hold of the page itself, which a free refuses at once, unless
-it is a structure's whose readers lock nothing, which waits for that too
-(D2831).
+freed only when nothing holds its frame. A latch or a pin on the frame
+may be another thread's for a moment, a read whose hint has gone stale,
+an eviction weighing the frame, or a read of a page the frame held
+before, so a free waits either out for a bounded while (D2831).
 
 A scan may name the pages it will want next. The read-ahead job reads
 them while the scan goes on, at most a share of the frames, so one scan
