@@ -286,7 +286,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	2d17ef662f8a65d2	
+06-tables	chapter	-	8944582e60448d58	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -340,10 +340,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D2750	bf376f25a095579b	
 06-tables	decision	D2751	ccfdc8201149bf03	D2751 now says a remove from a table not of rows holds each page once; the chapter states no cost of such a remove, so it stays true
-06-tables	decision	D2752	7d1af319681616bc	
+06-tables	decision	D2752	f0baec68cfb6039c	
 06-tables	decision	D2753	ba70904192bb087e	
 06-tables	decision	D2754	526fabcc986816e6	
-06-tables	decision	D2890	c3ae051c4afe8277	
+06-tables	decision	D2890	2d9867cf4b352b5c	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -585,7 +585,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	aff1a4dba6e72611	
+10-runtime	chapter	-	f68d1501588b9217	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -603,9 +603,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2543	2d3105aa1344e436	
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
-10-runtime	decision	D2546	fc98c4d3ba370df6	
+10-runtime	decision	D2546	83c55e0b566d7272	
 10-runtime	decision	D2547	24937730db972d46	D2547 changed only in how its test sets the rate of reads
-10-runtime	decision	D2892	0000000000000000	
+10-runtime	decision	D2892	ccf03ec5a05cc486	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D2901	51a0194fd0a8bca4	
