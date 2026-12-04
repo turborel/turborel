@@ -1179,6 +1179,7 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 
 ### The project
 
@@ -38347,6 +38348,26 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
+
+D2751 moves a key's entries to its tree once they take more than a
+page's room in its chain, and looks for such keys each time an insert
+adds a page to a chain. The look read the whole chain, copied every
+entry, and counted each key's bytes in a map, to find in nearly every
+case that no key held more than a few rows. An index of keys of a row
+each adds a page every few hundred inserts, so the look cost each
+insert several allocations and its share of a copy of the chain.
+
+A page's slots are sorted by a fragment of the key's hash, and every
+entry of a key is of its fragment. So the most bytes one fragment's
+entries take in a page bound what any key takes there
+(`bucket::widest`), and the sum of those bounds over the chain bounds
+what any key takes in it. Only a chain whose bound passes a page's room
+is read and counted as before (`HashTable::may_outgrow`). The bound is
+never less than what a key takes, so every key D2751 moves still moves,
+at the same insert. A chain past the pages a move reads at once, or one
+that loops, is read as before, which finds the loop.
 
 ## 2. Project layout
 

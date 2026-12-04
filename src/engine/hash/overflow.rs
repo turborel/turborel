@@ -39,7 +39,7 @@ use std::ops::Bound;
 use std::sync::Arc;
 
 use super::bucket::{self, Entry};
-use super::rewrite::Rewriter;
+use super::rewrite::{HELD_PAGES, Rewriter};
 use super::{HashTable, Hashed, corrupt, hash};
 use crate::disk::pager::PageId;
 use crate::engine::tree::{BLinkTree, Direction, Update};
@@ -253,12 +253,38 @@ impl HashTable {
         Ok(keys.into_iter().filter(|(_, (bytes, _))| *bytes > room).map(|(k, (_, tree))| (k, tree)).collect())
     }
 
+    /// Whether a key's entries in the chain that begins at `head` may take
+    /// more than a page's room. Each page's widest fragment bounds what any
+    /// key of it takes there (`bucket::widest`), so a chain whose bounds sum
+    /// to a page's room or less holds no key `heavy` would find. An insert
+    /// adds a page to a chain of keys of a row or a few each far oftener
+    /// than a key outgrows a page, and this tells it so from the slots
+    /// alone, with no entry copied and no key counted (RULES.md D2900). A
+    /// chain past `HELD_PAGES` pages, or one that loops, is said to may, and
+    /// read whole.
+    fn may_outgrow(&self, head: PageId) -> Result<bool> {
+        let (room, mut bound, mut at) = (self.room(), 0_usize, Some(head));
+        for _ in 0..HELD_PAGES {
+            let Some(p) = at else { return Ok(false) };
+            let page = self.pool.read(self.file, p.0)?;
+            bound = bound.saturating_add(bucket::widest(&page)?);
+            if bound > room {
+                return Ok(true);
+            }
+            at = bucket::next(&page)?;
+        }
+        Ok(at.is_some())
+    }
+
     /// Moves to its tree the entries of each key of bucket `b` whose
     /// entries in its chain, which begins at `head`, take more than a
     /// page's room. It is called under the bucket's stripe's lock, as an
     /// insert adds a page to the chain. Returns the bytes the chain gained,
     /// negative as it lost them.
     pub(super) fn spill(&self, b: u64, head: PageId) -> Result<i64> {
+        if !self.may_outgrow(head)? {
+            return Ok(0);
+        }
         let Ok(_directory) = self.directory.try_lock() else { return Ok(0) };
         if self.scanned() {
             return Ok(0);
