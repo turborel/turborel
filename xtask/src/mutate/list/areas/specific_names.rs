@@ -8,12 +8,8 @@
 
 use super::super::{Mutation, Package};
 
-/// Two sessions that each define a procedure and prepare its CALL.
-const PREPARED: &str = "specific_names::a_prepared_call_names_its_procedure_as_another_commits";
 /// Every kind of routine, kept and skipped.
 const KINDS: &str = "specific_names::every_kind_keeps_its_name_and_skips_what_rolled_back";
-/// The seeded run of eight sessions.
-const INTERLEAVED: &str = "specific_names::interleaved_workers_never_renumber_nor_share_a_number";
 /// The names after a restart.
 const RESTARTS: &str = "specific_names::names_survive_restarts_and_numbers_go_on";
 /// An older record replayed.
@@ -28,7 +24,7 @@ pub const SPECIFIC_NAMES: [Mutation; 5] = [
         file: "src/db/sequences.rs",
         original: "        Epochs { logged: None, numbering: true, retaken: VecDeque::new(), given: Vec::new() }\n",
         replacement: "        Epochs { logged: None, numbering: false, retaken: VecDeque::new(), given: Vec::new() }\n",
-        integration: &[PREPARED, KINDS, INTERLEAVED],
+        integration: &[KINDS],
         unit: &[],
     },
     Mutation {

@@ -283,8 +283,8 @@ fn the_format_is_fixed() {
 
 /// Verifies: [DESIGN] RULES.md D3412. A schema statement's record ends in
 /// its flags byte, bit 0 typed statically and bit 1 its epochs numbering
-/// its routines. An older record, whose byte is 1 or 0, reads as typed as
-/// it says and numbering none.
+/// its routines, each read back as written. An older record, whose byte is
+/// 1 or 0, reads as typed as it says and numbering none.
 #[test]
 fn a_definitions_flags_byte_keeps_older_records() {
     let defined = |typed, numbered| Change::Defined {
@@ -301,6 +301,8 @@ fn a_definitions_flags_byte_keeps_older_records() {
     for (typed, numbered, byte) in [(false, false, 0_u8), (true, false, 1), (false, true, 2), (true, true, 3)] {
         let bytes = Record { tx: 1, change: defined(typed, numbered) }.encode();
         assert_eq!(bytes.last(), Some(&byte), "typed {typed}, numbered {numbered}");
+        let read = Record::decode(&bytes, &TypeRegistry::default()).unwrap();
+        assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(typed, numbered)), "read back");
     }
     let mut older = Record { tx: 1, change: defined(true, true) }.encode();
     let last = older.len() - 1;
