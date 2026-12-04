@@ -63,7 +63,8 @@ fn within_budget(nodes: &[Node]) {
         let held = held.expect("the replica's log is counted in MEMORY_RESERVATIONS");
         assert!(held <= peak, "a log of {held} bytes, past {peak}");
         let (limit, reserved) = node.db.memory().unwrap();
-        assert!(reserved <= limit + peak, "{reserved} reserved of {limit}");
+        let all = rows(&node.db.session("OWNER"), "SELECT RESERVED_BY, BYTES FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS");
+        assert!(reserved <= limit + peak, "{reserved} reserved of {limit}: {all:?}");
     }
 }
 
