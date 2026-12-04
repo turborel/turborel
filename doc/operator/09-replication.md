@@ -440,7 +440,8 @@ primary's epoch ends or its replica is started again before it learns
 the commit. The change may then have been made or not. Connect again
 and ask it again. A statement naming exactly the members the group has
 is done at once and changes nothing, so asking again is safe whether or
-not the first was made. INFORMATION_SCHEMA.REPLICAS shows the members
+not the first was made. While the first is still being entered the
+statement is refused as a change pending, so ask once more after. INFORMATION_SCHEMA.REPLICAS shows the members
 the group has. The statement never fails as if the change was not made
 once the group was asked it.
 

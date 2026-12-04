@@ -39281,9 +39281,9 @@ holds.
 
 A change of members whose outcome is unknown is answered as a connection
 lost (D2938). A client's natural move then is to ask it again. Asked
-again once the group had committed it, the change was refused, as it
-adds a member numbered no higher than every number the group has given
-(D1421), so the client was told it failed though it had been made.
+again once the group entered the epoch it began, the change was taken as
+another, to the same members. It began an epoch of its own, deposing the
+primary and ending its sessions' service, for nothing.
 
 So ALTER DATABASE REPLICATION MEMBERS naming exactly the members of the
 epoch the group is in, numbers and addresses alike in any order, is done
@@ -39291,8 +39291,9 @@ at once and changes nothing. No record is appended and nothing is told,
 as nothing changed. The log tells the members its replica knows
 (`Log::members`, none for a log no group keeps), from the epoch its
 consensus last entered. A change still pending is not of that epoch, so
-asked again it is refused as a change while one is pending, as before.
-One naming another set of members is a change and is checked as any.
+asked again it is refused as a change while one is pending, as before,
+and the client asks once more after. One naming another set of members
+is a change and is checked as any.
 
 The numbers carry no identity a retry could mismatch. A member's number
 names it for the life of the group and is given once, and its address

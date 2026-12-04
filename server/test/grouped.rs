@@ -120,6 +120,14 @@ fn answered<T>(ran: &turborel::error::Result<T>) -> bool {
     ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE)
 }
 
+/// The epoch all of `db`'s REPLICAS shows its members at, once they are
+/// at one.
+fn epoch(db: &Database) -> u64 {
+    let seen = || rows(&db.session("OWNER"), "SELECT EPOCH FROM INFORMATION_SCHEMA.REPLICAS").unwrap_or_default();
+    assert!(eventually(|| seen().windows(2).all(|w| w[0] == w[1])), "{:?}", seen());
+    seen().first().map_or(0, |e| e.parse().unwrap())
+}
+
 /// The members `db`'s REPLICAS shows, by number.
 fn shown(db: &Database) -> Vec<String> {
     rows(&db.session("OWNER"), "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER").unwrap_or_default()
@@ -203,14 +211,16 @@ fn grown_while_written(
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
     assert!(asked(&[db, &nodes[0].db], &third), "member 3 is added");
     assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
-    // Asked again once done, as after an outcome unknown (RULES.md D2939).
+    let entered = epoch(db);
+    // Asked again once done, as after an outcome unknown, it is done and
+    // begins no epoch (RULES.md D2939).
     assert!(asked(&[db, &nodes[0].db], &third), "the change asked again once done");
-    assert!(eventually(|| shown(db) == ["1", "2", "3"]), "and changes nothing: {:?}", shown(db));
     nodes.push(start(scratch, (3, ports), None, runtime, false));
     assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     writer.also(&nodes[1].db);
     let before = keys(db).len();
     assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins: {:?}", nodes[1].kept.all());
+    assert_eq!(epoch(db), entered, "the change asked again began no epoch");
     let told = writer.stopped();
     let node = grown.lock().unwrap().take().expect("the node made in place");
     (node, nodes, told)
