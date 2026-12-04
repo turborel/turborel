@@ -233,7 +233,8 @@ Each newer one is put at the end, after the frames sent before it. The
 records a primary sends, and a backup's acknowledgements, are never
 replaced, and the links share an eighth of MEMORY.BUDGET_BYTES for them.
 A link at its share drops the next, and tells `sends_dropped` naming the
-member and its share in bytes, once each time it starts to drop. A link
+member, its share in bytes and the frames dropped since it last told, at
+most once a minute, so a slow link tells few events. A link
 holding none takes one of any size ([Diagnostics](08-diagnostics.md)). The primary sends
 again, at its next heartbeat, the records past each backup's last
 acknowledgement, so a record dropped costs only time.

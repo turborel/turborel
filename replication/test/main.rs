@@ -23,6 +23,7 @@ mod cluster;
 mod contract;
 mod databases;
 mod disk_full;
+mod dropped_sends;
 mod driver;
 mod durable;
 mod engines;

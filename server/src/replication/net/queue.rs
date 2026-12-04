@@ -12,8 +12,10 @@
 //! `QUEUE` frames, is not queued. The first frame is always queued, so a
 //! frame larger than the bound still crosses. One not queued is dropped as
 //! a frame lost, which the consensus sends again, as a primary sends the
-//! records past each backup's acknowledgement at every heartbeat. The drop
-//! is told once each time a link starts dropping, as an event.
+//! records past each backup's acknowledgement at every heartbeat. Drops
+//! are counted, and told with their count at most once in `TOLD_EVERY`
+//! for each link, so a slow link dropping frame after frame tells few
+//! events.
 //!
 //! The bytes waiting in every queue are counted together in the
 //! database's memory budget as `SENDS_RESERVATION`, each frame once
@@ -21,7 +23,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 use turborel::error::Result;
@@ -179,16 +181,21 @@ impl Sends {
     }
 }
 
+/// \[DESIGN\] The least time between two tellings of a link's drops, as
+/// checkpoints overdue are told (RULES.md D3303).
+pub(super) const TOLD_EVERY: Duration = Duration::from_secs(60);
+
 /// What became of a frame put in a queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Queued {
     /// It waits to be written.
     Waiting,
-    /// It was dropped, past the bound. `first` if the queue was not
-    /// dropping before, so it is told.
+    /// It was dropped, past the bound. `told` holds the frames the link
+    /// dropped since it last told, this one among them, when they are to
+    /// be told now, none within `TOLD_EVERY` of the last telling.
     Dropped {
-        /// Whether the queue starts dropping with it.
-        first: bool,
+        /// The drops to tell now, if any.
+        told: Option<u64>,
     },
 }
 
@@ -207,8 +214,23 @@ struct Waiting {
     frames: VecDeque<Arc<[u8]>>,
     kept: usize,
     kept_frames: usize,
-    /// Whether the last frame that may not be replaced was dropped.
-    dropping: bool,
+    /// The frames dropped since the drops were last told.
+    dropped: u64,
+    /// When the drops were last told.
+    told: Option<Instant>,
+}
+
+impl Waiting {
+    /// Counts a frame dropped at `now`, and gives the drops to tell if
+    /// none were told within `TOLD_EVERY`.
+    fn dropped_at(&mut self, now: Instant) -> Option<u64> {
+        self.dropped = self.dropped.saturating_add(1);
+        if self.told.is_some_and(|at| now.saturating_duration_since(at) < TOLD_EVERY) {
+            return None;
+        }
+        self.told = Some(now);
+        Some(std::mem::take(&mut self.dropped))
+    }
 }
 
 impl Queue {
@@ -221,6 +243,11 @@ impl Queue {
     /// makes them useless, or drops it if it may not be replaced and would
     /// take what such frames hold past `bound` bytes or `QUEUE` frames.
     pub(super) fn push(&self, frame: Arc<[u8]>, bound: usize) -> Queued {
+        self.push_at(frame, bound, Instant::now())
+    }
+
+    /// Puts `frame` as `push` does, the drops told as of `now`.
+    pub(super) fn push_at(&self, frame: Arc<[u8]>, bound: usize, now: Instant) -> Queued {
         let mut waiting = self.locked();
         if let Some(tag) = replaceable(&frame) {
             let (older, kept): (VecDeque<_>, VecDeque<_>) = waiting.frames.drain(..).partition(|f| f.first() == Some(&tag));
@@ -232,13 +259,10 @@ impl Queue {
             let after = waiting.kept.saturating_add(frame.len());
             let over = after > bound || waiting.kept_frames >= QUEUE;
             if waiting.kept_frames > 0 && over {
-                let first = !waiting.dropping;
-                waiting.dropping = true;
-                return Queued::Dropped { first };
+                return Queued::Dropped { told: waiting.dropped_at(now) };
             }
             waiting.kept = after;
             waiting.kept_frames = waiting.kept_frames.saturating_add(1);
-            waiting.dropping = false;
         }
         self.sends.hold(&frame);
         waiting.frames.push_back(frame);

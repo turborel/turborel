@@ -40743,8 +40743,10 @@ frames. The bound is one part in SENDS_PART (8) of the memory budget
 split among the links. No size can be derived, as a record has no bound
 but a message's and what a link drains in a heartbeat depends on its
 network. A frame past the bound is dropped unless the queue holds none,
-so any one frame crosses, and the drop is told as `sends_dropped` once
-each time a link starts dropping. It is never silent, and the protocol
+so any one frame crosses. Drops are counted, and told as
+`sends_dropped` with the count since the last telling at most once a
+minute for each link (`TOLD_EVERY`, as checkpoints overdue are told), so
+a slow link at its bound tells few events. A drop is never silent, and the protocol
 does not rely on the copy dropped. A primary sends again at every
 heartbeat the records past each backup's acknowledgement, and the backup
 acknowledges again at each COMMIT. A queue that blocked its sender

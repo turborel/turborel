@@ -287,9 +287,10 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("member", u64::from(*member));
             json.text("why", why);
         }
-        ReplicaChange::SendsDropped { member, bound } => {
+        ReplicaChange::SendsDropped { member, bound, dropped } => {
             numbered(json, "sends_dropped", ("member", u64::from(*member)));
             json.number("bound", *bound);
+            json.number("dropped", *dropped);
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),

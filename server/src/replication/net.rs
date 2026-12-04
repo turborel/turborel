@@ -403,13 +403,13 @@ impl TcpTransport {
         self.connect((&address, member), (super::parts::HELLO, offering)).await
     }
 
-    /// \[DESIGN\] Tells that the link to `to` starts dropping frames past
-    /// its bound of `bound` bytes, once the transport serves (RULES.md
-    /// D3303).
-    fn tell_dropping(&self, to: ReplicaId, bound: usize) {
+    /// \[DESIGN\] Tells that the link to `to` dropped `dropped` frames past
+    /// its bound of `bound` bytes since it last told, once the transport
+    /// serves (RULES.md D3303).
+    fn tell_dropping(&self, to: ReplicaId, bound: usize, dropped: u64) {
         let Some((_, db)) = self.serving.get() else { return };
         let bound = u64::try_from(bound).unwrap_or(u64::MAX);
-        db.tell(&Event::Replica { change: ReplicaChange::SendsDropped { member: to.0, bound } });
+        db.tell(&Event::Replica { change: ReplicaChange::SendsDropped { member: to.0, bound, dropped } });
     }
 
     /// \[DESIGN\] What this member offers of itself on a link (RULES.md
@@ -502,8 +502,8 @@ impl Transport for TcpTransport {
             let queue = linked.queues.get(&to).ok_or_else(|| refused(&format!("replica {} is no member of the group", to.0)))?;
             (Arc::clone(queue), self.sends.bound(linked.queues.len()))
         };
-        if queue.push(Arc::clone(frame), bound) == (Queued::Dropped { first: true }) {
-            self.tell_dropping(to, bound);
+        if let Queued::Dropped { told: Some(dropped) } = queue.push(Arc::clone(frame), bound) {
+            self.tell_dropping(to, bound, dropped);
         }
         Ok(())
     }

@@ -41,8 +41,10 @@ fn a_newer_frame_of_a_kind_replaces_the_older_at_the_end() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3303. Frames that may not be replaced are
-/// queued up to the bound, and one past it is dropped, the first drop
-/// told and the next not, until one is queued again. The first frame is
+/// queued up to the bound, and one past it is dropped. The first drop is
+/// told, and the next are counted and told with their count only once
+/// `TOLD_EVERY` has passed, however often the link drops and queues
+/// between. The first frame is
 /// always queued, past the bound or not, so a large one crosses. A frame
 /// that may be replaced is queued past the bound. Regression test
 /// (R-TEST-7). A queue was bounded in frames alone, and held many GB.
@@ -50,13 +52,16 @@ fn a_newer_frame_of_a_kind_replaces_the_older_at_the_end() {
 fn a_frame_past_the_bound_is_dropped_and_the_first_drop_told() {
     let queue = Queue::new(Arc::default());
     assert_eq!(queue.push(frame(tags::PREPARE, 500), 100), Queued::Waiting, "the first always");
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), 100), Queued::Dropped { first: true });
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), 100), Queued::Dropped { first: false });
+    let now = Instant::now();
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: Some(1) });
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None });
     assert_eq!(queue.push(frame(tags::START_VIEW, 900), 100), Queued::Waiting, "replaceable");
     assert_eq!(taken(&queue), [(tags::PREPARE, 500), (tags::START_VIEW, 900)]);
     assert_eq!(queue.push(frame(tags::PREPARE, 60), 100), Queued::Waiting);
     assert_eq!(queue.push(frame(tags::PREPARE, 40), 100), Queued::Waiting, "at the bound");
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), 100), Queued::Dropped { first: true }, "told again");
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None }, "not told again soon");
+    let later = now + TOLD_EVERY;
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, later), Queued::Dropped { told: Some(3) }, "told with the count");
 }
 
 /// Verifies: [DESIGN] RULES.md D3303. Small frames that may not be
@@ -67,7 +72,7 @@ fn a_queue_holds_at_most_queue_frames_that_may_not_be_replaced() {
     for _ in 0..QUEUE {
         assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Waiting);
     }
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Dropped { first: true });
+    assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Dropped { told: Some(1) });
 }
 
 /// Verifies: [DESIGN] RULES.md D3303, D3302. A frame sent to two members
