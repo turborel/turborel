@@ -16,13 +16,17 @@
 //! in (`users/sign_in.rs`, RULES.md D2730), the role its sessions start
 //! with (`users/default_role.rs`, RULES.md D2601) and the cutoff before
 //! which its certificates were issued that sign it in no more
-//! (`users/cutoff.rs`, RULES.md D3020).
+//! (`users/cutoff.rs`, RULES.md D3020). The owner protects a user from
+//! every holder (`users/protected.rs`, RULES.md D3062), and a holder
+//! reaches no user that holds more (`users/reach.rs`, RULES.md D3060).
 
 mod admin;
 mod cutoff;
 mod default_role;
 mod limits;
 mod made;
+mod protected;
+mod reach;
 mod replication_admin;
 mod sign_in;
 mod statement;
@@ -45,6 +49,7 @@ pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use made::{RoleMade, UserMade};
 pub(crate) use made::{put_user, user_change};
+pub(crate) use protected::{protected_users, put_protected_users};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
 
@@ -93,6 +98,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The certificate cutoff of each user that keeps one,
     /// microseconds from the Unix epoch (RULES.md D3020).
     cutoffs: Arc<BTreeMap<String, i64>>,
+    /// \[EXTENSION\] The users the owner protects from every holder of
+    /// USER_ADMIN (RULES.md D3062).
+    protected: Arc<BTreeSet<String>>,
 }
 
 impl Users {
@@ -113,8 +121,8 @@ impl Users {
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
     /// it signs in, its default role, its leave to create roles and its
-    /// certificate cutoff, as a log record says (RULES.md D2798, D3022).
-    /// The record was checked when it was made.
+    /// certificate cutoff and its protection, as a log record says (RULES.md
+    /// D2798, D3022). The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -129,6 +137,7 @@ impl Users {
             if self.creators.contains(name) {
                 Arc::make_mut(&mut self.creators).remove(name);
             }
+            self.replay_protected(name, false);
         }
     }
 
@@ -428,8 +437,7 @@ impl Database {
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
         let lsn = log.reconfigure(&record, parsed)?;
         // Committed, the record ends the epoch and the database is deposed,
-        // maybe before this sync begins (RULES.md D57). Whether a sync that
-        // fails was committed is not known (D2938).
+        // maybe before this sync begins (RULES.md D57), and whether one that fails committed is not known (D2938).
         st.tx.sync_appended(&*log, lsn).map_err(|e| super::standby::outcome_unknown(&e))?;
         self.emit(&Event::Reconfigured { members: members.to_owned(), by: by.map(str::to_owned) });
         Ok(())

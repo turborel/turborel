@@ -154,7 +154,8 @@ its privileges once the user's session sets it. A role granted to a role
 is applicable for that role, so its privileges are the role's too.
 
 USER_ADMIN is a role of every database *(extension)*, whose holders
-manage the users other than the owner and the holders ([Managing users
+manage the users other than the owner, the holders, the users the owner
+protects and those that hold more than they do ([Managing users
 without the owner](../../operator/05-users.md#managing-users-without-the-owner)).
 Only the database's owner grants it, to users alone, without the admin
 option, so the holders are the users it is granted to. A holder that

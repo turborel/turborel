@@ -229,7 +229,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 35] {
+fn first() -> [&'static [Mutation]; 36] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -266,6 +266,7 @@ fn first() -> [&'static [Mutation]; 35] {
         &super::user_admin::USER_ADMIN,
         &super::operator::OPERATOR,
         &super::cutoff::CUTOFFS,
+        &super::user_reach::USER_REACH,
     ]
 }
 
@@ -445,8 +446,7 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newer areas, in order, in a list of their own as `closing` holds
-/// no more.
+/// The newer areas, in order, in a list of their own as `closing` holds no more.
 fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,

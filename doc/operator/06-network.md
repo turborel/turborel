@@ -391,7 +391,8 @@ it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
 connection cancels the statement it runs, as a client's cancel does, then
 closes it, its transaction rolled back. The client is told so. A holder
 of USER_ADMIN ends and cancels the connections of the users it manages,
-and is refused those of the owner and of the holders, SQLSTATE 42T01
+and is refused those of the owner, of the holders and of the users
+beyond its reach, SQLSTATE 42T01
 ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)).
 
