@@ -1201,6 +1201,8 @@ as the core of its verification approach (§8).
 | D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
 | D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
 | D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
+| D2907 | A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one |
+| D2908 | A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
 | D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
@@ -1236,6 +1238,11 @@ as the core of its verification approach (§8).
 | D3008 | A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back |
 | D3009 | A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be |
 | D3010 | OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either |
+| D3020 | A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away |
+| D3021 | A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff |
+| D3022 | The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did |
+| D3023 | A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's |
+| D3024 | The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF |
 | D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
 | D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
 | D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
@@ -1253,6 +1260,7 @@ as the core of its verification approach (§8).
 | D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
+| D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
@@ -38882,6 +38890,31 @@ the key on the stack and decodes the entry in place
 (`index/fulltext/search.rs`), and allocates nothing for it. What is
 given is as before.
 
+#### D2907. A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one
+
+D2751 gave a key whose entries outgrow a page a B-link tree, and the
+reader of a key's values (`engine/hash/values.rs`) a place for the scan
+of it. That place held the scan itself, several hundred bytes, so every
+look up of a key built, moved and freed a reader that large, though few
+keys have a tree. A UNIQUE check looks up a key that is absent and costs
+little else, so it paid for the space. The scan is now boxed, made only
+when a key's chain names a tree, and the reader of a key with none is
+small. The reader's steps are inlined. What is read is as before.
+
+#### D2908. A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound
+
+A forward scan of a B-link tree bounds itself past the last entry it
+took by writing that entry's key into its lower bound's bytes (D840), so
+it allocates no bound per leaf. An index's range of an equality probe
+was bounded below by its value's anchor, made with room for the anchor
+alone. The first entry the scan took, the anchor and a row id, did not
+fit, so every search of one key grew its bound once, a realloc that
+copied it. Under an allocator with a lock per arena that was a lock
+taken by every search. The range's bounds are now made with room for
+each value and an entry's row id after them (`bound_room` in
+`index/blink.rs`), and the anchor is written into that room rather than
+made apart and joined. A search of one key allocates its bound once.
+
 #### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
 
 The owner alone gives the owner a new password (D43, D2749), so a lost
@@ -39490,6 +39523,107 @@ manages no holder of REPLICATION_ADMIN either, as it would otherwise
 set the holder's password, sign in as it and change the group, which the
 owner grants alone (D2749, D3005).
 
+#### D3020. A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away
+
+D2730 gave users that sign in by certificate alone. When a client's
+certificate is lost or its key leaks, the server could not refuse that
+user's certificates but by taking its authority out of
+SERVER.TLS_CLIENT_CA, which shuts out every user of the authority, or by
+waiting for the certificate to expire. A user now keeps a cutoff, and its
+certificates issued before it sign it in no more. The grammar of D43 is
+widened by a form of `<alter user statement>`.
+
+```text
+<alter user statement> ::= ... | ALTER USER <authorization identifier> <certificate cutoff>
+<certificate cutoff> ::=
+      REFUSE CERTIFICATES ISSUED BEFORE <cutoff time>
+    | REFUSE NO CERTIFICATES
+<cutoff time> ::= TIMESTAMP <timestamp string> | CURRENT_TIMESTAMP
+```
+
+REFUSE, CERTIFICATES, ISSUED and BEFORE are non-reserved words, read
+only there. A new cutoff takes the place of the one before, earlier or
+later, and REFUSE NO CERTIFICATES takes it away. It is a form apart, as
+SIGN IN BY is, not a `<user property>`, since CREATE USER has no
+certificate of the user yet to refuse. The API's
+`Database::refuse_certificates_before` sets it unchecked, and
+`certificate_cutoff` reads it (`db/users/cutoff.rs`). Sessions already
+signed in go on, as for a new password, and the connection controls end
+them. Stricter mappings of a certificate, by its serial number or a list
+of revoked ones, are not made, as the cutoff closes the window of a leak
+with one instant kept per user.
+
+#### D3021. A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff
+
+The time compared is the certificate's notBefore [RFC 5280 §4.1.2.5],
+the time its authority issued it from, read by the server as the TLS
+handshake ends (`turborel_protocol::der::not_before`) and carried to the
+mechanism as `Peer::issued`. It is in seconds, and the cutoff in
+microseconds, so a cutoff within a second refuses a certificate issued
+in that second, never one issued after the statement in a later one. A
+certificate issued at the cutoff exactly is taken, as it was not issued
+before it. A timestamp string is read as a TIMESTAMP literal's, in UTC
+unless it writes its `<time zone interval>`, as a copy's point is
+(D1543), and CURRENT_TIMESTAMP is the database clock's instant as the
+statement runs, so a test's fixed clock gives it. A certificate whose
+validity cannot be read has no time to compare, and is refused while
+the user keeps a cutoff, as it cannot be shown to be issued after it. A
+cutoff in the future refuses every certificate until it passes.
+
+#### D3022. The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did
+
+The cutoff must hold on every member of a group and across a restart,
+and it is an alter of the user, whose limits, way and default role go
+in the one user's record too. So it is kept in the user's entry and logged in the user's
+record, kind 16, with the user's verifier as it was. That record's byte
+after the name was 1 of a verifier kept and 0 of a user dropped. It is
+now a byte of flags. Bit 0 is the verifier kept, bit 1 that the user
+owns the database (D2791), bits 2 to 4 that its limits, its way of
+signing in and its default role follow the verifier (D2795), bit 5
+that the default role is taken away (D2797), bit 6 that the cutoff
+follows all of them as eight bytes, and bit 7 that the cutoff is taken
+away, which fills the byte. The record's `UserMade` carries the cutoff's
+change beside the rest. A record of no verifier drops its user, gives
+it nothing and changes no cutoff, so any other flag on it, both bits 6
+and 7, or a flag no record sets is refused as corrupt (SQLCODE -916). A
+record an earlier build wrote sets none of bits 6 and 7 and reads as it
+did, keeping the cutoff as it is, and so does every record of a new
+verifier or a new user. A record of a cutoff gives nothing else, and
+one user's record may both own and change a cutoff. Replay of every
+user's record goes through `Users::replay_created`, which gives the
+user what the record gives, then does what the flags say to the
+cutoff, as the statement itself does. A user dropped loses its cutoff. A
+checkpoint's image keeps the cutoffs last, after the future privileges
+(D3037), each a name and eight bytes after their count, so an image written before ends
+where they would begin and reads whole with none. The log and the image
+stay version 1, and as a log record the cutoff reaches every replica.
+
+#### D3023. A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's
+
+The mechanism `certificate` first finds the certificate the user's, its
+common name the user named and the user one that signs in by
+certificate (D2732), and refuses any other as before. Only then does it
+compare the cutoff (`Step::Superseded`). So a refusal by the cutoff
+tells only a client holding a verified certificate of that user, which
+knows whose it is, that its certificate is too old. That client is
+better served by a refusal it can act on, a new certificate, than by
+the words of another user's certificate. It is SQLSTATE 28T01, a
+subclass of invalid authorization specification beginning with T, which
+is the implementation's [ISO/IEC 9075-2:2023 §24.1], and SQLCODE -919,
+as every refusal of a sign-in, saying `the certificate was issued before
+<user>'s cutoff`. It is counted as a failed login and told as one.
+
+#### D3024. The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF
+
+Setting a cutoff changes a user, so it is an ALTER USER, run by the
+owner and by a holder of USER_ADMIN of the users it manages (D2743), and
+refused with 42T01 of the owner, the holders and the holder itself
+(D2748). A user that signs in by password alone may keep one, which
+holds once it signs in by certificate, so the order of the statements
+does not matter. INFORMATION_SCHEMA.USERS shows it in
+CERTIFICATE_CUTOFF, a TIMESTAMP(6) WITH TIME ZONE in UTC, null where the
+user keeps none, to those who see the user's row (D2747).
+
 #### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
 
 SQL:2023 grants on one object at a time [ISO/IEC 9075-2:2023 §12.2], so
@@ -39775,6 +39909,51 @@ for the view change, the promotion and the reads after. The bound thus
 grows with the work and with the host's own speed, and no constant is
 widened for a slow host. A member that never serves still fails the
 test, once that time is spent.
+
+#### D3082. A full-text index stops counting a document at the write that retires its version, not when the version is collected
+
+An engine keeping versions keeps the entries of a version an update
+replaced or a delete took for the readers that still see it, until
+collection takes the version (`TableStorage::gc`). A full-text index
+counted such a document in its totals and its terms' statistics until
+then. So Rank's statistics changed at whatever moment collection came.
+A statement read on one member and a part of it read on another, or two
+statements a moment apart, weighed by different counts, and the spread
+tests saw a rank spread over members differ from the one read alone.
+
+The write that retires a version now retires its entry in each index
+whose statistics Rank weighs by (`Index::retire`), with an undo entry
+that puts it back. A replica's database, which keeps the versions its
+replay replaces, retires the entry of each image before it replays, as
+its primary's write did, unless the image after has the same key and
+shares the entry. The index keeps each document's retired counts in
+memory, and its statistics leave out each document all of whose counts
+are retired, its length and its terms with it (`fulltext/retired.rs`).
+Collection takes a retired count first, and the last count of a document
+wholly retired leaves the statistics and what they leave out under one
+lock, so a reader sees no change. An add to a document wholly retired
+counts it again. An index with no such statistics, a B-tree among them,
+changes nothing, and a delete of a table with none visits no index.
+
+The undo entry is a new kind in the records a transaction's undo log
+spills to its work area. Those records live only while the transaction
+does and are never written to the log, an image or a store, so no older
+one exists to read, and the kinds before it read as they did.
+
+A database opened again holds no retired counts, as recovery takes back
+the versions it replayed over. A version the checkpoint it opened from
+left awaiting collection counts until it is collected. A replica whose
+one replay holds a row's change back to a document an older version of
+it still holds counts that document as retired until the older version
+is collected, and so does a transaction rolled back that had changed a
+row back so. Each is a bound on how long statistics may differ, not a
+count lost.
+
+The tests (`fulltext/tests/retired.rs`, `recovery/mend/replica.rs`)
+update and delete rows and then collect, roll writes back, crash with
+writes committed and under way, and follow a primary on a replica, and
+compare the ranks before and after. Before this change the ranks after
+an update counted the documents it replaced until collection.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 

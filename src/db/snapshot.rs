@@ -119,6 +119,9 @@ pub(super) struct Snapshot {
     /// order granted, which its image keeps at its end (`db/image.rs`,
     /// RULES.md D3037).
     pub(super) future: Vec<crate::catalog::FutureGrant>,
+    /// \[EXTENSION\] The certificate cutoff of each user with one, which
+    /// its image keeps at its end, after the default roles (RULES.md D3022).
+    pub(super) cutoffs: Vec<(String, i64)>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -164,23 +167,20 @@ impl Snapshot {
         tables.sort_by_key(|t| t.name.to_string());
         let mut views: Vec<ViewDesc> = st.catalog.views().into_iter().cloned().collect();
         views.sort_by_key(|v| v.name.to_string());
-        let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let assertions = st.catalog.assertions().into_iter().cloned().collect();
-        let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
             schemas: schemas_of(st),
             domains: st.catalog.domains().into_iter().cloned().collect(),
             collations: st.catalog.collations().into_iter().cloned().collect(),
             collation_versions: st.collation_versions(),
-            assertions,
+            assertions: st.catalog.assertions().into_iter().cloned().collect(),
+            indexes: tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect(),
             tables,
             views,
-            indexes,
             privileges,
-            sequences,
+            sequences: st.catalog.sequences().into_iter().cloned().collect(),
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
             users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
@@ -195,6 +195,7 @@ impl Snapshot {
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
             future: st.catalog.future_grants().to_vec(),
+            cutoffs: st.users.all_cutoffs().map(|(n, c)| (n.clone(), *c)).collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -373,6 +374,7 @@ impl Snapshot {
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
             future: Vec::new(),
+            cutoffs: Vec::new(),
         })
     }
 }
@@ -478,6 +480,7 @@ impl State {
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
+        snapshot.cutoffs.iter().for_each(|(n, c)| self.users.replay_cutoff(n, crate::db::CutoffChange::Set(*c)));
         catalog.set_roles(snapshot.roles.clone());
         catalog.set_future_grants(snapshot.future.clone());
         self.catalog = Arc::from(catalog);
