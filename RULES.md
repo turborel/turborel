@@ -1180,6 +1180,7 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
+| D2891 | A sampled run reads the CPU clock at its first eight spans and past them at the nth with a chance of eight over n, each weighed by the inverse of its chance |
 
 ### The project
 
@@ -36913,7 +36914,8 @@ is not taken.
 A read is a system call and the kernel's formatting of the scheduler's
 line. Profiled on a query of one row by its key, it took about 5
 microseconds, and a statement reads it at each span of its work, about
-six times for such a query. Read at each pause of every statement, as
+six times for such a query, and a run of many spans at a few of them
+(D2891). Read at each pause of every statement, as
 an argument evaluated eagerly once made it, it took a large share of
 the query's throughput. So a session reads it for
 about one statement in each CPU_EVERY, one second, whatever its rate
@@ -38372,6 +38374,31 @@ ends (D2752), so a turn reads what a scan of the overflow tree would.
 The share is a leaf's, so the rows held are as many as the scan holds of
 its own leaf, however many rows share the rectangle. Dropping a
 generation reads all its rows in one turn, as it gathered them before.
+
+#### D2891. A sampled run reads the CPU clock at its first eight spans and past them at the nth with a chance of eight over n, each weighed by the inverse of its chance
+
+A sampled run (D2542, D2546) read the CPU clock as each span of its work
+began and paused. A cursor's work is its opening and every fetch, so a
+query fetched a row at a time read the clock twice a row, a system call
+and the kernel's formatting each, and a session's first two statements
+are always read. A program that opens a session for a query of many
+rows, as a benchmark of a large join does, so spent several times the
+query's own work on the clock, against D2542's bound of the session's
+time.
+
+So a run reads each of its first eight spans, `SPANS_READ` in
+`db/slow.rs`, as it always did, and a query of one row works in about
+six. Past them the nth span is read with a chance of eight over n,
+drawn by SplitMix64 (`vector/random.rs`) seeded by the run's first
+reading, and the time it read is weighed by n over eight. Each span's
+time is then counted in expectation once, so the run's time estimates
+the time of all its spans without bias, as CPU_MICROS estimates every
+call's (D2547). A run of n spans reads about eight times one more than
+the logarithm of n over eight, about 170 reads for 100,000 rows in
+place of 200,000. A test counts them (`db/slow.rs`). The clock is as
+coarse as before, a tick behind, so a span read is as likely to hold a
+tick as its length makes it, and the weighed sum stays right over many
+runs.
 
 ## 2. Project layout
 

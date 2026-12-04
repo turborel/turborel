@@ -32,6 +32,7 @@ use crate::settings::SLOW_STATEMENT_MS;
 use crate::system::Text;
 use crate::threads::meter::{self, Metered};
 use crate::txn::{Activity, Spent, Stop, Tallied};
+use crate::vector::random::Random;
 
 /// What is told of a statement once it is slow.
 struct Slow<T> {
@@ -58,19 +59,36 @@ pub(super) struct Timed<T> {
     metering: Option<Metering>,
 }
 
+/// \[DESIGN\] (RULES.md D2891) The spans of a sampled run whose CPU time
+/// is read whole, its first ones. A query of one row works in about six,
+/// so a run of a few spans reads each as it always did. Past them a span is
+/// read with a chance of this over its number, so a cursor fetched row by
+/// row reads the clock about this many times the logarithm of its rows,
+/// not twice a row.
+const SPANS_READ: u64 = 8;
+
 /// \[DESIGN\] What a tallied run spent on the threads its work ran on
-/// (RULES.md D2541, D2542). Each part of its work reads the thread's meter,
-/// and its CPU clock if the run is sampled, as it begins and as it pauses.
-/// A part begun takes its readings from the sums, wrapping, and a part
-/// paused adds the later ones, so no reading is kept and the run's timing
-/// stays small enough to be held in its cursor with no allocation. A run
-/// not sampled never asks for the clock.
+/// (RULES.md D2541, D2542). Each part of its work reads the thread's meter
+/// as it begins and as it pauses. A part begun takes its readings from the
+/// sums, wrapping, and a part paused adds the later ones, so no reading is
+/// kept and the run's timing stays small enough to be held in its cursor
+/// with no allocation. A sampled run reads the CPU clock around the spans
+/// D2891 chooses, and weighs each by the inverse of its chance, so its
+/// time estimates every span's without bias. A run not sampled never asks
+/// for the clock.
 struct Metering {
     /// What the parts before it grew the meters by, less the meters as the
     /// part working began, while one works.
     metered: Metered,
-    /// The CPU time likewise, if the run is sampled.
+    /// The CPU time of the spans read, each weighed, if the run is sampled.
     cpu: Option<u64>,
+    /// The spans begun, and the CPU clock as the one working began, if it
+    /// is read.
+    spans: u64,
+    begun: Option<u64>,
+    /// The state of the draws of the spans read past `SPANS_READ`, seeded by
+    /// the run's first reading.
+    draws: u64,
     /// The nanoseconds the server's requests of its parts waited for a
     /// worker (RULES.md D2543).
     worker: u64,
@@ -79,21 +97,47 @@ struct Metering {
 impl Metering {
     /// A run's metering, reading the CPU clock if `cpu`.
     fn new(cpu: bool) -> Metering {
-        Metering { metered: Metered::default(), cpu: cpu.then_some(0), worker: 0 }
+        Metering { metered: Metered::default(), cpu: cpu.then_some(0), spans: 0, begun: None, draws: 0, worker: 0 }
     }
 
     /// A part of its work begins on this thread, of `activity`'s session.
     fn resumed(&mut self, activity: &Activity) {
         self.worker = self.worker.saturating_add(activity.take_worker_wait());
         self.metered = self.metered.wrapping_less(meter::now());
+        if self.cpu.is_none() {
+            return;
+        }
+        self.spans = self.spans.saturating_add(1);
+        if !self.read_now() {
+            return;
+        }
         // A system that tells no CPU time counts the run as reading none.
-        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_sub(now)));
+        self.begun = meter::cpu_nanos();
+        if self.begun.is_none() {
+            self.cpu = None;
+        }
+        if self.draws == 0 {
+            self.draws = self.begun.unwrap_or_default().max(1);
+        }
+    }
+
+    /// Whether the span begun now reads the CPU clock: each of the first
+    /// `SPANS_READ`, and later the `n`th with a chance of `SPANS_READ / n`.
+    fn read_now(&mut self) -> bool {
+        if self.spans <= SPANS_READ {
+            return true;
+        }
+        let mut random = Random::new(self.draws);
+        let drawn = random.below(usize::try_from(self.spans).unwrap_or(usize::MAX));
+        self.draws = random.state();
+        u64::try_from(drawn).unwrap_or(u64::MAX) < SPANS_READ
     }
 
     /// The part working paused, on the thread it began on.
     fn paused(&mut self) {
         self.metered = self.metered.wrapping_plus(meter::now());
-        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now)));
+        let (Some(total), Some(begun)) = (self.cpu, self.begun.take()) else { return };
+        self.cpu = meter::cpu_nanos().map(|now| total.saturating_add(weighed(now.saturating_sub(begun), self.spans)));
     }
 
     /// What it spent, summed.
@@ -107,6 +151,16 @@ impl Metering {
             plan: 0,
         }
     }
+}
+
+/// The CPU time `nanos` of the `span`th span read, over its chance of
+/// being read, so the spans read sum to an estimate of every span's.
+fn weighed(nanos: u64, span: u64) -> u64 {
+    if span <= SPANS_READ {
+        return nanos;
+    }
+    let scaled = u128::from(nanos).saturating_mul(u128::from(span)).checked_div(u128::from(SPANS_READ)).unwrap_or(0);
+    u64::try_from(scaled).unwrap_or(u64::MAX)
 }
 
 impl Session {
@@ -225,5 +279,32 @@ mod tests {
         sampled.paused();
         let asked: u64 = if cfg!(target_os = "linux") { 2 } else { 1 };
         assert_eq!(meter::cpu_reads().saturating_sub(before), asked, "a read at each end");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2891. A sampled run of many spans, as a
+    /// cursor fetched row by row, reads the CPU clock at each of its first
+    /// spans and then about `SPANS_READ` times the logarithm of its spans,
+    /// not twice a span, and weighs a span read past them by the inverse
+    /// of its chance.
+    #[test]
+    fn a_run_of_many_spans_reads_the_clock_a_few_times() {
+        let activity = Activity::default();
+        let before = meter::cpu_reads();
+        let mut sampled = Metering::new(true);
+        for _ in 0..SPANS_READ {
+            sampled.resumed(&activity);
+            sampled.paused();
+        }
+        let first: u64 = if cfg!(target_os = "linux") { SPANS_READ.saturating_mul(2) } else { 1 };
+        assert_eq!(meter::cpu_reads().saturating_sub(before), first, "each of the first spans read");
+        for _ in 0..100_000_u32 {
+            sampled.resumed(&activity);
+            sampled.paused();
+        }
+        let asked = meter::cpu_reads().saturating_sub(before);
+        // About 2 x 8 x (1 + ln(100008 / 8)), 167; a span a row would be 200016.
+        assert!(asked <= 320, "{asked} reads");
+        assert_eq!(weighed(10, SPANS_READ), 10);
+        assert_eq!(weighed(10, SPANS_READ.saturating_mul(3)), 30);
     }
 }
