@@ -1181,6 +1181,7 @@ as the core of its verification approach (§8).
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
+| D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
 
 ### The project
 
@@ -38389,6 +38390,25 @@ estimate, as CPU_MICROS over many calls already is (D2547). The spans
 of one cursor do like work, a batch of rows each, so the time of its
 first spans prices the rest. The meters of bytes and pages are read at
 every span as before, as they cost no system call.
+
+#### D2902. A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits
+
+A document is numbered by its row (D1577), so documents inserted out of
+row order put their postings in the middle of a term's blocks, where
+blocks split in two stay between half and wholly full. Before, a block a
+posting was put in had each of its postings decoded into one owning its
+places, and was encoded once to learn whether it fit and again to write
+it. A block of a hundred postings cost a hundred allocations and two
+encodings for each posting put, so the cost of an insert grew with the
+fullness of the blocks it met.
+
+So `put_posting` and `take_posting` read a block's postings in place,
+each borrowing its places from the block's bytes (`fulltext/block.rs`),
+put the new posting among them, and encode the block once. If it fits
+its count and its room that value is written, and only a block split
+encodes its two halves. The bytes written are those the owned postings
+gave, so the format is as it was. Decoding into owned postings stays for
+readers that keep them.
 
 ## 2. Project layout
 

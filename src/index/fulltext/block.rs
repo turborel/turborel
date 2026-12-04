@@ -69,6 +69,55 @@ pub(super) struct Posting {
     pub places: Places,
 }
 
+/// \[DESIGN\] (RULES.md D2902) A posting of a block read in place, its
+/// places borrowed from the block's bytes, so a block a posting is put in
+/// or taken from is rewritten with no allocation of each of its postings.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Seen<'a> {
+    pub(super) docno: DocNo,
+    pub(super) frequency: u32,
+    /// Whether its places are kept past the block.
+    pub(super) overflow: bool,
+    pub(super) places: &'a [u8],
+}
+
+impl Posting {
+    /// It, its places borrowed.
+    pub(super) fn seen(&self) -> Seen<'_> {
+        let (overflow, places): (bool, &[u8]) = match &self.places {
+            Places::Inline(bytes) => (false, bytes),
+            Places::Overflow => (true, &[]),
+        };
+        Seen { docno: self.docno, frequency: self.frequency, overflow, places }
+    }
+}
+
+impl Seen<'_> {
+    /// It, owning its places.
+    pub(super) fn owned(self) -> Posting {
+        let places = if self.overflow { Places::Overflow } else { Places::Inline(self.places.to_vec()) };
+        Posting { docno: self.docno, frequency: self.frequency, places }
+    }
+}
+
+/// What a posting weighs where a block is split, its places' bytes and
+/// the most the rest of it takes.
+trait Weighed {
+    fn weight(&self) -> usize;
+}
+
+impl Weighed for Posting {
+    fn weight(&self) -> usize {
+        self.seen().weight()
+    }
+}
+
+impl Weighed for Seen<'_> {
+    fn weight(&self) -> usize {
+        self.places.len().saturating_add(MOST_POSTING_OVERHEAD)
+    }
+}
+
 /// A term's last block held in memory as postings are put in it, and
 /// whether it is changed since it was read.
 struct Held {
@@ -89,30 +138,33 @@ pub(super) fn inline_most(room: usize) -> usize {
 
 /// The value of a block keyed `first` holding `postings`, in order.
 pub(super) fn encode(first: DocNo, postings: &[Posting]) -> Vec<u8> {
+    encoded(first, postings.iter().map(Posting::seen))
+}
+
+/// The value of a block keyed `first` holding `postings`, in order, each
+/// read three times.
+pub(super) fn encoded<'a>(first: DocNo, postings: impl Iterator<Item = Seen<'a>> + Clone) -> Vec<u8> {
     let mut ids = Vec::new();
     let mut before = first;
-    for posting in postings {
+    let mut n = 0_u64;
+    for posting in postings.clone() {
         put_after(&mut ids, before, posting.docno);
         before = posting.docno;
+        n = n.saturating_add(1);
     }
     let mut most = 0_u32;
-    for posting in postings {
-        let overflow = u64::from(matches!(posting.places, Places::Overflow));
-        put_varint(&mut ids, (u64::from(posting.frequency) << 1_u32) | overflow);
+    for posting in postings.clone() {
+        put_varint(&mut ids, (u64::from(posting.frequency) << 1_u32) | u64::from(posting.overflow));
         most = most.max(posting.frequency);
     }
     let mut out = Vec::with_capacity(ids.len().saturating_add(MOST_POSTING_OVERHEAD));
-    put_varint(&mut out, u64::try_from(postings.len()).unwrap_or(u64::MAX));
+    put_varint(&mut out, n);
     put_varint(&mut out, u64::from(most));
     put_varint(&mut out, u64::try_from(ids.len()).unwrap_or(u64::MAX));
     out.extend_from_slice(&ids);
     for posting in postings {
-        let places: &[u8] = match &posting.places {
-            Places::Inline(bytes) => bytes,
-            Places::Overflow => &[],
-        };
-        put_varint(&mut out, u64::try_from(places.len()).unwrap_or(u64::MAX));
-        out.extend_from_slice(places);
+        put_varint(&mut out, u64::try_from(posting.places.len()).unwrap_or(u64::MAX));
+        out.extend_from_slice(posting.places);
     }
     out
 }
@@ -170,6 +222,12 @@ pub(super) fn frequencies(first: DocNo, value: &[u8]) -> Result<(Vec<DocNo>, Vec
 ///
 /// SQLCODE -916 if it is malformed.
 pub(super) fn decode(first: DocNo, value: &[u8]) -> Result<Vec<Posting>> {
+    Ok(seen(first, value)?.into_iter().map(Seen::owned).collect())
+}
+
+/// The postings of the block keyed `first` of value `value`, read in
+/// place.
+pub(super) fn seen(first: DocNo, value: &[u8]) -> Result<Vec<Seen<'_>>> {
     let (numbers, mut ids) = numbers_of(first, value)?;
     let (_, _, _, mut places) = header(value)?;
     let mut out = Vec::with_capacity(numbers.len());
@@ -180,8 +238,8 @@ pub(super) fn decode(first: DocNo, value: &[u8]) -> Result<Vec<Posting>> {
         let (bytes, after_places) = sized.split_at_checked(count(length)?).ok_or_else(corrupt)?;
         places = after_places;
         let frequency = u32::try_from(flagged >> 1_u32).map_err(|_| corrupt())?;
-        let kept = if flagged & OVERFLOW_BIT == 0 { Places::Inline(bytes.to_vec()) } else { Places::Overflow };
-        out.push(Posting { docno, frequency, places: kept });
+        let overflow = flagged & OVERFLOW_BIT != 0;
+        out.push(Seen { docno, frequency, overflow, places: if overflow { &[] } else { bytes } });
     }
     Ok(out)
 }
@@ -194,19 +252,15 @@ pub(super) fn fits(first: DocNo, postings: &[Posting], room: usize) -> bool {
 /// Where to split `postings`, too many for one block. It splits off the
 /// last posting if that was just put there, so blocks filled in order stay
 /// full. Otherwise it splits where the bytes before reach half.
-fn split_at(postings: &[Posting], appended: bool) -> usize {
+fn split_at<P: Weighed>(postings: &[P], appended: bool) -> usize {
     let last = postings.len().saturating_sub(1);
     if appended {
         return last;
     }
-    let size = |p: &Posting| match &p.places {
-        Places::Inline(bytes) => bytes.len().saturating_add(MOST_POSTING_OVERHEAD),
-        Places::Overflow => MOST_POSTING_OVERHEAD,
-    };
-    let half = postings.iter().map(size).sum::<usize>().checked_div(2).unwrap_or_default();
+    let half = postings.iter().map(Weighed::weight).sum::<usize>().checked_div(2).unwrap_or_default();
     let mut bytes = 0_usize;
     for (at, posting) in postings.iter().enumerate() {
-        bytes = bytes.saturating_add(size(posting));
+        bytes = bytes.saturating_add(posting.weight());
         if bytes >= half {
             return at.saturating_add(1).clamp(1, last);
         }
@@ -313,21 +367,27 @@ impl FullTextIndex {
         let Some((first, value)) = self.covering(term, posting.docno)? else {
             return self.write_block(term, posting.docno, &[posting]);
         };
-        let mut postings = decode(first, &value)?;
+        // Read in place and encoded once if it fits (RULES.md D2902).
+        let mut postings = seen(first, &value)?;
         let at = postings.partition_point(|p| p.docno < posting.docno);
         let start = first.min(posting.docno);
         if postings.get(at).is_some_and(|p| p.docno == posting.docno) {
             postings.remove(at);
         }
-        postings.insert(at, posting);
+        postings.insert(at, posting.seen());
         let mut kept = start == first;
-        if !fits(start, &postings, room) {
-            let right = postings.split_off(split_at(&postings, at.saturating_add(1) == postings.len()));
-            let right_first = right.first().map_or(start, |p| p.docno);
-            self.write_block(term, right_first, &right)?;
-            kept |= right_first == first;
-        }
-        self.write_block(term, start, &postings)?;
+        let whole = (postings.len() <= MOST_BLOCK_DOCUMENTS).then(|| encoded(start, postings.iter().copied()));
+        let left = match whole.filter(|value| value.len() <= room) {
+            Some(value) => value,
+            None => {
+                let right = postings.split_off(split_at(&postings, at.saturating_add(1) == postings.len()));
+                let right_first = right.first().map_or(start, |p| p.docno);
+                self.put_block(term, right_first, encoded(right_first, right.into_iter()))?;
+                kept |= right_first == first;
+                encoded(start, postings.iter().copied())
+            }
+        };
+        self.put_block(term, start, left)?;
         if !kept {
             self.tree.delete(&block_key(term, first))?;
         }
@@ -396,7 +456,11 @@ impl FullTextIndex {
 
     /// Writes the block of `term` keyed `first` holding `postings`.
     fn write_block(&self, term: &[u8], first: DocNo, postings: &[Posting]) -> Result<()> {
-        let value = encode(first, postings);
+        self.put_block(term, first, encode(first, postings))
+    }
+
+    /// Writes the block of `term` keyed `first` of value `value`.
+    fn put_block(&self, term: &[u8], first: DocNo, value: Vec<u8>) -> Result<()> {
         self.tree.update(&block_key(term, first), |_| Ok(Update::Put(value)))
     }
 
@@ -409,13 +473,13 @@ impl FullTextIndex {
     /// As `put_posting`.
     pub(super) fn take_posting(&self, term: &[u8], docno: DocNo) -> Result<Option<Posting>> {
         let Some((first, value)) = self.covering(term, docno)? else { return Ok(None) };
-        let mut postings = decode(first, &value)?;
+        let mut postings = seen(first, &value)?;
         let Some(at) = postings.iter().position(|p| p.docno == docno) else { return Ok(None) };
-        let taken = postings.remove(at);
+        let taken = postings.remove(at).owned();
         if postings.is_empty() {
             self.tree.delete(&block_key(term, first))?;
         } else {
-            self.write_block(term, first, &postings)?;
+            self.put_block(term, first, encoded(first, postings.into_iter()))?;
         }
         Ok(Some(taken))
     }
