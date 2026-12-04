@@ -425,6 +425,11 @@ impl Database {
         let st = self.admitted_snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
         st.tx.taking_changes()?;
+        // [DESIGN] RULES.md D2939. The members the epoch has already are a
+        // change done, as asked again after an outcome unknown.
+        if super::standby::already_members(&*log, parsed) {
+            return Ok(());
+        }
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
         let lsn = log.reconfigure(&record, parsed)?;
         // Committed, the record ends the epoch and the database is deposed,

@@ -183,6 +183,10 @@ fn grown_while_written(
     // 2 not yet caught up.
     assert!(eventually(|| answered(&db.session("OWNER").run(&third))), "member 3 is asked for");
     assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
+    // Asked again once done, as after an outcome unknown, the change is
+    // done and changes nothing (RULES.md D2939).
+    assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "the change asked again once done");
+    assert_eq!(shown(db), ["1", "2", "3"]);
     nodes.push(start(scratch, (3, ports), None, runtime, false));
     assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     let before = keys(db).len();

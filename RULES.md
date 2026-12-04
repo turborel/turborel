@@ -1220,6 +1220,7 @@ as the core of its verification approach (§8).
 | D2936 | A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before |
 | D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
 | D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
+| D2939 | A change naming exactly the members of the group's epoch is done and changes nothing, so a client asks again safely after an outcome unknown |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -39275,6 +39276,29 @@ answered as a connection lost is not asked again, since the group may
 hold it and would refuse it then, as adding a member numbered no higher
 than the group has given (D1421). The test reads REPLICAS for what the
 group holds.
+
+#### D2939. A change naming exactly the members of the group's epoch is done and changes nothing, so a client asks again safely after an outcome unknown
+
+A change of members whose outcome is unknown is answered as a connection
+lost (D2938). A client's natural move then is to ask it again. Asked
+again once the group had committed it, the change was refused, as it
+adds a member numbered no higher than every number the group has given
+(D1421), so the client was told it failed though it had been made.
+
+So ALTER DATABASE REPLICATION MEMBERS naming exactly the members of the
+epoch the group is in, numbers and addresses alike in any order, is done
+at once and changes nothing. No record is appended and nothing is told,
+as nothing changed. The log tells the members its replica knows
+(`Log::members`, none for a log no group keeps), from the epoch its
+consensus last entered. A change still pending is not of that epoch, so
+asked again it is refused as a change while one is pending, as before.
+One naming another set of members is a change and is checked as any.
+
+The numbers carry no identity a retry could mismatch. A member's number
+names it for the life of the group and is given once, and its address
+is named with it, so the same set of numbers and addresses is the same
+group. A client that cannot tell whether a change was made asks it
+again, or reads INFORMATION_SCHEMA.REPLICAS.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
