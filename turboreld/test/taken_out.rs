@@ -93,7 +93,7 @@ fn a_member_taken_out_grows_back_to_three() {
     let two = [(1, ports[0]), (4, ports[3])];
     let members = |m: &[(usize, u16)]| m.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect::<Vec<_>>().join(",");
     assert!(owner_did(&first, "COMMIT"));
-    assert!(owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&two))));
+    assert!(eventually(|| owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&two)))));
     let fourth = running(config(&member(&scratch, (4, &two), &pki)));
     assert!(eventually(|| rows_at(&fourth, "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3", "4"]), "the fourth joins");
     let three = [(1, ports[0]), (4, ports[3]), (5, ports[4])];

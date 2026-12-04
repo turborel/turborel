@@ -387,6 +387,15 @@ fn heard(retaken: &Retaken, db: &Database, node: Option<&replication::Replicatio
     retaken.hold(String::new(), held::Held::new(db.clone(), config.file.clone(), &config.settings));
 }
 
+/// \[DESIGN\] Whether the setting `name` of `db` is the node's own
+/// (`Definition::node`). A replica sets it as soon as its database is
+/// open, whatever its role, as each member's is its own and never logged
+/// (RULES.md D3320).
+pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
+    let settings = db.settings().unwrap_or_default();
+    settings.iter().find(|l| l.definition.name.eq_ignore_ascii_case(name.trim())).is_some_and(|l| l.definition.node)
+}
+
 /// Serves `server` where its settings say, until `stop`, hurried at
 /// `hurry`. `ready` is told where it listens. Its TLS, if any, and its
 /// databases are put in `retaken`, for SIGHUP to take again, and its

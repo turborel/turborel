@@ -42,8 +42,10 @@ fn stop(node: Running) {
     thread.join().unwrap().unwrap();
 }
 
-/// Runs `sql` at `running` as OWNER until it succeeds, a node not yet
-/// serving refusing it meanwhile.
+/// Runs `sql`, a change of members, at `running` as OWNER until it is
+/// done. A node not yet serving refuses it meanwhile, and asked again after
+/// an outcome unknown, or once done, it is done and changes nothing
+/// (RULES.md D2939).
 fn owned(running: &Running, sql: &str) -> bool {
     eventually(|| {
         let mut owner = connect(running, "OWNER");

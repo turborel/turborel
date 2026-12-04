@@ -99,6 +99,8 @@ impl Analysis {
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::UserProtected { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
             | Change::Reconfiguration { .. }
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }

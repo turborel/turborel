@@ -1,7 +1,8 @@
 //! \[EXTENSION\] The user statements a session runs, CREATE, ALTER and
 //! DROP USER, ALTER DATABASE and the statements of backups (RULES.md D43).
 //! The owner runs each. A holder of USER_ADMIN runs CREATE, ALTER and DROP
-//! USER of the users it manages, checked in the change that makes them
+//! USER, ALTER USER SET STATEMENT LOG among them (RULES.md D2980), of the
+//! users it manages, checked in the change that makes them
 //! (`users/admin.rs`, RULES.md D2743). A holder of REPLICATION_ADMIN runs
 //! ALTER DATABASE REPLICATION (`users/replication_admin.rs`, RULES.md
 //! D2952), and a holder of OPERATOR REPLICATION PRIMARY TO (RULES.md
@@ -99,6 +100,7 @@ impl Session {
             }
             UserStatement::Cutoff { name: (name, at), cutoff } => self.cutoff_statement(asker, name, cutoff.as_ref()).or_at(*at),
             UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
+            UserStatement::StatementLog { name: (name, at), on } => self.db.statement_log_by(asker, name, *on).or_at(*at),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
@@ -126,6 +128,7 @@ impl Session {
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
             | UserStatement::Protected { .. }
+            | UserStatement::StatementLog { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
@@ -147,7 +150,8 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Cutoff { name, .. }
         | UserStatement::Alter { name, .. }
         | UserStatement::RoleCreator { name, .. }
-        | UserStatement::Protected { name, .. } => Some((name, Act::Change)),
+        | UserStatement::Protected { name, .. }
+        | UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }

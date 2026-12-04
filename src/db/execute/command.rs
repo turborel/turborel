@@ -209,6 +209,7 @@ fn user_command(u: &UserStatement) -> Command {
         | UserStatement::SignIn { .. }
         | UserStatement::RoleCreator { .. }
         | UserStatement::Protected { .. }
+        | UserStatement::StatementLog { .. }
         | UserStatement::Properties { .. }
         | UserStatement::Cutoff { .. } => commands::ALTER_USER,
         UserStatement::Drop { .. } => commands::DROP_USER,

@@ -223,6 +223,11 @@ impl Log for GroupLog {
         self.driver.hand_over(ReplicaId(member))
     }
 
+    fn members(&self) -> Option<Vec<(u32, String)>> {
+        let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(core.members.iter().map(|m| (m.id.0, m.address.clone())).collect()).filter(|members: &Vec<_>| !members.is_empty())
+    }
+
     fn end(&self) -> Lsn {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).end()
     }
