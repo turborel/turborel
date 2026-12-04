@@ -316,7 +316,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 42T02 | Syntax error or access rule violation: BACKUP DATABASE or RESCAN BACKUP TARGET named a target the node's BACKUP.TARGETS does not allow, nor ARCHIVE.TARGET, or one with a `..` step, or SET DATABASE named such an ARCHIVE.TARGET. Nothing is written. SQLCODE -104 |
 | 44000 | With check option violation |
 | 45000 | Unhandled user-defined exception: a SIGNAL or RESIGNAL of a condition declared with no SQLSTATE that no handler handled |
-| 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep |
+| 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep, or a write growing a spill file or a replica's staged file past it |
 | 54061 | Program limit exceeded: a GRAPH_TABLE's search passed MAX_PATH_LENGTH, MAX_PATHS_PER_PARTITION or MAX_SEARCH_STATES (GRF-0061) |
 | TB910 | The Rust API was misused, or a defect, or a registered vector distance function that breaks its contract |
 | TB911 | Conflict with another transaction: the statement undone, the transaction going on |
