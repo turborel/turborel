@@ -104,11 +104,27 @@ enum Next {
 /// What the node of `db`, its directory `dir`, does next of the request
 /// staged there, as the module's documentation tells, keeping each step
 /// in `shown`. The first look notes the verifier the database holds for
-/// the owner.
+/// the owner. A database opened again in place shows meanwhile the state
+/// it was before its files were opened, which has no users, so a look
+/// that began or ran while it was opened again decides nothing and is
+/// refused, to be made again (RULES.md D1427, D3411).
+///
+/// # Errors
+///
+/// SQLCODE -919 if the database was or is being opened again during the
+/// look; as the request cannot be read or kept.
 fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf), shown: &Shown) -> Result<Next> {
     let Some(mut staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(Next::Done) };
-    let Some(owner) = db.owner()? else { return Ok(Next::Done) };
-    let held = db.verifier(&owner)?.unwrap_or_default();
+    let service = db.login_service()?;
+    let owner = db.owner()?;
+    let held = match &owner {
+        Some(owner) => db.verifier(owner)?.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    db.refuse_reopened_since(service)?;
+    if owner.is_none() {
+        return Ok(Next::Done);
+    }
     let expected = if let Some(expected) = staged.expected.clone() {
         expected
     } else {
@@ -145,7 +161,8 @@ fn stepped(shown: &Shown, place: (&Arc<dyn FileSystem>, &PathBuf), state: State,
 /// kept in `dir`, and runs the node's asks of the owner recovery staged
 /// there, if one is, on `runtime`, each tick of `tick`, its first wait
 /// `first`, as the module's documentation tells. A look that fails, as of
-/// a disk that fails, is made again at the next tick.
+/// a disk that fails or a reopen in place it overlapped, is made again at
+/// the next tick.
 ///
 /// # Errors
 ///
@@ -281,5 +298,92 @@ mod tests {
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed, superseded");
         assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Superseded), Some(State::Superseded)));
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"another");
+    }
+
+    /// A log storage giving `log`, a primary's, whose next open once
+    /// `armed` tells it has begun and waits to be let go. A reopen in place
+    /// is so held while it runs.
+    struct Holding {
+        log: Arc<turborel::log::MemoryLog>,
+        armed: Arc<std::sync::atomic::AtomicBool>,
+        begun: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
+        let_go: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl Holding {
+        /// The log, once let go if this open is the one armed.
+        fn held(&self) -> Arc<dyn turborel::log::Log> {
+            if self.armed.swap(false, std::sync::atomic::Ordering::AcqRel) {
+                self.begun.lock().unwrap().send(()).unwrap();
+                self.let_go.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap();
+            }
+            Arc::clone(&self.log) as Arc<dyn turborel::log::Log>
+        }
+    }
+
+    impl turborel::db::LogStorage for Holding {
+        fn name(&self) -> &'static str {
+            "holding"
+        }
+        fn open(&self, _place: &turborel::db::StorePlace<'_>) -> Result<Option<turborel::db::OpenedLog>> {
+            Ok(Some(turborel::db::OpenedLog { log: self.held(), cut: 0_u64 }))
+        }
+        fn exists(&self, _place: &turborel::db::StorePlace<'_>) -> Result<bool> {
+            Ok(false)
+        }
+        fn create(&self, _place: &turborel::db::StorePlace<'_>) -> Result<Arc<dyn turborel::log::Log>> {
+            Ok(self.held())
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1427, D2913, D3411. A node's look at
+    /// its request while its database, a backup's, is opened again in place
+    /// is refused as one to make again (SQLSTATE 08T02), though the
+    /// database then shows no owner. The request stays staged and ASKED,
+    /// and once the database is open the next look asks again. Regression
+    /// test (R-TEST-7): the look read the state a reopen begins from, which
+    /// has no users, took it for a database with no owner and was done, so
+    /// the node never asked again nor saw the owner's password changed past
+    /// the one it noted, and its outcome stayed ASKED.
+    #[test]
+    fn a_look_during_a_reopen_decides_nothing() {
+        use turborel::db::Standby;
+        use turborel::log::Log;
+        let (_scratch, fs, dir) = place("owner-recovery-reopen");
+        let log = Arc::new(turborel::log::MemoryLog::new());
+        let primary = Database::new();
+        primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+        primary.create_user("ANN", b"old").unwrap();
+        let (begun, began) = std::sync::mpsc::channel();
+        let (let_go, held) = std::sync::mpsc::channel();
+        let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let holding = Holding { log: Arc::clone(&log), armed: Arc::clone(&armed), begun: begun.into(), let_go: held.into() };
+        let db = Database::new();
+        db.set_setting("JOBS.POLICY", &turborel::value::Value::Char("MANUAL".into())).unwrap();
+        db.set_log_storage(Box::new(holding)).unwrap();
+        let files: Arc<dyn FileSystem> = Arc::new(turborel::disk::memory::MemoryFileSystem::new());
+        let holds = db.open_following(&files, std::path::Path::new("/db"), &turborel::db::OpenOptions::default()).unwrap();
+        let records: Vec<_> = log.read_from(turborel::log::Lsn(holds.0 + 1_u64)).collect();
+        Standby::replay(&db, &mut records.into_iter()).unwrap();
+        db.checkpoint().unwrap();
+        let shown = Shown::default();
+        staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes old and asks");
+
+        armed.store(true, std::sync::atomic::Ordering::Release);
+        let reopening = db.clone();
+        let reopen = std::thread::spawn(move || {
+            reopening.depose().unwrap();
+            reopening.reopen().unwrap();
+        });
+        began.recv_timeout(Duration::from_secs(30)).unwrap();
+        assert_eq!(db.owner().unwrap(), None, "the state a reopen begins from has no owner");
+        let looked = next(&db, (&fs, &dir), &shown);
+        assert_eq!(looked.err().and_then(|e| e.state), Some(turborel::error::SqlState::REOPENING), "made again");
+        assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_some(), "still staged");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Asked), Some(State::Asked)), "still asked");
+        let_go.send(()).unwrap();
+        reopen.join().unwrap();
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "asks again once open");
     }
 }

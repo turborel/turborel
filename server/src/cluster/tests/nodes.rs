@@ -14,7 +14,7 @@ use turborel_test_support::database::rows;
 
 use super::super::compute::{ComputeConfig, ComputeNode};
 use super::super::pages::{PageNode, PagesConfig};
-use super::{addresses, configured, eventually, free_ports, log_node};
+use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
 
 /// The log nodes, by number.
@@ -75,10 +75,10 @@ fn compute_nodes_write_ranges_kept_by_a_page_node() {
     // and the work of a node shows here first, as a link that opened a
     // group before its creation did (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
-    let ports = free_ports(4);
+    let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
     let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
-    let listen = format!("127.0.0.1:{}", ports[3]);
+    let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (pages, _page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
     assert!(
         eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()),

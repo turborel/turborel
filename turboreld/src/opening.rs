@@ -91,35 +91,43 @@ pub(crate) fn adopted(db: &Database, config: &Config) -> Result<bool, String> {
 /// told its settings. It also makes the owner `--owner` names, unless the
 /// database has one (D1449). On a replica `node`, which logs them, both
 /// wait until it serves as primary, on `runtime` (RULES.md D57), but for
-/// the node's own settings, set at once on a backup too (D3320).
+/// the node's own settings, set at once on a backup too (D3320). That
+/// work is returned, to begin once the server serves the database, its
+/// share made and the memory limit followed (RULES.md D1619, D3410).
 ///
 /// # Errors
 ///
 /// A setting refused, or the owner not made (`users::make_owner`).
-pub(crate) fn settled(
+pub(crate) fn settled<'a>(
     config: &Config,
-    db: &Database,
-    (node, runtime): (Option<&Replication>, Option<&Runtime>),
+    db: &'a Database,
+    (node, runtime): (Option<&'a Replication>, Option<&'a Runtime>),
     late: &[&config_file::Given],
-) -> Result<(), String> {
+) -> Result<Option<Begin<'a>>, String> {
     if let (Store::Dir(_), Some(node), Some(runtime)) = (&config.store, node, runtime) {
         let (own, deferred): (Vec<&config_file::Given>, Vec<_>) = late.iter().partition(|g| crate::of_the_node(db, &g.name));
         own.iter().try_for_each(|g| g.set(db))?;
         let (deferred, owner) = (deferred.into_iter().map(|g| (*g).clone()).collect::<Vec<_>>(), config.owner.clone());
-        users::once_serving(
-            db,
-            node,
-            runtime.handle(),
-            ("the settings given at start", move |primary| {
-                deferred.iter().try_for_each(|g| g.set(primary))?;
-                owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(primary, owner))
-            }),
-        );
-        return Ok(());
+        return Ok(Some(Box::new(move || {
+            users::once_serving(
+                db,
+                node,
+                runtime.handle(),
+                ("the settings given at start", move |primary| {
+                    deferred.iter().try_for_each(|g| g.set(primary))?;
+                    owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(primary, owner))
+                }),
+            );
+        })));
     }
     late.iter().try_for_each(|g| g.set(db))?;
-    config.owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(db, owner))
+    config.owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(db, owner))?;
+    Ok(None)
 }
+
+/// \[DESIGN\] The work a program does on its default database once the
+/// server serves it, if it has any (`settled`, RULES.md D3410).
+pub(crate) type Begin<'a> = Box<dyn FnOnce() + 'a>;
 
 /// Whether a replica sets the setting `name` before it opens as well as
 /// after, as it is read before (`replication::read_before_open`) or holds

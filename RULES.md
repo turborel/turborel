@@ -1363,6 +1363,8 @@ as the core of its verification approach (§8).
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
 | D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
 | D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
+| D3410 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
+| D3411 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 
 ### The project
 
@@ -35727,7 +35729,8 @@ member started first never served at all.
 So the program begins no such work as it opens a database
 (`databases::Opener::open`). The server tells it once it serves the
 database, its share made (`Opener::served`), and the work begins there,
-on the runtime, as the default's begins once the server is made. The
+on the runtime, as the default's begins once the server follows the
+memory limit (D3410). The
 work still waits for its group to commit, as any change on a primary
 does, and a close of the database ends it, as stopping the node halts
 the driver its commit waits on. A database closed before the server
@@ -35746,9 +35749,8 @@ open again or install, but the database refuses logged changes while it
 follows, and a primary's change waiting for its commit ends with an
 error as the replica stops serving, before the database is deposed. An
 export for a state transfer holds the checkpoint's turn, not this one.
-The default's work begins after `Server::new`, and nothing the program
-does on the default between then and taking connections changes its
-definitions. So the members' programs were the one way round, a member
+The default's work begins after the last change of its definitions the
+server makes before it takes connections (D3410). So the members' programs were the one way round, a member
 not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
@@ -41331,6 +41333,15 @@ alone. Handing each member the listener the test holds would need a way
 into the server that only tests use, and a retry would hide the race,
 so neither is taken.
 
+A cluster's log, page and compute nodes are named the same way, each
+node's address fixed before it starts, and so are the members of a
+group made in place. Their tests still chose ports the old way, and one
+started three log nodes in one process and failed with "Address already
+in use" as it did. A compute node or a log node killed and started again
+on its port could lose it so too, free in the system's range while it
+was down and clients of the cluster connected. They now take their ports
+from the same place, each let go as its node is about to listen there.
+
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 
 A member stopped and started again listens on the port its group knows
@@ -41950,6 +41961,49 @@ database replays the transaction, and if not, the primary promoted
 aborts it as one the log leaves open (D1413). No fence is needed, as
 the halted driver answers nothing, and the database refused every change
 from the moment the append was in doubt (D3401).
+
+#### D3410. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
+
+D1619 begins the program's work on a replica's database, its settings
+given at start and the owner `--owner` names, only once the server
+serves the database, as the work holds the definitions' turn until the
+group commits it. For the default database it began as the server was
+made, as nothing the program did on it from then until it took
+connections changed its definitions. Following the memory limit (D2960)
+broke that. The server follows it after it binds its addresses and
+before it is ready, and following sets the defaults the limit gives,
+a change of the definitions. The first member of a new group serves at
+once, alone, so its work could take the turn first and wait for a
+commit that needs a member not yet started. The server then waited
+behind it and never became ready, and an operator, or a test, that
+starts the next member once the first is ready waited for ever. Five
+groups' first members of the program's tests hung so in one run.
+
+So `settled` returns the work for the default instead of beginning it,
+and the server begins it once it follows the memory limit, the last
+change it makes before it takes connections. A database served beside
+the default follows its share before the server tells the program it
+serves it (D1619), so its work already began after. Holding the turn
+for a shorter time, or following the limit without it, would leave a
+change of the definitions racing the commit, so neither is taken.
+
+#### D3411. A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again
+
+A member holding a staged owner recovery looks each tick at the owner's
+verifier its database holds (D2913). A database opened again in place,
+as a view change opens a backup's, shows meanwhile the state it was in
+before its files were first opened, which has no users (D1413). A look
+then found no owner and took the request as nothing to do, so the task
+ended. The member never asked again, nor saw that the owner's password
+was changed past the one it noted, and its outcome stayed ASKED (D3271)
+though its database held the change. A member restarted while its group
+changed views, deposed and opened again at once, did so.
+
+So a look takes the database's service before it reads, as a login's
+exchange does (D1427), and is refused as one to make again if the
+database was or is being opened again since. The task makes it again at
+the next tick, as it does a look that failed. A look that reads a
+database with no owner outside a reopen is done still, as before.
 
 ## 2. Project layout
 

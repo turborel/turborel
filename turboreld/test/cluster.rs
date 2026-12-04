@@ -11,7 +11,6 @@
 mod links;
 
 use std::fmt::Write as _;
-use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,12 +28,6 @@ use links::Link;
 
 /// How long a node is given to start and serve.
 const PATIENCE: Duration = Duration::from_secs(60);
-
-/// Ports the system has free.
-fn free_ports(count: usize) -> Vec<u16> {
-    let held: Vec<TcpListener> = (0..count).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
-}
 
 /// The cluster's ports: log nodes', the page node's, compute nodes' SQL.
 struct Ports {
@@ -100,7 +93,9 @@ impl Cluster {
     /// Starts every node.
     fn start() -> Cluster {
         let (scratch, pki) = (Scratch::new("turboreld-cluster"), pki("turboreld-cluster-pki"));
-        let free = free_ports(6);
+        // Each node's port is fixed before it starts, as the others name
+        // it, and held until it is about to listen there (RULES.md D3230).
+        let free = turborel_test_support::ports::ports(6);
         let ports = Ports { logs: free[..3].to_vec(), pages: free[3], compute: [free[4], free[5]] };
         let cut = ports.logs.iter().chain([&ports.pages]).map(|port| Link::to(*port)).collect();
         let nodes = Nodes { scratch, pki, ports, cut };
@@ -200,13 +195,16 @@ impl Nodes {
     fn log_line(&self, n: u64) -> Vec<String> {
         // Each node listens at the loopback address itself, not a name,
         // so the links a test cuts dial the very address it is bound to.
-        let listen = format!("127.0.0.1:{}", self.ports.logs[usize::try_from(n - 1).unwrap()]);
+        let port = self.ports.logs[usize::try_from(n - 1).unwrap()];
+        turborel_test_support::ports::release(port);
+        let listen = format!("127.0.0.1:{port}");
         let more = [("CLUSTER.NODE", n.to_string()), ("CLUSTER.LISTEN", listen), ("SERVER.PORT", "0".into())];
         line(&self.scratch, &self.pki, (&format!("log{n}"), "LOG"), (&self.ports.logs, self.ports.pages), &more)
     }
 
     /// The page node's command line.
     fn pages_line(&self) -> Vec<String> {
+        turborel_test_support::ports::release(self.ports.pages);
         let more =
             [("CLUSTER.LISTEN", format!("127.0.0.1:{}", self.ports.pages)), ("CLUSTER.RANGES", "1,2".into()), ("SERVER.PORT", "0".into())];
         line(&self.scratch, &self.pki, ("pages", "PAGES"), (&self.ports.logs, self.ports.pages), &more)
@@ -216,6 +214,7 @@ impl Nodes {
     /// directory `name`. Range 1's links through the links a test cuts.
     fn compute_line(&self, range: u64, name: &str) -> Vec<String> {
         let port = self.ports.compute[usize::try_from(range - 1).unwrap()];
+        turborel_test_support::ports::release(port);
         let more =
             [("CLUSTER.RANGES", range.to_string()), ("CLUSTER.ADDRESS", format!("localhost:{port}")), ("SERVER.PORT", port.to_string())];
         let linked: Vec<u16> = self.cut.iter().map(|link| link.port).collect();
