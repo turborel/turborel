@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The users a holder of USER_ADMIN does not reach for what
-//! they hold (RULES.md D3060, D3061, D3065,
-//! D3066). A holder alters and drops no
-//! user that holds BACKUP or MONITOR, nor one that holds a role, the right
-//! to create roles, a schema or a privilege it does not hold itself, and
-//! does not see its row. The owner's statements of such a user go on.
+//! they hold (RULES.md D3060, D3061, D3065, D3066). A holder alters and
+//! drops no user that holds BACKUP or MONITOR, nor one that holds a role,
+//! the right to create roles, a schema or a privilege it does not hold
+//! itself, and does not see its row. The owner's statements of such a user
+//! go on.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
