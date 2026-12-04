@@ -92,7 +92,7 @@ pub fn position(p: &DataType, t: &DataType) -> Option<u8> {
 /// type itself alone.
 fn extension(p: &DataType, t: &DataType) -> Option<u8> {
     if let (Some((f, want)), Some((g, mut at))) = (family_of(p), family_of(t))
-        && std::ptr::addr_eq(f, g)
+        && f.identity() == g.identity()
     {
         for place in FIRST..=u8::MAX {
             if at.name() == want.name() {

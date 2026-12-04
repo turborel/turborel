@@ -23,6 +23,7 @@ use std::sync::Arc;
 use super::{Descriptor, ExtensionType, ExtensionValue, TypeParams, take};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::value::types::{Builtin, Identity};
 use crate::value::{Binary, Bucket, DataType, SqlType, Value};
 
 /// The name of the UUID type.
@@ -198,6 +199,10 @@ fn line_position(octets: &[u8; UUID_OCTETS]) -> f64 {
 impl SqlType for UuidType {
     fn name(&self) -> &'static str {
         UUID_NAME
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::Uuid)
     }
 
     fn written(&self, _: &DataType) -> String {
