@@ -155,6 +155,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D790	1f93367376579459	
 03-statements	decision	D84	8b744409ccf25d9d	D84 records that the CASE of a DEFAULT with a subquery evaluates the path twice, a fact of JSON_VALUE the chapter does not state
 03-statements	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
+03-statements	decision	D3200	0000000000000000	
+03-statements	decision	D3201	0000000000000000	
 03-statements	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 03-statements	item	src/index/structure.rs#Index	ba3b649b2725d64f	
 03-statements	item	src/optimizer.rs#Rule	573bb2b08b097d89	
@@ -368,6 +370,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 06-tables	decision	D95	114ca5621028bef3	
 06-tables	decision	D99	559c16deb81cfe67	
+06-tables	decision	D3200	0000000000000000	
 06-tables	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 06-tables	item	src/index/probe.rs#Probe	499d5816e3d097bd	
 06-tables	item	src/index/structure.rs#Index	ba3b649b2725d64f	
