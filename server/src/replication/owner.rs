@@ -317,7 +317,7 @@ mod tests {
                 self.begun.lock().unwrap().send(()).unwrap();
                 self.let_go.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap();
             }
-            let log: Arc<dyn turborel::log::Log> = Arc::clone(&self.log);
+            let log: Arc<dyn turborel::log::Log> = Arc::<turborel::log::MemoryLog>::clone(&self.log);
             log
         }
     }
@@ -353,7 +353,7 @@ mod tests {
         let (_scratch, fs, dir) = place("owner-recovery-reopen");
         let log = Arc::new(turborel::log::MemoryLog::new());
         let primary = Database::new();
-        let given: Arc<dyn Log> = Arc::clone(&log);
+        let given: Arc<dyn Log> = Arc::<turborel::log::MemoryLog>::clone(&log);
         primary.set_log(given).unwrap();
         primary.create_user("ANN", b"old").unwrap();
         let (begun, reopen_started) = std::sync::mpsc::channel();
