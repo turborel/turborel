@@ -176,3 +176,34 @@ fn distance_upper_bounds_cover_the_farthest_points() {
     let opposite = Bounds::point([-f64::MAX, -f64::MAX]).unwrap();
     assert!(far.distance_upper_bound(opposite).is_infinite());
 }
+
+/// Verifies: [DESIGN] RULES.md D2893. `checked` makes the rectangle `new`
+/// makes, signed zeros made one, and refuses each one `new` refuses, of a
+/// coordinate not finite or of a lower bound past its upper on either
+/// axis. `new` tells the two refusals apart.
+#[test]
+fn checked_bounds_are_new_bounds() {
+    let finite = "[DESIGN] spatial bounds need finite coordinates";
+    let ordered = "[DESIGN] a spatial lower bound exceeds its upper bound";
+    let cases: [([f64; DIMENSIONS], [f64; DIMENSIONS]); 6] = [
+        ([-0.0_f64, 0.0_f64], [1.0_f64, 1.0_f64]),
+        ([1.0_f64, 0.0_f64], [1.0_f64, 1.0_f64]),
+        ([2.0_f64, 0.0_f64], [1.0_f64, 1.0_f64]),
+        ([0.0_f64, 2.0_f64], [1.0_f64, 1.0_f64]),
+        ([f64::NAN, 0.0_f64], [1.0_f64, 1.0_f64]),
+        ([0.0_f64, 0.0_f64], [1.0_f64, f64::INFINITY]),
+    ];
+    for (lower, upper) in cases {
+        let (checked, new) = (Bounds::checked(lower, upper), Bounds::new(lower, upper));
+        assert_eq!(checked.is_some(), new.is_ok(), "{lower:?} {upper:?}");
+        match new {
+            Ok(new) => assert_eq!(checked, Some(new), "{lower:?} {upper:?}"),
+            Err(error) => {
+                let wanted = if lower.iter().chain(&upper).all(|v| v.is_finite()) { ordered } else { finite };
+                assert_eq!(SqlError::new(Code::Api, wanted).msg, error.msg, "{lower:?} {upper:?}");
+            }
+        }
+    }
+    assert_eq!(Bounds::checked([-0.0_f64, 0.0_f64], [1.0_f64, 1.0_f64]).map(|b| b.lower()[0].to_bits()), Some(0.0_f64.to_bits()));
+    assert!(Bounds::checked([0.0_f64, 2.0_f64], [1.0_f64, 1.0_f64]).is_none(), "a reversed y");
+}
