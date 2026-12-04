@@ -1340,6 +1340,15 @@ as the core of its verification approach (§8).
 | D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
+| D3300 | A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds |
+| D3301 | A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it |
+| D3302 | A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best |
+| D3303 | A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped |
+| D3304 | A message longer than MAX_FRAME crosses a link between nodes as pieces, a group link's once both ends offer FRAGMENTS, so a log, a transaction or an object of any size crosses |
+| D3305 | The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox" |
+| D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
+| D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
+| D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
@@ -41552,6 +41561,176 @@ and would hold again for a user made later of the same name. So DROP
 USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
+
+#### D3300. A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds
+
+A member's memory was found far past MEMORY.BUDGET_BYTES once it
+was stopped and started again under writes. The cause was the log a
+replica holds in memory. Its window ran from the record retention keeps
+to the last, which a checkpoint let go only after 1 GiB or four million
+changes, and retention kept 256 MiB before that. It was held twice, once
+by the consensus and once by the driver, and each message that carries a
+log, DOVIEWCHANGE above all, encoded another copy into a link's queue at
+each heartbeat. None of it was counted, so nothing refused the pools for
+it and nothing let it go sooner. A window past the frame limit was also
+refused by every receiver, so the view change never ended and the copies
+went on.
+
+Now the window is held once (D3301), each message of it is encoded once
+(D3302), the window is counted in a reservation (D3308), and checkpoints
+and retention hold it to its share (D3306). The share is derived, not
+guessed. A view change holds at most three more copies of a window
+beside the window itself, the frame its member sends, a frame taken from
+another and the log decoded from it. So a window of an eighth of the
+budget, half since the checkpoint and half retained, peaks at half the
+budget, which leaves the other half to the pools and work areas, as the
+planner leaves half of what standing reservations leave to work grants
+(D683). The test kills and restarts members of a group in turn, the
+primary among them, while rows of more than the budget are written, and
+checks each member's log and reservations within that peak throughout
+(`server/test/recovered_memory.rs`).
+
+#### D3301. A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it
+
+A record is `Record`, an `Arc<[u8]>`. The driver makes it once as it is
+appended or decoded, and the VR window, the driver's records, PERSIST
+and SEND outputs and a member's journal share its bytes. The log's
+readers still take owned bytes, copied from a snapshot of shared counts
+one record at a time as each is read, so no read holds a second window.
+Reconfiguration and frames received keep their owned bytes, as each is
+used once.
+
+#### D3302. A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best
+
+A backup sends its DOVIEWCHANGE again at each heartbeat until the view
+starts. It encodes it once, keeps the frame with the view change, and
+sends the same shared bytes each time, so a long view change holds one
+encoded window, not one for each heartbeat. A message sent to several
+members is encoded once and its frame shared. The new primary can only
+choose a log of the largest normal view and op, so as each DOVIEWCHANGE
+comes it lets go the log of every candidate below the best, and holds
+one other member's window at most beside its own. The tests send a
+DOVIEWCHANGE again and find the same frame, and gather a shorter log
+that the next primary lets go (`replication/test/view_change_memory.rs`).
+
+#### D3303. A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped
+
+A frame waiting for a member's link is held as shared bytes, so a frame
+sent to several members or sent again is held once. The frames a newer
+one of the same tag makes useless are COMMIT, STARTVIEWCHANGE,
+DOVIEWCHANGE, STARTVIEW, GETSTATE, NEWSTATE, NEEDSTATE, RECOVERY,
+RECOVERYRESPONSE, EPOCHSTARTED, ASKCHANGE, CHANGEANSWER, REQUEST, ANSWER
+and ROOM (`capabilities::REPLACEABLE`, each justified there). For these a
+queue holds the newest only. It removes the older as the newer arrives
+and puts the newer at the end, so it keeps its order after the frames
+before it, and such a frame is queued whatever its size, as a view
+change waits on it. PREPARE is never replaced, as each carries another
+position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
+and would replace one echoing a COMMIT's beat, which the lease waits on
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+
+Every other frame counts against the link's bound and against QUEUE
+frames. The bound is one part in SENDS_PART (8) of the memory budget
+split among the links. No size can be derived, as a record has no bound
+but a message's and what a link drains in a heartbeat depends on its
+network. A frame past the bound is dropped unless the queue holds none,
+so any one frame crosses. Drops are counted, and told as
+`sends_dropped` with the count since the last telling at most once a
+minute for each link (`TOLD_EVERY`, as checkpoints overdue are told), so
+a slow link at its bound tells few events. A drop is never silent, and the protocol
+does not rely on the copy dropped. A primary sends again at every
+heartbeat the records past each backup's acknowledgement, and the backup
+acknowledges again at each COMMIT. A queue that blocked its sender
+instead would stall the consensus on the slowest link, and one that kept
+every PREPARE would collect them again for a member down, the growth
+found after a restart. The bytes waiting in all queues are counted in one
+reservation, "replication sends", each frame once, made when the
+transport serves. A plug-in consensus's frame whose first byte is in the
+set is replaced the same way, which the transport contract allows as a
+loss. The tests replace an older frame of a kind and drop and tell a
+frame past the bound (`server/src/replication/net/queue/tests.rs`).
+
+#### D3304. A message longer than MAX_FRAME crosses a link between nodes as pieces, a group link's once both ends offer FRAGMENTS, so a log, a transaction or an object of any size crosses
+
+A message carrying a window past MAX_FRAME was refused by every
+receiver, so a view change over it never ended. Now a link whose two
+ends both offer FRAGMENTS (capability bit 5) writes a message longer
+than PIECE, which is MAX_FRAME, as consecutive pieces. Each piece is a
+frame of at most MAX_FRAME, and every piece but the last has the top bit
+of its length word set (MORE). No length within MAX_FRAME sets that bit,
+so the protocol's version stays 1. A build without fragments refuses
+such a word as a frame past MAX_FRAME, as before, and a link without
+fragments withholds a message longer than MAX_FRAME. The reader joins
+the pieces and gives the message whole as its last arrives. A heartbeat
+between pieces is heard as one, and every byte read counts as heard, so
+keepalive and silence hold while a long message crosses. The bytes of a
+message not yet whole are counted in "replication frames taken" and
+released as it completes or the connection ends. A message past
+MAX_MESSAGE, the most a frame's length could count before pieces, drops
+the connection, as an oversized frame does. The tests send a message of
+MAX_FRAME and one byte and read it back whole
+(`server/src/replication/net/frames/tests.rs`).
+
+The other links between nodes carry long messages too, and write them in
+the same pieces. A service link (TBSERV, D3102) carries a whole
+transaction's records in one Append and an object's bytes in one
+answer, either past MAX_FRAME. It is new in this release, so its two
+ends always speak pieces, with no capability asked and its version 1.
+The client writes and reads them on its blocking side, and the node
+reads a request's pieces counted as "replication service pieces" in the
+budget of the database it serves through. A part's link (D1515) carries
+morsels of many rows. It writes pieces with no capability asked, since
+a reader of a build before them refuses the first piece as a frame too
+long, as it refused the whole message before, and reads them as the
+group link does, holding at most the one message not yet whole. A test
+sends an Append over a service link in pieces made small and its answer
+back the same way, each read whole.
+
+#### D3305. The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox"
+
+The inbox is bounded in bytes by one part in INBOX_PART (8) of the
+memory budget, or of the default budget before the node counts it. It is
+a share, as what arrives between two turns depends on load and windows.
+Under the bound every frame is kept. A frame arriving past it removes
+the older frames of its tag from the same member if the tag is
+replaceable (D3303), and is appended. Any other frame, a PREPARE among
+them, is kept past the bound, as the driver drains the inbox at each
+turn, so the excess lasts one turn, while a PREPARE dropped would cost a
+resend. No frame is dropped unseen. The node counts the inbox's bytes in
+"replication inbox" as it starts the driver
+(`replication/src/driver/seams/inbox/tests.rs`).
+
+#### D3306. A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it
+
+`turborel::log::HELD_LOG_SHARE` is 16. A log that holds its records in
+memory says so (`Log::holds_records`), and on such a log a checkpoint
+comes due once the bytes logged since the last reach the budget's limit
+divided by the share, besides the change and byte settings. Retention
+keeps before the checkpoint REPLICATION.RETAIN_BYTES, held to the same
+sixteenth once the driver counts its memory. The two halves make the
+eighth of D3300. A member far behind is then given a state transfer
+sooner, which costs a transfer, not memory. The share follows the limit
+as it is set, so a database whose budget is raised keeps more. The
+reservation stands up to the window's share, so the planner leaves it
+that room. The operator manual's settings chapter gives the derivation.
+
+#### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
+
+Recovery handed the window to the driver and to the consensus as
+copies, and a read of the log from a position cloned the whole window
+from it. Now the recovered records are shared, and a read takes the
+shared counts and copies a record only as the database replays it. So a
+member started again holds its window once while it catches up.
+
+#### D3308. INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window
+
+The driver reserves `LOG_HELD`, "replication log", in its database's
+budget as the node starts, and resizes it after each step to the bytes
+of its window, a few words of overhead for each record, and the logs of
+other members a view change holds. The reservation grows past the limit
+rather than refuse, as the log cannot let go a record the group needs,
+so the pools and work areas are refused first. The view shows it with
+the others, so what recovery holds is seen, and the test reads it there.
 
 #### D3320. Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's
 

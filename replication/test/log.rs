@@ -168,7 +168,7 @@ fn the_journal_holds_what_its_writes_left() {
         Recovered {
             state: Some(b"view".to_vec()),
             first: Lsn(0),
-            records: vec![record(1), b"again".to_vec()],
+            records: vec![record(1).into(), b"again".as_slice().into()],
             marks: std::collections::BTreeMap::new(),
             delivered: Lsn(0)
         }
@@ -190,7 +190,7 @@ fn the_journal_holds_what_its_writes_left() {
         Recovered {
             state: None,
             first: Lsn(3),
-            records: vec![b"past".to_vec()],
+            records: vec![b"past".as_slice().into()],
             marks: std::collections::BTreeMap::new(),
             delivered: Lsn(0)
         },
@@ -217,7 +217,7 @@ fn a_mark_before_its_record_is_void_unless_the_record_follows() {
     again.persist(Lsn(2), b"another").unwrap();
     again.sync().unwrap();
     let (_, unmarked) = LogJournal::open(Arc::clone(&log)).unwrap();
-    assert_eq!(unmarked.records, [b"one".to_vec(), b"another".to_vec()]);
+    assert_eq!(unmarked.records, [turborel_replication::Record::from(&b"one"[..]), turborel_replication::Record::from(&b"another"[..])]);
     assert!(unmarked.marks.is_empty(), "another's record: {:?}", unmarked.marks);
     let (mut third, _) = LogJournal::open(Arc::clone(&log)).unwrap();
     third.mark(Lsn(3), &marked(2)).unwrap();
@@ -329,7 +329,7 @@ impl Consensus for Scripted {
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
             Input::Tick => out.push(Output::Role(Role::Primary { view: 0 })),
-            Input::Append(record) => out.extend((self.answer)(record)),
+            Input::Append(record) => out.extend((self.answer)(record.to_vec())),
             Input::Received { .. }
             | Input::LateTick
             | Input::Persisted(_)
@@ -360,13 +360,13 @@ fn the_replicated_log_carries_out_what_its_consensus_says() {
     assert_eq!(silent.append(b"s").err().map(|e| e.code), Some(Code::Api));
     let noisy = made(|record| {
         vec![
-            Output::Send { to: ReplicaId(2), frame: record.clone() },
+            Output::Send { to: ReplicaId(2), frame: record.clone().into() },
             Output::Deliver { through: Lsn(1) },
             Output::Outcome { at: Lsn(1), kept: Some(true) },
             Output::FetchState { from: ReplicaId(2) },
             Output::Event(ReplicaEvent::ViewChanged { view: 1, primary: ALONE }),
             Output::Event(ReplicaEvent::FrameRefused { from: ReplicaId(2), why: String::new() }),
-            Output::Persist { at: Lsn(1), record },
+            Output::Persist { at: Lsn(1), record: record.into() },
             Output::Assigned(Lsn(1)),
             Output::Role(Role::Backup),
         ]

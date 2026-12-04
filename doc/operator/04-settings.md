@@ -580,6 +580,51 @@ spills sooner. Each change of the limit is told in the event log,
 limit could not be read. The job `turborel-memory` reads the limit again
 each second while one is followed.
 
+## A replica's log in memory
+
+A member of a replica group holds the records of its log in memory, from
+the first that retention keeps to the last. Each record is held once,
+shared by the consensus, the log and the frames that carry it. The bytes
+held are counted against MEMORY.BUDGET_BYTES in the reservation
+`replication log`, which INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows
+with the logs of other members a view change holds. It grows past the
+budget rather than refuse, as the group may need every record, so the
+buffer pools and work areas are refused first.
+
+Two bounds hold the log to its share. A checkpoint comes due once the
+records logged since the last reach a sixteenth of the budget, whatever
+CHECKPOINT.AFTER_BYTES and CHECKPOINT.AFTER_CHANGES say,
+and retention keeps before the checkpoint no more than another
+sixteenth, however much REPLICATION.RETAIN_BYTES asks. The log then holds
+an eighth of the budget at most between checkpoints. A view change holds
+at most three more copies of a window beside it, the DOVIEWCHANGE its
+member sends, one taken from another member and the log decoded from
+it, so the log peaks at half the budget. The links take at most another
+quarter, as told below, and the last quarter is left to the pools and
+work areas. Both bounds follow the budget as it is set. A
+member that falls behind past what retention keeps is given a state
+transfer, as it would be past REPLICATION.RETAIN_BYTES.
+
+Beyond the bytes of its records, each record held costs a few words, its
+shared count and its place in the window, and the reservation counts
+them. A member restarted reads its log as shared records and copies each
+only as it is applied, so catching up holds the window once.
+
+A replicated database counts in its budget what its links to the other
+members hold. Its frames waiting to be written are listed in
+INFORMATION_SCHEMA.MEMORY_RESERVATIONS as `replication sends`, each
+counted once however many links hold it, the pieces of a message read
+and not yet whole as `replication frames taken`, and the frames read and
+not yet taken by its replica as `replication inbox`. A node serving the
+cluster's clients counts the pieces of a request not yet whole, as an
+Append of a long transaction, as `replication service pieces`. The records waiting
+for the links share an eighth of the budget, and the inbox holds an
+eighth before a frame arrived replaces the older of its kind. A newer
+frame of a kind that makes the older useless replaces it in a link at
+once, so a view change resent at each heartbeat is held once. These are
+counted past the budget rather than refused, as what a replica must send
+or take cannot wait for memory ([Replication](09-replication.md#what-the-links-hold)).
+
 ## Settings of plug-ins
 
 The manifest of an installed extension

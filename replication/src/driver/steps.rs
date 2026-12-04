@@ -6,15 +6,15 @@ use turborel::error::{Code, Result};
 use super::effects::Effect;
 use super::held::position;
 use super::{Core, Handed};
-use crate::{Input, Lsn, Output, ReplicaId, Role, misuse};
+use crate::{Input, Lsn, Output, Record, ReplicaId, Role, misuse};
 
 impl Core {
     /// \[EXTENSION\] Sends `frame` to `to`. One to a replica the transport
     /// does not link, refused as no member's (SQLCODE -910), is dropped as
     /// one lost. Such a replica is of an epoch before, answered from outside
     /// the epoch, that no member of it knew (`vr/reconfigure.rs`).
-    pub(super) fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        self.transport.send(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
+    pub(super) fn send(&self, to: ReplicaId, frame: &Record) -> Result<()> {
+        self.transport.send_shared(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
     }
 
     /// Steps the consensus with `input`, and carries out what it answers. A
@@ -33,6 +33,7 @@ impl Core {
                 return Err(e);
             }
         }
+        self.count_held();
         self.gate_reads();
         Ok(())
     }

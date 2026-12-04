@@ -235,6 +235,42 @@ timeout keeps its view when it runs again. A primary that is gone is
 still noticed a view timeout of the backup replica's own ticks after it
 was last heard.
 
+### What the links hold
+
+A frame waiting to be written to a member waits in that member's link,
+and a frame sent to several members, or sent again, is held once. Of the
+frames a newer one of the same kind makes useless, a link holds the
+newest only. These are the messages of a view change, of a recovery and
+of a state transfer, the primary's commit-number and a member's room.
+Each newer one is put at the end, after the frames sent before it. The
+records a primary sends, and a backup's acknowledgements, are never
+replaced, and the links share an eighth of MEMORY.BUDGET_BYTES for them.
+A link at its share drops the next, and tells `sends_dropped` naming the
+member, its share in bytes and the frames dropped since it last told, at
+most once a minute, so a slow link tells few events. A link
+holding none takes one of any size ([Diagnostics](08-diagnostics.md)). The primary sends
+again, at its next heartbeat, the records past each backup's last
+acknowledgement, so a record dropped costs only time.
+
+A message longer than 256 MiB, as a view change carrying a long log, is
+written in pieces of that size and read whole, over a link both of whose
+nodes have fragments. A link to a node of a release without them holds
+such a message back. The bytes read of a message not yet whole count in
+the memory budget, and a message past 4 GiB drops the link.
+
+Frames read wait in the node's inbox until its replica takes them, at
+its next turn. Past an eighth of MEMORY.BUDGET_BYTES, a frame that
+arrives replaces the older ones of its kind from the same member, as a
+link does, and records are kept all the same, since the replica takes
+them at once. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists what the
+links hold as `replication sends`, what is read of messages not yet
+whole as `replication frames taken`, and the inbox as `replication
+inbox` ([Settings](04-settings.md#following-a-memory-limit)). A message
+longer than a frame, as a long transaction's Append to a log node or an
+object's bytes from it, crosses a service link or a part's link in
+pieces too, and a node counts what it holds of a request not yet whole
+as `replication service pieces`.
+
 ## Serving
 
 Clients connect to any node. The primary takes changes. A backup replica

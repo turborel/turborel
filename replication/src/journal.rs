@@ -434,7 +434,7 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
             let kept = kept.filter(|&n| n <= recovered.records.len());
             let kept = kept.ok_or_else(|| r.corrupt("it writes a record past the position after the last, or one let go"))?;
             recovered.records.truncate(kept);
-            recovered.records.push(r.rest().to_vec());
+            recovered.records.push(crate::Record::from(r.rest()));
             // A mark at this position is the record's if the record says
             // so, written just after it. Another's record there, written
             // after a crash lost the one marked, is unmarked. The records

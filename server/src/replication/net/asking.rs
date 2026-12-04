@@ -18,11 +18,9 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::service::{Answer, Request};
 
 use super::super::member_tls::Security;
+use super::frames::{read_message_blocking, write_message_blocking};
 use super::host_and_port;
 use super::hub::SERVICE_HELLO;
-
-/// \[DESIGN\] The longest answer taken, as a frame of the group's links.
-const MAX_ANSWER: usize = 256 * 1024 * 1024;
 
 /// \[EXTENSION\] The TLS of `db`'s links to the cluster's nodes, as its
 /// member TLS settings say, or none if REPLICATION.TLS is OFF.
@@ -172,19 +170,9 @@ impl Asking {
     }
 }
 
-/// Writes `frame` and reads the answer's.
+/// Writes `frame` and reads the answer's, each a message of as many pieces
+/// as its length needs (RULES.md D3304).
 fn exchange(stream: &mut dyn ReadWrite, frame: &[u8]) -> std::io::Result<Vec<u8>> {
-    let sent = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a request too long"))?;
-    stream.write_all(&sent.to_le_bytes())?;
-    stream.write_all(frame)?;
-    stream.flush()?;
-    let mut header = [0_u8; 4];
-    stream.read_exact(&mut header)?;
-    let len = usize::try_from(u32::from_le_bytes(header)).unwrap_or(usize::MAX);
-    if len > MAX_ANSWER {
-        return Err(std::io::Error::other(format!("an answer of {len} bytes, past {MAX_ANSWER}")));
-    }
-    let mut answer = vec![0_u8; len];
-    stream.read_exact(&mut answer)?;
-    Ok(answer)
+    write_message_blocking(stream, frame)?;
+    read_message_blocking(stream)
 }

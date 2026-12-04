@@ -337,17 +337,6 @@ impl Database {
         Ok(self.snapshot()?.files.note(path, open))
     }
 
-    /// \[DESIGN\] The bytes its memory budget allows, and those its buffer
-    /// pools hold of it (RULES.md D38).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed.
-    pub fn memory(&self) -> Result<(usize, usize)> {
-        let st = self.snapshot()?;
-        Ok((st.memory.limit(), st.memory.reserved()))
-    }
-
     /// \[DESIGN\] Gives the setting `name` its default again, as
     /// `set_setting` sets it.
     ///

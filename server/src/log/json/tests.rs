@@ -168,6 +168,10 @@ fn a_replicas_events_are_lines_of_json() {
             r#""level":"warning","event":"replica","change":"disconnected","member":2,"why":"refused"}"#,
         ),
         (
+            ReplicaChange::SendsDropped { member: 2, bound: 4096, dropped: 7 },
+            r#""level":"warning","event":"replica","change":"sends_dropped","member":2,"bound":4096,"dropped":7}"#,
+        ),
+        (
             ReplicaChange::ConnectionRefused { peer: "10.0.0.9:4000".into(), why: "no hello".into() },
             r#""level":"warning","event":"replica","change":"connection_refused","peer":"10.0.0.9:4000","why":"no hello"}"#,
         ),

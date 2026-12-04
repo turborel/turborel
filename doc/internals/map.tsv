@@ -452,7 +452,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	d55008a4cd16236f	
+08-log	chapter	-	c3472537bd25ebcb	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -509,6 +509,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
+08-log	decision	D3306	e58ae88c61937256	
 08-log	decision	D3401	41cfcfad777a8ab1	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -841,6 +842,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
+12-replication	decision	D3300	33030fa18e3737d8	
+12-replication	decision	D3301	07aae6c299723eea	
+12-replication	decision	D3302	d5575cf3193a1721	
+12-replication	decision	D3303	3eb2fcc7dcd6ea8e	
+12-replication	decision	D3304	9480215bfdde8802	
+12-replication	decision	D3305	27c9ee12e4be307d	
+12-replication	decision	D3306	e58ae88c61937256	
+12-replication	decision	D3307	6c3502fc01ddb159	
+12-replication	decision	D3308	1d8a70f4aef071d2	
 12-replication	decision	D3330	56c57461f31f5b36	
 12-replication	decision	D3332	e6a4be4f58009b8e	
 12-replication	decision	D3333	a31ff1996582350f	
@@ -860,7 +870,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	2e043a4505a8df33	
+12-replication	tree	replication/src/driver	002c2f79f45de218	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	

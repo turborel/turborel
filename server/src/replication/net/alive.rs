@@ -33,6 +33,11 @@
 //! speak heartbeats carries none and is never dropped for silence, since
 //! the other end, of a build without them, sends nothing while it has
 //! nothing to send. TCP keepalive still watches it.
+//!
+//! A link whose ends both speak fragments writes a message longer than a
+//! piece in pieces, and reads one so written whole (`net/frames.rs`,
+//! RULES.md D3304). One that does not withholds a message longer than a
+//! frame, which its reader would refuse.
 
 use std::io;
 use std::pin::Pin;
@@ -41,10 +46,11 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
-use tokio::sync::mpsc;
-use turborel_replication::capabilities::HEARTBEATS;
+use turborel_replication::capabilities::{FRAGMENTS, HEARTBEATS};
 use turborel_replication::{Capabilities, SILENT_TICKS};
 
+use super::frames::{MAX_FRAME, Pieces, write_message};
+use super::queue::{Counter, Queue};
 use super::{read_frame, write_frame};
 
 /// Writes the frames of `queue` that the link's `spoken` set carries to
@@ -53,11 +59,7 @@ use super::{read_frame, write_frame};
 /// other member sends back. It ends once a write or read fails, the other
 /// end closes, the queue ends, or, heartbeats spoken, nothing is heard for
 /// `SILENT_TICKS`, and says why.
-pub(super) async fn carry<S: AsyncRead + AsyncWrite>(
-    stream: S,
-    queue: &mut mpsc::Receiver<Vec<u8>>,
-    (tick, spoken): (Duration, Capabilities),
-) -> String {
+pub(super) async fn carry<S: AsyncRead + AsyncWrite>(stream: S, queue: &Queue, (tick, spoken): (Duration, Capabilities)) -> String {
     let heard = Mutex::new(Instant::now());
     let (reading, mut writing) = tokio::io::split(stream);
     let mut reading = Noting { inner: reading, heard: &heard };
@@ -72,12 +74,14 @@ pub(super) async fn carry<S: AsyncRead + AsyncWrite>(
 
 /// Gives each frame read from `stream`, a link another member made, to
 /// `take`, a heartbeat as an empty frame, and, heartbeats `spoken`, writes
-/// a heartbeat back at each tick of `tick`. It ends once a read or write
-/// fails, or, heartbeats spoken, nothing is heard for `SILENT_TICKS`, and
-/// says why.
+/// a heartbeat back at each tick of `tick`. A message read in pieces, if
+/// `spoken` has fragments, is given whole, what is held of it until then
+/// counted in `taken`. It ends once a read or write fails, or, heartbeats
+/// spoken, nothing is heard for `SILENT_TICKS`, and says why.
 pub(super) async fn hear<S: AsyncRead + AsyncWrite>(
     stream: S,
     (tick, spoken): (Duration, Capabilities),
+    taken: &Counter,
     mut take: impl FnMut(Vec<u8>),
 ) -> String {
     let heard = Mutex::new(Instant::now());
@@ -86,7 +90,7 @@ pub(super) async fn hear<S: AsyncRead + AsyncWrite>(
     let beating = spoken.has(HEARTBEATS);
     tokio::select! {
         biased;
-        why = frames(&mut reading, &mut take) => why,
+        why = frames(&mut reading, spoken.has(FRAGMENTS).then(|| Pieces::new(taken)), &mut take) => why,
         why = only_if(beating, watch(&heard, tick)) => why,
         why = only_if(beating, beat(&mut writing, tick)) => why,
     }
@@ -109,10 +113,15 @@ async fn drain<R: AsyncRead + Unpin>(reading: &mut R) -> String {
     }
 }
 
-/// Gives each frame `reading` gives to `take` until a read fails.
-async fn frames<R: AsyncRead + Unpin>(reading: &mut R, take: &mut impl FnMut(Vec<u8>)) -> String {
+/// Gives each frame `reading` gives to `take` until a read fails, a
+/// message read in pieces whole if there are `pieces` to join them.
+async fn frames<R: AsyncRead + Unpin>(reading: &mut R, mut pieces: Option<Pieces<'_>>, take: &mut impl FnMut(Vec<u8>)) -> String {
     loop {
-        match read_frame(reading).await {
+        let read = match pieces.as_mut() {
+            Some(joining) => joining.next(reading).await,
+            None => read_frame(reading).await,
+        };
+        match read {
             Ok(frame) => take(frame),
             Err(e) => return e.to_string(),
         }
@@ -121,24 +130,20 @@ async fn frames<R: AsyncRead + Unpin>(reading: &mut R, take: &mut impl FnMut(Vec
 
 /// Writes each frame of `queue` that `spoken` carries, the others
 /// withheld, or a heartbeat once a tick passes with none, if `spoken` has
-/// heartbeats, until a write fails or the queue ends.
-async fn send<W: AsyncWrite + Unpin>(
-    writing: &mut W,
-    queue: &mut mpsc::Receiver<Vec<u8>>,
-    (tick, spoken): (Duration, Capabilities),
-) -> String {
+/// heartbeats, until a write fails. A message longer than a piece is
+/// written in pieces if `spoken` has fragments, and withheld if it is
+/// longer than a frame and `spoken` has none (RULES.md D3304).
+async fn send<W: AsyncWrite + Unpin>(writing: &mut W, queue: &Queue, (tick, spoken): (Duration, Capabilities)) -> String {
+    let pieces = spoken.has(FRAGMENTS);
     loop {
-        let frame = match tokio::time::timeout(tick, queue.recv()).await {
-            Ok(Some(frame)) => frame,
-            Ok(None) => return "the transport stopped".to_owned(),
-            Err(_) => Vec::new(),
-        };
+        let frame = queue.next(tick).await.unwrap_or_default();
         // A frame the link does not speak is withheld, an empty one being a
         // heartbeat (`Capabilities::carries`).
-        if !spoken.carries(&frame) {
+        if !spoken.carries(&frame) || (!pieces && frame.len() > MAX_FRAME) {
             continue;
         }
-        if let Err(e) = write_frame(writing, &frame).await {
+        let written = if pieces { write_message(writing, &frame).await } else { write_frame(writing, &frame).await };
+        if let Err(e) = written {
             return e.to_string();
         }
     }

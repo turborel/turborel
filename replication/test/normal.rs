@@ -95,7 +95,7 @@ fn backups_deliver_committed_records_in_order() {
     for backup in [BACKUP, OTHER] {
         assert_eq!(group.node(backup).applied, vec![record("a"), record("b"), record("c")]);
     }
-    assert_eq!(group.node(PRIMARY).applied, Vec::<Vec<u8>>::new());
+    assert_eq!(group.node(PRIMARY).applied, Vec::<turborel_replication::Record>::new());
     assert!(!group.node(BACKUP).outputs.iter().any(|o| matches!(o, Output::Committed(_))), "only a serving primary is told of commits");
 }
 

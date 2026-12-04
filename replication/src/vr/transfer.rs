@@ -11,7 +11,7 @@
 use super::frame::{GetState, Message, NeedState, NewState};
 use super::window::Window;
 use super::{Change, Lead, Status, Vr};
-use crate::{Lsn, Output, ReplicaEvent, ReplicaId};
+use crate::{Lsn, Output, Record, ReplicaEvent, ReplicaId};
 use std::collections::BTreeMap;
 
 impl Vr {
@@ -158,7 +158,7 @@ impl Vr {
     /// Recovering, the recovery goes on from what is held now
     /// (`vr/recovery.rs`). Moved on meanwhile, to a view change or a view,
     /// the log after them is kept, as it may be acknowledged.
-    pub(super) fn installed(&mut self, at: u64, records: Vec<Vec<u8>>, out: &mut Vec<Output>) {
+    pub(super) fn installed(&mut self, at: u64, records: Vec<Record>, out: &mut Vec<Output>) {
         let fetching = self.status == Status::Transfer;
         // \[DESIGN\] The log after `at`, if the window reaches it, is kept.
         // A replica made again from its journal knows not which of its

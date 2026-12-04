@@ -155,7 +155,7 @@ fn a_backup_made_again_rejoins_its_view() {
     group.flush(ONE);
     group.settle();
     group.crash(THREE, 0);
-    assert_eq!(group.node(THREE).journal.records(), Vec::<Vec<u8>>::new());
+    assert_eq!(group.node(THREE).journal.records(), Vec::<turborel_replication::Record>::new());
     group.instant_disks = true;
     run(&mut group, &[ONE, TWO, THREE], 2, &[]);
     assert_eq!(group.node(THREE).journal.records(), &[record("a")]);
@@ -262,7 +262,7 @@ fn messages_of_earlier_views_are_dropped() {
     vr.step(Input::Tick, &mut out);
     vr.step(Input::Append(record("z")), &mut out);
     let old: Vec<Vec<u8>> =
-        out.iter().filter_map(|o| if let Output::Send { frame, .. } = o { Some(frame.clone()) } else { None }).collect();
+        out.iter().filter_map(|o| if let Output::Send { frame, .. } = o { Some(frame.to_vec()) } else { None }).collect();
     for frame in old {
         assert_eq!(group.step(THREE, Input::Received { from: ONE, frame }), Vec::new());
     }

@@ -25,7 +25,9 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::super::member_tls::Security;
-use super::{HELLO, TcpTransport, hello, host_and_port, read_frame, refused, sockets, write_frame};
+use super::frames::{Pieces, write_message};
+use super::queue::Counter;
+use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
 use crate::listening::addresses;
 
 /// \[EXTENSION\] The hello of a client's link to a service, its name and
@@ -56,7 +58,15 @@ pub struct Hub {
     /// once, until one is held. A peer links again every few ticks, so the
     /// refusal is told once, not at each try.
     unheld: Mutex<BTreeSet<u64>>,
+    /// The bytes held of requests read in pieces and not yet whole,
+    /// counted in the budget of the database the hub serves through
+    /// (`SERVICE_RESERVATION`, RULES.md D3304).
+    pieces: Counter,
 }
+
+/// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
+/// read in pieces and not yet whole.
+pub(super) const SERVICE_RESERVATION: &str = "replication service pieces";
 
 impl Hub {
     /// \[EXTENSION\] The hub listening at `listen`, its links secured by
@@ -67,7 +77,8 @@ impl Hub {
     /// As `Security::of`.
     pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
         let security = Security::of(db)?;
-        Ok(Hub { listen, security, tick, serve, tasks: Mutex::default(), taken: Mutex::default(), unheld: Mutex::default() })
+        let (tasks, taken, unheld, pieces) = (Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
+        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, pieces })
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -79,6 +90,7 @@ impl Hub {
     /// SQLCODE -910 if its address is malformed, -915 if it can listen at
     /// none of them.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
+        self.pieces.count_in(&db.memory_budget()?, SERVICE_RESERVATION)?;
         let (host, port) = host_and_port(&self.listen)?;
         let mut failed = refused(&format!("{} names no address", self.listen));
         let mut listening = false;
@@ -179,10 +191,13 @@ impl Hub {
         transport.hosted_frames(stream, from, offered).await
     }
 
-    /// Answers each request `stream` carries, in order, until it ends.
+    /// Answers each request `stream` carries, in order, until it ends,
+    /// each a message read and written in as many pieces as its length
+    /// needs (RULES.md D3304).
     async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+        let mut pieces = Pieces::new(&self.pieces);
         loop {
-            let frame = read_frame(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
+            let frame = pieces.next(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
             let answer = match Request::decode(&frame) {
                 Ok(request) => {
                     let serve = Arc::clone(&self.serve);
@@ -193,7 +208,7 @@ impl Hub {
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             };
             let bytes = answer.encode().map_err(|e| e.to_string())?;
-            write_frame(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
+            write_message(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
         }
     }
 }

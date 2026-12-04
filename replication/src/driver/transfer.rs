@@ -24,7 +24,7 @@ use turborel::log::Lsn;
 
 use super::{Core, Driver, Effect, misuse};
 use crate::transfer::stamp;
-use crate::{Input, ReplicaId};
+use crate::{Input, Record, ReplicaId};
 
 /// \[EXTENSION\] An export served to the replicas fetching it.
 pub(super) struct Served {
@@ -90,7 +90,7 @@ impl Driver {
         served.idle = 0;
         core.source = Some(served);
         if let Some(answer) = answered? {
-            core.send(from, &answer)?;
+            core.send(from, &Record::from(answer))?;
         }
         Ok(())
     }
@@ -166,7 +166,7 @@ const RECORDS_READ: usize = 64 * 1024;
 /// The records `source` carries (`RECORDS_FILE`), if it carries any. They
 /// are the position the export's database holds the log through, and the
 /// records after it.
-fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Vec<u8>>)>> {
+fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Record>)>> {
     let Some(index) = source.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)) else { return Ok(None) };
     let length = source.files().get(index).map_or(0, |f| f.length);
     let mut bytes = Vec::new();
@@ -178,7 +178,9 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Vec<u8>>)
         }
         bytes.extend_from_slice(piece.get(..read).unwrap_or_default());
     }
-    decode_records(&bytes).map(Some)
+    let (holds, records) = decode_records(&bytes)?;
+    drop(bytes);
+    Ok(Some((holds, records.into_iter().map(Record::from).collect())))
 }
 
 impl Core {
@@ -197,7 +199,7 @@ impl Core {
             fetching.request()
         };
         match request {
-            Some(request) => self.send(from, &request),
+            Some(request) => self.send(from, &Record::from(request)),
             None => Ok(()),
         }
     }
@@ -214,7 +216,7 @@ impl Core {
         self.watch.fetching(from);
         let mut fetching = self.transfer.begin(from)?;
         if let Some(request) = fetching.request() {
-            self.send(from, &request)?;
+            self.send(from, &Record::from(request))?;
         }
         self.fetching = Some((from, fetching));
         Ok(())
@@ -229,7 +231,7 @@ impl Core {
             fetching.request().map(|request| (*from, request))
         });
         if let Some((from, request)) = asked {
-            self.send(from, &request)?;
+            self.send(from, &Record::from(request))?;
         }
         if let Some(served) = self.source.as_mut() {
             served.idle = served.idle.saturating_add(1);

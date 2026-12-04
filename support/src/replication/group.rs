@@ -40,7 +40,7 @@ pub struct Node {
     /// Its journal.
     pub journal: Journal,
     /// The records delivered to its database, in order.
-    pub applied: Vec<Vec<u8>>,
+    pub applied: Vec<turborel_replication::Record>,
     /// Every output it gave, in order.
     pub outputs: Vec<Output>,
 }
@@ -137,7 +137,7 @@ impl Group {
     fn carry(&mut self, id: ReplicaId, outputs: &[Output]) {
         for output in outputs {
             if let Output::Send { to, frame } = output {
-                self.frames.push_back(Frame { from: id, to: *to, bytes: frame.clone() });
+                self.frames.push_back(Frame { from: id, to: *to, bytes: frame.to_vec() });
             }
             let node = self.node_mut(id);
             node.outputs.push(output.clone());

@@ -72,6 +72,13 @@ pub(crate) fn misuse(why: &str) -> turborel::error::SqlError {
     turborel::error::SqlError::new(turborel::error::Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
+/// \[DESIGN\] A record of the log, or a frame, its bytes shared (RULES.md
+/// D3301). The consensus's window, the driver's log and the frames that
+/// carry them hold the one copy, each a count of it, so the log a replica
+/// keeps in memory is held once, and a frame sent to several members, or
+/// sent again, once too.
+pub type Record = std::sync::Arc<[u8]>;
+
 /// \[EXTENSION\] A replica, by its number among the members of a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ReplicaId(pub u32);

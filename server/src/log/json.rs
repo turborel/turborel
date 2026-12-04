@@ -281,14 +281,16 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.text("members", members);
         }
         ReplicaChange::Removed => json.text("change", "removed"),
-        ReplicaChange::Connected { member } => {
-            json.text("change", "connected");
-            json.number("member", u64::from(*member));
-        }
+        ReplicaChange::Connected { member } => numbered(json, "connected", ("member", u64::from(*member))),
         ReplicaChange::Disconnected { member, why } => {
             json.text("change", "disconnected");
             json.number("member", u64::from(*member));
             json.text("why", why);
+        }
+        ReplicaChange::SendsDropped { member, bound, dropped } => {
+            numbered(json, "sends_dropped", ("member", u64::from(*member)));
+            json.number("bound", *bound);
+            json.number("dropped", *dropped);
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),

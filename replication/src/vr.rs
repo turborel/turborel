@@ -70,9 +70,9 @@ use self::frame::{Message, ViewState};
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;
-use self::view_change::Candidate;
+use self::view_change::Change;
 use self::window::Window;
-use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, misuse};
+use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Record, Recovered, ReplicaEvent, ReplicaId, misuse};
 
 /// Its name, as [`Consensus::name`] gives it.
 pub const NAME: &str = "vr";
@@ -180,20 +180,6 @@ struct Lead {
     began: u64,
 }
 
-/// What a view change has gathered, for the view-number it is in.
-#[derive(Debug, Default)]
-struct Change {
-    /// Whether this replica started it, and so may take part in it. One
-    /// made again from its journal waits for the next (`Vr::restart`).
-    open: bool,
-    /// The replicas STARTVIEWCHANGE came from.
-    started: BTreeSet<ReplicaId>,
-    /// Whether this replica sent its DOVIEWCHANGE.
-    done: bool,
-    /// The new primary's DOVIEWCHANGEs, by replica.
-    candidates: BTreeMap<ReplicaId, Candidate>,
-}
-
 /// \[EXTENSION\] Viewstamped Replication, one replica's state machine.
 #[derive(Debug)]
 pub struct Vr {
@@ -226,10 +212,10 @@ pub struct Vr {
     lead: Lead,
     change: Change,
     /// The records this replica appended while serving, not yet committed.
-    own: BTreeMap<u64, Vec<u8>>,
+    own: BTreeMap<u64, Record>,
     /// Records appended in a service that ended before they were committed.
     /// They are in doubt until the commit-number passes them.
-    in_doubt: BTreeMap<u64, Vec<u8>>,
+    in_doubt: BTreeMap<u64, Record>,
     /// A GETSTATE asked and not yet answered, by the op-number it named.
     asked: Option<u64>,
     /// Deposed, its database opening again. It serves no view until the
@@ -377,7 +363,7 @@ impl Vr {
     }
 
     /// The record at position `n`, if the log holds one.
-    fn record(&self, n: u64) -> Option<&Vec<u8>> {
+    fn record(&self, n: u64) -> Option<&Record> {
         self.log.record(n)
     }
 
@@ -421,19 +407,20 @@ impl Vr {
 
     /// Sends `message` to `to`, in this epoch.
     fn send(&self, to: ReplicaId, message: &Message, out: &mut Vec<Output>) {
-        out.push(Output::Send { to, frame: message.encode(self.epoch) });
+        out.push(Output::Send { to, frame: Record::from(message.encode(self.epoch)) });
     }
 
     /// Sends `message` to every other member.
     fn broadcast(&self, message: &Message, out: &mut Vec<Output>) {
-        let frame = message.encode(self.epoch);
+        // Encoded once, and shared by every member's frame (RULES.md D3302).
+        let frame = Record::from(message.encode(self.epoch));
         for to in self.others() {
             out.push(Output::Send { to, frame: frame.clone() });
         }
     }
 
     /// Writes `record` at `at` to the journal.
-    fn persist(&mut self, at: u64, record: Vec<u8>, out: &mut Vec<Output>) {
+    fn persist(&mut self, at: u64, record: Record, out: &mut Vec<Output>) {
         out.push(Output::Persist { at: Lsn(at), record });
         self.writes.given = self.writes.given.saturating_add(1);
     }
@@ -575,6 +562,9 @@ impl Consensus for Vr {
     fn spoken(&mut self, member: ReplicaId, capabilities: crate::Capabilities) {
         self.asking.spoken(member, capabilities);
     }
+    fn held_beyond(&self) -> usize {
+        self.change.held_beyond(self.me)
+    }
 
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
@@ -587,7 +577,7 @@ impl Consensus for Vr {
             Input::Opened(at) => self.opened(at.0, out),
             Input::Retain(through) => self.retain(through.0, out),
             Input::Installed { holds, records } => self.installed(holds.0, records, out),
-            Input::Reconfigure { record, configuration } => self.reconfigure(record, configuration, out),
+            Input::Reconfigure { record, configuration } => self.reconfigure(Record::from(record), configuration, out),
             Input::HandOver(to) => self.hand_over(to, out),
         }
         self.after_step(out);

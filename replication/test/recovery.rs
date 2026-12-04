@@ -166,7 +166,7 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     }
     response.extend_from_slice(&3_u32.to_le_bytes());
     response.push(0);
-    assert_eq!(out, [Output::Send { to: THIRD, frame: response }]);
+    assert_eq!(out, [Output::Send { to: THIRD, frame: response.into() }]);
 }
 
 /// Members made from empty journals over empty databases, told nothing of
@@ -246,7 +246,7 @@ fn a_recovery_takes_no_stale_answer_of_the_latest_views_primary() {
     let answer = |of: &mut Group, from: ReplicaId| -> Vec<u8> {
         let out = of.step(from, Input::Received { from: THIRD, frame: recovery.bytes.clone() });
         out.iter()
-            .find_map(|o| if let Output::Send { to, frame } = o { (*to == THIRD).then(|| frame.clone()) } else { None })
+            .find_map(|o| if let Output::Send { to, frame } = o { (*to == THIRD).then(|| frame.to_vec()) } else { None })
             .expect("the answer")
     };
     let stale = answer(&mut group, PRIMARY);

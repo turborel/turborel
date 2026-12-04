@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 
 use super::frame::{Commit, Message, Prepare, PrepareOk};
 use super::{Status, Vr};
-use crate::{Configuration, Lsn, Mark, Output, ReplicaEvent, Role};
+use crate::{Configuration, Lsn, Mark, Output, Record, ReplicaEvent, Role};
 
 impl Vr {
     /// "The primary advances op-number, adds the request to the end of the
@@ -16,7 +16,7 @@ impl Vr {
     /// primary's journal, and it counts toward a quorum once durable.
     /// \[DESIGN\] None is taken while a hand-over is asked, as the operator
     /// asked, so none is told refused (RULES.md D1490).
-    pub(super) fn append(&mut self, record: Vec<u8>, out: &mut Vec<Output>) {
+    pub(super) fn append(&mut self, record: Record, out: &mut Vec<Output>) {
         if self.lead.handing.is_some() {
             return;
         }
@@ -30,7 +30,7 @@ impl Vr {
     /// Appends `record`, marked a reconfiguration to `configuration`,
     /// beginning the next epoch, if one is given (`vr/reconfigure.rs`). The
     /// PREPARE carries the mark.
-    pub(super) fn append_marked(&mut self, record: Vec<u8>, configuration: Option<Configuration>, out: &mut Vec<Output>) {
+    pub(super) fn append_marked(&mut self, record: Record, configuration: Option<Configuration>, out: &mut Vec<Output>) {
         self.log.push(record.clone());
         let op = self.op();
         out.push(Output::Assigned(Lsn(op)));
