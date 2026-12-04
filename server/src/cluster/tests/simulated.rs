@@ -447,3 +447,13 @@ fn an_append_whose_answer_was_lost_leaves_no_node_apart() {
 fn a_writer_whose_try_to_serve_again_failed_serves_at_its_next_watch() {
     converge(207_u64);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3115. The run of seed 31, where the
+/// claim fencing an append whose answer was lost is first answered in
+/// doubt, settles the append by claiming again, and leaves the page node
+/// and the compute node holding the same rows. Regression test
+/// (R-TEST-7): the append was told failed after one try at the fence.
+#[test]
+fn an_append_whose_fence_was_in_doubt_is_settled_by_asking_again() {
+    converge(31_u64);
+}
