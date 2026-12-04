@@ -352,8 +352,14 @@ journal's or the database's, and the next waits twice as long, up to 64
 ticks of REPLICATION.TICK_MS. Meanwhile a login is refused with SQLSTATE
 08T02, as the database is being opened again. Once the disk has room the
 replica serves again and catches up with what the group committed, with
-no restart of the server. A commit whose journal write failed stays in
-doubt.
+no restart of the server. A commit whose journal write failed is told
+in doubt, SQLSTATE 08007, never rolled back, as the write may have
+reached the disk before it failed and the group may still commit it.
+The database takes no change from then until it is opened again. The
+member steps down, and whether the commit holds is known from the
+group's log once another member serves or this one serves again. A
+client that sees 08007 reads on the primary of the view after whether
+the transaction's changes are there before it runs it again.
 
 ## Commands on a replicated database
 

@@ -113,7 +113,15 @@ pub trait Log: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The log cannot store it (SQLCODE -915 for an I/O error).
+    /// The log did not store it (SQLCODE -915 for an I/O error). Or, as
+    /// SQLCODE -922 (SQLSTATE 08007), the append failed though the record
+    /// may stand, as a replica's log answers a journal write that failed
+    /// after it may have queued the record's bytes. The log then takes no
+    /// record until the database is opened again from what it holds. A
+    /// database told so of a transaction's record or a definition takes no
+    /// change meanwhile, as after a failed sync, and answers the commit in
+    /// doubt (RULES.md D3401, D25). Any other answer means the record was
+    /// not written.
     fn append(&self, record: &[u8]) -> Result<Lsn>;
     /// \[DESIGN\] Appends each of `records`, in order, as `append` does
     /// one. It returns their positions, in the same order, each higher than

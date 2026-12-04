@@ -1357,6 +1357,8 @@ as the core of its verification approach (§8).
 | D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
 | D3365 | A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest |
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
+| D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
+| D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
 
 ### The project
 
@@ -41832,6 +41834,55 @@ made, and a database a nightly made may use a feature an earlier
 release refuses. This replaces the rule that a format changed in place
 while Turborel's version was 0.y.z, which D45, D89, D106 and D1507
 stated.
+
+#### D3401. An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed
+
+A primary's database commits through its driver's log, whose append
+steps the consensus. The consensus takes the record into its log, gives
+it a position, and has the driver persist it in the journal before it
+sends the record to the backups. A journal write can fail after its
+bytes were queued, so a record whose write failed may still stand in the
+journal, and the view that follows may commit it. The driver answered
+such an append failed, which the database takes to mean the record was
+not written. It rolled the transaction back and told the client so,
+SQLSTATE 40000, while the group could commit it. That is the class of
+divergence D3112 closed for syncs.
+
+So a step of an append that fails once the consensus gave the record
+its position failed at or after the journal write, and the driver
+answers the append in doubt, SQLCODE -922 and SQLSTATE 08007, naming the
+position. A step that fails before any position was given wrote nothing,
+and its failure stands as before. A reconfiguration's record is answered
+alike. The `Log` contract keeps that an append's error means the record
+was not written, but for this answer, after which the log takes no
+record until the database is opened again from what it holds.
+
+The database takes an append of a transaction's records or of a
+definition answered in doubt as it takes a failed sync. It stops taking
+changes, and no commit is durable from then on, until it is opened again
+and recovered from its log (D25, D1258). A commit whose record was
+answered so is told in doubt, never rolled back. Its changes are undone
+in memory, unseen by any session, and no abort record follows its commit
+record, so the log alone says whether it committed. No record, frame or
+file changes, so every format and protocol stays at version 1.
+
+#### D3402. A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log
+
+A primary whose append is in doubt could instead fence itself and wait
+until it knew the record's fate. But the driver cannot learn it while it
+serves. Its journal failed part way, so what the journal holds is not
+what the consensus counted on, and the record stands or not by what the
+next view keeps. So the driver keeps the journal's failure, halts and
+takes nothing more, as every journal failure has it do (D25, D57). Its
+backups hear nothing and change the view. Its jobs start it again in
+place from its journal (D1429), or, on a node of host plug-ins, its node
+is stopped and recovers as it next starts (D270). The consensus made
+again recovers from the group, and the database is deposed and opened
+again, following the log. If the view after committed the record, the
+database replays the transaction, and if not, the primary promoted
+aborts it as one the log leaves open (D1413). No fence is needed, as
+the halted driver answers nothing, and the database refused every change
+from the moment the append was in doubt (D3401).
 
 ## 2. Project layout
 
