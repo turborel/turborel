@@ -13,6 +13,7 @@ mod revoke;
 mod session;
 mod settle;
 mod views;
+mod wide_future;
 
 /// Users OWNER, the database's owner, B and C; schema A with table T,
 /// holding 1; schemas B and C, empty.

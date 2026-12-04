@@ -197,6 +197,13 @@ impl State {
             let why = format!("{name} owns the database, so the user is dropped only once the database has another owner");
             return Err(refused(&why));
         }
+        // [EXTENSION] RULES.md D3258 Nor while privileges on the future
+        // objects of its schemas are granted.
+        let owned = crate::ast::SchemaScope::OwnedBy(name.to_owned());
+        if act == Act::Drop && self.catalog.future_grants().iter().any(|g| g.scope == owned) {
+            let why = format!("privileges on the future objects of the schemas {name} owns are granted, so revoke them first");
+            return Err(refused(&why));
+        }
         // [ISO/IEC 9075-2:2023 §12.4 SR1] A role's name is no user's.
         if act == Act::Create && self.catalog.roles().is_role(name) {
             return Err(refused(&format!("{name} is a role's name, which no user takes")));
@@ -207,7 +214,7 @@ impl State {
             Act::Change => UserMade { owns: false, ..made },
             Act::Drop => UserMade::default(),
         };
-        self.users.replay_created(name, kept.clone(), &made);
+        self.user_replayed(name, kept.clone(), &made);
         self.log_definition(None, Change::User { name: name.to_owned(), verifier: kept, made })
     }
 
@@ -226,7 +233,7 @@ impl State {
         if !self.users.exists(name) {
             return Err(refused(&format!("there is no user {name} to own the database")));
         }
-        self.users.replay_owner(name);
+        self.owner_replayed(name);
         self.log_definition(None, Change::Owner { name: name.to_owned() })
     }
 }

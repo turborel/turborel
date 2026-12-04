@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use turborel::ast::SchemaObjects;
+use turborel::ast::{SchemaObjects, SchemaScope};
 use turborel::catalog::{
     ActionTime, Actions, Catalog, ColumnDesc, FutureAction, FutureGrant, Horizon, IndexDesc, MemoryCatalog, PrivilegeDesc, QualifiedName,
     TableDesc, TransitionNames, TriggerDesc, TriggerEvent, TriggerLevel, ViewDesc,
@@ -263,7 +263,8 @@ fn memory_catalog_keeps_the_trigger_contract() {
 /// Verifies: [EXTENSION] `Catalog` contract, for `MemoryCatalog`, of the
 /// privileges on schemas' future objects (RULES.md D3030). Those set are
 /// returned in their order, a duplicate keeps its own, and a schema
-/// removed takes its own with it, leaving the others.
+/// removed takes its own with it, leaving the others and those of every
+/// schema (RULES.md D3250).
 #[test]
 fn memory_catalog_keeps_the_future_privileges_contract() {
     let mut catalog = MemoryCatalog::default();
@@ -272,18 +273,23 @@ fn memory_catalog_keeps_the_future_privileges_contract() {
     let grant = |schema: &str, grantee: Option<&str>, action| FutureGrant {
         grantor: schema.into(),
         grantee: grantee.map(str::to_owned),
-        schema: schema.into(),
+        scope: SchemaScope::Schema(schema.into()),
         kind: SchemaObjects::Tables,
         action,
         grantable: false,
     };
-    let set =
-        vec![grant("B", Some("R"), FutureAction::Select), grant("A", None, FutureAction::Insert), grant("B", None, FutureAction::Delete)];
+    let wide = FutureGrant { scope: SchemaScope::All, ..grant("B", None, FutureAction::Select) };
+    let set = vec![
+        grant("B", Some("R"), FutureAction::Select),
+        grant("A", None, FutureAction::Insert),
+        grant("B", None, FutureAction::Delete),
+        wide.clone(),
+    ];
     catalog.set_future_grants(set.clone());
     assert_eq!(catalog.future_grants(), set.as_slice(), "in their order");
     let copy = catalog.duplicate();
     catalog.remove_schema("B");
-    assert_eq!(catalog.future_grants(), &set[1..2], "the schema's go with it");
+    assert_eq!(catalog.future_grants(), [set[1].clone(), wide], "the schema's go with it");
     assert_eq!(copy.future_grants(), set.as_slice(), "the duplicate is independent");
 }
 
