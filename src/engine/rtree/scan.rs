@@ -17,7 +17,7 @@ use std::sync::atomic::Ordering;
 
 use super::node::{Entry, Node};
 use super::overflow::Rows;
-use super::{Pin, RTree, Visit, Visits, corrupt};
+use super::{Pin, RTree, Stripe, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Result, SqlError};
 use crate::spatial::Bounds;
@@ -47,19 +47,16 @@ impl Scan {
     }
 
     /// The next entry of the leaf in `entries` that the window and the
-    /// stripe hold, the place moved past it. Both are read once a call,
-    /// so the loop over the entries keeps them and its place in registers
-    /// (RULES.md D2894).
+    /// stripe hold, the place moved past it.
     fn next_held(&mut self) -> Option<Entry> {
         let (window, stripe) = (self.walk.bounds, self.walk.tree.stripe());
-        let rest = self.entries.get(self.at..)?;
-        let held = |e: &Entry| window.is_none_or(|b| b.intersects(e.bounds)) && stripe.is_none_or(|s| s.holds(e.bounds));
-        let Some(found) = rest.iter().position(held) else {
-            self.at = self.entries.len();
-            return None;
-        };
-        self.at = self.at.saturating_add(found).saturating_add(1);
-        rest.get(found).copied()
+        while let Some(&entry) = self.entries.get(self.at) {
+            self.at = self.at.saturating_add(1);
+            if held(window, stripe, entry.bounds) {
+                return Some(entry);
+            }
+        }
+        None
     }
 
     /// The next row of a leaf that holds an entry standing for overflow
@@ -95,15 +92,27 @@ impl Scan {
 impl Iterator for Scan {
     type Item = Result<(Bounds, RowId)>;
 
+    /// A leaf of no entry standing for overflow rows is read by the loop
+    /// here, which keeps the window, the stripe and its place in registers
+    /// and returns each entry they hold from within it (RULES.md D2894).
     fn next(&mut self) -> Option<Self::Item> {
         if self.failed {
             return None;
         }
         loop {
-            let found = if self.overflowing { self.next_overflowing() } else { self.next_held().map(|e| Ok((e.bounds, e.id))) };
-            if let Some(found) = found {
-                self.failed = found.is_err();
-                return Some(found);
+            if self.overflowing {
+                if let Some(found) = self.next_overflowing() {
+                    self.failed = found.is_err();
+                    return Some(found);
+                }
+            } else {
+                let (window, stripe) = (self.walk.bounds, self.walk.tree.stripe());
+                while let Some(&entry) = self.entries.get(self.at) {
+                    self.at = self.at.saturating_add(1);
+                    if held(window, stripe, entry.bounds) {
+                        return Some(Ok((entry.bounds, entry.id)));
+                    }
+                }
             }
             match self.walk.leaf_into(&mut self.entries) {
                 Ok(Some(overflowing)) => (self.at, self.overflowing) = (0, overflowing),
@@ -115,6 +124,11 @@ impl Iterator for Scan {
             }
         }
     }
+}
+
+/// Whether the window and the stripe of a scan hold `bounds`.
+fn held(window: Option<Bounds>, stripe: Option<Stripe>, bounds: Bounds) -> bool {
+    window.is_none_or(|b| b.intersects(bounds)) && stripe.is_none_or(|s| s.holds(bounds))
 }
 
 pub(super) struct Walk {
