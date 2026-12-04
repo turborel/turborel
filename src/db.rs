@@ -115,6 +115,8 @@ mod integrity;
 pub(crate) mod kernels;
 mod linked;
 #[cfg(feature = "test-hooks")]
+pub use files::opened_stamped;
+#[cfg(feature = "test-hooks")]
 pub use linked::{cut_next_run, scramble_before_replay};
 mod lobs;
 mod log_sync;
