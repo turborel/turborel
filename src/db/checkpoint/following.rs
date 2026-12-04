@@ -4,7 +4,8 @@
 //! a version awaiting collection needs logging (`Change::Stale`). It is
 //! refused while a reader still holds one. Then every engine captures what
 //! it holds through the position after the last record replayed, and the
-//! image is recorded. Recovery is to read the log from the first record of
+//! image is recorded, and kept by its store if it is on one (RULES.md
+//! D3106). Recovery is to read the log from the first record of
 //! the oldest transaction it holds, whose records it applies only as the
 //! transaction ends (`db/standby.rs`). Opened again, the database recovers
 //! from that image, and follows from there (`db/standby/reopen.rs`). No
@@ -80,12 +81,14 @@ impl Database {
         st.capture_engines(through)?;
         let held = lock_builtin(&st.tx.followed).values().filter_map(FollowedRecords::first).min();
         let image = st.image_of(false, (through, held.map_or(through, |first| first.min(through))))?;
-        let image = st.record_image(files, image)?;
+        // [EXTENSION] RULES.md D3106. Kept by its store if it is on one, as
+        // a page node's database is, so a compute node opens from it.
+        let start = st.record_kept(files, image)?;
         st.tx.checkpointed(counted);
-        // The group's log before what the image holds may go, as the
-        // replica's retention says (RULES.md D57).
+        // The group's log before what the image and the checkpoints kept
+        // hold may go, as the replica's retention says (RULES.md D57).
         let log = st.file_log()?;
-        log.truncate_before(image.start)
+        log.truncate_before(start)
     }
 }
 

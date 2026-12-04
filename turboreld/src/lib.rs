@@ -320,21 +320,21 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     }
     early.iter().try_for_each(set)?;
     hosted::start(&db, config, &host_keys, false)?;
-    if adopted(&db, config)? {
+    if adopted(&db, config)? || turborel_server::cluster::clustered(&db) {
         presented.iter().try_for_each(set)?;
     }
     let (node, grown) = match &config.store {
         Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
-        Store::Memory => (None, Grown::default()),
+        Store::Memory => (Node::default(), Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
-        heard(retaken, &db, node.as_ref(), config);
+        heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
-        settled(config, &db, (node.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
+        settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
     });
-    let stopped = stop_node(&db, node.as_ref(), &grown);
+    let stopped = stop_node(&db, &node, &grown);
     let closed = match &config.store {
         Store::Dir(dir) => db.close().map_err(|e| format!("cannot close {}: {e}", dir.display())),
         Store::Memory => Ok(()),
@@ -387,13 +387,6 @@ fn heard(retaken: &Retaken, db: &Database, node: Option<&replication::Replicatio
     retaken.hold(String::new(), held::Held::new(db.clone(), config.file.clone(), &config.settings));
 }
 
-/// Whether a replica sets the setting `name` before it opens as well as
-/// after, as it is read before (`replication::read_before_open`) or holds
-/// the replica's clients off while it serves as a backup (RULES.md D2486).
-pub(crate) fn before_open(name: &str) -> bool {
-    replication::read_before_open(name) || turborel::settings::is_hold(name)
-}
-
 /// \[DESIGN\] Whether the setting `name` of `db` is the node's own
 /// (`Definition::node`). A replica sets it as soon as its database is
 /// open, whatever its role, as each member's is its own and never logged
@@ -401,16 +394,6 @@ pub(crate) fn before_open(name: &str) -> bool {
 pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
     let settings = db.settings().unwrap_or_default();
     settings.iter().find(|l| l.definition.name.eq_ignore_ascii_case(name.trim())).is_some_and(|l| l.definition.node)
-}
-
-/// Whether the setting `name` of `db` is read as a database is created or
-/// opened, and so set before it is.
-pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
-    let settings = db.settings().unwrap_or_default();
-    settings
-        .iter()
-        .find(|l| l.definition.name.eq_ignore_ascii_case(name.trim()))
-        .is_some_and(|l| turborel::settings::read_as_opened(&l.definition))
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
@@ -475,7 +458,8 @@ pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
 use hosted::noted;
 pub use member::run_alone;
-use opening::{Grown, adopted, opened, settled, stop_node};
+use opening::{Grown, Node, adopted, opened, settled, stop_node};
+pub(crate) use opening::{before_open, read_as_opened};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};
 pub use signals::signalled;

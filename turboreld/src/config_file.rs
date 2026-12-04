@@ -156,7 +156,15 @@ impl Given {
     /// It cannot be set, said with where it was given.
     pub(crate) fn set(&self, db: &Database) -> Result<(), String> {
         let name = &self.name;
-        db.set_setting(name, &self.value).map_err(|e| match &self.from {
+        let set = db.set_setting(name, &self.value).or_else(|e| {
+            // A whole number given a text setting is its digits, as
+            // CLUSTER.RANGES=1 names range 1.
+            if !matches!(self.value, Value::Exact(_)) {
+                return Err(e);
+            }
+            db.set_setting(name, &Value::Char(self.value.to_string().as_str().into())).map_err(|_| e)
+        });
+        set.map_err(|e| match &self.from {
             Some(from) => format!("{from}: cannot set {name}: {e}"),
             None => format!("cannot set {name}: {e}"),
         })

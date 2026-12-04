@@ -22,6 +22,7 @@ pub mod mechanism;
 mod pipe;
 pub mod pipeline;
 pub mod pool;
+pub mod ranges;
 pub mod role;
 pub mod session;
 pub mod settings;

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::runtime::{Handle, Runtime};
 use turborel::db::{Database, OpenOptions};
+use turborel_server::cluster::{self, Role};
 use turborel_server::replication::{self, Replication};
 
 use crate::signals::Members;
@@ -45,18 +46,29 @@ pub(crate) fn offer_grouping(
     replication::offer_grouping(db, dir, runtime, keep).map_err(|e| format!("cannot offer {} a group: {e}", dir.display()))
 }
 
-/// Stops `db`'s node before `db` closes, the one started with it if its
-/// settings named one, else the one `grown` keeps if it was made a group in
-/// place.
+/// \[EXTENSION\] What a database's node is started as: a replica, a node
+/// of a cluster, or neither (RULES.md D57, D3104).
+#[derive(Default)]
+pub(crate) struct Node {
+    /// Its replica, if it is one.
+    pub(crate) replica: Option<Replication>,
+    /// Its node of a cluster, if it is one.
+    cluster: Option<cluster::Node>,
+}
+
+/// Stops `db`'s node before `db` closes, the replica or cluster node
+/// started with it if its settings named one, and the replica `grown`
+/// keeps if it was made a group in place.
 ///
 /// # Errors
 ///
 /// Why it could not be stopped, for the operator.
-pub(crate) fn stop_node(db: &Database, node: Option<&Replication>, grown: &Grown) -> Result<(), String> {
+pub(crate) fn stop_node(db: &Database, node: &Node, grown: &Grown) -> Result<(), String> {
     let made = grown.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let stopped = node.map_or(Ok(()), |node| node.stop(db));
-    let stopped = stopped.and_then(|()| made.map_or(Ok(()), |made| made.stop(db)));
-    stopped.map_err(|e| format!("cannot stop the replica: {e}"))
+    let stopped = node.replica.as_ref().map_or(Ok(()), |node| node.stop(db));
+    let stopped = stopped.and_then(|()| made.map_or(Ok(()), |made| made.stop(db))).map_err(|e| format!("cannot stop the replica: {e}"));
+    let left = node.cluster.as_ref().map_or(Ok(()), |node| node.stop(db).map_err(|e| format!("cannot stop the cluster node: {e}")));
+    stopped.and(left)
 }
 
 /// Whether `db`, to be opened from `config`'s directory, is a replica,
@@ -109,10 +121,28 @@ pub(crate) fn settled(
     config.owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(db, owner))
 }
 
+/// Whether a replica sets the setting `name` before it opens as well as
+/// after, as it is read before (`replication::read_before_open`) or holds
+/// the replica's clients off while it serves as a backup (RULES.md D2486).
+pub(crate) fn before_open(name: &str) -> bool {
+    replication::read_before_open(name) || turborel::settings::is_hold(name)
+}
+
+/// Whether the setting `name` of `db` is read as a database is created or
+/// opened, and so set before it is.
+pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
+    let settings = db.settings().unwrap_or_default();
+    settings
+        .iter()
+        .find(|l| l.definition.name.eq_ignore_ascii_case(name.trim()))
+        .is_some_and(|l| turborel::settings::read_as_opened(&l.definition))
+}
+
 /// Opens `db` from `dir`, as the replica its settings name if they name
-/// one (RULES.md D57), else as itself. A replica's node is started on
-/// `hearing`'s runtime, which a server has and a command on the directory
-/// has not. Its group is new if `--owner` was given (`new_group`) and the
+/// one (RULES.md D57), as the node of a cluster they name if they name one
+/// (RULES.md D3104), else as itself. A replica's or cluster node's node is
+/// started on `hearing`'s runtime, which a server has and a command on the
+/// directory has not. Its group is new if `--owner` was given (`new_group`) and the
 /// database is created in `dir`. A database opened as itself by a server
 /// may be made a group in place, its node kept in the `Grown` given back
 /// (RULES.md D2930).
@@ -120,30 +150,61 @@ pub(crate) fn settled(
 /// # Errors
 ///
 /// Why it could not be opened, for the operator. A replicated database is
-/// managed through its primary, not by a command on its directory.
+/// managed through its primary, not by a command on its directory, and so
+/// is a compute node's.
 pub(crate) fn opened(
     db: &Database,
     dir: &Path,
     hearing: Option<(&Runtime, &crate::signals::Retaken)>,
     new_group: bool,
-) -> Result<(Option<Replication>, Grown), String> {
+) -> Result<(Node, Grown), String> {
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     // A host plug-in's file system, if PLUGINS.HOST started one (RULES.md D251).
     let fs = db.file_system().map_err(failed)?;
     let grown = Grown::default();
+    if cluster::clustered(db) {
+        return Ok((clustered(db, dir, hearing.map(|(runtime, _)| runtime))?, grown));
+    }
     let Some((runtime, retaken)) = hearing else {
         if replication::replicated(db) {
             return Err("the database is replicated: it is managed through its primary, by SQL, not by a command on its directory".into());
         }
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
-        return Ok((None, grown));
+        return Ok((Node::default(), grown));
     };
     let Some(prepared) = replication::prepare(db, dir, new_group).map_err(failed)? else {
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
         offer_grouping(db, dir, runtime.handle(), (&grown, &retaken.members, ""))?;
-        return Ok((None, grown));
+        return Ok((Node::default(), grown));
     };
     let holds = db.open_following(&fs, dir, &OpenOptions::default()).map_err(failed)?;
     let node = prepared.start(db, runtime.handle(), holds).map_err(|e| format!("cannot start the replica: {e}"))?;
-    Ok((Some(node), grown))
+    Ok((Node { replica: Some(node), cluster: None }, grown))
+}
+
+/// \[EXTENSION\] Opens `db` as the node of a cluster its settings name
+/// (RULES.md D3104). A log or page node's own database is opened from
+/// `dir` as itself, and its node started on `runtime`. A compute node's
+/// database is the range's, opened by its node, `dir` unused.
+///
+/// # Errors
+///
+/// Why it could not be opened or started, for the operator.
+fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Node, String> {
+    let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
+    let role = cluster::role(db);
+    if role != Role::Compute {
+        let fs = db.file_system().map_err(failed)?;
+        db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
+    }
+    let Some(runtime) = runtime else {
+        if role == Role::Compute {
+            return Err(
+                "the database is a compute node's: it is managed through the node, by SQL, not by a command on its directory".into()
+            );
+        }
+        return Ok(Node::default());
+    };
+    let node = cluster::start(db, dir, runtime.handle()).map_err(|e| format!("cannot start the cluster node: {e}"))?;
+    Ok(Node { replica: None, cluster: node })
 }

@@ -1,0 +1,264 @@
+//! \[EXTENSION\] A node of the cluster's services (RULES.md D3100 to
+//! D3109). A database's log, its pages and its compute run apart, each a
+//! `turboreld` its settings give a role (CLUSTER.ROLE, `settings/cluster.rs`).
+//!
+//! - A log node keeps the ranges' logs (`cluster/logs.rs`). Each range is a
+//!   group of Viewstamped Replication over the log nodes, whose members
+//!   hold the log and no database.
+//! - A page node keeps each range's pages (`cluster/pages.rs`). It follows
+//!   the range's log into a database in its own store, checkpoints it, and
+//!   serves the objects of its checkpoints to compute nodes. It tells the
+//!   log nodes the floor below which its checkpoints hold every record.
+//! - A compute node writes one range (`cluster/compute.rs`). It keeps no
+//!   state of its own. It claims the range's log, fencing the writer before
+//!   it, opens the range's database from a page node's newest checkpoint,
+//!   read as it needs pages (`cluster/pages_target.rs`), and from the log
+//!   after it (`cluster/service_log.rs`), and then writes, its log the
+//!   log service's. So a compute node is added, removed or replaced with
+//!   no data moved.
+//!
+//! Each range has its own writer, so writes to different ranges commit on
+//! different compute nodes. A transaction over ranges is coordinated by its
+//! client (`turborel_client::ranges`, RULES.md D3108).
+//!
+//! A node's links, to a log node or a page node, are its hub's
+//! (`replication/net/hub.rs`) and are secured by the member TLS of
+//! REPLICATION.TLS. A client's requests are the log service's messages
+//! (`turborel_replication::service`), protocol version 1.
+
+pub mod client;
+pub mod clock;
+pub mod compute;
+pub mod follow;
+pub mod logs;
+pub mod pages;
+pub mod pages_target;
+pub mod service_log;
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use turborel::db::Database;
+use turborel::error::{Code, Result, SqlError};
+use turborel_replication::ReplicaId;
+
+use crate::replication::members_of;
+use crate::settings::cluster::{
+    ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE,
+};
+use crate::settings::{self, RETAIN_BYTES, TICK_MS};
+
+/// \[EXTENSION\] What a node is of the cluster.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// None: its database is its own.
+    None,
+    /// A log node.
+    Log,
+    /// A page node.
+    Pages,
+    /// A compute node.
+    Compute,
+}
+
+/// An error of a node's settings.
+fn refused(why: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3104: {why}"))
+}
+
+/// \[EXTENSION\] What `db`'s settings make its node (CLUSTER.ROLE).
+pub fn role(db: &Database) -> Role {
+    match settings::text(db, ROLE).as_str() {
+        LOG => Role::Log,
+        PAGES => Role::Pages,
+        COMPUTE => Role::Compute,
+        _ => Role::None,
+    }
+}
+
+/// \[EXTENSION\] Whether `db`'s settings make its node one of a cluster.
+pub fn clustered(db: &Database) -> bool {
+    role(db) != Role::None
+}
+
+/// \[EXTENSION\] The log nodes CLUSTER.LOG_NODES names, by number.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it is malformed or names none.
+pub fn log_nodes(db: &Database) -> Result<BTreeMap<ReplicaId, String>> {
+    let nodes = members_of(&settings::text(db, LOG_NODES))?;
+    if nodes.is_empty() {
+        return Err(refused("CLUSTER.LOG_NODES names no log node"));
+    }
+    Ok(nodes)
+}
+
+/// \[EXTENSION\] The page nodes CLUSTER.PAGE_NODES names.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it names none.
+pub fn page_nodes(db: &Database) -> Result<Vec<String>> {
+    let nodes: Vec<String> =
+        settings::text(db, PAGE_NODES).split(',').map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned).collect();
+    if nodes.is_empty() {
+        return Err(refused("CLUSTER.PAGE_NODES names no page node"));
+    }
+    Ok(nodes)
+}
+
+/// \[EXTENSION\] The ranges CLUSTER.RANGES names, each a number from 1.
+///
+/// # Errors
+///
+/// SQLCODE -910 if one is not such a number, or none is named.
+pub fn ranges(db: &Database) -> Result<Vec<u64>> {
+    let text = settings::text(db, RANGES);
+    let mut ranges = Vec::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let range =
+            part.parse::<u64>().ok().filter(|r| *r > 0).ok_or_else(|| refused(&format!("CLUSTER.RANGES names {part}, not a range")))?;
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    if ranges.is_empty() {
+        return Err(refused("CLUSTER.RANGES names no range"));
+    }
+    Ok(ranges)
+}
+
+/// \[EXTENSION\] The time between the ticks of `db`'s node
+/// (REPLICATION.TICK_MS).
+pub fn tick(db: &Database) -> Duration {
+    Duration::from_millis(u64::try_from(settings::count(db, TICK_MS)).unwrap_or(u64::MAX))
+}
+
+/// \[EXTENSION\] How `db`'s settings make a log node, kept in `dir`.
+///
+/// # Errors
+///
+/// As `log_nodes`; SQLCODE -910 if CLUSTER.NODE is no log node.
+pub fn log_config(db: &Database, dir: &std::path::Path) -> Result<logs::LogConfig> {
+    let nodes = log_nodes(db)?;
+    let me = ReplicaId(u32::try_from(settings::count(db, NODE)).unwrap_or(u32::MAX));
+    let own = nodes.get(&me).cloned().ok_or_else(|| refused(&format!("CLUSTER.NODE {} is no log node of CLUSTER.LOG_NODES", me.0)))?;
+    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).unwrap_or(own);
+    let retain_bytes = u64::try_from(settings::count(db, RETAIN_BYTES)).unwrap_or(u64::MAX);
+    let hold = log_wait(db).checked_div(2).unwrap_or_default();
+    Ok(logs::LogConfig { members: (me, nodes), listen, dir: dir.to_path_buf(), tick: tick(db), retain_bytes, hold })
+}
+
+/// \[EXTENSION\] How long a compute node waits for most log nodes to
+/// answer (CLUSTER.LOG_WAIT_MS).
+pub fn log_wait(db: &Database) -> Duration {
+    Duration::from_millis(u64::try_from(settings::count(db, LOG_WAIT_MS)).unwrap_or(u64::MAX))
+}
+
+/// \[EXTENSION\] The address a compute node's claim tells its clients
+/// (CLUSTER.ADDRESS).
+pub fn address(db: &Database) -> String {
+    settings::text(db, ADDRESS)
+}
+
+/// \[EXTENSION\] The address a page node takes links at (CLUSTER.LISTEN).
+///
+/// # Errors
+///
+/// SQLCODE -910 if none is set.
+pub fn listen(db: &Database) -> Result<String> {
+    Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).ok_or_else(|| refused("CLUSTER.LISTEN names no address for the page node"))
+}
+
+/// \[DESIGN\] The bytes of the store's cache of each range a page node
+/// keeps, and of a compute node's.
+const CACHE_BYTES: usize = 64 << 20;
+/// \[DESIGN\] The ticks a compute node waits for the log and page nodes as
+/// it starts, a minute at the default tick.
+const PATIENCE_TICKS: u32 = 600;
+
+/// \[EXTENSION\] A node of a cluster started.
+pub enum Node {
+    /// A log node.
+    Log(logs::LogNode),
+    /// A page node.
+    Pages(pages::PageNode),
+    /// A compute node.
+    Compute(compute::ComputeNode),
+}
+
+impl Node {
+    /// \[EXTENSION\] Stops it before `db`, its node's database, closes.
+    ///
+    /// # Errors
+    ///
+    /// As the node's stop.
+    pub fn stop(&self, _db: &Database) -> Result<()> {
+        match self {
+            Node::Log(node) => node.stop(),
+            Node::Pages(node) => node.stop(),
+            Node::Compute(node) => node.stop(),
+        }
+        Ok(())
+    }
+}
+
+/// \[EXTENSION\] Starts the node of a cluster `db`'s settings name, kept
+/// in `dir`, on `runtime`. A log or page node's own database was opened
+/// from `dir` before. None if the settings name no role.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the settings are wrong; as the node fails to start.
+pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
+    match role(db) {
+        Role::None => Ok(None),
+        Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
+        Role::Pages => {
+            let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
+            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
+        }
+        Role::Compute => Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?))),
+    }
+}
+
+/// \[EXTENSION\] How `db`'s settings make a page node.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the settings are wrong.
+pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
+    Ok(pages::PagesConfig {
+        listen: listen(db)?,
+        ranges: ranges(db)?,
+        log_nodes: log_nodes(db)?,
+        tick: tick(db),
+        keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
+        cache_bytes: CACHE_BYTES,
+    })
+}
+
+/// \[EXTENSION\] How `db`'s settings make a compute node.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the settings are wrong, as CLUSTER.RANGES names other
+/// than one range.
+pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
+    let named = ranges(db)?;
+    let &[range] = named.as_slice() else { return Err(refused("CLUSTER.RANGES names the one range a compute node writes")) };
+    Ok(compute::ComputeConfig {
+        range,
+        log_nodes: log_nodes(db)?,
+        page_nodes: page_nodes(db)?,
+        address: address(db),
+        tick: tick(db),
+        log_wait: log_wait(db),
+        patience: tick(db).saturating_mul(PATIENCE_TICKS),
+        cache_bytes: CACHE_BYTES,
+    })
+}
+
+#[cfg(test)]
+mod tests;

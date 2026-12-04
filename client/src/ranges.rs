@@ -1,0 +1,426 @@
+//! \[EXTENSION\] Transactions over ranges (RULES.md D3108, D3109). A
+//! cluster's ranges each have their own writer, a compute node, so writes
+//! to different ranges commit on different nodes. A transaction over
+//! several ranges is coordinated here, by its client, as the design of
+//! issue 84 lays out (`doc/internals`, the cluster's chapter).
+//!
+//! Each range keeps a space of keys, the table KV of the schema the client
+//! names, and the transaction records of the transactions anchored there,
+//! the table TXNS (`ranges/steps.rs`). A key holds its committed value,
+//! the timestamp of the transaction that wrote it, the highest timestamp
+//! it was read at, and at most one intent, a prepared write. Each step on
+//! a range is one SERIALIZABLE transaction of that range's database.
+//!
+//! A transaction takes a timestamp `c` from the client's hybrid clock,
+//! which is past every timestamp the client has seen. It reads each key at
+//! `c`: a key written at a later timestamp refuses the read, and the read
+//! raises the key's read timestamp to `c`. An intent of another
+//! transaction at or before `c` is resolved first, by its transaction
+//! record. Writes are held by the client. At commit, its anchor range, the
+//! first written, records it PENDING. Each written range then prepares it
+//! at `c`, writing its intents, which only a timestamp past the key's
+//! write and read timestamps may. If a range has read a key past `c`, the
+//! transaction is pushed: `c` moves past it, every key read is read again
+//! at the new `c`, and if each holds what was read, the ranges prepare
+//! again. Else the transaction is refused with a serialization failure,
+//! SQLSTATE 40001. Then the anchor records it COMMITTED at `c`, and the
+//! client is answered. The intents are resolved after, and any reader that
+//! meets one resolves it by the anchor's record. A record PENDING past
+//! its deadline is aborted by the first reader that meets it, so a
+//! coordinator's death blocks no one for longer, and only the anchor
+//! decides. So every transaction committed is serializable in the order of
+//! its timestamp: a conflict on a key of any range orders the two
+//! transactions as their timestamps do, or one of them is refused.
+
+mod steps;
+
+use std::collections::BTreeMap;
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::Failure;
+use crate::connection::Connection;
+
+pub use steps::{SCHEMA_DEFAULT, Status};
+
+/// \[DESIGN\] The bits of a timestamp below its microseconds that name the
+/// client, so no two clients take one timestamp.
+const CLIENT_BITS: u32 = 10;
+/// The step between two timestamps of one client.
+const CLIENT_SPAN: u64 = 1 << CLIENT_BITS;
+/// The bits of a client's number in its timestamps.
+const CLIENT_MASK: u64 = CLIENT_SPAN - 1;
+/// \[DESIGN\] The times a transaction is pushed before it is refused.
+const PUSHES: u32 = 3;
+/// \[DESIGN\] The times a step resolves an intent before it gives up.
+const RESOLVES: u32 = 50;
+
+/// \[EXTENSION\] Why a transaction over ranges failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RangeError {
+    /// It conflicted with another, which may go on, and is rolled back:
+    /// run it again (SQLSTATE 40001).
+    Conflict(String),
+    /// Its commit was asked and no answer came, so it may have committed.
+    Unknown(String),
+    /// A range's node failed it, as told.
+    Failed(Failure),
+}
+
+impl std::fmt::Display for RangeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RangeError::Conflict(why) => write!(f, "[EXTENSION] RULES.md D3109: serialization failure (40001): {why}"),
+            RangeError::Unknown(why) => write!(f, "[EXTENSION] RULES.md D3109: the commit's outcome is unknown: {why}"),
+            RangeError::Failed(failure) => write!(f, "{} ({}): {}", failure.sqlstate, failure.sqlcode, failure.message),
+        }
+    }
+}
+
+/// \[EXTENSION\] A transaction over ranges' outcome.
+pub type Result<T> = std::result::Result<T, RangeError>;
+
+/// \[EXTENSION\] What connects to the writer of a range, given its number.
+pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connection<TcpStream>> + Send + Sync>;
+
+/// \[EXTENSION\] What says which range holds a key.
+pub type Route = Arc<dyn Fn(&str) -> u64 + Send + Sync>;
+
+/// A connection to one range's writer, opened when first needed.
+type Link = Arc<Mutex<Option<Connection<TcpStream>>>>;
+
+/// \[EXTENSION\] A client of a cluster's ranges.
+pub struct Ranges {
+    connect: Connect,
+    route: Route,
+    schema: String,
+    /// A connection to each range's writer, made as first needed.
+    links: Mutex<BTreeMap<u64, Link>>,
+    /// The last timestamp taken or seen.
+    clock: AtomicU64,
+    /// The client's number in its timestamps.
+    me: u64,
+    /// How long a transaction record stays PENDING before a reader may
+    /// abort it.
+    deadline: Duration,
+    /// Transactions begun, for their names.
+    begun: AtomicU64,
+}
+
+/// \[EXTENSION\] A transaction over ranges, begun.
+pub struct Txn {
+    ranges: Arc<Ranges>,
+    name: String,
+    at: u64,
+    /// The keys read, each with what it held, and the range holding it.
+    read: BTreeMap<String, (u64, Option<String>)>,
+    /// The writes held, by key, each with its range.
+    writes: BTreeMap<String, (u64, String)>,
+    /// The first range written, its anchor.
+    anchor: Option<u64>,
+    /// Whether it is prepared.
+    prepared: bool,
+}
+
+/// \[DESIGN\] The start of the clock's count, 2026-01-01 UTC in seconds
+/// of the Unix epoch, so a timestamp with its client bits keeps within the
+/// eighteen digits of a BIGINT for three decades.
+const CLOCK_EPOCH: Duration = Duration::from_secs(1_767_225_600);
+
+/// The microseconds since the clock's epoch, now.
+fn micros() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().saturating_sub(CLOCK_EPOCH);
+    u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
+}
+
+impl Ranges {
+    /// \[EXTENSION\] A client of ranges connected by `connect`, each key's
+    /// range said by `route`, its spaces in the schema `schema`, its
+    /// transactions' records PENDING for `deadline` at most. `me` names
+    /// the client in its timestamps, and should differ between clients.
+    pub fn new(connect: Connect, route: Route, schema: &str, (me, deadline): (u64, Duration)) -> Ranges {
+        let me = me & CLIENT_MASK;
+        let (links, clock, begun) = (Mutex::default(), AtomicU64::new(0), AtomicU64::new(0));
+        Ranges { connect, route, schema: schema.to_owned(), links, clock, me, deadline, begun }
+    }
+
+    /// The next timestamp, past every one taken or seen.
+    fn tick(&self) -> u64 {
+        let now = micros().checked_shl(CLIENT_BITS).unwrap_or(u64::MAX) | self.me;
+        let mut last = self.clock.load(Ordering::Acquire);
+        loop {
+            let next = now.max(last.saturating_add(CLIENT_SPAN) | self.me);
+            match self.clock.compare_exchange_weak(last, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return next,
+                Err(seen) => last = seen,
+            }
+        }
+    }
+
+    /// Notes a timestamp seen, so the next taken is past it.
+    fn saw(&self, at: u64) {
+        self.clock.fetch_max(at, Ordering::AcqRel);
+    }
+
+    /// \[EXTENSION\] Makes each range's tables, of `ranges`, if not made.
+    ///
+    /// # Errors
+    ///
+    /// As a range's node fails the definitions.
+    pub fn prepare_ranges(&self, ranges: &[u64]) -> Result<()> {
+        ranges.iter().try_for_each(|&range| self.on(range, |c| steps::define(c, &self.schema)))
+    }
+
+    /// \[EXTENSION\] Begins a transaction.
+    pub fn begin(self: &Arc<Self>) -> Txn {
+        let n = self.begun.fetch_add(1, Ordering::Relaxed);
+        let at = self.tick();
+        Txn {
+            ranges: Arc::clone(self),
+            name: format!("{}-{n}-{at}", self.me),
+            at,
+            read: BTreeMap::new(),
+            writes: BTreeMap::new(),
+            anchor: None,
+            prepared: false,
+        }
+    }
+
+    /// Runs `step` on range `range`'s writer, its connection made if none
+    /// is held, and dropped if the step fails as a connection does.
+    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>) -> Result<T> {
+        let link = {
+            let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(links.entry(range).or_default())
+        };
+        let mut held = link.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.is_none() {
+            *held = Some((self.connect)(range).map_err(RangeError::Failed)?);
+        }
+        let Some(connection) = held.as_mut() else { return Err(steps::lost("no connection")) };
+        let outcome = step(connection);
+        if matches!(&outcome, Err(RangeError::Unknown(_)) | Err(RangeError::Failed(_))) {
+            *held = None;
+        }
+        outcome
+    }
+
+    /// The status of transaction `tx` on its anchor `anchor`, aborted
+    /// first if PENDING past its deadline.
+    fn decided(&self, anchor: u64, tx: &str) -> Result<Status> {
+        self.on(anchor, |c| steps::expire(c, &self.schema, tx, micros()))
+    }
+
+    /// Resolves the intent of `tx` on `key` of `range`, by its anchor's
+    /// record. Whether it is resolved.
+    fn resolve(&self, range: u64, key: &str, (tx, anchor): (&str, u64)) -> Result<bool> {
+        let committed = match self.decided(anchor, tx)? {
+            Status::Pending => return Ok(false),
+            Status::Committed => true,
+            Status::Aborted => false,
+        };
+        self.on(range, |c| steps::settle(c, &self.schema, key, (tx, committed)))?;
+        Ok(true)
+    }
+}
+
+impl Txn {
+    /// \[EXTENSION\] Its timestamp.
+    pub fn timestamp(&self) -> u64 {
+        self.at
+    }
+
+    /// \[EXTENSION\] The value of `key`, none if it holds none: its own
+    /// write if it wrote one, else what the key held at its timestamp.
+    ///
+    /// # Errors
+    ///
+    /// `RangeError::Conflict` if a later transaction wrote the key, or one
+    /// before stays PENDING; as the range's node fails.
+    pub fn get(&mut self, key: &str) -> Result<Option<String>> {
+        if let Some((_, value)) = self.writes.get(key) {
+            return Ok(Some(value.clone()));
+        }
+        let range = (self.ranges.route)(key);
+        let value = self.read_at(range, key, self.at)?;
+        self.read.insert(key.to_owned(), (range, value.clone()));
+        Ok(value)
+    }
+
+    /// Reads `key` of `range` at `at`, resolving the intents in its way.
+    fn read_at(&self, range: u64, key: &str, at: u64) -> Result<Option<String>> {
+        let ranges = &self.ranges;
+        for _ in 0..RESOLVES {
+            match ranges.on(range, |c| steps::read(c, &ranges.schema, key, (&self.name, at)))? {
+                steps::Read::Value(value, written) => {
+                    ranges.saw(written);
+                    return Ok(value);
+                }
+                steps::Read::Later(written) => {
+                    ranges.saw(written);
+                    return Err(RangeError::Conflict(format!("{key} was written at {written}, after {at}")));
+                }
+                steps::Read::Intent(tx, anchor) => {
+                    if !ranges.resolve(range, key, (&tx, anchor))? {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+            }
+        }
+        Err(RangeError::Conflict(format!("{key} holds a transaction's intent still pending")))
+    }
+
+    /// \[EXTENSION\] Writes `value` to `key`, held until the commit.
+    pub fn put(&mut self, key: &str, value: &str) {
+        let range = (self.ranges.route)(key);
+        self.anchor = self.anchor.or(Some(range));
+        self.writes.insert(key.to_owned(), (range, value.to_owned()));
+    }
+
+    /// \[EXTENSION\] Prepares it, the first phase of its commit: its
+    /// anchor records it PENDING and each range written holds its intents.
+    /// A transaction prepared and then dropped stays PENDING until a reader
+    /// aborts it past its deadline, as a coordinator's death leaves it.
+    ///
+    /// # Errors
+    ///
+    /// As `commit`'s, rolled back.
+    pub fn prepare(&mut self) -> Result<()> {
+        let Some(anchor) = self.anchor else { return Ok(()) };
+        if self.prepared {
+            return Ok(());
+        }
+        let ranges = Arc::clone(&self.ranges);
+        let deadline = micros().saturating_add(u64::try_from(ranges.deadline.as_micros()).unwrap_or(u64::MAX));
+        ranges.on(anchor, |c| steps::record(c, &ranges.schema, &self.name, (self.at, deadline)))?;
+        if let Err(e) = self.prepare_all() {
+            self.abandon(anchor);
+            return Err(e);
+        }
+        self.prepared = true;
+        Ok(())
+    }
+
+    /// \[EXTENSION\] Commits it, as the module's documentation tells,
+    /// prepared first if it is not.
+    ///
+    /// # Errors
+    ///
+    /// `RangeError::Conflict` if it is refused, rolled back; `Unknown` if
+    /// the anchor's decision was asked and no answer came; as a range's
+    /// node fails, rolled back.
+    pub fn commit(mut self) -> Result<()> {
+        let Some(anchor) = self.anchor else { return Ok(()) };
+        self.prepare()?;
+        let ranges = Arc::clone(&self.ranges);
+        let decided = ranges.on(anchor, |c| steps::decide(c, &ranges.schema, &self.name, self.at));
+        let status = match decided {
+            Ok(status) => status,
+            Err(RangeError::Unknown(_) | RangeError::Failed(_)) => self.ask_again(anchor)?,
+            Err(RangeError::Conflict(why)) => return Err(RangeError::Conflict(why)),
+        };
+        if status != Status::Committed {
+            self.abandon(anchor);
+            return Err(RangeError::Conflict(format!("transaction {} was aborted past its deadline", self.name)));
+        }
+        self.settle_all(true);
+        Ok(())
+    }
+
+    /// The anchor's decision, asked again after its answer was lost.
+    fn ask_again(&self, anchor: u64) -> Result<Status> {
+        for _ in 0..RESOLVES {
+            match self.ranges.on(anchor, |c| steps::status(c, &self.ranges.schema, &self.name)) {
+                Ok(Status::Pending) => return Err(RangeError::Unknown(format!("transaction {} is pending still", self.name))),
+                Ok(status) => return Ok(status),
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        Err(RangeError::Unknown(format!("the anchor of transaction {} did not answer", self.name)))
+    }
+
+    /// Prepares every range written at its timestamp, pushing it as the
+    /// module's documentation tells.
+    fn prepare_all(&mut self) -> Result<()> {
+        for _ in 0..PUSHES {
+            match self.prepare_once()? {
+                None => return Ok(()),
+                Some(past) => self.push(past)?,
+            }
+        }
+        Err(RangeError::Conflict(format!("transaction {} was pushed {PUSHES} times", self.name)))
+    }
+
+    /// Prepares each range written once, giving the highest read past the
+    /// timestamp a range answered, if any did.
+    fn prepare_once(&self) -> Result<Option<u64>> {
+        let ranges = &self.ranges;
+        let mut by_range: BTreeMap<u64, Vec<(&str, &str)>> = BTreeMap::new();
+        for (key, (range, value)) in &self.writes {
+            by_range.entry(*range).or_default().push((key.as_str(), value.as_str()));
+        }
+        let anchor = self.anchor.unwrap_or_default();
+        let mut past = None;
+        for (range, writes) in by_range {
+            match self.prepare_range(range, &writes, anchor)? {
+                steps::Prepared::Done => {}
+                steps::Prepared::Later(written) => {
+                    ranges.saw(written);
+                    return Err(RangeError::Conflict(format!("range {range} holds a write after {}", self.at)));
+                }
+                steps::Prepared::ReadAt(read) => past = past.max(Some(read)),
+                steps::Prepared::Intent(key, ..) => {
+                    return Err(RangeError::Conflict(format!("{key} of range {range} holds an intent still pending")));
+                }
+            }
+        }
+        Ok(past)
+    }
+
+    /// Prepares `writes` on `range`, resolving the intents in their way.
+    fn prepare_range(&self, range: u64, writes: &[(&str, &str)], anchor: u64) -> Result<steps::Prepared> {
+        let ranges = &self.ranges;
+        for _ in 0..RESOLVES {
+            let prepared = ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))?;
+            let steps::Prepared::Intent(key, tx, theirs) = prepared else { return Ok(prepared) };
+            if !ranges.resolve(range, &key, (&tx, theirs))? {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        Err(RangeError::Conflict(format!("range {range} holds another transaction's intent still pending")))
+    }
+
+    /// Pushes its timestamp past `past`, every key read read again there.
+    fn push(&mut self, past: u64) -> Result<()> {
+        self.ranges.saw(past);
+        let at = self.ranges.tick();
+        for (key, (range, value)) in &self.read {
+            if self.read_at(*range, key, at)? != *value {
+                return Err(RangeError::Conflict(format!("{key} changed as transaction {} was pushed", self.name)));
+            }
+        }
+        self.at = at;
+        Ok(())
+    }
+
+    /// Aborts it at its anchor, its intents then cleared, as far as they
+    /// can be now; a reader clears the rest by the anchor's record.
+    fn abandon(&self, anchor: u64) {
+        let ranges = &self.ranges;
+        if ranges.on(anchor, |c| steps::abort(c, &ranges.schema, &self.name)).is_ok() {
+            self.settle_all(false);
+        }
+    }
+
+    /// Resolves its intents, applied if `committed`, as far as they can be
+    /// now.
+    fn settle_all(&self, committed: bool) {
+        let ranges = &self.ranges;
+        for (key, (range, _)) in &self.writes {
+            // An intent not resolved now is resolved by its next reader.
+            let _later = ranges.on(*range, |c| steps::settle(c, &ranges.schema, key, (&self.name, committed)));
+        }
+    }
+}
