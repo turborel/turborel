@@ -348,6 +348,17 @@ impl Database {
         Ok((st.memory.limit(), st.memory.reserved()))
     }
 
+    /// \[DESIGN\] Its memory budget, which what holds memory on its behalf
+    /// outside the core reserves of, as a replica's log and links do
+    /// (RULES.md D38, D3300).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn memory_budget(&self) -> Result<Arc<crate::memory::MemoryBudget>> {
+        Ok(Arc::clone(&self.snapshot()?.memory))
+    }
+
     /// \[DESIGN\] Gives the setting `name` its default again, as
     /// `set_setting` sets it.
     ///

@@ -1,6 +1,8 @@
 //! \[EXTENSION\] The transport, an extension point (RULES.md D57,
 //! R-SAFE-3). It moves frames between replicas.
 
+use std::sync::Arc;
+
 use turborel::error::Result;
 
 use crate::{Capabilities, Configuration, ReplicaId};
@@ -50,6 +52,16 @@ pub trait Transport: Send + Sync {
     ///
     /// SQLCODE -910 if `to` is no member, and -919 if the transport is closed.
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()>;
+    /// \[DESIGN\] Sends `frame` as `send` does, its bytes shared, not
+    /// copied. A frame sent to several members, or sent again, is then held
+    /// once (RULES.md D3302). By default it is sent by `send`.
+    ///
+    /// # Errors
+    ///
+    /// As `send`.
+    fn send_shared(&self, to: ReplicaId, frame: &Arc<[u8]>) -> Result<()> {
+        self.send(to, frame)
+    }
     /// The members of the group, as the transport links them now.
     fn members(&self) -> Vec<ReplicaId>;
     /// \[EXTENSION\] The group reconfigured to `configuration` [VRR §7]. The
