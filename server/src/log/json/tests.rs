@@ -213,8 +213,9 @@ fn checkpoints_overdue_are_lines_of_json() {
 /// array, its stopping, and stopping hurried. They tell accepts that
 /// failed, TLS and logins that failed, with no password, and connections
 /// refused. They tell an owner kept, as the program asked for another
-/// (D1449). The sink's own lines tell of lines dropped and of a log not
-/// opened again.
+/// (D1449). They tell the memory limit followed, null for none, and why
+/// it could not be read, a warning (D2963). The sink's own lines tell of
+/// lines dropped and of a log not opened again.
 #[test]
 fn a_servers_events_are_lines_of_json() {
     let shown = |event: &Event| line(at(0, 0), event);
@@ -253,6 +254,14 @@ fn a_servers_events_are_lines_of_json() {
         (
             Event::RolePassedOver { user: "BOB".into(), role: "CLERK".into() },
             r#""level":"warning","event":"role_passed_over","user":"BOB","role":"CLERK"}"#,
+        ),
+        (
+            Event::MemoryLimit { limit: Some(1024), source: "CONTAINER".into(), budget: 768, pool: 96, refused: None },
+            r#""level":"info","event":"memory_limit","limit":1024,"source":"CONTAINER","budget":768,"pool":96}"#,
+        ),
+        (
+            Event::MemoryLimit { limit: None, source: "CONTAINER".into(), budget: 8, pool: 1, refused: Some("no group".into()) },
+            r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"message":"no group"}"#,
         ),
     ];
     for (event, rest) in cases {

@@ -322,6 +322,12 @@ impl Transactions {
     pub(crate) fn stop_of(&self, tx: TxId) -> Option<Arc<Stop>> {
         self.stops.of(tx)
     }
+
+    /// The transactions open now, in no order, as a memory limit's grace
+    /// waits for them (RULES.md D2962).
+    pub(crate) fn open(&self) -> Vec<TxId> {
+        self.stops.open()
+    }
 }
 
 impl Default for Transactions {

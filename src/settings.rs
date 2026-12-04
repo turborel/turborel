@@ -19,6 +19,7 @@ mod hosted;
 mod joins;
 mod kind;
 mod limits;
+mod memory;
 mod plugins;
 mod spread;
 mod started;
@@ -64,6 +65,7 @@ pub use hosted::PLUGINS_HOST;
 pub use joins::{DP_BUDGET, ESTIMATE_MARGIN, JOIN_ENUMERATION, LINEARIZED_RELATIONS, PREDICATE_TRANSFER, RANGE_JOINS, STREAMED_GROUPING};
 pub use kind::{Kind, column_list, column_names};
 pub use limits::{DATABASE_READ_ONLY, STORAGE_MAX_BYTES};
+pub use memory::MEMORY_LIMIT_BYTES;
 pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
@@ -148,13 +150,10 @@ pub struct Listed {
     pub started: Option<Value>,
 }
 
-/// \[DESIGN\] Whether a setting's value is read as a database is created
-/// or opened, so it is set before (RULES.md D36). These are the settings
-/// fixed at creation or taken at the next start, and the formats of its
-/// files. A database made takes STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY
-/// for its first files, and one opened for what it writes from then on
-/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES, and it and
-/// a store's cache are made of their sizes (D2521).
+/// \[DESIGN\] Whether a setting's value is read as a database is created or opened, so it is set before (RULES.md D36). These are
+/// the settings fixed at creation or taken at the next start, and the formats of its files. A database made takes STORAGE.ENCODINGS
+/// and STORAGE.CHECKSUM_KEY for its first files, and one opened for what it writes from then on (D48). The buffer pool is reserved
+/// of MEMORY.BUDGET_BYTES, and it and a store's cache are made of their sizes (D2521).
 pub fn read_as_opened(definition: &Definition) -> bool {
     matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }

@@ -11,13 +11,6 @@ use std::thread;
 
 use super::*;
 
-// jemalloc's control interface, by the name its prefix gives it, for
-// reading the options it runs with.
-unsafe extern "C" {
-    #[link_name = "_tr_je_mallctl"]
-    fn mallctl(name: *const std::ffi::c_char, old: *mut c_void, old_len: *mut usize, new: *mut c_void, new_len: usize) -> c_int;
-}
-
 // The test binary allocates through jemalloc too, so the harness and the
 // threads below run on it.
 #[global_allocator]
@@ -215,4 +208,51 @@ fn the_options_built_in_are_those_jemalloc_runs_with() {
     let read = unsafe { mallctl(c"opt.oversize_threshold".as_ptr(), (&raw mut threshold).cast(), &raw mut len, std::ptr::null_mut(), 0) };
     assert_eq!((read, len), (0_i32, size_of::<usize>()));
     assert_eq!(threshold, 0_usize);
+}
+
+/// The size of each block freed before a purge, past the thread caches'
+/// largest, so a free hands its pages to the arena, dirty.
+const PURGED: usize = 256 << 10;
+/// The blocks freed before a purge.
+const PURGED_BLOCKS: usize = 64;
+
+/// The dirty pages of this thread's arena, unused and not yet given back,
+/// as jemalloc's statistics count them, read afresh.
+fn dirty_pages() -> usize {
+    let (mut epoch, epoch_len) = (1_u64, size_of::<u64>());
+    // SAFETY: the name is a NUL-terminated string, and the new value points
+    // to a `u64` of `epoch_len` bytes, which a write of `epoch` takes. No
+    // old value is read.
+    let refreshed = unsafe { mallctl(c"epoch".as_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), (&raw mut epoch).cast(), epoch_len) };
+    assert_eq!(refreshed, 0_i32);
+    let (mut arena, mut len) = (0_u32, size_of::<u32>());
+    // SAFETY: the name is a NUL-terminated string, and `old` points to an
+    // unsigned of `len` bytes, the size jemalloc writes for this control.
+    let read = unsafe { mallctl(c"thread.arena".as_ptr(), (&raw mut arena).cast(), &raw mut len, std::ptr::null_mut(), 0) };
+    assert_eq!(read, 0_i32);
+    let name = std::ffi::CString::new(format!("stats.arenas.{arena}.pdirty")).unwrap();
+    let (mut pages, mut len) = (0_usize, size_of::<usize>());
+    // SAFETY: as above, `old` a `usize` of `len` bytes, as jemalloc writes
+    // a count of pages.
+    let read = unsafe { mallctl(name.as_ptr(), (&raw mut pages).cast(), &raw mut len, std::ptr::null_mut(), 0) };
+    assert_eq!(read, 0_i32);
+    pages
+}
+
+/// Verifies: [DESIGN] RULES.md D2964. Blocks freed leave their pages dirty
+/// in the arena, kept for reuse until they decay. A purge gives them back
+/// to the system at once, so the arena holds fewer dirty pages after it.
+#[test]
+fn a_purge_gives_freed_pages_back() {
+    let layout = Layout::from_size_align(PURGED, 1).unwrap();
+    let held: Vec<*mut u8> = (0..PURGED_BLOCKS).map(|_| allocate(layout, false)).collect();
+    for &ptr in &held {
+        bytes(ptr, PURGED).fill(DIRTY);
+        // SAFETY: `ptr` came from `GLOBAL` with `layout`, and is freed once.
+        unsafe { GLOBAL.dealloc(ptr, layout) };
+    }
+    let before = dirty_pages();
+    assert!(before > 0, "the blocks freed are dirty pages");
+    assert!(purge());
+    assert!(dirty_pages() < before, "fewer dirty pages than the {before} before");
 }

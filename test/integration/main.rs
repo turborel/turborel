@@ -267,6 +267,7 @@ mod manifest_settings;
 mod marked_semi;
 mod measured_columns;
 mod memory;
+mod memory_limit;
 mod merge;
 mod merge_concurrency;
 mod merge_rows;

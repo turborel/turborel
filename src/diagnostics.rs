@@ -353,6 +353,22 @@ pub enum Event {
         /// What became of it.
         change: DatabaseChange,
     },
+    /// \[DESIGN\] The memory limit the database's budgets follow changed,
+    /// or its source could not give it (RULES.md D2960, D2963). It tells the
+    /// limit, where it is read from, and the budget and buffer pool sized
+    /// of it.
+    MemoryLimit {
+        /// The bytes the process may hold, or none for no limit.
+        limit: Option<u64>,
+        /// Where it is read from, as `Followed::source` says.
+        source: String,
+        /// MEMORY.BUDGET_BYTES as held to it.
+        budget: u64,
+        /// STORAGE.POOL_BYTES as held to it.
+        pool: u64,
+        /// Why the source could not give it, if it could not.
+        refused: Option<String>,
+    },
 }
 
 /// \[EXTENSION\] What became of a database a server serves beside its
@@ -430,6 +446,13 @@ impl Event {
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
             Event::Replica { change } => change.level(),
+            Event::MemoryLimit { refused, .. } => {
+                if refused.is_some() {
+                    Level::Warning
+                } else {
+                    Level::Info
+                }
+            }
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,

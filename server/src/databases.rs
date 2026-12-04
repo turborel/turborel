@@ -28,6 +28,7 @@
 
 mod entered;
 mod listed;
+mod memory;
 mod operated;
 mod served;
 mod table;
@@ -129,6 +130,9 @@ struct Registry {
     /// The server's runtime, once it serves, on whose threads that may
     /// wait a database whose node stopped is failed.
     runtime: Mutex<Option<Handle>>,
+    /// The share of the memory limit each database follows, once the
+    /// server follows one (`databases/memory.rs`).
+    memory: Mutex<Option<Arc<dyn turborel::memory::LimitSource>>>,
 }
 
 /// \[EXTENSION\] The databases a server serves beside its default, a
@@ -166,6 +170,7 @@ impl Databases {
             opener: Mutex::default(),
             listed: watch::Sender::new(String::new()),
             runtime: Mutex::default(),
+            memory: Mutex::default(),
         };
         let databases = Databases(Arc::new(registry));
         home.register_system_table(Box::new(table::Table(Arc::downgrade(&databases.0))))?;
@@ -191,7 +196,8 @@ impl Databases {
     /// its node (RULES.md D229, D1551), as `fail` does, on a thread of the
     /// server's runtime that may wait. It fails the database served by the
     /// name only if its node is the one stopped, so one opened again since
-    /// is served on.
+    /// is served on. The database follows its share of the memory limit
+    /// from now on, if the server follows one (RULES.md D2965).
     fn halting(&self, name: &str, db: &Database) {
         let (registry, name) = (Arc::downgrade(&self.0), name.to_owned());
         let told: turborel::plugin::hosted::Told = Arc::new(move |why: &str| {
@@ -204,6 +210,7 @@ impl Databases {
         });
         // A database closed already has no node to stop.
         drop(db.on_host_stop(told));
+        self.share_memory(db);
     }
 
     /// Fails the database `name` for `why` if the one served by the name is
@@ -257,14 +264,7 @@ impl Databases {
     /// (RULES.md D2520). A database that cannot count, as one closing, is
     /// passed by.
     pub fn reread_processors(&self) {
-        let served: Vec<Database> = self
-            .entries()
-            .values()
-            .filter_map(|e| match &e.state {
-                State::Open(served) => Some(served.db.clone()),
-                State::Closed | State::Failed(_) | State::Busy(_) => None,
-            })
-            .collect();
+        let served = self.served_beside();
         for db in std::iter::once(&self.0.home).chain(&served) {
             drop(db.reread_processors());
         }

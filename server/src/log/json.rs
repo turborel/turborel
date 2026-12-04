@@ -139,6 +139,9 @@ fn fields(json: &mut Json, event: &Event) {
         }
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
+        Event::MemoryLimit { limit, source, budget, pool, refused } => {
+            memory_limit(json, (*limit, source), (*budget, *pool), refused.as_deref())
+        }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
     }
@@ -154,6 +157,23 @@ fn database(json: &mut Json, name: &str, change: &DatabaseChange) {
     };
     json.texts(&[("event", event), ("name", name)]);
     if let Some(why) = why {
+        json.text("message", why);
+    }
+}
+
+/// \[DESIGN\] The memory limit the budgets follow, `limit` and where it is
+/// read from, null for none, the budget and pool sized of it, and why it
+/// could not be read, if it could not (RULES.md D2963).
+fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), (budget, pool): (u64, u64), refused: Option<&str>) {
+    json.text("event", "memory_limit");
+    match limit {
+        Some(bytes) => json.number("limit", bytes),
+        None => json.raw("limit", "null"),
+    }
+    json.text("source", source);
+    json.number("budget", budget);
+    json.number("pool", pool);
+    if let Some(why) = refused {
         json.text("message", why);
     }
 }

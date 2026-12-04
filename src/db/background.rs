@@ -6,8 +6,9 @@
 //! kept totals (`db/assertions/fold.rs`), the sweep writing its files again
 //! in the formats its settings name (`db/rekey.rs`), the queue of
 //! embeddings after commit (`db/embedding/queue.rs`) and the archive of its
-//! log (`db/backup/archive.rs`), and the count of the history its store
-//! keeps (`disk/store/history.rs`). This file also says how a program runs
+//! log (`db/backup/archive.rs`), the count of the history its store keeps
+//! (`disk/store/history.rs`), and the watch of the memory limit its budgets
+//! follow (`db/settings/memory.rs`). This file also says how a program runs
 //! them, sees them, and sets the policy.
 
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use super::maintenance::maintained;
 use super::rekey::rekeyed;
 use crate::error::Result;
 use crate::error::{Code, SqlError};
+use crate::memory::Follow;
 use crate::settings::JOBS_POLICY;
 use crate::threads::{BackgroundJob, JobAsker, JobHandle, JobId, JobInfo, JobPolicy, Jobs, Turn, Work};
 use crate::value::Value;
@@ -52,10 +54,19 @@ const ARCHIVE: &str = "turborel-archive";
 /// The label of a database's job and thread counting the bytes of the
 /// history its store keeps, once after it opens (RULES.md D2533).
 const HISTORY: &str = "turborel-history";
+/// The label of a database's job and thread reading the memory limit its
+/// budgets follow again, each second while one is followed (RULES.md
+/// D2960).
+const MEMORY: &str = "turborel-memory";
 /// \[DESIGN\] How long after a failure, or a round that did no work while
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
 pub(super) const AGAIN: Duration = Duration::from_secs(1);
+/// \[DESIGN\] How often the memory job reads the limit again while one is
+/// followed, a second. A reading costs a few small files' reads, and a
+/// container's change is then taken within the seconds it asks (RULES.md
+/// D2960).
+pub(in crate::db) const WATCH: Duration = Duration::from_secs(1);
 
 /// A database's jobs, its snapshots' (`State::jobs`), and the turn its
 /// maintenance takes, so its thread and `Database::maintain` take turns.
@@ -70,15 +81,18 @@ pub(super) struct Background {
     embedding: JobId,
     archive: JobId,
     history: JobId,
+    memory: JobId,
     pub(super) maintenance_turn: Turn,
     /// Its backups, archive and history (`db/backup.rs`).
     pub(super) backups: Arc<Backups>,
+    /// What follows the memory limit (`db/settings/memory.rs`).
+    pub(super) follow: Follow,
 }
 
 impl Background {
     /// The background work of a database whose snapshots share `jobs`, with
     /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
-    /// embedding, archive and history jobs added.
+    /// embedding, archive, history and memory jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -89,6 +103,7 @@ impl Background {
         let embedding = jobs.add(EMBEDDING, Work::Own(embedded), None);
         let archive = jobs.add(ARCHIVE, Work::Own(archived), Some(AGAIN));
         let history = jobs.add(HISTORY, Work::Own(history_counted), Some(AGAIN));
+        let memory = jobs.add(MEMORY, Work::Own(memory_watched), Some(WATCH));
         let turn = Turn::default();
         Background {
             jobs,
@@ -101,8 +116,10 @@ impl Background {
             embedding,
             archive,
             history,
+            memory,
             maintenance_turn: turn,
             backups,
+            follow: Follow::default(),
         }
     }
 }
@@ -112,6 +129,12 @@ impl Background {
 fn read_queued(db: &Database) -> Result<Option<Duration>> {
     db.snapshot()?.ahead.read_queued();
     Ok(None)
+}
+
+/// The memory job's work. It reads the limit the budgets follow again and
+/// follows a change of it (`Database::watch_memory`).
+fn memory_watched(db: &Database) -> Result<Option<Duration>> {
+    db.watch_memory()
 }
 
 /// The history job's work. It walks the store the database is kept on
@@ -218,6 +241,11 @@ impl Database {
     /// Asks for the checkpoint job.
     pub(super) fn request_checkpoint(&self) {
         self.background().jobs.request(self.background().checkpoint, self, self.job_policy());
+    }
+
+    /// Asks for the job reading the memory limit again.
+    pub(super) fn request_memory_watch(&self) {
+        self.background().jobs.request(self.background().memory, self, self.job_policy());
     }
 
     /// Asks for the maintenance job.

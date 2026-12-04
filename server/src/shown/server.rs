@@ -17,6 +17,10 @@
 //! goes on as they do when it is opened again in place.
 //! SERVER_COUNTING_SINCE is when the server's own began, as it started
 //! (RULES.md D2551). A reader sees a reset by either moving.
+//!
+//! It shows the memory limit the database follows, null for none, and
+//! where it is read from, with the budget and the buffer pool held to it,
+//! and the bytes reserved of the budget (RULES.md D2963).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,7 +34,7 @@ use turborel::value::Value;
 use turborel::value::datetime::utc_of_unix;
 
 use super::activity::{time, time_column};
-use super::{Shown, count, counted, counted_or_null};
+use super::{Shown, count, counted, counted_or_null, text};
 
 /// The columns of the server's own counts, then the database's
 /// transactions, in order.
@@ -39,6 +43,12 @@ const OWN: [&str; 7] = ["WORKERS_BUSY", "STATEMENTS_WAITING", "CONNECTIONS", "RE
 /// work, never null, in order.
 const WORK: [&str; 9] =
     ["ROWS_READ", "ROWS_WRITTEN", "BYTES_RECEIVED", "BYTES_SENT", "POOL_HITS", "POOL_MISSES", "PAGES_READ", "PAGES_WRITTEN", "LOG_BYTES"];
+/// The columns of the budget and pool held to the memory limit, after the
+/// limit and its source, never null, in order (RULES.md D2963).
+const MEMORY: [&str; 3] = ["MEMORY_BUDGET", "MEMORY_RESERVED", "POOL_BYTES"];
+/// \[DESIGN\] The longest word a limit's source is shown by, of
+/// `LimitSource::kind`.
+const SOURCE_LENGTH: u32 = 32;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
 pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
@@ -66,6 +76,8 @@ impl SystemTable for Server {
         columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
         // [EXTENSION] When the counts began, the database's and the server's own (RULES.md D2551).
         columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
+        columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
+        columns.extend(MEMORY.map(counted));
         columns
     }
 
@@ -80,6 +92,8 @@ impl SystemTable for Server {
         let work = self.2.now().unwrap_or_default();
         let sessions = work.sessions;
         let or_null = |n: Option<u64>| n.map_or(Value::Null, count);
+        let memory = seen.memory();
+        let bytes = |n: usize| count(u64::try_from(n).unwrap_or(u64::MAX));
         Ok(vec![vec![
             read(&shown.busy),
             read(&shown.waiting),
@@ -102,6 +116,11 @@ impl SystemTable for Server {
             sessions.last_ended.map_or(Value::Null, time),
             work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
             time(utc_of_unix(shown.started.get())),
+            memory.followed.limit.map_or(Value::Null, bytes),
+            Value::Char(memory.followed.source.into()),
+            bytes(memory.budget),
+            bytes(memory.reserved),
+            bytes(memory.pool),
         ]])
     }
 }
