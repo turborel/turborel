@@ -387,7 +387,7 @@ SQLSTATE 22001, as a literal too long for its column is.
 
 ```rust
 use turborel::db::Database;
-use turborel::value::{DataType, Value};
+use turborel::value::{DataType, MAX_CHARACTER_LENGTH, Value};
 
 fn main() -> Result<(), turborel::error::SqlError> {
     let db = Database::new();
@@ -396,7 +396,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     ann.run("INSERT INTO T VALUES ('a', 1), ('b', 2), ('c', 3)")?;
     let any = ann.prepare("SELECT N FROM T WHERE ? = '' OR ORGANIZATION = ? ORDER BY N")?;
     let types: Vec<DataType> = any.inputs().iter().map(|t| t.clone().data_type()).collect();
-    assert_eq!(types, [DataType::varying(32_767), DataType::varying(32_767)]);
+    assert_eq!(types, [DataType::varying(MAX_CHARACTER_LENGTH), DataType::varying(MAX_CHARACTER_LENGTH)]);
     let rows = |given: &str| -> Result<Vec<String>, turborel::error::SqlError> {
         let mut cursor = ann.open_prepared(&any, &[Value::Char(given.into()), Value::Char("b".into())])?;
         let mut out = Vec::new();

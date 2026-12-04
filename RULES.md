@@ -40461,6 +40461,17 @@ load given by column (D1148). An explicit CAST of a `?` gives it the
 target's type, so `CAST(? AS VARCHAR(2))` of 'abc' is 22001 too, where
 the CAST of a literal is cut with 01004.
 
+The standard's three cases stay apart. A CAST of a string to a shorter
+string type cuts it with the warning 01004 [§6.13 GR11d ii, GR12d ii,
+GR13a ii, GR13b ii], and an explicit CAST written in a statement still
+does. A store assignment of a string longer than its site by more than
+spaces is the exception 22001, and spaces past it are cut silently [§9.2
+GR3b ii, v, ix]. A retrieval assignment, of a value given back to a
+program's host parameter, an output `?` of a CALL or a target of FETCH,
+cuts it with the warning 01004 [§9.1 GR7b, GR7e, GR7g]. Only the input
+of a `?`, a value coming into SQL, changes here, to store assignment's
+rule. D391 covered that input alone, so every retrieval keeps its 01004.
+
 D3360 widens a compared `?`, so only a value longer than an assigned
 site, or than the longest string, is refused. D391's warning of a `?`
 no longer arises, and with it the warned constant it bound.
