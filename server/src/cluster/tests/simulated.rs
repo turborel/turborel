@@ -294,20 +294,22 @@ impl Run {
     /// enough are committed or a minute of turns is spent, giving those
     /// committed. A commit refused or in doubt is no row committed, as a
     /// client is told, and the next is tried a turn later, as the compute
-    /// node claims its range again and serves on.
-    fn write(&self, db: &Database) -> Vec<u64> {
-        let (mut committed, mut next, mut calm) = (Vec::new(), 0_u64, 0_u32);
+    /// node claims its range again and serves on. The last refusal comes
+    /// with them.
+    fn write(&self, db: &Database) -> (Vec<u64>, String) {
+        let (mut committed, mut next, mut calm, mut last) = (Vec::new(), 0_u64, 0_u32, String::new());
         while !self.sim.calm() || (committed.len() < ENOUGH && calm < PATIENCE) {
             calm = calm.saturating_add(u32::from(self.sim.calm()));
             next = next.checked_add(1).unwrap();
             let s = db.session("APP");
-            if s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()).is_ok() {
-                committed.push(next);
+            match s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()) {
+                Ok(_) => committed.push(next),
+                Err(e) => last = e.to_string(),
             }
             drop(s.rollback());
             self.turn();
         }
-        committed
+        (committed, last)
     }
 }
 
@@ -330,13 +332,35 @@ fn lacks(db: &Database, committed: &[u64]) -> String {
     }
 }
 
-/// What `db` lacks of `committed`, and what the page node lacks, which
-/// follows the log apart, for a test that fails. A row the page node holds
-/// and `db` lacks reached the log and was lost applying or reading it; one
-/// both lack may never have reached it, its commit answered wrongly.
-fn lacking(run: &Run, db: &Database, committed: &[u64]) -> String {
+/// What `db` lacks of `committed`, what the page node lacks, and whether
+/// a writer started now reads the rows `db` lacks from the log, for a test
+/// that fails. A row the new writer reads is in the log's committed prefix
+/// and was lost applying or reading it. One it lacks too never reached the
+/// committed log, so its commit was answered wrongly.
+fn lacking(run: &mut Run, db: &Database, committed: &[u64]) -> String {
     let pages = run.pages.database(1).map_or_else(|| "unopened".to_string(), |p| lacks(&p, committed));
-    format!("it lacks {}, the page node lacks {pages}", lacks(db, committed))
+    let lost = lacks(db, committed);
+    let fresh = run.compute_node();
+    let log = if run.eventually(|| holds_all(&fresh, committed)) {
+        "a writer started now reads every row from the log, so they were lost applying or reading it".to_string()
+    } else {
+        format!("a writer started now lacks {} too, so the log never committed them", lacks(&fresh, committed))
+    };
+    format!("it lacks {lost}, the page node lacks {pages}; {log}")
+}
+
+/// How the page node's rows differ from those `db` holds, for a test that
+/// fails.
+fn apart(run: &Run, db: &Database) -> String {
+    let Some(page) = run.pages.database(1) else { return "the page node keeps no range 1".to_string() };
+    match (holding(&page), holding(db)) {
+        (Ok(theirs), Ok(ours)) => {
+            let only_page: Vec<_> = theirs.iter().filter(|k| !ours.contains(k)).collect();
+            let only_compute: Vec<_> = ours.iter().filter(|k| !theirs.contains(k)).collect();
+            format!("only the page node holds {only_page:?}, only the compute node holds {only_compute:?}")
+        }
+        (theirs, ours) => format!("the page node reads {theirs:?}, the compute node {ours:?}"),
+    }
 }
 
 /// The run of `seed`, as the test's documentation tells, giving the rows
@@ -350,15 +374,15 @@ fn converge(seed: u64) -> (Vec<u64>, u64) {
     // is made or found made.
     let made = || db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").is_ok() || holding(&db).is_ok();
     assert!(run.eventually(made), "the schema is made");
-    let committed = run.write(&db);
-    assert!(committed.len() >= ENOUGH, "{} rows committed", committed.len());
+    let (committed, last) = run.write(&db);
+    assert!(committed.len() >= ENOUGH, "{} rows committed, the last refused so: {last}", committed.len());
     assert!(
         run.eventually(|| holds_all(&db, &committed)),
         "the compute node holds every row committed: {}",
-        lacking(&run, &db, &committed)
+        lacking(&mut run, &db, &committed)
     );
     let follows = |compute: &Database| run.pages.database(1).is_some_and(|p| holding(&p).ok() == holding(compute).ok());
-    assert!(run.eventually(|| follows(&db)), "the page node follows");
+    assert!(run.eventually(|| follows(&db)), "the page node follows: {}", apart(&run, &db));
     let first = run.computes.first().map(|(node, _)| node.epoch()).unwrap();
     let again = run.compute_node();
     assert!(run.computes.last().map(|(node, _)| node.epoch()).unwrap() > first);

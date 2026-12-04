@@ -72,7 +72,8 @@ fn a_writer_replays_through_its_claim_though_a_read_comes_from_a_node_behind() {
         replayed.extend(records.into_iter().map(|(at, _)| at.0));
         Ok(())
     };
-    let timing = (&clock as &dyn Clock, Duration::from_secs(60_u64), Duration::from_millis(10_u64));
+    let waits: &dyn Clock = &clock;
+    let timing = (waits, Duration::from_secs(60_u64), Duration::from_millis(10_u64));
     let next = caught_up((Lsn(10_u64), Lsn(1_u64)), timing, read, replay).unwrap();
     assert_eq!(next, Lsn(8_u64));
     assert_eq!(replayed, vec![1_u64, 2_u64, 3_u64, 4_u64, 5_u64, 7_u64]);
@@ -86,8 +87,9 @@ fn a_writer_replays_through_its_claim_though_a_read_comes_from_a_node_behind() {
 fn a_writer_whose_log_stays_short_of_its_claim_fails_in_time() {
     let clock = Counted::default();
     let read = answered(vec![(1_u64, (Lsn(4_u64), vec![at(1_u64)])), (2_u64, (Lsn(4_u64), Vec::new()))]);
-    let timing = (&clock as &dyn Clock, Duration::from_secs(1_u64), Duration::from_millis(10_u64));
+    let waits: &dyn Clock = &clock;
+    let timing = (waits, Duration::from_secs(1_u64), Duration::from_millis(10_u64));
     let failed = caught_up((Lsn(10_u64), Lsn(1_u64)), timing, read, |_| Ok(()));
-    assert!(failed.is_err_and(|e| e.msg.contains("D3114")));
+    assert!(failed.is_err_and(|e| e.to_string().contains("D3114")));
     assert!(clock.now() >= Duration::from_secs(1_u64));
 }
