@@ -37,6 +37,8 @@ const NONE: u64 = u64::MAX;
 pub(super) type Entry = (Vec<u8>, Vec<u8>);
 
 /// The error for a page that is not a bucket's page.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a hash table's bucket page is malformed: {why}"))
 }

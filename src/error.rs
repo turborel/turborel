@@ -138,13 +138,19 @@ pub struct SqlError {
 
 impl SqlError {
     /// An error with no position in the statement.
+    ///
+    /// An error is the rare path, so it is built out of line and each
+    /// branch that builds one is cold (RULES.md D2880).
+    #[cold]
     pub fn new(code: Code, msg: impl Into<String>) -> Self {
         let (rule, msg) = cited(&msg.into());
         let mut e = SqlError { code, msg, pos: None, state: None, more: None };
         e.set_rule(rule);
         e
     }
-    /// An error at character `pos` of the statement.
+    /// An error at character `pos` of the statement, built out of line as
+    /// `new`'s is.
+    #[cold]
     pub fn at(code: Code, pos: usize, msg: impl Into<String>) -> Self {
         SqlError { pos: Some(pos), ..SqlError::new(code, msg) }
     }
