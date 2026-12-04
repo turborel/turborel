@@ -8,7 +8,7 @@ use super::*;
 use std::path::PathBuf;
 
 use turborel::value::Decimal;
-use turborel_server::settings::{HOST, PORT, WORKERS};
+use turborel_server::settings::{HOST, LISTEN, PORT, WORKERS};
 
 /// The entries `text` sets, each `NAME=VALUE`, as a value is shown.
 fn read_as_text(text: &str) -> Vec<String> {
@@ -242,4 +242,46 @@ fn the_hold_is_given_after_its_message() {
     let kept = given(&db, &config("f.toml", &[(&format!(" {WORKERS} "), 3_i128)]), read(text).unwrap()).unwrap();
     let names: Vec<&str> = kept.iter().map(|g| g.name.trim()).collect();
     assert_eq!(names, ["DATABASE.HOLD_MESSAGE", PORT, WORKERS, "DATABASE.HOLD"]);
+}
+
+/// A database with the server's settings, and those of replication and the
+/// cluster, declared.
+fn declared() -> Database {
+    let db = Database::new();
+    turborel_server::settings::declare(&db).unwrap();
+    turborel_server::settings::declare_replication(&db).unwrap();
+    db
+}
+
+/// Verifies: [EXTENSION] RULES.md D3110. A whole number `--set` or the file
+/// gives a text setting is its digits, as `--set REPLICATION.LISTEN=7423`
+/// says.
+#[test]
+fn a_whole_number_given_a_text_setting_is_its_digits() {
+    let db = declared();
+    let (name, value) = crate::setting("REPLICATION.LISTEN=7423").unwrap();
+    assert!(matches!(value, Value::Exact(d) if d.units == 7423_i128 && d.scale == 0_u32), "--set reads digits as a number: {value:?}");
+    Given { name, value, from: None }.set(&db).unwrap();
+    let set = db.setting(LISTEN).unwrap();
+    assert!(matches!(&set, Value::Char(s) if s.as_str() == "7423"), "{set:?}");
+    let filed = Given { name: LISTEN.to_owned(), value: Value::Exact(Decimal::new(7424, 0)), from: Some("f.toml:2:1".into()) };
+    filed.set(&db).unwrap();
+    let from_file = db.setting(LISTEN).unwrap();
+    assert!(matches!(&from_file, Value::Char(s) if s.as_str() == "7424"), "{from_file:?}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3110. A number's setting given a whole
+/// number keeps it a number, and a choice given one is refused as before,
+/// so no setting takes a number for another meaning.
+#[test]
+fn a_whole_number_keeps_its_meaning_for_every_other_setting() {
+    let db = declared();
+    Given { name: WORKERS.to_owned(), value: Value::Exact(Decimal::new(3, 0)), from: None }.set(&db).unwrap();
+    let workers = db.setting(WORKERS).unwrap();
+    assert!(matches!(workers, Value::Exact(d) if d.units == 3_i128 && d.scale == 0_u32), "{workers:?}");
+    let choice = Given { name: "JOBS.POLICY".to_owned(), value: Value::Exact(Decimal::new(1, 0)), from: None };
+    let refused = choice.set(&db).unwrap_err();
+    assert!(refused.starts_with("cannot set JOBS.POLICY"), "{refused}");
+    let policy = db.setting("JOBS.POLICY").unwrap();
+    assert!(matches!(&policy, Value::Char(s) if s.as_str() == "AUTOMATIC"), "{policy:?}");
 }

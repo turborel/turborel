@@ -1195,6 +1195,10 @@ as the core of its verification approach (§8).
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
+| D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree |
+| D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
+| D2896 | A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place |
+| D2897 | Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -1291,7 +1295,23 @@ as the core of its verification approach (§8).
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3083 | A kind of type and a family are known by the identity each declares, never by the address of its static |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3100 | A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log |
+| D3101 | A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position |
+| D3102 | A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt |
+| D3103 | Log and page nodes take every link at one listener, routed by the offer's group and kind |
+| D3104 | A node's part, peers and addresses are node settings, its links secured as a replica group's |
+| D3105 | A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim |
+| D3106 | A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS |
+| D3107 | A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing |
+| D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
+| D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
+| D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
+| D3111 | A compute node listens for clients only once its range takes writes |
 | D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
+| D3113 | A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread |
+| D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
+| D3115 | An append whose answer was lost is settled before the database is told |
+| D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -38894,6 +38914,139 @@ its mean is left, that a new session of a database that learnt a large
 mean reads none of its first statements, and that a slow one is read
 within a few statements and then at each.
 
+#### D2894. A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree
+
+The scan of D2752 asked at each entry it read, whatever the tree held,
+whether rows of an overflow tree were being given, read again the stripe
+it keeps (D1573), and tested the entry's count for the bit that marks
+overflow rows. A window over a tree of no duplicated rectangle, nearly
+every tree, so did more work at each entry, and at each call that gave
+one, than it did before D2752. Even a tree of duplicated rectangles holds
+an entry standing for overflow rows in few of its leaves.
+
+So the parse of a node gathers the counts of its entries as it reads
+them, and records of a leaf whether one has that bit
+(`Node::overflowing`). A scan takes the record with the leaf, and a leaf
+of none, of a tree of no stripe, is plain. A plain leaf is read by the
+loop a scan had before D1573 and D2752, which tests each entry against the
+window alone and gives it, with one test of a flag a call beside it. Any
+other leaf is read by the loop of D2752, which tests the stripe too and
+gives the rows of each entry standing for overflow rows in turn. The
+record is of the node as its parse found it, as scans alone read it and
+they read parsed nodes. A loop that kept the window and the stripe in
+locals, or searched the leaf for the next entry held, did more work a
+call than the plain loop, as most entries a window reads are given. The
+call reads a plain leaf alone inline, and all else, the next leaf and
+the loop of D2752, out of line. Set inline, that loop's state was made
+ready at every call, a plain leaf's too, and the call grew past what a
+consumer takes into its own loop, as it took a plain tree's scan. An
+intersection join pairs two leaves of none so too, by the loop it had
+before D2752, and any other pair by the loop that gives the rows of each
+entry standing for overflow rows, kept out of line.
+
+Gathering the counts made the parse's loop over entries, which tested
+each rectangle and count and could leave at each, longer than before,
+and a window or a nearest search parses a node at every few entries it
+gives. So the loop reads every entry and judges it with no branch,
+gathering whether every rectangle is sound and every leaf count names a
+row, and the node is refused after the loop if one is not. A rectangle
+it keeps is the one `Bounds::new` gives, and a node it refuses is one
+that refused before, as a unit test holds for a coordinate not a number,
+one infinite, a lower bound past its upper and a count of no row. A
+unit test scans a tree of distinct points, whole and by a window, and
+holds that the loop for overflow rows is never entered, and that a tree
+of a duplicated rectangle enters it and gives every row. A join of trees
+holding such entries gives every pair of their rows, as an earlier test
+holds, which pairing every pair of leaves as plain fails.
+
+#### D2895. The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part
+
+D15 lets the rule factoring disjunctions (D35) rewrite a filter whose
+conditions can raise an error, as it does any other. The rule compared
+conditions by their forms, written out as text, and it wrote out every
+conjunct of every filter, and of the filters of the tables under it,
+before it found nothing to factor. A conjunct holding a constant geometry,
+as a spatial search's window does, wrote out each of its bytes at every
+planning of its statement, which a prepared statement plans again for the
+values of its parameters each time it is opened. Text as an identity is
+also fragile, since it holds whatever a type's debugging form shows.
+
+Each rewrite of the rule starts from a disjunction among the filter's
+conjuncts, as a conjunct that is none has no operands to factor or to
+derive a condition from. So a filter of no disjunction is left as it is
+before its condition is copied or taken apart, and every plan is the one
+the rule gave before. Of a filter that holds one, two conjuncts are the
+same if they are of the same operators over the same parts, part by part
+(`logical/same.rs`), an equality's operands in either order. A constant
+is the same as one of the same type written alike, a number of the same
+digits and scale, an approximate one of the same bits. A subquery, the
+set of an IN predicate, a domain's checks, a sequence and a routine are
+the same only as one bound once, and a large object or an XML value is
+never, so a pair the comparison does not know to be the same is taken as
+two, and the rule then leaves a conjunct it might have taken out, which
+keeps the rows the filter keeps. The search for an IN predicate's set
+(D1067) compares constants the same way, and the shape of a prepared
+statement's plan (D45) compares a probe's `?` placed by an expression,
+and a join's bound shifted by one, so too, a plan of a placing not known
+to be the same not kept. A unit test applies the rule to
+a filter of comparisons and holds that it is not taken apart, that a
+disjunction whose operands share a conjunct still has it taken out, an
+equality's operands in either order, and that one of other constants
+shares none. Another holds conditions the same or not part by part, and
+one that a probe's `?` placed by a constant of another form, or by a call
+of a routine bound again, is not the same.
+
+#### D2896. A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place
+
+D2752 queues an entry standing for overflow rows as those rows from a
+row on, and each row found as itself, and each such item held the
+entry's rectangle, its generation and a row. That made every item of
+the queue larger than an ordinary entry's, so a search of a tree of no
+overflow rows moved and compared larger items too, and its queue held
+more memory for the same entries.
+
+So the rectangle and generation of each such entry the search queues are
+kept once, in a list beside the queue, charged with the queue's own
+room in its one reservation, and its items name them by their place in
+that list with
+the row. No item is then larger than an ordinary entry and its tag,
+which a check at compile time holds, so the queue of a tree of no
+overflow rows is as small as before D2752. The list is filled only from
+a leaf whose parse found such an entry (D2894), and its room is reserved
+before the leaf's entries are queued. A unit test queues the rows of two
+rectangles standing for overflow rows and holds that each row is given
+with its own rectangle in the order an exhaustive sort gives.
+
+A reservation of its own for the list was taken first. Each reservation
+counts its bytes in the budget every query shares, numbers itself and
+is entered in a shard of the budget's list, and each is undone at the
+end, so concurrent searches waited on each other at both. One
+reservation holds the queue and the list, as one held the queue before
+D2752, and a unit test holds that the list stays charged as the queue
+grows after it, in that one reservation.
+
+#### D2897. Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers
+
+A store of rows gives a column of an approximate type to an expression
+over vectors as values, one a row. D362 computes an approximate operand
+and a number in `f64` only when the operand is a column of approximate
+numbers or a constant, so arithmetic on such a column of values took
+each row's values by the rule of a row's evaluation. Each step then
+built a value, matched both operands' types and converted the exact
+operand of every row again, and its result was again a column of
+values, so each later step of the expression did the same.
+
+So a column of values, each an approximate number or null and one at
+least a number, is made a column of approximate numbers before its
+arithmetic, nulls kept by a mask, and the step computes in `f64` as for
+a column a store keeps as numbers. Its result is such a column, so a
+later step reads it as one. Any other value in the column leaves it to
+the rule of a row. The `f64` of an exact operand is the one a row's
+evaluation takes (`Decimal::to_f64`), and the flag of D362 keeps a
+quotient by zero or a result not finite to a row's evaluation, so every
+result is the one a row gives. A unit test computes such a column with
+a null by both and holds the result alike and of numbers.
+
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
 D2751 moves a key's entries to its tree once they take more than a
@@ -40621,6 +40774,241 @@ writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
 
+### The cluster
+
+#### D3100. A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log
+
+Issue 84's range design (`doc/internals`, the cluster's chapter) splits a
+database's work in three. A log node keeps the logs of the cluster's
+ranges, each a VR group (D57) of the log nodes, whose members keep only
+the log. A page node follows ranges and keeps their pages in a store
+(D1530). A compute node writes one range and keeps nothing of its own.
+No format or protocol version changes, as what is new is frames on a
+link of its own and records a VR log already carries.
+
+#### D3101. A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position
+
+A member of a range's log group is the replica driver (D1635) whose
+standby is a relay (`replication/service/relay.rs`), which holds no
+database. Each record of the group's log is tagged as a client's record,
+a claim or a floor. A claim names its writer's nonce and the address
+clients find it at, and its position is its epoch. An append names the
+writer's epoch and nonce, and the relay appends it only if the claim in
+force is that writer's of that epoch, and refuses others as fenced, so a
+writer once claimed past appends nothing more. The service enforces that
+the claim is committed first, refusing an append under a claim not yet
+committed as unsettled, whatever the client does, since a position names
+one record only once committed, and a claim a later view replaced leaves
+its position to another, perhaps another writer's claim. The cluster's
+client syncs its claim before it appends, so it is never refused so. A floor is
+the position below which a page node holds the records in a checkpoint,
+and the journal lets go records before it and REPLICATION.RETAIN_BYTES.
+The relay keeps the claim in force, the floor and the position through
+which it was given the log in its file, digested by XXH3, written again
+as each changes, so a member opened again knows them without reading its
+journal through. As a backup it is given the committed records and
+takes the claims and floors among them. A member promoted takes as the
+claim in force the last it was given, unless the log past it holds a
+later one, since a claim it appended as primary and was never given may
+be one a later view replaced.
+
+#### D3102. A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt
+
+A writer appends records to the primary and is told their positions and
+the view. It then asks for them to be committed. A primary of a later
+view may have replaced records the old primary appended and never
+committed, so a position alone does not say the record there is the
+writer's. A sync names its view, and only the primary of that view
+answers it. Any other refuses it as in doubt, and the writer's database
+holds the commit in doubt as a replica's does (D25), resolving it by
+reading the log again after it claims again. The writer knows a record
+committed only by an answer to a sync of the record's own view, never
+by the group's committed position, which a later view may have reached
+with another record in its place. A sync through a position so asks
+each view whose records it covers, at that view's last record, and one
+of a view that ended leaves the commit in doubt. Appends are asked once,
+since asked again they might be appended twice. Status, reads and syncs
+are asked again within the writer's wait, of each log node in turn,
+starting at the primary last named. The writer's wait is
+CLUSTER.LOG_WAIT_MS, ten seconds by default, ten view timeouts at the
+default tick, so a primary lost and replaced leaves no commit in doubt,
+and past it a commit is in doubt only when most log nodes are gone, for
+as long as the operator says a writer waits for them. A member holds a
+sync half its own CLUSTER.LOG_WAIT_MS at most and then answers with the
+log as it is, and a
+writer told a position short of its own asks again within its wait.
+Short once the wait is spent, the record is in doubt, never committed. So
+a sync that a group no longer able to commit cannot answer holds no
+thread of the node for long, and the node stops at once.
+
+#### D3103. Log and page nodes take every link at one listener, routed by the offer's group and kind
+
+A log node takes the links of every group it holds, and the requests of
+writers and page nodes, at CLUSTER.LISTEN, by default its own address in
+CLUSTER.LOG_NODES. A name there is taken at every address it gives, as
+a node dialling the name tries each in turn, so a name that gives both
+loopback addresses is reached whichever a dialler tries first. A link's offer (D1621) names its group, so a member's
+link is handed to that group's transport. A service link begins with its
+own greeting and carries requests and answers, each framed by its
+length, each handled on a blocking thread so a sync that waits holds no
+I/O thread. A member's link is handed to its group's transport found on a
+blocking thread too, as finding it waits on the node's groups while one
+is opened, reading its files, so no I/O thread waits on files. A link
+never makes a group. A node opens the groups it kept
+as it starts and makes one only when asked to create it, so a peer's
+link for a group not yet created here is refused, and linked again once
+it is, rather than opening a member that holds nothing and only
+recovers, never answering. The peer links again every few ticks, as any
+link lost is made again (D1621), and the refusal is told once until the
+group is held, not at each try. A page node takes service links alone. The groups a log node
+holds are those its page nodes made, each made only if every log node
+answers that it holds none, so a group is never made twice by nodes
+that disagree. A group's journal is in `cluster/g<N>` of the node's
+directory. Each group's driver runs on the jobs of a database of its
+own, which holds nothing, as a job's label is one of its database's
+alone (D55).
+
+#### D3104. A node's part, peers and addresses are node settings, its links secured as a replica group's
+
+CLUSTER.ROLE names a node's part, NONE by default, which is a database
+as before, LOG, PAGES or COMPUTE. CLUSTER.LOG_NODES, CLUSTER.PAGE_NODES,
+CLUSTER.NODE, CLUSTER.LISTEN, CLUSTER.RANGES, CLUSTER.ADDRESS,
+CLUSTER.KEEP_SECONDS and CLUSTER.STORE say the rest. They are node
+settings, taken as a database opens and never kept (D36), so a node is
+what its command line and configuration file say. A log or page node's
+own database is opened from its directory as any is, holding its users
+and settings. A compute node's database is its range's, opened by its
+node. The links between nodes are the replication protocol's (D1621),
+secured as a replica group's members are (REPLICATION.TLS,
+REPLICATION.CA, the server's certificate), and each node ticks every
+REPLICATION.TICK_MS.
+
+#### D3105. A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim
+
+A compute node's database writes to a log over the log service
+(`cluster/service_log.rs`), the core's log seam. It reads nothing until
+it claims, holds its appended records until they are committed, and
+reads committed records from the service and its own after. Its client
+(`cluster/client.rs`) asks the primary it last knew and is redirected by
+a member that names another. The address in a claim is CLUSTER.ADDRESS
+of the compute node that made it. A log node's status of a group names
+it, so a client asking any log node finds the range's writer, and a
+writer started elsewhere is found once it claims.
+
+#### D3106. A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS
+
+A page node opens each range of CLUSTER.RANGES as a following database
+on a store file system (D1530) whose objects are in CLUSTER.STORE, by
+default the directory `cluster/store` of its own, under the path
+`/turborel/range<N>`. Its local files are in memory, so it keeps nothing
+the store does not. It replays the range's committed records from the
+log service as they come, through the core's standby seam, and takes a
+checkpoint of a range that has none kept. A following database's
+checkpoint is kept as a primary's is (D1537), STORAGE.RETAIN_SECONDS being
+CLUSTER.KEEP_SECONDS. It tells the log service the floor, the start of
+the oldest checkpoint it keeps, so the logs keep every record a kept
+checkpoint needs. It serves the store's objects of each range, and pins
+the newest kept checkpoint for a compute node, answering its manifest.
+A page node killed and started again opens each range from its store and
+follows from there. One page node keeps a range, and its store is what
+makes the range's pages durable beside the log. A range kept and not
+open yet answers a status of a group not known, and refuses every other
+request saying why its last opening failed, so a compute node waiting to
+pin it reports the cause, and asks another page node meanwhile.
+
+A following database on a store kept no checkpoint, and let go of its
+log through every checkpoint. It now records each checkpoint kept, as a
+primary does, and lets go only before the oldest start a kept checkpoint
+needs. A kept checkpoint names its manifest, which a pin answers.
+
+#### D3107. A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing
+
+A compute node starts so. It waits for the log service to know its
+range, claims it, which fences the writer before, and pins the newest
+checkpoint a page node keeps. It opens the range's database to follow
+from a store over the page nodes (`cluster/pages_target.rs`), reading
+each object of the pinned manifest from a page node as first needed,
+and every object it writes in memory. It replays the log through its
+claim and is promoted, its log the log service's
+(`cluster/service_log.rs`). So a node is started, stopped or replaced
+with no data moved, and adding or removing one moves nothing but the
+pages it reads. A sync that fails leaves the database refusing changes
+(D25). If the claim in force is still the node's, it claims again,
+reopens in place, replays and serves. If another writer claimed since,
+it stops, as the range is that writer's. Its store's objects are those
+of the pinned checkpoint for as long as CLUSTER.KEEP_SECONDS, so a
+compute node living longer than that without a checkpoint of its own
+must be started again.
+
+#### D3108. A range is a database of its own, written by one compute node, and routing a key to its range is the client's
+
+A range is a group of the log service and a database written by one
+compute node at a time. Nothing in a range's path differs from a
+database alone, so a single-range cluster is a database whose log and
+pages are on other nodes. The client of several ranges says which range
+holds a key (`turborel_client::ranges`, `Route`), and connects to that
+range's writer (`Connect`). The ranges' spaces are tables of a schema
+of each range, RANGES by default.
+
+#### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
+
+A transaction over ranges is the protocol of issue 84's design, section
+4, run by the client. It takes a timestamp from the client's hybrid
+clock, past every timestamp it has seen, its low bits naming the client.
+The clock counts microseconds from the start of 2026, so a timestamp
+with its ten client bits keeps within a BIGINT's eighteen digits for
+three decades.
+A key holds its value, the timestamps of its write and of its latest
+read, and at most one intent. A read at a timestamp below the key's
+write is refused, and raises the key's read timestamp. An intent of
+another transaction at or before the read is resolved first by its
+anchor's record. The commit records the transaction PENDING at its
+anchor, the first range written, then prepares each range written, its
+intents written only at a timestamp past the key's write and read. A
+range that read a key past the timestamp pushes the transaction, which
+reads every key again at a new timestamp and prepares again if each
+holds what it read, and else is refused (SQLSTATE 40001). The anchor
+then records it COMMITTED, and the client is answered. Intents are
+resolved after, and by any reader that meets one. A record PENDING past
+its deadline is aborted by the first reader that meets it, so a dead
+coordinator blocks no one for longer, and only the anchor decides. Each
+step on a range is one SERIALIZABLE transaction of its database, so the
+steps of two transactions on one key are ordered. A conflict on a key
+orders two transactions as their timestamps do, or one is refused, so
+the transactions committed are serializable in timestamp order. The
+history checker finds no anomaly in histories over ranges, also with
+nodes killed (`server/test/ranges.rs`, `turboreld/test/cluster.rs`).
+
+#### D3110. A whole number the command line or the configuration file gives a text setting is its digits
+
+`--set NAME=VALUE` takes VALUE as a whole number if it is digits, a
+number if it reads as one, and else text, and the configuration file's
+bare digits are a whole number too, since neither can tell a setting's
+kind as it reads. A text setting given a whole number so takes its
+digits as its text, as CLUSTER.RANGES=1 names range 1 and
+REPLICATION.LISTEN=7423 the text 7423 (`turboreld/src/config_file.rs`).
+Only a value its setting refused is taken again, so a number's setting
+keeps the number. A choice takes the digits only if they are one of its
+words, as a plug-in's choice may name, and else refuses them as before.
+No built-in choice has a whole number among its words, so none gives a
+number another meaning, and the least TLS version's words, 1.2 and 1.3,
+are not whole numbers and are taken as before. SQL's SET is not so, as
+its value is a literal of its own type, and a text setting there takes
+a character literal.
+
+#### D3111. A compute node listens for clients only once its range takes writes
+
+A compute node starts as its role says (D3107). It waits within its
+patience for the log nodes to know its range and for a page node to
+have opened it, claims the range, opens its database following the
+log, and is promoted to serve. Only then does it listen for clients
+and tell that it listens, so a client that meets the listening node
+meets a range that takes writes, and an operator who waits for each
+compute node's listening line waits for every range to take writes. A
+node that cannot do so within its patience exits with the cause and
+never listens. A node that later finds another has claimed its range
+stops listening as it stops (D3107).
+
 #### D3112. A sync through a promoted database's log is answered by what its own service committed, never by a later service's start
 
 A replica's driver counts the log it took over committed as it begins to
@@ -40638,6 +41026,67 @@ any other fails as a connection lost (D1618). An append through it once
 a later service began is refused alike. The numbers are kept in memory
 alone. No journal, record, frame or other format holds them, so every
 format and protocol stays at version 1.
+
+#### D3113. A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread
+
+A log client, a compute node's store over the page nodes and a compute
+node starting wait by a clock (`cluster/clock.rs`), the wall clock in a
+node. A simulator gives its own, whose waits move its world on. A compute
+node or a page node can be started with no thread of its own, its watch
+or each range's keeping run a step at a time as the simulator calls
+them, and the page node's databases running their jobs only when asked
+(JOBS.POLICY MANUAL). So the simulator runs every node on one thread,
+in an order its seed draws, and a run is the same each time its seed is.
+A run that fails names its seed, which runs it again alike. The nodes a
+server starts keep their threads and the wall clock, as before.
+
+#### D3114. A compute node replays every record before its claim before it writes, a read short of the claim asked again
+
+A compute node that claims its range opens it from a page node's
+checkpoint and replays the log after it, and only then is promoted
+(D3107). Its claim's record is committed after every record a writer
+before it appended and the group committed, so the node holds them all
+once it holds every record before its claim. A read of the log may be
+answered by a log node behind the group, which tells the log committed
+short of the claim and gives no record past that. Such an answer is no
+end of the log. The node reads again a tick later until a log node tells
+it the log committed through its claim, and fails once its patience is
+spent rather than write without those records. The same holds when it
+claims again after a commit in doubt.
+
+#### D3115. An append whose answer was lost is settled before the database is told
+
+A writer's append is asked of the primary once, as a record taken twice
+would stand twice in the log. If its answer is lost, or the primary
+answers that it failed part way, as when a journal write fails that may
+yet stand, the primary may have taken the records, and a database told the append failed rolls the
+transaction back, while a commit record the group took commits it for
+every node that reads the log. So the append is settled first. The
+writer fences it by taking its claim again, when the claim in force is
+still its own, or by the later claim in force when another writer's is,
+as no record of an earlier claim is taken after a later one. It then
+reads the log through that claim. The append is done at the positions
+where its records stand together, committed, or failed if they stand
+nowhere. The fence is asked again within CLUSTER.LOG_WAIT_MS, as a claim
+is the writer's own each time. An append neither fenced nor read through
+within that wait is in doubt. It is told done at the positions after the
+log's end, and every sync through them fails in doubt until the writer
+claims again, so the database refuses changes and the commit is answered
+in doubt, never as rolled back while the log may commit it.
+
+#### D3116. A compute node whose try to serve again failed tries again at its next watch
+
+A compute node whose sync failed deposes its database, claims its range
+again, reopens in place and replays the log through its claim (D3107,
+D3114). Any of those steps may fail while the log nodes choose a primary
+or the claim's commit is not answered. A database reopened stands
+following, so it reports no failed log, and the node does not wait on
+one. It notes whether its database writes, and a watch that finds it
+does not tries to serve again, until it serves or another writer holds
+the range. Another writer holds it only when a log node tells of a claim
+of another's later than the node's own latest. A log node behind the
+group may tell of none, or of an earlier writer's, and its word is asked
+again rather than taken to stop the node.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
@@ -40716,6 +41165,7 @@ each pass bounded by the sample. The tests
 `a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
 `an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one` hold it, and the full-text example prints the same estimate at each
 run.
+
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 

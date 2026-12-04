@@ -60,6 +60,12 @@ fn invalid_node_fields_are_refused() {
     let mut nan = bytes.clone();
     nan[HEADER..HEADER + 8].copy_from_slice(&f64::NAN.to_bits().to_le_bytes());
     cases.push(nan);
+    let mut infinite = bytes.clone();
+    infinite[HEADER + 8..HEADER + 16].copy_from_slice(&f64::INFINITY.to_bits().to_le_bytes());
+    cases.push(infinite);
+    let mut reversed = bytes.clone();
+    reversed[HEADER..HEADER + 8].copy_from_slice(&1.0e9_f64.to_bits().to_le_bytes());
+    cases.push(reversed);
     let mut zero = bytes.clone();
     zero[HEADER + 40..HEADER + 48].fill(0);
     cases.push(zero);

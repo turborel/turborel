@@ -16,7 +16,7 @@
 
 use crate::functions::ScalarRef;
 use crate::index::Probe;
-use crate::logical::{Limit, Unnest};
+use crate::logical::{Limit, Unnest, same_held};
 use crate::physical::{JoinProbe, OuterBound, Plan, Preserved};
 use std::sync::Arc;
 
@@ -157,12 +157,15 @@ fn same_index_join(one: &Plan, other: &Plan) -> bool {
 }
 
 /// Whether `one` and `other` probe by the same outer columns, and of a
-/// range by the same bounds. No other join probe is kept.
+/// range by the same bounds, their shifts the same part by part (RULES.md
+/// D2895). No other join probe is kept.
 fn same_join_probe(one: &JoinProbe, other: &JoinProbe) -> bool {
-    let written = |b: &OuterBound| (b.op, b.outer, b.shift.as_ref().map(|e| format!("{e:?}")));
+    let same = |a: &OuterBound, b: &OuterBound| a.op == b.op && a.outer == b.outer && same_held(a.shift.as_deref(), b.shift.as_deref());
     match (one, other) {
         (JoinProbe::Prefix(a), JoinProbe::Prefix(b)) => a == b,
-        (JoinProbe::Range(a), JoinProbe::Range(b)) => a.equal == b.equal && a.bounds.iter().map(written).eq(b.bounds.iter().map(written)),
+        (JoinProbe::Range(a), JoinProbe::Range(b)) => {
+            a.equal == b.equal && a.bounds.len() == b.bounds.len() && a.bounds.iter().zip(&b.bounds).all(|(x, y)| same(x, y))
+        }
         (
             JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },
             JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },

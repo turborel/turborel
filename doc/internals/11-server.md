@@ -452,6 +452,7 @@ the shared listener for nothing a database needs.
 - The Native Protocol in the Client Reference, for the frames.
 - Chapter 2 for the rules of bounded memory and versions, 1.2 for the
   crates, chapter 7 for transactions, 8.1 for the log position, chapter
-  12 for replicas, chapter 13 for plug-ins.
+  12 for replicas, chapter 13 for plug-ins, chapter 14 for the nodes of
+  a cluster, which the server crate runs beside its listener.
 
 Previous, [Threads, Memory and Time](10-runtime.md). Next, [Replication](12-replication.md).

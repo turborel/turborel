@@ -1,0 +1,179 @@
+//! Unit tests of the cluster's nodes in one process (RULES.md R-TEST-1):
+//! a node's settings read, and three log nodes over TCP serving a client
+//! as one is stopped and started again. Each node in its own process,
+//! killed, runs in `turboreld/test/cluster.rs`.
+
+use std::collections::BTreeMap;
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tokio::runtime::Runtime;
+use turborel::db::{Database, OpenOptions};
+use turborel::diagnostics::Diagnostics;
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::error::Code;
+use turborel::value::{Decimal, Value};
+use turborel_replication::{Lsn, ReplicaId};
+use turborel_test_support::Scratch;
+
+mod bounded;
+mod early;
+mod follow;
+mod lost;
+mod nodes;
+mod simulated;
+mod views;
+
+use super::client::LogClient;
+use super::logs::{LogConfig, LogNode};
+use super::{Role, log_config, ranges, role};
+use crate::settings::cluster::{LOG_NODES, NODE, RANGES, ROLE};
+use crate::settings::{self, REPLICATION_TLS};
+
+/// `s` as a value, a whole number if it is one and otherwise text.
+fn value(s: &str) -> Value {
+    s.parse::<i128>().map_or_else(|_| Value::Char(s.into()), |n| Value::Exact(Decimal::new(n, 0)))
+}
+
+/// A database with the node's settings declared, and `given` set.
+pub(super) fn configured(given: &[(&str, &str)]) -> Database {
+    let db = Database::new();
+    settings::declare_replication(&db).unwrap();
+    settings::declare(&db).unwrap();
+    for (name, text) in given {
+        // A text setting given digits takes them as text.
+        db.set_setting(name, &value(text)).or_else(|_| db.set_setting(name, &Value::Char((*text).into()))).unwrap();
+    }
+    db
+}
+
+/// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its
+/// role, NONE by default. CLUSTER.RANGES names ranges from 1, a range
+/// named twice once, and one not a number from 1 is refused. A log node
+/// must be one of CLUSTER.LOG_NODES, and listens at its own address there.
+#[test]
+fn a_node_is_what_its_settings_say() {
+    assert_eq!(role(&configured(&[])), Role::None);
+    assert_eq!(role(&configured(&[(ROLE, "LOG")])), Role::Log);
+    assert_eq!(role(&configured(&[(ROLE, "PAGES")])), Role::Pages);
+    assert_eq!(role(&configured(&[(ROLE, "COMPUTE")])), Role::Compute);
+    assert_eq!(ranges(&configured(&[(RANGES, " 2, 1 ,2")])).unwrap(), [2, 1]);
+    for wrong in ["0", "x", " , "] {
+        assert_eq!(ranges(&configured(&[(RANGES, wrong)])).unwrap_err().code, Code::Api, "{wrong}");
+    }
+    let nodes = "1=localhost:7441,2=localhost:7442";
+    let dir = std::path::Path::new("/n");
+    assert_eq!(log_config(&configured(&[(LOG_NODES, nodes), (NODE, "3")]), dir).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(log_config(&configured(&[(NODE, "1")]), dir).err().map(|e| e.code), Some(Code::Api));
+    let config = log_config(&configured(&[(LOG_NODES, nodes), (NODE, "2")]), dir).unwrap();
+    assert_eq!(config.listen, "localhost:7442");
+    assert_eq!(config.members.0, ReplicaId(2));
+}
+
+/// Ports free now, `count` of them.
+pub(super) fn free_ports(count: usize) -> Vec<u16> {
+    let held: Vec<TcpListener> = (0..count).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
+    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+}
+
+/// Three log nodes' addresses, by number.
+pub(super) fn addresses(ports: &[u16]) -> BTreeMap<ReplicaId, String> {
+    ports.iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("127.0.0.1:{port}"))).collect()
+}
+
+/// Log node `me` of `nodes`, kept under `scratch`, on `runtime`.
+pub(super) fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
+    log_node_telling(scratch, runtime, (me, nodes), None)
+}
+
+/// Log node `me` as `log_node` makes it, telling its events to `sink` if
+/// one is given.
+pub(super) fn log_node_telling(
+    scratch: &Scratch,
+    runtime: &Runtime,
+    (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
+    sink: Option<Box<dyn Diagnostics>>,
+) -> (LogNode, Database) {
+    let db = configured(&[(REPLICATION_TLS, "OFF")]);
+    if let Some(sink) = sink {
+        db.set_diagnostics(sink).unwrap();
+    }
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
+    let config = LogConfig {
+        members: (ReplicaId(me), nodes.clone()),
+        listen: nodes[&ReplicaId(me)].clone(),
+        dir: scratch.path(&format!("log{me}")),
+        tick: Duration::from_millis(20),
+        retain_bytes: 1 << 20,
+        hold: Duration::from_secs(1),
+    };
+    (LogNode::start(&db, runtime.handle(), config).unwrap(), db)
+}
+
+/// Whether `done` comes true within 30 seconds.
+pub(super) fn eventually(mut done: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(30) {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    done()
+}
+
+/// Verifies: [EXTENSION] RULES.md D3100, D3101, D3103, D3105. Three log
+/// nodes over TCP make a range's group at a client's asking, and serve its
+/// writer: its claim, its appends, synced, and the records read back
+/// without the claim. With the primary stopped, another serves, every
+/// record synced still there, and the writer goes on. A second writer's
+/// claim fences the first. The node stopped, started again from its
+/// directory, holds the group again and catches up.
+#[test]
+fn three_log_nodes_serve_a_writer_through_a_failure() {
+    let scratch = Scratch::new("three_log_nodes");
+    // Two I/O threads on purpose, for every node: a race between links
+    // and the work of a node shows here first, as a link that opened a
+    // group before its creation did (RULES.md D3103).
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let nodes = addresses(&free_ports(3));
+    let mut running: Vec<Option<(LogNode, Database)>> = (1..=3).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();
+    let client = LogClient::new(1, &nodes, None, (Duration::from_secs(10), Duration::from_millis(20)));
+    assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
+    let epoch = client.claim(7, "c1:7400").unwrap();
+    let records: Vec<Vec<u8>> = (0_u8..10).map(|n| vec![n; 100]).collect();
+    let (view, positions) = client.append((epoch, 7), &records).unwrap();
+    client.sync(*positions.last().unwrap(), view).unwrap();
+    let (_, read) = client.read(Lsn(0), 1 << 20).unwrap();
+    assert_eq!(read.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(), records);
+    assert_eq!(client.status().unwrap().leader, "c1:7400");
+
+    let primary = (0..3).find(|n| running[*n].as_ref().is_some_and(|(node, _)| node.status(1).is_some_and(|s| s.serving))).unwrap();
+    let (stopped, _db) = running[primary].take().unwrap();
+    stopped.stop();
+    drop(stopped);
+    let more = vec![b"after".to_vec()];
+    assert!(
+        eventually(|| client.append((epoch, 7), &more).and_then(|(then, at)| client.sync(at[0], then)).is_ok()),
+        "another serves the writer"
+    );
+    let (_, survived) = client.read(Lsn(0), 1 << 20).unwrap();
+    assert_eq!(survived.len(), 11, "every record synced survives");
+
+    let second = client.claim(8, "c2:7400").unwrap();
+    assert!(second > epoch);
+    let fenced = client.append((epoch, 7), &more).unwrap_err();
+    assert!(fenced.msg.contains("fenced"), "{fenced}");
+
+    let me = u32::try_from(primary + 1).unwrap();
+    running[primary] = Some(log_node(&scratch, &runtime, (me, &nodes)));
+    let back = &running[primary].as_ref().unwrap().0;
+    assert_eq!(back.groups(), [1]);
+    assert!(eventually(|| back.status(1).is_some_and(|s| s.epoch == second)), "it catches up");
+    for (node, _) in running.iter().flatten() {
+        node.stop();
+    }
+}

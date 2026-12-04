@@ -344,4 +344,4 @@ process, including programs that fail, hang, crash and send garbage
   index methods, chapter 8 for the log, 12.7 for replication's host
   kinds.
 
-Previous, [Replication](12-replication.md).
+Previous, [Replication](12-replication.md). Next, [The Cluster](14-cluster.md).

@@ -20,6 +20,7 @@
 | column store *(extension)* | The built-in storage engine `columnstore`. It takes rows as the row store does, then freezes them into groups kept column by column. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | command-line client | `turborel`, the program that runs SQL typed or read from files against a server. [The turborel Command](../client/01-turborel.md). |
 | compound statement | A block of statements, BEGIN ... END, with variables, conditions, cursors and handlers of its own, known within it alone. [BEGIN](../sql/statements/begin.md). |
+| compute node *(extension)* | A node of a cluster that writes one range and keeps no file of its own, reading its pages from a page node and its log from the log nodes. [The Cluster](../operator/14-cluster.md). |
 | condition | What a statement raises as it completes otherwise than well, by its SQLSTATE a warning, no data or an exception. A program may declare one by name and raise it by SIGNAL. [Conditions and handlers](../sql/26-routines.md#conditions-and-handlers). |
 | connection setting | A setting of one connection of the client library, as its host, its user or its TLS, and not a setting of the database. [Connection Settings, Pipelines and Pools](../client/04-library-connections.md). |
 | constraint | A rule the rows of tables must keep, as NOT NULL, UNIQUE, PRIMARY KEY, a foreign key, a CHECK, a domain's or an assertion. |
@@ -46,6 +47,7 @@
 | isolation level | How much a transaction sees of others running at once. [SET TRANSACTION](../sql/statements/set-transaction.md). |
 | kept in memory | Of a database, one with no directory. Its contents go as it closes. |
 | log | The record of the changes of a database kept in a directory, its write-ahead log. Each change is written there before it is made, so a crash loses no committed transaction. [The Log and Recovery](../internals/08-log.md). |
+| log node *(extension)* | A node of a cluster that keeps the logs of its ranges, each a replica group of the log nodes holding only the log. [The Cluster](../operator/14-cluster.md). |
 | log position (LSN) | The place of a record in the log, a number that grows as records are written. Backups, restores and replicas name a point of the log by it. [Backups and Recovery](../operator/10-backups.md). |
 | memory budget | MEMORY.BUDGET_BYTES, the bytes a database's buffer pools, work areas and caches may reserve in all. A sort, join or grouping reserves its grant of it, at most MEMORY.WORK_BYTES, and spills past it. [Appendix C](c-settings.md), and [Threads, Memory and Time](../internals/10-runtime.md) for how. |
 | morsel *(extension)* | A part of a table's rows, of about EXECUTOR.MORSEL_ROWS rows, that one of the database's workers reads at a time, as a query run in parallel or an index's build reads them. [Parallel queries](../operator/04-settings.md#parallel-queries). |
@@ -55,6 +57,7 @@
 | null value | No value, as of a column not given one, or of a set function of no rows. |
 | OPERATOR *(extension)* | The role of every database whose holders, the users the owner grants it to, set the operator's settings, move a group's primary and make and drop copies, never signing in as the owner. [Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner). |
 | owner | Of a schema, the authorization identifier it is of. Of the database, the user who manages its users and settings, and grants USER_ADMIN to others who manage users. It is its first user unless another is made it, as `turboreld --owner` or `user add NAME --owner` makes one. [Users and Authentication](../operator/05-users.md). |
+| page node *(extension)* | A node of a cluster that follows ranges from the log nodes and keeps their pages in a store. [The Cluster](../operator/14-cluster.md). |
 | password file *(extension)* | A file whose whole content, but for one line end at its close, is a password `turboreld` reads by `--password-file`. On Unix it is refused if others may read it. [Passwords from a file](../operator/05-users.md#passwords-from-a-file). |
 | plug-in *(extension)* | Code of another party that the database runs as a process of its own, installed from a package. It may be a storage engine, an index method, a data type, a function, and more. [Plug-ins](../client/07-plugins.md). |
 | plug-in protocol *(extension)* | Protocol 1, the one a database and a plug-in's process speak over pipes. [Plug-ins](../client/07-plugins.md). |
@@ -62,6 +65,7 @@
 | primary *(extension)* | The replica of a group that commits transactions and serves the others its log. [Replication](../operator/09-replication.md). |
 | privilege | The right to do an action on an object, as SELECT, INSERT, UPDATE, DELETE, REFERENCES, USAGE, TRIGGER, EXECUTE, UNDER or DEBUG. [GRANT](../sql/statements/grant.md). |
 | procedure | A routine run by CALL, whose OUT and INOUT parameters give values back. [CREATE PROCEDURE](../sql/statements/create-procedure.md). |
+| range *(extension)* | A database of a cluster with its own log and its own writer, one compute node. [The Cluster](../operator/14-cluster.md), and [The Cluster](../internals/14-cluster.md) of Volume VI for how. |
 | read-only database *(extension)* | A database whose DATABASE.READ_ONLY is ON, which refuses every change, SQLSTATE 25006, and serves reads. [A read-only database](../operator/03-databases.md#a-read-only-database). |
 | replica *(extension)* | A member of a group of nodes that keep one database. The primary commits transactions, and the backup replicas follow its log. [Replication](../operator/09-replication.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
 | REPLICATION_ADMIN *(extension)* | The role of every database whose holders, the users the owner grants it to, change the members of the group of replicas and move its primary, as the owner does. [Managing replication without the owner](../operator/05-users.md#managing-replication-without-the-owner). |

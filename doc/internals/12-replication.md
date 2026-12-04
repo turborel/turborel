@@ -695,6 +695,8 @@ it replaces, so only it decides and shows the outcome (D3276).
   runs it, and Replication and Archive Plug-ins in the Client Reference,
   for replication's host kinds.
 - Chapter 2 for the rule of one replay, chapter 8 for the log and its
-  replay, 11.6 for services and reconnects, 13.6 for host plug-ins.
+  replay, 11.6 for services and reconnects, 13.6 for host plug-ins,
+  chapter 14 for groups that hold only a log, the log service of a
+  cluster.
 
 Previous, [The Server](11-server.md). Next, [Plug-ins](13-plugins.md).

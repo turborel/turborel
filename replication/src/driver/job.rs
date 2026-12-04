@@ -25,7 +25,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use turborel::db::Database;
+use turborel::db::{Database, Standby};
 use turborel::error::Result;
 use turborel::threads::{BackgroundJob, JobHandle};
 
@@ -59,10 +59,14 @@ pub struct DriverJob {
     remake: Option<Remake>,
     /// When it may try that next, and how long it waits after.
     next: Mutex<(Instant, Duration)>,
+    /// \[EXTENSION\] The standby it serves in place of the database it is
+    /// a job of, a log service member's relay (RULES.md D3101), if any.
+    standby: Option<Arc<dyn Standby>>,
 }
 
-/// The job carrying out what a replica's database is asked.
-struct ApplyJob(Arc<Driver>);
+/// The job carrying out what a replica's database is asked, or the
+/// standby given in its place.
+struct ApplyJob(Arc<Driver>, Option<Arc<dyn Standby>>);
 
 /// \[DESIGN\] The job making a replica's journal durable (RULES.md D1635).
 struct SyncJob(Arc<Driver>);
@@ -79,7 +83,7 @@ impl DriverJob {
     ///
     /// `Database::add_job`'s.
     pub fn add(db: &Database, driver: &Arc<Driver>, every: Duration) -> Result<JobHandle> {
-        DriverJob::added(db, driver, every, None)
+        DriverJob::added(db, driver, (every, None), None)
     }
 
     /// \[DESIGN\] As `add`, the driver started again by `remake` once it
@@ -89,15 +93,32 @@ impl DriverJob {
     ///
     /// `Database::add_job`'s.
     pub fn restarting(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Remake) -> Result<JobHandle> {
-        DriverJob::added(db, driver, every, Some(remake))
+        DriverJob::added(db, driver, (every, None), Some(remake))
     }
 
-    /// The jobs of `add`, starting the driver again by `remake` if given.
-    fn added(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Option<Remake>) -> Result<JobHandle> {
-        let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver))))?;
+    /// \[EXTENSION\] As `add`, the driver serving `standby`, a log service
+    /// member's relay, in place of `db`, the node's database whose jobs
+    /// they are (RULES.md D3101). A stop of `db`'s log halts it not.
+    ///
+    /// # Errors
+    ///
+    /// `Database::add_job`'s.
+    pub fn add_over(db: &Database, driver: &Arc<Driver>, every: Duration, standby: Arc<dyn Standby>) -> Result<JobHandle> {
+        DriverJob::added(db, driver, (every, Some(standby)), None)
+    }
+
+    /// The jobs of `add`, over `standby` if given, starting the driver
+    /// again by `remake` if given.
+    fn added(
+        db: &Database,
+        driver: &Arc<Driver>,
+        (every, standby): (Duration, Option<Arc<dyn Standby>>),
+        remake: Option<Remake>,
+    ) -> Result<JobHandle> {
+        let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver), standby.clone())))?;
         let sync = db.add_job(Arc::new(SyncJob(Arc::clone(driver))))?;
         let next = Mutex::new((Instant::now(), every));
-        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, sync, remake, next }))
+        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, sync, remake, next, standby }))
     }
 
     /// The driver started again if it failed and it is time to try. Else it
@@ -133,14 +154,19 @@ impl BackgroundJob for DriverJob {
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
         // [DESIGN] RULES.md D1618. A primary whose database stopped taking
         // changes is halted, to be started again, or its node stopped, so
-        // its group elects another writer.
-        self.driver.halt_stopped(db.log_failure());
+        // its group elects another writer. A relay has no log of its own.
+        if self.standby.is_none() {
+            self.driver.halt_stopped(db.log_failure());
+        }
         if let Some(remake) = &self.remake
             && let Some(wait) = self.started_again(remake)?
         {
             return Ok(Some(wait));
         }
-        self.driver.share_room(db);
+        match &self.standby {
+            Some(standby) => self.driver.share_room(&**standby),
+            None => self.driver.share_room(db),
+        }
         // \[DESIGN\] Its journal made durable on a job of its own, so a slow
         // disk holds no tick nor heartbeat (RULES.md D1635).
         let moved = self.driver.move_inputs();
@@ -164,7 +190,10 @@ impl BackgroundJob for ApplyJob {
     }
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
-        self.0.carry_out(db)?;
+        match &self.1 {
+            Some(standby) => self.0.carry_out(&**standby)?,
+            None => self.0.carry_out(db)?,
+        }
         Ok(None)
     }
 }

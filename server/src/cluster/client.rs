@@ -1,0 +1,313 @@
+//! \[EXTENSION\] A client of the log service, for one range's group
+//! (RULES.md D3102, D3105). It asks the log node it last saw serve as the
+//! group's primary, and another as a refusal names one or a link fails.
+//! What may be asked again is asked again within its wait, a read, a
+//! status, a sync and a floor, as each is the same asked twice. An append
+//! is asked once, as a link failed after its records were taken would
+//! append them twice. A refusal that it was not taken lets it be asked
+//! again, of the primary named.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use rustls::ClientConfig;
+use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel_replication::service::{Answer, Refusal, Request, Status};
+use turborel_replication::{Lsn, ReplicaId};
+
+use super::clock::{Clock, passed, wall};
+use crate::replication::{Ask, Asking};
+
+/// An error of the client's, the service's answer `what` said.
+fn refused(what: &str) -> SqlError {
+    SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3105: {what}")).with_state(SqlState::CONNECTION_FAILURE)
+}
+
+/// \[EXTENSION\] A client of one group's log nodes.
+pub struct LogClient {
+    group: u64,
+    nodes: BTreeMap<u32, Arc<dyn Ask>>,
+    /// The node it last saw serve as primary.
+    primary: AtomicU32,
+    /// How long a request is asked again, and how long between.
+    wait: (Duration, Duration),
+    /// The time it waits by.
+    clock: Arc<dyn Clock>,
+}
+
+impl LogClient {
+    /// \[EXTENSION\] A client of `group` on the log nodes `nodes`, its
+    /// links secured by `tls` if given. A request is asked again for
+    /// `wait` at most, `tick` between.
+    pub fn new(
+        group: u64,
+        nodes: &BTreeMap<ReplicaId, String>,
+        tls: Option<&Arc<ClientConfig>>,
+        (wait, tick): (Duration, Duration),
+    ) -> LogClient {
+        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.map(Arc::clone), wait.max(tick))) };
+        let nodes: BTreeMap<u32, Arc<dyn Ask>> = nodes.iter().map(|(id, address)| (id.0, asked(address))).collect();
+        LogClient::over(group, nodes, (wait, tick))
+    }
+
+    /// \[EXTENSION\] A client of `group` asking the log nodes `nodes`, by
+    /// number, as `new` makes one, as a simulator gives it its members.
+    pub fn over(group: u64, nodes: BTreeMap<u32, Arc<dyn Ask>>, wait: (Duration, Duration)) -> LogClient {
+        let first = nodes.keys().next().copied().unwrap_or(0);
+        LogClient { group, nodes, primary: AtomicU32::new(first), wait, clock: wall() }
+    }
+
+    /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
+    #[must_use]
+    pub fn timed(self, clock: Arc<dyn Clock>) -> LogClient {
+        LogClient { clock, ..self }
+    }
+
+    /// \[EXTENSION\] Its group.
+    pub fn group(&self) -> u64 {
+        self.group
+    }
+
+    /// The node after `node`, the first after the last.
+    fn after(&self, node: u32) -> u32 {
+        let next = self.nodes.range(node.saturating_add(1)..).next().or_else(|| self.nodes.iter().next());
+        next.map_or(node, |(id, _)| *id)
+    }
+
+    /// \[EXTENSION\] The primary's answer to `request`, asked again as the
+    /// module's documentation tells if `again`. A refusal other than of a
+    /// member serving as no primary is the answer.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919, SQLSTATE 08006, if no primary answered within the
+    /// wait, or the link failed asking what is not asked again.
+    pub fn ask(&self, request: &Request, again: bool) -> Result<Answer> {
+        let began = self.clock.now();
+        loop {
+            let node = self.primary.load(Ordering::Relaxed);
+            let asking = self.nodes.get(&node).ok_or_else(|| refused("CLUSTER.LOG_NODES names no log node"))?;
+            let failed = match asking.ask(request) {
+                Ok(answer) => {
+                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return Ok(answer) };
+                    let next = named.filter(|n| self.nodes.contains_key(n) && *n != node).unwrap_or_else(|| self.after(node));
+                    self.primary.store(next, Ordering::Relaxed);
+                    format!("log node {node} serves as no primary of range {}", self.group)
+                }
+                Err(e) => {
+                    self.primary.store(self.after(node), Ordering::Relaxed);
+                    // A request not asked again may have been taken, its
+                    // answer lost (RULES.md D3115).
+                    if !again {
+                        return Err(e.with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN));
+                    }
+                    e.msg
+                }
+            };
+            if passed(&*self.clock, began, self.wait.0) {
+                return Err(refused(&format!("no log node answered for range {} in time: {failed}", self.group)));
+            }
+            self.clock.sleep(self.wait.1);
+        }
+    }
+
+    /// \[EXTENSION\] What each log node answering holds of the group, by its
+    /// number.
+    pub fn statuses(&self) -> BTreeMap<u32, Result<Status>> {
+        let request = Request::Status { group: self.group };
+        self.nodes
+            .iter()
+            .map(|(id, asking)| {
+                let status = asking.ask(&request).and_then(|answer| {
+                    let Answer::Status(status) = answer else { return Err(unexpected(&format!("log node {id}'s status"), &answer)) };
+                    Ok(status)
+                });
+                (*id, status)
+            })
+            .collect()
+    }
+
+    /// \[EXTENSION\] Makes the group, if every log node answers that it
+    /// holds none. One that holds it, or one not answering, leaves it to
+    /// be made by recovery or by a later call, so a node that lost its
+    /// files never makes a group anew that others hold (RULES.md D3101).
+    /// Returns whether the group is held now by some node.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if a node refuses to make it.
+    pub fn create(&self) -> Result<bool> {
+        let statuses = self.statuses();
+        if statuses.values().any(|s| s.as_ref().is_ok_and(|s| s.known)) {
+            return Ok(true);
+        }
+        if statuses.values().any(Result::is_err) {
+            return Ok(false);
+        }
+        for (id, asking) in &self.nodes {
+            let answer = asking.ask(&Request::Create { group: self.group })?;
+            if answer != Answer::Done {
+                return Err(unexpected(&format!("log node {id}'s creation"), &answer));
+            }
+        }
+        Ok(true)
+    }
+
+    /// \[EXTENSION\] The primary's status of the group.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`, or SQLCODE -919 if the group is held by none.
+    pub fn status(&self) -> Result<Status> {
+        let answer = self.ask(&Request::Status { group: self.group }, true)?;
+        let Answer::Status(status) = answer else { return Err(unexpected("a status", &answer)) };
+        Ok(status)
+    }
+
+    /// \[EXTENSION\] Claims the group's log for the writer `nonce` taking
+    /// clients at `address`, and waits for the claim to commit. Returns
+    /// its epoch.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`.
+    pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
+        let claimed = self.ask(&Request::Claim { group: self.group, nonce, address: address.to_owned() }, true)?;
+        let Answer::Claimed { view, at } = claimed else { return Err(unexpected("a claim", &claimed)) };
+        self.sync(at, view)?;
+        Ok(at.0)
+    }
+
+    /// \[EXTENSION\] Appends `records` as the writer `nonce` of claim
+    /// `epoch`, giving their positions and the view that took them.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim,
+    /// or its claim is not committed yet. SQLSTATE 08007 if the records may
+    /// have been taken, its answer lost or the member failing part way.
+    pub fn append(&self, (epoch, nonce): (u64, u64), records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
+        let answer = self.ask(&Request::Append { group: self.group, epoch, nonce, records: records.to_vec() }, false)?;
+        if let Answer::Refused(Refusal::Fenced(now)) = answer {
+            return Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)));
+        }
+        // A member that failed taking the records may have taken them, as a
+        // journal write that failed may stand (RULES.md D3115).
+        if let Answer::Refused(Refusal::Failed(_)) = &answer {
+            return Err(unexpected("an append", &answer).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN));
+        }
+        let Answer::Appended { view, positions } = answer else { return Err(unexpected("an append", &answer)) };
+        Ok((view, positions))
+    }
+
+    /// \[EXTENSION\] Waits until the record at `through`, appended in
+    /// `view`, is committed, and gives through where the log is.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`; SQLCODE -919 if the view ended, so the record is in doubt.
+    pub fn sync(&self, through: Lsn, view: u64) -> Result<Lsn> {
+        let began = self.clock.now();
+        loop {
+            let answer = self.ask(&Request::Sync { group: self.group, through, view }, true)?;
+            // A member holds a sync a while at most, and answers with the
+            // log as it is, so a sync not reached yet is asked again.
+            if let Answer::Synced(at) = answer
+                && at < through
+                && !passed(&*self.clock, began, self.wait.0)
+            {
+                self.clock.sleep(self.wait.1);
+                continue;
+            }
+            return synced(&answer, through);
+        }
+    }
+}
+
+/// The position `answer`, to a sync through `through`, says the log is
+/// committed through. An answer short of `through` once the wait is spent
+/// is no commit: the record is in doubt, never taken as committed.
+fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
+    match answer {
+        Answer::Synced(at) => (*at >= through).then_some(*at).ok_or_else(|| short(*at, through)),
+        Answer::Done
+        | Answer::Status(_)
+        | Answer::Claimed { .. }
+        | Answer::Appended { .. }
+        | Answer::Records { .. }
+        | Answer::Pinned(_)
+        | Answer::Bytes(_)
+        | Answer::Names(_)
+        | Answer::Size(_)
+        | Answer::Refused(_) => Err(unexpected("a sync", answer)),
+    }
+}
+
+impl LogClient {
+    /// \[EXTENSION\] The clock it waits by, how long a request is asked
+    /// again, and how long between.
+    pub fn timing(&self) -> (&dyn Clock, Duration, Duration) {
+        (&*self.clock, self.wait.0, self.wait.1)
+    }
+
+    /// \[EXTENSION\] The records committed from `from`, of about `most`
+    /// bytes, and through where the log is committed.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`; SQLCODE -919 if the records from `from` were let go.
+    pub fn read(&self, from: Lsn, most: u32) -> Result<Read> {
+        let answer = self.ask(&Request::Read { group: self.group, from, most }, true)?;
+        let Answer::Records { committed, records } = answer else { return Err(unexpected("a read", &answer)) };
+        Ok((committed, records))
+    }
+
+    /// \[EXTENSION\] Tells the group the records before `through` may go.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`.
+    pub fn floor(&self, through: Lsn) -> Result<()> {
+        let answer = self.ask(&Request::Floor { group: self.group, through }, true)?;
+        if answer != Answer::Done {
+            return Err(unexpected("a floor", &answer));
+        }
+        Ok(())
+    }
+}
+
+/// The error of an answer `answer` to `what` that is not its own.
+/// A sync still short of `through`, committed through `at` only, when the
+/// writer's wait is spent.
+fn short(at: Lsn, through: Lsn) -> SqlError {
+    let why = format!(
+        "[EXTENSION] RULES.md D3102: the log is committed through {} only, short of {}, as the wait ended, so the record is in doubt",
+        at.0, through.0
+    );
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
+}
+
+fn unexpected(what: &str, answer: &Answer) -> SqlError {
+    let why = match answer {
+        Answer::Refused(Refusal::Failed(why)) => why.clone(),
+        Answer::Refused(Refusal::NoGroup) => "no node holds such a range".to_owned(),
+        Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_) | Refusal::Unsettled(_))
+        | Answer::Done
+        | Answer::Status(_)
+        | Answer::Claimed { .. }
+        | Answer::Appended { .. }
+        | Answer::Synced(_)
+        | Answer::Records { .. }
+        | Answer::Pinned(_)
+        | Answer::Bytes(_)
+        | Answer::Names(_)
+        | Answer::Size(_) => format!("{answer:?}"),
+    };
+    refused(&format!("{what} was answered so: {why}"))
+}
+
+/// \[EXTENSION\] Records read, each its position and bytes, and through
+/// where the log is committed.
+pub type Read = (Lsn, Vec<(Lsn, Vec<u8>)>);
