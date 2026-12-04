@@ -43,6 +43,7 @@ mod memory_limit;
 mod mended_lookups;
 mod node_settings;
 mod open_time;
+mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "vector_codes.rs"]

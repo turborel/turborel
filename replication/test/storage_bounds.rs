@@ -7,14 +7,14 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, OpenOptions, Standby};
+use turborel::db::{Database, OpenOptions, Standby, StateSource};
 use turborel::diagnostics::{Diagnostics, Event, StorageBound};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::files::RETAINED_SHARE;
 use turborel::log::Lsn;
 use turborel_replication::driver::Unwatched;
-use turborel_replication::{Consensus, Driver, Input, Output, PageDifferences, ReplicaId, StateTransfer};
+use turborel_replication::{Consensus, Driver, Fetching, Input, Output, PageDifferences, ReplicaId, StateTransfer, WholeFiles};
 use turborel_test_support::database::number;
 
 use crate::driver::{Stepping, parts};
@@ -92,34 +92,63 @@ fn retention_keeps_its_share_of_the_limit_and_says_so() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3423, a state transfer under the limit.
-/// A fetch by page differences, staged through the fetcher's staging file
-/// system, whose staged write would pass the room its database's limit
-/// leaves, is refused with SQLSTATE 53100 and told, lets what it staged
-/// go, asks nothing for a while, and then begins again from the manifest
-/// rather than failing. Once the limit is lifted, it fetches the export
-/// whole. Regression test (R-TEST-7). The staging was written outside the
-/// count, so it grew past the limit unseen.
+/// A fetch by either built-in transfer, staged through the fetcher's
+/// staging file system, whose staged write would pass the room its
+/// database's limit leaves, is refused with SQLSTATE 53100 and told, lets
+/// what it staged go, asks nothing for a while, and then begins again from
+/// the manifest rather than failing. Once the limit is lifted, it fetches
+/// the export whole. Regression test (R-TEST-7). The staging was written
+/// outside the count, so it grew past the limit unseen.
 #[test]
 fn a_transfer_refused_room_lets_its_staging_go_and_waits() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let source = filled(&fs, "/source", 3000_i32);
-    let mut export = source.export().unwrap();
-    let told = Told::default();
-    let behind = capped(&fs, "/behind", &told, 0);
-    let space = behind.space().unwrap();
-    behind.set_setting("STORAGE.MAX_BYTES", &number(space.used + space.reserve + 65_536)).unwrap();
     let serving = PageDifferences::new(Arc::clone(&fs), Path::new("/serving"));
-    let fetching = PageDifferences::new(behind.staging_file_system(Arc::clone(&fs)).unwrap(), Path::new("/behind"));
-    let start = behind.bytes_on_disk().unwrap();
-    let mut fetch = fetching.begin(ReplicaId(1)).unwrap();
-    let mut idle = 0_u32;
+    let whole = WholeFiles::new(Arc::clone(&fs), "/serving".into());
+    for (n, by_pages) in [(0, true), (1, false)] {
+        let told = Told::default();
+        let dir = format!("/behind{n}");
+        let behind = capped(&fs, &dir, &told, 0);
+        let space = behind.space().unwrap();
+        behind.set_setting("STORAGE.MAX_BYTES", &number(space.used + space.reserve + 65_536)).unwrap();
+        let staging = behind.staging_file_system(Arc::clone(&fs)).unwrap();
+        let fetching: Box<dyn StateTransfer> = if by_pages {
+            Box::new(PageDifferences::new(staging, Path::new(&dir)))
+        } else {
+            Box::new(WholeFiles::new(staging, Path::new(&dir).join("transfer")))
+        };
+        let serving_too: &dyn StateTransfer = if by_pages { &serving } else { &whole };
+        let mut export = source.export().unwrap();
+        let start = behind.bytes_on_disk().unwrap();
+        let mut fetch = fetching.begin(ReplicaId(1)).unwrap();
+        let request = refused(&mut *fetch, serving_too, &mut *export, &told);
+        assert_eq!(behind.bytes_on_disk().unwrap(), start, "what it staged let go, by pages {by_pages}");
+        behind.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
+        let (mut done, mut next) = (false, Some(request));
+        while !done {
+            let Some(request) = next.take().or_else(|| fetch.request()) else {
+                fetch.waited();
+                continue;
+            };
+            let answer = serving_too.serve(&mut *export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
+            done = fetch.take(&answer).unwrap();
+        }
+        assert_eq!(fetch.fetched().unwrap().image(), export.image());
+    }
+}
+
+/// Drives `fetch` against `serving` out of `export` until a staged write
+/// is refused and `told` hears of it, then waits for its next request,
+/// which it checks waited longer than an answer lost and asks for the
+/// manifest again, and returns.
+fn refused(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut dyn StateSource, told: &Told) -> Vec<u8> {
     while told.bounds().is_empty() {
         let request = fetch.request().unwrap();
-        let answer = serving.serve(&mut *export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
+        let answer = serving.serve(export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
         assert!(!fetch.take(&answer).unwrap(), "refused, the fetch waits");
     }
     assert!(matches!(told.bounds()[0], StorageBound::Refused { .. }), "{:?}", told.bounds());
-    assert_eq!(behind.bytes_on_disk().unwrap(), start, "what it staged let go");
+    let mut idle = 0_u32;
     let request = loop {
         if let Some(request) = fetch.request() {
             break request;
@@ -129,17 +158,5 @@ fn a_transfer_refused_room_lets_its_staging_go_and_waits() {
     };
     assert!(idle > 5, "it waits longer than for an answer lost: {idle} ticks");
     assert_eq!(request[9], 1_u8, "the manifest asked again");
-    behind.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
-    let mut done = false;
-    let mut next = Some(request);
-    while !done {
-        let Some(request) = next.take().or_else(|| fetch.request()) else {
-            fetch.waited();
-            continue;
-        };
-        let answer = serving.serve(&mut *export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
-        done = fetch.take(&answer).unwrap();
-    }
-    let fetched = fetch.fetched().unwrap();
-    assert_eq!(fetched.image(), export.image());
+    request
 }

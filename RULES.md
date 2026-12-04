@@ -1322,6 +1322,11 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
+| D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
+| D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
+| D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
+| D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
 
 ### The project
 
@@ -41080,6 +41085,90 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
+
+Issue 115 found members of a group under a limit of 256 MiB whose
+files passed it, though every change was admitted (D1482). A checkpoint
+came due only at CHECKPOINT.AFTER_BYTES, a GiB, or AFTER_CHANGES, so
+under a smaller limit none was ever taken. The log and the side files
+grew until they took the room, and each recovery read the whole log
+again. A checkpoint is the only thing that gives that room back, so it
+comes due as well once what it gives back reaches `CHECKPOINT_SHARE`, a
+quarter, of the limit (`Registry::checkpoint_owed`). The side files
+count thrice, as the reserve counts them, once as written and twice as a
+checkpoint may stage them (D1482). A quarter leaves three for the data
+the database holds, the reserve and the other bounded shares of this
+block, and it stays more than a segment for any limit that admits one.
+With no limit nothing changes. The test fills a database under a limit
+of 16 MiB and waits for a checkpoint, which never came before
+(`test/integration/storage_bounds.rs`).
+
+#### D3421. Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites
+
+REPLICATION.RETAIN_BYTES keeps 256 MiB of the log before a checkpoint
+by default, for a member behind to fetch the log rather than the state.
+Under a limit no larger the log alone could fill it. Retention keeps the
+least of what the setting asks and `RETAINED_SHARE`, an eighth, of its
+database's limit (`Space::retained`), read from the room its driver
+shares (D1483). An eighth beside the checkpoint's quarter (D3420) leaves
+a log within three eighths of the limit, and a member further behind
+fetches the state, as one behind the window always did (D57). When the
+bound bites anew the database is told once, with what was kept, what was
+asked and the limit (`StorageBound::Retained`, the line
+`storage_retained`), so an operator sees why a member fetched state. The
+test drives a driver's checkpoint under a limit of 160 bytes
+(`turborel-replication`'s `test/storage_bounds.rs`).
+
+#### D3422. A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told
+
+A spill file grows as a query or a recovery spills past MEMORY.WORK_BYTES
+(D38), and no session's change admitted it, so a recovery reading a
+long log filled `tmp/` past the limit on every member killed. Each write
+that grows a file of the spill class past what the count holds is now
+admitted against the database's own limit with the reserve, as a change
+is (`Handle::admitted`, `Registry::admit_scratch`). The group's room is
+not asked, as the file is the member's alone. A write refused is
+SQLCODE -918, SQLSTATE 53100, so the statement fails with it, or the
+opening, which a larger limit then lets through. It is told at most once
+a minute (`StorageBound::Refused`, the line `storage_refused`), as one
+refusal tends to come in a burst. The tests sort past a limit and open a
+database whose recovery spills past one
+(`test/integration/storage_bounds.rs`).
+
+#### D3423. A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits
+
+A state transfer stages the files it fetches in `transfer/`, outside
+the file manager, as it runs on the driver's turn across an install that
+ends the database's service. Those bytes were counted only as the
+database next opened. The built-in transfers now stage through the file
+system `Database::staging_file_system` gives, which tells the count of
+each length, removal and rename, and admits each write that grows a file
+as a spill file's is, with the install's copy of every byte staged, as
+the install copies the export into place before the staging goes
+(`room/staged.rs`). A refused write would halt the driver if it were
+returned, so the fetch lets its staging go and waits
+`ROOM_WAIT_TICKS`, twice the ticks the serving replica keeps an idle
+export, before it begins again from the manifest. A transfer's staging
+is also let go as the fetch is dropped. A plug-in's transfer stages as
+its plug-in writes it, so the manual names it as outside this bound. The
+tests stage under a limit and refuse a fetch room until it is lifted
+(`test/integration/storage_bounds.rs`, `turborel-replication`'s
+`test/storage_bounds.rs`).
+
+#### D3424. Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room
+
+`TempFiles::clear` removed only files named as spill files, and the
+directory layout said `transfer/` was cleared at open, which nothing did.
+A process killed in a fetch left its staging, and a plug-in's scratch in
+`tmp/` stayed, both counted against the limit forever. As a database
+first opens, every entry of `tmp/` and of `transfer/` is removed, a
+directory with what it holds (`spill::clear_dir`). The staging is
+removed under the directory's lock, taken through the file system
+itself, as the file manager's lock is not yet held. An opening in place
+(D3321) leaves `transfer/` alone, as the fetch that ends it may still be
+installing. The test leaves files in both and opens again
+(`test/integration/storage_bounds.rs`).
 
 ## 2. Project layout
 
