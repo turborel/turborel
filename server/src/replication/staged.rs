@@ -205,7 +205,7 @@ mod tests {
         let mut short = known.encode();
         short.pop();
         for bytes in [other, flagged, short] {
-            assert_eq!(Staged::decode(&bytes).unwrap_err().sqlcode(), -916);
+            assert_eq!(Staged::decode(&bytes).unwrap_err().sqlcode(), -916_i32);
         }
         assert_eq!(format!("{known:?}"), "Staged(expected: true)", "no verifier shown");
     }

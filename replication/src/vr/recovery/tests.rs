@@ -45,5 +45,5 @@ fn a_member_alone_already_is_kept_and_one_of_no_state_refused() {
     assert_eq!(Vr::taken_out(&mut held, &me()).unwrap(), None);
     assert_eq!(held.state, once);
     let mut empty = Recovered::default();
-    assert_eq!(Vr::taken_out(&mut empty, &me()).unwrap_err().sqlcode(), -910);
+    assert_eq!(Vr::taken_out(&mut empty, &me()).unwrap_err().sqlcode(), -910_i32);
 }

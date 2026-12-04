@@ -177,4 +177,55 @@ mod tests {
             assert_eq!(read(&bytes), None, "{what}");
         }
     }
+
+    /// A database kept nowhere whose owner, ANN, has the verifier `old`.
+    fn owned() -> Database {
+        let db = Database::new();
+        db.create_user("ANN", b"old").unwrap();
+        db
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2912. The primary replaces the owner's
+    /// verifier only while it is the one the member noted. An ask whose
+    /// noted verifier is gone, as the owner set another since, changes
+    /// nothing, so an ask made again never undoes a later change.
+    #[test]
+    fn a_recovery_replaces_only_the_noted_verifier() {
+        let db = owned();
+        replaced(&db, &(b"other".to_vec(), b"new".to_vec())).unwrap();
+        assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"old", "another noted");
+        replaced(&db, &(b"old".to_vec(), b"new".to_vec())).unwrap();
+        assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"new");
+        db.set_verifier("ANN", b"later").unwrap();
+        replaced(&db, &(b"old".to_vec(), b"new".to_vec())).unwrap();
+        assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"later", "asked again after a later change");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2912, D2913. A node's first look notes
+    /// the owner's verifier beside the request and asks; its next asks the
+    /// same though the owner's changed meanwhile to the new one, which then
+    /// removes the request. A request whose noted verifier was replaced by
+    /// another is removed unasked. With none staged there is nothing to do.
+    #[test]
+    fn a_node_notes_asks_and_removes_its_request() {
+        let scratch = turborel_test_support::Scratch::new("owner-recovery-next");
+        let fs: Arc<dyn FileSystem> = Arc::new(turborel::disk::io::OsFileSystem);
+        let dir = scratch.dir.clone();
+        let db = owned();
+        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done), "none staged");
+        staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
+        let Next::Ask(expected, verifier) = next(&db, (&fs, &dir)).unwrap() else { panic!("an ask") };
+        assert_eq!((expected.as_slice(), verifier.as_slice()), (b"old".as_slice(), b"new".as_slice()));
+        assert_eq!(staged::staged_owner_recovery(&fs, &dir).unwrap().unwrap().expected.unwrap(), b"old", "noted");
+        db.set_verifier("ANN", b"new").unwrap();
+        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done));
+        assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed once done");
+
+        staged::stage_owner_recovery(&fs, &dir, b"newer").unwrap();
+        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Ask(..)), "notes new");
+        db.set_verifier("ANN", b"another").unwrap();
+        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done));
+        assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed, superseded");
+        assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"another");
+    }
 }
