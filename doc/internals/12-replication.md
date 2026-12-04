@@ -191,9 +191,9 @@ longer reaches the record (D2792).
 A replica that serves again does so in a new service, and its start
 counts the log it took over committed. A commit of the earlier service
 still waiting on its sync is not answered by that count, as the later
-view may hold another's record where its own was. The driver numbers its
-services as they begin and keeps, in memory alone, through where the log
-was committed as each ended. A promoted database writes through a log of
+view may hold another's record at that position. The driver numbers its
+services as they begin and keeps, in memory alone, the position committed
+at the end of each. A promoted database writes through a log of
 its own service, so a sync through it is answered by what that service
 committed once it ended, and the log takes no record once a later
 service began (`driver/services.rs`, D3112). A record committed just
