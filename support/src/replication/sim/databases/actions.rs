@@ -71,8 +71,8 @@ pub(super) fn manage_users(db: &Database, owner: &str, key: u64) {
     // Refused, it is rolled back, and nothing of it is logged.
     let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
     let switch = if key % 6 < 3 { "ALTER USER ADMIN SET STATEMENT LOG ON" } else { "ALTER USER ADMIN SET STATEMENT LOG OFF" };
-    let ran = o.run(switch);
-    let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
+    let switched = o.run(switch);
+    let _ = if switched.is_ok() { o.commit() } else { o.rollback() };
     drop(o);
     let _ = db.session(ADMIN).run(if key.is_multiple_of(2) { "CREATE USER MANAGED CERTIFICATE" } else { "DROP USER MANAGED" });
 }
