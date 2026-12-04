@@ -72,12 +72,14 @@ fn a_value_longer_than_any_string_is_07006() {
     assert_eq!(state(text("a".repeat(longest + 1)), &varying), past);
     assert_eq!(state(text("a".repeat(longest + 1)), &DataType::character(5)), past, "not cut to 5 either");
     let octets = DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::Octets };
-    assert_eq!(state(text("é".repeat(longest / 2 + 1)), &octets), past, "in octets");
-    assert_eq!(state(text("é".repeat(longest / 2 + 1)), &varying), Ok((2 * (longest / 2 + 1), None)), "few characters");
+    // 16,384 characters of two octets each, 32,768 octets.
+    let wide = || text("é".repeat(16_384));
+    assert_eq!(state(wide(), &octets), past, "in octets");
+    assert_eq!(state(wide(), &varying), Ok((32_768, None)), "few characters");
     assert_eq!(state(text("a".repeat(longest)), &varying), Ok((longest, None)));
     let bytes = |n: u32| Value::Binary(Binary::new(vec![1; usize::try_from(n).unwrap_or(0)]));
-    let state = |v: Value, t: &DataType| conformed(v, t).map(|_| ()).map_err(|e| e.sqlstate());
-    let longest = DataType::VarBinary { length: MAX_BINARY_LENGTH };
-    assert_eq!(state(bytes(MAX_BINARY_LENGTH + 1), &longest), Err(SqlState::RESTRICTED_DATA_TYPE));
-    assert_eq!(state(bytes(MAX_BINARY_LENGTH), &longest), Ok(()));
+    let binary = |v: Value, t: &DataType| conformed(v, t).map(|_| ()).map_err(|e| e.sqlstate());
+    let varbinary = DataType::VarBinary { length: MAX_BINARY_LENGTH };
+    assert_eq!(binary(bytes(MAX_BINARY_LENGTH + 1), &varbinary), Err(SqlState::RESTRICTED_DATA_TYPE));
+    assert_eq!(binary(bytes(MAX_BINARY_LENGTH), &varbinary), Ok(()));
 }
