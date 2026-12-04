@@ -22,7 +22,7 @@ pub(in crate::settings) fn definitions() -> [Definition; 1] {
         ..defined(
             ("USERS.PINNED", Kind::Text { max: PINNED_LENGTH }, text("")),
             DATABASE,
-            "The users whose sign-in and protection no SQL statement changes, the owner's included, as names by commas, each as SQL writes it. ALTER USER of a user's password, sign-in or certificate cutoff is refused with SQLSTATE 42T03, NOT PROTECTED with 42T04 and DROP USER with 42T05, while its roles, privileges and limits change as before. A name no user's is ignored until the user is made. Empty pins none. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.",
+            "The users whose sign-in and protection no SQL statement changes, the owner's included, by commas, each as SQL writes it. ALTER USER of a pinned user's password, sign-in or certificate cutoff is refused with SQLSTATE 42T03, NOT PROTECTED with 42T04 and DROP USER with 42T05. A name no user's waits until the user is made. Empty pins none. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.",
         )
     }]
 }
