@@ -12,8 +12,10 @@
 //!   checkpoint keeps the log until it is archived (D163).
 //! * `history.rs` is the durable history INFORMATION_SCHEMA shows (D166).
 //! * `points.rs` holds restore points, and a target rescanned.
-//! * `statements.rs` holds the SQL statements, the owner's alone.
+//! * `statements.rs` holds the SQL statements, and `allowed.rs` the node's
+//!   bound on the targets they name (D3050).
 
+mod allowed;
 mod archive;
 mod assemble;
 pub mod chain;

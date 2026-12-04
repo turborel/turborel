@@ -134,8 +134,9 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, a whole `<user property>` or a whole `<certificate cutoff>` is not written |
 | 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
-| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder gives CREATE ROLE it may not use or makes USER_ADMIN a default role |
-| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder or itself |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder gives CREATE ROLE it may not use or makes USER_ADMIN or OPERATOR a default role |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR or itself |
+| 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES

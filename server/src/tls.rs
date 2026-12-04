@@ -85,6 +85,17 @@ pub enum Secured {
     Plain(Box<dyn Transport>),
 }
 
+/// A connection TLS could not secure, as it closed before a byte or its
+/// handshake failed. The stream is given back, any alert sent on it, so
+/// the server closes it as it closes any other, reading what the client
+/// still sends first (`transport/ending.rs`, RULES.md D3090).
+pub struct Unsecured {
+    /// Why it failed.
+    pub why: io::Error,
+    /// The stream, below TLS.
+    pub transport: Box<dyn Transport>,
+}
+
 /// What a connection's TLS handshake tells its authenticators (`Peer`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Handshaken {
@@ -410,9 +421,13 @@ impl Tls {
     ///
     /// # Errors
     ///
-    /// The connection's, if it ends before a byte, or the handshake fails.
-    pub async fn secure(&self, mut transport: Box<dyn Transport>) -> io::Result<Secured> {
-        let first = transport.read_u8().await?;
+    /// The connection's, if it ends before a byte, or the handshake fails,
+    /// with the stream given back, rustls's alert sent on it.
+    pub async fn secure(&self, mut transport: Box<dyn Transport>) -> Result<Secured, Unsecured> {
+        let first = match transport.read_u8().await {
+            Ok(first) => first,
+            Err(why) => return Err(Unsecured { why, transport }),
+        };
         let prefixed = Prefixed { first: Some(first), inner: transport };
         if first != HANDSHAKE {
             return Ok(Secured::Plain(Box::new(prefixed)));
@@ -423,7 +438,8 @@ impl Tls {
         // presented.
         let offered = Arc::clone(&*whole(self.offered.read()));
         let acceptor = TlsAcceptor::from(Arc::clone(&offered.config));
-        let secured = acceptor.accept(prefixed).await?;
+        let secured =
+            acceptor.accept(prefixed).into_fallible().await.map_err(|(why, back)| Unsecured { why, transport: Box::new(back) })?;
         let connection = secured.get_ref().1;
         let presented = connection.peer_certificates().and_then(<[_]>::first);
         let certificate = presented.and_then(|c| common_name(c));
@@ -450,6 +466,10 @@ impl Transport for Prefixed {
 
     fn watch(&self) -> Option<crate::transport::Watch> {
         self.inner.watch()
+    }
+
+    fn half_closes(&self) -> bool {
+        self.inner.half_closes()
     }
 }
 

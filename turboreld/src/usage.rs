@@ -36,7 +36,7 @@ standard input or --password-file:
   user password NAME        a user's new password
   user drop NAME            drop a user
   user owner NAME           make a user the database's owner
-  user grant NAME ROLE      grant a user MONITOR or BACKUP, the owner making the role if missing
+  user grant NAME ROLE      grant a user MONITOR or BACKUP, as the owner
   user list                 every user, the owner marked
   user recover              the owner's new password, its old one lost; on a member of a
                             replica group, stopped, staged for the group's primary to log

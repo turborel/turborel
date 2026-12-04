@@ -577,3 +577,6 @@ mod sorted;
 
 // Ranges of keys loaded apart and joined (RULES.md D1568).
 mod ranges;
+
+// A value read where it lies in its leaf (RULES.md D2906).
+mod read_in_place;

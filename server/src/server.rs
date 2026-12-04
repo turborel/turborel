@@ -56,7 +56,7 @@ use crate::logins::Logins;
 use crate::settings::{MAX_CONNECTIONS, MAX_REFUSALS, SHUTDOWN_TIMEOUT_MS};
 use crate::settings::{count, millis};
 use crate::shown::{Operator, Present, Shown};
-use crate::tls::{Handshaken, Secured, Tls};
+use crate::tls::{Handshaken, Secured, Tls, Unsecured};
 use crate::told::Throttle;
 use crate::transport::{Listener, Transport};
 
@@ -357,14 +357,14 @@ impl Arrival {
     /// is in the clear where TLS is required, which it is told.
     async fn secured(&self, transport: Box<dyn Transport>, peer: Peer, arrived: Instant) -> Option<(Box<dyn Transport>, Peer)> {
         let Some(tls) = &self.tls else { return Some((transport, peer)) };
-        let handshake = self.services.login(arrived, async { tls.secure(transport).await.map_err(|e| broken(e.to_string())) });
+        let handshake = self.services.login(arrived, async { Ok(tls.secure(transport).await) });
         let name = peer.name();
         let told = |e: &SqlError| self.services.database().tell(&Event::TlsFailed { peer: name, message: e.msg.clone() });
         match handshake.await {
-            Ok(Secured::Tls(secured, Handshaken { certificate, issued, end_point, exporter })) => {
+            Ok(Ok(Secured::Tls(secured, Handshaken { certificate, issued, end_point, exporter }))) => {
                 Some((secured, Peer { secure: true, certificate, issued, end_point, exporter, ..peer }))
             }
-            Ok(Secured::Plain(plain)) => {
+            Ok(Ok(Secured::Plain(plain))) => {
                 if tls.required() {
                     self.protocol.refuse(plain, clear()).await;
                     return None;
@@ -372,7 +372,17 @@ impl Arrival {
                 Some((plain, peer))
             }
             // A client whose handshake failed cannot be told why in the
-            // protocol, as TLS has told it. The operator is told.
+            // protocol, as TLS has told it by its alert. The operator is
+            // told. The stream is closed as any is, so a client still
+            // sending its handshake reads the alert before the end on every
+            // platform (RULES.md D3090).
+            Ok(Err(Unsecured { why, transport: mut given })) => {
+                told(&broken(why.to_string()));
+                crate::transport::ending::end(&mut *given).await;
+                None
+            }
+            // The handshake ran past SERVER.LOGIN_TIMEOUT_MS, or the server
+            // hurries, and its stream went with it.
             Err(e) => {
                 told(&e);
                 None

@@ -1,8 +1,10 @@
 //! The first user and its ownership of the database are one log record
 //! (RULES.md D2791), and a user created and its limits, way of signing in
-//! and default role are one too (RULES.md D2793), so no log a crash or a
-//! view change cuts holds users and no owner, or a user without what its
-//! statement gave it.
+//! and default role are one too (RULES.md D2793), as are the limits and
+//! the default role ALTER USER changes (RULES.md D2796), and a user
+//! dropped and its leave to create roles (RULES.md D2798). So no log a
+//! crash or a view change cuts holds users and no owner, or a user
+//! without what its statement gave it.
 
 use std::sync::Arc;
 
@@ -127,6 +129,62 @@ fn a_user_and_what_its_statement_gave_it_are_one_record() {
     let changed = all.iter().position(|(at, _)| *at >= mark).unwrap();
     let cut = following(&all[..=changed]);
     assert_eq!((cut.sign_in("EVE").unwrap(), cut.password_verifier("EVE").unwrap()), (Some(SignIn::Password), Some(b"e".to_vec())));
+}
+
+/// The records of `log`, and where the first record at or after `mark`
+/// is among them.
+fn after(log: &MemoryLog, mark: Lsn) -> (Vec<(Lsn, Record)>, usize) {
+    let all = records(log, Lsn(0));
+    let first = all.iter().position(|(at, _)| *at >= mark).unwrap();
+    (all, first)
+}
+
+/// Verifies: [DESIGN] RULES.md D2796, D2797, D2798. ALTER USER that
+/// changes a user's limits and its default role is one log record, and a
+/// log cut right after it, as a crash or a view change cuts one, holds
+/// both, a limit and the role taken away as given and a limit and a role
+/// set the same. DROP USER of a user that may create roles is one record
+/// too, and a user of its name created later may create none. Regression
+/// test (R-TEST-7). The limits and the role were each a record of their
+/// own, each committed alone, so a log cut after the first held the
+/// limits changed and the old role. DROP USER of such a user was refused,
+/// as the leave it took away was of a user dropped already.
+#[test]
+fn an_alter_user_and_a_drop_are_one_record_each() {
+    let log = Arc::new(MemoryLog::new());
+    let db = Database::new();
+    db.set_credentials(Box::new(Plain)).unwrap();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    db.create_user("OWNER", b"o").unwrap();
+    let s = db.session("OWNER");
+    for sql in ["CREATE ROLE R", "CREATE ROLE Q", "CREATE USER BOB WITH PASSWORD 'b' CONNECTION LIMIT 3 DEFAULT ROLE R"] {
+        exec(&s, sql).unwrap();
+        s.commit().unwrap();
+    }
+    let held = |cut: &Database| (cut.user_limits("BOB").unwrap().connections, cut.default_role("BOB").unwrap());
+    let alters = [
+        ("ALTER USER BOB NO CONNECTION LIMIT NO DEFAULT ROLE", (None, None)),
+        ("ALTER USER BOB CONNECTION LIMIT 5 DEFAULT ROLE Q", (Some(5), Some("Q".to_owned()))),
+    ];
+    for (sql, then) in alters {
+        let mark = log.end();
+        exec(&s, sql).unwrap();
+        s.commit().unwrap();
+        let (all, first) = after(&log, mark);
+        let cut = following(&all[..=first]);
+        assert_eq!((held(&cut), cut.password_verifier("BOB").unwrap()), (then, Some(b"b".to_vec())), "{sql}");
+    }
+    exec(&s, "ALTER USER BOB CREATE ROLE").unwrap();
+    s.commit().unwrap();
+    let mark = log.end();
+    exec(&s, "DROP USER BOB").unwrap();
+    s.commit().unwrap();
+    let (all, first) = after(&log, mark);
+    let apart = all[first..].iter().filter(|(_, record)| matches!(record.change, Change::RoleCreator { .. })).count();
+    assert_eq!(apart, 0, "one record: {:?}", &all[first..]);
+    exec(&s, "CREATE USER BOB WITH PASSWORD 'b'").unwrap();
+    s.commit().unwrap();
+    assert!(exec(&db.session("BOB"), "CREATE ROLE X").is_err());
 }
 
 /// Verifies: [EXTENSION] RULES.md D2791, D3022. The owner's record and the

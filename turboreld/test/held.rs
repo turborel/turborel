@@ -6,7 +6,7 @@
 //! turns its clients away, while the group's links, and the backups of a
 //! user granted BACKUP, go on.
 
-use std::net::{SocketAddr, TcpListener};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Trust};
@@ -23,7 +23,7 @@ const TOLD: &str = "the database is moving, call support";
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether `done` comes true within `PATIENCE`.
-fn eventually(mut done: impl FnMut() -> bool) -> bool {
+pub(crate) fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < PATIENCE {
         if done() {
@@ -35,7 +35,7 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
 }
 
 /// Where `node` listens.
-fn address(node: &Running) -> SocketAddr {
+pub(crate) fn address(node: &Running) -> SocketAddr {
     node.0[0].parse().unwrap()
 }
 
@@ -55,7 +55,7 @@ fn refusal(node: &Running, user: &str) -> Option<String> {
 }
 
 /// The rows of `sql` at `node`, as `user`, or none if refused.
-fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
+pub(crate) fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
     let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return Vec::new() };
     let found = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
     drop(c.query("COMMIT"));
@@ -64,7 +64,7 @@ fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
 }
 
 /// Whether `sql` is done at `node` as `user`, and committed.
-fn done_at(node: &Running, user: &str, sql: &str) -> bool {
+pub(crate) fn done_at(node: &Running, user: &str, sql: &str) -> bool {
     let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return false };
     let taken = c.query(sql).is_ok_and(|o| done(&o) == 0) && c.query("COMMIT").is_ok();
     drop(c.terminate());
@@ -72,14 +72,14 @@ fn done_at(node: &Running, user: &str, sql: &str) -> bool {
 }
 
 /// Stops `node` and waits for its program to end.
-fn stopped(node: Running) {
+pub(crate) fn stopped(node: Running) {
     let (_, stop, thread) = node;
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();
 }
 
 /// The words of a command line, as given.
-fn words(line: &[&str]) -> Vec<String> {
+pub(crate) fn words(line: &[&str]) -> Vec<String> {
     line.iter().map(|w| (*w).to_owned()).collect()
 }
 
@@ -133,6 +133,8 @@ fn sighup_takes_the_hold_again_from_the_file() {
 /// `scratch`, secured by `pki`, held REFUSED if `held`.
 fn member(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_support::tls::Pki, held: bool) -> Vec<String> {
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    // Its port is let go as it is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[me - 1]);
     let mut line = words(&["--dir", &scratch.path(&format!("node{me}")).display().to_string()]);
     let mut set = |name: &str, value: String| line.extend(["--set".to_owned(), format!("{name}={value}")]);
     set("SERVER.PORT", "0".into());
@@ -161,9 +163,7 @@ fn member(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_s
 fn a_backup_promoted_while_held_is_held_by_its_own_node() {
     let scratch = Scratch::new("turboreld-held-group");
     let pki = pki("turboreld-held-pki");
-    let taken: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = taken.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(taken);
+    let ports = turborel_test_support::ports::ports(3);
     let mut nodes: Vec<Running> = (1..=3)
         .map(|me| {
             let mut node = config(&member(&scratch, (me, &ports), &pki, me == 2));
@@ -172,7 +172,7 @@ fn a_backup_promoted_while_held_is_held_by_its_own_node() {
         })
         .collect();
     assert!(eventually(|| done_at(&nodes[0], "OWNER", "CREATE USER B WITH PASSWORD 'b'")), "the first serves and makes B");
-    assert!(done_at(&nodes[0], "OWNER", "CREATE ROLE BACKUP") && done_at(&nodes[0], "OWNER", "GRANT BACKUP TO B"));
+    assert!(done_at(&nodes[0], "OWNER", "GRANT BACKUP TO B"));
     assert_eq!((refusal(&nodes[0], "X"), refusal(&nodes[2], "X")), (None, None), "members not held");
     assert_eq!(refusal(&nodes[1], "X"), Some("08T01".to_owned()), "member 2 held by its own setting");
     stopped(nodes.remove(0));

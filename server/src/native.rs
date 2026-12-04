@@ -96,11 +96,6 @@ const CANCEL_AGAIN: std::time::Duration = std::time::Duration::from_millis(20);
 /// its client gone (RULES.md D335). A request answered sooner is never
 /// looked at.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
-/// \[DESIGN\] How long a refused connection is held after its refusal,
-/// for the client to close it (`Wire::close_refusing`). A client that has
-/// read its refusal closes at once. One that neither sends nor closes holds
-/// a refusal's place (SERVER.MAX_REFUSALS) this long.
-const REFUSED_WITHIN: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// \[DESIGN\] The longest message taken from a client before it is
 /// authenticated, or SERVER.MAX_MESSAGE_BYTES if that is less. It is room
@@ -124,8 +119,10 @@ impl Protocol for Native {
 
     fn refuse(&self, transport: Box<dyn Transport>, why: SqlError) -> Serving {
         Box::pin(async move {
+            // Refused before its Hello is read, which may be in flight, so
+            // the close reads it first (`Wire::close`, RULES.md D3090).
             let mut wire = Wire::new(transport, LOGIN_MESSAGE_BYTES, TypeRegistry::default());
-            wire.close_refusing(&why, REFUSED_WITHIN).await;
+            wire.close_with(&why).await;
         })
     }
 }
@@ -235,7 +232,8 @@ async fn serve(connection: Connection) {
         }
         Ok(())
     };
-    let _ = services.idle(closing).await;
+    // Boxed, as the close's drain makes the future large.
+    let _ = services.idle(Box::pin(closing)).await;
 }
 
 /// A refusal of the connection's establishment (SQLSTATE 08004).

@@ -159,11 +159,21 @@ impl Raw {
         Some(Reply::decode(kind, &body).unwrap())
     }
 
-    /// The failure the server sends, then closes the connection after.
+    /// The failure the server sends, then closes the connection after,
+    /// the end read clean (`ended`).
     pub fn refusal(&mut self) -> Failure {
         let Some(Reply::Error(failure)) = self.receive() else { panic!("no error") };
-        assert!(self.receive().is_none(), "closed after");
+        self.ended();
         failure
+    }
+
+    /// Reads the end of the stream, and fails if the connection was reset
+    /// in its place or more came. A server that closes with what the client
+    /// sent unread resets the connection, and on Windows the client then
+    /// loses what it had not read yet (RULES.md D3090).
+    pub fn ended(&mut self) {
+        let mut more = [0_u8; 1];
+        assert_eq!(self.0.read(&mut more).map_err(|e| e.kind()), Ok(0), "the end, not a reset");
     }
 
     /// Says Hello as `user`, trusted, and takes Ready.

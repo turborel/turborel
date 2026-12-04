@@ -3,8 +3,6 @@
 //! `replication.rs` runs them, each presenting to the other the pair
 //! REPLICATION.TLS_CERTIFICATE and REPLICATION.TLS_KEY name.
 
-use std::net::TcpListener;
-
 use turborel_test_support::Scratch;
 use turborel_test_support::tls::{Identity, Usages, issued, pki};
 
@@ -40,9 +38,7 @@ fn log(scratch: &Scratch, me: usize) -> String {
 fn sighup_takes_a_members_certificate_again() {
     let scratch = Scratch::new("turboreld-member-hangup");
     let (group, stray) = (pki("turboreld-member-hangup-group"), pki("turboreld-member-hangup-stray"));
-    let held: Vec<TcpListener> = (0..2).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(2);
     let own = Identity { chain: scratch.path("second.pem"), key: scratch.path("second.key") };
     let wrong = issued(&stray, "second", Usages::Both);
     std::fs::copy(&wrong.chain, &own.chain).unwrap();

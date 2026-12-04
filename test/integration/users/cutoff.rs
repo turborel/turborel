@@ -186,3 +186,46 @@ fn an_owner_keeps_its_cutoff_through_recovery() {
     drop(db);
     expected(&open());
 }
+
+/// Verifies: [EXTENSION] RULES.md D3022, D2797. A user whose default role
+/// is taken away by ALTER USER and that keeps a certificate cutoff keeps
+/// both, no default role and its cutoff, through a crash, whose recovery
+/// replays the log, and a checkpoint taken after, whatever order the two
+/// statements came in.
+#[test]
+fn a_cutoff_and_no_default_role_survive_a_crash_and_a_replay() {
+    let scratch = Scratch::new("users-cutoff-no-role");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db.set_credentials(Box::new(Reversed)).unwrap();
+        db
+    };
+    let db = open();
+    db.create_user("OWNER", b"OWNER").unwrap();
+    let s = db.session("OWNER");
+    for sql in [
+        "CREATE ROLE R",
+        "CREATE USER ANN WITH PASSWORD 'a' DEFAULT ROLE R",
+        "CREATE USER BOB WITH PASSWORD 'b' DEFAULT ROLE R",
+        "ALTER USER ANN NO DEFAULT ROLE",
+        "ALTER USER ANN REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '1970-01-01 00:00:01'",
+        "ALTER USER BOB REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '1970-01-01 00:00:02'",
+        "ALTER USER BOB NO DEFAULT ROLE",
+    ] {
+        exec(&s, sql).unwrap();
+        s.commit().unwrap();
+    }
+    drop(s);
+    drop(db);
+    let held = |db: &Database| {
+        let of = |u: &str| (db.default_role(u).unwrap(), db.certificate_cutoff(u).unwrap());
+        assert_eq!((of("ANN"), of("BOB")), ((None, Some(1_000_000)), (None, Some(2_000_000))));
+    };
+    let db = open();
+    held(&db);
+    db.checkpoint().unwrap();
+    drop(db);
+    held(&open());
+}

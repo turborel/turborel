@@ -7,7 +7,7 @@
 //! epoch, a timestamp string's zone ignored, and REFUSE NO CERTIFICATES
 //! read as no change. Of the wire, the refusal told as SQLSTATE 28000.
 //! Of the user's record that also gives what follows its verifier
-//! (D2793), the cutoff's flags refused and the cutoff written unflagged.
+//! (D2793), the cutoff left unread and the cutoff written unflagged.
 
 use super::{Mutation, Package};
 
@@ -133,12 +133,12 @@ pub const CUTOFFS: [Mutation; 12] = [
         unit: &[],
     },
     Mutation {
-        name: "cutoff-flags-refused",
+        name: "cutoff-left-unread",
         package: Package::Core,
-        breaks: "a user's record that sets or takes away a cutoff is refused as corrupt, its flags unknown",
+        breaks: "a user's record that sets or takes away a cutoff reads as keeping it, the cutoff's bytes left over",
         file: MADE,
-        original: "if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE | CutoffChange::FLAGS) != 0 ||",
-        replacement: "if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE) != 0 ||",
+        original: "    let cutoff = CutoffChange::read(r, flags)?;",
+        replacement: "    let cutoff = CutoffChange::Kept;",
         integration: &[OWNER],
         unit: &[FLAGS],
     },

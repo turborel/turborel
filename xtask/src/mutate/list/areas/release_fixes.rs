@@ -17,7 +17,7 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 18] = [
+pub const RELEASE_FIXES: [Mutation; 21] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -166,7 +166,7 @@ pub const RELEASE_FIXES: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a user created is logged without its limits, way of signing in and default role, so a log cut after its record holds it without them",
         file: "src/db/users.rs",
-        original: "            let made = UserMade { owns: first, limits, sign_in, role: role.map(str::to_owned), ..UserMade::default() };",
+        original: "            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role, ..UserMade::default() };",
         replacement: "            let made = UserMade { owns: first, ..UserMade::default() };\n            let _ = (limits, sign_in, role);",
         integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
         unit: &[],
@@ -196,9 +196,39 @@ pub const RELEASE_FIXES: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a user's record of an unknown flag, or of no verifier that gives something, is read and not refused as corrupt",
         file: "src/db/users/made.rs",
-        original: "    if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE | CutoffChange::FLAGS) != 0 || (flags & VERIFIER == 0 && flags != 0) {",
+        original: "    if (flags & VERIFIER == 0 && flags != 0) || flags & (ROLE | NO_ROLE) == ROLE | NO_ROLE {",
         replacement: "    if false {",
         integration: &[],
         unit: &["db::users::made::tests::a_users_flags_say_what_its_record_gives"],
+    },
+    Mutation {
+        name: "user-alter-apart",
+        package: Package::Core,
+        breaks: "ALTER USER logs the limits it changes and the default role as two records, so a log cut between them holds one without the other",
+        file: "src/db/users/default_role.rs",
+        original: "            st.define_user(name, verifier.as_deref(), (Act::Change, made))",
+        replacement: "            let _ = verifier;\n            if let Some(limits) = made.limits {\n                st.define_limits(name, limits)?;\n            }\n            match made.role {\n                RoleMade::Kept => Ok(()),\n                RoleMade::To(role) => st.define_default_role(name, Some(&role)),\n                RoleMade::Taken => st.define_default_role(name, None),\n            }",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-role-taken-not-replayed",
+        package: Package::Core,
+        breaks: "replay keeps the default role a user's record takes away, so a user given NO DEFAULT ROLE keeps its old role on a replica",
+        file: "src/db/users/made.rs",
+        original: "            RoleMade::Taken => self.replay_default_role(name, None),",
+        replacement: "            RoleMade::Taken => {}",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &[],
+    },
+    Mutation {
+        name: "dropped-user-creates-roles",
+        package: Package::Core,
+        breaks: "a user dropped keeps its leave to create roles, so a user of its name created later may create roles",
+        file: "src/db/users.rs",
+        original: "            if self.creators.contains(name) {",
+        replacement: "            if false {",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &["db::users::made::tests::a_user_dropped_may_create_roles_no_more"],
     },
 ];
