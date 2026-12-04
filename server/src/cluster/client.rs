@@ -98,8 +98,10 @@ impl LogClient {
                 }
                 Err(e) => {
                     self.primary.store(self.after(node), Ordering::Relaxed);
+                    // A request not asked again may have been taken, its
+                    // answer lost (RULES.md D3115).
                     if !again {
-                        return Err(e);
+                        return Err(e.with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN));
                     }
                     e.msg
                 }
@@ -238,6 +240,12 @@ fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
 }
 
 impl LogClient {
+    /// \[EXTENSION\] The clock it waits by, how long a request is asked
+    /// again, and how long between.
+    pub fn timing(&self) -> (&dyn Clock, Duration, Duration) {
+        (&*self.clock, self.wait.0, self.wait.1)
+    }
+
     /// \[EXTENSION\] The records committed from `from`, of about `most`
     /// bytes, and through where the log is committed.
     ///

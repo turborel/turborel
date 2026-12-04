@@ -21,6 +21,7 @@ use turborel_test_support::Scratch;
 mod bounded;
 mod early;
 mod follow;
+mod lost;
 mod nodes;
 mod simulated;
 mod views;

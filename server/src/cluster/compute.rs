@@ -242,7 +242,7 @@ impl Writer {
     }
 
     /// Serves again if the database's log failed, or an earlier try to
-    /// serve again did (RULES.md D3115). Whether the node goes on: it stops
+    /// serve again did (RULES.md D3116). Whether the node goes on: it stops
     /// once another writer holds the range.
     fn watch_once(&self) -> bool {
         let failure = self.db.log_failure();

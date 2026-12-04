@@ -36,6 +36,8 @@ use turborel_replication::Lsn;
 
 use super::client::LogClient;
 
+mod settle;
+
 /// \[DESIGN\] The bytes of records a read asks for at once.
 const READ_BYTES: u32 = 1 << 20;
 
@@ -46,6 +48,8 @@ pub struct ServiceLog {
     epoch: AtomicU64,
     /// The nonce of its writer, as its claim names it.
     nonce: AtomicU64,
+    /// Where its writer takes clients, as its claim names it.
+    address: Mutex<String>,
     /// The position after the last record it knows.
     end: AtomicU64,
     /// Through where it knows the group committed.
@@ -123,6 +127,7 @@ impl ServiceLog {
             client,
             epoch: AtomicU64::new(0),
             nonce: AtomicU64::new(0),
+            address: Mutex::default(),
             end: AtomicU64::new(1),
             committed: AtomicU64::new(0),
             held: Mutex::default(),
@@ -146,6 +151,7 @@ impl ServiceLog {
     pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
         let epoch = self.client.claim(nonce, address)?;
         self.nonce.store(nonce, Ordering::Release);
+        address.clone_into(&mut self.address.lock().unwrap_or_else(PoisonError::into_inner));
         self.epoch.store(epoch, Ordering::Release);
         self.end.fetch_max(epoch.saturating_add(1), Ordering::AcqRel);
         self.committed.fetch_max(epoch, Ordering::AcqRel);
@@ -216,7 +222,14 @@ impl Log for ServiceLog {
         if epoch == 0 {
             return Err(read_only());
         }
-        let (view, positions) = self.client.append((epoch, self.nonce.load(Ordering::Acquire)), records)?;
+        let from = Lsn(self.end.load(Ordering::Acquire));
+        let (view, positions) = match self.client.append((epoch, self.nonce.load(Ordering::Acquire)), records) {
+            Ok(appended) => appended,
+            // An answer lost leaves the append unknown until settled.
+            Err(e) => {
+                return if e.state == Some(SqlState::TRANSACTION_RESOLUTION_UNKNOWN) { self.settled(from, records, e) } else { Err(e) };
+            }
+        };
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let mut unsynced = self.unsynced.lock().unwrap_or_else(PoisonError::into_inner);
         for (at, record) in positions.iter().zip(records) {

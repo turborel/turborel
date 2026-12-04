@@ -1295,6 +1295,8 @@ as the core of its verification approach (§8).
 | D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
 | D3113 | A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread |
 | D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
+| D3115 | An append whose answer was lost is settled before the database is told |
+| D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -40708,6 +40710,33 @@ end of the log. The node reads again a tick later until a log node tells
 it the log committed through its claim, and fails once its patience is
 spent rather than write without those records. The same holds when it
 claims again after a commit in doubt.
+
+#### D3115. An append whose answer was lost is settled before the database is told
+
+A writer's append is asked of the primary once, as a record taken twice
+would stand twice in the log. If its answer is lost the primary may have
+taken the records, and a database told the append failed rolls the
+transaction back, while a commit record the group took commits it for
+every node that reads the log. So the append is settled first. The
+writer fences it by taking its claim again, when the claim in force is
+still its own, or by the later claim in force when another writer's is,
+as no record of an earlier claim is taken after a later one. It then
+reads the log through that claim. The append is done at the positions
+where its records stand together, committed, or failed if they stand
+nowhere. A fence or a read that does not answer within CLUSTER.LOG_WAIT_MS
+fails the append as a connection lost, and the database refuses changes
+until its node serves again.
+
+#### D3116. A compute node whose try to serve again failed tries again at its next watch
+
+A compute node whose sync failed deposes its database, claims its range
+again, reopens in place and replays the log through its claim (D3107,
+D3114). Any of those steps may fail while the log nodes choose a primary
+or the claim's commit is not answered. A database reopened stands
+following, so it reports no failed log, and the node does not wait on
+one. It notes whether its database writes, and a watch that finds it
+does not tries to serve again, until it serves or another writer holds
+the range.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

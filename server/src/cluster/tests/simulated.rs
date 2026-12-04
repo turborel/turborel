@@ -427,3 +427,23 @@ fn page_and_compute_nodes_converge_over_a_simulated_log() {
         }
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D3115. The run of seed 12, where the
+/// answer to a commit record's append is lost after the primary took it,
+/// leaves the page node and the compute node holding the same rows.
+/// Regression test (R-TEST-7): the append was told failed and the compute
+/// node rolled the transaction back, while the page node committed it.
+#[test]
+fn an_append_whose_answer_was_lost_leaves_no_node_apart() {
+    converge(12_u64);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3116. The run of seed 207, where a
+/// compute node's try to serve again fails after its database was
+/// reopened, has the node serve again and commit enough rows. Regression
+/// test (R-TEST-7): the database stood following, reporting no failed
+/// log, and the node never tried again.
+#[test]
+fn a_writer_whose_try_to_serve_again_failed_serves_at_its_next_watch() {
+    converge(207_u64);
+}

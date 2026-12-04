@@ -7,13 +7,14 @@
 //! a sync answered short taken as committed, a group a peer's link opens,
 //! its refusal told at each try, a record of an ended view taken as
 //! committed by a later view's commit, a writer promoted short of its
-//! claim, and a whole number given a text setting on the command line (RULES.md
-//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114).
+//! claim, an append whose answer was lost told failed, a writer that
+//! does not serve again after a failed try, and a whole number given a text setting on the command line (RULES.md
+//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114, D3115, D3116).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 16] = [
+pub const CLUSTER: [Mutation; 18] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -173,5 +174,28 @@ pub const CLUSTER: [Mutation; 16] = [
         replacement: "        if committed >= Lsn(0) {",
         integration: &[],
         unit: &["cluster::tests::follow::a_writer_replays_through_its_claim_though_a_read_comes_from_a_node_behind"],
+    },
+    Mutation {
+        name: "cluster-lost-append-failed",
+        package: Package::Server,
+        breaks: "an append the group took whose answer was lost is told failed, so the database rolls back a transaction the log commits",
+        file: "server/src/cluster/service_log.rs",
+        original: "return if e.state == Some(SqlState::TRANSACTION_RESOLUTION_UNKNOWN) {",
+        replacement: "return if e.state == Some(SqlState::CONNECTION_FAILURE) && e.code == Code::Api {",
+        integration: &[],
+        unit: &[
+            "cluster::tests::lost::an_append_taken_whose_answer_was_lost_is_told_done",
+            "cluster::tests::simulated::an_append_whose_answer_was_lost_leaves_no_node_apart",
+        ],
+    },
+    Mutation {
+        name: "cluster-serve-again-once",
+        package: Package::Server,
+        breaks: "a compute node whose try to serve again failed never tries again, its database left following",
+        file: "server/src/cluster/compute.rs",
+        original: "        if failure.is_none() && self.serving.load(Ordering::Acquire) {",
+        replacement: "        if failure.is_none() {",
+        integration: &[],
+        unit: &["cluster::tests::simulated::a_writer_whose_try_to_serve_again_failed_serves_at_its_next_watch"],
     },
 ];

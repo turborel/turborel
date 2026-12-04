@@ -89,6 +89,13 @@ of its node and the node stops at once. The writer asks again while it
 is told a position short of its record, and short when its wait ends,
 the record is in doubt, never committed.
 
+An append whose answer is lost may have been taken, and the database
+told it failed would roll back a transaction the log commits. So the
+writer settles it before it answers (`service_log/settle.rs`, D3115).
+It fences the append by its claim taken again, or by another writer's
+later claim, reads the log through that claim, and tells the append
+done where its records stand, or failed.
+
 A client finds a range's writer by the claim. A log node's status of a
 group names the address of the claim in force, so a writer started
 elsewhere is found once it claims.
@@ -127,7 +134,9 @@ the log through its claim and is promoted, its log the service's. A read
 answered by a log node behind the group tells the log committed short of
 the claim, and is asked again a tick later rather than taken for the end
 of the log, so the node holds every record the writer before it
-committed (`cluster/follow.rs`, D3114).
+committed (`cluster/follow.rs`, D3114). A node whose try to serve again
+fails, with its database reopened and so reporting no failed log, notes
+that it does not write and tries again at its next watch (D3116).
 
 So a compute node starts, serves and stops with no local state, and one
 is added, removed or replaced with nothing moved but the pages it reads.
@@ -207,7 +216,7 @@ page node that follows it, and by a compute node started in its place.
 
 ## See also
 
-- Decisions D25, D1621 and D3100 to D3114 in RULES.md.
+- Decisions D25, D1621 and D3100 to D3116 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `client/src/ranges` for
