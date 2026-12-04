@@ -387,7 +387,7 @@ fn converge(seed: u64) -> (Vec<u64>, u64) {
     let again = run.compute_node();
     assert!(run.computes.last().map(|(node, _)| node.epoch()).unwrap() > first);
     let all = run.eventually(|| holds_all(&again, &committed));
-    assert!(all, "the second compute node holds every row committed: {}", lacking(&run, &again, &committed));
+    assert!(all, "the second compute node holds every row committed: {}", lacking(&mut run, &again, &committed));
     let violation = run.sim.violation.lock().unwrap_or_else(PoisonError::into_inner).clone();
     assert_eq!(violation, None, "the log group stays safe");
     for (node, _) in &run.computes {
