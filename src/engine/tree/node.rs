@@ -126,6 +126,8 @@ const LEN: usize = 2;
 const SLOT: usize = 4;
 const NO_PAGE: u64 = u64::MAX;
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a B-link tree node is malformed: {why}"))
 }

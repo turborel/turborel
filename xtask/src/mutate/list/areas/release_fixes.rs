@@ -4,12 +4,14 @@
 //! the other standards it cites apart. The graph algorithms' threads are
 //! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
 //! back. An installed package's file that cannot be read is refused. The
-//! program lets go of its database and its log as it returns.
+//! program lets go of its database and its log as it returns. The builder
+//! of a malformed stored field's error is cold, so the reads of a field
+//! stay small enough to inline (D2880).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 9] = [
+pub const RELEASE_FIXES: [Mutation; 10] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -102,5 +104,15 @@ pub const RELEASE_FIXES: [Mutation; 9] = [
         replacement: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).clone());",
         integration: &["closed::the_program_closes_its_log_as_it_returns"],
         unit: &[],
+    },
+    Mutation {
+        name: "corrupt-not-cold",
+        package: Package::Core,
+        breaks: "the builder of a malformed stored field's error is not cold, so it is inlined into each read of a field (D2880)",
+        file: "src/bytes.rs",
+        original: "    #[cold]\n    #[inline(never)]\n    pub fn corrupt(",
+        replacement: "    #[inline(never)]\n    pub fn corrupt(",
+        integration: &[],
+        unit: &["bytes::tests::every_builder_of_an_error_is_cold"],
     },
 ];

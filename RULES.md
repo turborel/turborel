@@ -1179,6 +1179,7 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 
 ### The project
 
@@ -38347,6 +38348,32 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2880. An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it
+
+Each read of a stored field, a stored XML value's or a geometry's,
+returns a `Result` and builds its error in a branch the read never takes
+on a sound value. The compiler weighs a read by the code of both its
+branches when it decides whether to inline it into the loop that calls
+it. Once an error became smaller (D1585), the builder of a malformed
+field's error (`Reader::corrupt` in `bytes.rs`) was small enough to
+inline into `Reader::take`. That made `take` too large to inline into the
+reads of a byte, a word or a string, so each field of an XML value's
+events, of its decoding and of an XML index's lookups was a call, and so
+was each number of a geometry read (`geometry/model/decode.rs`). Nothing
+in the code read had changed, and its decoding took far longer.
+
+So the error is marked as the path not taken. `SqlError::new` and
+`SqlError::at` are `#[cold]`, which marks every branch that builds an
+error as unlikely and keeps the builder from being inlined into it. Each
+builder of a malformed form's error, each `corrupt` or `wrong` that gives
+a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
+the room, so its formatting stays out of the read. A read's sound path is
+then its whole weight, and it inlines whatever its error costs.
+
+A test reads the source and fails if `new`, `at` or such a builder is not
+cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`.
 
 ## 2. Project layout
 

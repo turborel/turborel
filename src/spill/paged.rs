@@ -158,6 +158,8 @@ fn value_of(file: &ScratchFile, entry: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
+#[cold]
+#[inline(never)]
 fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a spilled entry is malformed")
 }

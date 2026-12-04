@@ -99,6 +99,8 @@ const STRIPES: u64 = 64;
 const SEGMENT: usize = 1_024;
 
 /// The error for a page that is not one of a hash table's.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a hash table is malformed: {why}"))
 }
