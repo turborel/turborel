@@ -1,15 +1,17 @@
 //! \[DESIGN\] The processors the process may run on, as a set (RULES.md
-//! D3070). Linux keeps an affinity for each thread, not for the process,
-//! and a program or a tool that spreads threads over processors may hold
-//! each thread to one of them, the first among them, while the process may
-//! run on many. What any thread may run on now, joined, sees no more than
-//! the processors its threads hold. So the set is the processors the
-//! process started on, as its first thread's affinity was first read,
-//! with every processor any of its threads may run on now, within the
-//! processors its control group's cpuset gives now. A cpuset narrowed, as
-//! a container's is, narrows it at once. An affinity widened for every
-//! thread, as `taskset -a -p` widens it, widens it. A thread held to fewer
-//! processors, the first or a session's (RULES.md D682), leaves it.
+//! D3070). Linux keeps an affinity for each thread, not for the process.
+//! A thread held to one processor is placed there, as a program that
+//! embeds the database may place its first thread, or a tool that spreads
+//! a process's threads over processors places each, and says nothing of
+//! what the process may use. So the set is every processor any thread
+//! allowed more than one may run on. If every thread is held to one, it is
+//! the processors the process started on, as its first thread's affinity
+//! was first read, and if that read found none, those its threads hold.
+//! It is within the processors its control group's cpuset gives. A cpuset
+//! narrowed or widened, as a container's is, moves it at once, and so does
+//! an affinity given every thread, as `taskset -a -p` gives it, of more
+//! than one processor. A thread held to fewer, the first or a session's
+//! (RULES.md D682), leaves it.
 //!
 //! A set is kept as the ranges of processors it holds, sorted and joined,
 //! so a list of `0-3,6` is two ranges and no processor is counted twice.
@@ -37,6 +39,25 @@ pub(super) type Spans = Vec<Span>;
 /// D3070). It is written once, as `OnceLock` allows.
 static STARTED: OnceLock<Spans> = OnceLock::new();
 
+/// The affinities of the process's threads, joined.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Held {
+    /// Those of the threads allowed more than one processor.
+    pub(super) wide: Spans,
+    /// Those of every thread.
+    pub(super) all: Spans,
+}
+
+impl Held {
+    /// What a thread of the affinity `spans` adds.
+    fn add(&mut self, spans: &[Span]) {
+        if count(spans) > 1 {
+            self.wide = joined(self.wide.iter().chain(spans).copied().collect());
+        }
+        self.all = joined(self.all.iter().chain(spans).copied().collect());
+    }
+}
+
 /// The processors the process may run on now, read by `read`, as the
 /// module says, or `None` if no affinity can be read.
 pub(super) fn allowed(read: &dyn Fn(&str) -> Option<String>, groups: Option<&str>) -> Option<Spans> {
@@ -44,18 +65,26 @@ pub(super) fn allowed(read: &dyn Fn(&str) -> Option<String>, groups: Option<&str
     let started = STARTED.get_or_init(|| first.clone().unwrap_or_default());
     let threads: Option<Vec<String>> =
         std::fs::read_dir(TASKS).ok().map(|dir| dir.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect());
-    let now = threads.and_then(|ids| of_threads(&ids, read)).or(first)?;
+    let held = threads.and_then(|ids| of_threads(&ids, read)).or_else(|| {
+        let mut alone = Held::default();
+        alone.add(&first?);
+        Some(alone)
+    })?;
     let cpuset = groups.and_then(|g| cpuset_of(g, read));
-    Some(within(started, &now, cpuset.as_deref()))
+    Some(chosen(started, &held, cpuset.as_deref()))
 }
 
-/// The processors `started` and `now` hold together, within `cpuset` if
-/// there is one.
-pub(super) fn within(started: &[Span], now: &[Span], cpuset: Option<&[Span]>) -> Spans {
-    let both = joined(started.iter().chain(now).copied().collect());
+/// The set of a process that started on `started` and whose threads hold
+/// `held`, within `cpuset` if there is one, as the module says.
+pub(super) fn chosen(started: &[Span], held: &Held, cpuset: Option<&[Span]>) -> Spans {
+    let set = match (held.wide.is_empty(), started.is_empty()) {
+        (false, _) => &held.wide[..],
+        (true, false) => started,
+        (true, true) => &held.all[..],
+    };
     match cpuset {
-        Some(given) => common(&both, given),
-        None => both,
+        Some(given) => common(set, given),
+        None => set.to_vec(),
     }
 }
 
@@ -64,21 +93,21 @@ pub(super) fn list_of(status: &str) -> Option<&str> {
     status.lines().find_map(|l| l.strip_prefix(ALLOWED)).map(str::trim)
 }
 
-/// The processors any of the threads `ids` may run on, their statuses
-/// read by `read`. A thread that ended as they were listed has no status
-/// and is passed over, and one whose list is not of numbers adds none.
-/// `None` if no status names its list.
-pub(super) fn of_threads(ids: &[String], read: &dyn Fn(&str) -> Option<String>) -> Option<Spans> {
-    let mut spans = Vec::new();
+/// The affinities of the threads `ids`, their statuses read by `read`. A
+/// thread that ended as they were listed has no status and is passed over,
+/// and one whose list is not of numbers adds none. `None` if no status
+/// names its list.
+pub(super) fn of_threads(ids: &[String], read: &dyn Fn(&str) -> Option<String>) -> Option<Held> {
+    let mut held = Held::default();
     let mut named = false;
     for id in ids {
         let Some(status) = read(&format!("{TASKS}/{id}/status")) else { continue };
         if let Some(list) = list_of(&status) {
-            spans.extend(spans_of(list).unwrap_or_default());
+            held.add(&spans_of(list).unwrap_or_default());
             named = true;
         }
     }
-    named.then(|| joined(spans))
+    named.then_some(held)
 }
 
 /// The processors the cpuset of the control groups `groups` names gives,

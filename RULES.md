@@ -1183,7 +1183,7 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
-| D3070 | The processors counted are those the process started on with those any thread may run on now, within its cpuset |
+| D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
 
 ### The project
 
@@ -16348,8 +16348,9 @@ outside any statement (D405). A thread held to fewer processors than
 its process, as a session's thread may be, sees only those. Were the
 system asked by such a thread, every part after could be planned for
 those few. So on Linux the count is the process's, read of the
-processors it started on and its threads may run on now, within its
-cpuset (D3070), and its control groups' quotas whatever thread asks,
+processors its threads allowed more than one may run on, or else those
+it started on, within its cpuset (D3070), and its control groups'
+quotas whatever thread asks,
 and elsewhere it is asked as the database starts, by the thread
 starting it (D2520, `threads/processors.rs`).
 
@@ -36687,8 +36688,9 @@ So the count is kept with the database and asked again as any of its
 settings changes and as a program asks, as `turboreld` does on SIGHUP
 (`threads/processors.rs`, `db/settings/live.rs`,
 `Database::reread_processors`). On Linux it is the process's, whatever thread asks
-(D682). That is the processors it started on with those any of its
-threads may run on now, within its control group's cpuset (D3070), no more
+(D682). That is the processors its threads allowed more than one may
+run on, as `taskset -a -p` sets them, or else those it started on, within
+its control group's cpuset (D3070), no more
 than the least quota of its control group and each parent's, rounded
 up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
 `cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
@@ -38444,7 +38446,7 @@ the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
 
-#### D3070. The processors counted are those the process started on with those any thread may run on now, within its cpuset
+#### D3070. The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset
 
 On Linux the processors a database counts (D2520) were those its
 process's first thread may run on, read whatever thread asks (D682).
@@ -38456,32 +38458,34 @@ and EXECUTOR.WORKERS of 0 planned every statement after that setting
 change on one thread. A run of a bench under such a tool planned its
 joins in parallel or not by whether the tool had yet held the first
 thread when a setting changed, and its joins of tables many times their
-pool ran far slower when not. Joining what every thread may run on now
-is not enough, as under such a tool each thread holds one processor and
-the threads together may hold only a few.
+pool ran far slower when not. Joining what every thread may run on is
+not enough, as under such a tool the threads together may hold only a
+few processors.
 
-So the set counted is the processors the process started on, as its
-first thread's affinity was first read, with every processor any of its
-threads may run on now, within the processors its control group's
-cpuset gives now (`threads/processors/allowed.rs`). The start is read
-once in the life of the process, as the first database asks, before a
-program or a tool has held any thread. Each thread's status under
-`/proc/self/task` names its list (`Cpus_allowed_list`), and a thread
-that ends as they are read is passed over. The cpuset is the nearest
-group's that gives one, the process's own or a parent's, of version 2
+So a thread held to one processor is taken as placed there, which says
+nothing of what the process may use. The set counted is every processor
+any thread allowed more than one may run on. If every thread is held to
+one, it is the processors the process started on, as its first thread's
+affinity was first read, once in the life of the process, as the first
+database asks, before a program or a tool has held any thread. If that
+read found none, it is those the threads hold. The set is within the
+processors the control group's cpuset gives, of the nearest group that
+gives one, the process's own or a parent's, of version 2
 (`cpuset.cpus.effective`) or of version 1's cpuset hierarchy
 (`cpuset.effective_cpus`). Each processor is counted once, and the
-quota then bounds the count, as before (D2520).
+quota then bounds the count, as before (D2520). Each thread's status
+under `/proc/self/task` names its list (`Cpus_allowed_list`), and a
+thread that ends as they are read is passed over
+(`threads/processors/allowed.rs`).
 
-A container's cpuset narrowed narrows the count at once, and a quota
-changed changes it. An affinity widened for every thread, as `taskset
--a -p` widens it, widens it. A thread held to fewer processors than the
-process, a session's (D682) or the first, leaves it. An affinity
-narrowed below the start for every thread leaves the start counted, so
-an operator narrows a running server by its control group, whose
-cpuset or quota the count follows. The statuses cost a file a thread,
-read only as a setting changes or a program asks, never as a statement
-is planned (D405).
+A cpuset or a quota changed, as a container's is, moves the count at
+once. An affinity given every thread, as `taskset -a -p` gives it, moves
+it when it is of more than one processor. A thread held to one, the
+first or a session's (D682), leaves it. An operator who holds a running
+server to one processor does so by its control group's cpuset or quota,
+which the count follows. The statuses cost a file a thread, read only
+as a setting changes or a program asks, never as a statement is planned
+(D405).
 
 ## 2. Project layout
 

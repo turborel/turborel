@@ -10,9 +10,9 @@
 //! (RULES.md D682), so the thread's own affinity, which the standard
 //! library reads, would undercount, and so may the first thread's, as a
 //! program or a tool spreading threads over processors may hold it to
-//! one. The affinity is the processors the process started on with those
-//! any of its threads may run on now, within its control group's cpuset
-//! (`allowed.rs`, RULES.md D3070). The quota is the least of the control
+//! one. The affinity is the processors its threads allowed more than one
+//! may run on, or those it started on if every thread is held to one,
+//! within its control group's cpuset (`allowed.rs`, RULES.md D3070). The quota is the least of the control
 //! group's and each of its parents', ceilinged, of version 2 (`cpu.max`)
 //! or 1 (`cpu.cfs_quota_us` over `cpu.cfs_period_us`), mounted where
 //! systems mount them, `/sys/fs/cgroup`. Elsewhere, or if those files

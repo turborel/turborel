@@ -225,22 +225,32 @@ fn sighup_takes_tls_again() {
     assert!(std::fs::read_to_string(&log).unwrap().contains(r#""event":"tls_reloaded""#));
 }
 
-/// Verifies: [DESIGN] RULES.md D2520. On Linux, SIGHUP has the server
-/// count again the processors it may run on, so the default of
-/// SERVER.WORKERS follows an affinity narrowed to one processor while it
-/// runs, four workers, and widened again, the count before. It is set by
-/// `taskset` on the process, as an operator does. A machine of one
-/// processor, or without `taskset`, has no affinity to narrow, and the
-/// unit tests count simulated ones instead.
+/// Verifies: [DESIGN] RULES.md D2520, D3070. On Linux, SIGHUP has the
+/// server count again the processors it may run on, so the default of
+/// SERVER.WORKERS follows an affinity given every thread of the process,
+/// narrowed to two processors while it runs, eight workers, and widened
+/// again, the count before. It is set by `taskset -a` on the process, as
+/// an operator does. A thread held to one processor is placed, not
+/// counted, so the narrowing takes two (D3070). A machine of fewer than
+/// three processors, or without `taskset`, has no affinity to narrow so,
+/// and the unit tests count simulated ones instead.
 #[cfg(target_os = "linux")]
 #[test]
 fn sighup_counts_the_processors_again() {
     let pid = std::process::id().to_string();
     let affinity =
-        |list: &str| std::process::Command::new("taskset").args(["-p", "-c", list, &pid]).output().is_ok_and(|o| o.status.success());
+        |list: &str| std::process::Command::new("taskset").args(["-a", "-p", "-c", list, &pid]).output().is_ok_and(|o| o.status.success());
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let before = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_owned();
-    if before == "0" || !affinity(&before) {
+    let each: Vec<String> = before
+        .split(',')
+        .flat_map(|part| {
+            let (first, last) = part.split_once('-').unwrap_or((part, part));
+            first.parse::<usize>().unwrap()..=last.parse::<usize>().unwrap()
+        })
+        .map(|n| n.to_string())
+        .collect();
+    if each.len() < 3 || !affinity(&before) {
         return;
     }
     let line = ["--memory", "--set", "SERVER.PORT=0", "--set", "SERVER.TRUST_LOCAL=ON"];
@@ -257,11 +267,11 @@ fn sighup_counts_the_processors_again() {
             default() == want
         })
     };
-    assert!(affinity("0"));
-    let narrowed = becomes("4");
+    assert!(affinity(&each[..2].join(",")));
+    let narrowed = becomes("8");
     assert!(affinity(&before));
     let widened = becomes(&first);
-    assert!(narrowed && widened, "four workers on one processor, then {first} again");
+    assert!(narrowed && widened, "eight workers on two processors, then {first} again");
     c.terminate().unwrap();
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();

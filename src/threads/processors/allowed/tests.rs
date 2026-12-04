@@ -17,26 +17,40 @@ fn set(list: &str) -> Spans {
     spans_of(list).unwrap()
 }
 
+/// What threads of the affinities `lists` hold.
+fn held(lists: &[&str]) -> Held {
+    let mut held = Held::default();
+    for list in lists {
+        held.add(&set(list));
+    }
+    held
+}
+
 /// Verifies: [DESIGN] RULES.md D3070. A process started on eight
 /// processors whose threads a tool spreading them holds each to one, the
 /// first among them, may still run on the eight. Counting what its threads
-/// hold now, or its first thread alone, gave fewer, and its statements
-/// were planned for them; this failed before the fix (R-TEST-7). An
-/// affinity widened for every thread widens the set, a cpuset narrows it,
-/// and a process whose start was not read has what its threads hold.
+/// hold, or its first thread alone, gave fewer, and its statements were
+/// planned for them; this failed before the fix (R-TEST-7). A first thread
+/// held to one beside threads allowed many leaves what those may run on,
+/// an affinity given every thread of more than one processor is followed,
+/// narrowed or widened, a cpuset narrows the set, and a process whose
+/// start was not read and whose threads are each held to one has those.
 #[test]
-fn the_set_is_the_start_with_the_threads_now_within_the_cpuset() {
+fn the_set_is_of_the_threads_allowed_many_or_else_the_start() {
     let started = set("0,2,4,6,8,10,12,14");
-    assert_eq!(count(&within(&started, &set("2,6"), None)), 8, "threads each held to one");
-    assert_eq!(count(&within(&set("0-3"), &set("0-7"), None)), 8, "every thread widened");
-    assert_eq!(within(&started, &set("2"), Some(set("0-3").as_slice())), set("0,2"), "a cpuset narrowed");
-    assert_eq!(count(&within(&Vec::new(), &set("1-2"), None)), 2, "no start read");
+    assert_eq!(count(&chosen(&started, &held(&["2", "6", "10"]), None)), 8, "threads each held to one");
+    assert_eq!(count(&chosen(&started, &held(&["0", "0-15"]), None)), 16, "the first held to one");
+    assert_eq!(chosen(&started, &held(&["0-1", "0-1"]), None), set("0-1"), "every thread narrowed");
+    assert_eq!(chosen(&set("0-1"), &held(&["0-7"]), None), set("0-7"), "every thread widened");
+    assert_eq!(chosen(&started, &held(&["2"]), Some(set("0-3").as_slice())), set("0,2"), "a cpuset narrowed");
+    assert_eq!(chosen(&Vec::new(), &held(&["1", "2"]), None), set("1-2"), "no start read");
 }
 
 /// Verifies: [DESIGN] RULES.md D3070. The threads' affinities are joined,
-/// each processor counted once. A thread that ended as they were listed is
-/// passed over, one whose list is not of numbers adds none, and threads
-/// none of whose statuses names its list give none.
+/// each processor counted once, those of threads allowed more than one
+/// apart. A thread that ended as they were listed is passed over, one
+/// whose list is not of numbers adds none, and threads none of whose
+/// statuses names its list give none.
 #[test]
 fn the_threads_affinities_are_joined() {
     let system = reader(&[
@@ -47,10 +61,11 @@ fn the_threads_affinities_are_joined() {
         ("/proc/self/task/15/status", "Cpus_allowed_list:\tz\n"),
     ]);
     let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
-    assert_eq!(of_threads(&ids(&["10", "11", "12", "13", "14", "15"]), &system), Some(set("0-9,12")));
-    assert_eq!(of_threads(&ids(&["10"]), &system), Some(set("2")), "the first alone");
+    let every = of_threads(&ids(&["10", "11", "12", "13", "14", "15"]), &system).unwrap();
+    assert_eq!((every.wide, every.all), (set("0-9,12"), set("0-9,12")));
+    assert_eq!(of_threads(&ids(&["10"]), &system), Some(Held { wide: Vec::new(), all: set("2") }), "the first alone");
     assert_eq!(of_threads(&ids(&["13", "14"]), &system), None, "no list");
-    assert_eq!(of_threads(&ids(&["15"]), &system), Some(Vec::new()), "a list not of numbers");
+    assert_eq!(of_threads(&ids(&["15"]), &system), Some(Held::default()), "a list not of numbers");
 }
 
 /// Verifies: [DESIGN] RULES.md D3070. A version 2 group's cpuset is its

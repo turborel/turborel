@@ -244,9 +244,12 @@ a certificate renewed in place secures the connections after
 ([TLS](06-network.md#tls)), and those each replica presents to its group's
 other members ([Certificates of the members](09-replication.md#certificates-of-the-members)).
 It has each database served count again the processors the server may
-run on. They are those it started on, as `taskset -c` gives them, with
-any its threads are given since, as `taskset -a -p` gives them, within
-its control group's cpuset, and no more than the group's quota. The default of SERVER.WORKERS and the threads parallel
+run on. They are those its threads may run on, as `taskset -a -p` gives
+them, within its control group's cpuset, and no more than the group's
+quota. A thread held to one processor is taken as placed there and not
+counted, and if every thread is, the processors the server started on
+are counted. To hold a running server to one processor, narrow its
+control group's cpuset or quota. The default of SERVER.WORKERS and the threads parallel
 statements use follow the count, so a container given more or fewer
 processors uses them without a restart
 ([Limits on connections](06-network.md#limits-on-connections)).
