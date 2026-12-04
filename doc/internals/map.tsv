@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
-01-system	tree	turboreld/src	b5f379f659f3c80c	the server tree gained the modules of owner recovery and of a member taken out, which chapter 12 describes, and no part chapter 1 names moved
+01-system	tree	turboreld/src	b9ff4cc604338b98	turboreld gains the memory source it follows and the modules of owner recovery and of a member taken out, and no part chapter 1 names moved
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -585,7 +585,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	aff1a4dba6e72611	
+10-runtime	chapter	-	1064c59eae5ed45b	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
