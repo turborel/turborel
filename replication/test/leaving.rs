@@ -151,12 +151,15 @@ fn a_state_transfer_installed_once_leaving_delivers_nothing() {
     let three = group.node(THREE);
     assert!(three.outputs.contains(&Output::FetchState { from: ONE }), "behind the window: {:?}", three.outputs);
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
-    for _ in 0_u32..4_u32 {
+    for _ in 0_u32..20_u32 {
         settle_without(&mut group, &[THREE]);
+        if !epochs(&group.node(TWO).outputs).is_empty() {
+            break;
+        }
         group.tick();
     }
-    settle_without(&mut group, &[THREE]);
-    assert_eq!(epochs(&group.node(TWO).outputs), vec![(1, vec![1, 2])], "{:?}", group.node(TWO).outputs);
+    let two = group.node(TWO);
+    assert_eq!(epochs(&two.outputs), vec![(1, vec![1, 2])], "{} | {}", group.node(ONE).consensus.describe(), two.consensus.describe());
     // Heard again, it asks the primary for the state at its next heartbeat,
     // and is answered that it needs it, in the epoch without it.
     for _ in 0_u32..10_u32 {

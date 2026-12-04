@@ -32,6 +32,20 @@ enum Membership {
     Removed,
 }
 
+/// How far a replica's leaving the group was told and checked (RULES.md
+/// D3333).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    /// It learned no epoch without it since it last started.
+    Staying,
+    /// It learned an epoch without it, and has not told it was removed.
+    Untold,
+    /// It told it was removed, its database not yet found refusing.
+    Told,
+    /// Its database was found refusing statements once it was told.
+    Checked,
+}
+
 /// One replica of the run, as the world keeps it.
 pub struct Node {
     /// Which it is.
@@ -64,12 +78,8 @@ pub struct Node {
     /// Its node's setting of the members. It is the last configuration it
     /// entered naming it, or for a spare the members as it joined.
     setting: Vec<ReplicaId>,
-    /// Whether, since it last started, it learned an epoch that does not
-    /// name it and has not yet told it was removed (RULES.md D3333).
-    leaving_untold: bool,
-    /// Whether its database was found refusing statements once it told it
-    /// was removed.
-    refusal_checked: bool,
+    /// How far its leaving was told and checked.
+    leaving: Leaving,
 }
 
 /// What a moment did that the drivers' side carries out. It names the
@@ -151,8 +161,7 @@ impl World {
                     membership: if joined { Membership::Joined } else { Membership::Spare },
                     epoch: 0,
                     setting: members.clone(),
-                    leaving_untold: false,
-                    refusal_checked: false,
+                    leaving: Leaving::Staying,
                 }
             })
             .collect();
@@ -255,7 +264,7 @@ impl World {
             if members.contains(&id) {
                 node.setting.clone_from(&members);
             } else if node.membership == Membership::Joined {
-                node.leaving_untold = true;
+                node.leaving = Leaving::Untold;
             }
         }
         if new && epoch == self.epochs.latest() {
@@ -297,23 +306,27 @@ impl World {
             node.membership = Membership::Removed;
             self.report.removed += 1;
         }
-        if let Some(node) = self.nodes.iter_mut().find(|n| n.id == id) {
-            node.leaving_untold = false;
+        if let Some(node) = self.nodes.iter_mut().find(|n| n.id == id)
+            && node.leaving != Leaving::Checked
+        {
+            node.leaving = Leaving::Told;
         }
     }
 
     /// Whether replica `index` learned an epoch that does not name it, since
     /// it last started, and has not told it was removed (RULES.md D3333).
     pub(super) fn leaving_untold(&self, index: usize) -> bool {
-        self.nodes[index].leaving_untold
+        self.nodes[index].leaving == Leaving::Untold
     }
 
     /// Whether replica `index` told it was removed and its database was not
     /// yet found refusing statements, which it is then taken as found.
     pub(super) fn removal_unchecked(&mut self, index: usize) -> bool {
         let node = &mut self.nodes[index];
-        let unchecked = node.membership == Membership::Removed && !node.refusal_checked;
-        node.refusal_checked |= unchecked;
+        let unchecked = node.leaving == Leaving::Told;
+        if unchecked {
+            node.leaving = Leaving::Checked;
+        }
         unchecked
     }
 
@@ -453,7 +466,9 @@ impl World {
         let node = &mut self.nodes[index];
         node.up = true;
         // It learns its epoch again as it opens.
-        node.leaving_untold = false;
+        if node.leaving == Leaving::Untold {
+            node.leaving = Leaving::Staying;
+        }
         let _ = node.link.reconfigure(&super::super::group::configuration(&setting));
         let recovered = {
             let mut disk = node.disk.lock().unwrap();
