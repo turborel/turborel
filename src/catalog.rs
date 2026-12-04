@@ -75,9 +75,8 @@ pub use partitions::{
 };
 pub use periods::PeriodDesc;
 pub use privileges::{Actions, Privilege, PrivilegeDesc, SYSTEM_GRANTOR, TypedActions, applicable, merged};
-pub use roles::{
-    Authorization, BACKUP, MONITOR, OPERATOR, Principal, RoleAuthorization, Roles, USER_ADMIN, Who, delegated, predefined, predefined_names,
-};
+pub use roles::{Authorization, BACKUP, MONITOR, OPERATOR, Principal, RoleAuthorization, Roles, USER_ADMIN, Who};
+pub use roles::{delegated, predefined, predefined_names};
 pub use routines::{
     DataAccess, DistanceDesc, GenericParameter, GenericTable, PTF_NAME_LENGTH, ParameterMode, PtfDesc, RoutineKind, SqlParameter,
     SqlRoutineDesc, Stamps, TableSemantics, ptf_name_type, ptf_status_type,
