@@ -34,7 +34,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
+01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
 01-system	tree	turboreld/src	b5f379f659f3c80c	the server tree gained the modules of owner recovery and of a member taken out, which chapter 12 describes, and no part chapter 1 names moved
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -708,7 +708,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	a583b0d1db073920	
+12-replication	chapter	-	a7aaf95d8679db7d	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
