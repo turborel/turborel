@@ -114,6 +114,37 @@ fn canonical_reader_rejects_signed_zero_in_every_coordinate() {
     }
 }
 
+/// Verifies: [DESIGN] D85, D2880. A stored line's or ring's points are
+/// read in one pass and checked in another, and a coordinate that is not
+/// finite, on either axis of any point, is still refused. A finite value
+/// in a line's place is read back as written (a ring's would open it).
+/// MC/DC pairs each position finite against infinite and NaN, the check's
+/// one condition.
+#[test]
+fn stored_points_read_in_one_pass_refuse_every_coordinate_not_finite() {
+    for (text, start, coordinates, line) in
+        [("LINESTRING (1 2, 3 4, 5 6)", 9_usize, 6_usize, true), ("POLYGON ((0 0, 4 0, 4 4, 0 0))", 13_usize, 8_usize, false)]
+    {
+        let bytes = Geometry::from_wkt(text, 17).unwrap().to_wkb();
+        assert_eq!(Geometry::from_value(&stored(&bytes)).unwrap().to_wkb(), bytes);
+        for coordinate in 0..coordinates {
+            let at = start.saturating_add(coordinate.saturating_mul(8));
+            for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 7.5] {
+                let mut changed = bytes.clone();
+                changed[at..at.saturating_add(8)].copy_from_slice(&value.to_le_bytes());
+                let read = Geometry::from_value(&stored(&changed));
+                if value.is_finite() {
+                    if line {
+                        assert_eq!(read.unwrap().to_wkb(), changed, "{text} {coordinate}");
+                    }
+                } else {
+                    assert_eq!(read.unwrap_err().code, Code::Corrupt, "{text} {coordinate} {value}");
+                }
+            }
+        }
+    }
+}
+
 /// Verifies: [DESIGN] D85. EMPTY accepts any NaN pair on interchange but
 /// only the writer's quiet NaN pair in storage. Either ordinate alone
 /// determines rejection. Payload, sign and signalling bits are covered.

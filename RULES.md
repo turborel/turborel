@@ -38371,9 +38371,23 @@ a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
 the room, so its formatting stays out of the read. A read's sound path is
 then its whole weight, and it inlines whatever its error costs.
 
+A stored line's or ring's points were read one at a time, each through
+a `Result` that the loop over them stored to memory and loaded back, and
+a value of many points decoded far slower than when the read was inlined
+whole. The reader now takes a line's ordinates in one pass, which cannot
+fail once its count is checked against the bytes left, and checks that
+each is finite in a second pass over them all (`shape::coordinates`), so
+the loop that reads them holds no `Result` (`geometry/wkb.rs`). A value
+refused before is refused still, by the same error.
+
 A test reads the source and fails if `new`, `at` or such a builder is not
 cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
-mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`.
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`. A test
+refuses each coordinate of a stored line and ring that is not finite and
+reads a finite one back
+(`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
+and the mutation `wkb-points-order` reads the points in the other byte
+order.
 
 ## 2. Project layout
 

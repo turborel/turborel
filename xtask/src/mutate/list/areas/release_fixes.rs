@@ -6,12 +6,13 @@
 //! back. An installed package's file that cannot be read is refused. The
 //! program lets go of its database and its log as it returns. The builder
 //! of a malformed stored field's error is cold, so the reads of a field
-//! stay small enough to inline (D2880).
+//! stay small enough to inline, and a stored line's points are read in one
+//! pass, each in its byte order (D2880).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 10] = [
+pub const RELEASE_FIXES: [Mutation; 11] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -114,5 +115,15 @@ pub const RELEASE_FIXES: [Mutation; 10] = [
         replacement: "    #[inline(never)]\n    pub fn corrupt(",
         integration: &[],
         unit: &["bytes::tests::every_builder_of_an_error_is_cold"],
+    },
+    Mutation {
+        name: "wkb-points-order",
+        package: Package::Core,
+        breaks: "a stored line's points, read in one pass, are read in the other byte order (D2880)",
+        file: "src/geometry/wkb.rs",
+        original: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, little))).collect();",
+        replacement: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, !little))).collect();",
+        integration: &[],
+        unit: &["geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite"],
     },
 ];
