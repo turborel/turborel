@@ -172,7 +172,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/lexer	4dbfa4f21dcbf937	
 03-statements	tree	src/logical	c2b9e330bc8fd55e	
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
-03-statements	tree	src/params	9cf579aca9c052d5	
+03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
 03-statements	tree	src/parser	7b2fe6f9d20c0934	src/parser reads GRANT and REVOKE on a schema object set as one more schema statement, parsed and logged as the others are
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
