@@ -302,7 +302,7 @@ SELECT COUNT(*) FROM INFORMATION_SCHEMA.FUTURE_PRIVILEGES;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 2B000): [EXTENSION] RULES.md D3034: it abandons a privilege BOB granted CAROL on schema ANN's future tables: revoke it with CASCADE (at character 42)
+turborel: SQLCODE -103 (SQLSTATE 2B000): it abandons a privilege BOB granted CAROL on schema ANN's future tables: revoke it with CASCADE (at character 41)
 OK
 OK
 OK
