@@ -380,7 +380,7 @@ impl Database {
         let current = self.snapshot()?;
         // [DESIGN] RULES.md D2940. A database held refuses an index of a
         // persistent table before it is built.
-        if !current.catalog.table(&spec.table).is_some_and(|t| t.temporary.is_some()) {
+        if current.catalog.table(&spec.table).is_none_or(|t| t.temporary.is_none()) {
             current.tx.taking_changes()?;
         }
         // [EXTENSION] An index of a partitioned table is a template (RULES.md D158).
