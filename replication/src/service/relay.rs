@@ -403,13 +403,15 @@ impl Standby for Relay {
         Ok(last)
     }
 
-    /// Keeps `log`, knowing the last claim in it, given or not.
+    /// Keeps `log`, knowing the last claim in it, given or not. A claim it
+    /// held as primary before, and never given, may be one a later view
+    /// replaced, so the claim in force is the last given unless the log
+    /// past it holds a later one.
     fn promote(&self, log: Arc<dyn Log>) -> Result<()> {
         let mut kept = self.kept();
         let from = Lsn(kept.state.through.0.saturating_add(1));
-        if let Some(last) = Relay::scan(&*log, from)? {
-            kept.current = last;
-        }
+        let given = (kept.state.epoch, kept.state.nonce, kept.state.leader.clone());
+        kept.current = Relay::scan(&*log, from)?.unwrap_or(given);
         kept.log = Some(log);
         Ok(())
     }

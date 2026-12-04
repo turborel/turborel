@@ -58,7 +58,10 @@ pub struct ServiceReport {
 
 /// The relays, each on its own disk, kept across its replica's crashes.
 #[derive(Clone, Default)]
-pub struct Relays(Arc<Mutex<Vec<Option<(Arc<dyn FileSystem>, Option<Arc<Relay>>)>>>>);
+pub struct Relays(Arc<Mutex<Vec<Disk>>>);
+
+/// A replica's disk, and its relay while it is up.
+type Disk = Option<(Arc<dyn FileSystem>, Option<Arc<Relay>>)>;
 
 impl Relays {
     /// Replica `index`'s relay, while it is up.
@@ -143,18 +146,18 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
     let index = target(runner, rng);
     if let Some((through, view, records)) = writer.pending.take() {
         let answer = ask(runner, rng, index, &Request::Sync { group: GROUP, through, view });
-        if let Some(Answer::Synced(committed)) = answer {
-            if committed >= through {
-                told.report.synced = told.report.synced.saturating_add(u64::try_from(records.len()).unwrap());
-                told.synced.extend(records);
-                return;
-            }
+        if let Some(Answer::Synced(committed)) = answer
+            && committed >= through
+        {
+            told.report.synced = told.report.synced.saturating_add(u64::try_from(records.len()).unwrap());
+            told.synced.extend(records);
+            return;
         }
-        if let Some(Answer::Refused(Refusal::Failed(why))) = &answer {
-            if why.contains("in doubt") {
-                told.report.doubted = told.report.doubted.saturating_add(1);
-                return;
-            }
+        if let Some(Answer::Refused(Refusal::Failed(why))) = &answer
+            && why.contains("in doubt")
+        {
+            told.report.doubted = told.report.doubted.saturating_add(1);
+            return;
         }
         writer.pending = Some((through, view, records));
         return;
@@ -201,11 +204,11 @@ pub fn simulate_service(seed: u64, plan: &Plan, make: &Make) -> Result<ServiceRe
             }
         }
     }
-    checked(&mut runner, &mut rng, told)
+    checked(&mut runner, &mut rng, &told)
 }
 
 /// The end checks, of the committed log and of a read through a member.
-fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: Told) -> Result<ServiceReport, Violation> {
+fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: &Told) -> Result<ServiceReport, Violation> {
     let log = runner.world().committed_log().to_vec();
     let mut report = told.report;
     let mut claimed = None;
@@ -243,8 +246,8 @@ fn read_back(runner: &mut Runner<Relays>, rng: &mut Rng, data: &[Vec<u8>]) -> Re
     let Some((index, _)) = serving_primary(runner) else { return Err(runner.world().fail("no primary serves after the calm")) };
     let mut read = Vec::new();
     let mut from = Lsn(1);
-    for _ in 0..10_000 {
-        let Some(answer) = ask(runner, rng, index, &Request::Read { group: GROUP, from, most: 1 << 16 }) else { continue };
+    for _ in 0_u32..10_000_u32 {
+        let Some(answer) = ask(runner, rng, index, &Request::Read { group: GROUP, from, most: 1_u32 << 16_u32 }) else { continue };
         let Answer::Records { committed, records } = answer else {
             return Err(runner.world().fail(&format!("a read was answered so: {answer:?}")));
         };

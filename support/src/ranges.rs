@@ -62,8 +62,8 @@ impl Store for RangesStore {
 
     fn read(&mut self, session: u64, key: Key) -> Result<(Option<Value>, i64), Refused> {
         let Some(text) = self.get(session, &format!("r{key}"))? else { return Ok((None, 0)) };
-        let (value, amount) = text.split_once(':').unwrap();
-        Ok((value.parse().ok(), amount.parse().unwrap()))
+        let (value, amount) = text.split_once(':').unwrap_or((text.as_str(), "0"));
+        Ok((value.parse().ok(), amount.parse().unwrap_or_default()))
     }
 
     fn write(&mut self, session: u64, key: Key, (value, amount): (Value, i64)) -> Result<(), Refused> {

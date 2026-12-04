@@ -101,6 +101,9 @@ fn within<T>(
     keep: impl Fn(&T) -> bool,
     step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>,
 ) -> Result<T> {
+    // A session's transactions are READ COMMITTED unless told, and a
+    // step's read and its write must be one serializable act.
+    run(c, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")?;
     match step(c) {
         Ok(done) => {
             run(c, if keep(&done) { "COMMIT" } else { "ROLLBACK" })?;

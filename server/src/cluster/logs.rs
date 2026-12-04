@@ -51,6 +51,9 @@ pub struct LogConfig {
 struct Held {
     member: Arc<LogMember>,
     transport: Arc<TcpTransport>,
+    /// The database whose jobs run the member's driver. Each group has
+    /// one of its own, as a job's label is one of its database's alone.
+    jobs: Database,
 }
 
 /// The groups of a node, and what makes another.
@@ -128,6 +131,8 @@ impl LogNode {
             held.member.driver().settle(refused("the log node stopped"));
             // A relay retired lets its log go, so nothing holds it after.
             let _gone = held.member.relay().retire();
+            // Its jobs end with it, and a close that fails leaves nothing.
+            let _closed = held.jobs.close();
         }
     }
 }
@@ -161,10 +166,11 @@ impl Groups {
         let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
         let member = Arc::new(LogMember::open(group, &files, joined)?);
         let relay: Arc<dyn Standby> = Arc::<turborel_replication::service::Relay>::clone(member.relay());
-        let job = DriverJob::add_over(&self.db, member.driver(), config.tick, relay)?;
-        transport.serve_hosted(&self.runtime, &self.db, self.db.job_asker(job));
-        self.db.request_job(job, Duration::ZERO);
-        let opened = Arc::new(Held { member, transport });
+        let jobs = Database::new();
+        let job = DriverJob::add_over(&jobs, member.driver(), config.tick, relay)?;
+        transport.serve_hosted(&self.runtime, &self.db, jobs.job_asker(job));
+        jobs.request_job(job, Duration::ZERO);
+        let opened = Arc::new(Held { member, transport, jobs });
         held.insert(group, Arc::clone(&opened));
         Ok(opened)
     }

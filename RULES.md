@@ -38410,7 +38410,10 @@ The relay keeps the claim in force, the floor and the position through
 which it was given the log in its file, digested by XXH3, written again
 as each changes, so a member opened again knows them without reading its
 journal through. As a backup it is given the committed records and
-takes the claims and floors among them.
+takes the claims and floors among them. A member promoted takes as the
+claim in force the last it was given, unless the log past
+it holds a later one, since a claim it appended as primary and was never
+given may be one a later view replaced.
 
 #### D3102. A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt
 
@@ -38438,7 +38441,9 @@ I/O thread. A page node takes service links alone. The groups a log node
 holds are those its page nodes made, each made only if every log node
 answers that it holds none, so a group is never made twice by nodes
 that disagree. A group's journal is in `cluster/g<N>` of the node's
-directory.
+directory. Each group's driver runs on the jobs of a database of its
+own, which holds nothing, as a job's label is one of its database's
+alone (D55).
 
 #### D3104. A node's part, peers and addresses are node settings, its links secured as a replica group's
 
