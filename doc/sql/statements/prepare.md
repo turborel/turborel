@@ -36,7 +36,10 @@ a query, INSERT, a searched or positioned UPDATE or DELETE, or a
 statement of schemas, of transactions or of the session. Each `?` in it
 is a dynamic parameter, whose type is that of where it stands, as the
 [client library](../../client/03-library.md) prepares a statement. It
-takes its value as the statement is executed. Unlike the client
+takes its value as the statement is executed. One compared with a
+character string, or beside one in a CASE, COALESCE or VALUES, is
+CHARACTER VARYING(32767), so its value is compared whole
+([The Embedded Library](../../client/06-embedding.md#prepared-statements)). Unlike the client
 library's prepare, PREPARE refuses a statement with a comment, and a
 positioned UPDATE or DELETE whose cursor is not there.
 

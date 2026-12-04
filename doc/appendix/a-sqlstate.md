@@ -88,7 +88,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 20000 | Case not found for case statement, a CASE statement of no WHEN that matches and no ELSE |
 | 21000 | Cardinality violation: a subquery of one row gave more, or ELEMENT a multiset of more than one element |
 | 22000 | Data exception: a path's `%` of an approximate number or one with a fraction; vectors of other dimension counts or formats |
-| 22001 | String data, right truncation: a string too long for its type, JSON_QUERY's JSON text longer than its returned type whatever ON ERROR says among them; FROM_VECTOR of a vector whose text is longer than a character string |
+| 22001 | String data, right truncation: a string too long for its type, a dynamic parameter's value or JSON_QUERY's JSON text longer than its returned type whatever ON ERROR says among them; FROM_VECTOR of a vector whose text is longer than a character string |
 | 22002 | Null value, no indicator parameter |
 | 22003 | Numeric value out of range: a value that does not fit its type, given as a parameter, cast from text, as the text of more digits than the maximum precision, or computed; a number of JSON text of more than 34 significant digits among them, wherever JSON text is read, IS JSON too; a vector element out of its format's range, NaN or infinite, or a vector distance that overflows |
 | 22004 | Null value not allowed: a null name of a member of JSON_OBJECT or JSON_OBJECTAGG |
