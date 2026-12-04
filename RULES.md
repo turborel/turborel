@@ -1210,6 +1210,7 @@ as the core of its verification approach (§8).
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
+| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -1246,6 +1247,12 @@ as the core of its verification approach (§8).
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
+| D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
+| D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
+| D3213 | A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly |
+| D3214 | TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike |
+| D3215 | `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them |
 | D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
 | D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 
@@ -1283,6 +1290,7 @@ crates below are the only exceptions, each listed as its crate's
 | `turborel-cli` | rpassword | a password read without its echo (D46) |
 | `turboreld` | tokio | the program's runtime and its signals (D42) |
 | `turboreld` | rpassword | a password read without its echo (D46) |
+| `turboreld` | rcgen | a database's own certificate authority, `tls init` (D3215) |
 | `turborel-test-support` | tokio, with the features `client` or `server` | a server for tests to connect to |
 | `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
@@ -3205,8 +3213,9 @@ pluggable log allows replicated or remote ones.
 
 Password hashing, TLS, encryption at rest and cryptographic hashes may
 use vetted crates. They do so only in the crates beside the core, the
-server, the client, the protocol, `turborel-aes` and the test support
-crate, and in a plug-in's own program. The core stays free of
+server, the client, the protocol, `turborel-aes`, `turboreld` for its
+certificates (D3215) and the test support crate, and in a plug-in's own
+program. The core stays free of
 dependencies (D3). Cryptography
 written here would be unreviewed and likely wrong, and a server needs it.
 
@@ -3222,7 +3231,15 @@ R-SAFE-4 requires this record of each dependency.
 | aws-lc-rs | 1.18.2 | ISC AND (Apache-2.0 OR ISC) | all cryptography |
 | rustls | 0.23.46 | Apache-2.0, ISC or MIT | TLS, in the client only under feature `tls` |
 | tokio-rustls | 0.26.6 | MIT or Apache-2.0 | TLS in the server |
-| rcgen | 0.14.10 | MIT or Apache-2.0 | test certificates, test support feature `tls` |
+| rcgen | 0.14.10 | MIT or Apache-2.0 | certificates of `turboreld tls init` (D3215), and of tests |
+| pem | 4.0.0 | MIT | rcgen's PEM |
+| yasna | 0.6.0 | MIT or Apache-2.0 | rcgen's DER |
+| time | 0.3.55 | MIT or Apache-2.0 | rcgen's dates |
+| time-core | 0.1.9 | MIT or Apache-2.0 | rcgen's dates |
+| deranged | 0.5.9 | MIT or Apache-2.0 | rcgen's dates |
+| num-conv | 0.2.2 | MIT or Apache-2.0 | rcgen's dates |
+| powerfmt | 0.2.1 | MIT or Apache-2.0 | rcgen's dates |
+| base64 | 0.23.1 | MIT or Apache-2.0 | rcgen's PEM |
 | rustls-native-certs | 0.8.5 | Apache-2.0, ISC or MIT | platform roots, client feature `system-roots` |
 | security-framework | 3.7.0 | MIT or Apache-2.0 | macOS keychain |
 | security-framework-sys | 2.17.0 | MIT or Apache-2.0 | macOS keychain |
@@ -9952,8 +9969,9 @@ and its owner answers for the rest. This limit is stated in the manual.
 
 #### D204. TLS by mode, and channel binding disabled, preferred or required
 
-`tls_mode` is `disable`, `prefer` (the default), `require`, `verify-ca`
-or `verify-full`, for TCP alone, as a local socket is private.
+`tls_mode` is `disable`, `prefer`, `require`, `verify-ca` or
+`verify-full` (the default, D3210), for TCP alone, as a local socket is
+private.
 `prefer` and `require` encrypt and check that the server holds its
 certificate's key, not who signed it. They keep out an eavesdropper,
 not a server in the middle. `verify-ca` checks the certificate against
@@ -9963,7 +9981,8 @@ TLS stream begins with its handshake, so `prefer` reconnects in the
 clear when the server is reached but its handshake fails. It never
 doubles the wait for a server that cannot be reached.
 
-`channel_binding` is `disable`, `prefer` or `require`. `disable` makes
+`channel_binding` is `disable`, `prefer` or `require`, by default
+`require` over TLS its mode verifies and `prefer` elsewhere (D3212). `disable` makes
 SCRAM unbound even over TLS, and `prefer` binds where the connection
 has a binding (D43). `require` refuses, before any connection, settings
 whose mechanism binds nothing or whose transport is not TLS, and SCRAM
@@ -38993,6 +39012,40 @@ or their machines are reused, so the state taken out keeps the highest
 number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
 a new member numbered no higher, as for any group.
 
+#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord
+
+A replica's database is opened again in place as its node starts, as
+it is deposed, and as a member taken out first serves alone. Until it
+is open its users and rows are those of its last checkpoint, so a login
+meanwhile is refused with SQLCODE -919 and SQLSTATE 08004, as is one
+during which it was opened again (D1413, D1427). The refusal is right,
+and it passes. A test of the program that connected once, at a moment a
+test runner's load put inside a reopen, failed at random.
+
+So the tests' logins at a member (`turboreld/test/replication.rs`
+`past_reopen`) connect again while refused for a reopen, each 20 ms,
+for at most the patience every step of a group is given, as a reopen
+applies what the group committed past the database's checkpoint, which
+is such a step. A refusal is a reopen's only if its message says the
+database is opened again, as other refusals share the SQLSTATE. Any
+other outcome is taken at once, and the last refusal past the bound
+fails the test. Every helper that logs in at a member does so, and none
+sleeps a set time.
+
+The manual's examples run on a group of three in one process
+(`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
+soon as the first member served, and a view change as the members
+settled could depose it before the change committed. They now make the
+owner, and make it own the database, again until each shows done,
+within the same bound.
+
+The client and the command-line client do not connect again of their
+own accord. A refusal for a reopen is told only by its message, which
+a client is not to read, and an application may prefer another member
+of its target list (D201), which the client already tries next. The
+manual tells the operator that such a login is refused with 08004 and
+that the client connects again.
+
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
 Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
@@ -39586,6 +39639,139 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
+
+Until now a client that named no `tls_mode` took `prefer`. It tried TLS
+without checking who signed the certificate, and fell back to plain TCP
+when the server offered none. So by default a server in the middle, or
+one that simply answered unencrypted, read and changed everything,
+password proofs among it, and the client never knew. A default must be
+safe for those who never read the manual, and the safe mode is the one
+that checks the server is the one named. So the default is now
+`verify-full`, in the library (`TlsMode::default`), in a URI, in the
+environment and in a service file alike. A client given no `tls_mode`
+refuses a server whose certificate does not verify for its name, and
+one that offers no TLS at all.
+
+The weaker modes stay, and work as D204 says when named. A test, a
+program on one machine, or a network the operator trusts may name
+`disable`, `prefer` or `require`, and then takes what it asked for.
+
+A Unix socket or a named pipe takes no TLS whatever the mode, as it is
+private to the machine (D204). So the TLS configuration is built only
+when a host of the settings is reached by TCP. Settings of sockets alone
+connect without trusting any authority, as before.
+
+#### D3211. The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another
+
+`turborel` had no mode. It took plain TCP unless `--tls` or
+`--tls-system-roots` was named, and then verified the server fully. Its
+default now follows the library's (D3210). `--tls-mode MODE` names one
+of the five modes, else TURBOREL_TLS_MODE, else `verify-full`. Over TCP
+it verifies the server unless told otherwise, and `--tls FILE` or
+`--tls-system-roots` names what it trusts. `disable` is plain TCP, and
+every TLS option named with it is refused, as it would be ignored.
+`prefer` reconnects in the clear as the library does. A TLS option named
+with `--socket` is refused, as a socket takes no TLS. The mode names
+none and is the default, so `--socket` alone is taken as before.
+
+The connection's banner says "over TLS" when the connection is, so a
+user sees what was taken. A password is asked for only once the TLS
+configuration is built, so a client that would be refused for trusting
+no authority says so before asking for one.
+
+The manual's examples, run by the test suite, connect to servers of
+their own in plain TCP. Their runner names `--tls-mode disable`, as
+TLS is no part of what they show. The tests of TLS are their own.
+
+#### D3212. Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere
+
+A SCRAM proof bound to the TLS channel proves the server at the end of
+the channel is the one that knows the password's keys, so a server in
+the middle that holds a certificate the client trusts still cannot
+relay the login (D43). `prefer` takes a binding when one is there, but a
+server in the middle that offers SCRAM-SHA-256 without `-PLUS` makes the
+client log in unbound. `require` closes that, but refuses settings that
+cannot bind, a certificate login or plain TCP among them, so it cannot
+be the default for every connection.
+
+So `channel_binding` defaults by the connection. Over TLS the mode
+verifies (`verify-ca` or `verify-full`), with a mechanism that binds
+(SCRAM), it is `require`. Elsewhere, over a socket, over TLS not
+verified, by a password sent in the clear of TLS or by a certificate,
+it is `prefer`, as before. The settings keep `channel_binding` as an
+`Option`, none when no one named it, and `Settings::binding_for` decides
+for each target as it is reached. A mode named always prevails, so
+`channel_binding prefer` takes an unbound login knowingly. The command
+line decides the same (`--channel-binding`), and a binding required with
+no password to prove by SCRAM is refused before connecting, saying so.
+
+turboreld offers SCRAM-SHA-256-PLUS over TLS 1.3 by `tls-exporter` and
+over TLS 1.2 by `tls-server-end-point`, so a server of Turborel binds at
+every verified connection and the default refuses nothing it served
+before. A certificate whose signature defines no hash binds nothing
+over TLS 1.2, and the refusal says so.
+
+#### D3213. A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly
+
+A default that refuses must say what to do, or users turn it off
+blindly. Each refusal names its cause and the two ways out, trusting the
+server or a weaker mode named knowingly, with the library's setting and
+the command line's option side by side.
+
+No authority trusted, under a mode that verifies, is refused before any
+connection, naming `tls_roots` (`--tls FILE`), `tls_system_roots`
+(`--tls-system-roots`) and `--tls-mode`, with what `require` and
+`disable` give. A handshake that fails over a certificate not verified
+names `tls_roots` and `require`. One that ends, is reset or reads no TLS
+record, as a server that offers no TLS answers, says the server offers
+none, naming its SERVER.TLS, and `disable` or `prefer`. A client built
+without the feature `tls` names the feature and `disable`, and SCRAM
+refused unbound names what binds and `channel_binding prefer`. Each is
+SQLSTATE 08001 or 08006 as before, or 28000 for the binding. A server
+offering no TLS answers a client's first record with an Error and reads
+what the client still sends before it closes (D3090), so the client
+reads no TLS record, never a reset, and tells it the same way. A client
+that refuses the server's certificate sends rustls's alert before it
+closes, so the server's handshake fails as D3090 says, its stream read
+out and closed, and nothing is reset under the client's own refusal.
+
+#### D3214. TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike
+
+The environment named every connection setting a user sets once for
+all programs but the trusted authorities. With `verify-full` the
+default, the authorities are what a user names most, so
+TURBOREL_TLS_ROOTS gives `tls_roots`, after the URI and before a service
+file, as the other variables do (D202). The command line reads it too,
+after `--tls`, and reads TURBOREL_TLS_MODE after `--tls-mode`.
+
+#### D3215. `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them
+
+A default of `verify-full` needs a server whose certificate a client
+can verify, and a first-time user has none. Making one by hand takes a
+tool and a page of options. So `turboreld --dir PATH tls init [--name
+NAME]...` makes, on a database no server holds, a certificate authority
+of the database's own and a server certificate it signs, of
+`localhost`, 127.0.0.1, ::1 and each name given, ECDSA P-256 and valid
+ten years from the day (to the 28th of the month, so a 29th of
+February made into a common year still exists). It writes PATH/tls/ca.pem,
+chain.pem and key.pem, the key readable by its owner alone on Unix, and
+sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
+kept with the database as any setting. A client trusting `ca.pem`
+(`--tls`, `tls_roots`) then verifies the server by the default, by name
+or by address, from its first connection, as the README's quick start
+does.
+
+The authority's key signs once and is dropped. It is never written, so
+nothing on the disk can sign another certificate a client of the
+authority trusts. A certificate renewed or a name added is made by
+removing the directory and running `tls init` again. Files already there
+are never written over.
+
+rcgen, which the tests used for their certificates (D26), makes them.
+It signs through aws-lc-rs, the one cryptography the project uses, and
+is now a dependency of `turboreld` too, recorded in D3 and D26.
 
 #### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
 

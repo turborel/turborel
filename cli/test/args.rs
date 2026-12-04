@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use turborel_cli::{Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
 use turborel_client::import::{Dialect, Import};
-use turborel_client::settings::{Group, LeastVersion, TlsOffer};
+use turborel_client::settings::{ChannelBinding, Group, LeastVersion, TlsMode, TlsOffer};
 use turborel_client::timeouts::{CONNECT_WITHIN, Timeouts};
 
 /// The options of `line`, in an environment of `vars`.
@@ -22,14 +22,16 @@ fn parsed(line: &[&str], vars: &[(&str, &str)]) -> Result<Options, String> {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D46. With nothing named, the client reaches
-/// localhost at port 7422 over TCP, as the user of the environment,
-/// trusted, and reads standard input. A null is shown as nothing. It
-/// waits 30 seconds to connect and log in, and for replies without limit.
+/// Verifies: [DESIGN] RULES.md D46, D3211. With nothing named, the client
+/// reaches localhost at port 7422 over TLS of `verify-full`, as the user
+/// of the environment, trusted, and reads standard input. A null is shown
+/// as nothing. It waits 30 seconds to connect and log in, and for replies
+/// without limit.
 #[test]
 fn defaults_reach_the_local_server() {
     let options = parsed(&[], &[("USER", "ann")]).unwrap();
-    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls: None });
+    let verified = Some(Tls { mode: TlsMode::VerifyFull, ..Tls::default() });
+    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls: verified });
     assert_eq!(DEFAULT_PORT, 7422);
     assert_eq!((options.user.as_str(), options.inputs.as_slice(), options.null.as_str()), ("ann", [Input::Standard].as_slice(), ""));
     assert!(matches!(options.credentials, Credentials::Trust));
@@ -71,13 +73,7 @@ fn options_are_taken() {
         "5",
     ];
     let options = parsed(&line, &[(PASSWORD_VARIABLE, "secret")]).unwrap();
-    let tls = Some(Tls {
-        roots: Some(PathBuf::from("ca.pem")),
-        system: false,
-        name: Some("db".into()),
-        identity: None,
-        offer: TlsOffer::default(),
-    });
+    let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), name: Some("db".into()), ..Tls::default() });
     assert_eq!(options.server, Server::Tcp { host: "db.example".into(), port: 7000, tls });
     let inputs = [Input::Command("SELECT 1".into()), Input::File(PathBuf::from("a.sql")), Input::Command("SELECT 2".into())];
     assert_eq!((options.user.as_str(), options.inputs.as_slice(), options.null.as_str()), ("carol", inputs.as_slice(), "<null>"));
@@ -101,13 +97,7 @@ fn a_certificate_is_presented() {
     let line = ["--tls", "ca.pem", "--certificate", "c.pem", "--key", "k.pem"];
     let options = parsed(&line, &[("USER", "u")]).unwrap();
     let identity = Some((PathBuf::from("c.pem"), PathBuf::from("k.pem")));
-    let tls = Some(Tls {
-        roots: Some(PathBuf::from("ca.pem")),
-        system: false,
-        name: None,
-        identity: identity.clone(),
-        offer: TlsOffer::default(),
-    });
+    let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), identity: identity.clone(), ..Tls::default() });
     assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls });
     assert!(matches!(options.credentials, Credentials::Certificate));
     let with_password = parsed(&line, &[("USER", "u"), (PASSWORD_VARIABLE, "x")]).unwrap();
@@ -126,18 +116,22 @@ fn a_wrong_command_line_is_refused() {
     assert_eq!(wrong(&["-p", "70000"]), "70000 is no port");
     assert_eq!(wrong(&["--read-timeout", "soon"]), "soon is no number of seconds");
     assert_eq!(wrong(&["--connect-timeout", "-1"]), "-1 is no number of seconds");
-    let of_tls =
-        "--server-name, --certificate, --key, --tls-least-version and --tls-key-exchange are of TLS: name --tls or --tls-system-roots too";
-    assert_eq!(wrong(&["--server-name", "db"]), of_tls);
-    assert_eq!(wrong(&["--certificate", "c.pem", "--key", "k.pem"]), of_tls);
-    assert_eq!((wrong(&["--tls-least-version", "1.2"]), wrong(&["--tls-key-exchange", "MLKEM1024"])), (of_tls.into(), of_tls.into()));
+    let of_tls = "--tls, --tls-system-roots, --server-name, --certificate, --key, --tls-least-version, --tls-key-exchange and \
+                  --channel-binding are of TLS, which the mode disable leaves out";
+    let disabled = |more: &[&str]| wrong(&[&["--tls-mode", "disable"][..], more].concat());
+    assert_eq!(disabled(&["--server-name", "db"]), of_tls);
+    assert_eq!(disabled(&["--certificate", "c.pem", "--key", "k.pem"]), of_tls);
+    assert_eq!((disabled(&["--tls-least-version", "1.2"]), disabled(&["--tls-key-exchange", "MLKEM1024"])), (of_tls.into(), of_tls.into()));
+    assert_eq!((disabled(&["--tls", "ca.pem"]), disabled(&["--channel-binding", "require"])), (of_tls.into(), of_tls.into()));
+    assert_eq!(wrong(&["--tls-mode", "none"]), "--tls-mode is none, not one of disable, prefer, require, verify-ca, verify-full");
+    assert_eq!(wrong(&["--channel-binding", "always"]), "--channel-binding is always, not one of disable, prefer, require");
     let both = "--certificate and --key name a certificate and its key: both";
     assert_eq!(
         (wrong(&["--tls", "ca.pem", "--certificate", "c.pem"]), wrong(&["--tls", "ca.pem", "--key", "k.pem"])),
         (both.into(), both.into())
     );
     let elsewhere = "--socket names where the server is: not with --host, --port or TLS";
-    for other in [["--host", "h"], ["--port", "1"], ["--tls", "ca.pem"]] {
+    for other in [["--host", "h"], ["--port", "1"], ["--tls", "ca.pem"], ["--tls-mode", "disable"]] {
         let line = [&["--socket", "s"][..], &other[..]].concat();
         let said = wrong(&line);
         assert!(said == elsewhere || said.ends_with("Windows only"), "{said}");
@@ -160,6 +154,7 @@ fn the_tls_offered_is_named_by_options() {
         Err(e) => Err(e),
     };
     assert_eq!(offer(&["--tls", "ca.pem"]), Ok(TlsOffer::default()));
+    assert_eq!(offer(&["--tls-least-version", "1.2"]).map(|o| o.least_version), Ok(LeastVersion::Tls12), "of the default mode");
     let named = offer(&["--tls", "ca.pem", "--tls-least-version", "1.2", "--tls-key-exchange", "mlkem1024,X25519"]).unwrap();
     assert_eq!((named.least_version, named.key_exchange), (LeastVersion::Tls12, vec![Group::Mlkem1024, Group::X25519]));
     assert_eq!(offer(&["--tls", "ca.pem", "--tls-least-version", "1.1"]), Err("1.1 is no version of TLS: 1.2 or 1.3".into()));
@@ -178,12 +173,59 @@ fn the_platforms_authorities_are_trusted_when_asked() {
         #[cfg(any(unix, windows))]
         Server::Socket(_) => panic!("TCP"),
     };
-    let alone = Tls { roots: None, system: true, name: Some("db".into()), identity: None, offer: TlsOffer::default() };
+    let alone = Tls { system: true, name: Some("db".into()), ..Tls::default() };
     assert_eq!(tls(&["--tls-system-roots", "--server-name", "db"]), Some(alone));
-    let both = Tls { roots: Some(PathBuf::from("ca.pem")), system: true, name: None, identity: None, offer: TlsOffer::default() };
+    let both = Tls { roots: Some(PathBuf::from("ca.pem")), system: true, ..Tls::default() };
     assert_eq!(tls(&["--tls", "ca.pem", "--tls-system-roots"]), Some(both));
     assert_eq!(tls(&["--tls", "ca.pem"]).map(|t| t.system), Some(false), "only when asked");
-    assert_eq!(tls(&[]), None);
+    assert_eq!(tls(&[]), Some(Tls::default()), "verify-full, trusting none until named");
+}
+
+/// Verifies: [DESIGN] RULES.md D3211, D3214. `--tls-mode` names how TLS is
+/// used over TCP, each mode taken, `disable` as plain TCP, and else
+/// TURBOREL_TLS_MODE does, the option first. `verify-full` is the mode
+/// otherwise. `--tls` names the authorities trusted, and else
+/// TURBOREL_TLS_ROOTS does. An empty variable names nothing.
+#[test]
+fn the_tls_mode_is_verify_full_unless_named() {
+    let tls = |line: &[&str], vars: &[(&str, &str)]| {
+        let vars = [&[("USER", "u")][..], vars].concat();
+        match parsed(line, &vars).unwrap().server {
+            Server::Tcp { tls, .. } => tls,
+            #[cfg(any(unix, windows))]
+            Server::Socket(_) => panic!("TCP"),
+        }
+    };
+    assert_eq!(tls(&[], &[]).map(|t| t.mode), Some(TlsMode::VerifyFull));
+    for (word, mode) in [("prefer", TlsMode::Prefer), ("require", TlsMode::Require), ("verify-ca", TlsMode::VerifyCa)] {
+        assert_eq!(tls(&["--tls-mode", word], &[]).map(|t| t.mode), Some(mode), "{word}");
+        assert_eq!(tls(&[], &[("TURBOREL_TLS_MODE", word)]).map(|t| t.mode), Some(mode), "{word} of the environment");
+    }
+    assert_eq!(tls(&["--tls-mode", "disable"], &[]), None, "plain TCP");
+    assert_eq!(tls(&[], &[("TURBOREL_TLS_MODE", "disable")]), None);
+    assert_eq!(tls(&["--tls-mode", "require"], &[("TURBOREL_TLS_MODE", "disable")]).map(|t| t.mode), Some(TlsMode::Require));
+    assert_eq!(tls(&[], &[("TURBOREL_TLS_MODE", "")]).map(|t| t.mode), Some(TlsMode::VerifyFull), "empty, so none named");
+    let rooted = tls(&[], &[("TURBOREL_TLS_ROOTS", "ca.pem")]).unwrap();
+    assert_eq!(rooted.roots, Some(PathBuf::from("ca.pem")));
+    assert_eq!(tls(&["--tls", "mine.pem"], &[("TURBOREL_TLS_ROOTS", "ca.pem")]).unwrap().roots, Some(PathBuf::from("mine.pem")));
+    assert_eq!(tls(&[], &[("TURBOREL_TLS_ROOTS", "")]).unwrap().roots, None);
+}
+
+/// Verifies: [DESIGN] RULES.md D3212. A password's SCRAM requires a
+/// channel binding over TLS whose mode verifies the server's certificate,
+/// and prefers one over TLS that does not, or with none. `--channel-binding`
+/// names it otherwise, whatever the mode.
+#[test]
+fn channel_binding_is_required_over_verified_tls_unless_named() {
+    let binding = |line: &[&str]| parsed(line, &[("USER", "u")]).unwrap().server.channel_binding();
+    assert_eq!(binding(&[]), ChannelBinding::Require);
+    assert_eq!(binding(&["--tls-mode", "verify-ca"]), ChannelBinding::Require);
+    assert_eq!(binding(&["--tls-mode", "require"]), ChannelBinding::Prefer, "unverified");
+    assert_eq!(binding(&["--tls-mode", "prefer"]), ChannelBinding::Prefer);
+    assert_eq!(binding(&["--tls-mode", "disable"]), ChannelBinding::Prefer, "no TLS");
+    assert_eq!(binding(&["--channel-binding", "prefer"]), ChannelBinding::Prefer);
+    assert_eq!(binding(&["--channel-binding", "disable"]), ChannelBinding::Disable);
+    assert_eq!(binding(&["--tls-mode", "require", "--channel-binding", "require"]), ChannelBinding::Require);
 }
 
 /// Verifies: [DESIGN] RULES.md D42, D46. `--socket` reaches the server at a

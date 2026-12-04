@@ -34,11 +34,22 @@ End each statement with a semicolon; end of input (Ctrl-D) quits.
 turborel>
 ```
 
-On Windows the socket is a named pipe, as `\\.\pipe\turborel`. A server
-of another machine is reached over TLS, with `--tls` ([The turborel
-Command](../client/01-turborel.md),
-[Connections](../operator/06-network.md)). Connecting with a password
-over plain TCP is refused before the password is asked for.
+On Windows the socket is a named pipe, as `\\.\pipe\turborel`. Over
+TCP the client verifies the server's certificate by default. A database
+kept in a directory gets a certificate authority of its own and TLS from
+`turboreld --dir DB tls init`, and its server is then reached over TCP
+trusting that authority, from this machine or another the certificate
+names ([The turborel Command](../client/01-turborel.md#tls-by-mode),
+[Connections](../operator/06-network.md#tls)).
+
+```
+$ turboreld --dir db tls init
+$ turboreld --dir db
+$ turborel -U ann -W --tls db/tls/ca.pem
+```
+
+Connecting with a password over plain TCP is refused before the password
+is asked for.
 
 `-W` asks for the password. Each statement runs once a semicolon ends
 it, and it may go over many lines. The examples of this guide show a

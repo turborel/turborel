@@ -20,7 +20,8 @@ fn config(line: &str) -> Config {
         | Command::Reseal(..)
         | Command::Rekey(..)
         | Command::Alone(..)
-        | Command::Backup(..) => {
+        | Command::Backup(..)
+        | Command::Tls(..) => {
             panic!("not a server")
         }
     }

@@ -110,7 +110,9 @@ impl Settings {
         if self.load_balance == LoadBalance::Random {
             shuffle(&mut hosts, seed());
         }
-        let tls = self.tls_config()?;
+        // A local socket uses no TLS, so settings of local hosts alone
+        // need no authority trusted, whatever the mode (RULES.md D3210).
+        let tls = if hosts.iter().any(|host| matches!(host, Host::Tcp(..))) { self.tls_config()? } else { None };
         let mut tried: Vec<(String, Failure)> = Vec::new();
         for host in &hosts {
             for (at, target) in Settings::targets(host, self.tls.server_name.as_ref(), tls.as_ref()) {
@@ -132,14 +134,17 @@ impl Settings {
     }
 
     /// None, as without the feature `tls` only `disable` and `prefer` are
-    /// taken.
+    /// taken. Another mode, as `verify-full`, the default, is refused,
+    /// saying how to go on (RULES.md D3213).
     #[cfg(not(feature = "tls"))]
     fn tls_config(&self) -> Result<Option<()>> {
         match self.tls_mode {
             TlsMode::Disable | TlsMode::Prefer => Ok(None),
-            TlsMode::Require | TlsMode::VerifyCa | TlsMode::VerifyFull => {
-                Err(invalid("[DESIGN] TLS is used only by a client built with the feature `tls`"))
-            }
+            TlsMode::Require | TlsMode::VerifyCa | TlsMode::VerifyFull => Err(invalid(&format!(
+                "[DESIGN] tls_mode {} uses TLS, which a client built without the feature `tls` has not: build it with `tls`, or \
+                 choose tls_mode disable knowingly",
+                self.tls_mode.word()
+            ))),
         }
     }
 
@@ -171,14 +176,15 @@ impl Settings {
         vec![(path.display().to_string(), Target::local(path))]
     }
 
-    /// What proves the user at `host` over `target`.
+    /// What proves the user at `host` over `target`, its channel bound as
+    /// `binding_for` says (RULES.md D3212).
     fn proof(&self, host: &Host, target: &Target) -> Result<Proof> {
-        let bound = self.channel_binding == ChannelBinding::Require;
         let password = self.password_for(host);
         let proof = match password {
             #[cfg(feature = "scram")]
             Some(p) => {
-                Proof::Scram(Box::new(crate::scram::Scram::new(&p).channel_binding(self.channel_binding).with_cache(&self.key_cache)))
+                let binding = self.binding_for((true, target.is_tls()));
+                Proof::Scram(Box::new(crate::scram::Scram::new(&p).channel_binding(binding).with_cache(&self.key_cache)))
             }
             #[cfg(not(feature = "scram"))]
             Some(p) => Proof::Password(Password(p)),
@@ -190,6 +196,7 @@ impl Settings {
                 }
             }
         };
+        let bound = self.binding_for((proof.binds(), target.is_tls())) == ChannelBinding::Require;
         if bound && !(proof.binds() && target.is_tls()) {
             let e = SqlError::new(Code::Connection, "[DESIGN] channel binding is required: SCRAM over TLS alone binds one")
                 .with_state(SqlState::INVALID_AUTHORIZATION);
@@ -308,6 +315,26 @@ mod tests {
         shuffle(&mut [0_u8; 0], 3);
         assert_eq!(one, [1_u8]);
         assert_ne!(seed(), seed(), "each seed the system's own");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3212. A password's SCRAM over TLS the
+    /// mode verifies is made to require its binding, and over TLS the mode
+    /// does not verify to prefer one. A binding named is taken over either.
+    #[cfg(all(feature = "tls", feature = "scram"))]
+    #[test]
+    fn a_password_over_verified_tls_requires_its_binding() {
+        use crate::settings::Options;
+        let config = crate::tls::config(rustls::RootCertStore::empty()).unwrap();
+        let target = Target::Tls(SocketAddr::from(([127, 0, 0, 1], 1)), "localhost".to_owned(), config);
+        let binding = |query: &str| {
+            let settings = Settings::resolve_in(&Options::from_uri(&format!("turborel://ann:pw@h/?{query}")).unwrap(), |_| None).unwrap();
+            let Ok(Proof::Scram(scram)) = settings.proof(&settings.hosts[0], &target) else { panic!("SCRAM, as a password is given") };
+            scram.binding()
+        };
+        assert_eq!(binding("tls_mode=verify-full"), ChannelBinding::Require);
+        assert_eq!(binding("tls_mode=require"), ChannelBinding::Prefer);
+        assert_eq!(binding("tls_mode=require&channel_binding=require"), ChannelBinding::Require);
+        assert_eq!(binding("channel_binding=disable"), ChannelBinding::Disable);
     }
 
     /// Verifies: [DESIGN] RULES.md D201. Of one server tried, its own
