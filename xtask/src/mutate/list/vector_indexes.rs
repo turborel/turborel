@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 49] = [
+pub const VECTOR_INDEXES: [Mutation; 50] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -500,5 +500,15 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
         replacement: "out.extend_from_slice(&0_u32.to_le_bytes());",
         integration: &[],
         unit: &["index::vector::tests::cosine_by_kept_norms_is_bit_for_bit"],
+    },
+    Mutation {
+        name: "hnsw-ties-by-id",
+        package: Package::Core,
+        breaks: "a layer's search takes nodes as near as its farthest result but of lower ids, and walks among equal vectors to the lowest ids of the layer (D2841)",
+        file: "src/engine/hnsw/search.rs",
+        original: "results.peek().is_some_and(|far| near.distance.total_cmp(&far.distance).is_ge())",
+        replacement: "results.peek().is_some_and(|far| near >= *far)",
+        integration: &[],
+        unit: &["engine::hnsw::tests::ties::a_search_among_equal_distances_stops_once_it_holds_ef_d2841"],
     },
 ];

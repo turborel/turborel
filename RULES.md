@@ -1180,6 +1180,9 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
+| D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
+| D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D3050 | The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed |
 | D3051 | A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused |
 | D3052 | A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened |
@@ -37034,12 +37037,16 @@ scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
 error falls as the calls read grow. A test runs a workload alternating
 a query of one row with a query of every row of a table for 4 seconds,
-reading the clock about once each 5 milliseconds, and checks that at
-least 400 calls were read and fewer than half, about 800 as a rule,
-half of them long, and that the sum of the estimates is within 25% of
-the CPU the thread ran (`statement_metering`). The bound rests on those
-400 calls at the least. The run is timed, so the calls read follow from
-its time and not from the speed of the build.
+and checks that at least 400 calls were read and fewer than half, and
+that the sum of the estimates is within 25% of the CPU the thread ran
+(`statement_metering`). The scheduler adds a thread's time at its
+ticks, so a call far shorter than a tick reads its time whole or none,
+and the estimate is only as close as the ticks the calls read span are
+many. So the test first runs the workload on a database of its own for
+half a second, to learn how long a statement takes on that build and
+machine, and reads the clock about once in four statements by that time.
+The calls read then span about a quarter of the run however fast the
+build is, hundreds of ticks.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 
@@ -38379,6 +38386,67 @@ transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
 
+#### D2840. The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into
+
+A node's correlated subqueries are unnested one at a time (D311). Each
+that takes the general case (D312) is joined with the node's rows by a
+LEFT outer join, after a projection that adds its keys, and the next
+subquery's domain D is made of the node's rows as they then stand. It
+was made of the whole plan, so each subquery's D held a copy of every
+earlier subquery's plan, and of its D. A select list of k subqueries of
+a window over the outer row's group made a plan of about 3 to the k
+nodes, and twelve took minutes to plan.
+
+D's rows are now found by `narrowed` in
+`optimizer/unnesting/domain.rs`. Through a LEFT outer join whose left
+side alone the keys read, they are the left side's rows, as the join
+keeps each of those at least once and so has the same bindings. Through
+a projection whose columns the keys read are columns of its input, they
+are the input's rows, the keys read through it. So each subquery adds
+one copy of the node's own rows, and the plan grows with the number of
+subqueries. A product whose one side the keys read is narrowed as
+before.
+
+The test plans a select list of 2, 4 and 8 such subqueries and holds
+that each adds as many lines to the optimized plan as the one before
+it, and that the rows are those of the subqueries run nested.
+
+#### D2841. A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it
+
+SEARCH-LAYER (Malkov and Yashunin, Algorithm 2) stops when its nearest
+candidate is farther than its farthest result, and passes over a node no
+nearer than that result once it holds ef. The search compared nodes by
+their distance and then their id (`Scored`), so a node exactly as near
+as the farthest result but of a lower id was taken and expanded. Among
+many equal vectors, all of one distance, a search walked on until it
+held the lowest ids of the whole layer. Each insertion of an index of
+equal vectors, or of vectors COSINE finds equal, as multiples of one
+another, read every node, and a build of a few thousand took minutes.
+
+Both tests now compare distances alone (`engine/hnsw/search.rs`). A
+node as near as the farthest result is not taken once the search holds
+ef, and a candidate as near is still expanded, as the algorithm has it.
+Results of one distance still order by id, so a search gives the same
+nodes on every run. Of vectors of distinct distances nothing changes.
+The test searches a ring of nodes all at one distance from the query,
+of 200 and of 20,000, and holds that each search reaches the same few.
+
+#### D2842. The tests are built optimized a little, with every check of a debug build kept
+
+The suite grew past what the smallest hosted runner ran in the time
+`verify` allows, built unoptimized. Most of its time went to building
+indexes of a few thousand vectors, which an unoptimized build runs many
+times slower than an optimized one, though nothing in the work was more
+than the methods ask. So the test profile is built at the first level of
+optimization (`Cargo.toml`). Debug assertions and overflow checks stay
+on, so every check a test reached before it still reaches, and the
+tests and their data are the same. The tests run several times faster
+on each platform, against a longer build.
+
+`cargo xtask verify` builds the examples with the test profile too, so
+the plug-in tests find them in the same build directory and the tree is
+not built twice, once for each profile. A plain `cargo build` stays
+unoptimized, so a program built for debugging keeps its variables.
 #### D3050. The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed
 
 A holder of BACKUP could send every byte of the database to any
