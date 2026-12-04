@@ -41805,8 +41805,8 @@ stated.
 
 #### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
 
-Issue 115 found members of a group under a limit of 256 MiB whose
-files passed it, though every change was admitted (D1482). A checkpoint
+Members of a group under a limit of 256 MiB were found with files
+past it, though every change was admitted (D1482). A checkpoint
 came due only at CHECKPOINT.AFTER_BYTES, a GiB, or AFTER_CHANGES, so
 under a smaller limit none was ever taken. The log and the side files
 grew until they took the room, and each recovery read the whole log
