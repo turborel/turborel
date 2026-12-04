@@ -420,6 +420,39 @@ OK
 (28 rows)
 ```
 
+The phase is planned where a selective condition is two joins away
+from a large table. Two buyers of a hundred are in Oslo. Their sales
+are a fiftieth of all, and the items of those sales a fiftieth of the
+items. The join of the items with the sales is told the keys of the
+sales it holds as it reads the items. A phase is planned above the
+joins all the same, as each of its filters is expected to drop most of
+the rows it filters and those rows are worth more than the filters
+cost. The buyers in Oslo filter the sales, and those sales the items,
+before any join is built. Its line tells the chain's tables and the
+filters it makes:
+
+```sql
+CREATE TABLE BUYERS (ID INTEGER PRIMARY KEY, CITY VARCHAR(20));
+INSERT INTO BUYERS
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 100)
+  SELECT I, CASE WHEN I - I / 50 * 50 = 1 THEN 'Oslo' ELSE 'Rome' END FROM N;
+CREATE TABLE SALES (ID INTEGER PRIMARY KEY, BUYER INTEGER);
+INSERT INTO SALES
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2000)
+  SELECT I, I - I / 100 * 100 + 1 FROM N;
+CREATE TABLE ITEMS (SALE INTEGER, QTY INTEGER);
+INSERT INTO ITEMS
+  WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 10000)
+  SELECT I - I / 2000 * 2000 + 1, I FROM N;
+COMMIT;
+EXPLAIN SELECT BUYERS.CITY, ITEMS.QTY FROM ITEMS, SALES, BUYERS
+  WHERE ITEMS.SALE = SALES.ID AND SALES.BUYER = BUYERS.ID AND BUYERS.CITY = 'Oslo';
+```
+
+```
+OK
+```
+
 A correlated subquery unnested ([Query Expressions](../06-queries.md#correlated-subqueries)),
 over STAFF of [Value Expressions](../04-expressions.md). The rule
 `unnest_subqueries` made the subquery a grouping of every department's
