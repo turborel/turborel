@@ -98,10 +98,14 @@ fn joined(node: &Node) -> bool {
 /// Runs `sql` as OWNER at `db`, a change of members. Its commit may be
 /// told as a connection lost, as the replica enters the epoch the change
 /// begins before the statement learns the commit, and its client connects
-/// again (SQLSTATE 08006).
+/// again (SQLSTATE 08006). An abort record refused in that gap, as the
+/// statement's own, stops the database's changes, so its replica, serving
+/// again, halts to be started again in place, and the statement may be
+/// told that instead (RULES.md D1618). What the change did is tested after.
 fn changed(db: &Database, sql: &str) {
     let ran = db.session("OWNER").run(sql);
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection), "{ran:?}");
+    let halted = |e: &turborel::error::SqlError| e.code == Code::Io && e.msg.contains("D1618");
+    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection || halted(e)), "{ran:?}");
 }
 
 /// The members at `ports` that `which` numbers, from 1, as REPLICATION
