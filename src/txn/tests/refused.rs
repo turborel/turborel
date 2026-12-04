@@ -66,7 +66,7 @@ fn an_abort_refused_between_epochs_stops_changes_only_for_records_left_open() {
     empty.cover_unrecorded(committing.at);
     drop(committing);
     shared.taking_changes().unwrap();
-    drop(shared.rollback(&writer));
+    writer.log_abort();
     let stopped = shared.taking_changes().unwrap_err();
     assert_eq!(stopped.sqlstate(), SqlState::CONNECTION_FAILURE, "{stopped}");
 }
