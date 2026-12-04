@@ -50,7 +50,7 @@
 //! hand-over in `vr/hand_over.rs`, the frames in `vr/frame.rs`.
 
 mod asking;
-mod frame;
+pub(crate) mod frame;
 mod hand_over;
 mod lease;
 mod normal;
@@ -66,8 +66,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use turborel::error::Result;
 
 use self::asking::Asking;
-use self::frame::Message;
-pub(crate) use self::frame::ViewState;
+use self::frame::{Message, ViewState};
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;

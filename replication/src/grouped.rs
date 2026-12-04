@@ -25,7 +25,7 @@ use turborel::disk::io::{Durability, FileSystem, OpenMode};
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log};
 
-use crate::vr::ViewState;
+use crate::vr::frame::ViewState;
 use crate::{Journal, LogJournal, Lsn, Member, ReplicaId};
 
 /// \[EXTENSION\] The file naming the member a directory made a group of

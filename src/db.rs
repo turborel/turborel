@@ -25,7 +25,7 @@
 //! | `Credentials`       | none, no password kept | CREATE and ALTER USER (RULES.md D43) |
 //! | `ServedConnections` | none, no connection served | END and CANCEL CONNECTION (RULES.md D42) |
 //! | `ServedDatabases`   | none, no other database served | OPEN and CLOSE DATABASE (RULES.md D1552) |
-//! | `Grouping`          | none, kept by no group stays so | ALTER DATABASE REPLICATION MEMBERS of a database kept by no group (`set_grouping`, RULES.md D2930) |
+//! | `Grouping`          | none, kept by no group stays so | REPLICATION MEMBERS of a database kept by no group (RULES.md D2930) |
 //! | `SqlType`           | SQL's standard types  | data types (RULES.md D53)        |
 //! | `Collation`         | UCS_BASIC, UNICODE and others | comparison of strings (RULES.md D60) |
 //! | `XQueryFunction`    | the core of fn:       | XQuery's function calls (RULES.md D106) |
