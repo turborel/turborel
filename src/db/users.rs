@@ -36,9 +36,9 @@ use admin::Given;
 pub(in crate::db) use admin::{Asker, not_managed};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
+pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use made::UserMade;
 pub(crate) use made::{put_user, user_change};
-pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
 
