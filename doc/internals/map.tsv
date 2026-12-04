@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
-01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
+01-system	tree	turboreld/src	76ca2913613fd6c9	turboreld gains the memory source it follows, a module beside the others; the crates and layers stand as told
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -283,7 +283,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
+05-catalog	tree	src/settings	09c38bbf688321af	the memory limit setting is defined in a module of its own; settings are kept and applied as told
 05-catalog	tree	src/system	d51cc6eecb467ea9	
 06-tables	chapter	-	93a2caddd11d5107	
 06-tables	decision	D100	843615caa252f0ff	
@@ -577,7 +577,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	22e485e9070d7992	
+10-runtime	chapter	-	0e4bd89ef4e639a7	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -589,7 +589,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
-10-runtime	decision	D2521		
+10-runtime	decision	D2521	94003f5c316bb107	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
 10-runtime	decision	D2542	25fb085d7a181b04	
@@ -600,12 +600,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2547	3c78d40608c1b75f	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
-10-runtime	decision	D2960		
-10-runtime	decision	D2961		
-10-runtime	decision	D2962		
-10-runtime	decision	D2963		
-10-runtime	decision	D2964		
-10-runtime	decision	D2965		
+10-runtime	decision	D2960	9097e32b4a65704a	
+10-runtime	decision	D2961	a8a05a779dabb733	
+10-runtime	decision	D2962	a9beebc095120cc4	
+10-runtime	decision	D2963	0a645acc2f56a486	
+10-runtime	decision	D2964	e45197dd020a4760	
+10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
@@ -623,8 +623,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	2263695ec9ab09a3	
-10-runtime	item	src/memory/limit.rs#LimitSource		
+10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
 10-runtime	item	src/threads.rs#JobPolicy	f732c12a575a8b9d	
