@@ -71,8 +71,8 @@ pub(super) fn manage_users(db: &Database, owner: &str, key: u64) {
     let ran = o.run(if granting { "GRANT USER_ADMIN TO ADMIN" } else { "REVOKE USER_ADMIN FROM ADMIN CASCADE" });
     // Refused, it is rolled back, and nothing of it is logged.
     let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
-    let ran = o.run(replication);
-    let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
+    let replicated = o.run(replication);
+    let _ = if replicated.is_ok() { o.commit() } else { o.rollback() };
     drop(o);
     let _ = db.session(ADMIN).run(if key.is_multiple_of(2) { "CREATE USER MANAGED CERTIFICATE" } else { "DROP USER MANAGED" });
 }
