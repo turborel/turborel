@@ -327,3 +327,38 @@ fn a_table_whose_leaves_merged_recovers_what_was_committed() {
     assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 'v1500'"), Ok(vec!["1500".into()]));
     assert_eq!(db.index_entries("T_V").unwrap(), 602, "one a row");
 }
+
+/// Verifies: [DESIGN] RULES.md D1607. A database recovered after a crash,
+/// with commits past its image, holds as stamped the highest commit
+/// timestamp the log names past the image, as its replay read it, so its
+/// undo store's life begins past it. Its next commit is stamped above it.
+#[test]
+fn recovery_holds_stamped_the_commits_past_its_image() {
+    let scratch = Scratch::new("recovery-stamped");
+    let dir = scratch.path("db");
+    let crashed = Database::new();
+    crashed.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+    crashed.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER PRIMARY KEY, V INTEGER)").unwrap();
+    let s = crashed.session("S");
+    s.run("INSERT INTO T VALUES (1, 0)").unwrap();
+    s.commit().unwrap();
+    crashed.checkpoint().unwrap();
+    let imaged = crashed.latest_commit_timestamp().unwrap();
+    for v in 1..=5 {
+        s.run(&format!("UPDATE T SET V = {v}")).unwrap();
+        s.commit().unwrap();
+    }
+    let latest = crashed.latest_commit_timestamp().unwrap();
+    assert!(latest > imaged, "commits past the image");
+    drop((s, crashed));
+    let _ = turborel::db::opened_stamped();
+    let db = Database::new();
+    let opened = db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+    assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
+    assert_eq!(turborel::db::opened_stamped(), Some(latest), "the highest commit past the image");
+    let s = db.session("S");
+    s.run("UPDATE T SET V = 6").unwrap();
+    s.commit().unwrap();
+    assert!(db.latest_commit_timestamp().unwrap() > latest, "the next commit is stamped above it");
+    assert_eq!(rows(&s, "SELECT V FROM T"), Ok(vec!["6".into()]));
+}
