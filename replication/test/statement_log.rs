@@ -66,10 +66,10 @@ fn every_replica_keeps_the_log_through_a_failover() {
     let serving = group.database(primary).unwrap();
     assert_eq!(entries(&serving), answered, "the failover lost none");
     assert!(serving.logs_statements("ANN").unwrap());
-    let ann = serving.session("ANN");
-    ann.run("INSERT INTO T VALUES (3)").unwrap();
-    ann.commit().unwrap();
-    drop(ann);
+    let promoted = serving.session("ANN");
+    promoted.run("INSERT INTO T VALUES (3)").unwrap();
+    promoted.commit().unwrap();
+    drop(promoted);
     let all = entries(&serving);
     assert_eq!(all.len(), 3);
     group.moments(300).unwrap();

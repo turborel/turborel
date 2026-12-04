@@ -1,6 +1,7 @@
 //! Unit tests of log records. Every kind of record reads back as written,
 //! and what is not a record is refused (RULES.md R-TEST-1, R-TEST-2).
 
+use super::kinds::COMMIT;
 use super::*;
 use crate::bytes::Reader;
 use crate::error::Code;
