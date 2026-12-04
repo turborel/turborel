@@ -1277,6 +1277,7 @@ as the core of its verification approach (§8).
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
+| D3083 | A kind of type and a family are known by the identity each declares, never by the address of its static |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -40282,6 +40283,36 @@ update and delete rows and then collect, roll writes back, crash with
 writes committed and under way, and follow a primary on a replica, and
 compare the ranks before and after. Before this change the ranks after
 an update counted the documents it replaced until collection.
+
+#### D3083. A kind of type and a family are known by the identity each declares, never by the address of its static
+
+The spatial support types, the geometry types, the linear referencing
+types and the families of the first two were told apart by comparing
+the address of a kind's static with each of theirs. A static of no size
+has no address of its own, and VECTOR's is of no size, so a linker may
+place it where ST_Vector's or another support type's static is. In a
+binary laid out so, VECTOR(3) was taken as a spatial support type, and
+an ORDER BY of it raised its error with that type's hint. Another build
+of the same source never did, so the fault came and went with the
+layout of each test binary and not with any timing.
+
+Each kind now declares which it is (`SqlType::identity`). A kind built
+in beyond the standard says so, VECTOR, each geometry type, support type
+and linear referencing type, ST_TINElement, UUID, FULLTEXT and
+FT_PATTERN, each of its own (`value/types/identity.rs`). Any other kind
+is known by the name it is registered by, which no two kinds of a
+database share. Each family declares which it is too (`Family::identity`).
+Every check of a kind or a family compares those, never an address.
+
+A registry still asks whether a kind it holds is the very registration
+it is given, as a plug-in's type, installed again, is another object of
+the same name. That compares the registration, a reference of a size,
+not which kind of type it is.
+
+The test (`value/types/identity/tests.rs`) takes every kind built in and
+finds an identity for each that no other has, VECTOR no spatial kind,
+and the three families apart. The mutation that gives VECTOR ST_Vector's
+identity fails it.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 

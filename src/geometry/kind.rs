@@ -16,8 +16,7 @@ mod types;
 use super::model::{self, ALL, Geom, KINDS, Kind};
 use super::{Geometry, invalid};
 use crate::error::{Code, Result, SqlError};
-use crate::value::types::family::Family;
-use crate::value::types::{ExtensionType, ExtensionValue, Kind as TypeKind, TypeParams};
+use crate::value::types::{Builtin, ExtensionType, ExtensionValue, Identity, Kind as TypeKind, TypeParams};
 use crate::value::{DataType, SqlType, Value};
 
 /// The name GEOMETRY, which names ST_GEOMETRY too [ISO/IEC 19125-2].
@@ -123,14 +122,14 @@ pub fn data_type() -> DataType {
 
 /// The geometry type of the kind of type `t`, if it is one.
 pub fn geometry_kind(t: &dyn SqlType) -> Option<Kind> {
-    is_geometry(t).then(|| Kind::named(t.name())).flatten()
+    if let Identity::Builtin(Builtin::Geometry(kind)) = t.identity() { Some(kind) } else { None }
 }
 
-/// Whether the type `t` is a geometry type, of this family. The family
-/// alone decides, so a row at a time costs no search of the kinds' names.
+/// Whether the type `t` is a geometry type, of this family. Its identity
+/// alone decides (RULES.md D3083), so a row at a time costs no search of
+/// the kinds' names.
 pub fn is_geometry(t: &dyn SqlType) -> bool {
-    let family: &dyn Family = &FAMILY;
-    t.family().is_some_and(|f| std::ptr::addr_eq(f, family))
+    geometry_kind(t).is_some()
 }
 
 /// The geometry type of the data type `t`, if it is one.
