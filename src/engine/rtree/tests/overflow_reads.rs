@@ -167,14 +167,14 @@ fn only_a_leaf_holding_overflow_rows_is_read_for_them() {
     let plain = tree();
     fill(&plain, 0..2_000);
     let window = Bounds::new([100.0_f64, 100.0_f64], [400.0_f64, 400.0_f64]).unwrap();
-    let before = super::super::scan::overflowing_leaves();
+    let before = scan::overflowing_leaves();
     assert_eq!(plain.scan(None).count(), 2_000);
     let expected = (0..2_000).filter(|&i| window.intersects(point(i))).count();
     assert_eq!(plain.scan(Some(window)).map(Result::unwrap).count(), expected);
-    assert_eq!(super::super::scan::overflowing_leaves(), before, "no leaf of the plain tree is read for overflow rows");
+    assert_eq!(scan::overflowing_leaves(), before, "no leaf of the plain tree is read for overflow rows");
     let duplicated = with_shared(0..300);
     assert_eq!(markers(&duplicated).len(), 1);
     let rows: Vec<u64> = duplicated.scan(Some(shared())).map(|e| e.unwrap().1).filter(|&row| row >= 10_000).collect();
     assert_eq!(rows.len(), 300);
-    assert!(super::super::scan::overflowing_leaves() > before, "the leaf holding the overflow rows is read for them");
+    assert!(scan::overflowing_leaves() > before, "the leaf holding the overflow rows is read for them");
 }
