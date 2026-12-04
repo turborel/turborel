@@ -187,6 +187,7 @@ pub fn core() -> [&'static [Mutation]; 40] {
         &super::regex_vectors::REGEX_VECTORS,
         &super::SHADOW,
         &super::backup::BACKUP,
+        &super::backup_targets::BACKUP_TARGETS,
         &oltp::OLTP,
         &order_entry::ORDER_ENTRY,
         &txn_layer::TXN_LAYER,

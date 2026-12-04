@@ -72,6 +72,7 @@ A role of that name another user created gives nothing.
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of the owner's BACKUP |
+| 42T02 | -104 | The node's BACKUP.TARGETS lists targets and allows neither this one nor holds it under ARCHIVE.TARGET, or it takes a `..` step. Nothing is written ([Where backups may go](../../operator/10-backups.md#where-backups-may-go)) |
 | TB910 | -910 | The database is in memory, no provider has the scheme, or the backup it follows is not in the target |
 | TBB01 | -916 | The backup it follows is damaged |
 | TB915 | -915 | The target cannot be written |

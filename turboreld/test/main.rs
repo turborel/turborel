@@ -49,4 +49,7 @@ mod password_file;
 mod program;
 mod replication;
 mod subcommands;
+// SIGHUP is Unix's.
+#[cfg(unix)]
+mod targets;
 mod users;

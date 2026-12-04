@@ -22,6 +22,26 @@ client is refused without it. A program that embeds the database and
 sets both does the same
 ([A hold on a database](03-databases.md#a-hold-on-a-database)).
 
+BACKUP.TARGETS, the locations BACKUP DATABASE and RESCAN BACKUP TARGET
+may name, is the node operator's too. It is given by `--set` or the
+configuration file, SIGHUP takes it again from the file, and SQL never
+sets it, so it holds the owner as it holds every user. Empty allows every
+target. SET DATABASE of an ARCHIVE.TARGET it does not hold is refused
+with SQLSTATE 42T02
+([Where backups may go](10-backups.md#where-backups-may-go)).
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'BACKUP.TARGETS';
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------
+ BACKUP.TARGETS                                               |                                                              | DEFAULT
+(1 row)
+```
+
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
 SET DATABASE SERVER.MAX_CONNECTIONS TO 512;

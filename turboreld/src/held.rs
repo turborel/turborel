@@ -8,7 +8,9 @@
 //! the file no longer names goes back to its default, so taking a line out
 //! lifts the hold. A file that cannot be read changes nothing, and a value
 //! refused leaves its setting as it was. Each failure is told on the
-//! database's sink.
+//! database's sink. BACKUP.TARGETS, the node's bound on where backups go,
+//! is taken again alike, a line taken out allowing every target again
+//! (RULES.md D3054).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -17,13 +19,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, SqlError};
-use turborel::settings::set_last;
+use turborel::settings::{Source, set_last};
 use turborel::value::Value;
 
 use crate::config_file;
 
-/// The settings of the hold, which SIGHUP takes again.
-const HOLD: [&str; 2] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"];
+/// The settings of the hold, and the targets backups may name, which
+/// SIGHUP takes again.
+const HOLD: [&str; 3] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "BACKUP.TARGETS"];
 
 /// The databases whose hold SIGHUP takes again, by name, the default's
 /// named by nothing.
@@ -52,8 +55,10 @@ impl Held {
     /// to its default. Those the file names are set first, the message
     /// before the hold, and those it does not are put back after, the hold
     /// before the message. So a client turned away is told the message the
-    /// file now gives, never the one before nor none. Each failure is told
-    /// on its database's sink, the setting it is of left as it was.
+    /// file now gives, never the one before nor none. One at its default
+    /// already is left be, so a reload tells no change it did not make.
+    /// Each failure is told on its database's sink, the setting it is of
+    /// left as it was.
     pub(crate) fn retake(&self) {
         let entries = match self.entries() {
             Ok(entries) => entries,
@@ -61,7 +66,8 @@ impl Held {
         };
         let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
-        let (mut given, mut gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
+        let (mut given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
+        let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| self.is_set(name)).collect();
         given.sort_by_key(|(name, _)| set_last(name));
         gone.sort_by_key(|(name, _)| !set_last(name));
         let set = given.into_iter().filter_map(|(name, value)| Some((name, self.db.set_setting(name, value?))));
@@ -71,6 +77,13 @@ impl Held {
                 self.told(&format!("cannot set {name}: {e}"));
             }
         }
+    }
+
+    /// Whether the setting `name` holds a value given, not its default, so
+    /// a file that no longer names it puts it back (RULES.md D3054).
+    fn is_set(&self, name: &str) -> bool {
+        let listed = self.db.settings().unwrap_or_default();
+        listed.iter().any(|l| l.definition.name.eq_ignore_ascii_case(name) && l.source != Source::Default)
     }
 
     /// The entries of its file read again, none if it has none.
@@ -216,5 +229,28 @@ mod tests {
         Held::new(db.clone(), Some(file), &given).retake();
         assert_eq!(value(&db, "DATABASE.HOLD"), "REFUSED", "--set wins");
         retake_all(&Holds::default());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3054. A reload takes BACKUP.TARGETS from
+    /// the file as it is, as it takes the hold. A line taken out puts it
+    /// back to empty, allowing every target, and a value `--set` gave stays
+    /// whatever the file says.
+    #[test]
+    fn a_reload_takes_the_targets_of_backups_from_the_file() {
+        let scratch = Scratch::new("turboreld-held-targets");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        std::fs::write(&file, "[BACKUP]\nTARGETS = 'memory:kept; dir:/backups'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "memory:kept; dir:/backups");
+        std::fs::write(&file, "").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "", "every target allowed again");
+        let given = [("backup.targets".to_owned(), Value::Char("memory:given".into()))];
+        db.set_setting("BACKUP.TARGETS", &given[0].1).unwrap();
+        std::fs::write(&file, "[BACKUP]\nTARGETS = 'memory:kept'\n").unwrap();
+        Held::new(db.clone(), Some(file), &given).retake();
+        assert_eq!(value(&db, "BACKUP.TARGETS"), "memory:given", "--set wins");
     }
 }

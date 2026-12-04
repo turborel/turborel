@@ -382,7 +382,9 @@ impl Session {
     /// Those of `as_owner`; SQLCODE -103 if there is no such setting, or
     /// it is fixed once the database is created or is ARCHIVE.TIMELINE
     /// (RULES.md D1597); -301 if the value is not of its kind or range, or
-    /// names what is not registered; the other errors of
+    /// names what is not registered; -104, SQLSTATE 42T02, of an
+    /// ARCHIVE.TARGET the node's BACKUP.TARGETS does not allow (RULES.md
+    /// D3053); the other errors of
     /// `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
         self.may_define()?;
@@ -403,6 +405,7 @@ impl Session {
         let Some(given) = value else { return self.db.reset_setting(&definition.name) };
         let (v, _) = self.value_in(st, given, params, None)?;
         crate::settings::accepted(&definition.name, &definition.kind, &v).map_err(|e| SqlError { code: Code::Data, ..e })?;
+        self.db.archive_target_allowed(&definition.name, &v)?;
         // A value the database refuses, as a name nothing is registered
         // under, is the statement's data exception, not the API's misuse.
         self.db.set_setting(&definition.name, &v).map_err(|e| if e.code == Code::Api { SqlError { code: Code::Data, ..e } } else { e })

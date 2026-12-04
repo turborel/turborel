@@ -5,6 +5,7 @@ mod areas;
 mod array_targets;
 mod assertions;
 mod backup;
+mod backup_targets;
 mod bigint;
 mod bounded;
 mod call_floor;
