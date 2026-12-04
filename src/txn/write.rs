@@ -19,6 +19,8 @@ use crate::value::Value;
 use escrowed::Guarded;
 
 mod entries;
+#[cfg(feature = "test-hooks")]
+pub use entries::on_row_logged;
 mod escrowed;
 mod noted;
 

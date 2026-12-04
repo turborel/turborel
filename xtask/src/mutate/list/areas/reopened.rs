@@ -1,15 +1,16 @@
 //! The mutations of a database opened again and a session's end (RULES.md
-//! R-TEST-9, D1413, D1415). A following database opens through the
+//! R-TEST-9, D1413, D1415, D2940). A following database opens through the
 //! records its group knows committed, which a driver records in its
 //! journal; a session of a service ended is refused as a connection lost,
 //! and so is a change its call makes outside a transaction once the
-//! service it was admitted under has ended; and a session's end rolls back
-//! a transaction an unrecoverable error failed a statement of.
+//! service it was admitted under has ended; a session's end rolls back
+//! a transaction an unrecoverable error failed a statement of; and a held
+//! database refuses a row change before the row is written.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const REOPENED: [Mutation; 6] = [
+pub const REOPENED: [Mutation; 7] = [
     Mutation {
         name: "follow-no-committed-at-open",
         package: Package::Core,
@@ -71,6 +72,19 @@ pub const REOPENED: [Mutation; 6] = [
         original: "        if self.current_transaction().is_some_and(|tx| tx.failed_unrecoverably()) {",
         replacement: "        if false && self.current_transaction().is_some_and(|tx| tx.failed_unrecoverably()) {",
         integration: &["session_end::a_transaction_a_conflict_failed_is_rolled_back_as_its_session_ends_20_1"],
+        unit: &[],
+    },
+    Mutation {
+        name: "held-change-refused-at-log",
+        package: Package::Core,
+        breaks: "a held database writes a session's row before refusing it, so a replay meanwhile meets a version that cannot commit",
+        file: "src/txn/access.rs",
+        original: "        if Self::logs_changes(caps.persistence) {\n            tx.origin.shared.taking_changes()?;\n        }\n",
+        replacement: "",
+        integration: &[
+            "held_writes::a_following_database_refuses_a_row_change_before_its_row_is_written",
+            "held_writes::a_deposed_database_refuses_a_row_change_before_its_row_is_written",
+        ],
         unit: &[],
     },
 ];

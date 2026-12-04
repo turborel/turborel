@@ -1227,6 +1227,7 @@ as the core of its verification approach (§8).
 | D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
 | D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
 | D2939 | A change naming exactly the members of the group's epoch is done and changes nothing, so a client asks again safely after an outcome unknown |
+| D2940 | A database held, following or deposed, refuses a session's change of a logged table before the row is written, so a replay never meets a version of a transaction that cannot commit |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -39605,6 +39606,32 @@ names it for the life of the group and is given once, and its address
 is named with it, so the same set of numbers and addresses is the same
 group. A client that cannot tell whether a change was made asks it
 again, or reads INFORMATION_SCHEMA.REPLICAS.
+
+#### D2940. A database held, following or deposed, refuses a session's change of a logged table before the row is written, so a replay never meets a version of a transaction that cannot commit
+
+A database following its group's log, or deposed as primary, takes no
+change (D57). It refused a session's row change only as the change was
+logged, after the row was written to its table. The statement was then
+undone. Meanwhile the row was in the table, a version of a transaction
+that could never commit, at the row id the table gave next. A following
+database gives the same row id its primary gave its own next row, as
+replay moves the table's next id past each row it writes. So a replay
+running then met that version as the row's newest and refused it as
+malformed (SQLCODE -916), as replay writes only what committed. The
+member's replay thread failed, and it followed no more. A writer that
+goes on asking every member, as a client does while the primary moves,
+made this happen now and then as a group grew.
+
+So the change is refused as the statement first writes the table, before
+any row is written, wherever the database is held or has stopped taking
+changes, with the error the log gave (SQLCODE -917, or -915 or -919 for
+a database stopped). A table whose changes are not logged, a temporary
+table's among them, is written as before. A statement that passed the
+check before its database was deposed writes the tables of the service
+ending. Opened again in place, the database has tables of its own from
+its files (D57), so those writes reach nothing it then follows. The
+export a member installs is not at fault. It holds the clean image of
+its last checkpoint alone, and the member follows from there.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

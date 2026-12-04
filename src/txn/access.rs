@@ -186,6 +186,11 @@ impl State {
     /// statement's savepoint there.
     fn prepare_first(&self, tx: &Txn, writing: &Writing<'_>) -> Result<()> {
         let (table, lock, caps, storage) = (writing.table(), writing.lock, writing.caps, writing.storage);
+        // [DESIGN] RULES.md D2940. A database held refuses a logged change
+        // before its row is written, where a replay could meet it.
+        if Self::logs_changes(caps.persistence) {
+            tx.origin.shared.taking_changes()?;
+        }
         self.check_persistence(tx, table, caps.persistence)?;
         tx.state()?.wrote = true;
         // An engine that isolates transactions itself lets its writers share

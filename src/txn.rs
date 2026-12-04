@@ -94,6 +94,8 @@ mod savepoints;
 mod stop;
 mod undo;
 mod write;
+#[cfg(feature = "test-hooks")]
+pub use write::on_row_logged;
 pub(crate) mod writing;
 
 pub(crate) use begin::Origin;

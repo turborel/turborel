@@ -434,6 +434,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D88	dfc997e9a64b1cda	
 07-transactions	decision	D920	e056c3420862ced5	
 07-transactions	decision	D925	e3e2b2b7ec8616b2	
+07-transactions	decision	D2940		
 07-transactions	item	src/storage/table.rs#TableStorage::capabilities	e6939238cf034d31	
 07-transactions	item	src/storage/table.rs#TableStorage::commit	f7522232b122dfb6	
 07-transactions	item	src/storage/table.rs#TableStorage::gc	add7837a5c25c946	
@@ -842,6 +843,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	dfa75bb7172cc318	
 12-replication	decision	D926	6bf8a12bf4914104	
+12-replication	decision	D2940		
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
 12-replication	item	replication/src/transfer.rs#StateTransfer	79573a7749725ba1	
