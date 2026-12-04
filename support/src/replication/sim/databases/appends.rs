@@ -4,7 +4,8 @@
 //! appending its own number to others, one at a time, a commit waiting on
 //! the group as moments pass. Each transaction's reads and appends are
 //! kept, with its outcome: committed, rolled back before its commit was
-//! asked, or unknown, its commit having failed. The plan's faults fill the
+//! asked or told rolled back by its commit, or unknown, its commit having
+//! failed otherwise (RULES.md D3401). The plan's faults fill the
 //! disks of a minority of the members a while, as the faults of the issue
 //! that brought it did, each such replica started again in place. Others
 //! partition and crash the group, and hand its primacy over. At the
@@ -24,6 +25,19 @@ use super::{DatabaseReport, Replicas};
 use crate::database::rows;
 use history::{Op, Outcome, Txn};
 
+/// The class of SQLSTATE of a transaction rolled back [ISO/IEC 9075-2:2023
+/// §24.1].
+const ROLLED_BACK: &str = "40";
+
+/// The outcome of a commit that answered `committed`. One told rolled
+/// back, SQLSTATE class 40, is held to it, so a commit the group took
+/// though its client heard it rolled back is a violation (RULES.md D3401).
+/// Any other failure, in doubt or a connection lost, may have committed.
+fn ended(committed: turborel::error::Result<()>) -> Outcome {
+    let Err(e) = committed else { return Outcome::Committed };
+    if e.sqlstate().class() == ROLLED_BACK { Outcome::Aborted } else { Outcome::Unknown }
+}
+
 /// The keys whose lists are appended to.
 const KEYS: u64 = 5;
 /// The schema the primary's database defines first.
@@ -39,9 +53,10 @@ pub struct AppendsReport {
     pub databases: DatabaseReport,
     /// Transactions committed.
     pub committed: u64,
-    /// Transactions rolled back before their commit was asked.
+    /// Transactions rolled back before their commit was asked, or told
+    /// rolled back by it.
     pub aborted: u64,
-    /// Transactions whose commit failed, committed or not.
+    /// Transactions whose commit failed otherwise, committed or not.
     pub unknown: u64,
 }
 
@@ -115,13 +130,13 @@ impl Appends {
                 }
             }
         }
-        let outcome = if !going {
+        let outcome = if going {
+            ended(s.commit())
+        } else {
+            // Rolled back before its commit was asked, so nothing of it
+            // committed, whatever the rollback answers.
             let _ = s.rollback();
             Outcome::Aborted
-        } else if s.commit().is_ok() {
-            Outcome::Committed
-        } else {
-            Outcome::Unknown
         };
         Txn { id, ops, outcome }
     }
