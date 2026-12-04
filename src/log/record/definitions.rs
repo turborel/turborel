@@ -175,6 +175,18 @@ pub(super) fn put_altered(
     out.put_u8(u8::from(typed));
 }
 
+/// What `put_altered` wrote, as a change.
+pub(super) fn altered(r: &mut Reader<'_>) -> Result<Change> {
+    let (table, action, schema, zone) = (table(r)?, r.str()?, r.str()?, super::zone(r)?);
+    Ok(Change::AlterTable { table, action, schema, zone, epochs: epochs(r)?, typed: r.u8()? != 0 })
+}
+
+/// Writes a setting's name and value, the null value for its default.
+pub(super) fn put_setting(out: &mut Vec<u8>, name: &str, value: Option<&Value>) {
+    out.put_str(name);
+    put_value(out, value.unwrap_or(&Value::Null));
+}
+
 /// What `put_defined` wrote, as a change.
 pub(super) fn defined(r: &mut Reader<'_>) -> Result<Change> {
     let auth = r.str()?;

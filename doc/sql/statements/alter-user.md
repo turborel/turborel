@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER USER: give a user a new password, new limits, a default role or a new way of signing in, or allow it to create roles *(extension)*
+ALTER USER: give a user a new password, new limits, a default role or a new way of signing in, allow it to create roles, or turn a log of its statements on or off *(extension)*
 
 ## SYNOPSIS
 
@@ -14,6 +14,7 @@ ALTER USER: give a user a new password, new limits, a default role or a new way 
     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
     | ALTER USER <authorization identifier> <user property>...
+    | ALTER USER <authorization identifier> SET STATEMENT LOG { ON | OFF }
 
 <sign-in mechanisms> ::=
       PASSWORD [ <character string literal> ] [ OR CERTIFICATE ]
@@ -21,8 +22,9 @@ ALTER USER: give a user a new password, new limits, a default role or a new way 
 ```
 
 A `<user property>`, a `<user limit>` or a `<default role>`, is as
-[CREATE USER](create-user.md) gives it. SIGN and CERTIFICATE are
-non-reserved words, and IN, BY and OR key words.
+[CREATE USER](create-user.md) gives it. SIGN, CERTIFICATE, STATEMENT,
+LOG and OFF are non-reserved words, and IN, BY, OR, SET and ON key
+words.
 
 ## DESCRIPTION
 
@@ -67,6 +69,17 @@ one, where it is granted to the user or to PUBLIC
 INFORMATION_SCHEMA.USERS shows it in DEFAULT_ROLE. A role named with
 limits is checked first, so a role that is no role changes nothing.
 
+ALTER USER ... SET STATEMENT LOG ON turns on a log of the user's
+statements, and OFF turns it off. While it is on, each statement the
+user's sessions send is kept whole, with its begin and end times, its
+SQLSTATE and the rows it changed or fetched, refused and failed
+statements among them. Turned off, the log takes no more entries and
+keeps those it has until STATEMENT_LOG.RETAIN_DAYS or
+STATEMENT_LOG.RETAIN_BYTES removes them. INFORMATION_SCHEMA.STATEMENT_LOG
+shows the entries, and INFORMATION_SCHEMA.USERS shows in STATEMENT_LOG
+whose log is on ([A user's log of
+statements](../../operator/05-users.md#a-users-log-of-statements)).
+
 A holder of USER_ADMIN, a role the owner grants *(extension)*, alters
 any user but the owner, the holders and itself. It gives CREATE ROLE
 only if it may create roles itself, and a default role only of a role
@@ -92,6 +105,8 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    create roles, and a `<default role>` names a role granted to the user
    or to PUBLIC and not USER_ADMIN.
 
+9. Of SET STATEMENT LOG, the switch is ON or OFF.
+
 ## PRIVILEGES
 
 The database's owner, or a holder of USER_ADMIN, the role the owner
@@ -104,7 +119,7 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 |---|---|---|
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE or a whole `<user property>` is not written |
+| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, a whole `<user property>`, or STATEMENT LOG and ON or OFF after SET is not written |
 | 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder gives CREATE ROLE it may not use or makes USER_ADMIN a default role |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder or itself |
@@ -207,10 +222,34 @@ OK
 turborel: SQLCODE -103 (SQLSTATE 42000): a <default role> is written once (at character 34)
 ```
 
+BOB's log of statements turned on, shown, and turned off:
+
+```sql
+ALTER USER BOB SET STATEMENT LOG ON;
+SELECT USER_NAME, STATEMENT_LOG FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'BOB';
+COMMIT;
+ALTER USER BOB SET STATEMENT LOG OFF;
+ALTER USER NOPE SET STATEMENT LOG ON;
+ALTER USER BOB SET STATEMENT LOG;
+```
+
+```
+OK
+ USER_NAME                                                    | STATEMENT_LOG
+--------------------------------------------------------------+---------------
+ BOB                                                          | YES
+(1 row)
+OK
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): there is no user NOPE (at character 11)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected ON or OFF, found end of statement (at character 32)
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement that changes a
-user, nor a limit or a default role of one, nor how it signs in. Which identifiers are authorization identifiers is
+user, nor a limit or a default role of one, nor how it signs in, nor a
+log of its statements. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO

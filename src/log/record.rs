@@ -73,7 +73,7 @@ use crate::catalog::QualifiedName;
 use crate::storage::{Row, RowId};
 use crate::txn::{Timestamp, TxId};
 use crate::value::Value;
-use crate::value::codec::{put_row, put_value};
+use crate::value::codec::put_row;
 use crate::value::datetime::Now;
 
 /// The version of the format this code writes and reads.
@@ -522,10 +522,7 @@ impl Record {
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
-            Change::Setting { name, value } => {
-                out.put_str(name);
-                put_value(out, value.as_ref().unwrap_or(&Value::Null));
-            }
+            Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),

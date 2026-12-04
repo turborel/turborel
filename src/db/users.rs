@@ -39,9 +39,9 @@ pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
+pub(in crate::db) use statement_log::{Logged, Logging};
 pub use statement_log::{LoggedStatement, StatementLog};
 pub(crate) use statement_log::{Positioned, logged, put_kept, put_logged, put_statement_log, statement_log_change, statement_logs};
-pub(in crate::db) use statement_log::{Logged, Logging};
 
 /// \[EXTENSION\] What makes a user's verifier of a password, an extension
 /// point (RULES.md D43).

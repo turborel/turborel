@@ -191,7 +191,14 @@ mod tests {
     /// An entry of `user` that ended at `ended`, of a text of `length`
     /// bytes.
     fn entry(user: &str, ended: i64, length: usize) -> LoggedStatement {
-        LoggedStatement { user: user.into(), text: "x".repeat(length), began: ended, ended, state: SqlState::SUCCESSFUL_COMPLETION, rows: 0 }
+        LoggedStatement {
+            user: user.into(),
+            text: "x".repeat(length),
+            began: ended,
+            ended,
+            state: SqlState::SUCCESSFUL_COMPLETION,
+            rows: 0,
+        }
     }
 
     /// No bound at `now`.

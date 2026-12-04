@@ -424,6 +424,96 @@ ANN sees itself and the users it manages, and not BOB. `turboreld
 user` manages users with no server running, outside SQL, and so outside
 USER_ADMIN.
 
+## A user's log of statements
+
+The owner, or a holder of USER_ADMIN of a user it manages, turns on a
+log of that user's statements by ALTER USER ... SET STATEMENT LOG ON
+([ALTER USER](../sql/statements/alter-user.md)). While it is on, each
+statement the user's sessions send is kept whole, with when it began
+and ended by the database's clock, its SQLSTATE and the rows it changed
+or fetched. A statement refused or failed is kept too, with the
+condition's SQLSTATE. A query is kept as its cursor is closed, with the
+rows fetched from it. A statement prepared is kept each time it runs,
+and once as it is prepared only if that is refused. Other users'
+statements are never kept. The log follows the user as it signed in,
+whatever role it then sets.
+
+Each entry is a record of the database's log, synced before the
+statement's reply, so it survives a crash, and in a group of replicas
+every member keeps it, so a failover loses none that was answered. An
+entry that cannot be kept fails its statement, whatever the statement
+did, as its reply says. A backup keeps no entry of its own, so it
+refuses a statement of a user whose log is on, SQLSTATE 25000. The
+entries are kept in memory, and at the end of each checkpoint's image.
+
+INFORMATION_SCHEMA.STATEMENT_LOG shows the entries, all to the owner
+and to a holder those of the users it manages. A user sees none of its
+own. ENTRY orders them. A text longer than 32767 characters is shown in
+parts, one row each, numbered by PART. INFORMATION_SCHEMA.USERS shows in
+STATEMENT_LOG whose log is on. ALTER USER ... SET STATEMENT LOG OFF
+stops new entries and keeps the old ones. Two settings of the database
+bound the log, STATEMENT_LOG.RETAIN_DAYS, 30 days from the end of each
+statement by default, and STATEMENT_LOG.RETAIN_BYTES, 16 MiB by
+default, past which the oldest entries go first. Zero turns either
+bound off ([Settings](../appendix/c-settings.md)). Each is logged, so
+every member of a group removes the same entries.
+
+A user whose log is off pays nothing for the feature. While no log is
+on, a statement checks one flag and goes on.
+
+Run by ANN, which manages CAROL:
+
+```sql
+ALTER USER CAROL SET STATEMENT LOG ON;
+```
+
+```
+OK
+```
+
+Run by CAROL:
+
+```sql
+SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS;
+COMMIT;
+VALUES (1 / 0);
+```
+
+```
+ USER_NAME
+--------------------------------------------------------------
+ CAROL
+(1 row)
+OK
+turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 §5.9 GR5]
+```
+
+Run by ANN, which sees CAROL's statements and turns the log off:
+
+```sql
+SELECT USER_NAME, STATEMENT, SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART;
+COMMIT;
+ALTER USER CAROL SET STATEMENT LOG OFF;
+SELECT USER_NAME, STATEMENT_LOG FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+ USER_NAME                                                    | STATEMENT                                                    | SQLSTATE |            ROW_COUNT
+--------------------------------------------------------------+--------------------------------------------------------------+----------+----------------------
+ CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000    |                    1
+ CAROL                                                        | COMMIT                                                       | 00000    |                    0
+ CAROL                                                        | VALUES (1 / 0)                                               | 22012    |                    0
+(3 rows)
+OK
+OK
+ USER_NAME                                                    | STATEMENT_LOG
+--------------------------------------------------------------+---------------
+ CAROL                                                        | NO
+(1 row)
+OK
+```
+
 ## Trusted local clients
 
 With SERVER.TRUST_LOCAL ON, the server takes a client of its own machine

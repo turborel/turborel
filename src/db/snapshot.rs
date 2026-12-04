@@ -169,7 +169,6 @@ impl Snapshot {
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
         let schemas = schemas_of(st);
-        let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
@@ -177,7 +176,7 @@ impl Snapshot {
             domains: st.catalog.domains().into_iter().cloned().collect(),
             collations: st.catalog.collations().into_iter().cloned().collect(),
             collation_versions: st.collation_versions(),
-            assertions,
+            assertions: st.catalog.assertions().into_iter().cloned().collect(),
             tables,
             views,
             indexes,
@@ -481,7 +480,9 @@ impl State {
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         let (logs, entries, floor) = &snapshot.statement_logs;
-        logs.iter().for_each(|n| self.users.replay_statement_log(n, true));
+        for name in logs {
+            self.users.replay_statement_log(name, true);
+        }
         self.ran.statement_log.install(entries, *floor);
         catalog.set_roles(snapshot.roles.clone());
         self.catalog = Arc::from(catalog);

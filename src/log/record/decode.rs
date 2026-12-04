@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
+use super::definitions::{self, create_index, defined, dropped, options, schema, sequence, user};
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
     STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN, USER_STATEMENT_LOG,
 };
-use super::definitions::{self, create_index, defined, dropped, options, schema, sequence, user};
 use super::lobs::lob_change;
-use super::{Change, RECORD_VERSION, Record, batch, groups, images, marks, table, zone};
+use super::{Change, RECORD_VERSION, Record, batch, groups, images, marks, table};
 use crate::bytes::Reader;
 use crate::error::{Code, Result, SqlError};
 use crate::log::Lsn;
@@ -56,10 +56,7 @@ impl Record {
             ALTER_INDEX => Change::AlterIndex { name: r.str()?, options: options(&mut r)? },
             DROP_INDEX => Change::DropIndex { name: r.str()? },
             DROP => Change::Drop { object: dropped(&mut r)?, cascade: r.u8()? != 0 },
-            ALTER_TABLE => {
-                let (table, action, schema, zone) = (table(&mut r)?, r.str()?, r.str()?, zone(&mut r)?);
-                Change::AlterTable { table, action, schema, zone, epochs: definitions::epochs(&mut r)?, typed: r.u8()? != 0 }
-            }
+            ALTER_TABLE => definitions::altered(&mut r)?,
             // No setting takes the null value, which stands for the default.
             SETTING => Change::Setting { name: r.str()?, value: Some(value(&mut r)?).filter(|v| !v.is_null()) },
             USER => user(&mut r)?,

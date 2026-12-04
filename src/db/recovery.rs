@@ -70,6 +70,7 @@ use crate::spill::Area;
 use crate::storage::RowId;
 use crate::txn::Timestamp;
 use crate::txn::{NO_TRANSACTION, TxId};
+use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 
 /// Which of the log's definitions reading it replays. They are all, or those
@@ -407,8 +408,7 @@ impl Database {
         self.change(|st| {
             match change {
                 Change::Schema { sql, owner, engines, now, epochs, typed } => {
-                    let _typed = crate::binder::making_typed(*typed);
-                    st.reschema((sql, owner, *now), engines, None, epochs)?.discard();
+                    st.replay_schema((sql, owner, *now), engines, epochs, *typed)?
                 }
                 Change::CreateIndex { name, table, columns, method, options, expressions } => {
                     let spec = IndexSpec {
@@ -469,6 +469,24 @@ impl Database {
 }
 
 impl State {
+    /// Makes the `<schema definition>` `sql` of `owner` again, as it was
+    /// first made at `now`, statically typed if `typed`.
+    ///
+    /// # Errors
+    ///
+    /// The definition's own.
+    fn replay_schema(
+        &mut self,
+        (sql, owner, now): (&str, &str, Now),
+        engines: &[(String, String)],
+        epochs: &[u64],
+        typed: bool,
+    ) -> Result<()> {
+        let _typed = crate::binder::making_typed(typed);
+        self.reschema((sql, owner, now), engines, None, epochs)?.discard();
+        Ok(())
+    }
+
     /// Rebuilds every index from its table's rows.
     pub(super) fn rebuild_indexes(&mut self) -> Result<()> {
         self.rebuild_indexes_where(|_| true)
