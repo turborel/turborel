@@ -1187,6 +1187,9 @@ as the core of its verification approach (§8).
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
+| D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
+| D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38573,6 +38576,65 @@ reads a finite one back
 (`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
 and the mutation `wkb-points-order` reads the points in the other byte
 order.
+
+#### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
+
+D2751 moves a key's entries to its tree once they take more than a
+page's room in its chain, and looks for such keys each time an insert
+adds a page to a chain. The look read the whole chain, copied every
+entry, and counted each key's bytes in a map, to find in nearly every
+case that no key held more than a few rows. An index of keys of a row
+each adds a page every few hundred inserts, so the look cost each
+insert several allocations and its share of a copy of the chain.
+
+A page's slots are sorted by a fragment of the key's hash, and every
+entry of a key is of its fragment. So the most bytes one fragment's
+entries take in a page bound what any key takes there
+(`bucket::widest`), and the sum of those bounds over the chain bounds
+what any key takes in it. Only a chain whose bound passes a page's room
+is read and counted as before (`HashTable::may_outgrow`). The bound is
+never less than what a key takes, so every key D2751 moves still moves,
+at the same insert. A chain past the pages a move reads at once, or one
+that loops, is read as before, which finds the loop.
+
+#### D2901. A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time
+
+D2542 reads the thread's CPU clock for about one statement a second, at
+each end of each span of its work, and prices it at six reads, a query
+of one row's three spans. A cursor's every fetch is a span, so a query
+fetched row by row that was sampled read the clock twice a row, thousands
+of times for one statement, and its cost grew with the rows fetched,
+against D2542's bound of its cost by time.
+
+So a sampled run reads the clock at the ends of its first `CPU_SPANS`
+spans, three, and keeps the time those spans took. The spans after read
+no clock. As the run ends, the CPU read is scaled by the run's whole
+time over the time of the spans read (`db/slow.rs`). A run of three
+spans or fewer, a query of one row among them, is read whole as before.
+A longer one costs the reads of a query of one row, and its CPU is an
+estimate, as CPU_MICROS over many calls already is (D2547). The spans
+of one cursor do like work, a batch of rows each, so the time of its
+first spans prices the rest. The meters of bytes and pages are read at
+every span as before, as they cost no system call.
+
+#### D2902. A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits
+
+A document is numbered by its row (D1577), so documents inserted out of
+row order put their postings in the middle of a term's blocks, where
+blocks split in two stay between half and wholly full. Before, a block a
+posting was put in had each of its postings decoded into one owning its
+places, and was encoded once to learn whether it fit and again to write
+it. A block of a hundred postings cost a hundred allocations and two
+encodings for each posting put, so the cost of an insert grew with the
+fullness of the blocks it met.
+
+So `put_posting` and `take_posting` read a block's postings in place,
+each borrowing its places from the block's bytes (`fulltext/block.rs`),
+put the new posting among them, and encode the block once. If it fits
+its count and its room that value is written, and only a block split
+encodes its two halves. The bytes written are those the owned postings
+gave, so the format is as it was. Decoding into owned postings stays for
+readers that keep them.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

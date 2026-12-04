@@ -280,3 +280,43 @@ fn postings_put_as_a_run_leave_the_blocks_of_each_in_turn() {
     many.put_postings(term, more).unwrap();
     assert_eq!(blocks(&many, term), blocks(&alone, term), "a run onto blocks there");
 }
+
+/// Verifies: [DESIGN] RULES.md D2902, D86. A block is read in place, each
+/// posting's places borrowed from its bytes, and written again from them
+/// as it was. Postings put in scattered order, into the middle of full
+/// blocks, leave every block within its count and its room, each posting
+/// read back as put.
+/// Regression test (R-TEST-7). A posting put in a block decoded every
+/// posting of it into one of its own and encoded the block twice, so
+/// documents numbered by their rows out of order cost more as the index
+/// grew.
+#[test]
+fn a_block_is_rewritten_from_its_bytes_in_place() {
+    let postings: Vec<Posting> = (0..40).map(|n| if n % 5 == 0 { overflowed(n * 2) } else { put(n * 2, 9) }).collect();
+    let value = block::encode(4, &postings);
+    let read = block::seen(4, &value).unwrap();
+    let within = value.as_ptr_range();
+    assert!(read.iter().filter(|p| !p.overflow).all(|p| within.contains(&p.places.as_ptr())), "borrowed");
+    assert_eq!(block::encoded(4, read.iter().copied()), value, "written as it was");
+    assert_eq!(read.into_iter().map(block::Seen::owned).collect::<Vec<_>>(), postings);
+    let term = b"apple".as_slice();
+    let index = index();
+    let wide = index.room(term).checked_div(9).unwrap();
+    let mut put_in = Vec::new();
+    for n in 0..600_u64 {
+        let docno = (n * 7_919) % 600 + 1;
+        let bytes = if n % 3 == 0 { wide } else { usize::try_from(n % 13).unwrap() };
+        index.put_posting(term, put(docno, bytes)).unwrap();
+        put_in.push(put(docno, bytes));
+    }
+    put_in.sort_by_key(|p| p.docno);
+    let rows = numbers(&index, term);
+    assert_eq!(rows.len(), 600, "each put once, every block within its count and room");
+    let found: Vec<Posting> = blocks(&index, term).into_iter().flat_map(|(_, p)| p).collect();
+    assert_eq!(found, put_in);
+}
+
+/// A posting of `docno` whose places are kept past its block.
+fn overflowed(docno: u64) -> Posting {
+    Posting { docno, frequency: 2, places: Places::Overflow }
+}
