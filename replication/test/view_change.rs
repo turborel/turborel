@@ -155,7 +155,7 @@ fn a_backup_made_again_rejoins_its_view() {
     group.flush(ONE);
     group.settle();
     group.crash(THREE, 0);
-    assert_eq!(group.node(THREE).journal.records(), Vec::<Vec<u8>>::new());
+    assert_eq!(group.node(THREE).journal.records(), Vec::<turborel_replication::Record>::new());
     group.instant_disks = true;
     run(&mut group, &[ONE, TWO, THREE], 2, &[]);
     assert_eq!(group.node(THREE).journal.records(), &[record("a")]);

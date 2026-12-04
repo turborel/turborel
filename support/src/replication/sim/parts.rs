@@ -133,7 +133,7 @@ impl turborel_replication::Journal for SimJournal {
     fn persist(&mut self, at: Lsn, record: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
         disk.room()?;
-        disk.journal.persist(at, record.to_vec())?;
+        disk.journal.persist(at, turborel_replication::Record::from(record))?;
         disk.write()
     }
 
@@ -223,7 +223,7 @@ impl SimWatch {
 }
 
 impl Watch for SimWatch {
-    fn committed(&self, (first, through): (Lsn, Lsn), log: &[Vec<u8>]) {
+    fn committed(&self, (first, through): (Lsn, Lsn), log: &[turborel_replication::Record]) {
         let mut world = self.world.lock().unwrap();
         world.note(self.id, &format!("committed through {} after {}", through.0, first.0));
         world.report.committed = world.report.committed.max(usize::try_from(through.0).unwrap());

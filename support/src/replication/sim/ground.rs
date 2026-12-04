@@ -450,7 +450,7 @@ impl Ground {
 struct Replica {
     consensus: Box<dyn turborel_replication::Consensus>,
     first: Lsn,
-    records: Vec<Vec<u8>>,
+    records: Vec<turborel_replication::Record>,
     parts: super::plugged::Parts,
 }
 

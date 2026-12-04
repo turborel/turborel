@@ -119,7 +119,7 @@ impl Core {
         self.spoken = super::spoken::Spoken::default();
         self.journal = journal;
         self.first = recovered.first;
-        self.marks = ByteMarks::of(recovered.records.iter().map(Vec::as_slice));
+        self.marks = ByteMarks::of(recovered.records.iter().map(|r| &**r));
         self.records = recovered.records;
         self.delivered = recovered.delivered;
         self.committed = Lsn(0);
@@ -136,6 +136,7 @@ impl Core {
         self.handed = super::Handed::Idle;
         self.gate.caught_up();
         self.gate_reads();
+        self.count_held();
     }
 }
 

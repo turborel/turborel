@@ -14,7 +14,7 @@ use turborel::error::Result;
 
 pub use self::inbox::{Arrived, Inbox};
 use super::Driver;
-use crate::{Configuration, Lsn, ReplicaEvent, ReplicaId};
+use crate::{Configuration, Lsn, Record, ReplicaEvent, ReplicaId};
 
 /// \[EXTENSION\] How time passes for a driver, as the ticks of its
 /// consensus due since it last asked.
@@ -148,7 +148,7 @@ pub trait Watch: Send + Sync {
     /// The log through `through` is known committed here, as `log` holds
     /// it after `first`, the records through `first` let go. It is told to
     /// a serving primary, or as records are delivered to the database.
-    fn committed(&self, window: (Lsn, Lsn), log: &[Vec<u8>]);
+    fn committed(&self, window: (Lsn, Lsn), log: &[Record]);
     /// The database serves as primary of `view`.
     fn serving(&self, view: u64);
     /// The database stopped serving, deposed and opened again.
@@ -177,7 +177,7 @@ pub trait Watch: Send + Sync {
 pub struct Unwatched;
 
 impl Watch for Unwatched {
-    fn committed(&self, _window: (Lsn, Lsn), _log: &[Vec<u8>]) {}
+    fn committed(&self, _window: (Lsn, Lsn), _log: &[Record]) {}
     fn serving(&self, _view: u64) {}
     fn stopped(&self) {}
     fn outcome(&self, _at: Lsn, _record: &[u8], _kept: Option<bool>) {}

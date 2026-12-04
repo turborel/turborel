@@ -53,7 +53,7 @@ impl Node {
         while self.applied.len() < through {
             let next = Lsn(u64::try_from(self.applied.len()).unwrap() + 1);
             self.applied
-                .push(self.journal.record(next).unwrap_or_else(|| panic!("record {next:?} delivered is not in the journal")).clone());
+                .push(self.journal.record(next).unwrap_or_else(|| panic!("record {next:?} delivered is not in the journal")).to_vec());
         }
     }
 }
@@ -137,7 +137,7 @@ impl Group {
     fn carry(&mut self, id: ReplicaId, outputs: &[Output]) {
         for output in outputs {
             if let Output::Send { to, frame } = output {
-                self.frames.push_back(Frame { from: id, to: *to, bytes: frame.clone() });
+                self.frames.push_back(Frame { from: id, to: *to, bytes: frame.to_vec() });
             }
             let node = self.node_mut(id);
             node.outputs.push(output.clone());
@@ -248,7 +248,7 @@ impl Group {
         }
         while node.journal.make_durable() {}
         node.journal.take_owed();
-        node.applied = recovered.records[..given].to_vec();
+        node.applied = recovered.records[..given].iter().map(|r| r.to_vec()).collect();
         node.consensus = (self.make)(&configuration(&members), id, Some(recovered));
         self.step(id, Input::Opened(holds));
     }

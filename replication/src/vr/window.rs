@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::Mark;
+use crate::{Mark, Record};
 
 /// \[EXTENSION\] The records of a log after a position.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -15,14 +15,14 @@ pub(crate) struct Window {
     /// it was let go.
     first: u64,
     /// The records, from position `first + 1`.
-    records: Vec<Vec<u8>>,
+    records: Vec<Record>,
     /// The reconfigurations among the records, by position.
     marks: BTreeMap<u64, Mark>,
 }
 
 impl Window {
     /// The records `records` after `first`, marked by `marks`.
-    pub(crate) fn new(first: u64, records: Vec<Vec<u8>>, marks: BTreeMap<u64, Mark>) -> Window {
+    pub(crate) fn new(first: u64, records: Vec<Record>, marks: BTreeMap<u64, Mark>) -> Window {
         let last = first.saturating_add(u64::try_from(records.len()).unwrap_or(u64::MAX));
         let marks = marks.into_iter().filter(|(at, _)| *at > first && *at <= last).collect();
         Window { first, records, marks }
@@ -61,20 +61,21 @@ impl Window {
     }
 
     /// The record at position `at`, if the window holds it.
-    pub(crate) fn record(&self, at: u64) -> Option<&Vec<u8>> {
+    pub(crate) fn record(&self, at: u64) -> Option<&Record> {
         let index = at.checked_sub(self.first)?.checked_sub(1)?;
         self.records.get(usize::try_from(index).ok()?)
     }
 
     /// The records after `after`, through the op-number, or all of them if
-    /// `after` is before the window.
-    pub(crate) fn after(&self, after: u64) -> Vec<Vec<u8>> {
+    /// `after` is before the window. Each is a count of the record held,
+    /// not a copy (RULES.md D3301).
+    pub(crate) fn after(&self, after: u64) -> Vec<Record> {
         let skip = usize::try_from(after.saturating_sub(self.first)).unwrap_or(usize::MAX);
         self.records.get(skip..).unwrap_or_default().to_vec()
     }
 
     /// Adds `record` at the position after the op-number.
-    pub(crate) fn push(&mut self, record: Vec<u8>) {
+    pub(crate) fn push(&mut self, record: Record) {
         self.records.push(record);
     }
 
@@ -101,7 +102,7 @@ impl Window {
     /// How many records of `theirs`, after `after`, agree with those held
     /// at the same positions. It is the length of the common prefix of the
     /// two from `after` on, as far as both hold records.
-    pub(crate) fn agreeing(&self, after: u64, theirs: &[Vec<u8>]) -> usize {
+    pub(crate) fn agreeing(&self, after: u64, theirs: &[Record]) -> usize {
         theirs
             .iter()
             .enumerate()

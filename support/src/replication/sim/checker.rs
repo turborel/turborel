@@ -46,8 +46,8 @@ impl Checker {
     /// must agree with what was shown before, position by position. A
     /// position no replica showed before, past those shown, is taken as
     /// shown now. One let go everywhere stays as it was shown.
-    pub fn commit(&mut self, replica: ReplicaId, first: u64, log: &[Vec<u8>]) -> Result<(), Violation> {
-        for (offset, record) in log.iter().enumerate() {
+    pub fn commit<R: AsRef<[u8]>>(&mut self, replica: ReplicaId, first: u64, log: &[R]) -> Result<(), Violation> {
+        for (offset, record) in log.iter().map(AsRef::as_ref).enumerate() {
             let index = usize::try_from(first).unwrap() + offset;
             let Some(known) = self.committed.get(index) else {
                 if index != self.committed.len() {
@@ -58,10 +58,10 @@ impl Checker {
                         self.committed.len()
                     ));
                 }
-                self.committed.push(record.clone());
+                self.committed.push(record.to_vec());
                 continue;
             };
-            if known != record {
+            if known.as_slice() != record {
                 return Err(format!("replica {} shows {record:?} committed at {}, where {known:?} was committed", replica.0, index + 1));
             }
         }

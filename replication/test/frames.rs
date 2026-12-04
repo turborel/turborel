@@ -61,7 +61,7 @@ fn malformed_frames_are_refused() {
         let out = group.step(BACKUP, Input::Received { from: PRIMARY, frame: bytes.clone() });
         assert!(refused(&out, PRIMARY), "{bytes:?}: {out:?}");
     }
-    assert_eq!(group.node(BACKUP).journal.records(), Vec::<Vec<u8>>::new());
+    assert_eq!(group.node(BACKUP).journal.records(), Vec::<turborel_replication::Record>::new());
     let out = group.step(BACKUP, Input::Received { from: PRIMARY, frame: prepare });
     assert!(matches!(out[..], [Output::Persist { .. }, Output::Send { .. }]), "the frame whole is taken: {out:?}");
 }
@@ -118,5 +118,5 @@ fn messages_out_of_place_are_dropped() {
     for (from, to, bytes) in cases {
         assert_eq!(group.step(to, Input::Received { from, frame: bytes.clone() }), Vec::new(), "{from:?} to {to:?}: {bytes:?}");
     }
-    assert_eq!(group.node(BACKUP).journal.records(), Vec::<Vec<u8>>::new());
+    assert_eq!(group.node(BACKUP).journal.records(), Vec::<turborel_replication::Record>::new());
 }

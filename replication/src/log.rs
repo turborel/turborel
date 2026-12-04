@@ -21,7 +21,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::marks::ByteMarks;
 use turborel::log::{Log, LogCapabilities, Records};
 
-use crate::{Consensus, Input, Journal, LogJournal, Lsn, Output, Recovered, ReplicaEvent, Role};
+use crate::{Consensus, Input, Journal, LogJournal, Lsn, Output, Record, Recovered, ReplicaEvent, Role};
 
 /// \[EXTENSION\] The most ticks a replica alone is stepped, as its log is
 /// made, before it serves as primary. A new VR replica serves after one.
@@ -43,7 +43,7 @@ struct Driven {
     journal: Box<dyn Journal>,
     /// The log's records, the one at position n at index n − 1, as the
     /// consensus had them persisted.
-    records: Vec<Vec<u8>>,
+    records: Vec<Record>,
     /// Their bytes, by the same index (RULES.md D1231).
     marks: ByteMarks,
     /// Through where the consensus said the log is committed.
@@ -105,10 +105,10 @@ impl ReplicatedLog {
     ///
     /// The journal's, and SQLCODE -910 if the consensus does not serve
     /// within `TICKS_ALONE` ticks, as it is not of a group of one.
-    pub fn alone(consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, records: Vec<Vec<u8>>) -> Result<ReplicatedLog> {
+    pub fn alone(consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, records: Vec<Record>) -> Result<ReplicatedLog> {
         let durable = journal.durable();
         let held = Lsn(u64::try_from(records.len()).unwrap_or(u64::MAX));
-        let marks = ByteMarks::of(records.iter().map(Vec::as_slice));
+        let marks = ByteMarks::of(records.iter().map(|r| &**r));
         let mut driven = Driven { consensus, journal, records, marks, committed: Lsn(0), serving: false, failed: None };
         driven.step(Input::Opened(held))?;
         driven.answer()?;
@@ -253,7 +253,7 @@ impl Log for ReplicatedLog {
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         let mut driven = self.driven();
         driven.check()?;
-        let told = driven.step(Input::Append(record.to_vec()))?;
+        let told = driven.step(Input::Append(Record::from(record)))?;
         let refused = || SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the log's replica serves as no primary");
         if told.refused {
             return Err(refused());
@@ -278,14 +278,14 @@ impl Log for ReplicatedLog {
 
     fn read_from(&self, from: Lsn) -> Records<'_> {
         let driven = self.driven();
-        let records: Vec<(Lsn, Vec<u8>)> =
-            driven.records.iter().enumerate().skip(before(from)).map(|(i, record)| (position(i), record.clone())).collect();
-        Box::new(records.into_iter().map(Ok))
+        let records: Vec<(Lsn, Record)> =
+            driven.records.iter().enumerate().skip(before(from)).map(|(i, record)| (position(i), Record::clone(record))).collect();
+        Box::new(records.into_iter().map(|(at, record)| Ok((at, record.to_vec()))))
     }
 
     fn read_at(&self, at: Lsn) -> Result<Option<Vec<u8>>> {
         let driven = self.driven();
-        Ok(at.0.checked_sub(1).and_then(|i| usize::try_from(i).ok()).and_then(|i| driven.records.get(i)).cloned())
+        Ok(at.0.checked_sub(1).and_then(|i| usize::try_from(i).ok()).and_then(|i| driven.records.get(i)).map(|r| r.to_vec()))
     }
 
     /// Removes nothing. Alone, the log is kept whole, as no other replica
