@@ -1389,6 +1389,7 @@ as the core of its verification approach (§8).
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
+| D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 
 ### The project
 
@@ -42447,6 +42448,26 @@ itself, as the file manager's lock is not yet held. An opening in place
 (D3321) leaves `transfer/` alone, as the fetch that ends it may still be
 installing. The test leaves files in both and opens again
 (`test/integration/storage_bounds.rs`).
+
+#### D3460. A database opened again in place keeps the shares of the memory limit its budget follows
+
+A limit followed sets the defaults of MEMORY.BUDGET_BYTES,
+STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES (D2961), and those defaults
+are in no image nor log. A database opened again in place, deposed,
+taking an export or made a group of one, begins from the state of its
+first opening (D57), which took the built-in defaults, as a server
+follows its container's limit only once it has opened. The budget still
+followed the same limit, so nothing set the shares again. The budget
+fell to 1 GiB while the pool of the service before, sized of a larger
+limit, still held its share of it, and the new pool was refused
+(SQLCODE -918), on a machine of more memory than a hosted runner. The
+state made again now takes the defaults of the limit its budget follows
+(`State::follow_defaults`), as a change of the limit does, so the
+budget, the pool and the cache keep their shares, and every share is
+still derived from MEMORY.BUDGET_BYTES. The test follows a limit of
+16 GiB, is deposed and opened again in place, and finds the same budget
+and pool, nothing reserved past the budget
+(`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 

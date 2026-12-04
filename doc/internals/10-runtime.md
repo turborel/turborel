@@ -154,7 +154,9 @@ of the budget, the buffer pool and a store's cache are shares of it, and
 a value set is held to them (D2961). The quarter left is the process's
 own, its threads, its connections and what the allocator keeps, which
 the budget does not count. A library follows nothing until its program
-asks, so a test's sizes stay its own.
+asks, so a test's sizes stay its own. Those defaults are in no image nor
+log, so a database opened again in place takes them anew from the limit
+its budget follows, and its pool keeps its share (D3460).
 
 A raised limit grows the pool in place (D2521). A lowered one would
 refuse a statement under way memory it had a moment before, so the
@@ -304,7 +306,7 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964 and D2965, and
+  D1486, D2960, D2961, D2962, D2963, D2964, D2965 and D3460, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,

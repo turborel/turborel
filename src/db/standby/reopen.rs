@@ -205,7 +205,8 @@ impl Database {
 
     /// Ends its service in place and begins another over `opening`'s state,
     /// the one it was first opened with, its node's settings as they are
-    /// now (`Settings::take_node_values`). The new service starts with no
+    /// now (`Settings::take_node_values`) and the defaults the memory limit
+    /// followed sets (`State::follow_defaults`). The new service starts with no
     /// transactions, and its sequences' counters are those the log replayed
     /// anew sets. The system tables registered since it was first opened (a
     /// replica's REPLICAS) are the handle's, and are kept. Its files are
@@ -239,6 +240,9 @@ impl Database {
         // [DESIGN] RULES.md D3321. A node's values are in no image nor
         // log, so those set since the first opening are carried over.
         fresh.settings.take_node_values(&current.settings);
+        // [DESIGN] RULES.md D3460. Nor are the shares of the memory limit
+        // the budget follows, so the budget, pool and cache keep them.
+        fresh.follow_defaults()?;
         drop(current);
         self.restart_service(fresh)
     }
