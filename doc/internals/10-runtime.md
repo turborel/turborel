@@ -82,7 +82,7 @@ sockets or memory nodes, because the core reads no system's topology
 on. They are counted as the database starts and again as any setting
 changes or a program asks, as `turboreld` does on SIGHUP, never as a
 statement is planned (D405). On Linux the count is the processors the
-process started on with those any of its threads may run on now, within
+process started on with those any of its threads may run on, within
 its control group's cpuset and quota, whatever thread asks, since a
 session's thread or the first may be held to fewer (D682, D2520, D3070). A setting a
 program names, as the server names SERVER.WORKERS, has a default that
