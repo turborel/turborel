@@ -7,13 +7,14 @@ use turborel::db::Database;
 use super::{Client, Example, examples};
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485, D2600, D2735, D2743,
-/// D2951, D3001, D3002. The examples of the chapter of users and
+/// D2951, D3001, D3002, D3350, D3351. The examples of the chapter of users and
 /// authentication run as printed, the first by ANN, which hands the
 /// database to BOB, and the limits and default role of a user and how a
 /// user signs in by BOB, who grants ANN USER_ADMIN. ANN, a holder, then
 /// manages a user of its own and grants it MONITOR. BOB grants CAROL
 /// REPLICATION_ADMIN, and CAROL sees its grant. BOB grants CAROL OPERATOR
-/// too, and CAROL sets the storage limit and is refused another setting.
+/// too, and CAROL sets the storage limit and is refused another setting,
+/// turns the database read only and back, and is refused the hold.
 #[test]
 fn the_users_examples_run_as_printed() {
     let db = Database::new();

@@ -375,7 +375,7 @@ impl Session {
     /// of the setting `name`, any setting, becomes the value of `value`,
     /// or, for none (DEFAULT), its default again. Only the owner runs it,
     /// and a holder of OPERATOR for the operator's settings (RULES.md
-    /// D3003), outside a transaction, as `Database::set_setting` sets it,
+    /// D3003, D3350), outside a transaction, as `Database::set_setting` sets it,
     /// and it is kept with the definitions.
     ///
     /// # Errors
@@ -389,12 +389,17 @@ impl Session {
     /// `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
         self.may_define()?;
-        self.as_operator("SET DATABASE", crate::db::operator_setting(name))?;
         let settings = &st.settings;
-        let Some(definition) = settings.key(name).and_then(|k| settings.definition(k)) else {
+        let found = settings.key(name).and_then(|k| settings.definition(k));
+        // [EXTENSION] A setting the host alone gives, as the hold, passes a
+        // holder of OPERATOR on to the refusal the owner meets, as SQL sets
+        // it for no one (RULES.md D3351).
+        let host = found.is_some_and(|d| settings.host_only(&d.name));
+        self.as_operator("SET DATABASE", host || crate::db::operator_setting(name))?;
+        let Some(definition) = found else {
             return fail(Code::SyntaxRule, format!("[DESIGN] there is no setting {name}"));
         };
-        if settings.host_only(&definition.name) {
+        if host {
             return fail(Code::Privilege, format!("[DESIGN] {} is the node's, which the host sets; SQL may not", definition.name));
         }
         if let Some(refused) =

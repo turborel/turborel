@@ -357,8 +357,8 @@ A replicated database is managed through its primary, in SQL.
 - A group needs no session of the owner's beyond one that grants the
   roles. MONITOR and BACKUP are roles of every database, so a holder of
   USER_ADMIN makes a monitoring user and a backup user and grants them,
-  and a holder of OPERATOR sets the operator's settings and moves the
-  primary ([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
+  and a holder of OPERATOR sets the operator's settings, holds the
+  group read only and moves the primary ([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
   `turboreld user grant` works on a database no server holds, so not on
   a replicated one.
 - Its files' formats are set by
@@ -368,8 +368,9 @@ A replicated database is managed through its primary, in SQL.
   and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below,
   by the owner or a holder of REPLICATION_ADMIN.
 - The group is made read only by SET DATABASE DATABASE.READ_ONLY = 'ON'
-  at the primary. It is logged, so every member holds it, and a backup
-  promoted still refuses changes until it is turned off
+  at the primary, by the owner or a holder of OPERATOR. It is logged, so
+  every member holds it, and a backup promoted still refuses changes
+  until it is turned off
   ([A read-only database](03-databases.md#a-read-only-database)).
 - STORAGE.MAX_BYTES is each node's own. Each member tells the others
   the room its limit leaves over the group's own links, again every

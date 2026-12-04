@@ -1,6 +1,7 @@
 //! \[EXTENSION\] The checks of the predefined roles, USER_ADMIN, OPERATOR,
 //! MONITOR and BACKUP, every database's, none stored (RULES.md D2740,
-//! D3000 to D3009). Their table is `catalog/roles.rs`, `PREDEFINED`.
+//! D3000 to D3009, D3350 to D3352). Their table is `catalog/roles.rs`,
+//! `PREDEFINED`.
 //!
 //! Who grants one is checked as the statement runs, as the owner changes
 //! outside any transaction (`Session::predefined_access`). The owner grants
@@ -10,11 +11,13 @@
 //! as it is replayed (`predefined_granted`).
 //!
 //! A holder of OPERATOR runs SET DATABASE of the operator's settings,
-//! ALTER DATABASE REPLICATION PRIMARY TO and CREATE and DROP DATABASE COPY,
-//! and is refused any other statement of the owner's with SQLSTATE 42T01
-//! (`Session::as_operator`). It holds the role while an authorization of it
-//! to it stands, read at each statement, so a revoke takes the power from
-//! its next statement.
+//! DATABASE.READ_ONLY among them, ALTER DATABASE REPLICATION PRIMARY TO
+//! and CREATE and DROP DATABASE COPY, and is refused any other statement
+//! of the owner's with SQLSTATE 42T01 (`Session::as_operator`). A setting
+//! the host alone gives, as the hold, it is refused as the owner is
+//! (RULES.md D3351). It holds the role while an authorization of it to it
+//! stands, read at each statement, so a revoke takes the power from its
+//! next statement.
 
 use super::super::users::not_managed;
 use super::super::{Session, State, rule};
@@ -26,8 +29,10 @@ use crate::error::{At, Code, Result, SqlError, SqlState};
 /// node's operator's (RULES.md D3003). They bound the node's disk, memory,
 /// files, threads and connections, the maintenance it runs and what it
 /// tells, and the TLS its clients meet. None changes what the data is or
-/// how it is kept.
-pub const OPERATOR_SETTINGS: [&str; 22] = [
+/// how it is kept. DATABASE.READ_ONLY, the group's switch that stops every
+/// change, is the operator's too, as it stops what is kept and changes
+/// none of it (RULES.md D3350).
+pub const OPERATOR_SETTINGS: [&str; 23] = [
     "STORAGE.MAX_BYTES",
     "STORAGE.CACHE_BYTES",
     "STORAGE.POOL_BYTES",
@@ -50,6 +55,7 @@ pub const OPERATOR_SETTINGS: [&str; 22] = [
     "SERVER.TLS_CLIENT_CA",
     "SERVER.TLS_LEAST_VERSION",
     "SERVER.TLS_KEY_EXCHANGE",
+    "DATABASE.READ_ONLY",
 ];
 
 /// \[EXTENSION\] Whether `name` is one of the operator's settings, in any

@@ -591,7 +591,8 @@ It sees the rows of INFORMATION_SCHEMA.DATABASE_COPIES, and of REPLICAS
 with each member's address the null value, as a monitor sees them. Any
 other statement of the owner's is refused it, SQLSTATE 42T01. Those are
 any other setting, the rest of ALTER DATABASE, and the statements of
-users and backups. OPERATOR does not change the group's members, which
+users and backups. A setting the host alone gives, as the hold, is
+refused it as the owner is, SQLSTATE 42000, as SQL sets it for no one. OPERATOR does not change the group's members, which
 is REPLICATION_ADMIN's, as a node's operator moves the primary among the
 machines it runs while who keeps the data is the owner's to choose.
 Grant it BACKUP too for its backups, MONITOR to watch the sessions, and
@@ -599,8 +600,8 @@ REPLICATION_ADMIN to replace members.
 
 The operator's settings bound what the node gives the database, its
 disk, memory, files, threads and connections, the maintenance it runs,
-what it tells, and the TLS its clients meet. None changes what the data
-is or how it is kept.
+what it tells, and the TLS its clients meet, and hold the database read
+only. None changes what the data is or how it is kept.
 
 | Settings | |
 |---|---|
@@ -609,6 +610,23 @@ is or how it is kept.
 | DIAGNOSTICS.LEVEL, DIAGNOSTICS.SLOW_STATEMENT_MS | what it tells |
 | SERVER.MAX_CONNECTIONS, SERVER.MAX_LOGINS, SERVER.IDLE_TIMEOUT_MS, SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS, SERVER.LOGIN_TIMEOUT_MS, SERVER.SHUTDOWN_TIMEOUT_MS | connections |
 | SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.TLS_LEAST_VERSION, SERVER.TLS_KEY_EXCHANGE | TLS |
+| DATABASE.READ_ONLY | every change refused, on every member of a group |
+
+DATABASE.READ_ONLY is how an operator stops a database's changes
+without its owner, before maintenance or for a database past its bounds
+([A read-only database](03-databases.md#a-read-only-database)). It is
+logged, so on a group of replicas a holder turns it on at the primary
+and every member follows, a backup promoted among them, and it holds
+across a restart. SET DATABASE runs while it is ON, so the holder turns
+it OFF again, and so may the owner. The node's hold, DATABASE.HOLD and
+its message, stays the host's, set in the configuration file and taken
+again on SIGHUP, never by SQL
+([A hold on a database](03-databases.md#a-hold-on-a-database)). The
+owner grants OPERATOR to whom it chooses, so a hold a holder could lift
+would be one the owner could lift too. A grant is a change, so grant the
+role before the database is read only. A user without the role is
+refused the switch with SQLSTATE 42000, as any of the operator's
+settings, whatever other role it holds.
 
 Only the owner grants and revokes OPERATOR, to users alone, without the
 admin option. A holder of USER_ADMIN manages no holder of OPERATOR, so it
@@ -647,6 +665,21 @@ SET DATABASE ARCHIVE.MODE = 'ON';
 ```
 OK
 turborel: SQLCODE -104 (SQLSTATE 42T01): CAROL holds OPERATOR, and this SET DATABASE is the database's owner's alone
+```
+
+Run by CAROL, the database made read only and let go again, and the
+hold refused her as it is refused the owner:
+
+```sql
+SET DATABASE DATABASE.READ_ONLY = 'ON';
+SET DATABASE DATABASE.HOLD = 'READ_ONLY';
+SET DATABASE DATABASE.READ_ONLY = 'OFF';
+```
+
+```
+OK
+turborel: SQLCODE -104 (SQLSTATE 42000): DATABASE.HOLD is the node's, which the host sets; SQL may not
+OK
 ```
 
 A node's operator changes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA

@@ -1284,6 +1284,10 @@ as the core of its verification approach (§8).
 | D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
 | D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
 | D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
+| D3350 | A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds |
+| D3351 | DATABASE.HOLD and DATABASE.HOLD_MESSAGE stay the host's, and SET DATABASE of either refuses a holder of OPERATOR as it refuses the owner |
+| D3352 | No grant or revoke of OPERATOR is taken while the database is read only, so the owner grants the role before the switch is needed |
+| D3353 | A user without OPERATOR refused the switch keeps SQLCODE -104 and SQLSTATE 42000, as 42T01 tells a holder its role does not reach |
 
 ### The project
 
@@ -39568,9 +39572,11 @@ FILES.MAX_OPEN), its threads and maintenance (EXECUTOR.WORKERS,
 SERVER.WORKERS, JOBS.POLICY), what it tells (DIAGNOSTICS), its
 connections and their time limits, and the TLS its clients meet. A
 setting that changes what is kept or how, as the archive, encryption,
-the formats, the log and DATABASE.READ_ONLY, is the owner's, as is a
-setting of SQL a session may set too. The node's own settings, the
-plug-ins' and the hold, stay outside SQL as before (D2485).
+the formats and the log, is the owner's, as is a setting of SQL a
+session may set too. DATABASE.READ_ONLY, which stops changes and
+changes nothing kept, is the operator's too (D3350). The node's own
+settings, the plug-ins' and the hold, stay outside SQL as before (D2485,
+D3351).
 
 #### D3004. A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01
 
@@ -40388,6 +40394,54 @@ RECOVERED once the group does, and SUPERSEDED after the owner changed the
 noted password first, each again after that member restarts, all as a
 holder of MONITOR, while another member and a user of no such role show
 no row (`turboreld/test/recovery_outcome.rs`).
+
+#### D3350. A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds
+
+Making a database read only is a step its operator takes without the
+owner, before maintenance or for a database past its bounds. The switch
+stops every change and changes nothing kept, so it is in
+`OPERATOR_SETTINGS` with the bounds of D3003. SET DATABASE is a
+statement of the database itself, which the switch never refuses
+(D1481), so a holder that turned it ON turns it OFF again while it holds.
+It stays the database's setting, logged and replayed (D1483), so every
+member of a group follows it through the log, it holds across a restart,
+and a backup promoted keeps it. Its change is told as `setting_changed`,
+as every operator's setting is. The owner keeps it too, so either turns
+it off, and the hold, which the owner cannot lift, stays the node's
+(D3351). The tests are `test/integration/users/operator_read_only.rs`
+and `server/test/operator_replicated.rs`.
+
+#### D3351. DATABASE.HOLD and DATABASE.HOLD_MESSAGE stay the host's, and SET DATABASE of either refuses a holder of OPERATOR as it refuses the owner
+
+The hold binds the owner (D2485). The owner grants OPERATOR to whom it
+chooses, itself through a user it makes, so a hold a holder could lift
+in SQL would be one the owner lifts too, and binds no one. So SQL sets
+neither for anyone, and the node's operator holds a member by its
+configuration file and SIGHUP, and a whole group by each member's, or
+by DATABASE.READ_ONLY (D3350). SET DATABASE of a setting the host alone
+gives lets a holder of OPERATOR past the role's check to the refusal the
+owner meets, SQLCODE -104 and SQLSTATE 42000, which names the host, as
+the role is not what it lacks. A user holding nothing is refused as
+before (D3353).
+
+#### D3352. No grant or revoke of OPERATOR is taken while the database is read only, so the owner grants the role before the switch is needed
+
+A grant and a revocation are changes, which a read-only database
+refuses (D1481), so the owner grants OPERATOR while the database takes
+changes, and a revoke waits until the switch is OFF. A holder of
+USER_ADMIN manages no holder of OPERATOR (D3005) and grants the role to
+no one (D3001), so it reaches the switch through no user. The manual
+says to grant the role before it is needed.
+
+#### D3353. A user without OPERATOR refused the switch keeps SQLCODE -104 and SQLSTATE 42000, as 42T01 tells a holder its role does not reach
+
+D3004 and D2748 keep 42T01 for a holder refused a statement its role
+does not reach, and leave a user that holds nothing the codes it had.
+DATABASE.READ_ONLY now being the operator's, a user without OPERATOR,
+whatever else it holds, is refused it as it is refused any operator's
+setting, with 42000 and a message naming the owner and OPERATOR, and a
+program tells from the code that it lacks a role, not that its role
+falls short.
 
 ## 2. Project layout
 
