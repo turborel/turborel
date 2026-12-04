@@ -105,18 +105,26 @@ impl Node {
         if !partial.is_empty() || !rest.is_empty() {
             return Err(corrupt("its entries end inside a record"));
         }
+        // Every entry is read and judged with no branch, and the node is
+        // refused after if any is unsound, so the loop keeps no result.
         self.entries.clear();
-        self.entries.reserve(count);
-        let mut values = 0_u64;
-        for [min_x, min_y, max_x, max_y, id, value] in records {
+        let (mut sound, mut counted, mut values) = (true, true, 0_u64);
+        self.entries.extend(records.iter().map(|[min_x, min_y, max_x, max_y, id, value]| {
             let [min_x, min_y, max_x, max_y] = [min_x, min_y, max_x, max_y].map(|w| f64::from_bits(u64::from_le_bytes(*w)));
-            let bounds = Bounds::new([min_x, min_y], [max_x, max_y]).map_err(|_| corrupt("its bounds are invalid"))?;
+            let (bounds, judged) = Bounds::judged([min_x, min_y], [max_x, max_y]);
             let (id, value) = (u64::from_le_bytes(*id), u64::from_le_bytes(*value));
-            if level == 0 && value & !OVERFLOWED == 0 {
-                return Err(corrupt("a leaf entry has no references"));
-            }
+            sound &= judged;
+            counted &= value & !OVERFLOWED != 0;
             values |= value;
-            self.entries.push(Entry { bounds, id, value });
+            Entry { bounds, id, value }
+        }));
+        if !sound {
+            self.entries.clear();
+            return Err(corrupt("its bounds are invalid"));
+        }
+        if level == 0 && !counted {
+            self.entries.clear();
+            return Err(corrupt("a leaf entry has no references"));
         }
         self.overflowing = level == 0 && values & OVERFLOWED != 0;
         (self.level, self.stamp, self.pending) = (level, stamp, pending);

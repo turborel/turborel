@@ -7,9 +7,10 @@
 //! name, generations given twice, rows read in turns that stop at the
 //! first (D2890), a leaf read for overflow rows that holds none or not
 //! read for them though it holds some (D2894), a join's pair of leaves
-//! paired as plain though one holds some (D2894), a nearest search's
-//! overflow rows named by another rectangle's place, and the list of their
-//! rectangles left uncharged as its queue grows (D2896).
+//! paired as plain though one holds some (D2894), a node's unsound
+//! rectangle kept by the parse that judges them all at once (D2894), a
+//! nearest search's overflow rows named by another rectangle's place, and
+//! the list of their rectangles left uncharged as its queue grows (D2896).
 
 use super::{Mutation, Package};
 
@@ -31,7 +32,7 @@ const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWE
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 21] = [
+pub const RTREE_OVERFLOW: [Mutation; 22] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -241,5 +242,15 @@ pub const RTREE_OVERFLOW: [Mutation; 21] = [
         replacement: "",
         integration: &[],
         unit: &["engine::rtree::nearest::runs::tests::bytes_beside_the_runs_stay_charged_as_they_grow"],
+    },
+    Mutation {
+        name: "rtree-node-judged-sound",
+        package: Package::Core,
+        breaks: "a node's parse keeps a rectangle not finite or reversed, as it judges every one and refuses none (RULES.md D2894)",
+        file: NODE,
+        original: "            sound &= judged;\n",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::rtree::tests::damage::invalid_node_fields_are_refused"],
     },
 ];

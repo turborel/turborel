@@ -38820,10 +38820,20 @@ call than the plain loop, as most entries a window reads are given. The
 call reads a plain leaf alone inline, and all else, the next leaf and
 the loop of D2752, out of line. Set inline, that loop's state was made
 ready at every call, a plain leaf's too, and the call grew past what a
-consumer takes into its own loop, as it took a plain tree's scan. An intersection join pairs two
-leaves of none so too, by the loop it had before D2752, and any other
-pair by the loop that gives the rows of each entry standing for overflow
-rows, kept out of line. A
+consumer takes into its own loop, as it took a plain tree's scan. An
+intersection join pairs two leaves of none so too, by the loop it had
+before D2752, and any other pair by the loop that gives the rows of each
+entry standing for overflow rows, kept out of line.
+
+Gathering the counts made the parse's loop over entries, which tested
+each rectangle and count and could leave at each, longer than before,
+and a window or a nearest search parses a node at every few entries it
+gives. So the loop reads every entry and judges it with no branch,
+gathering whether every rectangle is sound and every leaf count names a
+row, and the node is refused after the loop if one is not. A rectangle
+it keeps is the one `Bounds::new` gives, and a node it refuses is one
+that refused before, as a unit test holds for a coordinate not a number,
+one infinite, a lower bound past its upper and a count of no row. A
 unit test scans a tree of distinct points, whole and by a window, and
 holds that the loop for overflow rows is never entered, and that a tree
 of a duplicated rectangle enters it and gives every row. A join of trees
