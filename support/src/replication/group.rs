@@ -248,7 +248,7 @@ impl Group {
         }
         while node.journal.make_durable() {}
         node.journal.take_owed();
-        node.applied = recovered.records[..given].iter().map(|r| r.to_vec()).collect();
+        node.applied = recovered.records[..given].to_vec();
         node.consensus = (self.make)(&configuration(&members), id, Some(recovered));
         self.step(id, Input::Opened(holds));
     }
