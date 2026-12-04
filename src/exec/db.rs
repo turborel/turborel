@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::db::State;
 use crate::error::Result;
@@ -19,6 +19,7 @@ use crate::fulltext::rank::Statistics;
 use crate::fulltext::shipped::{Frozen, Shipped};
 use crate::index::Probe;
 use crate::physical::{ProbeSlot, Spread, placed};
+use crate::sync::lock_builtin;
 use crate::value::Value;
 
 /// The values of a statement's slots, by place, shared by what its
@@ -28,6 +29,10 @@ pub type Slots = Arc<[Value]>;
 /// \[DESIGN\] (RULES.md D1578) The ranking statistics a part's statement
 /// read, by index, as the part carries them to a member.
 pub type Shipments = Arc<BTreeMap<String, Arc<Shipped>>>;
+
+/// \[DESIGN\] (RULES.md D87, D3080) The ranking statistics a statement
+/// took of each index, by name, shared by every part of it.
+type Ranked = Arc<Mutex<BTreeMap<String, Option<Arc<dyn Statistics>>>>>;
 
 /// The state a plan is executed in, and its statement's slot values.
 #[derive(Clone)]
@@ -42,24 +47,33 @@ pub struct Db {
     /// \[DESIGN\] Of a part a member runs, the ranking statistics its
     /// statement read of each index, by name (RULES.md D1578).
     shipped: Option<Shipments>,
+    /// \[DESIGN\] The ranking statistics its statement took (RULES.md D3080).
+    ranked: Ranked,
 }
 
 impl Db {
     /// `state`, for a plan with no slots.
     pub fn of(state: &Arc<State>) -> Db {
-        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: Spread::NONE, shipped: None }
+        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Ranked::default() }
     }
 
     /// `state`, for a kept plan whose slots hold `slots` (RULES.md D610).
     pub fn slotted(state: &Arc<State>, slots: Slots) -> Db {
-        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: Spread::NONE, shipped: None }
+        Db {
+            state: Arc::clone(state),
+            slots: Some(slots),
+            subqueries: None,
+            spread: Spread::NONE,
+            shipped: None,
+            ranked: Ranked::default(),
+        }
     }
 
     /// Its statement's slots, executed in `state`, a copy of its own made
     /// for a part of the statement.
     #[must_use]
     pub fn in_state(&self, state: Arc<State>) -> Db {
-        Db { state, slots: self.slots.clone(), subqueries: self.subqueries.clone(), spread: self.spread, shipped: self.shipped.clone() }
+        Db { state, ..self.clone() }
     }
 
     /// It, running a kept plan whose correlated subqueries keep what they
@@ -93,6 +107,36 @@ impl Db {
             (Some(own), Some(shipped)) => Some(Frozen::of(own, Arc::clone(shipped))),
             (own, _) => own,
         }
+    }
+
+    /// \[DESIGN\] (RULES.md D87, D1578, D3080) The ranking statistics of
+    /// index `index` its statement weighs by, taken the first time a part
+    /// of it asks and kept, so every part here, on any thread, and every
+    /// part it sends a member weighs each document by the same, whatever
+    /// the index takes in or gives up meanwhile. An index dropped since the
+    /// statement was bound ranks nothing. \[EXTENSION\] Of a partitioned
+    /// table's index, or one it made, they are its partitions' indexes'
+    /// together (RULES.md D158).
+    ///
+    /// # Errors
+    ///
+    /// As taking them.
+    pub(crate) fn ranking_statistics(&self, index: &str) -> Result<Option<Arc<dyn Statistics>>> {
+        if let Some(taken) = lock_builtin(&self.ranked).get(index) {
+            return Ok(taken.clone());
+        }
+        let template = crate::catalog::template_of(index).unwrap_or(index);
+        let read = if self.template(template).is_some() {
+            self.template_statistics(template)?
+        } else {
+            match self.index_of(index) {
+                Ok(ix) => Arc::clone(ix).ranking_statistics()?,
+                Err(_) => None,
+            }
+        };
+        let read = self.as_shipped(index, read);
+        // Of parts asking at once, the statistics kept first are each one's.
+        Ok(lock_builtin(&self.ranked).entry(index.to_owned()).or_insert(read).clone())
     }
 
     /// \[EXTENSION\] How far the pipeline of the part it runs spreads.
@@ -136,7 +180,7 @@ impl Deref for Db {
 
 impl From<Arc<State>> for Db {
     fn from(state: Arc<State>) -> Db {
-        Db { state, slots: None, subqueries: None, spread: Spread::NONE, shipped: None }
+        Db { state, slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Ranked::default() }
     }
 }
 

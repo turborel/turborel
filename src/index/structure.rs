@@ -138,15 +138,20 @@ pub trait Index: Send + Sync {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn crate::fulltext::rank::Statistics>>> {
         Ok(None)
     }
-    /// \[DESIGN\] (RULES.md D1578) The statistics a part sent to another
-    /// member carries for Rank of `patterns` by its column, a snapshot's
-    /// of the terms they expand to. None by default, as it ranks nothing,
-    /// and none if it cannot send them, which keeps the part home.
+    /// \[DESIGN\] (RULES.md D1578, D3080) The statistics a part sent to
+    /// another member carries for Rank of `patterns` by its column, those
+    /// `statistics`, the statement's, give of the terms they expand to.
+    /// None by default, as it ranks nothing, and none if it cannot send
+    /// them, which keeps the part home.
     ///
     /// # Errors
     ///
     /// As reading them.
-    fn shipped_statistics(self: Arc<Self>, _patterns: &[crate::value::Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+    fn shipped_statistics(
+        self: Arc<Self>,
+        _patterns: &[crate::value::Value],
+        _statistics: &dyn crate::fulltext::rank::Statistics,
+    ) -> Result<Option<crate::fulltext::shipped::Shipped>> {
         Ok(None)
     }
     /// A fixed projection of original keys, or none for exact keys.

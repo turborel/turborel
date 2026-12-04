@@ -23,6 +23,7 @@ use std::sync::Arc;
 use crate::engine::ivf::{Rounded, Widened};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::Statistics;
+use crate::fulltext::shipped::Shipped;
 use crate::index::vector::column::entry_key;
 use crate::index::{
     Approximation, Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NearestRounds, NeighbourEntries, Probe, RowFilter, RowIds,
@@ -228,8 +229,8 @@ impl Index for HybridIndex {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()
     }
-    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
-        Arc::clone(&self.text).shipped_statistics(patterns)
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value], statistics: &dyn Statistics) -> Result<Option<Shipped>> {
+        Arc::clone(&self.text).shipped_statistics(patterns, statistics)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         Some(Arc::clone(&self.projection))

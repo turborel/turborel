@@ -148,8 +148,9 @@ pub fn encode(plan: &Plan, db: &Db, cuts: &[Cuts]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// \[DESIGN\] (RULES.md D1578) The bytes of the statistics of each index
-/// `ranked` names, of the terms of its patterns there, as `db` reads them.
+/// \[DESIGN\] (RULES.md D1578, D3080) The bytes of the statistics of each
+/// index `ranked` names, of the terms of its patterns there, as the
+/// statement `db` runs took them for every part of it.
 /// None if an index cannot send them, or they are of more than
 /// `MOST_RANKED` indexes.
 fn put_shipped(out: &mut Vec<u8>, db: &Db, ranked: Vec<(String, Value)>) -> Option<()> {
@@ -162,7 +163,9 @@ fn put_shipped(out: &mut Vec<u8>, db: &Db, ranked: Vec<(String, Value)>) -> Opti
     }
     out.put_u32(u32::try_from(patterns.len()).ok()?);
     for (index, asked) in patterns {
-        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&asked).ok()??;
+        // The statement's own, as its parts here weigh by (D3080).
+        let statement = db.ranking_statistics(&index).ok()??;
+        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&asked, &*statement).ok()??;
         out.put_str(&index);
         shipped.put(out);
     }

@@ -1180,6 +1180,7 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 
 ### The project
 
@@ -38372,6 +38373,45 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
+
+Rank weighs by a snapshot of its index's statistics that its statement
+takes once (D87). The snapshot was kept by the runner that asked for it.
+A statement run in parallel opens a runner for each part of a nearest
+read, so each part took a snapshot of its own when it began. A part sent
+to a member carried yet another, taken as its bytes were written (D1578).
+An index's totals and its terms' counts are those of its copy as it is.
+They change as writers add documents, and as collection and the scans
+that prune take back the entries of versions gone (D34). Where any of
+that happened while the statement ran, its parts weighed one document
+otherwise. A part could then rank every row of it above the others' or
+below them, so the rows a FETCH FIRST kept were not those the read alone
+keeps, and their ranks were not its ranks. A slow host shows it most, as
+its parts begin further apart.
+
+So the execution's state keeps the statistics its statement took of each
+index, shared by every copy of it the statement's parts and runners hold
+(`Db::ranking_statistics`). The first part to ask takes the snapshot, and
+every other part here, on whatever thread, weighs by that one. Where two
+ask at once each takes one and both keep the first stored. The bytes of
+a part sent to a member hold what that snapshot gives of the totals and
+of each term the part's patterns expand to (`FullTextIndex::shipped`),
+never a snapshot taken then. A snapshot reads each term once, when first
+asked, and keeps it, so a term read by one part is read alike by all,
+and the part a member runs weighs by the same totals and terms as the
+parts read here. Each part therefore ranks each row as the statement does
+whichever thread or member reads it, and the parts merged by rank and row
+are the read alone's, bit for bit, as D1578 asks. A member's part keeps
+its own runners' snapshots only for its stop words, its terms' length and
+its language, which its index's definition fixes. Two statements may
+still read other statistics, as each reads its index as it is then.
+
+The test that showed it (`spread/fragment/tests/ranked.rs`) reads the
+statistics as one part does, adds documents to the index, and then reads
+them again as another part does and writes the part a member is sent.
+Before this change the second part and the bytes counted the documents
+added, and now both count those the first part read.
 
 ## 2. Project layout
 

@@ -483,8 +483,8 @@ impl Index for FullTextIndex {
         self.snapshot().map(Some)
     }
     /// The statistics of `patterns`' terms a part carries (`shipped`).
-    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
-        self.shipped(patterns)
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value], statistics: &dyn Statistics) -> Result<Option<Shipped>> {
+        self.shipped(patterns, statistics)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         let projection: Arc<dyn KeyProjection> = Arc::<document::Projection>::clone(&self.projection);

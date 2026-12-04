@@ -326,6 +326,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1576	e1f4d5c08b22582b	
 06-tables	decision	D1577	f89536fabaa60069	
 06-tables	decision	D1578	4cdcd5bffe4e07ca	
+06-tables	decision	D3080	0000000000000000	
 06-tables	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	

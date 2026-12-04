@@ -107,7 +107,7 @@ fn ranks_read_goes_with_its_statistics() {
         assert!(sent.terms.get(term).is_some_and(|t| t.documents > 50), "{term}: {:?}", sent.terms);
     }
     let read = Arc::clone(st.index_of(&index).unwrap()).shipped_statistics(&[pattern_of(&measure)]).unwrap();
-    assert_eq!(read.as_ref(), Some(&**sent), "the index's own");
+    assert_eq!(read.as_ref(), Some(&**sent), "the statement's own");
 }
 
 /// Verifies: [DESIGN] RULES.md D1578, D1509 (MC/DC). A call of Rank by
@@ -208,6 +208,8 @@ fn a_member_weighs_by_the_statistics_carried() {
 /// another runner here, as on another thread, and the part sent to a
 /// member, though the index took in a hundred documents more after the
 /// first part read its statistics and a snapshot taken now counts them.
+/// It failed without the fix, as each part took a snapshot of its own and
+/// the bytes another, both counting the documents added.
 #[test]
 fn every_part_of_a_statement_weighs_by_the_statistics_it_took_first() {
     let (_db, a) = database();
