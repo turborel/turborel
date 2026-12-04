@@ -164,6 +164,11 @@ whose holders change the members of the group of replicas and move its
 primary ([Managing replication without the
 owner](../../operator/05-users.md#managing-replication-without-the-owner)).
 It is granted as USER_ADMIN is, by the owner alone.
+OPERATOR, MONITOR and BACKUP are roles of every database too, granted
+so. The owner alone grants OPERATOR ([Running the database without the
+owner](../../operator/05-users.md#running-the-database-without-the-owner)), and a holder of
+USER_ADMIN grants MONITOR and BACKUP to the users it manages ([Monitoring
+and backup users](../../operator/05-users.md#monitoring-and-backup-users)).
 
 GRANT on a schema object set *(extension)* names the tables, views or
 sequence generators of a schema. ON ALL grants on each the schema holds
@@ -201,8 +206,8 @@ MODULE_PRIVILEGES show the privileges.
 7. Each role granted exists, and no grantee is the role or a role
    applicable for it, so no role is granted to itself in a cycle.
 8. The transaction is not READ ONLY.
-9. USER_ADMIN and REPLICATION_ADMIN are granted to no role and not to
-   PUBLIC, and not WITH ADMIN OPTION.
+9. USER_ADMIN, REPLICATION_ADMIN, OPERATOR, MONITOR and BACKUP are
+   granted to no role and not to PUBLIC, and not WITH ADMIN OPTION.
 10. Of a schema object set, the schema exists. The privileges are
     SELECT, INSERT, UPDATE, DELETE, REFERENCES and TRIGGER of tables and
     views, and USAGE of sequence generators, with no column list. ALL
@@ -215,9 +220,11 @@ MODULE_PRIVILEGES show the privileges.
 
 Each privilege granted is held by its grantor with grant option, or it
 is not granted (SQLSTATE 01007). Each role granted is held by its
-grantor WITH ADMIN OPTION (SQLSTATE 0P000). USER_ADMIN and
-REPLICATION_ADMIN are granted by the database's owner alone, its grantor
-its user identifier (SQLSTATE 0P000). A privilege on a schema's future
+grantor WITH ADMIN OPTION (SQLSTATE 0P000). USER_ADMIN,
+REPLICATION_ADMIN and OPERATOR are granted by the database's owner
+alone, its grantor its user identifier (SQLSTATE 0P000), and MONITOR and
+BACKUP by the owner and by a holder of USER_ADMIN to the users it
+manages (SQLSTATE 42T01 of another). A privilege on a schema's future
 objects is granted by the schema's owner, or by a grantee of it WITH
 GRANT OPTION (SQLSTATE 42000, SQLCODE -104, if the grantor holds no
 privilege on them). A future object takes a privilege only if its
@@ -232,7 +239,8 @@ grantor then holds it on the object with grant option.
 | 3F000 | -103 | The schema of a schema object set does not exist |
 | 42000 | -104 | The grantor neither owns the schema of an ON FUTURE grant nor holds a privilege on its future objects |
 | 0A000 | -900 | The object is a character set other than SQL_TEXT, or a translation |
-| 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN or REPLICATION_ADMIN and is not the database's owner |
+| 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN, REPLICATION_ADMIN or OPERATOR and is not the database's owner, or MONITOR or BACKUP and is neither the owner nor a holder of USER_ADMIN |
+| 42T01 | -104 | A holder of USER_ADMIN grants MONITOR or BACKUP to a user it does not manage |
 | 25000 | -917 | The transaction is READ ONLY |
 | 01007 | 0 | Not an error: a privilege was not held with grant option, and is not granted |
 
@@ -479,9 +487,10 @@ sequence generator, and so is XQUERY MODULE, of the XQuery modules
 Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
 DEBUG is an extension ([GRANT DEBUG](grant-debug.md)), and so are the
-roles USER_ADMIN and REPLICATION_ADMIN. SQL:2023 grants on one object at
-a time, so GRANT on a schema object set, ALL or FUTURE, is an extension
-(RULES.md D3030), and so is INFORMATION_SCHEMA.FUTURE_PRIVILEGES.
+roles of every database, USER_ADMIN, REPLICATION_ADMIN, OPERATOR,
+MONITOR and BACKUP. SQL:2023 grants on one object at a time, so GRANT on
+a schema object set, ALL or FUTURE, is an extension (RULES.md D3030),
+and so is INFORMATION_SCHEMA.FUTURE_PRIVILEGES.
 
 ## SEE ALSO
 

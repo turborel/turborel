@@ -1,5 +1,5 @@
-//! The role BACKUP (RULES.md D2481). A user granted it, by the owner who
-//! created it, takes backups and restore points, rescans a target and
+//! The role BACKUP (RULES.md D2481), predefined in every database
+//! (RULES.md D3000). A user granted it takes backups and restore points, rescans a target and
 //! reads the views of backups and of the archive, and does nothing else
 //! the owner alone does. It goes on while the node's operator holds the
 //! database REFUSED (D2486).
@@ -35,20 +35,18 @@ fn statements(at: &str) -> [String; 3] {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D2481. A user granted the role BACKUP the
-/// owner created takes a backup, a restore point and a rescan, and sees
+/// Verifies: [EXTENSION] RULES.md D2481, D3000. A user granted the role
+/// BACKUP, which the owner need not create, takes a backup, a restore point and a rescan, and sees
 /// the rows of BACKUPS, RESTORE_POINTS, ARCHIVED_SEGMENTS and
 /// ARCHIVE_STATUS, and nothing else, so no table's rows, no copy, no
 /// setting and no monitor's view. Before the grant each statement is refused SQLCODE -104
-/// and each view shows no row. The cases of (role created by the owner,
-/// granted) are (yes, no), (yes, yes), and, once revoked, (yes, no) again.
+/// and each view shows no row. The cases of granted are no, yes, and, once
+/// revoked, no again.
 #[test]
 fn a_user_granted_backup_takes_backups_and_reads_their_views() {
     let scratch = Scratch::new("backup-role");
     let (db, at) = served(&scratch);
     let (owner, b) = (db.session("OWNER"), db.session("B"));
-    exec(&owner, "CREATE ROLE BACKUP").unwrap();
-    owner.commit().unwrap();
     for sql in statements(&at) {
         assert_eq!(exec(&b, &sql).unwrap_err(), Code::Privilege, "{sql} before the grant");
     }
@@ -79,20 +77,21 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
     assert_eq!(rows(&b, backups).unwrap(), Vec::<String>::new(), "revoked");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2481. A role named BACKUP that another
-/// user created gives nothing. Granted it, B is refused each statement and
-/// sees no row of BACKUPS.
+/// Verifies: [EXTENSION] RULES.md D2481, D3000, D3001. Another user that
+/// may create roles creates none named BACKUP (-103), and grants the
+/// predefined BACKUP to no one (-104, 0P000). B is refused each statement
+/// and sees no row of BACKUPS.
 #[test]
-fn a_backup_role_another_user_created_gives_nothing() {
+fn another_user_neither_creates_nor_grants_backup() {
     let scratch = Scratch::new("backup-role-other");
     let (db, at) = served(&scratch);
     let owner = db.session("OWNER");
     exec(&owner, "ALTER USER Z CREATE ROLE").unwrap();
     owner.commit().unwrap();
     let z = db.session("Z");
-    exec(&z, "CREATE ROLE BACKUP").unwrap();
-    exec(&z, "GRANT BACKUP TO B").unwrap();
-    z.commit().unwrap();
+    assert_eq!(exec(&z, "CREATE ROLE BACKUP").unwrap_err(), Code::SyntaxRule);
+    assert_eq!(exec(&z, "GRANT BACKUP TO B").unwrap_err(), Code::Privilege);
+    z.rollback().unwrap();
     let b = db.session("B");
     for sql in statements(&at) {
         assert_eq!(exec(&b, &sql).unwrap_err(), Code::Privilege, "{sql}");
@@ -112,7 +111,6 @@ fn a_backup_holder_goes_on_while_the_database_is_held() {
     let scratch = Scratch::new("backup-role-held");
     let (db, at) = served(&scratch);
     let owner = db.session("OWNER");
-    exec(&owner, "CREATE ROLE BACKUP").unwrap();
     exec(&owner, "GRANT BACKUP TO B").unwrap();
     owner.commit().unwrap();
     let set = |name: &str, v: &str| db.set_setting(name, &turborel::value::Value::Char(v.into())).unwrap();

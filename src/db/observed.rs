@@ -72,21 +72,15 @@ impl Session {
     /// \[EXTENSION\] The refusal of its client while its node's
     /// DATABASE.HOLD is REFUSED, SQLSTATE 08T01, told DATABASE.HOLD_MESSAGE
     /// as the operator wrote it, if not empty (RULES.md D2486). A user
-    /// granted the role BACKUP the owner created is not refused, so backups
+    /// granted the predefined role BACKUP is not refused, so backups
     /// go on, nor is any while the hold is otherwise. The owner is refused,
-    /// though it holds the role it created. A server asks it as a client
+    /// though it holds every role. A server asks it as a client
     /// logs in and before each request after.
     pub fn held_out(&self) -> Option<SqlError> {
         let (st, auth) = (self.own_snapshot().ok()?, self.auth());
         let backer = st.users.owner() != Some(auth.as_str()) && crate::system::granted_well_known(&st, &auth, crate::system::BACKUP);
         let refused = st.hold() == Some(HOLD_REFUSED) && !backer;
         refused.then(|| held_out(st.settings.word(DATABASE_HOLD_MESSAGE)))
-    }
-
-    /// \[DESIGN\] Whether its database's owner created the role `role`, as
-    /// MONITOR or BACKUP must be to give anything (RULES.md D520, D2481).
-    pub fn owner_made_role(&self, role: &str) -> bool {
-        self.own_snapshot().is_ok_and(|st| crate::system::owner_made(&st, role))
     }
 }
 

@@ -7,6 +7,7 @@ mod more;
 mod spatial;
 mod state;
 mod subject;
+mod targets;
 mod triggered;
 mod users;
 mod warnings;

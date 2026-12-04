@@ -13,11 +13,9 @@ use crate::program::{Running, config, running};
 use crate::recovered::{PASSWORD_SETTINGS, new_group, stopped};
 use crate::replication::{connect, done_at, done_at_once, eventually, member_line, rows_at};
 
-/// Free loopback ports, `n` of them.
-fn ports(n: usize) -> Vec<u16> {
-    let held: Vec<std::net::TcpListener> = (0..n).map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
-}
+// Each member's port is held until its node is about to listen there
+// (RULES.md D3230).
+use turborel_test_support::ports::ports;
 
 /// The command line of member `me` of the group of `members` under
 /// `scratch`, with `PASSWORD_SETTINGS`, as `new_group` signs in by password.

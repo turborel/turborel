@@ -357,10 +357,12 @@ SERVER.LOGIN_TIMEOUT_MS to authenticate.
 
 The server may refuse a connection before it reads the Hello. Past
 SERVER.MAX_CONNECTIONS it does, with SQLSTATE 08004, as soon as the
-connection is made and TLS, if any, is done. It writes one Error, with
-no tail, reads nothing, and waits a short time for the client to close
-before it closes. A program standing in the server's place may refuse
-so too.
+connection is made and TLS, if any, is done. So does a server that
+takes TCP over TLS alone, to a client in the clear. It writes one Error,
+with no tail, and closes as it closes every connection ([The end of a
+connection](#the-end-of-a-connection)). The client reads the Error and
+then the end of the stream, its Hello in flight or not. A program
+standing in the server's place may refuse so too.
 
 So a client reads the server's first frame even when its Hello could
 not be written, as the server may have closed already. When the write of
@@ -443,6 +445,30 @@ mechanism of its own ([Plug-ins](07-plugins.md)).
 The server ignores a name it does not know. A client never sends a
 request, or a tail field, of a capability it was not granted. One that
 does fails the connection.
+
+## The end of a connection
+
+The server closes a connection after its last reply. That is the Error
+of a refusal, before Hello or in reply to it, the Error of a request that
+fails the connection, the Error that tells a session it ends, or nothing
+after a Terminate or a Cancel. Over TLS a handshake the server refuses
+ends with TLS's alert. The server closes the same way each time.
+
+1. It writes its last reply.
+2. It shuts down its side of the connection. The client reads the reply
+   and then the end of the stream.
+3. It reads and throws away what the client still sends, until the
+   client closes, 64 KiB are read or one second passes.
+4. It closes the socket.
+
+So a client reads the server's last reply before the end on every
+platform, though it had sent more the server did not read, as a Hello
+the server refused before reading it, or requests pipelined behind the
+one refused. A client that has read the end closes its side. One that
+keeps sending past 64 KiB, or keeps the connection open past the second,
+may see the connection reset (SQLSTATE 08006) once it is closed. Over a
+named pipe the server closes at once after its last reply, as a pipe
+has no end to send before the close.
 
 ## Requests
 
@@ -640,6 +666,8 @@ Terminate 'X'
 Ends the session, its transaction as SESSION.COMMIT_AT_END says
 ([Appendix C](../appendix/c-settings.md)), and the server closes the
 connection. A commit that fails is sent as an Error before it closes.
+The client reads the end then, though it had sent requests behind the
+Terminate ([The end of a connection](#the-end-of-a-connection)).
 
 ### Describe 'Y'
 
@@ -1334,7 +1362,8 @@ The server defines three SQLSTATEs of its own here.
 
 A malformed message, a request not granted, a frame too long, or a
 request out of turn fails the connection with SQLCODE -919 and SQLSTATE
-08006. The server sends that Error and closes.
+08006. The server sends that Error and closes ([The end of a
+connection](#the-end-of-a-connection)).
 [Appendix A](../appendix/a-sqlstate.md) lists every SQLSTATE.
 
 ## Sample frames

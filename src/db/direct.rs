@@ -4,16 +4,30 @@
 //! are read as they are fetched, a `<schema definition>`, or any other
 //! statement.
 
+use std::borrow::Cow;
+
 use super::area::commands;
 use super::{Completion, Direct, Session};
 use crate::ast::AccessMode;
 use crate::error::{Code, Result, fail};
 use crate::graph::algo::SCHEMA;
-use crate::lexer::{Tok, lex, lex_head};
+use crate::lexer::{Lexed, Tok, Token, lex, lex_head, lexed};
+use crate::params::Params;
 use crate::parser::{CANCEL, Parser, begins_word_statement, explained};
 
 /// The tokens that tell a statement apart, at most (`explained`).
 const HEAD: usize = 4;
+
+/// The tokens of `whole` that `lex_head` gives of its text, its first
+/// `HEAD`, ended with `Tok::End` only if no character follows them.
+fn head_of(whole: &Lexed) -> &[Token] {
+    let toks = whole.toks.as_slice();
+    // The tokens before the end, which `lex` adds.
+    let before = toks.len().saturating_sub(1);
+    let ends = before < HEAD || (before == HEAD && toks.get(HEAD.saturating_sub(1)).is_some_and(|t| t.end == whole.chars.len()));
+    let shown = if ends { before.saturating_add(1) } else { HEAD };
+    toks.get(..shown).unwrap_or(toks)
+}
 
 impl Session {
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §20.1, §20.2] A `<direct SQL
@@ -30,14 +44,24 @@ impl Session {
     /// in a transaction. SQLCODE -104 for a schema of another authorization
     /// identifier. SQLCODE -917 for one in a READ ONLY transaction.
     pub fn direct(&self, sql: &str) -> Result<Direct> {
-        // It is told apart by its first tokens, and lexed whole only as it
-        // is parsed. A property statement, whose parenthesis may be long,
-        // is lexed whole here.
-        let mut tokens = lex_head(sql, HEAD)?;
+        // It is told apart by its first tokens. It is lexed whole once,
+        // here, and a statement run is parsed from those tokens. A text
+        // that does not lex whole is told apart by its first tokens alone,
+        // as `lex_head` gives them, and fails as it is parsed. A property
+        // statement, whose parenthesis may be long, is told apart by all
+        // its tokens.
+        let whole = lexed(sql);
+        let mut tokens = match &whole {
+            Ok(whole) => Cow::Borrowed(head_of(whole)),
+            Err(_) => Cow::Owned(lex_head(sql, HEAD)?),
+        };
         if let Some(Tok::Identifier(w)) = tokens.first().map(|t| &t.tok)
             && w == SCHEMA
         {
-            tokens = lex(sql)?;
+            tokens = match &whole {
+                Ok(whole) => Cow::Borrowed(whole.toks.as_slice()),
+                Err(_) => Cow::Owned(lex(sql)?),
+            };
         }
         let mut words = tokens.iter().map(|t| &t.tok);
         let (first, second) = (words.next(), words.next());
@@ -69,12 +93,23 @@ impl Session {
         let joined = (matches!(first, Some(Tok::Identifier(_) | Tok::Introducer(_))) && !word_statement && !property)
             || matches!((first, second), (Some(Tok::KeyWord("MODULE")), Some(Tok::Delimiter("."))));
         if joined || matches!(first, Some(Tok::KeyWord("SELECT" | "VALUES" | "TABLE" | "WITH" | "MATCH") | Tok::Delimiter("("))) {
-            return self.open_cursor(sql).map(Direct::Rows);
+            drop(tokens);
+            return self.open_lexed(sql, Some(whole)).map(Direct::Rows);
         }
         if matches!((first, second), (Some(Tok::KeyWord("CREATE")), Some(Tok::KeyWord("SCHEMA")))) {
             return self.own_schema(sql).map(Direct::Done);
         }
-        self.run(sql).map(Direct::Done)
+        drop(tokens);
+        self.execute_as(sql, &mut Params::new(), None, Some(whole)).map(Direct::Done)
+    }
+
+    /// Runs an `<SQL statement>` with no parameters.
+    ///
+    /// # Errors
+    ///
+    /// As for `execute`.
+    pub fn run(&self, sql: &str) -> Result<Completion> {
+        self.execute(sql, &mut Params::new())
     }
 
     /// \[DESIGN\] [ISO/IEC 9075:1992 §11.1 AR1] The privileges a `<schema
@@ -112,5 +147,26 @@ impl Session {
             );
         }
         self.schema_in_transaction(sql, &schema.name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D521. The tokens a direct statement is
+    /// told apart by, taken from its text lexed whole, are those
+    /// `lex_head` gives, ended alike, of a text of fewer tokens than the
+    /// head, of as many, with a separator or a comment after or none, and
+    /// of more.
+    #[test]
+    fn a_direct_statements_head_is_taken_from_its_one_lexing() {
+        let texts = ["COMMIT", "COMMIT ", "A B C D", "A B C D ", "A B C D -- note\n", "INSERT INTO T VALUES (1)", "SELECT 'x' FROM T", ""];
+        for sql in texts {
+            let whole = lexed(sql).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+            let alone = lex_head(sql, HEAD).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+            let spans = |toks: &[Token]| toks.iter().map(|t| (t.tok.clone(), t.start, t.end)).collect::<Vec<_>>();
+            assert_eq!(spans(head_of(&whole)), spans(&alone), "{sql:?}");
+        }
     }
 }

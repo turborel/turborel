@@ -245,8 +245,8 @@ SELECT MEMBER, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED
 
 REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
-null of the node itself. A holder of MONITOR sees every row and column
-of REPLICAS, but ADDRESS, which is NULL to it
+null of the node itself. A holder of MONITOR or OPERATOR sees every row
+and column of REPLICAS, but ADDRESS, which is NULL to it
 ([Monitoring](11-monitoring.md#who-sees-what)). A holder of
 REPLICATION_ADMIN sees all of it, ADDRESS too, as the owner does
 ([Who changes the group](#who-changes-the-group)).
@@ -352,6 +352,13 @@ A replicated database is managed through its primary, in SQL.
   ([Users and Authentication](05-users.md)). A user's limits are logged
   with it, so every member holds them, and the member that serves
   enforces them ([Limits of a user](05-users.md#limits-of-a-user)).
+- A group needs no session of the owner's beyond one that grants the
+  roles. MONITOR and BACKUP are roles of every database, so a holder of
+  USER_ADMIN makes a monitoring user and a backup user and grants them,
+  and a holder of OPERATOR sets the operator's settings and moves the
+  primary ([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
+  `turboreld user grant` works on a database no server holds, so not on
+  a replicated one.
 - Its files' formats are set by
   [SET DATABASE](../sql/statements/set-database.md)
   ([Encryption](07-encryption.md)).
@@ -553,10 +560,14 @@ once the group is rebuilt.
 
 The primary is moved to a member of the operator's choice, before its
 machine is taken down or to put it near its clients, by the owner or a
-holder of REPLICATION_ADMIN, on the primary
+holder of REPLICATION_ADMIN or OPERATOR, on the primary
 ([ALTER DATABASE](../sql/statements/alter-database.md)), outside a
 transaction. The member is named by its number. It is told to the event
-log as `handed_over`, with the member and the user who ran it.
+log as `handed_over`, with the member and the user who ran it. A holder
+of OPERATOR moves it with no password of the owner's, and sees the
+members in REPLICAS, each address the null value, though it changes no
+member
+([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
 
 ```sql
 ALTER DATABASE REPLICATION PRIMARY TO 2;
