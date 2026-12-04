@@ -1293,6 +1293,7 @@ as the core of its verification approach (§8).
 | D3362 | No `?` takes a string type of length 0 |
 | D3363 | A `?` result of a CASE takes the type of the other results |
 | D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
+| D3365 | A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest |
 
 ### The project
 
@@ -40626,6 +40627,30 @@ digits lost being 22003 [ISO/IEC 9075-2:2023 §6.13 GR8]. Widening it to
 DECFLOAT would lose that placement and the point reads of a kept probe.
 A datetime and an interval keep their types too, whose casts lose no
 field silently.
+
+#### D3365. A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest
+
+D3360 widens a compared `?` to the longest string, 32767 characters
+(`MAX_CHARACTER_LENGTH`, IL006) or octets (`MAX_BINARY_LENGTH`, IL007).
+A value longer still would be cut to it with 01004 and compared, so one
+whose first 32767 characters are a column's would equal it, a wrong
+result again with only a warning. No character string type of the
+implementation holds such a value, so none is the source type SDT of
+`CAST ( SV AS TDT )`, which then does not conform to the Syntax Rules of
+§6.13, and the input is the exception 07006, restricted data type
+attribute violation [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A]. A host
+parameter declared longer than the longest is refused alike
+(`Params::validate`). So a character string value longer than
+`MAX_CHARACTER_LENGTH` in the target's units, cast to a character string
+type, and a binary string longer than `MAX_BINARY_LENGTH`, cast to a
+binary string type, are 07006 wherever the `?` stands
+(`params::conformed`). A value cast to a large object type is not, as
+those hold it. Rejected was comparing at the value's own length. The
+`?`'s type is then not the type it is described with, and a kept plan's
+slot (D45) would hold a value of no type of the implementation. The
+tests give a value one character past the longest whose prefix is a
+column's, and a LIKE pattern past it (`test/integration/prepared/compared.rs`,
+`test/integration/prepared.rs`, `params/dynamic/tests.rs`).
 
 ## 2. Project layout
 

@@ -217,7 +217,8 @@ so its value is compared whole and '' never types it CHARACTER(0)
 [§20.7 GR5a xvi to xxiii] (RULES.md D3360, D3362). A `?` result of a CASE
 takes the other results' type [§20.7 GR5a xvii] (RULES.md D3363). A value
 is cast to its `?`'s type, a string too long cut with 01004 [§20.11 GR6c
-ii 2 B] (RULES.md D391, D3361).
+ii 2 B] (RULES.md D391, D3361), and one longer than any string of its
+kind is 07006 [§20.11 GR6c ii 2 A] (RULES.md D3365).
 
 | Form | Rules | What Turborel does |
 |---|---|---|

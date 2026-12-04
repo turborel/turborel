@@ -1,16 +1,17 @@
 //! The mutations of an INSERT's rows and of the types `?`s take (RULES.md
-//! R-TEST-9, D390, D391, D3360, D3362, D3363) cover a `?` typed by another
+//! R-TEST-9, D390, D391, D3360, D3362, D3363, D3365) cover a `?` typed by another
 //! row's literal, not its object column; a `?` cut by its cast without the
 //! warning, bound as a constant, as a CALL's argument is, or filled in a
 //! kept plan's slot, or warned only by a cursor that reads its rows at
 //! OPEN; a `?` compared with a string and not widened, so its value is
-//! cut, '' giving CHARACTER(0); and a `?` result of a CASE refused.
+//! cut, '' giving CHARACTER(0); a value past the longest string cut, not
+//! refused; and a `?` result of a CASE refused.
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the requirements of an INSERT's rows
 /// and of the types of `?`s.
-pub const INSERT_VALUES: [Mutation; 8] = [
+pub const INSERT_VALUES: [Mutation; 9] = [
     Mutation {
         name: "insert-parameter-literal-typed",
         package: Package::Core,
@@ -97,5 +98,18 @@ pub const INSERT_VALUES: [Mutation; 8] = [
         replacement: "        let taken = taken.or_else(|| set_type(&others[..0], \"§6.9 SR7\").ok());\n",
         integration: &["prepared::compared::a_parameter_compared_with_an_empty_string_keeps_its_value"],
         unit: &[],
+    },
+    Mutation {
+        name: "parameter-past-longest-cut",
+        package: Package::Core,
+        breaks: "a `?`'s string value longer than any string type is cut to the longest and compared, not refused with 07006 (D3365)",
+        file: "src/params/dynamic.rs",
+        original: "    if beyond_longest(&value, to) {\n",
+        replacement: "    if beyond_longest(&value, to) && value.is_null() {\n",
+        integration: &[
+            "prepared::compared::a_parameter_past_the_longest_string_is_refused_not_cut",
+            "prepared::a_parameter_takes_its_type_from_where_it_stands",
+        ],
+        unit: &["params::dynamic::tests::a_value_longer_than_any_string_is_07006"],
     },
 ];

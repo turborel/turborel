@@ -172,6 +172,29 @@ fn a_parameter_assigned_keeps_its_sites_type() {
     assert_eq!(crate::common::rows(&s, "SELECT S FROM V").unwrap(), ["uv"]);
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A, IL006] RULES.md
+/// D3365. A `?` compared with a column of the longest length, given a
+/// value one character longer whose first 32767 characters are the
+/// column's, is refused with 07006, executed again from its kept plan too,
+/// and never cut to the longest length to equal the column. A value of the
+/// longest length finds its row with no warning. Regression test
+/// (R-TEST-7). The value was cut with 01004 and found the row.
+#[test]
+fn a_parameter_past_the_longest_string_is_refused_not_cut() {
+    let (_db, s) = issue();
+    let longest = usize::try_from(MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
+    s.run("CREATE TABLE L (K INTEGER, S VARCHAR(32767))").unwrap();
+    let add = s.prepare("INSERT INTO L VALUES (1, ?)").unwrap();
+    assert_eq!(s.execute_prepared(&add, &[text(&"a".repeat(longest))]).unwrap(), Completion::Success);
+    let (got, types) = thrice(&s, "SELECT K FROM L WHERE S = ?", &[text(&"a".repeat(longest))]);
+    assert_eq!((got, types), (vec!["1".to_owned()], vec![LONGEST]));
+    let p = s.prepare("SELECT K FROM L WHERE S = ?").unwrap();
+    for run in 0..3 {
+        let past = s.open_prepared(&p, &[text(&format!("{}b", "a".repeat(longest)))]).map(|_| ()).unwrap_err();
+        assert_eq!(past.sqlstate(), SqlState::RESTRICTED_DATA_TYPE, "execution {run}");
+    }
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §20.6, §20.9, §20.11 GR6c ii 2 B, §20.7
 /// GR5a xxi] RULES.md D3360. Prepared and executed directly, by PREPARE
 /// and EXECUTE USING a program's parameters, the issue's statement gives

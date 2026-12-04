@@ -73,8 +73,8 @@ fn a_prepared_query_is_described_and_opened_with_values() {
 /// COALESCE's first operand [j], of the first WHEN operand [k] and of
 /// NULLIF's other [l]; in LIKE, CHARACTER VARYING of the longest length
 /// [s]. Its value cast to it [§17.9 GR5g], unpadded, a number as its
-/// literal, a string past 32767 characters cut [§6.10 GR6c ii], the
-/// warning not raised.
+/// literal, and a string past 32767 characters refused with 07006, not cut
+/// to the longest length (RULES.md D3365).
 #[test]
 fn a_parameter_takes_its_type_from_where_it_stands() {
     let (_db, s) = session();
@@ -92,7 +92,9 @@ fn a_parameter_takes_its_type_from_where_it_stands() {
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ? ORDER BY K", &[text("%O%")]), ["2", "3"]);
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[int(5)]).len(), 0, "a number, as its literal");
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[Value::Null]).len(), 0, "unknown");
-    assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[text(&format!("{}B", "%".repeat(32_767)))]).len(), 3, "cut: the B gone");
+    let like = s.prepare("SELECT K FROM T WHERE N LIKE ?").unwrap();
+    let past = s.open_prepared(&like, &[text(&format!("{}B", "%".repeat(32_767)))]).map(|_| ()).unwrap_err();
+    assert_eq!(past.sqlstate().as_str(), "07006", "never cut, the B gone");
     assert_eq!(query(&s, "SELECT K FROM T WHERE (K, N) = (?, ?)", &[int(1), text("ANN")]), ["1"]);
 }
 

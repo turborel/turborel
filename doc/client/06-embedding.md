@@ -383,7 +383,9 @@ VARYING(32767), so its value is compared whole, never cut to the length
 of the other operand first. So `? = ''` is true only of a value that is
 empty or spaces. Beside a binary string it is BINARY VARYING(32767). A
 value is cast to its `?`'s type, so one longer than its column is cut to
-it, and the statement completes with the warning 01004.
+it, and the statement completes with the warning 01004. A string longer
+than the longest of its kind, 32767 characters or octets, is refused
+with SQLSTATE 07006, never cut to that length.
 
 ```rust
 use turborel::db::{Completion, Database};

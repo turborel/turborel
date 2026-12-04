@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use super::Params;
 use crate::ast::{ParameterMode, TableName};
-use crate::error::{Code, Result, SqlError, SqlState};
+use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 use crate::lexer::Lexed;
 use crate::parser::Parser;
 use crate::value::cast_warned;
@@ -191,8 +191,43 @@ fn untyped() -> SqlError {
 /// to `to`'s data type, that type, and the warning the cast raises
 /// [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B], 01004 of a string cut to
 /// the type's length [§6.13 GR11d ii, GR12d ii, GR13] (RULES.md D391).
+///
+/// # Errors
+///
+/// CAST's, and \[DESIGN\] (RULES.md D3365) 07006 of a string longer than
+/// the longest of its kind cast to a type of that kind. No type of the
+/// implementation is its source type, so the CAST does not conform to its
+/// Syntax Rules [§20.11 GR6c ii 2 A, IL006, IL007], and it is never cut to
+/// the longest length and compared.
 pub(crate) fn conformed(value: Value, to: &DataType) -> Result<(Value, Option<SqlState>)> {
+    if beyond_longest(&value, to) {
+        return fail_with(
+            Code::Dynamic,
+            SqlState::RESTRICTED_DATA_TYPE,
+            format!("[ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A] a <dynamic parameter specification>'s value is longer than any type of {to}'s kind"),
+        );
+    }
     cast_warned(value, to)
+}
+
+/// Whether `value` is a character string longer than `MAX_CHARACTER_LENGTH`
+/// in the units of `to`, a character string type, or a binary string
+/// longer than `MAX_BINARY_LENGTH` and `to` a binary string type.
+fn beyond_longest(value: &Value, to: &DataType) -> bool {
+    let longest = usize::try_from(MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
+    if let (Value::Char(s), DataType::Character { units, .. } | DataType::Varying { units, .. }) = (value, to) {
+        // Its octets are at least its characters, which are counted only
+        // past the longest.
+        return s.len() > longest
+            && match units {
+                CharUnits::Characters => s.as_str().chars().count() > longest,
+                CharUnits::Octets => true,
+            };
+    }
+    if let (Value::Binary(b), DataType::Binary { .. } | DataType::VarBinary { .. }) = (value, to) {
+        return b.len() > MAX_BINARY_LENGTH;
+    }
+    false
 }
 
 impl Params {
