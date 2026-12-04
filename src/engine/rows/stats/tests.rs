@@ -128,6 +128,29 @@ fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
     assert_eq!(table.gathered.passes(), 2);
 }
 
+/// Verifies: [DESIGN] RULES.md D3202. A plan finding statistics outgrown
+/// while another thread makes their pass makes none itself and takes no
+/// lock. It waits for that pass at most as long as the pass should take,
+/// and then plans by the statistics it has. MC/DC of the wait takes a pass
+/// running (waits, makes none) against none (makes it,
+/// `a_table_made_gathers_...`).
+#[test]
+fn a_plan_waits_for_an_outgrown_pass_running_no_longer_than_it_should_take() {
+    use std::sync::atomic::Ordering;
+    let table = table_of(35);
+    assert!(table.statistics_first().is_some());
+    table.gathered.changed(1_000);
+    table.gathered.took.store(1_000, Ordering::Relaxed);
+    table.gathered.gathering.store(true, Ordering::Release);
+    let begun = std::time::Instant::now();
+    let stats = table.statistics_first().expect("the statistics it has");
+    assert!(begun.elapsed() >= super::WAIT_FLOOR, "waited for the pass running");
+    assert!(begun.elapsed() < super::WAIT_FLOOR * 20, "and no longer than its bound");
+    assert!(stats.rows().is_some_and(|rows| rows < 36.0_f64));
+    assert_eq!(table.gathered.passes(), 1, "made none itself");
+    assert!(table.gathered.first.try_lock().is_ok(), "took no lock");
+}
+
 /// Verifies: [DESIGN] RULES.md D3201. Statistics whose pass found no row
 /// are not given while the table holds rows, as they would have every
 /// comparison keep none. Once the table holds none again they are. A

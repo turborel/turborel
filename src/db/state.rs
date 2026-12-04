@@ -459,22 +459,35 @@ impl State {
     }
 
     /// What `table`'s engine knows of its rows, if anything (`stats.rs`),
-    /// with what its indexes count of their keys (`stats/keyed.rs`). If it
-    /// knows nothing and asking made its gathering due, or this read made
-    /// statistics wanted, the table is noted for the database's maintenance
-    /// (`db/maintenance.rs`), which gathers them. Planning never waits for
-    /// a pass over a table (RULES.md D35, D473), but an engine may make a
-    /// bounded first pass of a table opened as it is asked (D1092). A table
-    /// no write commits to after the read is gathered so too.
-    /// A pass the asking made is stamped in the table's lock, as one of
-    /// the maintenance (RULES.md D991, D1092).
+    /// with what its indexes count of their keys (`stats/keyed.rs`), as a
+    /// plan being made asks. If it knows nothing and asking made its
+    /// gathering due, or this read made statistics wanted, the table is
+    /// noted for the database's maintenance (`db/maintenance.rs`), which
+    /// gathers them. An engine may make a bounded first pass of a table
+    /// opened as it is asked (D1092). While the maintenance runs on its own
+    /// threads it may make a table's first pass, or an outgrown one, as it
+    /// is asked (D3200, D3202). A table no write commits to after the read
+    /// is gathered so too. A pass the asking made is stamped in the table's
+    /// lock, as one of the maintenance (RULES.md D991, D1092).
     pub fn statistics(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
+        let automatic = JobPolicy::of(self.settings.word(settings::JOBS_POLICY)) == JobPolicy::Automatic;
+        self.statistics_asked(table, automatic)
+    }
+
+    /// As `statistics`, but no first or outgrown pass of a table made is
+    /// made by the asking, as a plan learned asks whether it still fits
+    /// its tables (`prepared/plans/grown.rs`), and a query running asks
+    /// (RULES.md D3202).
+    pub fn statistics_known(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
+        self.statistics_asked(table, false)
+    }
+
+    /// `statistics`, whose engine is asked as the maintenance on its own
+    /// threads would make a table's first or outgrown pass if `first`.
+    fn statistics_asked(&self, table: &QualifiedName, first: bool) -> Option<Arc<dyn Statistics>> {
         let storage = self.storage.get(table)?;
         let (wanted, passes) = (storage.statistics_wanted(), storage.statistics_passes());
-        // While the maintenance runs on its own threads, a table's first
-        // pass is the asking plan's (RULES.md D3200).
-        let automatic = JobPolicy::of(self.settings.word(settings::JOBS_POLICY)) == JobPolicy::Automatic;
-        let stats = if automatic { storage.statistics_first() } else { storage.statistics() };
+        let stats = if first { storage.statistics_first() } else { storage.statistics() };
         if storage.statistics_passes() != passes
             && let Ok(lock) = self.lock_of(table)
         {

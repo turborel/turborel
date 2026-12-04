@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of sampled statistics, in the order they run.
-pub const STATS: [Mutation; 20] = [
+pub const STATS: [Mutation; 21] = [
     Mutation {
         name: "stats-large-read-whole",
         package: Package::Core,
@@ -79,6 +79,16 @@ pub const STATS: [Mutation; 20] = [
         replacement: "        false\n    }",
         integration: &[],
         unit: &["engine::rows::stats::tests::a_table_made_gathers_its_first_statistics_once_rows_are_committed"],
+    },
+    Mutation {
+        name: "stats-outgrown-pass-not-waited",
+        package: Package::Core,
+        breaks: "a plan finding an outgrown pass running plans at once by the statistics it is about to replace",
+        file: "src/engine/rows/stats.rs",
+        original: "                self.wait_for_pass();",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::rows::stats::tests::a_plan_waits_for_an_outgrown_pass_running_no_longer_than_it_should_take"],
     },
     Mutation {
         name: "stats-empty-pass-given",

@@ -38504,14 +38504,24 @@ in parts printed one estimate or the other as the threads came.
 Statistics are outgrown when the changes since their pass outnumber the
 rows it found and REFRESH_ROWS more. The maintenance makes such a pass
 at once, without waiting out its spacing (D407). So while JOBS.POLICY is
-AUTOMATIC, the plan that finds them outgrown makes that pass itself, as
-it does a first one, and the maintenance thread's outgrown pass holds
-the same lock, so a plan asking during it waits for it. Every other pass
-stays the maintenance thread's. A table that keeps growing is gathered
-by a plan each time it has more than doubled, each pass bounded by the
-sample, and a plan made from a prepared statement asks for nothing. The
-test `a_table_made_gathers_its_first_statistics_once_rows_are_committed`
-holds it, and the full-text example prints the same estimate at each
+AUTOMATIC, the plan that finds them outgrown makes that pass itself if no
+thread is making one. It takes no lock another plan could wait on. A
+plan that finds a pass running makes none, and waits for it at most as
+long as it should take, the last pass's time scaled by the rows it reads
+now against the rows the last found, a sampled pass reading at most
+twice its sample's rows, and 5 ms more for its thread to be run. Past
+that the plan takes the statistics it has. Every other pass stays the
+maintenance thread's.
+
+Only a plan being made asks so. A plan learned asks whether it still
+fits its tables (D45, D839), and a query running asks of a graph's
+start, through `State::statistics_known`, which makes no such pass. So
+a statement run again from its plan never pays for a pass. A table that
+keeps growing is gathered by a plan each time it has more than doubled,
+each pass bounded by the sample. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`a_plan_waits_for_an_outgrown_pass_running_no_longer_than_it_should_take`
+hold it, and the full-text example prints the same estimate at each
 run.
 
 ## 2. Project layout
