@@ -377,15 +377,14 @@ impl FullTextIndex {
         postings.insert(at, posting.seen());
         let mut kept = start == first;
         let whole = (postings.len() <= MOST_BLOCK_DOCUMENTS).then(|| encoded(start, postings.iter().copied()));
-        let left = match whole.filter(|value| value.len() <= room) {
-            Some(value) => value,
-            None => {
-                let right = postings.split_off(split_at(&postings, at.saturating_add(1) == postings.len()));
-                let right_first = right.first().map_or(start, |p| p.docno);
-                self.put_block(term, right_first, encoded(right_first, right.into_iter()))?;
-                kept |= right_first == first;
-                encoded(start, postings.iter().copied())
-            }
+        let left = if let Some(bytes) = whole.filter(|bytes| bytes.len() <= room) {
+            bytes
+        } else {
+            let right = postings.split_off(split_at(&postings, at.saturating_add(1) == postings.len()));
+            let right_first = right.first().map_or(start, |p| p.docno);
+            self.put_block(term, right_first, encoded(right_first, right.into_iter()))?;
+            kept |= right_first == first;
+            encoded(start, postings.iter().copied())
         };
         self.put_block(term, start, left)?;
         if !kept {
