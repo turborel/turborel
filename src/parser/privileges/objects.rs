@@ -158,7 +158,7 @@ impl Parser {
         let Some(kind) = kind_of(self.peek()) else { return Err(self.syntax("expected TABLES, VIEWS or SEQUENCES")) };
         self.advance();
         self.expect_kw(kw::IN)?;
-        let at = self.here();
+        let start = self.here();
         if self.accept_kw(kw::SCHEMA) {
             let (catalog, schema, at) = self.schema_name()?;
             return Ok(ObjectSet { future, kind, catalog, scope: SchemaScope::Schema(schema), at });
@@ -173,7 +173,7 @@ impl Parser {
         } else {
             return Err(self.syntax("expected SCHEMA, ALL SCHEMAS or SCHEMAS OWNED BY"));
         };
-        Ok(ObjectSet { future, kind, catalog: None, scope, at })
+        Ok(ObjectSet { future, kind, catalog: None, scope, at: start })
     }
 }
 

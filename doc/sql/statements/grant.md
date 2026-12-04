@@ -31,7 +31,12 @@ GRANT: give privileges, or roles
     [ WITH GRANT OPTION ]
     [ GRANTED BY <grantor> ]
 
-<schema object set> ::= { ALL | FUTURE } { TABLES | VIEWS | SEQUENCES } IN SCHEMA <schema name>
+<schema object set> ::= { ALL | FUTURE } { TABLES | VIEWS | SEQUENCES } IN <schema scope>
+
+<schema scope> ::=
+    SCHEMA <schema name>
+  | ALL SCHEMAS
+  | SCHEMAS OWNED BY <authorization identifier>
 
 <grantor> ::= CURRENT_USER | CURRENT_ROLE
 
@@ -177,6 +182,19 @@ them. A grant on future objects is logged as other definitions are, so
 it holds on every member of a replica group and after recovery.
 INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows those grants.
 
+IN ALL SCHEMAS takes the objects of every schema, and IN SCHEMAS OWNED
+BY those of every schema the identifier owns, schemas made after the
+grant among them *(extension)*. Whose schema it is counts as each object
+is created. The database's owner grants on them, and so does the
+identifier on the future objects of its own schemas, and a grantee WITH
+GRANT OPTION. An object takes a privilege the database's owner granted
+as granted by the object's owner, the owner of its schema, so that owner
+may revoke it from the object as any it granted.
+INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope in SCHEMA_SCOPE,
+SCHEMA, ALL SCHEMAS or SCHEMAS OWNED BY, the schema in OBJECT_SCHEMA and
+the owner in SCHEMA_OWNER. When the database passes to another owner,
+the grants of every schema the former owner made pass with it.
+
 GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
 USAGE_PRIVILEGES, UDT_PRIVILEGES, ROUTINE_PRIVILEGES and
@@ -203,7 +221,7 @@ MODULE_PRIVILEGES show the privileges.
 8. The transaction is not READ ONLY.
 9. USER_ADMIN and REPLICATION_ADMIN are granted to no role and not to
    PUBLIC, and not WITH ADMIN OPTION.
-10. Of a schema object set, the schema exists. The privileges are
+10. Of a schema object set, the schema exists, if it names one. The privileges are
     SELECT, INSERT, UPDATE, DELETE, REFERENCES and TRIGGER of tables and
     views, and USAGE of sequence generators, with no column list. ALL
     PRIVILEGES names each of the kind. A GRANT on one is a statement of
@@ -220,7 +238,10 @@ REPLICATION_ADMIN are granted by the database's owner alone, its grantor
 its user identifier (SQLSTATE 0P000). A privilege on a schema's future
 objects is granted by the schema's owner, or by a grantee of it WITH
 GRANT OPTION (SQLSTATE 42000, SQLCODE -104, if the grantor holds no
-privilege on them). A future object takes a privilege only if its
+privilege on them). One on every schema's future objects is granted by
+the database's owner, and one on those of the schemas an identifier
+owns by the database's owner or that identifier, or by a grantee WITH
+GRANT OPTION. A holder of USER_ADMIN grants neither. A future object takes a privilege only if its
 grantor then holds it on the object with grant option.
 
 ## ERRORS
@@ -230,7 +251,7 @@ grantor then holds it on the object with grant option.
 | 42000 | -102 | The statement is not written as the synopsis shows: a column list of SELECT, among others |
 | 42000 | -103 | A rule above is broken |
 | 3F000 | -103 | The schema of a schema object set does not exist |
-| 42000 | -104 | The grantor neither owns the schema of an ON FUTURE grant nor holds a privilege on its future objects |
+| 42000 | -104 | The grantor neither owns the schema of an ON FUTURE grant, nor the database of one IN ALL SCHEMAS or IN SCHEMAS OWNED BY, nor is the identifier of the latter, nor holds a privilege on those future objects |
 | 0A000 | -900 | The object is a character set other than SQL_TEXT, or a translation |
 | 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN or REPLICATION_ADMIN and is not the database's owner |
 | 25000 | -917 | The transaction is READ ONLY |
@@ -463,6 +484,61 @@ INSERT INTO ANN.PROJECTS VALUES (2, 'Borealis');
 turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no INSERT(ID) privilege on ANN.PROJECTS [X3.135-1986 §8.7 SR1; X3.135-1986 §6.6 SR3] (at character 12)
 ```
 
+### Privileges on every schema's future objects
+
+Run by ANN, who owns the database *(extension)*:
+
+```sql
+GRANT SELECT ON FUTURE TABLES IN ALL SCHEMAS TO CAROL;
+GRANT INSERT ON FUTURE TABLES IN SCHEMAS OWNED BY BOB TO CAROL;
+COMMIT;
+SELECT GRANTEE, SCHEMA_SCOPE, SCHEMA_OWNER, PRIVILEGE_TYPE FROM INFORMATION_SCHEMA.FUTURE_PRIVILEGES
+    ORDER BY 4 DESC;
+```
+
+```
+OK
+OK
+OK
+ GRANTEE                                                      | SCHEMA_SCOPE                                                 | SCHEMA_OWNER                                                 | PRIVILEGE_TYPE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ CAROL                                                        | ALL SCHEMAS                                                  | NULL                                                         | SELECT
+ CAROL                                                        | SCHEMAS OWNED BY                                             | BOB                                                          | INSERT
+(2 rows)
+```
+
+Then by BOB, a schema made after the grants, and a table in it:
+
+```sql
+CREATE SCHEMA LEDGER AUTHORIZATION BOB;
+CREATE TABLE LEDGER.ORDERS (ID INTEGER PRIMARY KEY, ITEM VARCHAR(30));
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+```
+
+Then by CAROL, who holds SELECT and INSERT on ORDERS with no further
+statement:
+
+```sql
+INSERT INTO LEDGER.ORDERS VALUES (1, 'Lamp');
+SELECT ITEM FROM LEDGER.ORDERS;
+COMMIT;
+```
+
+```
+OK
+ ITEM
+--------------------------------
+ Lamp
+(1 row)
+OK
+```
+
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.36, and X3.135-1986 §6.6 (the `<privilege
@@ -481,7 +557,8 @@ ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
 DEBUG is an extension ([GRANT DEBUG](grant-debug.md)), and so are the
 roles USER_ADMIN and REPLICATION_ADMIN. SQL:2023 grants on one object at
 a time, so GRANT on a schema object set, ALL or FUTURE, is an extension
-(RULES.md D3030), and so is INFORMATION_SCHEMA.FUTURE_PRIVILEGES.
+(RULES.md D3030), and so are its scopes ALL SCHEMAS and SCHEMAS OWNED BY
+(RULES.md D3250) and INFORMATION_SCHEMA.FUTURE_PRIVILEGES.
 
 ## SEE ALSO
 

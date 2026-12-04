@@ -168,7 +168,7 @@ impl State {
     /// REVOKE it makes.
     pub(super) fn schema_privileges(&mut self, cell: (&str, Option<&str>), s: &SchemaPrivileges) -> Result<Defined> {
         let set = s.set();
-        if let Some(schema) = set.scope.schema().filter(|s| !self.catalog.schema_exists(s)) {
+        if let Some(schema) = set.scope.schema().filter(|name| !self.catalog.schema_exists(name)) {
             let msg = format!("[EXTENSION] RULES.md D3030: there is no schema {schema}");
             return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME).or_at(set.at));
         }

@@ -1217,6 +1217,15 @@ as the core of its verification approach (§8).
 | D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
+| D3250 | GRANT and REVOKE on future objects take every schema, or every schema an identifier owns, those created later among them |
+| D3251 | The database's owner grants on many schemas' future objects, the identifier on its own schemas', and a grantee WITH GRANT OPTION, not a holder of USER_ADMIN |
+| D3252 | An object takes a privilege of many schemas whose grantor grants it of its own right as granted by its schema's owner |
+| D3253 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope of each privilege, its schema or the owner of its schemas |
+| D3254 | The grants of many schemas the database's owner made pass to the next owner |
+| D3255 | REVOKE of a privilege of many schemas takes it and what it abandons, and leaves what objects took |
+| D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
+| D3257 | A checkpoint's image keeps the privileges of many schemas after those of one, and an image without them reads with none |
+| D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
 
 ### The project
 
@@ -39072,6 +39081,101 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
+#### D3250. GRANT and REVOKE on future objects take every schema, or every schema an identifier owns, those created later among them
+
+A grant on a schema's future objects (D3030) needs the schema, so a
+role meant to read what every user makes still needed a grant as each
+schema appeared, and a table in a new schema missed the role. So a
+`<schema object set>` takes a `<schema scope>`, SCHEMA `<schema name>` as
+before, ALL SCHEMAS, or SCHEMAS OWNED BY `<authorization identifier>`,
+whose BNF is Turborel's beside D3030's. The schemas of the last are
+those the identifier owns as each object is created, whenever the
+schema was made. Turborel has no statement that hands a schema to
+another owner, so a schema's owner is the one it was made for. ON ALL
+takes the objects every such schema holds now, as D3035 takes one
+schema's. The identifier need not be a user yet, as a grantee need not.
+
+#### D3251. The database's owner grants on many schemas' future objects, the identifier on its own schemas', and a grantee WITH GRANT OPTION, not a holder of USER_ADMIN
+
+A schema's owner grants on its future objects as it owns each of them
+(D3032). Every schema has no owner but the database's (D43), so the
+database's owner grants on every schema's future objects and on those
+of the schemas any identifier owns, and holds each grantably. The
+identifier grants on its own schemas' too, as it would on each of them.
+A grantee WITH GRANT OPTION grants on in turn, and one holding none is
+refused (SQLCODE -104). USER_ADMIN manages users, not data (D2741), and
+D3032 kept it from a schema's future objects, so it grants on no
+schema's here either. A database with no owner has none to grant on
+every schema's.
+
+#### D3252. An object takes a privilege of many schemas whose grantor grants it of its own right as granted by its schema's owner
+
+An object takes a privilege on its schema's future objects from a
+grantor that holds it on the object grantably (D3033). The database's
+owner holds nothing on another's objects, so its grants would grant
+nothing. So the object takes a privilege of many schemas whose grantor
+grants it of its own right (D3251) as granted by its own owner, the
+schema's, who holds each privilege on it grantably. That owner may then
+revoke it from the object as any it granted, and REVOKE's rules serve
+it unchanged. A grantee's grant of many schemas is granted by that
+grantee, in the rounds of D3033, once its own is. Two alike, of one
+schema and of many, are granted once.
+
+#### D3253. INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope of each privilege, its schema or the owner of its schemas
+
+FUTURE_PRIVILEGES (D3038) gains SCHEMA_SCOPE, SCHEMA, ALL SCHEMAS or
+SCHEMAS OWNED BY as the statement writes them, and SCHEMA_OWNER, the
+identifier of the last. OBJECT_SCHEMA names the schema of the first and
+is null of the others, as SCHEMA_OWNER is null but of the last. Its
+rows are shown to the same grantees and grantors as before.
+
+#### D3254. The grants of many schemas the database's owner made pass to the next owner
+
+A grant of many schemas stands while its grantor grants it of its own
+right, or holds it grantably by one that stands (D3255). ALTER DATABASE
+OWNER TO, or a user made the owner as it is created, would leave the
+former owner's grants with no ground, and the tables made after would
+silently miss them. So those it made pass to the new owner as its
+grantor, in the same change, live and as the log replays it, and two
+then alike are one, grantable if either was. One the former owner made
+on its own schemas stays its own, as it still owns them.
+
+#### D3255. REVOKE of a privilege of many schemas takes it and what it abandons, and leaves what objects took
+
+REVOKE ON FUTURE of many schemas takes the descriptors as of one schema
+(D3034). A grant stands if its grantor grants it of its own right
+(D3251), or holds it grantably by one that stands, so what the revoked
+grant option held up is abandoned, RESTRICT refuses (2B000) and CASCADE
+takes it. The privileges objects took stay theirs.
+
+#### D3256. A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared
+
+A statement on one schema locks that schema (D3036). One on many would
+have to lock every schema, those made meanwhile too. So it locks
+DEFINITION_SCHEMA.FUTURE_PRIVILEGES exclusively, a name no object has,
+and each CREATE of a table, view or sequence generator holds it shared
+until it commits. No object is made between what such a statement saw
+and its commit, and a replay finds what it found. It is logged as its
+text, so it holds on every member of a group and after recovery.
+
+#### D3257. A checkpoint's image keeps the privileges of many schemas after those of one, and an image without them reads with none
+
+The image's last list holds the privileges of one schema in D3037's
+layout, unchanged, and a second follows it with those of many, each
+with a scope tag, 0 for every schema or 1 and the owner of the schemas.
+An image written before there were any wide ones ends before the second
+list and reads with none of them, and the format stays version 1. The
+definitions keep those of one schema first, each in its order, as the
+image writes them, so an image read back is the same list.
+
+#### D3258. A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them
+
+A grant on the schemas a user owns would be left over a user dropped,
+and would hold again for a user made later of the same name. So DROP
+USER is refused while any is granted, as it is of the database's owner,
+until they are revoked. A role dropped takes the grants to and by it
+(D3034), and those on the schemas it owns with them.
 
 ## 2. Project layout
 
