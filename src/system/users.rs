@@ -12,7 +12,8 @@
 //! the role its sessions start with, null where it has none (RULES.md
 //! D2604). CERTIFICATE_CUTOFF is the instant before which its certificates
 //! were issued that sign it in no more, in UTC, null where it keeps none
-//! (RULES.md D3024).
+//! (RULES.md D3024). PROTECTED tells whether the owner protects it from
+//! every holder of USER_ADMIN (RULES.md D3064).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -35,8 +36,8 @@ fn instant(micros: i64) -> Value {
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
-/// create a role, its limits, how it signs in, its default role and its
-/// certificate cutoff.
+/// create a role, its limits, how it signs in, its default role, its
+/// certificate cutoff and whether the owner protects it.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -55,13 +56,14 @@ impl SystemTable for Users {
             text_column(("SIGN_IN", crate::db::SignIn::LONGEST), true),
             identifier("DEFAULT_ROLE", false),
             ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted(CUTOFF, false) },
+            text_column(("PROTECTED", 3), true),
         ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let owner = seen.state.users.owner();
         // The owner sees every user, and [EXTENSION] a holder of USER_ADMIN
-        // the users it manages (RULES.md D2747).
+        // the users it manages and reaches (RULES.md D2747, D3065).
         let seen_users = seen.state.users.entries().filter(|(name, _)| name.as_str() == seen.auth || seen.manages(name));
         let users = &seen.state.users;
         let limit = |most: Option<u32>| most.map_or(Value::Null, count);
@@ -78,6 +80,7 @@ impl SystemTable for Users {
                     users.sign_in_of(name).map_or(Value::Null, |w| text(w.words())),
                     users.default_role(name).map_or(Value::Null, text),
                     users.cutoff_of(name).map_or(Value::Null, instant),
+                    yes(users.protected(name)),
                 ]
             })
             .collect())
