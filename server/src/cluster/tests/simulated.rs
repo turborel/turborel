@@ -192,7 +192,22 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
 
 /// The rows of T in `db`, if it reads them.
 fn held(db: &Database) -> Option<Vec<u64>> {
-    rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").ok().map(|r| r.iter().filter_map(|k| k.trim().parse().ok()).collect())
+    holding(db).ok()
+}
+
+/// The keys `db` holds, in order, or why they cannot be read.
+fn holding(db: &Database) -> Result<Vec<u64>, String> {
+    let read = rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").map_err(|e| e.to_string())?;
+    Ok(read.iter().filter_map(|k| k.trim().parse().ok()).collect())
+}
+
+/// What `db` lacks of `committed`, or why it cannot be read, for a test
+/// that fails.
+fn lacking(db: &Database, committed: &[u64]) -> String {
+    match holding(db) {
+        Ok(rows) => format!("it lacks {:?}", committed.iter().filter(|k| !rows.contains(k)).collect::<Vec<_>>()),
+        Err(why) => format!("it cannot be read: {why}"),
+    }
 }
 
 /// Starts a page node keeping range 1 in `store`, over `sim`.
@@ -247,11 +262,11 @@ fn page_and_compute_nodes_converge_over_a_simulated_log() {
     let committed = write(&db, &sim);
     assert!(committed.len() > 20, "{} rows committed", committed.len());
     let holds_all = |node: &Database| held(node).is_some_and(|rows| committed.iter().all(|k| rows.contains(k)));
-    assert!(eventually(|| holds_all(&db)), "the compute node holds every row committed");
+    assert!(eventually(|| holds_all(&db)), "the compute node holds every row committed: {}", lacking(&db, &committed));
     assert!(eventually(|| pages.database(1).is_some_and(|p| held(&p) == held(&db))), "the page node follows");
     let (second, again) = compute_node(&sim, &pages);
     assert!(second.epoch() > first.epoch());
-    assert!(eventually(|| holds_all(&again)), "the second compute node holds every row committed");
+    assert!(eventually(|| holds_all(&again)), "the second compute node holds every row committed: {}", lacking(&again, &committed));
     first.stop();
     second.stop();
     pages.stop();
