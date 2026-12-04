@@ -81,6 +81,7 @@ mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
+mod in_place;
 mod index_cuts;
 mod insert_values;
 mod ivf_logged;
@@ -227,7 +228,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 34] {
+fn first() -> [&'static [Mutation]; 35] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -263,6 +264,7 @@ fn first() -> [&'static [Mutation]; 34] {
         &super::default_roles::DEFAULT_ROLES,
         &super::user_admin::USER_ADMIN,
         &super::operator::OPERATOR,
+        &super::cutoff::CUTOFFS,
     ]
 }
 
@@ -444,7 +446,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 42] {
+fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -457,6 +459,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,
         &links::LINKS,

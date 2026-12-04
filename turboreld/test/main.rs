@@ -37,6 +37,7 @@ mod closed;
 mod config_file;
 mod databases;
 mod geometry;
+mod grouped;
 mod held;
 // The icon is linked into the program on Windows alone (RULES.md D1601).
 #[cfg(windows)]

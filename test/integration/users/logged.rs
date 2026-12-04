@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Credentials, Database, SignIn, Standby, UserMade};
+use turborel::db::{Credentials, CutoffChange, Database, SignIn, Standby, UserMade};
 use turborel::error::Result;
 use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
@@ -185,4 +185,40 @@ fn an_alter_user_and_a_drop_are_one_record_each() {
     exec(&s, "CREATE USER BOB WITH PASSWORD 'b'").unwrap();
     s.commit().unwrap();
     assert!(exec(&db.session("BOB"), "CREATE ROLE X").is_err());
+}
+
+/// Verifies: [EXTENSION] RULES.md D2791, D3022. The owner's record and the
+/// record of its certificate cutoff each read back from the log as they
+/// were written, the first owning the database and the second setting the
+/// cutoff, and a replica that follows the log restores both. One record
+/// that both owns the database and sets a cutoff replays both too.
+#[test]
+fn an_owner_with_a_cutoff_round_trips_through_the_log() {
+    let log = Arc::new(MemoryLog::new());
+    let db = Database::new();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    let mark = log.end();
+    db.create_user("ANN", b"a").unwrap();
+    db.refuse_certificates_before("ANN", Some(7)).unwrap();
+    let logged = records(&*log, mark);
+    let types = TypeRegistry::default();
+    for (_, record) in &logged {
+        assert_eq!(Record::decode(&record.encode(), &types).unwrap().encode(), record.encode(), "{record:?}");
+    }
+    assert!(
+        matches!(
+            &logged[..],
+            [
+                (_, Record { change: Change::User { made: UserMade { owns: true, cutoff: CutoffChange::Kept, .. }, .. }, .. }),
+                (_, Record { change: Change::User { made: UserMade { owns: false, cutoff: CutoffChange::Set(7), .. }, .. }, .. }),
+            ]
+        ),
+        "{logged:?}"
+    );
+    let replica = following(&logged);
+    assert_eq!((replica.owner().unwrap().as_deref(), replica.certificate_cutoff("ANN").unwrap()), (Some("ANN"), Some(7)));
+    let made = UserMade { owns: true, cutoff: CutoffChange::Set(9), ..UserMade::default() };
+    let both = Change::User { name: "ANN".into(), verifier: Some(b"v".to_vec()), made };
+    let replica = following(&[(Lsn(1), Record { tx: NO_TRANSACTION, change: both })]);
+    assert_eq!((replica.owner().unwrap().as_deref(), replica.certificate_cutoff("ANN").unwrap()), (Some("ANN"), Some(9)));
 }

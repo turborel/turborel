@@ -42,7 +42,10 @@ impl Vr {
         let given_again = configuration.iter().any(|m| !self.members.contains(&m.id) && m.id.0 <= self.highest);
         // Nor while a hand-over is asked (RULES.md D1490).
         let busy = self.reconfiguring() || self.lead.handing.is_some();
-        if !self.lead.serving || busy || configuration.is_empty() || given_again {
+        // Nor if its new members could not recover (RULES.md D2935).
+        let kept = members_of(&configuration).iter().filter(|m| self.members.contains(m)).count();
+        let stranded = !crate::grouped::joinable(kept, members_of(&configuration).len());
+        if !self.lead.serving || busy || configuration.is_empty() || given_again || stranded {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;
         }

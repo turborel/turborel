@@ -48,6 +48,16 @@ impl Registry {
         Err(SqlError::new(code, format!("[DESIGN] RULES.md D56: {} is not changed: {why}", path.display())))
     }
 
+    /// \[EXTENSION\] Lets its files be opened and changed again after
+    /// `close_all`, as a database closed in place is opened again on the
+    /// same handle (`Database::regroup`, RULES.md D2931). The fence is
+    /// raised again by the next change if the lock it is given then was
+    /// taken.
+    pub fn open_again(&self) {
+        self.shut.store(false, Ordering::Release);
+        self.fenced.store(false, Ordering::Release);
+    }
+
     /// Whether the database is closed, or another opener took its lock, and
     /// so whether `fenced` refuses a change.
     pub fn is_fenced(&self) -> bool {

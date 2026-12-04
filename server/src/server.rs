@@ -361,8 +361,8 @@ impl Arrival {
         let name = peer.name();
         let told = |e: &SqlError| self.services.database().tell(&Event::TlsFailed { peer: name, message: e.msg.clone() });
         match handshake.await {
-            Ok(Ok(Secured::Tls(secured, Handshaken { certificate, end_point, exporter }))) => {
-                Some((secured, Peer { secure: true, certificate, end_point, exporter, ..peer }))
+            Ok(Ok(Secured::Tls(secured, Handshaken { certificate, issued, end_point, exporter }))) => {
+                Some((secured, Peer { secure: true, certificate, issued, end_point, exporter, ..peer }))
             }
             Ok(Ok(Secured::Plain(plain))) => {
                 if tls.required() {

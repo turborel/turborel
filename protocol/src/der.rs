@@ -10,7 +10,7 @@ mod certificate;
 mod name;
 mod time;
 
-pub use certificate::{Described, VERSION, common_name, describe};
+pub use certificate::{Described, VERSION, common_name, describe, not_before};
 pub use time::{GENERALIZED_TIME, Time, UTC_TIME, time};
 
 /// \[DESIGN\] DER's tag of a SEQUENCE [X.690 §8.9], constructed.
