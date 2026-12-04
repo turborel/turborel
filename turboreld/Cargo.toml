@@ -29,6 +29,10 @@ turborel-aes = { version = "0.1.0", path = "../aes" }
 # A password typed at a terminal without its echo (RULES.md D46), as the
 # command-line client reads one.
 rpassword = "=7.5.4"
+# A database's own certificate authority and its server's certificate,
+# made by `tls init` (RULES.md D3215), so a client verifies the server
+# from its first connection.
+rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
 # The program's runtime and its signals (RULES.md D42).
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "macros", "signal"] }
 

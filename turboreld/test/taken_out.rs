@@ -50,7 +50,7 @@ fn owner_did(running: &Running, sql: &str) -> bool {
     outcome
 }
 
-/// Verifies: [DESIGN] RULES.md D2914, D2915, D2916. A member of a group of
+/// Verifies: [DESIGN] RULES.md D2914, D2915, D2916, D2917. A member of a group of
 /// three, stopped with the group, is taken out by `alone`, refused while
 /// its server holds the directory. Started with REPLICATION.MEMBERS naming
 /// it alone, it serves as a new group of one, told as `taken_out`, the

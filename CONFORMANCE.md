@@ -4430,6 +4430,21 @@ The ID is from INFORMATION_SCHEMA.CONNECTIONS. The server reaches them through
 a `ServedConnections` it registers (`Database::set_served_connections`). CANCEL
 is no key word.
 
+### A client's TLS
+
+No standard defines these (RULES.md D204, D3210 to D3215). Over TCP a
+client verifies the server by default, `tls_mode` `verify-full`, the
+server's certificate signed by an authority it trusts and of the name it
+connects to. So it refuses a server whose certificate does not verify
+and one that offers no TLS, saying why and how to trust the server
+(`tls_roots`, TURBOREL_TLS_ROOTS, `--tls`) or name a weaker mode
+knowingly (`disable`, `prefer`, `require` or `verify-ca`, by `tls_mode`,
+TURBOREL_TLS_MODE or `--tls-mode`). A Unix socket or a named pipe takes
+no TLS. `channel_binding` is `require` by default where the TLS is
+verified and SCRAM proves the password, and `prefer` elsewhere.
+`turboreld --dir PATH tls init` makes a database a certificate authority
+of its own and its server's certificate, and turns SERVER.TLS ON.
+
 ### A server's databases
 
 No standard defines these (RULES.md D1551, D1552). A server serves its

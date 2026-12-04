@@ -31,6 +31,7 @@ fn backup_command(line: &str) -> (Config, BackupCommand) {
         | Command::Reseal(..)
         | Command::Rekey(_)
         | Command::Alone(_)
+        | Command::Tls(..)
         | Command::Help
         | Command::Version => {
             panic!("not a backup's command")
@@ -42,7 +43,13 @@ fn backup_command(line: &str) -> (Config, BackupCommand) {
 fn config(line: &str) -> Config {
     match parsed(line).unwrap() {
         Command::Serve(config) | Command::User(config, _) => config,
-        Command::Backup(..) | Command::Reseal(..) | Command::Rekey(_) | Command::Alone(_) | Command::Help | Command::Version => {
+        Command::Backup(..)
+        | Command::Reseal(..)
+        | Command::Rekey(_)
+        | Command::Alone(_)
+        | Command::Tls(..)
+        | Command::Help
+        | Command::Version => {
             panic!("not a server")
         }
     }

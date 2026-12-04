@@ -1,17 +1,18 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
 CHAPTER	KIND	TARGET	SEAL	NOTE
-01-system	chapter	-	2d5e91164189bd0b	
+01-system	chapter	-	0a8782deb79997f7	
 01-system	decision	D15	8de599b9a4a0325a	
 01-system	decision	D1601	8b39777acd10b20d	
 01-system	decision	D25	fb05accf539590b7	
-01-system	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D26	ff6cd4ad63d613a2	
 01-system	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D296	687c2bd826532727	
-01-system	decision	D3	06e7d5342c5a3bd3	
+01-system	decision	D3	5b745a14e38fb413	
 01-system	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D32	516c593a297e6476	
+01-system	decision	D3215	20e5101c7a4ca83d	
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
 01-system	decision	D39	3f7a3ce993de1b04	
@@ -35,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
-01-system	tree	turboreld/src	b9ff4cc604338b98	turboreld gains the memory source it follows and the modules of owner recovery and of a member taken out, and no part chapter 1 names moved
+01-system	tree	turboreld/src	02e488e29534f319	turboreld/src gains the certificates of tls init beside the modules main merged, which the chapter names already (D3215), and the outline stands
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -45,13 +46,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D229	20f9da92be3245ac	
 02-invariants	decision	D233	6086f80c5663fefe	
 02-invariants	decision	D25	fb05accf539590b7	
-02-invariants	decision	D26	c662ebdfebba5076	
+02-invariants	decision	D26	ff6cd4ad63d613a2	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 02-invariants	decision	D27	aab6135718f39d8d	
 02-invariants	decision	D270	991bd52a22e9645e	
 02-invariants	decision	D283	246d9ef00d4d69dd	
 02-invariants	decision	D29	aba464feceebeae1	
 02-invariants	decision	D296	687c2bd826532727	
-02-invariants	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
+02-invariants	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 02-invariants	decision	D30	b5dc0e6e974366d1	
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	e90ba851fb2d7c6b	
@@ -211,7 +212,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D297	ec3768af0d7ba8c4	
 04-execution	decision	D298	8cb84ed07db9a6fb	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D299	38409063bc84fa53	
-04-execution	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
+04-execution	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 04-execution	decision	D31	fa52b9a1fb8dadfe	
 04-execution	decision	D350	733e0aeac2b18e47	
 04-execution	decision	D351	2052051667282c8d	
@@ -556,13 +557,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D2521	94003f5c316bb107	
 09-storage	decision	D2532	cab526f46d0f4ea7	
 09-storage	decision	D2533	cbd1103dfd0e90c0	
-09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D26	ff6cd4ad63d613a2	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 09-storage	decision	D2720	eb35eb5eea47ca67	
 09-storage	decision	D2721	4dfc1d9d15d843a6	
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D2831	7757c0989bbfd125	
 09-storage	decision	D284	69e3a491bf7c956e	
-09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
+09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D38	2274628ff1bacfe1	
@@ -619,7 +620,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2964	e45197dd020a4760	
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
-10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
+10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
@@ -647,7 +648,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	950798b83da5ded9	
+11-server	chapter	-	e20eccfbe28ef086	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -684,7 +685,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D255	7a6208e48f282aee	
 11-server	decision	D2551	c675798b76e3f4fe	
 11-server	decision	D2561	3f3195bbd32464b2	
-11-server	decision	D26	c662ebdfebba5076	
+11-server	decision	D26	ff6cd4ad63d613a2	
 11-server	decision	D2603	a86cf7b36f6b8525	
 11-server	decision	D2604	8bb3de19c8cfab4a	
 11-server	decision	D2605	a2dabd868feffac8	
@@ -699,10 +700,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2757	6118d200b0a6627a	
 11-server	decision	D2758	52458743c2b9b5cc	
 11-server	decision	D2759	b8ff75ad2ac21036	
-11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
+11-server	decision	D3	5b745a14e38fb413	
 11-server	decision	D3006	83d0428c535757f8	
 11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
+11-server	decision	D3215	20e5101c7a4ca83d	
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
@@ -852,7 +854,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D249	0166a1dc730b589d	
 13-plugins	decision	D252	8aea36ebe2026a99	
 13-plugins	decision	D255	7a6208e48f282aee	
-13-plugins	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+13-plugins	decision	D26	ff6cd4ad63d613a2	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 13-plugins	decision	D260	6014d2ad6022c978	
 13-plugins	decision	D261	14f5f9d0ccae3c4c	
 13-plugins	decision	D262	4010f8e50f35d898	
@@ -868,7 +870,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D282	169abe13ffa7dee7	
 13-plugins	decision	D283	246d9ef00d4d69dd	
 13-plugins	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-13-plugins	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
+13-plugins	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 13-plugins	decision	D31	fa52b9a1fb8dadfe	
 13-plugins	decision	D328	dda80f49508736bb	
 13-plugins	decision	D34	e90ba851fb2d7c6b	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
