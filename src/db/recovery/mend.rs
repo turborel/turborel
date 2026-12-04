@@ -77,7 +77,7 @@ use crate::hash::xxhash::xxh3_64_words;
 use crate::index::{Index, Key, LoadKind, Prepared};
 use crate::physical::workers_of;
 use crate::spill::row_bytes;
-use crate::storage::{Near, RowId};
+use crate::storage::{Near, RowId, same};
 use crate::txn::NO_TRANSACTION;
 
 /// The bytes a wanted entry takes beside its key's values, its slot and row.
@@ -517,7 +517,12 @@ impl State {
         for (ix, partition) in self.table_indexes(&change.table) {
             let Some(index) = self.recovered_part(&ix.name)? else { continue };
             let Some(key) = ix.entry_of(before).filter(|_| Arc::clone(&index).ranked().is_some()) else { continue };
-            if change.after.as_ref().and_then(|after| ix.entry_of(after)).is_some_and(|after| after.0 == key.0) {
+            if change
+                .after
+                .as_ref()
+                .and_then(|after| ix.entry_of(after))
+                .is_some_and(|after| after.0.len() == key.0.len() && after.0.iter().zip(&key.0).all(|(a, b)| same(a, b)))
+            {
                 continue;
             }
             index.retire(&key, Self::entry_id(partition, change.row)?, true)?;

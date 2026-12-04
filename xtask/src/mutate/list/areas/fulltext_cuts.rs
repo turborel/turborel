@@ -15,7 +15,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 35] = [
+pub const FULLTEXT_CUTS: [Mutation; 39] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
@@ -383,7 +383,10 @@ pub const FULLTEXT_CUTS: [Mutation; 35] = [
         original: "Ok(held.left_of_totals(totals))",
         replacement: "Ok(totals)",
         integration: &[],
-        unit: &["index::fulltext::tests::retired::a_retired_count_is_left_out_until_it_is_taken", "index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it"],
+        unit: &[
+            "index::fulltext::tests::retired::a_retired_count_is_left_out_until_it_is_taken",
+            "index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it",
+        ],
     },
     Mutation {
         name: "txn-write-retires-none",

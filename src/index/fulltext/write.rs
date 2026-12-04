@@ -162,7 +162,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `read_document` and `stem_of`.
-    fn prepared(&self, value: &Value) -> Result<Read> {
+    pub(super) fn prepared(&self, value: &Value) -> Result<Read> {
         if !matches!(self.reading.language, Language::Served(_)) {
             return self.read_document(value);
         }
