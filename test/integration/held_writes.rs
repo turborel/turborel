@@ -136,7 +136,7 @@ fn a_following_database_refuses_definitions_and_values_before_they_are_made() {
     let log = Arc::new(MemoryLog::new());
     let _primary = primary_of_more(&log);
     let db = following(&log);
-    for sql in ["CREATE TABLE N (K INTEGER)", "CREATE INDEX T_K ON T (K)", "DROP TABLE B"] {
+    for sql in ["CREATE TABLE N (K INTEGER)", "CREATE INDEX T_K ON T (K)", "DROP TABLE B RESTRICT"] {
         refused_unwritten(&db, sql);
     }
     assert_eq!(db.create_index("T_K", "APP.T", &["K"], "btree").err().map(|e| e.code), Some(Code::TransactionState));
