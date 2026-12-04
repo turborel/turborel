@@ -30,7 +30,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
 01-system	rule	R-SAFE-1	7b71b084a106f1d1	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
-01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
+01-system	tree	client/src	0c3e0c9696ef6731	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a1d070a068c9fe75	the replication crate gained the module that makes a directory a group of one in place and the refusal of a change whose new members could not join, which the overview of the system does not name
@@ -645,10 +645,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
-11-server	decision	D1413	7700bc0d4e54591f	
+11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
-11-server	decision	D1427	800c58c872318315	
+11-server	decision	D1427	412af56a27f44a5e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 11-server	decision	D1453	3564adb90d6b00a6	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
@@ -726,15 +726,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	chapter	-	d3c690f44910d8fe	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
-12-replication	decision	D1413	7700bc0d4e54591f	
+12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 12-replication	decision	D1417	1ca900e4b9713e98	
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	3a6da16065830b69	
 12-replication	decision	D1425	ed320be850940ed7	
-12-replication	decision	D1429	03da62feaa00ca5c	
+12-replication	decision	D1429	3beca8f33f420e4e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 12-replication	decision	D1431	e2c22ee17317f1ad	
 12-replication	decision	D1483	ab423bc8e712f5b8	
-12-replication	decision	D1490	7c11777016ef6ece	
+12-replication	decision	D1490	6fb9efb271ead81e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 12-replication	decision	D1491	839dac191af39fd9	
 12-replication	decision	D1492	054f15d122eabdf2	
 12-replication	decision	D1493	17f14827c578ee51	

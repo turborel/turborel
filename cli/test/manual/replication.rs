@@ -55,6 +55,36 @@ pub(super) fn owned(db: &Database) {
     assert!(eventually(|| db.owner().ok().flatten().as_deref() == Some("OWNER") || db.set_owner("OWNER").is_ok()), "OWNER owns it");
 }
 
+/// \[DESIGN\] How many members `db`'s node is linked to, itself among
+/// them, if it knows the view numbered `view` and no other, as
+/// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
+fn linked_in(db: &Database, view: Decimal) -> Option<usize> {
+    let session = db.session("OWNER");
+    let sql = "SELECT VIEW_NUMBER FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_CONNECTED = 'YES'";
+    let mut cursor = session.open_cursor(sql).ok()?;
+    let mut count = 0;
+    while let Some(row) = cursor.fetch().ok()? {
+        let Some(Value::Exact(known)) = row.first() else { return None };
+        if known.cmp_value(&view).is_ne() {
+            return None;
+        }
+        count += 1;
+    }
+    Some(count)
+}
+
+/// \[DESIGN\] Whether `group` has settled (RULES.md D2917): its first
+/// member serves as primary of a view whose reads it confirmed, so no view
+/// change is under way there, and every member knows that view, linked to
+/// every member. A view change started anywhere moves some member's view,
+/// so the setup and the examples begin in one view.
+pub(super) fn settled(group: &[Member]) -> bool {
+    let first = group.first().map(|m| m.replica.driver());
+    let Some(view) = first.and_then(|d| d.serving().filter(|v| d.confirmed_view() == Some(*v))) else { return false };
+    let view = Decimal::new(i128::from(view), 0);
+    group.iter().all(|m| linked_in(&m.db, view) == Some(group.len()))
+}
+
 /// How many members `db`'s node is linked to, itself among them, as
 /// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
 pub(super) fn connected(db: &Database) -> Option<usize> {
@@ -95,6 +125,7 @@ fn the_replication_examples_run_as_printed() {
     assert!(eventually(|| first.replica.driver().serving().is_some() && first.db.schema("CREATE SCHEMA AUTHORIZATION X").is_ok()));
     owned(&first.db);
     assert!(eventually(|| connected(&first.db) == Some(3)), "its links are up");
+    assert!(eventually(|| settled(&group)), "the group settles in one view");
     let mut owner = Client::of(&first.db, "OWNER");
     let page = "operator/09-replication.md";
     let all = examples(page);
