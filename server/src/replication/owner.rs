@@ -20,6 +20,10 @@
 //! is never asked again. A request asked again after a crash, its change
 //! logged and the owner's password changed since, is refused by the
 //! primary for that reason, and so never undoes the later change.
+//!
+//! Each step is kept as the recovery's outcome (`outcome.rs`), ASKED as
+//! the node first asks and RECOVERED or SUPERSEDED before the request is
+//! removed, and shown in INFORMATION_SCHEMA.OWNER_RECOVERY.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,6 +39,7 @@ use turborel::error::Result;
 use turborel_replication::{Driver, Transport};
 
 use super::net::TcpTransport;
+use super::outcome::{Outcome, OwnerRecovery, Shown, State};
 use super::shown::Links;
 use super::staged::{self, OWNER_RECOVERY_REQUEST, Staged};
 use super::wholes::Asks;
@@ -97,9 +102,10 @@ enum Next {
 }
 
 /// What the node of `db`, its directory `dir`, does next of the request
-/// staged there, as the module's documentation tells. The first look
-/// notes the verifier the database holds for the owner.
-fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf)) -> Result<Next> {
+/// staged there, as the module's documentation tells, keeping each step
+/// in `shown`. The first look notes the verifier the database holds for
+/// the owner.
+fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf), shown: &Shown) -> Result<Next> {
     let Some(mut staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(Next::Done) };
     let Some(owner) = db.owner()? else { return Ok(Next::Done) };
     let held = db.verifier(&owner)?.unwrap_or_default();
@@ -111,18 +117,40 @@ fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf)) -> Result<Ne
         held.clone()
     };
     if held == staged.verifier || held != expected {
-        let change = if held == staged.verifier { ReplicaChange::OwnerRecovered } else { ReplicaChange::OwnerRecoverySuperseded };
+        let recovered = held == staged.verifier;
+        let (state, lsn) = if recovered { (State::Recovered, db.applied_position()?) } else { (State::Superseded, None) };
+        stepped(shown, (fs, dir), state, lsn)?;
         staged::remove(fs, dir, OWNER_RECOVERY_REQUEST)?;
+        let change = if recovered { ReplicaChange::OwnerRecovered } else { ReplicaChange::OwnerRecoverySuperseded };
         db.tell(&Event::Replica { change });
         return Ok(Next::Done);
     }
+    stepped(shown, (fs, dir), State::Asked, None)?;
     Ok(Next::Ask(expected, staged.verifier))
 }
 
-/// \[DESIGN\] Runs the node's asks of the owner recovery staged in `dir`,
-/// if one is, on `runtime`, each tick of `tick`, its first wait `first`,
-/// as the module's documentation tells. A look that fails, as of a disk
-/// that fails, is made again at the next tick.
+/// Keeps in `shown`, and in `dir`, that the recovery stands at `state`,
+/// at `lsn`, unless it is kept so already, as after a crash before the
+/// request was removed. One staged with no outcome kept, as by a crash
+/// before the command kept it, is shown staged at no known time.
+fn stepped(shown: &Shown, place: (&Arc<dyn FileSystem>, &PathBuf), state: State, lsn: Option<u64>) -> Result<()> {
+    let now = shown.get().unwrap_or(Outcome { state: State::Staged, staged: None, ended: None, lsn: None });
+    if now.state == state {
+        return Ok(());
+    }
+    shown.set((place.0, place.1), now.moved(state, lsn))
+}
+
+/// \[DESIGN\] Registers INFORMATION_SCHEMA.OWNER_RECOVERY of the outcome
+/// kept in `dir`, and runs the node's asks of the owner recovery staged
+/// there, if one is, on `runtime`, each tick of `tick`, its first wait
+/// `first`, as the module's documentation tells. A look that fails, as of
+/// a disk that fails, is made again at the next tick.
+///
+/// # Errors
+///
+/// SQLCODE -915 or -916 if the request or the outcome cannot be read, or
+/// as the table is not registered.
 pub(super) fn ask(
     runtime: &Handle,
     (db, dir): (Database, PathBuf),
@@ -130,6 +158,8 @@ pub(super) fn ask(
     (tick, first): (Duration, Duration),
 ) -> Result<Option<JoinHandle<()>>> {
     let fs = db.file_system()?;
+    let shown = Arc::new(Shown::of(super::outcome::kept(&fs, &dir)?));
+    db.register_system_table(Box::new(OwnerRecovery(Arc::clone(&shown))))?;
     if staged::staged_owner_recovery(&fs, &dir)?.is_none() {
         return Ok(None);
     }
@@ -137,7 +167,7 @@ pub(super) fn ask(
         let mut asks = Asks::new(first);
         loop {
             tokio::time::sleep(tick).await;
-            let (expected, verifier) = match next(&db, (&fs, &dir)) {
+            let (expected, verifier) = match next(&db, (&fs, &dir), &shown) {
                 Ok(Next::Done) => return,
                 Ok(Next::Ask(expected, verifier)) => (expected, verifier),
                 Err(_) => continue,
@@ -201,31 +231,55 @@ mod tests {
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"later", "asked again after a later change");
     }
 
-    /// Verifies: [DESIGN] RULES.md D2912, D2913. A node's first look notes
-    /// the owner's verifier beside the request and asks; its next asks the
-    /// same though the owner's changed meanwhile to the new one, which then
-    /// removes the request. A request whose noted verifier was replaced by
-    /// another is removed unasked. With none staged there is nothing to do.
+    /// A directory for a request, its scratch kept with it.
+    fn place(name: &str) -> (turborel_test_support::Scratch, Arc<dyn FileSystem>, PathBuf) {
+        let scratch = turborel_test_support::Scratch::new(name);
+        let dir = scratch.dir.clone();
+        (scratch, Arc::new(turborel::disk::io::OsFileSystem), dir)
+    }
+
+    /// The state `shown` shows, and the one its file in `dir` keeps.
+    fn states(shown: &Shown, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf)) -> (Option<State>, Option<State>) {
+        (shown.get().map(|o| o.state), super::super::outcome::kept(fs, dir).unwrap().map(|o| o.state))
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. A node's
+    /// first look notes the owner's verifier beside the request and asks,
+    /// kept as ASKED in memory and in its file; its next asks the same
+    /// though the owner's changed meanwhile to the new one, which then keeps
+    /// RECOVERED, ended, and removes the request. With none staged there is
+    /// nothing to do.
     #[test]
     fn a_node_notes_asks_and_removes_its_request() {
-        let scratch = turborel_test_support::Scratch::new("owner-recovery-next");
-        let fs: Arc<dyn FileSystem> = Arc::new(turborel::disk::io::OsFileSystem);
-        let dir = scratch.dir.clone();
-        let db = owned();
-        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done), "none staged");
+        let (_scratch, fs, dir) = place("owner-recovery-next");
+        let (db, shown) = (owned(), Shown::default());
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done), "none staged");
         staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
-        let Next::Ask(expected, verifier) = next(&db, (&fs, &dir)).unwrap() else { panic!("an ask") };
+        let Next::Ask(expected, verifier) = next(&db, (&fs, &dir), &shown).unwrap() else { panic!("an ask") };
         assert_eq!((expected.as_slice(), verifier.as_slice()), (b"old".as_slice(), b"new".as_slice()));
         assert_eq!(staged::staged_owner_recovery(&fs, &dir).unwrap().unwrap().expected.unwrap(), b"old", "noted");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Asked), Some(State::Asked)), "asked, kept");
         db.set_verifier("ANN", b"new").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done));
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done));
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed once done");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Recovered), Some(State::Recovered)));
+        assert!(shown.get().unwrap().ended.is_some(), "ended");
+    }
 
+    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. A request
+    /// whose noted verifier was replaced by another is removed unasked, kept
+    /// as SUPERSEDED in memory and in its file, and the other verifier
+    /// stands.
+    #[test]
+    fn a_request_superseded_is_dropped_and_kept_so() {
+        let (_scratch, fs, dir) = place("owner-recovery-superseded");
+        let (db, shown) = (owned(), Shown::default());
         staged::stage_owner_recovery(&fs, &dir, b"newer").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Ask(..)), "notes new");
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes old");
         db.set_verifier("ANN", b"another").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir)).unwrap(), Next::Done));
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done));
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed, superseded");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Superseded), Some(State::Superseded)));
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"another");
     }
 }

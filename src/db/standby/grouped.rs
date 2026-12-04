@@ -28,7 +28,7 @@ use super::super::stores::{LogStorage, StorePlace};
 use super::super::{Database, api};
 use super::reopen::Opening;
 use crate::diagnostics::{Event, Extension};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::Lsn;
 use crate::sync::{read, write};
 use crate::txn::Held;
@@ -195,4 +195,19 @@ impl Database {
         self.end_service(opening, "it is made a group of one")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Serve).map(drop)
     }
+}
+
+/// \[DESIGN\] The answer to a change of members whose record was appended
+/// and whose sync failed, `failed` (RULES.md D2938). The group may have
+/// committed the change, as its replica halts or its view or epoch ends
+/// before the statement learns of it, so it is a connection lost, whose
+/// outcome is unknown (SQLSTATE 08006), never a failure. The client
+/// connects again and reads INFORMATION_SCHEMA.REPLICAS.
+pub(in crate::db) fn outcome_unknown(failed: &SqlError) -> SqlError {
+    let why = format!(
+        "[DESIGN] RULES.md D2938: the change of members was asked of the group, which may have committed it, so connect again and read \
+         INFORMATION_SCHEMA.REPLICAS: {}",
+        failed.described()
+    );
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
 }

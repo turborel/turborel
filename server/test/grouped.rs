@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
-use turborel::error::Code;
+use turborel::error::{Code, SqlState};
 use turborel::value::{Decimal, Value};
 use turborel_replication::ReplicaId;
 use turborel_server::replication::{self, Replication};
@@ -95,17 +95,14 @@ fn joined(node: &Node) -> bool {
     node.kept.all().iter().any(|e| e.contains("Recovered {"))
 }
 
-/// Runs `sql` as OWNER at `db`, a change of members. Its commit may be
-/// told as a connection lost, as the replica enters the epoch the change
-/// begins before the statement learns the commit, and its client connects
-/// again (SQLSTATE 08006). An abort record refused in that gap, as the
-/// statement's own, stops the database's changes, so its replica, serving
-/// again, halts to be started again in place, and the statement may be
-/// told that instead (RULES.md D1618). What the change did is tested after.
+/// Runs `sql` as OWNER at `db`, a change of members. It answers done, or,
+/// as the replica enters the epoch the change begins or halts before the
+/// statement learns the commit, a connection lost whose outcome is unknown
+/// (SQLSTATE 08006), after which its client connects again (RULES.md
+/// D2938). It never answers a failure. What the change did is tested after.
 fn changed(db: &Database, sql: &str) {
     let ran = db.session("OWNER").run(sql);
-    let halted = |e: &turborel::error::SqlError| e.code == Code::Io && e.msg.contains("halts to be started again");
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection || halted(e)), "{ran:?}");
+    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
 }
 
 /// The members at `ports` that `which` numbers, from 1, as REPLICATION
@@ -160,7 +157,7 @@ fn grown_while_written(
     let owner = db.session("OWNER");
     release(ports[0]);
     let ran = owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2])));
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection), "{ran:?}");
+    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
     // The statement ended its session's service, as its database was
     // opened again in place, so its client connects again.
     assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));

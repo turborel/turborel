@@ -4,13 +4,16 @@
 //! change fails, the database serves again as it was. A database not
 //! opened from its files, or whose log a group keeps, is refused. With no
 //! grouping set, ALTER DATABASE REPLICATION MEMBERS is refused as of a
-//! database kept by no group.
+//! database kept by no group. A change of members whose sync fails after
+//! the group was asked is answered as a connection lost (RULES.md D2938).
 
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use turborel::db::{Database, FileLogs, LogStorage, OpenOptions};
+use turborel::error::SqlState;
 use turborel::error::{Code, SqlError};
-use turborel::log::{FileLogOptions, Lsn};
+use turborel::log::{FileLogOptions, Log, Lsn, MemoryLog};
 
 use crate::common::{Scratch, os, rows};
 
@@ -81,4 +84,56 @@ fn a_database_not_regroupable_is_refused() {
     let refused = alone.session("OWNER").run("ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423'");
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Api));
     alone.close().unwrap();
+}
+
+/// A memory log of a group whose replica halts once a change of members
+/// is asked of it, so its sync fails as an I/O error, whether or not the
+/// group committed the change.
+struct Halting(MemoryLog, AtomicBool);
+
+impl Log for Halting {
+    fn capabilities(&self) -> turborel::log::LogCapabilities {
+        self.0.capabilities()
+    }
+    fn append(&self, record: &[u8]) -> turborel::error::Result<Lsn> {
+        self.0.append(record)
+    }
+    fn sync(&self, through: Lsn) -> turborel::error::Result<()> {
+        if self.1.load(Ordering::SeqCst) {
+            Err(SqlError::new(Code::Io, "[TOOL] the replica halts to be started again"))
+        } else {
+            self.0.sync(through)
+        }
+    }
+    fn read_from(&self, from: Lsn) -> turborel::log::Records<'_> {
+        self.0.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> turborel::error::Result<()> {
+        self.0.truncate_before(before)
+    }
+    fn reconfigure(&self, record: &[u8], _members: &[(u32, String)]) -> turborel::error::Result<Lsn> {
+        self.1.store(true, Ordering::SeqCst);
+        self.0.append(record)
+    }
+    fn end(&self) -> Lsn {
+        self.0.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.0.bytes_between(from, to)
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2938. A change of members asked of the
+/// group, whose sync then fails as its replica halts, is answered as a
+/// connection lost, its outcome unknown (SQLSTATE 08006), so the client
+/// connects again and reads what the group holds. Regression test
+/// (R-TEST-7). It was answered as an I/O error, a failure, though the group
+/// may have committed it.
+#[test]
+fn a_change_of_members_whose_sync_fails_is_answered_as_a_connection_lost() {
+    let db = Database::new();
+    db.set_log(Arc::new(Halting(MemoryLog::new(), AtomicBool::new(false))) as Arc<dyn Log>).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+    let answered = db.reconfigure("1=db1.example.com:7423,2=db2.example.com:7423").unwrap_err();
+    assert_eq!(answered.sqlstate(), SqlState::CONNECTION_FAILURE, "{answered}");
 }

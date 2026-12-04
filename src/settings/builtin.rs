@@ -1,9 +1,6 @@
-//! \[DESIGN\] The built-in settings (RULES.md D36), each at its key's place.
-//! They come in groups of transactions and definitions, planning, the
-//! catalog's name, memory, the planner's guesses, spilling, durability,
-//! storage, limits, the executor, background work (RULES.md D55), and the
-//! log's pace of syncs and durability. A default its subsystem names by a
-//! constant is that constant.
+//! \[DESIGN\] The built-in settings (RULES.md D36), each at its key's place. They come in groups of transactions and definitions,
+//! planning, the catalog's name, memory, the planner's guesses, spilling, durability, storage, limits, the executor, background
+//! work (RULES.md D55), and the log's pace of syncs and durability. A default its subsystem names by a constant is that constant.
 
 use super::{Definition, Effect, Key, Kind};
 use crate::value::{Decimal, Value};
@@ -234,9 +231,9 @@ pub(super) fn builtin() -> Vec<Definition> {
     all
 }
 
-/// The settings of the features built after the others, each at its key's place, in the order of their
-/// keys, from the vector settings to the limits', the store's, the spreading of parts' and the operator's hold. Each
-/// feature's own module declares them, and a new feature's go at the end.
+/// The settings of the features built after the others, each at its key's place, in the order of their keys, from the vector
+/// settings to the limits', the store's, the spreading of parts', the operator's hold and the memory limit's. Each feature's own
+/// module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -255,6 +252,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
         .chain(super::limits::definitions())
         .chain(super::storage::definitions().into_iter().chain(super::spread::definitions()).chain(super::hold::definitions()))
+        .chain(super::memory::definitions())
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the

@@ -1,0 +1,220 @@
+//! \[DESIGN\] The memory limit the database's budgets follow while it runs
+//! (RULES.md D2960 to D2963, `memory/limit.rs`). The limit is read as the
+//! settings are applied, and again each second by the job
+//! `turborel-memory` while one is followed, so a container's limit raised
+//! or lowered is taken within seconds. A change sets the defaults of
+//! MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES anew,
+//! and the settings are applied, the budget, the pools and the cache held
+//! to the limit, grown or shrunk in place (`live.rs`).
+//!
+//! A limit that falls keeps the budget's limit before as a grace, under
+//! which reservations are still granted until every transaction open as
+//! it fell has ended. A statement under way then finishes, or spills as
+//! its grant says, and never fails for memory that was just there. The
+//! pools let go their clean frames past their new bound at once, and a
+//! checkpoint is asked, which writes the dirty ones back so they go too.
+//! The source is asked to give memory back to the system then, and each
+//! second while a pool still lets frames go, and once after.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use super::super::background::WATCH;
+use super::super::{Database, State};
+use crate::diagnostics::Event;
+use crate::error::Result;
+use crate::memory::{Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
+use crate::settings::{self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES};
+use crate::sync::lock_builtin;
+use crate::value::{Decimal, Value};
+
+impl State {
+    /// MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES as
+    /// held to the limit followed (`memory::applied`).
+    pub(crate) fn memory_sizes(&self) -> Sizes {
+        let bytes = |key| settings::pool_bytes(self.settings.get(key));
+        let budget = settings::budget_bytes(self.settings.get(MEMORY_BUDGET_BYTES));
+        applied(self.memory.followed().limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) })
+    }
+
+    /// The pool's or cache's bytes, `before` and `after`, as held to the
+    /// limit followed under the budget's limit now.
+    pub(super) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
+        let held = applied(self.memory.followed().limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
+        (held.pool, held.cache)
+    }
+
+    /// The limit followed and what is sized of it now (RULES.md D2963).
+    pub(crate) fn memory_shown(&self) -> MemoryShown {
+        let memory = &self.memory;
+        let (budget, reserved, grace) = (memory.limit(), memory.reserved(), memory.grace());
+        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool }
+    }
+
+    /// Whether a buffer pool still lets frames past its bound go.
+    fn pools_settling(&self) -> bool {
+        self.pages.settling() || self.rekey.data().is_some_and(|(pool, _)| pool.settling())
+    }
+}
+
+impl Database {
+    /// \[DESIGN\] Follows the memory limit `source` gives from now on, as a
+    /// server follows its container's (RULES.md D2960). It is read at once
+    /// and each second after, and MEMORY.LIMIT_BYTES set stands over it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; as applying the settings
+    /// fails.
+    pub fn follow_memory(&self, source: Arc<dyn LimitSource>) -> Result<()> {
+        self.snapshot()?;
+        self.background().follow.set_source(source);
+        self.apply_settings()
+    }
+
+    /// \[DESIGN\] The memory limit followed and what is sized of it now
+    /// (RULES.md D2963).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn memory_followed(&self) -> Result<MemoryShown> {
+        Ok(self.snapshot()?.memory_shown())
+    }
+
+    /// \[DESIGN\] Reads the memory limit again now, as the job
+    /// `turborel-memory` does each second, and follows a change of it
+    /// (RULES.md D2960, D2962).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; as applying the settings
+    /// fails.
+    pub fn reread_memory(&self) -> Result<MemoryShown> {
+        self.watch_memory()?;
+        self.memory_followed()
+    }
+
+    /// The work of the job `turborel-memory`. It follows a change of the
+    /// limit, or else settles what the last one left, and says to look
+    /// again in `WATCH` while a limit is followed or a grace held. While the
+    /// database is being opened again in place it leaves the limit to the
+    /// opening, which applies the settings, and looks again after.
+    pub(in crate::db) fn watch_memory(&self) -> Result<Option<Duration>> {
+        if self.refuse_while_reopening().is_err() {
+            return Ok(Some(WATCH));
+        }
+        let st = self.snapshot()?;
+        if self.limit_read(&st) == st.memory.followed() {
+            self.memory_settled(&st);
+        } else {
+            self.apply_settings()?;
+        }
+        let now = self.snapshot()?;
+        let following = now.memory.followed().source != SOURCE_NONE || now.memory.grace() > 0;
+        Ok(following.then_some(WATCH))
+    }
+
+    /// The limit as read now. It is MEMORY.LIMIT_BYTES where that is set,
+    /// else the source's, else none. The source is asked with no lock
+    /// held, as it is a plug-in (RULES.md R-ERR-4).
+    fn limit_read(&self, st: &State) -> Followed {
+        let set = usize::try_from(st.settings.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
+        if set > 0 {
+            return Followed { limit: Some(set), source: SOURCE_SETTING, refused: None };
+        }
+        let Some(source) = self.background().follow.source() else { return Followed::default() };
+        match source.limit() {
+            Ok(limit) => Followed { limit, source: source.kind(), refused: None },
+            Err(e) => Followed { limit: None, source: source.kind(), refused: Some(e.msg) },
+        }
+    }
+
+    /// Follows the limit read now, as the settings are applied. If it
+    /// changed, the defaults that follow it are set, and if it fell, the
+    /// budget's limit before is held as a grace for the transactions open
+    /// now. It gives whether it changed, and if so whether it fell.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub(super) fn follow_limit(&self) -> Result<Option<bool>> {
+        let st = self.snapshot()?;
+        let now = self.limit_read(&st);
+        let was = st.memory.follow(now.clone());
+        if now == was {
+            return Ok(None);
+        }
+        let fell = now.fell_from(&was);
+        if fell {
+            st.memory.hold_grace(st.memory.limit());
+            *lock_builtin(&self.background().follow.held_for) = st.tx.open();
+        }
+        if now.limit != was.limit {
+            let (budget, pool) = defaults_of(now.limit);
+            self.change(|state| {
+                state.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;
+                state.settings.set_default(POOL_BYTES, &whole(pool))?;
+                state.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
+            })?;
+        }
+        Ok(Some(fell))
+    }
+
+    /// What follows a change of the limit once the settings are applied.
+    /// It is told, and the job asked for, which reads the limit again each
+    /// second. If the limit fell, a checkpoint is asked, which writes the
+    /// pools' dirty frames back so they are let go, and memory is given
+    /// back.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub(super) fn limit_moved(&self, moved: Option<bool>) -> Result<()> {
+        let Some(fell) = moved else { return Ok(()) };
+        let shown = self.snapshot()?.memory_shown();
+        let bytes = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+        let (followed, budget, pool) = (shown.followed, bytes(shown.budget), bytes(shown.pool));
+        let (limit, source) = (followed.limit.map(bytes), followed.source.to_owned());
+        self.emit(&Event::MemoryLimit { limit, source, budget, pool, refused: followed.refused });
+        self.request_memory_watch();
+        if fell {
+            self.request_checkpoint();
+            self.background().follow.settling.store(true, Ordering::Release);
+            self.give_back();
+        }
+        Ok(())
+    }
+
+    /// Settles what the last fall of the limit left. Its grace ends once
+    /// every transaction open as it fell has ended. Memory is given back
+    /// while a pool lets frames go, and once after.
+    fn memory_settled(&self, st: &State) {
+        let follow = &self.background().follow;
+        if st.memory.grace() > 0 {
+            let mut held = lock_builtin(&follow.held_for);
+            held.retain(|&tx| st.tx.stop_of(tx).is_some());
+            if held.is_empty() {
+                st.memory.end_grace();
+            }
+        }
+        let settling = st.pools_settling();
+        let was = follow.settling.swap(settling, Ordering::AcqRel);
+        if was || settling {
+            self.give_back();
+        }
+    }
+
+    /// Asks the source to give memory back, if one was given.
+    fn give_back(&self) {
+        if let Some(source) = self.background().follow.source() {
+            source.give_back();
+        }
+    }
+}
+
+/// The value of the whole number `n`.
+fn whole(n: usize) -> Value {
+    Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
+}

@@ -131,7 +131,7 @@ a user's granted the role OPERATOR
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 25000 | -917 | The session has a transaction open, or, of REPLICATION MEMBERS or PRIMARY TO, this node is a backup replica or was removed from the group |
-| 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on |
+| 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on. Of REPLICATION MEMBERS, the change was asked of the group and its outcome is not known, as the replica halted or its epoch ended first, so connect again and read INFORMATION_SCHEMA.REPLICAS |
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
 | 42000 | -104 | Its user is not the database's owner, nor of REPLICATION MEMBERS or PRIMARY TO a holder of REPLICATION_ADMIN, nor of PRIMARY TO a holder of OPERATOR |

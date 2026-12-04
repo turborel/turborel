@@ -1,7 +1,7 @@
 //! Logins across a reopen (RULES.md D1427). A database following its
 //! primary's log may be opened again in place while a login's exchange
 //! runs, between its first message and its last. It then rejects the
-//! login as a connection to make again (SQLSTATE 08004). It never refuses
+//! login as a connection to make again (SQLSTATE 08T02). It never refuses
 //! it as a wrong password (28000), and counts no failure against its
 //! address. A login begun after the reopen is taken. A Hello's login and a
 //! ChangeUser's are tested alike, each driven message by message, so the
@@ -244,7 +244,7 @@ fn rejected_across_reopens(way: Way) {
         let (mut raw, server_first) = begun(&server, way, &mut wrong);
         reopened(&db);
         let Some(Reply::Error(rejected)) = answered(&mut raw, &mut wrong, &server_first) else { panic!("{n}: not rejected") };
-        assert_eq!(state(&rejected), ("08004", -919), "{way:?} {n}: {}", rejected.message);
+        assert_eq!(state(&rejected), ("08T02", -919), "{way:?} {n}: {}", rejected.message);
         assert!(rejected.message.contains("connect again"), "{}", rejected.message);
         assert!(raw.receive().is_none(), "closed after");
     }
@@ -266,7 +266,7 @@ fn rejected_across_reopens(way: Way) {
 /// Verifies: [DESIGN] RULES.md D1427, D1413, D43. A Hello's login by
 /// SCRAM-SHA-256 whose database, following, is deposed and opened again
 /// in place between the server-first and the client's proof, a wrong
-/// one, is rejected as a connection (SQLSTATE 08004, SQLCODE -919), the
+/// one, is rejected as a connection (SQLSTATE 08T02, SQLCODE -919), the
 /// connection closed after. `ACROSS` in a row leave no failure counted
 /// against the address, and the login after them, begun after the reopen,
 /// is taken as ANN. With no reopen, the same wrong proof is refused as a
@@ -282,7 +282,7 @@ fn rejected_across_reopens_by_hello() {
 /// Verifies: [DESIGN] RULES.md D1427, D189, D43. As
 /// `rejected_across_reopens_by_hello`, by a ChangeUser of a connection
 /// logged in first. The ChangeUser whose database is opened again in place
-/// between its server-first and the proof is rejected (SQLSTATE 08004),
+/// between its server-first and the proof is rejected (SQLSTATE 08T02),
 /// the connection closed after, no failure counted. One begun after the
 /// reopen is taken, Ready as ANN. With no reopen, a wrong proof is refused
 /// as a wrong password (28000), one failure counted. Regression test
@@ -294,7 +294,7 @@ fn rejected_across_reopens_by_change_user() {
 
 /// Verifies: [DESIGN] RULES.md D1413, D189, D43. A ChangeUser whose proof
 /// is accepted while its database, following, is being opened again in
-/// place is rejected as a connection to make again (SQLSTATE 08004), the
+/// place is rejected as a connection to make again (SQLSTATE 08T02), the
 /// connection closed after. Its user is not looked up in a database that
 /// does not hold its users yet. Regression test (R-TEST-7). The ChangeUser
 /// looked its user up first, found none, and was taken, so its session
@@ -336,7 +336,7 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
     let_go.send(()).unwrap();
     reopening.join().unwrap();
     let Some(Reply::Error(rejected)) = reply else { panic!("taken while opened again: {reply:?}") };
-    assert_eq!(state(&rejected), ("08004", -919), "{}", rejected.message);
+    assert_eq!(state(&rejected), ("08T02", -919), "{}", rejected.message);
     assert!(raw.receive().is_none(), "closed after");
 }
 

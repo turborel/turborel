@@ -389,6 +389,11 @@ impl Stops {
         self.shard(tx).and_then(|shard| lock_builtin(shard).get(&tx).cloned())
     }
 
+    /// The transactions open now, in no order.
+    pub(crate) fn open(&self) -> Vec<TxId> {
+        self.shards.iter().flat_map(|shard| lock_builtin(&shard.0).keys().copied().collect::<Vec<_>>()).collect()
+    }
+
     /// Forgets `tx`'s, as it ends.
     pub(crate) fn remove(&self, tx: TxId) {
         let removed = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));
