@@ -4,24 +4,25 @@
 //! as it leaves. The members are read from REPLICATION.MEMBERS here too.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Instant;
 
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use turborel::error::Result;
 use turborel_replication::ReplicaId;
 
-use super::{LEAVING_GRACE, QUEUE, host_and_port, refused};
+use super::queue::{Queue, Sends};
+use super::{LEAVING_GRACE, host_and_port, refused};
 
 /// The members of the epoch, each at its address, and the queue its frames
-/// wait in. Once the transport serves, each has the task keeping its link.
-/// Before that, the queue's other end waits for the task.
+/// wait in (`net/queue.rs`). Once the transport serves, each has the task
+/// keeping its link. Before that, the queue waits for the task.
 #[derive(Default)]
 pub(super) struct Linked {
     pub(super) members: Vec<ReplicaId>,
     pub(super) addresses: BTreeMap<ReplicaId, String>,
-    pub(super) queues: BTreeMap<ReplicaId, mpsc::Sender<Vec<u8>>>,
-    pub(super) waiting: BTreeMap<ReplicaId, mpsc::Receiver<Vec<u8>>>,
+    pub(super) queues: BTreeMap<ReplicaId, Arc<Queue>>,
+    pub(super) waiting: BTreeMap<ReplicaId, Arc<Queue>>,
     pub(super) keepers: BTreeMap<ReplicaId, JoinHandle<()>>,
     /// Members removed, leaving the group, linked still until
     /// `LEAVING_GRACE` passes from when each was removed.
@@ -36,12 +37,12 @@ pub(super) struct Linked {
 }
 
 impl Linked {
-    /// Adds member `member` at `address`. Its queue is made, and its other
-    /// end waits for a task.
-    pub(super) fn add(&mut self, member: ReplicaId, address: String) {
-        let (tx, rx) = mpsc::channel(QUEUE);
-        self.queues.insert(member, tx);
-        self.waiting.insert(member, rx);
+    /// Adds member `member` at `address`. Its queue is made, its frames
+    /// counted in `sends`, and waits for a task.
+    pub(super) fn add(&mut self, member: ReplicaId, address: String, sends: &Arc<Sends>) {
+        let queue = Queue::new(Arc::clone(sends));
+        self.queues.insert(member, Arc::clone(&queue));
+        self.waiting.insert(member, queue);
         self.addresses.insert(member, address);
         if !self.members.contains(&member) {
             self.members.push(member);

@@ -1,72 +1,20 @@
 //! \[EXTENSION\] The driver's seams (RULES.md D57, R-SAFE-3), each a trait
 //! or a part a transport and a host fill. They are where frames arrive
-//! (`Inbox`), how time passes (`Ticker`), how a sync waits for its commit
+//! (`Inbox`, `seams/inbox.rs`), how time passes (`Ticker`), how a sync waits for its commit
 //! (`Wait`), and what is told of what the driver carries out (`Watch`).
 //! Ticks of a real interval (`Ticks`) and a wait that blocks (`Blocking`)
 //! are built in. The simulator of `turborel-test-support` gives its own.
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+mod inbox;
+
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use turborel::error::Result;
 
+pub use self::inbox::{Arrived, Inbox};
 use super::Driver;
 use crate::{Configuration, Lsn, ReplicaEvent, ReplicaId};
-
-/// \[EXTENSION\] Frames arrived for a replica, and not yet taken by its
-/// driver. A transport puts them here, in the order they arrived, each
-/// with when it arrived, so the driver steps them among the ticks of the
-/// time it did not run (RULES.md D1423).
-#[derive(Default)]
-pub struct Inbox {
-    frames: Mutex<VecDeque<Arrived>>,
-    arrived: Condvar,
-}
-
-/// A frame arrived, as whom it came from, its bytes, and when.
-pub type Arrived = (ReplicaId, Vec<u8>, Instant);
-
-impl Inbox {
-    /// `frame` arrived from `from`, now.
-    pub fn push(&self, from: ReplicaId, frame: Vec<u8>) {
-        self.push_at(from, frame, Instant::now());
-    }
-
-    /// `frame` arrived from `from` at `at`.
-    pub fn push_at(&self, from: ReplicaId, frame: Vec<u8>, at: Instant) {
-        self.locked().push_back((from, frame, at));
-        self.arrived.notify_all();
-    }
-
-    /// The frames arrived, oldest first, taken.
-    pub fn take(&self) -> Vec<(ReplicaId, Vec<u8>)> {
-        self.locked().drain(..).map(|(from, frame, _)| (from, frame)).collect()
-    }
-
-    /// The frames arrived, oldest first, each with when it arrived, taken.
-    pub fn take_arrived(&self) -> Vec<Arrived> {
-        self.locked().drain(..).collect()
-    }
-
-    /// Lets go of every frame waiting, as its replica stopped.
-    pub fn clear(&self) {
-        self.locked().clear();
-    }
-
-    /// Waits until a frame waits, or `most` passes.
-    pub fn wait(&self, most: Duration) {
-        let frames = self.locked();
-        if frames.is_empty() {
-            drop(self.arrived.wait_timeout(frames, most).unwrap_or_else(PoisonError::into_inner));
-        }
-    }
-
-    /// The frames, locked. Each change leaves them whole.
-    fn locked(&self) -> std::sync::MutexGuard<'_, VecDeque<Arrived>> {
-        self.frames.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
 
 /// \[EXTENSION\] How time passes for a driver, as the ticks of its
 /// consensus due since it last asked.

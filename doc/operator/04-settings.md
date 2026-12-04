@@ -563,6 +563,19 @@ spills sooner. Each change of the limit is told in the event log,
 limit could not be read. The job `turborel-memory` reads the limit again
 each second while one is followed.
 
+A replicated database counts in its budget what its links to the other
+members hold. Its frames waiting to be written are listed in
+INFORMATION_SCHEMA.MEMORY_RESERVATIONS as `replication sends`, each
+counted once however many links hold it, the pieces of a message read
+and not yet whole as `replication frames taken`, and the frames read and
+not yet taken by its replica as `replication inbox`. The records waiting
+for the links share an eighth of the budget, and the inbox holds an
+eighth before a frame arrived replaces the older of its kind. A newer
+frame of a kind that makes the older useless replaces it in a link at
+once, so a view change resent at each heartbeat is held once. These are
+counted past the budget rather than refused, as what a replica must send
+or take cannot wait for memory ([Replication](09-replication.md#what-the-links-hold)).
+
 ## Settings of plug-ins
 
 The manifest of an installed extension
