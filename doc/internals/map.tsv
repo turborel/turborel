@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
-01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
+01-system	tree	turboreld/src	b5f379f659f3c80c	the server tree gained the modules of owner recovery and of a member taken out, which chapter 12 describes, and no part chapter 1 names moved
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -760,8 +760,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1636	5344d0b197bf1ab5	
 12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1680	87007d9cc5145e17	
-12-replication	decision	D1681	10bae9b226e570dc	
+12-replication	decision	D1680	ecd72eb135d29fb3	
+12-replication	decision	D1681	73aa56e47ec2057e	
 12-replication	decision	D1682	cc455bb168068ba7	
 12-replication	decision	D1683	eb1592cbf12e0bc9	
 12-replication	decision	D1880	84f42b6ec5993e37	
@@ -780,6 +780,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2755	85f7d999c1fa1a4a	
 12-replication	decision	D2757	6118d200b0a6627a	
 12-replication	decision	D2792	a30f78bf1b37a651	
+12-replication	decision	D2910	2f67186ca6542f19	
+12-replication	decision	D2911	46a968ae0f6d915e	
+12-replication	decision	D2912	0d70a7d3437ab58e	
+12-replication	decision	D2913	80ea8f9b7832b7fe	
+12-replication	decision	D2914	e12134f1197637a9	
+12-replication	decision	D2915	c0c5c5a73922191d	
+12-replication	decision	D2916	53762bd458a7d60d	
 12-replication	decision	D2952	0e5a3f0adac06222	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -796,7 +803,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	110ff5004dbf06cd	
 12-replication	tree	replication/src/driver	3b4c6102551be379	
-12-replication	tree	replication/src/vr	a3bafb32f2338d00	
+12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	

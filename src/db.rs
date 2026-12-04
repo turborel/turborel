@@ -192,7 +192,7 @@ pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
 pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
-pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, OpenOptions, Opened, POOL_BYTES};
+pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;

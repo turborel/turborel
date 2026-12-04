@@ -369,7 +369,11 @@ A replicated database is managed through its primary, in SQL.
   ([A storage limit](03-databases.md#a-storage-limit)).
 
 The commands on a database's directory, `user`, `reseal` and `rekey`,
-refuse one that is replicated.
+refuse one that is replicated, but two that work on a member stopped.
+`user recover` gives the owner a new password through the group's log
+([Recovering the owner's password](#recovering-the-owners-password)),
+and `alone` takes a member out as a group of one
+([Taking a member out as a group of one](#taking-a-member-out-as-a-group-of-one)).
 
 A replicated database holds only tables whose state is in its directory
 and its log, which is what a node fetching the primary's database
@@ -462,6 +466,84 @@ among them, is refused with SQLCODE -104, SQLSTATE 42000
 A holder can remove members until the group loses its majority, or move
 the primary to a member far from its clients, as the owner can. Grant
 the role as you would the owner's power over the group.
+
+## Recovering the owner's password
+
+The owner manages the group's members and its users, so a group whose
+owner's password is lost cannot be changed in SQL. `turboreld user
+recover` gives the owner a new password through the group's log, so
+every member agrees and no row is lost.
+
+1. Stop the group, or at least the member to run the command on. The
+   primary is best, as it holds every change committed.
+2. Run `user recover` on that member's directory, with the settings it
+   is started with, the new password typed or read from standard input
+   or `--password-file`. It is refused while a server holds the
+   directory, and for a directory holding no journal of the group, as of
+   a member that never ran. It writes the request into the directory and
+   changes nothing else there.
+
+   ```
+   $ turboreld --dir /var/db --config /etc/turborel/db1.toml --password-file /run/secrets/owner user recover
+   the owner's new password is staged: the group's primary logs it once this member runs again
+   ```
+
+3. Start the members again. Once the group serves, the member that holds
+   the request asks its primary to log the new password, or logs it
+   itself as primary. Every member applies it from the log, and a member
+   down meanwhile applies it as it catches up. The member tells
+   `owner_recovered` and removes the request, and the owner signs in by
+   the new password at every member.
+
+The member notes, as it first runs, the password its own database held
+for the owner, the one lost. The primary takes the new one only in its
+place. So a request asked again, as after a crash of the member, never
+undoes a password the owner set since. If the member finds the owner's
+password changed past the one it noted, it drops the request, telling
+`owner_recovery_superseded`, and the command is run again.
+
+A member may be stopped and started again while it asks, and asks again
+until its own database holds the new password. The request is the
+member's own, so a member started again from another directory knows
+nothing of it.
+
+The recovery material is the member's directory, which the command takes
+only while no server holds it and only if it holds the member's journal,
+and the member's own place in the group, as its node presents its
+certificate to the other members. Whoever holds both holds every row of
+the group, and could serve as its primary, so nothing more is asked.
+
+## Taking a member out as a group of one
+
+A group may be rebuilt from one member, its others lost or retired.
+`turboreld alone` takes a member, stopped, out of its group, as a new
+group of one that keeps its data, with no owner's session.
+
+```
+$ turboreld --dir /var/db --config /etc/turborel/db1.toml alone
+the member starts as a new group of one as it next runs, REPLICATION.MEMBERS naming it alone
+```
+
+The member is then started with REPLICATION.MEMBERS naming it alone,
+under its number. As it starts, its log enters the epoch after its own,
+of it alone, and every change its log holds is committed. It serves as
+primary once it has held a view change of one, tells `taken_out` with
+the epoch, and removes the request. A member of a group of one already
+is kept as it is, and only its request removed. It is refused for a
+directory holding no journal of the group, and for a node whose
+replication plug-ins serve.
+
+The group of one takes changes, and grows again as any group does, by
+ALTER DATABASE REPLICATION MEMBERS and new members joining
+([Changing the members](#changing-the-members)). It keeps the highest
+number its old group gave, so the members it grows to take numbers no
+old member had.
+
+The other members are of the old group still. One started again over
+its directory links no member of the new group, which does not link it,
+and serves nothing unless a majority of the old group runs. Run so, the
+old group goes on apart, as another database. Retire their directories
+once the group is rebuilt.
 
 ## Moving the primary
 

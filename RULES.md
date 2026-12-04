@@ -1190,6 +1190,13 @@ as the core of its verification approach (§8).
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
+| D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
+| D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
+| D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
+| D2913 | A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request |
+| D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
+| D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
+| D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -36180,10 +36187,11 @@ driver's own frames 0xF0 up, so neither meets the other as either
 grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
 and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
 structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
-answer and a member's room (D1483), and 0xF3 for the offer. A part's message kinds, 1 to 7, are
+answer and a member's room (D1483), 0xF3 for the offer, and 0xF4 for a
+member's ask that its primary log an owner recovery (D2913). A part's message kinds, 1 to 7, are
 listed there too. Each tag names the capability it needs, if any. The
 capabilities are asked view changes (bit 0), heartbeats (bit 1),
-whole runs (bit 2) and offers (bit 3). A test refuses any tag, kind or bit taken twice. A
+whole runs (bit 2), offers (bit 3) and owner recoveries (bit 4). A test refuses any tag, kind or bit taken twice. A
 later package adds a capability by one line of the registry and the
 tags that need it.
 
@@ -36193,7 +36201,8 @@ A link withholds a frame whose tag needs a capability the link does not
 speak, as a frame lost, which the transport's contract allows (D57). So
 ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
 link speaks asked view changes, the ask for a whole run, tag 15, only
-to one whose link speaks whole runs, and an empty frame only to one
+to one whose link speaks whole runs, the ask of an owner recovery, tag
+0xF4, only to one whose link speaks owner recoveries, and an empty frame only to one
 whose link speaks heartbeats. A frame of a tag the registry does not
 name needs nothing, as a plug-in consensus's frames are its own. A
 part's link withholds a message whose kind needs a capability it lacks
@@ -38630,6 +38639,118 @@ its count and its room that value is written, and only a block split
 encodes its two halves. The bytes written are those the owned postings
 gave, so the format is as it was. Decoding into owned postings stays for
 readers that keep them.
+
+#### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
+
+The owner alone gives the owner a new password (D43, D2749), so a lost
+one was recovered on a database of no group by `turboreld user password`
+on its directory. A replicated database refused that command, as a
+password set on one member's files outside the group's log would leave
+that member apart from the others, and the owner alone could shrink the
+group to one in SQL. So the only way was a backup restored into a new
+database and the group grown again.
+
+`turboreld user recover` gives the owner a new password, whatever its
+name and old password. On a database of no group it sets the owner's
+verifier at once, as `user password` would. On a member of a group,
+stopped, it does not open the database, whose catalog changes only
+through the log and whose journal is read only as its node starts. It
+writes the new verifier as a request in the member's directory,
+`owner-recovery`, whole or not at all (`replication/staged.rs`). The
+node takes it up once it runs (D2913), and the change is logged as any
+change of a user, so every member applies it, one down meanwhile as it
+catches up, and no member is left apart. The verifier is made of
+SERVER.PASSWORD_ITERATIONS as the command gives it, as the database's
+own is not read, and names its iterations, so it is proven whatever the
+database's setting is. A recovery credential sealed as the group is made
+was weighed too. It would need a mechanism of sign-in of its own, and a
+group made without one could never be recovered. The staged request
+needs neither, and only the member it is run on stopped.
+
+#### D2911. The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked
+
+A recovery is refused unless the operator presents what only one who
+runs the group holds. The command takes the directory's lock, so it is
+refused while a server holds the directory, and it is refused for a
+directory holding no journal (`JOURNAL`), as of a member that never ran
+in its group. The node then asks over the group's links, which take only
+members, by mutual TLS where REPLICATION.TLS is ON (D1625). Whoever holds
+a member's directory holds every row of the group, and whoever holds
+its place in the group may serve as its primary and log any change, as
+the members trust each other's frames (D57). So the owner's password
+gives such a one nothing it lacks, and nothing more is asked. The lock's
+name is the core's one constant (`db::LOCK`).
+
+#### D2912. A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change
+
+A request asked again after its change was logged, as by a member that
+crashed before it removed the request, must not set the owner's password
+back over one the owner set since. As the node first looks at the
+request it notes beside it the verifier its database holds for the
+owner, the one lost, written again whole. The primary sets the new
+verifier only while the owner's is that one still, and an ask whose
+change is in place, or whose noted verifier is gone, changes nothing.
+The look and the change are two steps, as only the owner, whose password
+is lost, or a command on a stopped directory changes the owner's
+verifier between. The member stopped is best the primary, which held
+every change committed, so its note is the group's.
+
+#### D2913. A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request
+
+The node asks the primary of the view it knows, in a frame of tag 0xF4
+on the group's links, which never reaches the consensus, as a follower
+asks for a whole run (D1584), and a node that is the primary logs the
+change itself (`replication/owner.rs`). The frame needs the capability
+owner recoveries, bit 4 (D1680, D1681). A frame may be lost and a
+primary change before it answers, so the node asks again at its primary
+changed and after a wait doubling to eight view timeouts, as D1584's
+asks do. No answer is sent, as the node learns from its own database.
+Once that holds the new verifier for the owner, the node tells
+`owner_recovered` and removes the request. If it holds another, the
+owner's password changed past the noted one, and the node tells
+`owner_recovery_superseded` and removes it. A node stopped while it
+asks asks again as it starts.
+
+#### D2914. `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed
+
+A group may need rebuilding from one member, its others lost, and a
+member restarted alone waited for the others of its epoch. The command
+writes the request `alone` in a stopped member's directory under the
+same checks as D2911, and the node, started with REPLICATION.MEMBERS
+naming it alone, takes it up as its consensus is made from its journal.
+`Vr::taken_out` makes the journal's state that of the epoch after its
+own, of the member alone, begun at the last record held, with every
+record held committed and view 0. The group's one member holds them all
+durably, as a view change of one would commit them. The replica, the
+primary of view 0 made again from its journal, starts a view change of
+one as it opens and serves (D57), its new state written as the view
+change writes it, then tells `taken_out` with the epoch. The marks of
+earlier epochs held are before the epoch's beginning, so none is entered
+again. A journal holding no state, of a member that never joined, is
+refused, and so is a node whose replication plug-ins serve, whose
+consensus may keep a state of its own. Growing the group again is the
+reconfiguration of D57, unchanged. A member of the old group started
+again links no member of the new group, which links none of it, and
+serves nothing unless a majority of the old group runs, which goes on
+apart as another database.
+
+#### D2915. A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds
+
+The consensus is made again from the journal after a failure of its
+disk (D1429). Made again so, a group grown since would be cut back to
+one. So the request is taken once, as the consensus is first made, and
+removed once the node serves, by when its state of the new epoch is
+written. A crash before leaves the request, and the state taken out a
+second time names the member alone already, which is kept, so one epoch
+is entered.
+
+#### D2916. A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again
+
+A number names one member for the life of a group (D1421). The new
+group's members may meet the old group's, as the old members still run
+or their machines are reused, so the state taken out keeps the highest
+number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
+a new member numbered no higher, as for any group.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
