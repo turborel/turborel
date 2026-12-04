@@ -344,6 +344,12 @@ impl<S: Socket> Transport for Handed<S> {
     fn watch(&self) -> Option<Watch> {
         self.watch.clone()
     }
+
+    // A TCP or Unix stream's shutdown sends its end, and the peer may
+    // still send.
+    fn half_closes(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

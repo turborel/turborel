@@ -22,6 +22,7 @@ mod commit_stamps;
 mod compiled;
 mod computed_keys;
 mod conditions;
+mod connection_ends;
 mod copy_columns;
 mod cost_model;
 mod cut_hash_rtree;
@@ -486,7 +487,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 11] {
+fn newest() -> [&'static [Mutation]; 12] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -499,6 +500,7 @@ fn newest() -> [&'static [Mutation]; 11] {
         &single_spread::SINGLE_SPREAD,
         &tls_offer::TLS_OFFER,
         &super::rtree_overflow::RTREE_OVERFLOW,
+        &connection_ends::CONNECTION_ENDS,
     ]
 }
 

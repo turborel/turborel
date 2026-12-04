@@ -37,6 +37,7 @@ mod agents;
 mod authentication;
 mod certificates;
 mod client;
+mod closing;
 mod completions;
 mod composite;
 mod connections;

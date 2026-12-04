@@ -1183,6 +1183,7 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 
 ### The project
 
@@ -4147,8 +4148,10 @@ SERVER.MAX_CONNECTIONS connections are served. Past them a connection is
 refused with a reply that tells why (SQLSTATE 08004), while fewer than
 SERVER.MAX_REFUSALS refusals are in flight. Past those it is closed at
 once (`server/src/server.rs`). A refused connection holds its place until
-its client closes it, or for a bounded while (`Wire::close_refusing`).
-So a flood of connections costs a bounded number of replies.
+its refusal is sent and its side shut down. What its client still sends
+is then read for a bounded while before the close, as for every
+connection the server closes (D3090). So a flood of connections costs a
+bounded number of replies.
 
 An operator ends a connection with `END CONNECTION id`, or cancels its
 work with `CANCEL CONNECTION id` (the owner only, else SQLCODE -104). A
@@ -31087,8 +31090,8 @@ So a connection taken past the limit gets a place among the refusals in
 flight, of which there are at most SERVER.MAX_REFUSALS, 16 by default
 (`place`, `server/src/server.rs`). One with a place is secured as any
 connection is, then told SQLSTATE 08004, "the server has as many
-connections as it takes", and held at most 500 ms for its client to
-close it (`REFUSED_WITHIN`, `server/src/native.rs`). One past them all
+connections as it takes", and closed as D3090 has it, its client's bytes
+read for a bounded while first. One past them all
 is closed at once and told nothing. 0 tells none. Each place is given
 back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
@@ -38441,6 +38444,61 @@ on each platform, against a longer build.
 the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
+
+#### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
+
+A socket closed with bytes unread resets the connection instead of
+ending it. Windows then throws away what the client had received and not
+yet read, so a client whose Hello was in flight as the server refused it
+lost the Error and saw its connection lost, SQLSTATE 08006 where the
+server had sent 08004 or 08T01. Linux and macOS deliver the bytes before
+the reset, which hid it there. The same reset follows any last reply
+sent with the client's bytes unread. Those are a refusal before Hello, a
+login refused once its Hello is read with requests pipelined behind it,
+a Terminate with requests behind it, a request that fails the
+connection, an operator's end, a server stopping and a TLS handshake
+refused after its alert.
+
+So every connection the server closes ends in one place
+(`transport/ending.rs`). Its last reply is written, its side is shut
+down, so the client reads the end after the reply, and what the client
+sends is read and thrown away until it closes, 64 KiB are taken or a
+second runs out. Only then is the socket closed. The bytes are the
+largest window a TCP header offers unscaled [RFC 9293 §3.1], which
+holds a login message and its header four times over. The second is
+the least retransmission timeout RFC 6298 §2.4 lets a TCP sender keep,
+longer than a round trip and the client's turn to run. A client that
+keeps to the protocol has sent less and closes sooner, and it reads the
+reply and then the end on every platform. One that sends past the bytes
+or keeps the socket open past the second is closed, and may see a reset.
+
+The drain is a wait of the connection's task on the runtime, never a
+thread's, and the shutdown before it gives back the connection's place
+under SERVER.MAX_CONNECTIONS or among the refusals in flight
+(`holding.rs`). So a client slow to close holds a socket for the bound
+and nothing the server counts. A connection the server closes while it
+waits on the client, as at SERVER.IDLE_TIMEOUT_MS, drains within that
+wait too, and a server that hurries ends the drain. A refused TLS
+handshake gives its stream back, its alert sent (`Unsecured`,
+`server/src/tls.rs`), to be closed so too. A handshake past
+SERVER.LOGIN_TIMEOUT_MS is dropped, having nothing more to tell.
+
+A transport says whether its shutdown ends its peer's reads while the
+peer may still send (`Transport::half_closes`). TCP and Unix sockets do,
+and a stream TLS secures does as its socket does. A named pipe does not,
+so its client would wait out the drain for an end that never comes, and
+it is closed at once, as a plug-in's transport is unless it says
+otherwise.
+
+The tests write a Hello with pings behind it to a server that refuses it,
+past the limit and held REFUSED, requests behind a Terminate and behind
+one that fails the connection, and a TLS handshake refused with more
+behind it. Each reads the reply and then a clean end, where the reset
+had failed the read on Linux too. A client that sends as fast as it can,
+and one that sends a byte at a time, each never closing, have their
+writes fail, cut off by the bytes and by the time
+(`server/test/closing.rs`). The tests' reader of a refusal now takes a
+reset after it as a failure.
 
 ## 2. Project layout
 
