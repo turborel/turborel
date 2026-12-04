@@ -39152,7 +39152,10 @@ loopback addresses is reached whichever a dialler tries first. A link's offer (D
 link is handed to that group's transport. A service link begins with its
 own greeting and carries requests and answers, each framed by its
 length, each handled on a blocking thread so a sync that waits holds no
-I/O thread. A page node takes service links alone. The groups a log node
+I/O thread. A member's link is handed to its group's transport found on a
+blocking thread too, as finding it may open the group's member, so no
+I/O thread waits on files or on another opening the group, and the links
+the group needs to commit are always read. A page node takes service links alone. The groups a log node
 holds are those its page nodes made, each made only if every log node
 answers that it holds none, so a group is never made twice by nodes
 that disagree. A group's journal is in `cluster/g<N>` of the node's

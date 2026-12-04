@@ -37,7 +37,9 @@ pub trait Serve: Send + Sync {
     /// The answer to a client's `request`. It may block, as a sync waits.
     fn answer(&self, request: &Request) -> Answer;
     /// The transport of `group`, whose member's link the hub took, made if
-    /// the node learns the group so. None if the node holds no member.
+    /// the node learns the group so. None if the node holds no member. It
+    /// may block, as it opens the member, so the hub asks it on a blocking
+    /// thread.
     fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
 }
 
@@ -153,7 +155,12 @@ impl Hub {
         }
         let offered = hello::offered(&mut stream).await?;
         let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
-        let transport = self.serve.transport(group).ok_or_else(|| format!("this node is a member of no group {group}"))?;
+        // Finding the transport may open the group's member, reading its
+        // files and waiting for another opening it, so it runs on a
+        // blocking thread and holds no I/O thread the links need.
+        let serve = Arc::clone(&self.serve);
+        let found = tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
+        let transport = found.ok_or_else(|| format!("this node is a member of no group {group}"))?;
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
         transport.hosted_frames(stream, from, offered).await
     }
