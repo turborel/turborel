@@ -40,6 +40,7 @@ mod recovery;
 mod restart;
 mod retention;
 mod seeded;
+mod service;
 mod simulation;
 mod stalls;
 mod stuck;

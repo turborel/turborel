@@ -22,7 +22,9 @@
 //! the core's `Standby` seam of its database, which writes to the driver's
 //! log ([`GroupLog`]). A job of the thread manager (D55, [`DriverJob`])
 //! runs its turns. [`seed_member`] seeds a new member's journal from a
-//! backup and the archive before it first starts (D1492).
+//! backup and the archive before it first starts (D1492). [`service`] is
+//! the log service, groups whose members hold a database's log and no
+//! database, written by a client apart from them (D3100).
 //!
 //! # Sources
 //!
@@ -45,6 +47,7 @@ mod journal;
 mod log;
 pub mod plugin;
 mod seed;
+pub mod service;
 mod storage;
 mod transfer;
 mod transport;
