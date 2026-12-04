@@ -54,25 +54,15 @@ impl Bounds {
     /// SQLCODE -910 if a coordinate is not finite or a lower bound exceeds
     /// its upper bound.
     pub fn new(lower: [f64; DIMENSIONS], upper: [f64; DIMENSIONS]) -> Result<Bounds> {
-        Bounds::checked(lower, upper).ok_or_else(|| unfit(lower, upper))
-    }
-
-    /// \[DESIGN\] (RULES.md D2893) The rectangle `new` makes, or none
-    /// where `new` fails. A reader of many stored rectangles, an R-tree's
-    /// node, checks each by it, so the rectangle stays in registers on its
-    /// way into the reader's list and no error is built on the path.
-    #[inline]
-    #[must_use]
-    pub(crate) fn checked(lower: [f64; DIMENSIONS], upper: [f64; DIMENSIONS]) -> Option<Bounds> {
         if !lower.iter().chain(&upper).all(|v| v.is_finite()) {
-            return None;
+            return Err(SqlError::new(Code::Api, "[DESIGN] spatial bounds need finite coordinates"));
         }
         let [min_x, min_y] = lower.map(|v| v + 0.0_f64);
         let [max_x, max_y] = upper.map(|v| v + 0.0_f64);
         if min_x > max_x || min_y > max_y {
-            return None;
+            return Err(SqlError::new(Code::Api, "[DESIGN] a spatial lower bound exceeds its upper bound"));
         }
-        Some(Bounds { min_x, min_y, max_x, max_y })
+        Ok(Bounds { min_x, min_y, max_x, max_y })
     }
 
     /// The degenerate rectangle at `coordinates`.
@@ -174,19 +164,6 @@ fn up(value: f64) -> f64 {
 /// largest finite value, which is still a lower bound on a larger result.
 fn down(value: f64) -> f64 {
     value.next_down().max(0.0_f64)
-}
-
-/// Why `Bounds::new` refused the rectangle from `lower` to `upper`, which
-/// `Bounds::checked` refused, built out of line as errors are (RULES.md
-/// D2880).
-#[cold]
-#[inline(never)]
-fn unfit(lower: [f64; DIMENSIONS], upper: [f64; DIMENSIONS]) -> SqlError {
-    if lower.iter().chain(&upper).all(|v| v.is_finite()) {
-        SqlError::new(Code::Api, "[DESIGN] a spatial lower bound exceeds its upper bound")
-    } else {
-        SqlError::new(Code::Api, "[DESIGN] spatial bounds need finite coordinates")
-    }
 }
 
 #[cfg(test)]

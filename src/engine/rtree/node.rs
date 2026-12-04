@@ -104,7 +104,7 @@ impl Node {
         self.entries.reserve(count);
         for [min_x, min_y, max_x, max_y, id, value] in records {
             let [min_x, min_y, max_x, max_y] = [min_x, min_y, max_x, max_y].map(|w| f64::from_bits(u64::from_le_bytes(*w)));
-            let bounds = Bounds::checked([min_x, min_y], [max_x, max_y]).ok_or_else(|| corrupt("its bounds are invalid"))?;
+            let bounds = Bounds::new([min_x, min_y], [max_x, max_y]).map_err(|_| corrupt("its bounds are invalid"))?;
             let (id, value) = (u64::from_le_bytes(*id), u64::from_le_bytes(*value));
             if level == 0 && value & !OVERFLOWED == 0 {
                 return Err(corrupt("a leaf entry has no references"));
