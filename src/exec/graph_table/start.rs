@@ -177,7 +177,7 @@ fn candidates(db: &State, graph: &GraphMatch, end: &TestShape) -> Option<f64> {
     let cost = db.cost();
     let mut total = 0.0_f64;
     for (t, columns) in &var.tables {
-        let stats = db.statistics(&graph.tables.get(*t)?.table)?;
+        let stats = db.statistics_known(&graph.tables.get(*t)?.table)?;
         let rows = stats.rows()?;
         let kept = filter
             .and_then(|c| over_table(c, var.offset, columns))

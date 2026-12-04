@@ -84,6 +84,8 @@ fn every_kind() -> Vec<Record> {
         Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::PasswordOrCertificate },
+        Change::UserProtected { name: "ANN".into(), protected: true },
+        Change::UserProtected { name: "ANN".into(), protected: false },
         Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
         Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
         Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },

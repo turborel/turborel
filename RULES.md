@@ -1194,6 +1194,7 @@ as the core of its verification approach (§8).
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
+| D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -1265,10 +1266,21 @@ as the core of its verification approach (§8).
 | D3053 | SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too |
 | D3054 | The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP |
 | D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
+| D3060 | A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745 |
+| D3061 | A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds |
+| D3062 | The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone |
+| D3063 | A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it |
+| D3064 | INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO |
+| D3065 | A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement |
+| D3066 | Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules |
+| D3067 | A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
+| D3201 | Statistics whose pass found no row are not given of a table holding rows |
+| D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -22227,9 +22239,9 @@ gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread. A table made in this run, and every later pass, are
-gathered by the maintenance thread, so D473 keeps a table no plan reads
-from being gathered.
+maintenance thread. A table made in this run gathers its first once
+rows are committed to it (D3200). Every later pass is the maintenance
+thread's, so D473 keeps a table no plan reads from being gathered.
 
 For the bound to hold of the column store a sampled pass must cost its
 sample, not read the header of every group or list and hash every row
@@ -37128,8 +37140,9 @@ uniform from 1 to twice its mean less 1, by SplitMix64
 (`vector/random.rs`), seeded by the time of the session's first
 statement. Its mean is the statements the session runs in a CPU_EVERY
 by its rate averaged over the last 16 seconds, and at most twice the
-last mean and 1 more, so a new session's first reads come quickly and
-its rate is learnt in a few. The rate is computed as each countdown is
+last mean and 1 more, so its rate is learnt in a few reads. A new
+session's first countdown is drawn from the mean the database last
+learnt (D2892). The rate is computed as each countdown is
 drawn (`Sampling::averaged`), each span between reads weighing by its
 time and at most the whole window, so a burst of one second moves it by
 a sixteenth of its difference and a session that slows for good is
@@ -37140,8 +37153,8 @@ share of the window. Every statement is then as likely to be read as
 the one before it, whatever came before it, and a session reads about
 one a second. Each call that is tallied counts one in the countdown, in
 CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
-the shares are of the same calls. A session's first two statements are read, as its rate is
-not yet known. A library's test sets the interval shorter
+the shares are of the same calls. A session of a database that learnt
+no mean reads its first two statements, as its rate is not yet known. A library's test sets the interval shorter
 (`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
 since the interval follows from the read's cost and not from a
 workload.
@@ -38157,6 +38170,14 @@ generation as a collapse does. Generations come from a counter kept in
 the overflow tree under a key no row has, so the two trees never repeat
 one.
 
+This is a trade, kept by decision. Rows that share one rectangle are
+read from the overflow tree, so their inserts, their joins and the
+nearest reads among them cost far less than when they filled leaf after
+leaf. A window that reads many such rows pays for it, as each row comes
+from a B-link entry decoded in turn, where an ordinary entry is read
+from its leaf as it lies (D2890). A window over rows of distinct
+rectangles reads them as before.
+
 The meta page names the overflow tree, made with the first rectangle
 that overflows. An open reads only the meta page, and the overflow tree
 is opened as an entry that names it is first read, so the open stays
@@ -38778,7 +38799,7 @@ tree. That scan copies each entry it takes into its own buffer, and its
 iterator gave each row as a new key and a new value, two allocations
 and two copies a row, beside the scan's first reads of one entry and
 then sixteen. A window over rows sharing one rectangle so gave each of
-them several times slower than a window over as many ordinary entries,
+them more slowly than a window over as many ordinary entries,
 which the R-tree reads as one copy of each leaf.
 
 The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
@@ -38793,6 +38814,39 @@ ends (D2752), so a turn reads what a scan of the overflow tree would.
 The share is a leaf's, so the rows held are as many as the scan holds of
 its own leaf, however many rows share the rectangle. Dropping a
 generation reads all its rows in one turn, as it gathered them before.
+
+#### D2892. A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one
+
+A session learnt its rate from nothing (D2546). Its first two statements
+read the CPU clock, and each countdown after was at most twice the last
+and 1 more, so a session of a few dozen statements read it at several
+of them, each read a system call and the kernel's formatting at the
+first spans of the statement's work (D2901). A database of many short
+sessions, a pool's connections or the threads of an embedded caller,
+so read it at a share of its statements that no long session pays, and
+the cost was a session's count of statements and not its time, which
+D2542 bounds.
+
+So each mean a session learns of its rate is left to the database
+(`Statements::cpu_sampling`), and a new session's first statement draws
+its first countdown from the last one left (`Sampling::begun`). A
+session of a busy database is then read about as often as one of its
+long sessions is, a statement in each CPU_EVERY of its rate, and its
+growth from that mean is as D2546 says. Of a database that learnt none,
+or learnt 1, the first statement is read as before. A session slower
+than the one that left the mean would wait long for its first read, so
+one read at none for an interval draws its countdown again from its own
+rate since it began, the statements it ran over the time they took
+(`Sampling::unread`). It is read then within a countdown of about its
+statements in an interval. Every countdown is still drawn uniform, so
+every statement of a session is as likely to be read as the one before
+it, and CPU_MICROS scaled by CALLS over CPU_CALLS estimates as D2547
+says. The mean is one word stored and loaded relaxed, and a session
+that stores it as another loads it leaves one of two learnt means, so
+no lock is taken. A unit test runs a session for a second, holds that
+its mean is left, that a new session of a database that learnt a large
+mean reads none of its first statements, and that a slow one is read
+within a few statements and then at each.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
@@ -39986,6 +40040,147 @@ database's settings, so a SIGHUP's list shows at the next read. SERVER is
 for the owner and the holders of MONITOR, who see where backups may go and
 nothing they could change.
 
+#### D3060. A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745
+
+A holder sets the password and the way of signing in of each user it
+manages, so it may sign in as that user and use what it holds (D2749).
+D2745 keeps a holder from giving a user more than it has. Without the
+reverse, a holder took over a user that has more, and with it what that
+user holds. A program that kept one account to manage users and another
+to take backups, so one leaked credential reaches less, lost that
+separation.
+
+So a holder runs ALTER USER, DROP USER, END CONNECTION and CANCEL
+CONNECTION of no user that holds what the holder does not
+(`State::beyond_reach`, `users/reach.rs`). That is a role applicable to
+the user and not to the holder [ISO/IEC 9075-2:2023 §4.42.4], so one
+granted it directly or through another role; the right to create roles
+(D43, IW141) where the holder lacks it; a schema it owns, whose powers
+no grant gives; and a privilege granted to the user itself, on a table,
+a view or any object a privilege is granted on, that the holder holds by
+none of its identifiers, or holds without the grant option where the
+user holds it with. The holder's identifiers are itself and each role
+applicable to it, as a session of it may set any of them. A role or
+privilege granted to PUBLIC both hold, and one the user holds through a
+role the holder holds too is the holder's as well, so only what is
+granted the user directly is compared.
+
+The check reads the definitions of the statement's change, as D2743's
+does. A user that holds more today and loses it tomorrow is reached
+again from then on, and a holder granted what the user holds reaches
+it. CREATE USER is not checked so, as a new user holds nothing and D2744
+keeps a holder from naming one that would.
+
+#### D3061. A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds
+
+BACKUP gives a full copy of the data (D2481), and MONITOR the text of
+every session's statements (D520), each a predefined role (D3000). Each is a power over the whole
+database, kept on an account of its own by the program that uses it.
+So a user for whom either role, as the owner holds it, is applicable
+(`granted_well_known`) is out of every holder's reach, though the holder
+holds the role too. A holder that also holds BACKUP gains nothing by
+taking over a backup account, but the account stays the backup
+program's, whose credential the holder never needs. A role of either
+name another user created gives nothing (D2486), and is compared as any
+role is (D3060).
+
+#### D3062. The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone
+
+D3060 follows the roles and privileges as they change, so a user given
+nothing more than the holder by a mistake is in reach. The owner may
+want an account out of reach whatever it holds, as the holders and the
+owner are (D2743). So ALTER USER `<authorization identifier>` [NOT]
+PROTECTED protects the user, or protects it no more. Its BNF, in the
+standard's notation, follows.
+
+```text
+<alter user statement> ::=
+    ...
+  | ALTER USER <authorization identifier> [ NOT ] PROTECTED
+```
+
+PROTECTED is a `<non-reserved word>`, and NOT a `<key word>`. Only the
+owner runs it, and the host program's API by `Database::set_protected`,
+which manages users unrestricted (D43). A holder asking it of a user
+out of its reach is refused as each of its statements of that user is
+(D3065), and of a user it manages, as is any other user but the owner,
+SQLCODE -104 and SQLSTATE 42000, since protecting is the owner's power
+over the holders and no holder's over another. A protected user is out
+of every holder's reach, refused and hidden as D3065 says. The owner's
+own statements of it are as they were.
+
+#### D3063. A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it
+
+The protection is kept with the users (`Users::protected`), made
+outside any transaction in one change of the definitions with its
+check. It is logged as a record of its own kind, USER_PROTECTED, tag 33,
+of the user's name and a byte, 1 protected and 0 not, laid out as the
+record of a role creator (21) is. The log's format stays version 1: a
+log written before holds no record of the kind, and a reader of it
+reads as before. Recovery and each replica replay it. A checkpoint's
+image keeps the users protected at its end, after the sign-ins, the
+default roles, the privileges on future objects (D3037) and the
+certificate cutoffs (D3022), in that order, their count and each name,
+so an image written before there were any ends before them and reads
+whole, protecting none, and the image's format stays version 1. A backup and its restore carry it as the log
+and the image do. A user dropped loses its protection with its other
+definitions, in the drop's own record, so a user made again of its name
+is not protected.
+
+#### D3064. INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO
+
+USERS gains PROTECTED, CHARACTER(3), YES of a user the owner protects
+and NO of any other, after CERTIFICATE_CUTOFF (D3024). The owner sees it of every
+user and a user of itself. A holder sees it of the users it manages,
+which no protected user is (D3065), so a tool keeping users in step is
+told a protected user only by its refusal, 42T01, as it is the owner.
+
+#### D3065. A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement
+
+A holder refused a user out of its reach, by D3060, D3061 or D3062,
+fails with SQLCODE -104 and SQLSTATE 42T01, as D2748 refuses it the
+owner, so a tool tells a user the owner keeps from a power it lacks.
+The message says which rule and, of D3060, what the user holds that the
+holder does not. ALTER USER of every form, DROP USER, END CONNECTION
+and CANCEL CONNECTION are refused, as is NOT PROTECTED. The holder does
+not see the user's rows of USERS, CONNECTIONS and STATEMENT_PROGRESS,
+as `State::manages`, which D2746 and D2747 read, now asks that it reach
+the user too.
+
+`State::may_manage` checks reach in the same change of the definitions
+that makes the statement, after the check against a snapshot, as D2743
+checks the holders. So a grant to the user, or a protection, committed
+before a holder's statement refuses it, and one after finds it made.
+
+#### D3066. Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules
+
+D3060 compares the roles applicable to the user and to the holder, each
+found from the role authorizations (`Roles::applicable`). A role the
+database predefines, as USER_ADMIN (D2740), is granted as any role is,
+so it is compared as one, and so is REPLICATION_ADMIN (D2950). A
+predefined role added later is held by its users through the same
+authorizations, and a holder lacking it reaches none of them with no
+change to these rules. Only BACKUP and MONITOR are
+named, as D3061 puts them beyond every holder whatever it holds.
+
+#### D3067. A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave
+
+A holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the
+users it manages (D3001). Once it grants either, the user is out of its
+reach (D3061), and by D3060 alone, of a holder that does not hold the
+role. Read so, the holder could not revoke what it granted, and a
+monitoring tool's user it made would keep MONITOR until the owner took
+it away. So the grantees of such a GRANT or REVOKE are checked as D3065
+checks a user, but with MONITOR and BACKUP counted neither by D3061 nor
+as roles D3060 compares (`State::grants_well_known_to`). A user the
+owner protects, a holder, and one that holds another role, a schema, a
+right or a privilege the holder lacks stay out of reach, refused 42T01
+as D3001 says. Each other statement of the user, ALTER USER, DROP USER
+and the ends of its connections, still finds it out of reach while it
+holds either role, so the holder gives a role and takes it back, but
+never signs in as the user that holds it.
+
+
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 
 Rank weighs by a snapshot of its index's statistics that its statement
@@ -40148,6 +40343,84 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
+
+A table made in this run had no statistics until the maintenance thread
+made its first pass, which the end of the transaction committing its
+rows asks for (D31, D473, D2810). A plan made before that pass ended was
+made on the fixed selectivities, and one made after it on the table's
+statistics. Which a plan was made on turned on which thread came first.
+So the same statement could be planned two ways just after its tables
+were filled. Of a small table it was planned badly, as an equality was
+taken to keep a hundredth of its rows, none of a table of a few dozen.
+A graph's edge was then read by a scan of its adjacency index and a hash
+join, where the statistics have it walked from the vertex bound before.
+
+So while JOBS.POLICY is AUTOMATIC, the plan that first asks for the
+statistics of a table made, once rows are committed to it, gathers them
+itself, as the plan first asking of a table opened does (D1092). The
+engine is asked through `TableStorage::statistics_first`, whose default
+is `statistics`. Plans asking meanwhile wait for that pass, and a first
+pass of the maintenance thread holds the same lock, so a plan asking
+during it waits for it too (D1158). The pass is made once, and bounded
+as a table of more than twice the sample's rows is sampled. A table no
+row is committed to makes no pass, and a later pass is the maintenance
+thread's, so D473 still keeps a table no plan reads from being gathered.
+
+Under MANUAL or PAUSED no thread races the plan, as the maintenance runs
+only when the program asks. A plan there is made on the fixed
+selectivities until that run, as before, which is the same at each run
+and lets a test plan a table with no statistics. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`a_table_filled_is_planned_by_its_statistics_at_once` hold it, and the
+graph's test of Expand walked either way is planned the same at each
+run. The manual's examples run under AUTOMATIC, so an estimate one
+prints of a table just filled is the statistics', the same at each run.
+
+#### D3201. Statistics whose pass found no row are not given of a table holding rows
+
+A pass of a table that held no row finds no value of any column. Read
+after rows were committed, its statistics had every comparison keep
+none of them, as a column with no least value holds none. A table
+emptied and filled again was so planned as if each filter left nothing,
+until its next pass, which the rows written make due (D1464).
+
+So statistics whose pass found no row are not given while the table
+holds rows. The planner estimates on the fixed selectivities, as of a
+table it has no statistics of, and the maintenance thread gathers them
+again. Of a table still empty they are given as they are.
+
+#### D3202. While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread
+
+D3200 made a table's first pass the asking plan's. A table filled again
+after it raced as the first pass had. A table of a few rows, gathered at
+once, then given thousands by one commit, was planned by the few rows'
+statistics until the maintenance thread made its next pass, and by the
+thousands' after it. The manual's example of a full-text search planned
+in parts printed one estimate or the other as the threads came.
+
+Statistics are outgrown when the changes since their pass outnumber the
+rows it found and REFRESH_ROWS more. The maintenance made such a pass at
+once, without waiting out its spacing (D407). So while JOBS.POLICY is
+AUTOMATIC, the plan that finds them outgrown makes that pass itself,
+unless a thread is making one. It takes no lock, and no plan ever waits
+behind such a pass. A plan that finds one running plans by the
+statistics it has. While plans ask so, a round of the maintenance leaves
+an outgrown pass to the next plan, so one session's plans read the table
+as it is, the same at each run, and no other thread races them. A round
+asked to run now still makes it. Every other pass stays the maintenance
+thread's.
+
+Only a plan being made asks so. A plan learned asks whether it still
+fits its tables (D45, D839), and a query running asks of a graph's
+start, through `State::statistics_known`, which makes no such pass. So
+a statement run again from its plan never pays for a pass. A table that
+keeps growing is gathered by a plan each time it has more than doubled,
+each pass bounded by the sample. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one` hold it, and the full-text example prints the same estimate at each
+run.
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 

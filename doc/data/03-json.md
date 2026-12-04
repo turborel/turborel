@@ -367,7 +367,7 @@ OK
  Project COUNT(*)
    Parallel  (degree=2, cut by documents of EVENTS_DOC)
      Aggregate group by [] computing [COUNT(*)]
-       Filter EVENTS.ID > 1000 AND JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=35)
+       Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000  (est. rows=105)
          IndexScan ANN.EVENTS using EVENTS_DOC [json]: JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=120, cost=1050.0)
 (17 rows)
 OK
