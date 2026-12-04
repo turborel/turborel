@@ -75,7 +75,7 @@ impl Log for Torn {
 #[test]
 fn a_commit_whose_journal_write_failed_part_way_is_in_doubt() {
     let torn = Arc::new(Torn { inner: MemoryLog::new(), armed: AtomicBool::new(false) });
-    let log: Arc<dyn Log> = Arc::clone(&torn);
+    let log: Arc<dyn Log> = Arc::<Torn>::clone(&torn);
     let (driver, db, job) = alone(&log, None);
     assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();

@@ -137,7 +137,7 @@ pub(crate) fn run_until(db: &Database, job: turborel::threads::JobHandle, done: 
 #[test]
 fn a_replica_whose_journal_failed_serves_again_once_it_writes() {
     let log = Arc::new(Watched::default());
-    let journal: Arc<dyn Log> = Arc::clone(&log);
+    let journal: Arc<dyn Log> = Arc::<Watched>::clone(&log);
     let (driver, db, job) = alone(&journal, None);
     assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
@@ -177,7 +177,7 @@ fn a_replica_whose_journal_failed_serves_again_once_it_writes() {
 #[test]
 fn a_replica_failing_again_as_it_starts_has_its_database_opened_again() {
     let log = Arc::new(Watched::default());
-    let journal: Arc<dyn Log> = Arc::clone(&log);
+    let journal: Arc<dyn Log> = Arc::<Watched>::clone(&log);
     let (driver, db, job) = alone(&journal, Some(Arc::clone(&log)));
     assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
