@@ -77,8 +77,8 @@ pub const CONDITIONS: [Mutation; 6] = [
         package: Package::Core,
         breaks: "a statement prepared that breaks a rule is given 07000, a dynamic SQL error, not SQL:2023's 42000",
         file: "src/db/prepared.rs",
-        original: "        let made = self.prepared(sql);",
-        replacement: "        let made = self.prepared(sql).map_err(|e| if e.sqlstate().is_syntax_or_access() { e.with_state(SqlState::DYNAMIC_SQL_ERROR) } else { e });",
+        original: "        let made = self.logged(sql, || self.prepared(sql));",
+        replacement: "        let made = self.logged(sql, || self.prepared(sql).map_err(|e| if e.sqlstate().is_syntax_or_access() { e.with_state(SqlState::DYNAMIC_SQL_ERROR) } else { e }));",
         integration: &[
             "syntax_states::a_rule_broken_is_42000_run_directly_or_prepared_20_7",
             "prepared::prepared_statements_are_refused_saying_why",

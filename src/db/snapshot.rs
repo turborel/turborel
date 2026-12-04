@@ -115,6 +115,11 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The users whose log of statements is on, and the log's
+    /// entries, which its image keeps at its end (`db/image.rs`, RULES.md
+    /// D2985). The entries are installed with the image's position, from
+    /// which the log's records are taken (`files/reopened.rs`).
+    pub(super) statement_logs: (Vec<String>, Vec<crate::db::users::Positioned>),
     /// \[EXTENSION\] The privileges on schemas' future objects, in the
     /// order granted, which its image keeps at its end (`db/image.rs`,
     /// RULES.md D3037).
@@ -196,6 +201,7 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            statement_logs: (st.users.all_statement_logs().cloned().collect(), st.ran.statement_log.all(st.statement_retention())),
             future: st.catalog.future_grants().to_vec(),
             cutoffs: st.users.all_cutoffs().map(|(n, c)| (n.clone(), *c)).collect(),
             protected: st.users.all_protected().cloned().collect(),
@@ -376,6 +382,7 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            statement_logs: (Vec::new(), Vec::new()),
             future: Vec::new(),
             cutoffs: Vec::new(),
             protected: Vec::new(),
@@ -501,6 +508,7 @@ impl State {
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         snapshot.cutoffs.iter().for_each(|(n, c)| self.users.replay_cutoff(n, crate::db::CutoffChange::Set(*c)));
         snapshot.protected.iter().for_each(|n| self.users.replay_protected(n, true));
+        snapshot.statement_logs.0.iter().for_each(|n| self.users.replay_statement_log(n, true));
     }
 
     /// The counters of `snapshot`'s sequence generators, each set at its

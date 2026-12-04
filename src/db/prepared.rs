@@ -278,7 +278,7 @@ impl Session {
     /// \[DESIGN\] A `<comment>` is taken, which SQL's PREPARE refuses
     /// \[GR4q\] (RULES.md D58).
     pub fn prepare(&self, sql: &str) -> Result<Prepared> {
-        let made = self.prepared(sql);
+        let made = self.logged(sql, || self.prepared(sql));
         self.diagnosed(made, |_| SqlState::SUCCESSFUL_COMPLETION)
     }
 
@@ -521,14 +521,8 @@ impl Session {
         self.execute_prepared_out(p, values).map(|(c, _)| c)
     }
 
-    /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §20.7 GR7a] `execute_prepared`,
-    /// and the values of `p`'s output dynamic parameters, of a CALL, in the
-    /// order of its columns; none of another statement.
-    ///
-    /// # Errors
-    ///
-    /// As `execute_prepared`.
-    pub fn execute_prepared_out(&self, p: &Prepared, values: &[Value]) -> Result<(Completion, Vec<Value>)> {
+    /// `execute_prepared_out`'s work, whose entry in its user's log it keeps.
+    pub(super) fn prepared_out_unlogged(&self, p: &Prepared, values: &[Value]) -> Result<(Completion, Vec<Value>)> {
         if p.kind == Kind::Query {
             let msg = "[ISO/IEC 9075:1992 §17.10 GR2] a <cursor specification> is opened, not executed".to_owned();
             return Err(dynamic(SqlState::CURSOR_SPECIFICATION_NOT_EXECUTED, msg));
@@ -569,15 +563,8 @@ impl Session {
         Ok((done?, p.outputs.values(&params)))
     }
 
-    /// \[EXTENSION\] [ISO/IEC 9075:1992 §17.14] Opens `p`, a query, as an
-    /// unnamed cursor, with `values` for its parameters, as `open_cursor`
-    /// opens one.
-    ///
-    /// # Errors
-    ///
-    /// SQLSTATE 07005 if `p` is not a query [§17.13 GR2]; 07001 if `values`
-    /// are not one for each parameter [§17.9 GR5a]; CAST's; the cursor's.
-    pub fn open_prepared(&self, p: &Prepared, values: &[Value]) -> Result<Cursor> {
+    /// `open_prepared`'s work, whose entry in its user's log it keeps.
+    pub(super) fn opened_unlogged(&self, p: &Prepared, values: &[Value]) -> Result<Cursor> {
         if p.kind != Kind::Query {
             let msg = "[ISO/IEC 9075:1992 §17.13 GR2] a prepared statement opened as a cursor is a <cursor specification>".to_owned();
             return Err(dynamic(SqlState::NOT_A_CURSOR_SPECIFICATION, msg));

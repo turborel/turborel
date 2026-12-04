@@ -462,6 +462,11 @@ impl Session {
     ///
     /// The declaration does not parse, or the cursor is already declared.
     pub fn declare_cursor(&self, sql: &str) -> Result<()> {
+        self.logged(sql, || self.declared_unlogged(sql))
+    }
+
+    /// `declare_cursor`'s work, whose entry in its user's log it keeps.
+    fn declared_unlogged(&self, sql: &str) -> Result<()> {
         let call = self.enter()?;
         // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
         let _running = self.admit(&call)?;

@@ -4,7 +4,7 @@
 use super::Mutation;
 
 /// The first half of the areas, in order.
-pub(super) fn first() -> [&'static [Mutation]; 36] {
+pub(super) fn first() -> [&'static [Mutation]; 37] {
     [
         &super::super::predicates::PREDICATES,
         &super::super::psm::PSM,
@@ -42,6 +42,7 @@ pub(super) fn first() -> [&'static [Mutation]; 36] {
         &super::super::operator::OPERATOR,
         &super::super::cutoff::CUTOFFS,
         &super::super::user_reach::USER_REACH,
+        &super::super::statement_log::STATEMENT_LOG,
     ]
 }
 

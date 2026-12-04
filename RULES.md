@@ -1235,6 +1235,16 @@ as the core of its verification approach (§8).
 | D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
 | D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
 | D2965 | The databases a server serves each follow an equal share of the process's limit |
+| D2980 | ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages |
+| D2981 | Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it |
+| D2982 | An entry keeps the statement's whole text, its begin and end by the database's clock, its SQLSTATE and its rows, refused and failed statements among them |
+| D2983 | While no user's log is on, a statement asks one flag each snapshot published sets, and does nothing more |
+| D2984 | An entry is a log record of no transaction, appended under the checkpoint's gate and synced before its statement's reply, and one not kept fails the statement |
+| D2985 | The entries are held in memory in order of their records' positions and at the end of each checkpoint's image, and a record is taken from the image's position on |
+| D2986 | STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES bound the log, the database's settings, removing the oldest entries first |
+| D2987 | INFORMATION_SCHEMA.STATEMENT_LOG shows every entry to the owner and a holder those of the users it manages, and USERS shows whose log is on |
+| D2988 | A database that takes no change refuses a statement of a user whose log is on before it runs, as it keeps no entry |
+| D2989 | A log turned off, or of a user dropped, keeps its entries until retention removes them |
 | D3000 | MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped |
 | D3001 | The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages |
 | D3002 | A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner |
@@ -39567,6 +39577,134 @@ the limit divided by the databases open, read afresh each second, so a
 database opened or closed moves the others' shares within seconds.
 MEMORY.LIMIT_BYTES set on one gives it its own limit in place of its
 share.
+
+#### D2980. ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages
+
+An auditor asks what one user ran, and only that user. The statement is
+a new form of ALTER USER (`parser/users.rs`), as a user's other
+properties are, and is checked as they are, the owner allowed every
+user and a holder of USER_ADMIN only a user it manages (D2743), refused
+42T01 otherwise (D2748). It is made at once, apart from any transaction,
+as every user statement is. A user that does not exist is refused
+(SQLCODE -103). STATEMENT, LOG and OFF are non-reserved words, and SET
+and ON key words. `Database::set_statement_log` is the API's.
+
+#### D2981. Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it
+
+The switch is a set of users in `Users`, as the users allowed to create
+roles are. Turned on or off it is logged as record kind 34 (user
+statement log), a definition made outside any transaction, replayed by
+recovery and by every member of a group of replicas. The image keeps the
+users whose log is on at its end, after the default roles, so an older
+image reads whole with none. A user dropped loses its switch. The
+format's versions stay 1.
+
+#### D2982. An entry keeps the statement's whole text, its begin and end by the database's clock, its SQLSTATE and its rows, refused and failed statements among them
+
+Each call that gives a session a statement as text runs it through
+`Session::logged` (`db/users/statement_log/run.rs`), which begins the
+entry before the statement and completes it after. The calls are
+`execute` and `run`, `direct`, `open_cursor`, `declare_cursor`,
+`prepare`, `execute_prepared` and its kinds and `open_prepared`. A call
+within one of them is the same statement and keeps no entry of its own,
+as a flag in the session tells.
+
+- The user is the one the session signed in as, whatever role or user it
+  then takes, so no SET ROLE hides it.
+- A statement refused or failed is kept with the condition's SQLSTATE
+  and no rows.
+- A statement that completes keeps its completion's SQLSTATE and the
+  rows it changed.
+- A query is kept as its cursor is closed, with the rows fetched from it
+  and the SQLSTATE of a fetch that failed, else of the warning it opened
+  with, if any. A cursor closed without its rows read counts those read.
+- A statement prepared is kept each time it runs, with its text. Its
+  prepare is kept only if it is refused, so a statement prepared once and
+  run often is one entry a run.
+- The times are microseconds from 1970 by the database's clock, so a
+  test sets them.
+
+#### D2983. While no user's log is on, a statement asks one flag each snapshot published sets, and does nothing more
+
+A user whose log is off must pay nothing measurable. Each snapshot
+published sets a shared flag, whether any user's log is on
+(`Database::publish`). A statement asks it first, one atomic load, and
+runs as before while it is down. Only while some log is on does a
+session look its user up, once, in its own snapshot. The unit test
+`a_statement_with_no_log_on_takes_one_branch` shows the branch takes no
+snapshot.
+
+#### D2984. An entry is a log record of no transaction, appended under the checkpoint's gate and synced before its statement's reply, and one not kept fails the statement
+
+An entry is record kind 35 (statement logged), of no transaction, so it
+is replayed at once wherever it stands, by recovery and by every member
+of a group. It is appended under the checkpoint's gate, as every change
+a checkpoint writes is, and synced before the statement's reply, so a
+crash or a failover loses no entry of a statement that was answered.
+An entry that cannot be appended or synced replaces the statement's
+outcome with that error, so a client is never told a statement ran that
+the log does not hold. A cursor's entry, kept as it is closed, tells
+such a failure as an event, as a close returns nothing (D40). A
+database with no log keeps its entries in memory alone. A text past
+what a record holds is refused (SQLCODE -900).
+
+#### D2985. The entries are held in memory in order of their records' positions and at the end of each checkpoint's image, and a record is taken from the image's position on
+
+The entries are a store of the database, shared by its snapshots
+(`Ran::statement_log`, `db/users/statement_log/kept.rs`). Each is taken
+in at its record's position, in order, and the store keeps the least
+position a record replayed is taken at. A checkpoint shuts the gate, so
+its image holds each entry before the position it holds every change
+before and no other. Opened from that image, the store holds the
+image's entries, and a record replayed is taken only from that position
+on, so none is taken twice, by recovery or by a backup following from an
+export. The image keeps them last, after the future privileges (D3037)
+and the users the owner protects (D3063), with the users whose log is
+on before the entries. An image written before any of the sections at
+its end, or before the logs alone, reads whole, each section it lacks
+read as none, so the image's format stays at version 1 (`db/image.rs`).
+
+#### D2986. STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES bound the log, the database's settings, removing the oldest entries first
+
+STATEMENT_LOG.RETAIN_DAYS (key 110) keeps entries whose statement ended
+less than that many days ago by the database's clock, 30 by default, a
+month of audit. STATEMENT_LOG.RETAIN_BYTES (key 111) keeps the newest
+entries whose bytes fit, 16 MiB by default, small beside a database's
+memory, as every entry is held there. An entry counts its user's and its
+text's bytes and the 41 its other fields take in a record. Zero turns
+either bound off. They are the database's, logged and replicated, so
+every member removes the same entries. Retention is applied as an entry
+is taken in, as the log is read and as an image is made, oldest first.
+
+#### D2987. INFORMATION_SCHEMA.STATEMENT_LOG shows every entry to the owner and a holder those of the users it manages, and USERS shows whose log is on
+
+STATEMENT_LOG (`system/statement_log.rs`) has USER_NAME, ENTRY, PART,
+STATEMENT, BEGAN, ENDED, RETURNED_SQLSTATE and ROW_COUNT, the last two
+named as GET DIAGNOSTICS names them, as SQLSTATE is a reserved word. ENTRY is the position
+of the entry's record, which orders the entries. STATEMENT is a
+character string of at most 32767 characters, so a longer text is shown
+in several rows, numbered by PART from 1, in order. The owner sees every
+entry, and a holder of USER_ADMIN those of the users it manages, as
+USERS shows them (D2747). Any other user sees none, its own neither, as
+an audit is not the audited user's to read. USERS gains STATEMENT_LOG,
+YES or NO.
+
+#### D2988. A database that takes no change refuses a statement of a user whose log is on before it runs, as it keeps no entry
+
+A backup follows the log its primary writes and appends nothing to it,
+so it could keep no entry. A statement of a user whose log is on is
+refused there before it runs, as `taking_changes` refuses a change
+(SQLCODE -917, SQLSTATE 25000), so no statement escapes the log by being
+sent to a backup. The entry's append asks again under the gate, so a
+primary deposed meanwhile appends nothing.
+
+#### D2989. A log turned off, or of a user dropped, keeps its entries until retention removes them
+
+Turned off, a user's log takes no more entries, and those it has stay
+until STATEMENT_LOG.RETAIN_DAYS or STATEMENT_LOG.RETAIN_BYTES removes
+them, so an audit is not erased by its subject's administrator. A user
+dropped keeps its entries likewise.
+
 
 #### D3000. MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped
 

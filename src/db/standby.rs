@@ -218,6 +218,8 @@ fn scope(record: &Record) -> Scope {
         | Change::UserRole { .. }
         | Change::UserSignIn { .. }
         | Change::UserProtected { .. }
+        | Change::UserStatementLog { .. }
+        | Change::StatementLogged(_)
         | Change::Reconfiguration { .. }
         | Change::Sequence { .. }
         | Change::Checkpoint

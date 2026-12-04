@@ -1,8 +1,11 @@
 //! Unit tests of log records. Every kind of record reads back as written,
 //! and what is not a record is refused (RULES.md R-TEST-1, R-TEST-2).
 
+use super::kinds::{COMMIT, USER};
 use super::*;
+use crate::bytes::Reader;
 use crate::db::{RoleMade, UserLimits, UserMade};
+use crate::error::Code;
 use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 use crate::value::{DataType, Decimal, Value};
@@ -75,6 +78,19 @@ fn every_kind() -> Vec<Record> {
         user(Some(vec![9]), UserMade { cutoff: crate::db::CutoffChange::Taken, ..UserMade::default() }),
         user(Some(vec![1]), UserMade { cutoff: crate::db::CutoffChange::Taken, ..taken() }),
         user(Some(vec![]), UserMade { owns: true, cutoff: crate::db::CutoffChange::Set(7), ..UserMade::default() }),
+        Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
+        Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
+        Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
+    ];
+    let all = changes.into_iter().chain(users()).chain(indexes()).chain(drops()).chain(definitions()).chain(spatial());
+    all.enumerate().map(|(n, change)| Record { tx: u64::try_from(n).unwrap().checked_add(1).unwrap(), change }).collect()
+}
+
+/// One record of each kind about a user but its creation: its owner,
+/// its leave to create roles, limits, default role, way of signing in,
+/// protection and log of statements, and an entry of that log.
+fn users() -> Vec<Change> {
+    vec![
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
@@ -86,12 +102,17 @@ fn every_kind() -> Vec<Record> {
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::PasswordOrCertificate },
         Change::UserProtected { name: "ANN".into(), protected: true },
         Change::UserProtected { name: "ANN".into(), protected: false },
-        Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
-        Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
-        Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
-    ];
-    let all = changes.into_iter().chain(indexes()).chain(drops()).chain(definitions()).chain(spatial());
-    all.enumerate().map(|(n, change)| Record { tx: u64::try_from(n).unwrap().checked_add(1).unwrap(), change }).collect()
+        Change::UserStatementLog { name: "ANN".into(), on: true },
+        Change::UserStatementLog { name: "ANN".into(), on: false },
+        Change::StatementLogged(std::sync::Arc::new(crate::db::LoggedStatement {
+            user: "ANN".into(),
+            text: "SELECT 'é' FROM T".into(),
+            began: i64::MIN,
+            ended: i64::MAX,
+            state: crate::error::SqlState::DIVISION_BY_ZERO,
+            rows: u64::MAX,
+        })),
+    ]
 }
 
 /// One record of each kind about an index: made, altered with no option
