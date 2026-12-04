@@ -100,18 +100,19 @@ impl Iterator for Scan {
             return None;
         }
         loop {
-            if self.overflowing {
-                if let Some(found) = self.next_overflowing() {
-                    self.failed = found.is_err();
-                    return Some(found);
-                }
-            } else {
+            if self.overflowing
+                && let Some(found) = self.next_overflowing()
+            {
+                self.failed = found.is_err();
+                return Some(found);
+            } else if !self.overflowing {
                 let (window, stripe) = (self.walk.bounds, self.walk.tree.stripe());
-                while let Some(&entry) = self.entries.get(self.at) {
-                    self.at = self.at.saturating_add(1);
-                    if held(window, stripe, entry.bounds) {
-                        return Some(Ok((entry.bounds, entry.id)));
-                    }
+                let rest = self.entries.get(self.at..).unwrap_or_default();
+                let found = rest.iter().position(|e| held(window, stripe, e.bounds));
+                let entry = found.and_then(|at| rest.get(at)).copied();
+                self.at = found.map_or(self.entries.len(), |at| self.at.saturating_add(at).saturating_add(1));
+                if let Some(entry) = entry {
+                    return Some(Ok((entry.bounds, entry.id)));
                 }
             }
             match self.walk.leaf_into(&mut self.entries) {

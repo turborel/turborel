@@ -7,105 +7,113 @@ use std::sync::Arc;
 use super::expr::{Cond, Expr};
 use crate::value::Value;
 
-/// Whether `a` and `b` are the same condition, of the same operators over
+/// Whether `one` and `other` are the same condition, of the same operators over
 /// the same parts. A subquery, a set of an IN predicate and a routine are
 /// the same only as one bound once, a large object or an XML value never,
 /// so a pair this does not know to be the same is taken as two.
 #[must_use]
-pub fn same_cond(a: &Cond, b: &Cond) -> bool {
-    match (a, b) {
-        (Cond::Const(x), Cond::Const(y)) => x == y,
+pub fn same_cond(one: &Cond, other: &Cond) -> bool {
+    match (one, other) {
+        (Cond::Const(this), Cond::Const(that)) => this == that,
         (Cond::Or(a1, a2), Cond::Or(b1, b2)) | (Cond::And(a1, a2), Cond::And(b1, b2)) => same_cond(a1, b1) && same_cond(a2, b2),
-        (Cond::Not(x), Cond::Not(y)) => same_cond(x, y),
-        (Cond::Compare(a1, x, a2), Cond::Compare(b1, y, b2)) => x == y && same_expr(a1, b1) && same_expr(a2, b2),
-        (Cond::IsNull(x, p), Cond::IsNull(y, q)) => p == q && same_expr(x, y),
+        (Cond::Not(this), Cond::Not(that)) => same_cond(this, that),
+        (Cond::Compare(a1, this, a2), Cond::Compare(b1, that, b2)) => this == that && same_expr(a1, b1) && same_expr(a2, b2),
+        (Cond::IsNull(this, flag), Cond::IsNull(that, flag2)) => flag == flag2 && same_expr(this, that),
         (Cond::Distinct(a1, a2), Cond::Distinct(b1, b2)) => same_expr(a1, b1) && same_expr(a2, b2),
         (Cond::Like(a1, a2, a3), Cond::Like(b1, b2, b3)) => {
-            same_expr(a1, b1) && same_expr(a2, b2) && a3.as_ref().map_or(b3.is_none(), |x| b3.as_ref().is_some_and(|y| same_expr(x, y)))
+            same_expr(a1, b1)
+                && same_expr(a2, b2)
+                && a3.as_ref().map_or(b3.is_none(), |this| b3.as_ref().is_some_and(|that| same_expr(this, that)))
         }
-        (Cond::Exists(x), Cond::Exists(y)) => Arc::ptr_eq(x, y),
-        (Cond::Quantified(a1, x, p, s), Cond::Quantified(b1, y, q, t)) => x == y && p == q && Arc::ptr_eq(s, t) && all_same(a1, b1),
-        (Cond::Is(x, s, p), Cond::Is(y, t, q)) => s == t && p == q && same_cond(x, y),
-        (Cond::Unique(x, p), Cond::Unique(y, q)) => p == q && Arc::ptr_eq(x, y),
+        (Cond::Exists(this), Cond::Exists(that)) => Arc::ptr_eq(this, that),
+        (Cond::Quantified(a1, this, flag, part), Cond::Quantified(b1, that, flag2, part2)) => {
+            this == that && flag == flag2 && Arc::ptr_eq(part, part2) && all_same(a1, b1)
+        }
+        (Cond::Is(this, part, flag), Cond::Is(that, part2, flag2)) => part == part2 && flag == flag2 && same_cond(this, that),
+        (Cond::Unique(this, flag), Cond::Unique(that, flag2)) => flag == flag2 && Arc::ptr_eq(this, that),
         (
-            Cond::Match { values: a1, unique: p, match_type: s, subquery: x },
-            Cond::Match { values: b1, unique: q, match_type: t, subquery: y },
-        ) => p == q && s == t && Arc::ptr_eq(x, y) && all_same(a1, b1),
-        (Cond::Value(x), Cond::Value(y)) => same_expr(x, y),
-        (Cond::In(x, s), Cond::In(y, t)) => Arc::ptr_eq(s, t) && same_expr(x, y),
+            Cond::Match { values: a1, unique: flag, match_type: part, subquery: this },
+            Cond::Match { values: b1, unique: flag2, match_type: part2, subquery: that },
+        ) => flag == flag2 && part == part2 && Arc::ptr_eq(this, that) && all_same(a1, b1),
+        (Cond::Value(this), Cond::Value(that)) => same_expr(this, that),
+        (Cond::In(this, part), Cond::In(that, part2)) => Arc::ptr_eq(part, part2) && same_expr(this, that),
         _ => false,
     }
 }
 
-/// Whether `a` and `b` are the same expression, as `same_cond` says of a
+/// Whether `one` and `other` are the same expression, as `same_cond` says of a
 /// condition. A constant is the same as one of the same type of value
 /// written alike, a number of the same digits and scale.
 #[must_use]
-pub fn same_expr(a: &Expr, b: &Expr) -> bool {
-    match (a, b) {
-        (Expr::Column(x), Expr::Column(y)) => x == y,
-        (Expr::Const(x), Expr::Const(y)) => same_value(x, y),
-        (Expr::Neg(x), Expr::Neg(y)) => same_expr(x, y),
-        (Expr::Arith(a1, x, a2), Expr::Arith(b1, y, b2)) => x == y && same_expr(a1, b1) && same_expr(a2, b2),
-        (Expr::Call(f, x), Expr::Call(g, y)) => Arc::ptr_eq(&f.0, &g.0) && all_same(x, y),
-        (Expr::Outer(i, x), Expr::Outer(j, y)) => i == j && x == y,
-        (Expr::Dynamic(x), Expr::Dynamic(y)) => x == y,
-        (Expr::Case(x, p), Expr::Case(y, q)) => {
-            x.len() == y.len() && x.iter().zip(y.iter()).all(|((c, e), (d, f))| same_cond(c, d) && same_expr(e, f)) && same_expr(p, q)
+pub fn same_expr(one: &Expr, other: &Expr) -> bool {
+    match (one, other) {
+        (Expr::Column(this), Expr::Column(that)) => this == that,
+        (Expr::Const(this), Expr::Const(that)) => same_value(this, that),
+        (Expr::Neg(this), Expr::Neg(that)) => same_expr(this, that),
+        (Expr::Arith(a1, this, a2), Expr::Arith(b1, that, b2)) => this == that && same_expr(a1, b1) && same_expr(a2, b2),
+        (Expr::Call(routine, this), Expr::Call(routine2, that)) => Arc::ptr_eq(&routine.0, &routine2.0) && all_same(this, that),
+        (Expr::Outer(i, this), Expr::Outer(j, that)) => i == j && this == that,
+        (Expr::Dynamic(this), Expr::Dynamic(that)) => this == that,
+        (Expr::Case(this, otherwise), Expr::Case(that, otherwise2)) => {
+            this.len() == that.len()
+                && this.iter().zip(that.iter()).all(|((cond, then), (cond2, then2))| same_cond(cond, cond2) && same_expr(then, then2))
+                && same_expr(otherwise, otherwise2)
         }
-        (Expr::Cast(x, s), Expr::Cast(y, t)) => s == t && same_expr(x, y),
-        (Expr::Domain(x, s), Expr::Domain(y, t)) => Arc::ptr_eq(s, t) && same_expr(x, y),
-        (Expr::SortKey(x, s), Expr::SortKey(y, t)) => s == t && same_expr(x, y),
-        (Expr::Subquery(x, i), Expr::Subquery(y, j)) => i == j && Arc::ptr_eq(x, y),
-        (Expr::Truth(x), Expr::Truth(y)) => same_cond(x, y),
-        (Expr::NextValue(x), Expr::NextValue(y)) => Arc::ptr_eq(x, y),
-        (Expr::Invoked(x), Expr::Invoked(y)) => Arc::ptr_eq(x, y),
-        (Expr::Warned(x, s), Expr::Warned(y, t)) => s == t && same_expr(x, y),
+        (Expr::Cast(this, part), Expr::Cast(that, part2)) => part == part2 && same_expr(this, that),
+        (Expr::Domain(this, part), Expr::Domain(that, part2)) => Arc::ptr_eq(part, part2) && same_expr(this, that),
+        (Expr::SortKey(this, part), Expr::SortKey(that, part2)) => part == part2 && same_expr(this, that),
+        (Expr::Subquery(this, i), Expr::Subquery(that, j)) => i == j && Arc::ptr_eq(this, that),
+        (Expr::Truth(this), Expr::Truth(that)) => same_cond(this, that),
+        (Expr::NextValue(this), Expr::NextValue(that)) => Arc::ptr_eq(this, that),
+        (Expr::Invoked(this), Expr::Invoked(that)) => Arc::ptr_eq(this, that),
+        (Expr::Warned(this, part), Expr::Warned(that, part2)) => part == part2 && same_expr(this, that),
         _ => false,
     }
 }
 
-/// Whether `a` and `b` are both none, or the same expression.
+/// Whether `one` and `other` are both none, or the same expression.
 #[must_use]
-pub fn same_held(a: Option<&Expr>, b: Option<&Expr>) -> bool {
-    match (a, b) {
+pub fn same_held(one: Option<&Expr>, other: Option<&Expr>) -> bool {
+    match (one, other) {
         (None, None) => true,
-        (Some(x), Some(y)) => same_expr(x, y),
+        (Some(this), Some(that)) => same_expr(this, that),
         _ => false,
     }
 }
 
-/// Whether each of `a` is the same as the one of `b` in its place.
-fn all_same(a: &[Expr], b: &[Expr]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_expr(x, y))
+/// Whether each of `one` is the same as the one of `other` in its place.
+fn all_same(one: &[Expr], other: &[Expr]) -> bool {
+    one.len() == other.len() && one.iter().zip(other).all(|(this, that)| same_expr(this, that))
 }
 
-/// Whether `a` and `b` are the same value as written, of one type of value.
+/// Whether `one` and `other` are the same value as written, of one type of value.
 /// A number is of the same digits and scale, an approximate one of the same
 /// bits, text and octets of the same octets.
 #[must_use]
-pub fn same_value(a: &Value, b: &Value) -> bool {
-    match (a, b) {
+pub fn same_value(one: &Value, other: &Value) -> bool {
+    match (one, other) {
         (Value::Null, Value::Null) => true,
-        (Value::Char(x), Value::Char(y)) => x == y,
-        (Value::Exact(x), Value::Exact(y)) => x.units == y.units && x.scale == y.scale,
-        (Value::Approx(x), Value::Approx(y)) => x.to_bits() == y.to_bits(),
-        (Value::DecFloat(x), Value::DecFloat(y)) => x == y,
-        (Value::Binary(x), Value::Binary(y)) | (Value::Reference(x), Value::Reference(y)) => x == y,
-        (Value::Bool(x), Value::Bool(y)) => x == y,
-        (Value::Datetime(x), Value::Datetime(y)) => x == y,
-        (Value::Interval(x), Value::Interval(y)) => x == y,
-        (Value::Json(x), Value::Json(y)) => x == y,
-        (Value::Array(x), Value::Array(y)) | (Value::Multiset(x), Value::Multiset(y)) | (Value::Row(x), Value::Row(y)) => {
-            x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| same_value(p, q))
+        (Value::Char(this), Value::Char(that)) => this == that,
+        (Value::Exact(this), Value::Exact(that)) => this.units == that.units && this.scale == that.scale,
+        (Value::Approx(this), Value::Approx(that)) => this.to_bits() == that.to_bits(),
+        (Value::DecFloat(this), Value::DecFloat(that)) => this == that,
+        (Value::Binary(this), Value::Binary(that)) | (Value::Reference(this), Value::Reference(that)) => this == that,
+        (Value::Bool(this), Value::Bool(that)) => this == that,
+        (Value::Datetime(this), Value::Datetime(that)) => this == that,
+        (Value::Interval(this), Value::Interval(that)) => this == that,
+        (Value::Json(this), Value::Json(that)) => this == that,
+        (Value::Array(this), Value::Array(that))
+        | (Value::Multiset(this), Value::Multiset(that))
+        | (Value::Row(this), Value::Row(that)) => {
+            this.len() == that.len() && this.iter().zip(that.iter()).all(|(item, item2)| same_value(item, item2))
         }
-        (Value::Structured(x), Value::Structured(y)) => {
-            x.of == y.of
-                && x.attributes.len() == y.attributes.len()
-                && x.attributes.iter().zip(y.attributes.iter()).all(|(p, q)| same_value(p, q))
-                && x.key.as_ref().map_or(y.key.is_none(), |p| y.key.as_ref().is_some_and(|q| same_value(p, q)))
+        (Value::Structured(this), Value::Structured(that)) => {
+            this.of == that.of
+                && this.attributes.len() == that.attributes.len()
+                && this.attributes.iter().zip(that.attributes.iter()).all(|(item, item2)| same_value(item, item2))
+                && this.key.as_ref().map_or(that.key.is_none(), |key| that.key.as_ref().is_some_and(|key2| same_value(key, key2)))
         }
-        (Value::Extension(x), Value::Extension(y)) => std::ptr::addr_eq(x.kind, y.kind) && x.bytes == y.bytes,
+        (Value::Extension(this), Value::Extension(that)) => std::ptr::addr_eq(this.kind, that.kind) && this.bytes == that.bytes,
         _ => false,
     }
 }

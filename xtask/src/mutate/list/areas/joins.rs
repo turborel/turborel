@@ -206,7 +206,7 @@ pub const JOINS: [Mutation; 18] = [
         package: Package::Core,
         breaks: "constants of other text are found the same, so a conjunct is taken out of a disjunction whose operands differ in it",
         file: "src/logical/same.rs",
-        original: "        (Value::Char(x), Value::Char(y)) => x == y,\n",
+        original: "        (Value::Char(this), Value::Char(that)) => this == that,\n",
         replacement: "        (Value::Char(_), Value::Char(_)) => true,\n",
         integration: &[],
         unit: &["logical::same::tests::conditions_are_the_same_part_by_part"],
