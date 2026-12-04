@@ -15,6 +15,9 @@ use crate::value::datetime::Now;
 /// The flag of a user's record that keeps its verifier, its bit 0.
 const VERIFIER_KEPT: u8 = 1;
 
+/// The flag of a user's record whose user owns the database (RULES.md D2791).
+const OWNS: u8 = 2;
+
 /// The tags of the kinds of object a drop record names.
 const DROPPED_TABLE: u8 = 1;
 const DROPPED_VIEW: u8 = 2;
@@ -336,11 +339,12 @@ pub(super) fn create_index(r: &mut Reader<'_>) -> Result<Change> {
 
 /// Writes a user's name, a byte of flags, its verifier if it is kept, and
 /// its cutoff if `cutoff` sets one. The flags are bit 0 of a verifier kept,
-/// and `CutoffChange::FLAGS` of what the record does to the user's cutoff,
-/// all clear but bit 0 of a record of an earlier build (RULES.md D3022).
-pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, cutoff: CutoffChange) {
+/// bit 1 of a user that owns the database (RULES.md D2791), and
+/// `CutoffChange::FLAGS` of what the record does to the user's cutoff
+/// (RULES.md D3022).
+pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, owns: bool, cutoff: CutoffChange) {
     out.put_str(name);
-    out.put_u8(u8::from(verifier.is_some()) | cutoff.flag());
+    out.put_u8(u8::from(verifier.is_some()) | (u8::from(owns) << 1) | cutoff.flag());
     if let Some(verifier) = verifier {
         out.put_bytes(verifier);
     }
@@ -374,21 +378,22 @@ pub(super) fn put_linked(out: &mut Vec<u8>, index: &str, first: u64, deltas: &[u
 }
 
 /// What `put_user` wrote, as a change. A record that keeps no verifier
-/// drops its user, so it does nothing to a cutoff (RULES.md D3022).
+/// drops its user, so it neither owns the database (RULES.md D2791) nor
+/// does anything to a cutoff (RULES.md D3022).
 ///
 /// # Errors
 ///
 /// SQLCODE -916 if the bytes end too soon, set a flag no record sets, or
-/// change the cutoff of a user dropped.
+/// own the database or change the cutoff of a user dropped.
 pub(super) fn user(r: &mut Reader<'_>) -> Result<Change> {
     let name = r.str()?;
     let flags = r.u8()?;
     let kept = flags & VERIFIER_KEPT != 0;
-    if flags & !(VERIFIER_KEPT | CutoffChange::FLAGS) != 0 || (!kept && flags != 0) {
+    if flags & !(VERIFIER_KEPT | OWNS | CutoffChange::FLAGS) != 0 || (!kept && flags != 0) {
         return Err(r.corrupt(&format!("a record of user {name} has the flags {flags}")));
     }
     let verifier = if kept { Some(r.bytes()?.to_vec()) } else { None };
-    Ok(Change::User { name, verifier, cutoff: CutoffChange::read(r, flags)? })
+    Ok(Change::User { name, verifier, owns: flags & OWNS != 0, cutoff: CutoffChange::read(r, flags)? })
 }
 
 /// Writes strings, after how many there are.

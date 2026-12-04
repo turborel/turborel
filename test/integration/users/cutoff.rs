@@ -157,3 +157,32 @@ fn a_cutoff_survives_a_crash_and_a_checkpoint() {
     drop(db);
     expected(&open());
 }
+
+/// Verifies: [EXTENSION] RULES.md D2791, D3022. The owner, the first user
+/// created, keeps both its ownership and its cutoff through a crash, its
+/// cutoff set before a checkpoint and changed after it, and through a
+/// checkpoint taken once recovered.
+#[test]
+fn an_owner_keeps_its_cutoff_through_recovery() {
+    let scratch = Scratch::new("users-owner-cutoff");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db
+    };
+    let db = open();
+    db.create_user("OWNER", b"OWNER").unwrap();
+    db.refuse_certificates_before("OWNER", Some(1)).unwrap();
+    db.checkpoint().unwrap();
+    db.refuse_certificates_before("OWNER", Some(5)).unwrap();
+    drop(db);
+    let expected = |db: &Database| {
+        assert_eq!((db.owner().unwrap().as_deref(), db.certificate_cutoff("OWNER").unwrap()), (Some("OWNER"), Some(5)));
+    };
+    let db = open();
+    expected(&db);
+    db.checkpoint().unwrap();
+    drop(db);
+    expected(&open());
+}

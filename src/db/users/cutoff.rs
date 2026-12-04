@@ -116,10 +116,11 @@ impl Users {
         self.cutoffs.iter()
     }
 
-    /// Sets `name`'s verifier as `replay_user` does, then does `cutoff` to
-    /// its cutoff, as a user's log record says (RULES.md D3022).
-    pub(crate) fn replay_altered(&mut self, name: &str, verifier: Option<Vec<u8>>, cutoff: CutoffChange) {
-        self.replay_user(name, verifier);
+    /// Sets `name`'s verifier and owner as `replay_created` does, then does
+    /// `cutoff` to its cutoff, as a user's log record says (RULES.md D2791,
+    /// D3022).
+    pub(crate) fn replay_altered(&mut self, name: &str, verifier: Option<Vec<u8>>, owns: bool, cutoff: CutoffChange) {
+        self.replay_created(name, verifier, owns);
         self.replay_cutoff(name, cutoff);
     }
 
@@ -156,8 +157,8 @@ impl State {
             return Err(refused(&format!("there is no user {name}")));
         };
         let change = cutoff.map_or(CutoffChange::Taken, CutoffChange::Set);
-        self.users.replay_cutoff(name, change);
-        self.log_definition(None, Change::User { name: name.to_owned(), verifier: Some(verifier), cutoff: change })
+        self.users.replay_altered(name, Some(verifier.clone()), false, change);
+        self.log_definition(None, Change::User { name: name.to_owned(), verifier: Some(verifier), owns: false, cutoff: change })
     }
 }
 

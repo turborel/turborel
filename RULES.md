@@ -1179,7 +1179,13 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
+| D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
+| D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
+| D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
+| D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D3020 | A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away |
 | D3021 | A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff |
 | D3022 | The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did |
@@ -4240,7 +4246,8 @@ A dropped user's sessions end at their next request (SQLSTATE 28000). A
 new password ends none, since they proved themselves at login.
 
 The owner is a user, the first one created or another made owner, so a
-database never has users but no owner. Only the owner runs
+database never has users but no owner. The first user owns it in the
+record that makes it (D2791). Only the owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -37033,12 +37040,16 @@ scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
 error falls as the calls read grow. A test runs a workload alternating
 a query of one row with a query of every row of a table for 4 seconds,
-reading the clock about once each 5 milliseconds, and checks that at
-least 400 calls were read and fewer than half, about 800 as a rule,
-half of them long, and that the sum of the estimates is within 25% of
-the CPU the thread ran (`statement_metering`). The bound rests on those
-400 calls at the least. The run is timed, so the calls read follow from
-its time and not from the speed of the build.
+and checks that at least 400 calls were read and fewer than half, and
+that the sum of the estimates is within 25% of the CPU the thread ran
+(`statement_metering`). The scheduler adds a thread's time at its
+ticks, so a call far shorter than a tick reads its time whole or none,
+and the estimate is only as close as the ticks the calls read span are
+many. So the test first runs the workload on a database of its own for
+half a second, to learn how long a statement takes on that build and
+machine, and reads the clock about once in four statements by that time.
+The calls read then span about a quarter of the run however fast the
+build is, hundreds of ticks.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 
@@ -37965,6 +37976,12 @@ entries.
 A spill area's table (D38) is not one of rows. Its values are any bytes
 up to a page, which a tree could not hold, and a hash join reads a key's
 values in the order added, so it keeps a key's entries in its chain.
+Having no tree to find and no count of a key's entries to keep, its
+remove holds each page of the chain once, for writing, and stops at the
+entry, as before this decision. Reading each page first, as a table of
+rows does, held the page of the entry twice and compared its entries
+twice for each remove, and a unit test holds that a remove holds one
+page of a bucket of one.
 Formats stay 1. A chain of a key written before this moves to its tree
 at the next page added to its bucket. Unit tests move a key to its tree
 and back, scan it, count its keys, split and merge around it, reopen
@@ -38355,6 +38372,47 @@ distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
 
+#### D2791. The first user owns the database in the record that makes it, so no log holds users and no owner
+
+The first user created, of a database with no owner, owns it (D43). Its
+ownership was logged as a record of its own after the user's, and each
+record was committed alone. A view change after the user's record and
+before the owner's left the next primary a user and no owner, and a crash
+there left the database opened again so too. A program that then saw no
+owner and made the user again was refused, as the user was there.
+
+The user's record now says whether the user owns the database
+(`Change::User`, its flags byte's second bit), and the first user's says
+it does. There is no owner's record after it. So any log a crash or a
+view change cuts holds the owner with its first user, and replay and
+recovery make it the owner from that one record (`Users::replay_created`).
+The log's format stays version 1, as a record of a user that owns
+nothing reads as before.
+
+A log written before this, and cut between the first user's record and
+the owner's, still holds a user that owns nothing and no owner. Replay
+makes a user created while there is no owner the owner, as the first user
+created owns the database. A log not cut so holds an owner by then, so
+the rule changes nothing in it.
+
+#### D2792. A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log
+
+A primary's change appends its record to the group's log and syncs it,
+waiting for the group to commit it. When the primary's service ends
+first, the sync fails as a connection lost (SQLSTATE 08006, D1618), so
+its client connects again and tries the change once more. But a primary
+cut off from the others, which rejoins the group as a backup, takes the
+log of the view that followed, and that log may end before the record.
+The sync then failed as a misuse, the log having no such position yet
+(SQLCODE -910). A client takes that for a fault of its own and does not
+try again, so a setup cut short there stopped.
+
+Now a sync fails as a connection lost whenever the replica serves no
+primary or the position was appended before its service began, whether
+or not the log still reaches it (`Driver::synced`). Only a sync while
+it serves of a position past the log's end is a misuse. A sync of a
+committed position the log still holds succeeds as before.
+
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
 The end of a transaction that leaves a table with maintenance due notes
@@ -38377,6 +38435,95 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
+
+A frame's latch and its pins are not only its page's reader's. A read
+whose hint has gone stale latches the frame the hint names before it sees
+the frame holds another page (`disk/buffer/hits.rs`), and an eviction
+latches a frame it weighs before it looks at its pins
+(`disk/buffer/pool/claim.rs`). A read of a page written back from a frame
+that is filled meanwhile for another pins that frame, as the page is
+still mapped to it, and lets go once it sees the frame holds another page
+(`BufferPool::settled_holding`). Each holds the frame for a moment, on
+any thread, whatever page it holds. `BufferPool::free` refused a page
+whose frame it found latched or pinned, as though the page were held, so
+a free in a pool other threads read failed now and then. A grouping run
+in parallel that spilled freed each page of its runs as it read it back,
+on several threads of one area, and its statement failed with SQLCODE
+-910 now and then.
+
+A free now waits for a latch a bounded while (`claim::FREE_ROUNDS`) and
+for a pin a longer one (`claim::FREE_PIN_ROUNDS`), and frees the page
+once it is let go. The waits are bounded because the hold may be the
+caller's own, a programming error refused as before once the wait is
+over. A structure whose readers lock nothing had a free of its own that
+waited so, and it is that free now. The tests hold a free waiting out a
+latch and a pin another thread holds and freeing the page once each is
+let go (`disk/buffer/pool/tests.rs`), and a caller's own hold refused in
+the end (`test/integration/buffer.rs`).
+
+#### D2840. The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into
+
+A node's correlated subqueries are unnested one at a time (D311). Each
+that takes the general case (D312) is joined with the node's rows by a
+LEFT outer join, after a projection that adds its keys, and the next
+subquery's domain D is made of the node's rows as they then stand. It
+was made of the whole plan, so each subquery's D held a copy of every
+earlier subquery's plan, and of its D. A select list of k subqueries of
+a window over the outer row's group made a plan of about 3 to the k
+nodes, and twelve took minutes to plan.
+
+D's rows are now found by `narrowed` in
+`optimizer/unnesting/domain.rs`. Through a LEFT outer join whose left
+side alone the keys read, they are the left side's rows, as the join
+keeps each of those at least once and so has the same bindings. Through
+a projection whose columns the keys read are columns of its input, they
+are the input's rows, the keys read through it. So each subquery adds
+one copy of the node's own rows, and the plan grows with the number of
+subqueries. A product whose one side the keys read is narrowed as
+before.
+
+The test plans a select list of 2, 4 and 8 such subqueries and holds
+that each adds as many lines to the optimized plan as the one before
+it, and that the rows are those of the subqueries run nested.
+
+#### D2841. A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it
+
+SEARCH-LAYER (Malkov and Yashunin, Algorithm 2) stops when its nearest
+candidate is farther than its farthest result, and passes over a node no
+nearer than that result once it holds ef. The search compared nodes by
+their distance and then their id (`Scored`), so a node exactly as near
+as the farthest result but of a lower id was taken and expanded. Among
+many equal vectors, all of one distance, a search walked on until it
+held the lowest ids of the whole layer. Each insertion of an index of
+equal vectors, or of vectors COSINE finds equal, as multiples of one
+another, read every node, and a build of a few thousand took minutes.
+
+Both tests now compare distances alone (`engine/hnsw/search.rs`). A
+node as near as the farthest result is not taken once the search holds
+ef, and a candidate as near is still expanded, as the algorithm has it.
+Results of one distance still order by id, so a search gives the same
+nodes on every run. Of vectors of distinct distances nothing changes.
+The test searches a ring of nodes all at one distance from the query,
+of 200 and of 20,000, and holds that each search reaches the same few.
+
+#### D2842. The tests are built optimized a little, with every check of a debug build kept
+
+The suite grew past what the smallest hosted runner ran in the time
+`verify` allows, built unoptimized. Most of its time went to building
+indexes of a few thousand vectors, which an unoptimized build runs many
+times slower than an optimized one, though nothing in the work was more
+than the methods ask. So the test profile is built at the first level of
+optimization (`Cargo.toml`). Debug assertions and overflow checks stay
+on, so every check a test reached before it still reaches, and the
+tests and their data are the same. The tests run several times faster
+on each platform, against a longer build.
+
+`cargo xtask verify` builds the examples with the test profile too, so
+the plug-in tests find them in the same build directory and the tree is
+not built twice, once for each profile. A plain `cargo build` stays
+unoptimized, so a program built for debugging keeps its variables.
 
 #### D3020. A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away
 
@@ -38432,16 +38579,19 @@ and it is an alter of the user, whose limits, way and default role go
 in the one user's record too. So it is kept in the user's entry and logged in the user's
 record, kind 16, with the user's verifier as it was. That record's byte
 after the name was 1 of a verifier kept and 0 of a user dropped. It is
-now a byte of flags. Bit 0 is the verifier kept, bit 5 says the cutoff
-follows the verifier as eight bytes, and bit 6 that the cutoff is taken
-away. A record of no verifier drops its user and changes no cutoff, so
-any other flag on it, both bits 5 and 6, or a flag no record sets is
+now a byte of flags. Bit 0 is the verifier kept, bit 1 that the user
+owns the database (D2791), bit 5 says the cutoff follows the verifier
+as eight bytes, and bit 6 that the cutoff is taken away. A record of no
+verifier drops its user, owns nothing and changes no cutoff, so any
+other flag on it, both bits 5 and 6, or a flag no record sets is
 refused as corrupt (SQLCODE -916). A record an earlier build wrote sets
 bit 0 alone or nothing and reads as it did, keeping the cutoff as it
-is, and so does every record of a new verifier or a new user. Bits 1 to
-4 are left to the other flags of a user's record. Replay sets the
-verifier, then does what the flags say to the cutoff
-(`Users::replay_altered`). A user dropped loses its cutoff. A
+is, and so does every record of a new verifier or a new user. A record
+of a cutoff owns nothing, and one user's record may both own and change
+a cutoff. Bits 2 to 4 are left to the other flags of a user's record.
+Replay sets the verifier and the owner as a created user's are set,
+then does what the flags say to the cutoff (`Users::replay_altered`),
+as the statement itself does. A user dropped loses its cutoff. A
 checkpoint's image keeps the cutoffs after the default roles, each a
 name and eight bytes after their count, so an image written before ends
 where they would begin and reads whole with none. The log and the image
