@@ -314,6 +314,9 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 42000 | Syntax error or access rule violation: a statement breaks a rule of its form, its names, its types or its privileges, run directly or prepared alike; an exact numeric literal of more digits than the maximum precision, 38, or an approximate one beyond the range of DOUBLE PRECISION |
 | 42T01 | Syntax error or access rule violation: a holder of USER_ADMIN named a user it does not manage, the owner, a holder or itself, a user the owner protects or one that holds BACKUP, MONITOR, or a role, schema, right or privilege the holder lacks, a connection of one, or a new user's name the database knows already, or granted MONITOR or BACKUP to one; or a holder of OPERATOR ran a statement of the owner's the role does not permit. SQLCODE -104 |
 | 42T02 | Syntax error or access rule violation: BACKUP DATABASE or RESCAN BACKUP TARGET named a target the node's BACKUP.TARGETS does not allow, nor ARCHIVE.TARGET, or one with a `..` step, or SET DATABASE named such an ARCHIVE.TARGET. Nothing is written. SQLCODE -104 |
+| 42T03 | Syntax error or access rule violation: ALTER USER named a user the node's USERS.PINNED pins, to change its password, its sign-in or its certificate cutoff. SQLCODE -104 |
+| 42T04 | Syntax error or access rule violation: ALTER USER ... NOT PROTECTED named a user the node's USERS.PINNED pins. SQLCODE -104 |
+| 42T05 | Syntax error or access rule violation: DROP USER named a user the node's USERS.PINNED pins. SQLCODE -104 |
 | 44000 | With check option violation |
 | 45000 | Unhandled user-defined exception: a SIGNAL or RESIGNAL of a condition declared with no SQLSTATE that no handler handled |
 | 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep |

@@ -76,9 +76,10 @@ fn turns(page: &str, all: &[Example], clients: &mut [Client], turns: &[(usize, u
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D43, D1485, D2600, D2734,
-/// D2735. The examples of CREATE USER, of the role CLERK, then as BOB,
+/// D2735, D3382. The examples of CREATE USER, of the role CLERK, then as BOB,
 /// then of limits, of certificates and of a default role as ANN, and those
-/// of ALTER USER and DROP USER, run as printed.
+/// of ALTER USER and DROP USER, run as printed, DROP USER's with the node
+/// pinning BOB (D3382).
 #[test]
 fn the_user_examples_run_as_printed() {
     let db = owned(&["BOB"], &[]);
@@ -88,6 +89,7 @@ fn the_user_examples_run_as_printed() {
     turns(page, &examples(page), &mut c, &[(0, 1), (1, 1), (0, 3)]);
     for page in ["sql/statements/alter-user.md", "sql/statements/drop-user.md"] {
         let db = owned(&["BOB", "CAROL"], &[]);
+        db.set_setting("USERS.PINNED", &turborel::value::Value::Char("BOB".into())).unwrap();
         assert!(Client::of(&db, "ANN").page(page) > 0, "{page} shows its examples' output");
     }
 }

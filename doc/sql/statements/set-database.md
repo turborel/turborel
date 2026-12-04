@@ -56,8 +56,8 @@ runs while it is ON, so it is turned off again
    holds a schema.
 4. The value is of the setting's kind and range. A name it gives, of an
    engine, an index method, a hash function or encodings, is registered.
-5. The setting is not one the host alone gives, as DATABASE.HOLD and
-   BACKUP.TARGETS are
+5. The setting is not one the host alone gives, as DATABASE.HOLD,
+   BACKUP.TARGETS and USERS.PINNED are
    ([Appendix C](../../appendix/c-settings.md#the-databases-settings)).
 6. An ARCHIVE.TARGET given is empty, or a location the node's
    BACKUP.TARGETS allows, while it lists any

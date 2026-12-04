@@ -65,8 +65,8 @@ nodes are up. The settings fixed when the database is made, and every
 other setting, are the database's, replicated with it, but for the
 node's own. Those are each node's, kept with no database and never sent
 to the others. They are the REPLICATION settings, STORAGE.MAX_BYTES,
-MEMORY.LIMIT_BYTES, BACKUP.TARGETS, DATABASE.HOLD and its message, and
-PLUGINS.HOST, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and
+MEMORY.LIMIT_BYTES, BACKUP.TARGETS, USERS.PINNED, DATABASE.HOLD and its
+message, and PLUGINS.HOST, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and
 PLUGINS.REQUIRE_SIGNED, each marked *node* in
 [Appendix C](../appendix/c-settings.md). Every member sets those its `--set`
 and its configuration file give as it starts, as a backup and as the

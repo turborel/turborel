@@ -1321,6 +1321,12 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3380 | The node pins users by USERS.PINNED, so the sign-in and protection of a service's account are out of every statement's reach, the owner's too |
+| D3381 | USERS.PINNED is the node's, given by `--set` or the configuration file and taken again on SIGHUP, never by SQL, read as names by commas as SQL writes them, holding at once |
+| D3382 | A pinned user's password, sign-in and certificate cutoff, its protection taken away and the user dropped are refused to every session, while its roles, privileges and limits change as before |
+| D3383 | Each refusal of a pinned user has a SQLSTATE of its own, 42T03 of its sign-in, 42T04 of its protection and 42T05 of DROP USER, SQLCODE -104 and a message naming the setting |
+| D3384 | A name USERS.PINNED gives that no user has pins nothing until a user of that name is made, which is pinned from then on |
+| D3385 | Turborel renames no user, so the name USERS.PINNED gives stays its user's until DROP USER, which is refused |
 
 ### The project
 
@@ -41061,6 +41067,86 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D3380. The node pins users by USERS.PINNED, so the sign-in and protection of a service's account are out of every statement's reach, the owner's too
+
+A service that runs Turborel for others signs in as its own user, by
+certificate, holding MONITOR and BACKUP. Protection (D3062) keeps every
+holder of USER_ADMIN off it, but the owner can still change its sign-in,
+by a mistake or a script, and then the service signs in no more and only
+the owner can repair it. The offline commands of `turboreld user` give
+no certificate sign-in nor protection, so every repair needs the owner
+or a stopped database. So the node's operator names such users in
+USERS.PINNED, and what it pins no SQL statement changes, whoever runs
+it. The owner keeps the say over what the user may do, by its roles,
+privileges and limits, and loses the say over who it is. Offline
+commands that repair a user on a stopped database were the other way.
+They repair rather than prevent, cost a restart and are awkward for a
+replica group, so the setting was chosen (`src/db/users/pinned.rs`).
+
+#### D3381. USERS.PINNED is the node's, given by `--set` or the configuration file and taken again on SIGHUP, never by SQL, read as names by commas as SQL writes them, holding at once
+
+It follows BACKUP.TARGETS (D3054). It is a node's setting
+(`Definition::node`), listed in `HOST_ONLY`, so SET and SET DATABASE are
+refused it (SQLCODE -104) and the owner cannot lift it. The program
+sets it from `--set` or the file as the database opens, on every member
+of a replica group at once (D3320), keeps it over a reopen in place
+(D3321), and takes it again from the file on SIGHUP, a line taken out
+pinning no one (`turboreld/src/held.rs`). Each member's is its own, as
+each operator decides for its node. The list is of user names by
+commas, each an `<identifier>` as SQL reads one, a regular one upper
+case and a delimited one as written [ISO/IEC 9075:1992 §5.2 SR10, SR13,
+SR14], the reading `Kind::Columns` uses. A list malformed is refused as
+it is given (SQLCODE -910), the users pinned staying as they were. Each
+statement reads the setting as it is checked, so a change holds at
+once. The host program's API manages users unrestricted (D43), and is
+the repair an operator has. The tests are
+`test/integration/users/pinned.rs`, `turboreld/test/pinned.rs` and
+`turboreld/test/node_settings.rs`.
+
+#### D3382. A pinned user's password, sign-in and certificate cutoff, its protection taken away and the user dropped are refused to every session, while its roles, privileges and limits change as before
+
+ALTER USER ... PASSWORD, SIGN IN BY and REFUSE CERTIFICATES ISSUED
+BEFORE or REFUSE NO CERTIFICATES each change how the user signs in, so
+each is refused of a pinned user. ALTER USER ... NOT PROTECTED would
+open it to the holders again, and is refused, while PROTECTED, which
+keeps it out of their reach, goes on. DROP USER is refused. The check
+runs before every other of the statement, the owner's and a holder's
+alike, before any verifier is made, so a refused statement changes
+nothing. CONNECTION, STATEMENT and WORKER LIMIT, DEFAULT ROLE, CREATE
+ROLE, SET STATEMENT LOG and GRANT and REVOKE are what the user may do,
+and go on, so the owner revokes BACKUP and MONITOR from it as before.
+Pinning does not protect a user. A user pinned and not protected stays
+so, and a holder that reaches it changes its limits as before but none
+of what is pinned.
+
+#### D3383. Each refusal of a pinned user has a SQLSTATE of its own, 42T03 of its sign-in, 42T04 of its protection and 42T05 of DROP USER, SQLCODE -104 and a message naming the setting
+
+A class beginning with a digit from 0 to 4 is the standard's, and a
+subclass beginning with T is the implementation's [ISO/IEC 9075-2:2023
+§24.1]. Each refusal is of a privilege, so of class 42, access rule
+violation, and SQLCODE -104, as 42T01 and 42T02 are. Three states let a
+program tell which change it was refused, and each message names
+USERS.PINNED and the user, so the person reading it knows the node's
+operator holds it (`src/error/users.rs`, Appendix A).
+
+#### D3384. A name USERS.PINNED gives that no user has pins nothing until a user of that name is made, which is pinned from then on
+
+The operator may list the service's user before the database has it, as
+in a configuration file written ahead of the database. So a name no
+user has is not refused and pins nothing, and DROP USER of it is refused
+as of any name no user has. CREATE USER of that name goes on, and the
+user made is pinned from its first statement on, as the setting is read
+at each. A user dropped before it was pinned and made again is pinned as
+it is made.
+
+#### D3385. Turborel renames no user, so the name USERS.PINNED gives stays its user's until DROP USER, which is refused
+
+No statement and no call of the API renames a user, and ALTER USER
+... RENAME is no statement (SQLCODE -102). So a rename needs no
+refusal of its own, and a pinned user's name stays its own
+while DROP USER is refused. A rename added later is to be refused of a
+pinned user as DROP USER is.
 
 ## 2. Project layout
 
