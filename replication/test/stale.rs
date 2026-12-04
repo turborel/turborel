@@ -4,7 +4,7 @@
 //! (RULES.md D3112).
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::Standby;
 use turborel::error::{Code, Result, SqlError, SqlState};
@@ -52,7 +52,7 @@ impl Standby for Keeping {
         Ok(last)
     }
     fn promote(&self, log: Arc<dyn Log>) -> Result<()> {
-        self.logs.lock().unwrap().push(log);
+        self.logs.lock().unwrap_or_else(PoisonError::into_inner).push(log);
         Ok(())
     }
     fn retire(&self) -> Result<()> {
