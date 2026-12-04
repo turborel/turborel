@@ -224,7 +224,12 @@ A replica's database stands as its replica stands (D57).
   then it follows.
 
 The changes a database that follows refuses are those it would log, as
-a failed sync refuses them (8.7). Reads and rollbacks go on.
+a failed sync refuses them (8.7). Reads and rollbacks go on. A
+session's change is refused as its statement begins, before it touches
+storage, and so is a sequence's next value. Written first and undone
+after, a row stood meanwhile at the row id its primary gave a row of
+its own, and a replay then met a version of a transaction that could
+never commit (D2940).
 
 A group commits its log a record at a time, so the records a following
 database is given may end in the middle of a transaction. The database

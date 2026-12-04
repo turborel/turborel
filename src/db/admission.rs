@@ -25,6 +25,10 @@
 //! DELETE, TRUNCATE TABLE and a DROP are not refused, as they free room
 //! once a checkpoint has taken them, and their transaction is not noted
 //! growing by them. The operator's statements are not refused either.
+//!
+//! A database its replica holds, following or deposed, or one that stopped
+//! taking changes, refuses each change but the operator's here too, as it
+//! begins and before it touches storage (RULES.md D2940).
 
 use super::{Database, Session, State};
 use crate::ast::{IndexMaintenance, IndexStatement, SqlStatement, UserStatement};
@@ -188,18 +192,21 @@ impl State {
     }
 
     /// \[DESIGN\] Admits `change` as it begins, as DATABASE.READ_ONLY and
-    /// STORAGE.MAX_BYTES allow (RULES.md D1481, D1482).
+    /// STORAGE.MAX_BYTES allow (RULES.md D1481, D1482). A database held by
+    /// its replica, or stopped, refuses it then too, before it touches
+    /// storage (RULES.md D2940).
     ///
     /// # Errors
     ///
-    /// SQLCODE -917, SQLSTATE 25006, while the database is read only, of
-    /// any change but the operator's. SQLCODE -918, SQLSTATE 53100, of one
-    /// that adds, if its files have no room.
+    /// SQLCODE -917, SQLSTATE 25006, while the database is read only, and
+    /// as `Transactions::taking_changes` while it is held or stopped, of any
+    /// change but the operator's. SQLCODE -918, SQLSTATE 53100, of one that
+    /// adds, if its files have no room.
     fn may_change(&self, change: Change) -> Result<()> {
         match change {
             Change::Operates => Ok(()),
-            Change::Frees => self.not_read_only(),
-            Change::Adds => self.not_read_only().and_then(|()| self.files.admit_bytes(0)),
+            Change::Frees => self.not_read_only().and_then(|()| self.tx.taking_changes()),
+            Change::Adds => self.not_read_only().and_then(|()| self.tx.taking_changes()).and_then(|()| self.files.admit_bytes(0)),
         }
     }
 

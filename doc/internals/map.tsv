@@ -391,7 +391,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	52f2de7ed3ee5a75	
+07-transactions	chapter	-	60dbcba8d6771c95	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -404,6 +404,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D25	fb05accf539590b7	
 07-transactions	decision	D28	52cab4e6a7fe76fc	
 07-transactions	decision	D29	aba464feceebeae1	
+07-transactions	decision	D2940	12c8554ee8e96267	
 07-transactions	decision	D296	687c2bd826532727	
 07-transactions	decision	D31	fa52b9a1fb8dadfe	
 07-transactions	decision	D33	6821cc69cec538d2	
@@ -747,7 +748,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	4ddc3fb39a6b5030	
+12-replication	chapter	-	34e9b2c58da79f25	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -835,6 +836,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2937	d062c698d8165a7c	
 12-replication	decision	D2938	4d05e0192a69277b	
 12-replication	decision	D2939	b61884b07735c6ea	
+12-replication	decision	D2940	12c8554ee8e96267	
 12-replication	decision	D2952	0e5a3f0adac06222	
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
