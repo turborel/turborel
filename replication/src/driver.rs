@@ -43,10 +43,12 @@
 
 mod durable;
 mod effects;
+mod handed;
 mod held;
 mod job;
 mod lags;
 mod log;
+mod memory;
 mod reads;
 mod restart;
 mod room;
@@ -64,10 +66,12 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::marks::ByteMarks;
 
 use self::effects::Effect;
+use self::handed::Handed;
 use self::held::position;
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL, SYNC_LABEL};
 pub use self::lags::Lag;
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
+pub use self::memory::LOG_HELD;
 pub use self::reads::CONFIRM_TICKS;
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
@@ -75,7 +79,7 @@ use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
-use crate::{Consensus, HandOver, Input, Journal, Lsn, Output, ReplicaId, Role, Transport, misuse};
+use crate::{Consensus, Input, Journal, Lsn, Output, Record, ReplicaId, Role, Transport, misuse};
 
 /// \[EXTENSION\] What a driver is made of.
 pub struct Parts {
@@ -87,7 +91,7 @@ pub struct Parts {
     /// through it let go by retention (`Recovered::first`).
     pub first: Lsn,
     /// The records its journal holds, from the position after `first` on.
-    pub records: Vec<Vec<u8>>,
+    pub records: Vec<Record>,
     /// \[EXTENSION\] Through where its database was given the records
     /// committed, as its journal recorded it (`Recovered::delivered`,
     /// RULES.md D1413).
@@ -154,7 +158,7 @@ struct Core {
     /// it were let go by retention.
     first: Lsn,
     /// The log, the record at position n at index n − first − 1.
-    records: Vec<Vec<u8>>,
+    records: Vec<Record>,
     /// Their bytes, by the same index (RULES.md D1231).
     marks: ByteMarks,
     /// The bytes of records kept before a checkpoint at least.
@@ -169,9 +173,9 @@ struct Core {
     /// Whether the database serves, promoted in this service.
     promoted: bool,
     /// The records it appended in its service, not yet committed.
-    own: BTreeMap<u64, Vec<u8>>,
+    own: BTreeMap<u64, Record>,
     /// Those of a service ended, in doubt until an outcome.
-    doubted: BTreeMap<u64, Vec<u8>>,
+    doubted: BTreeMap<u64, Record>,
     pending: VecDeque<Effect>,
     /// Through where the database holds the log.
     holds: Lsn,
@@ -210,31 +214,9 @@ struct Core {
     /// \[DESIGN\] What each member's link speaks, as last told the
     /// consensus (`driver/spoken.rs`).
     spoken: spoken::Spoken,
-}
-
-/// \[EXTENSION\] What became of the hand-over last asked (RULES.md D1490).
-#[derive(Debug, Default)]
-enum Handed {
-    /// None waits, or its answer was taken.
-    #[default]
-    Idle,
-    /// \[DESIGN\] It waits for its answer in this service (RULES.md D1618).
-    Waiting,
-    /// Its answer, until taken.
-    Answered(HandOver),
-}
-
-impl Handed {
-    /// Its answer, taken, if it has one.
-    fn take(&mut self) -> Option<HandOver> {
-        match std::mem::take(self) {
-            Handed::Answered(answer) => Some(answer),
-            kept @ (Handed::Idle | Handed::Waiting) => {
-                *self = kept;
-                None
-            }
-        }
-    }
+    /// \[DESIGN\] The budget what it holds is counted in, once known
+    /// (`driver/memory.rs`, RULES.md D3308).
+    counted: Option<memory::Counted>,
 }
 
 impl Driver {
@@ -248,7 +230,7 @@ impl Driver {
             transport: parts.transport,
             watch: parts.watch,
             first: parts.first,
-            marks: ByteMarks::of(parts.records.iter().map(Vec::as_slice)),
+            marks: ByteMarks::of(parts.records.iter().map(|r| &**r)),
             records: parts.records,
             retain_bytes: parts.retain_bytes,
             committed: Lsn(0),
@@ -273,6 +255,7 @@ impl Driver {
             rooms: Rooms::new(crate::nonce()),
             handed: Handed::Idle,
             spoken: spoken::Spoken::default(),
+            counted: None,
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -475,8 +458,8 @@ impl Core {
     /// does not link, refused as no member's (SQLCODE -910), is dropped as
     /// one lost. Such a replica is of an epoch before, answered from outside
     /// the epoch, that no member of it knew (`vr/reconfigure.rs`).
-    fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        self.transport.send(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
+    fn send(&self, to: ReplicaId, frame: &Record) -> Result<()> {
+        self.transport.send_shared(to, frame).or_else(|e| if e.code == Code::Api { Ok(()) } else { Err(e) })
     }
 
     /// Steps the consensus with `input`, and carries out what it answers. A
@@ -495,6 +478,7 @@ impl Core {
                 return Err(e);
             }
         }
+        self.count_held();
         self.gate_reads();
         Ok(())
     }

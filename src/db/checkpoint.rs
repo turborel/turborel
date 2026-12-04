@@ -132,13 +132,16 @@ impl Database {
     /// Whether a checkpoint is due. It is when enough row changes were
     /// logged since the last, or enough bytes written to the side file or
     /// the log (RULES.md D1137). The log is counted to `at`, a commit's
-    /// record, or else to its end (RULES.md D1231).
+    /// record, or else to its end (RULES.md D1231). A log that holds its
+    /// records in memory has it due too once they take their share of the
+    /// budget (RULES.md D3306).
     fn checkpoint_due(&self, at: Option<Lsn>) -> bool {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return false };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
         let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| log.end())));
         let written = files.shadows.pending_bytes().max(logged);
-        i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes
+        let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current));
+        i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes || held
     }
 
     /// Asks for the checkpoint job if a checkpoint is due, the log counted
@@ -323,6 +326,12 @@ pub(super) struct Checkpointer {
     failure: Mutex<Option<SqlError>>,
     /// When checkpoints overdue were last told (`overdue.rs`).
     overdue_told: Mutex<Option<Instant>>,
+}
+
+/// \[DESIGN\] The bytes of a log held in memory past which a checkpoint
+/// is due, a share of the budget (`HELD_LOG_SHARE`, RULES.md D3306).
+fn held_share(st: &State) -> u64 {
+    u64::try_from(st.memory.limit().checked_div(crate::log::HELD_LOG_SHARE).unwrap_or(0)).unwrap_or(u64::MAX)
 }
 
 /// The checkpoint job's work. It takes the checkpoint if one is still due,

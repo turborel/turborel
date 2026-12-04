@@ -28,7 +28,7 @@
 
 use super::frame::{EpochStarted, Message};
 use super::{Change, Lead, Status, Vr, refuse};
-use crate::{Configuration, Lsn, Mark, Member, Output, ReplicaEvent, ReplicaId};
+use crate::{Configuration, Lsn, Mark, Member, Output, Record, ReplicaEvent, ReplicaId};
 
 impl Vr {
     /// `Input::Reconfigure`. The primary, serving, appends `record` marked
@@ -38,7 +38,7 @@ impl Vr {
     /// entered. \[DESIGN\] A configuration adding a member numbered no
     /// higher than every number the group gave is refused, so a number
     /// names one member for the life of the group (RULES.md D1421).
-    pub(super) fn reconfigure(&mut self, record: Vec<u8>, configuration: Configuration, out: &mut Vec<Output>) {
+    pub(super) fn reconfigure(&mut self, record: Record, configuration: Configuration, out: &mut Vec<Output>) {
         let given_again = configuration.iter().any(|m| !self.members.contains(&m.id) && m.id.0 <= self.highest);
         // Nor while a hand-over is asked (RULES.md D1490).
         let busy = self.reconfiguring() || self.lead.handing.is_some();

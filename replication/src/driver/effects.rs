@@ -150,7 +150,9 @@ impl Driver {
     /// The records committed through `through` the database lacks,
     /// replayed.
     fn deliver(&self, db: &dyn Standby, through: Lsn) -> Result<()> {
-        let records: Vec<(Lsn, Vec<u8>)> = {
+        // Counts of the records held, each copied only as the replay takes
+        // it (RULES.md D3307).
+        let records: Vec<(Lsn, crate::Record)> = {
             let core = self.core()?;
             if core.holds < core.first {
                 return Err(misuse(&format!(
@@ -166,11 +168,11 @@ impl Driver {
                 .unwrap_or_default()
                 .iter()
                 .enumerate()
-                .map(|(i, r)| (position(first, from.saturating_add(i)), r.clone()))
+                .map(|(i, r)| (position(first, from.saturating_add(i)), crate::Record::clone(r)))
                 .collect()
         };
         let Some(&(last, _)) = records.last() else { return Ok(()) };
-        db.replay(&mut records.into_iter().map(Ok))?;
+        db.replay(&mut records.into_iter().map(|(at, record)| Ok((at, record.to_vec()))))?;
         let mut core = self.core()?;
         core.holds = last;
         // [DESIGN] What the database recovers through, opened again (RULES.md D1413).
