@@ -451,9 +451,9 @@ pub mod config_file;
 #[cfg(any(unix, test))]
 mod held;
 mod hosted;
+mod member;
 mod opening;
 mod password_file;
-mod member;
 mod rekey;
 mod reseal;
 mod served;
@@ -463,13 +463,13 @@ mod users;
 
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 use hosted::noted;
-use opening::{opened, settled};
 pub use member::run_alone;
+use opening::{opened, settled};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};
 pub use signals::signalled;
-pub use usage::USAGE;
 use signals::{Retaken, hangups};
+pub use usage::USAGE;
 pub use users::{Owner, UserCommand, parse_user, read_owner_password, run_user};
 
 // Unit tests of the command line read (RULES.md R-TEST-1).

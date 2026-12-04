@@ -103,13 +103,12 @@ fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf)) -> Result<Ne
     let Some(mut staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(Next::Done) };
     let Some(owner) = db.owner()? else { return Ok(Next::Done) };
     let held = db.verifier(&owner)?.unwrap_or_default();
-    let expected = match &staged.expected {
-        Some(expected) => expected.clone(),
-        None => {
-            staged = Staged { expected: Some(held.clone()), ..staged };
-            staged::restage_owner_recovery(fs, dir, &staged)?;
-            held.clone()
-        }
+    let expected = if let Some(expected) = staged.expected.clone() {
+        expected
+    } else {
+        staged = Staged { expected: Some(held.clone()), ..staged };
+        staged::restage_owner_recovery(fs, dir, &staged)?;
+        held.clone()
     };
     if held == staged.verifier || held != expected {
         let change = if held == staged.verifier { ReplicaChange::OwnerRecovered } else { ReplicaChange::OwnerRecoverySuperseded };
@@ -172,7 +171,9 @@ mod tests {
         short.pop();
         let mut long = ask.clone();
         long.push(0);
-        for (bytes, what) in [(other, "another tag"), (short, "cut short"), (long, "past its end"), (vec![OWNER_RECOVERY_TAG], "the tag alone")] {
+        for (bytes, what) in
+            [(other, "another tag"), (short, "cut short"), (long, "past its end"), (vec![OWNER_RECOVERY_TAG], "the tag alone")]
+        {
             assert_eq!(read(&bytes), None, "{what}");
         }
     }

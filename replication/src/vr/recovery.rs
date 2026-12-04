@@ -324,3 +324,6 @@ impl Vr {
         out.push(Output::Event(ReplicaEvent::ViewChanged { view: self.view, primary: self.primary_of(self.view) }));
     }
 }
+
+#[cfg(test)]
+mod tests;

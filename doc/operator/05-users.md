@@ -448,6 +448,7 @@ file](#passwords-from-a-file)).
 | `user owner NAME` | makes a user the owner |
 | `user grant NAME ROLE` | grants a user the role MONITOR or BACKUP |
 | `user list` | lists the users, the owner marked |
+| `user recover` | gives the owner a new password, its old one lost ([The owner's password lost](#the-owners-password-lost)) |
 
 ```
 $ turboreld --dir /var/lib/turborel/main user add ann --owner
@@ -477,6 +478,29 @@ user CAROL added and granted MONITOR
 $ turboreld --dir /var/lib/turborel/main user grant bob backup
 user BOB granted BACKUP
 ```
+
+## The owner's password lost
+
+The owner is the one user no SQL statement of another user may give a
+new password, not even a holder of USER_ADMIN's. If its password is
+lost, `turboreld user recover` gives it a new one on the database's
+directory, with no server running. It needs no name, as it is the
+owner's, and no old password. The new one is typed, or read from
+standard input or `--password-file`.
+
+```
+$ turboreld --dir /var/lib/turborel/main --password-file /run/secrets/owner user recover
+user ANN, the owner, has a new password
+```
+
+Whoever may stop the server and write its directory may do this, as such
+a one holds every row of the database already. A database of no owner
+is refused, as it has no owner to recover.
+
+A replicated database is recovered the same way, on the directory of one
+member of its group, stopped, and its group takes the new password
+through its log, so every member agrees
+([Recovering the owner's password](09-replication.md#recovering-the-owners-password)).
 
 ## The owner as the server starts
 

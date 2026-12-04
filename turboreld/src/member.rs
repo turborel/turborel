@@ -37,7 +37,10 @@ use crate::{Config, Store, config_file};
 ///
 /// What failed, for the operator. The database may not be kept in a
 /// directory, a server may hold it, or it may hold no member's journal.
-fn on_member(config: &Config, work: impl FnOnce(&Database, &Arc<dyn FileSystem>, &Path) -> Result<String, String>) -> Result<Option<String>, String> {
+fn on_member(
+    config: &Config,
+    work: impl FnOnce(&Database, &Arc<dyn FileSystem>, &Path) -> Result<String, String>,
+) -> Result<Option<String>, String> {
     let Store::Dir(dir) = &config.store else { return Err("a member's directory is named with --dir".into()) };
     let entries = config_file::entries(config)?;
     let db = Database::new();

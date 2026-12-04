@@ -312,7 +312,8 @@ fn act(
 /// would given the owner's name, and says so (RULES.md D2910).
 fn recovered(db: &Database, typed: &str) -> Result<String, String> {
     let failed = |e: SqlError| e.to_string();
-    let owner = db.owner().map_err(failed)?.ok_or_else(|| "the database has no owner to recover: add one with user add NAME --owner".to_owned())?;
+    let owner =
+        db.owner().map_err(failed)?.ok_or_else(|| "the database has no owner to recover: add one with user add NAME --owner".to_owned())?;
     let verifier = Pbkdf2::of(db).make(typed).map_err(failed)?;
     db.set_verifier(&owner, verifier.as_bytes()).map_err(failed)?;
     Ok(format!("user {owner}, the owner, has a new password"))

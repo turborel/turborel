@@ -65,9 +65,9 @@ use turborel_replication::{
 use self::member_tls::{PRESENTED, Security};
 pub use self::net::{TcpTransport, members_of};
 pub use self::shown::{Links, Replicas};
-pub use turborel_replication::JOURNAL;
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
+pub use turborel_replication::JOURNAL;
 
 /// An error of the node's own (SQLCODE -910).
 fn refused(why: &str) -> SqlError {

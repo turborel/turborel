@@ -26,7 +26,13 @@ fn parsed(line: &str) -> Result<Command, String> {
 fn backup_command(line: &str) -> (Config, BackupCommand) {
     match parsed(line).unwrap() {
         Command::Backup(config, command) => (config, command),
-        Command::Serve(_) | Command::User(..) | Command::Reseal(..) | Command::Rekey(_) | Command::Alone(_) | Command::Help | Command::Version => {
+        Command::Serve(_)
+        | Command::User(..)
+        | Command::Reseal(..)
+        | Command::Rekey(_)
+        | Command::Alone(_)
+        | Command::Help
+        | Command::Version => {
             panic!("not a backup's command")
         }
     }
@@ -36,7 +42,9 @@ fn backup_command(line: &str) -> (Config, BackupCommand) {
 fn config(line: &str) -> Config {
     match parsed(line).unwrap() {
         Command::Serve(config) | Command::User(config, _) => config,
-        Command::Backup(..) | Command::Reseal(..) | Command::Rekey(_) | Command::Alone(_) | Command::Help | Command::Version => panic!("not a server"),
+        Command::Backup(..) | Command::Reseal(..) | Command::Rekey(_) | Command::Alone(_) | Command::Help | Command::Version => {
+            panic!("not a server")
+        }
     }
 }
 
