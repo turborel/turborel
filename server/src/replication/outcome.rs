@@ -102,11 +102,13 @@ pub fn now() -> i64 {
 
 impl Outcome {
     /// One just staged.
+    #[must_use]
     pub fn staged_now() -> Outcome {
         Outcome { state: State::Staged, staged: Some(now()), ended: None, lsn: None }
     }
 
     /// It moved on to `state`, ended now if `state` ends it, at `lsn`.
+    #[must_use]
     pub fn moved(self, state: State, lsn: Option<u64>) -> Outcome {
         let ended = matches!(state, State::Recovered | State::Superseded).then(now);
         Outcome { state, ended, lsn, ..self }
@@ -118,10 +120,14 @@ impl Outcome {
         let mut out = vec![FORMAT, self.state.code()];
         for time in [self.staged, self.ended] {
             out.put_u8(u8::from(time.is_some()));
-            time.into_iter().for_each(|t| out.put_i128(i128::from(t)));
+            if let Some(t) = time {
+                out.put_i128(i128::from(t));
+            }
         }
         out.put_u8(u8::from(self.lsn.is_some()));
-        self.lsn.into_iter().for_each(|at| out.put_u64(at));
+        if let Some(at) = self.lsn {
+            out.put_u64(at);
+        }
         out
     }
 
