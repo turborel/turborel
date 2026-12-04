@@ -37029,12 +37029,16 @@ scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
 error falls as the calls read grow. A test runs a workload alternating
 a query of one row with a query of every row of a table for 4 seconds,
-reading the clock about once each 5 milliseconds, and checks that at
-least 400 calls were read and fewer than half, about 800 as a rule,
-half of them long, and that the sum of the estimates is within 25% of
-the CPU the thread ran (`statement_metering`). The bound rests on those
-400 calls at the least. The run is timed, so the calls read follow from
-its time and not from the speed of the build.
+and checks that at least 400 calls were read and fewer than half, and
+that the sum of the estimates is within 25% of the CPU the thread ran
+(`statement_metering`). The scheduler adds a thread's time at its
+ticks, so a call far shorter than a tick reads its time whole or none,
+and the estimate is only as close as the ticks the calls read span are
+many. So the test first runs the workload on a database of its own for
+half a second, to learn how long a statement takes on that build and
+machine, and reads the clock about once in four statements by that time.
+The calls read then span about a quarter of the run however fast the
+build is, hundreds of ticks.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 

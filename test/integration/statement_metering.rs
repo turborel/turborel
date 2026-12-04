@@ -171,29 +171,25 @@ fn thread_cpu() -> i64 {
 /// hundredths of it.
 const ESTIMATE_PERCENT: i64 = 25;
 
-/// The fewest calls the estimate rests on. The workload runs for
-/// `ESTIMATE_RUN` reading the clock about once each 5 milliseconds, about
-/// 800 calls, half of them long.
+/// The fewest calls the estimate rests on.
 const ESTIMATE_READ: i64 = 400;
 
-/// The time the workload runs, so the calls read follow from it and not
-/// from the speed of the build.
+/// The time the workload runs.
 const ESTIMATE_RUN: Duration = Duration::from_secs(4);
 
-/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload alternating
-/// a query of one row with a query of every row, its session reading the
-/// clock for some statements alone, at least `ESTIMATE_READ` of them and
-/// fewer than half, the sum of CPU_MICROS, each statement's sampled time
-/// scaled by its calls, is within `ESTIMATE_PERCENT` of the CPU the thread
-/// ran, as the scheduler counts it. A sampling biased to one kind of
-/// statement would miss it by that kind's share.
-#[test]
-fn the_cpu_estimate_tracks_the_threads_cpu() {
-    if !cfg!(target_os = "linux") {
-        return;
-    }
+/// The time a database of its own runs the workload first, to learn how
+/// long a statement of it takes on this build and machine.
+const ESTIMATE_LEARN: Duration = Duration::from_millis(500);
+
+/// The statements in the mean of the countdown to each call read, so
+/// about a quarter of the calls are read.
+const ESTIMATE_EVERY: u32 = 4;
+
+/// A database of a table T of 512 rows, its sessions reading the CPU
+/// clock once in each `every`, on average, and a session of it.
+fn metered(every: Duration) -> (Database, Session) {
     let db = Database::new();
-    db.set_cpu_every(Duration::from_millis(5)).unwrap();
+    db.set_cpu_every(every).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1, 1)").unwrap();
@@ -202,11 +198,43 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
     }
     s.commit().unwrap();
     rows(&s, "SELECT COUNT(*) FROM T").unwrap();
-    let (before, began) = (thread_cpu(), Instant::now());
-    while began.elapsed() < ESTIMATE_RUN {
-        rows(&s, "SELECT V FROM T WHERE K = 7").unwrap();
-        rows(&s, "SELECT SUM(V * V) FROM T WHERE V > -1").unwrap();
+    (db, s)
+}
+
+/// Runs the workload through `s` for `run`, a query of one row and a
+/// query of every row in turn, and gives the statements it ran.
+fn workload(s: &Session, run: Duration) -> u32 {
+    let (began, mut ran) = (Instant::now(), 0_u32);
+    while began.elapsed() < run {
+        rows(s, "SELECT V FROM T WHERE K = 7").unwrap();
+        rows(s, "SELECT SUM(V * V) FROM T WHERE V > -1").unwrap();
+        ran = ran.saturating_add(2);
     }
+    ran
+}
+
+/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload alternating
+/// a query of one row with a query of every row, its session reading the
+/// clock for some statements alone, at least `ESTIMATE_READ` of them and
+/// fewer than half, the sum of CPU_MICROS, each statement's sampled time
+/// scaled by its calls, is within `ESTIMATE_PERCENT` of the CPU the thread
+/// ran, as the scheduler counts it. A sampling biased to one kind of
+/// statement would miss it by that kind's share. The clock is read about
+/// once in `ESTIMATE_EVERY` statements, by the time a statement took in a
+/// run before, so the time read is a share of the run however fast the
+/// build is, and spans many of the scheduler's ticks.
+#[test]
+fn the_cpu_estimate_tracks_the_threads_cpu() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let learnt = {
+        let (_db, s) = metered(ESTIMATE_LEARN);
+        ESTIMATE_LEARN / workload(&s, ESTIMATE_LEARN).max(1)
+    };
+    let (_db, s) = metered(learnt * ESTIMATE_EVERY);
+    let before = thread_cpu();
+    workload(&s, ESTIMATE_RUN);
     let ran = thread_cpu() - before;
     let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS), SUM(CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
                 WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM%'";
