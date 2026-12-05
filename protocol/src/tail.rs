@@ -29,9 +29,13 @@
 //! 20 called       a CALL's procedure and its `?`s' modes (`called.rs`)
 //! 21 database     string: the database a Hello names (RULES.md D1550)
 //! 22 role         string: the role a Hello names (RULES.md D2605)
+//! 23 scroll       none: the Execute opens its cursor scrollable
+//! 24 orientation  u8, then of ABSOLUTE and RELATIVE an i64: where a Fetch
+//!                 moves its scrollable cursor first (RULES.md D3533)
 //! ```
 
 use turborel::bytes::{Put, Reader};
+use turborel::db::Orientation;
 use turborel::error::Result;
 
 use crate::Attributes;
@@ -67,6 +71,25 @@ pub(crate) const DATABASE: u8 = 21;
 /// \[EXTENSION\] The role a Hello names, which its session sets as it
 /// signs in (RULES.md D2605).
 pub(crate) const ROLE: u8 = 22;
+
+/// \[EXTENSION\] An Execute that opens its cursor scrollable (RULES.md
+/// D3533).
+pub(crate) const SCROLL: u8 = 23;
+/// \[EXTENSION\] Where a Fetch moves its scrollable cursor first (RULES.md
+/// D3533).
+pub(crate) const ORIENTATION: u8 = 24;
+
+/// An orientation's byte, of PRIOR. NEXT has none, as a Fetch of NEXT
+/// writes no orientation.
+const PRIOR: u8 = 1;
+/// FIRST's byte.
+const FIRST: u8 = 2;
+/// LAST's byte.
+const LAST: u8 = 3;
+/// ABSOLUTE's byte, its J following.
+const ABSOLUTE: u8 = 4;
+/// RELATIVE's byte, its J following.
+const RELATIVE: u8 = 5;
 
 /// \[DESIGN\] The most attributes a message takes.
 pub const MAX_ATTRIBUTES: usize = 32;
@@ -106,6 +129,36 @@ pub(crate) fn put_text(b: &mut Vec<u8>, tag: u8, s: Option<&str>) {
     }
 }
 
+/// Writes `tag` and `to`, unless it is NEXT.
+pub(crate) fn put_orientation(b: &mut Vec<u8>, tag: u8, to: Orientation) {
+    let (kind, j) = match to {
+        Orientation::Next => return,
+        Orientation::Prior => (PRIOR, None),
+        Orientation::First => (FIRST, None),
+        Orientation::Last => (LAST, None),
+        Orientation::Absolute(j) => (ABSOLUTE, Some(j)),
+        Orientation::Relative(j) => (RELATIVE, Some(j)),
+    };
+    b.put_u8(tag);
+    b.put_u8(kind);
+    if let Some(j) = j {
+        b.put_u64(j.cast_unsigned());
+    }
+}
+
+/// An orientation, as `put_orientation` wrote it. NEXT, never written, is
+/// refused as any byte of none.
+pub(crate) fn orientation(r: &mut Reader<'_>) -> Result<Orientation> {
+    match r.u8()? {
+        PRIOR => Ok(Orientation::Prior),
+        FIRST => Ok(Orientation::First),
+        LAST => Ok(Orientation::Last),
+        ABSOLUTE => Ok(Orientation::Absolute(r.u64()?.cast_signed())),
+        RELATIVE => Ok(Orientation::Relative(r.u64()?.cast_signed())),
+        other => Err(r.corrupt(&format!("no orientation is {other}"))),
+    }
+}
+
 /// Writes `tag` and `attributes`, unless there are none.
 pub(crate) fn put_attributes(b: &mut Vec<u8>, tag: u8, attributes: &Attributes) {
     if attributes.is_empty() {
@@ -119,6 +172,20 @@ pub(crate) fn put_attributes(b: &mut Vec<u8>, tag: u8, attributes: &Attributes) 
     }
 }
 
+/// \[DESIGN\] Whether `attributes` are within a message's bounds. There
+/// are at most `MAX_ATTRIBUTES`, each name of 1 to `MAX_ATTRIBUTE_NAME`
+/// bytes and each value of at most `MAX_ATTRIBUTE_VALUE`. A client checks
+/// its own before it sends them, as the server fails the connection of
+/// any past them (RULES.md D191, D3532).
+pub fn attributes_bounded(attributes: &[(String, String)]) -> bool {
+    attributes.len() <= MAX_ATTRIBUTES && attributes.iter().all(|(name, value)| attribute_bounded(name, value))
+}
+
+/// Whether an attribute of `name` and `value` is within the bounds.
+fn attribute_bounded(name: &str, value: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_ATTRIBUTE_NAME && value.len() <= MAX_ATTRIBUTE_VALUE
+}
+
 /// Attributes, as `put_attributes` wrote them. There are at most
 /// `MAX_ATTRIBUTES`, each name and value within its bound.
 pub(crate) fn attributes(r: &mut Reader<'_>) -> Result<Attributes> {
@@ -129,7 +196,7 @@ pub(crate) fn attributes(r: &mut Reader<'_>) -> Result<Attributes> {
     let mut all = Vec::with_capacity(count);
     for _ in 0..count {
         let (name, value) = (r.str()?, r.str()?);
-        if name.is_empty() || name.len() > MAX_ATTRIBUTE_NAME || value.len() > MAX_ATTRIBUTE_VALUE {
+        if !attribute_bounded(&name, &value) {
             return Err(
                 r.corrupt(&format!("an attribute's name is 1 to {MAX_ATTRIBUTE_NAME} bytes and its value at most {MAX_ATTRIBUTE_VALUE}"))
             );
