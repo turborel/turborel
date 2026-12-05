@@ -289,9 +289,8 @@ fn a_whole_number_keeps_its_meaning_for_every_other_setting() {
 /// Verifies: [EXTENSION] RULES.md D3513, D3110. A number of digits and a
 /// period `--set` gives is exact, of its text as written. So a choice
 /// whose word it is takes it, as `--set SERVER.TLS_LEAST_VERSION=1.2`
-/// says, and a text setting takes the text, its last zero kept. A
-/// whole-number setting takes one of no fraction and refuses another, and
-/// a number with an exponent is approximate as before.
+/// says, and a text setting takes the text, its last zero kept. A word
+/// of no choice's is refused.
 /// Regression test (R-TEST-7): 1.2 was read as the approximate number
 /// 1.2E0, which the choice refused, SQLCODE -910.
 #[test]
@@ -309,11 +308,24 @@ fn a_decimal_given_a_choice_or_a_text_setting_is_its_text() {
     set("REPLICATION.LISTEN=1.50").unwrap();
     let listen = db.setting(LISTEN).unwrap();
     assert!(matches!(&listen, Value::Char(s) if s.as_str() == "1.50"), "{listen:?}");
+    assert!(set("SERVER.TLS_LEAST_VERSION=1.4").unwrap_err().starts_with("cannot set SERVER.TLS_LEAST_VERSION"));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3513. A whole-number setting given a
+/// decimal by `--set` takes one of no fraction and refuses another. A
+/// negative decimal is exact too, and a number with an exponent, or a
+/// period with no digit on a side, is approximate as before.
+#[test]
+fn a_decimal_given_a_number_s_setting_keeps_its_meaning() {
+    let db = declared();
+    let set = |text: &str| {
+        let (name, value) = crate::setting(text).unwrap();
+        Given { name, value, from: None }.set(&db)
+    };
     set("SERVER.WORKERS=3.0").unwrap();
     let workers = db.setting(WORKERS).unwrap();
     assert!(matches!(workers, Value::Exact(d) if d.units == 3_i128 && d.scale == 0_u32), "{workers:?}");
     assert!(set("SERVER.WORKERS=3.5").unwrap_err().starts_with("cannot set SERVER.WORKERS"));
-    assert!(set("SERVER.TLS_LEAST_VERSION=1.4").unwrap_err().starts_with("cannot set SERVER.TLS_LEAST_VERSION"));
     let (_, negative) = crate::setting("x=-0.5").unwrap();
     assert!(matches!(negative, Value::Exact(d) if d.units == -5_i128 && d.scale == 1_u32), "{negative:?}");
     for approximate in ["x=1e3", "x=.5", "x=1."] {
