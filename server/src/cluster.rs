@@ -49,8 +49,8 @@ pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
-pub mod service_log;
 mod seeding;
+pub mod service_log;
 pub mod shown;
 
 use std::collections::BTreeMap;
