@@ -197,3 +197,36 @@ fn captures_go_to_the_side_file() {
     drop((pool, shadows));
     crashed_holds_the_capture(&disk);
 }
+
+/// Verifies: [DESIGN] RULES.md D590, D1139, D3490. Checkpoints taken
+/// round after round each capture only the pages written since the one
+/// before, not every page written since the pool opened. Each commit
+/// leaves no side file behind, and the sealed batch's side file is as
+/// large each round as what that round wrote, so nothing a checkpoint
+/// committed is carried into the next or grows the side files round over
+/// round.
+#[test]
+fn each_checkpoint_captures_only_what_was_written_since_the_last() {
+    let (disk, shadows, pool, file) = dirty(64);
+    let mut sealed = Vec::new();
+    for round in 0..5_u8 {
+        if round > 0 {
+            for id in 1..4 {
+                put(&pool, file, id, &version(id, round + 2));
+            }
+        }
+        let capture = begin(&shadows, &pool, file);
+        let owed = capture.pages.len();
+        pool.capture_rest(capture).unwrap();
+        sealed.push(side_bytes(&disk));
+        shadows.commit_sealed().unwrap();
+        assert_eq!(side_bytes(&disk), 0, "round {round}: the committed side file is removed");
+        if round > 0 {
+            assert_eq!(owed, 3, "round {round}: the pages written since the last checkpoint");
+        }
+    }
+    assert!(sealed[2..].iter().all(|&bytes| bytes == sealed[1]), "the same each round: {sealed:?}");
+    for id in 1..4 {
+        assert_eq!(got(&pool, file, id), version(id, 6), "page {id}");
+    }
+}
