@@ -1398,6 +1398,14 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3570 | SERVER's CPU_MICROS is the CPU time of the database's own threads, each clocked as it begins and ends, the live ones read as SERVER is |
+| D3571 | A login that succeeds is told as the event login while the node setting SERVER.LOGIN_EVENTS is ON, OFF by default |
+| D3572 | EXPLAIN of a text that writes `?`s plans it as a statement prepared of it, each `?` shown as it is |
+| D3573 | STATEMENT_PLANS lists the text of each plan a statement noted, by PLAN_ID, its literals written `?`, bounded by STATEMENTS.KEPT |
+| D3574 | EXPLAIN of a query ends with a line giving its physical plan's identifier |
+| D3575 | STATEMENT_PROGRESS shows of each member of a spread part the time and bytes its feed took in, kept from its last message |
+| D3576 | INDEX_COLUMNS lists each key part of each index, and INDEXES names the constraint an index enforces |
+| D3577 | REPLICAS shows on each node's own row the log position it holds and the one it knows committed |
 
 ### The project
 
@@ -42709,6 +42717,178 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3570. SERVER's CPU_MICROS is the CPU time of the database's own threads, each clocked as it begins and ends, the live ones read as SERVER is
+
+SERVER showed what the database counted of its work but not the CPU it
+spent, so an operator of a server serving several databases could not
+tell which one used the processors. A process's CPU time is the sum of
+its threads', and a thread that serves one database alone, while it
+does, spends its time for that database. Those are its executor's
+workers and its jobs' threads, each for its life, and a server's
+connection home, from its start to its end (D767). Each is clocked
+(`threads/clocks.rs`). It opens its scheduler's file
+(`/proc/thread-self/schedstat`, as D2542 reads it) as it begins, reads
+the nanoseconds it ran so far, and keeps the file open. As it ends, or a
+home retires, it reads the file again on its own thread and adds what it
+spent between to the database's time of threads ended. A reader of
+SERVER takes that time, adds each live thread's time since it began, read
+of its file then, and shows the sum in microseconds as CPU_MICROS.
+
+No statement reads a clock for it. A worker or a job's thread pays two
+reads in its life, a home two in its own, which lasts while its
+connection keeps it busy and up to ten seconds idle, and a reader one
+read of each live thread, under the database's one lock of clocks. Each
+read is a positioned read of a file already open, about 5 microseconds
+as D2542 measured, so a server whose homes live for minutes pays far less
+than a microsecond a second for each, and a SELECT of SERVER with a few
+hundred threads live pays about a millisecond. Reading the clocks at
+each statement, as a request run apart would need, costs those 5
+microseconds on every statement, so a request
+that found no home and ran on any free thread is not counted, and the
+monitoring chapter says so. A part spread to members and run on their
+own threads is counted on theirs, not here. A live thread's time is kept
+as the most read, so a read that fails, of a thread ending, never takes
+it back, and the time never falls. It is counted from when the database
+was made, through a close and an opening again in place, as its jobs
+and workers are its own. Where the system tells no thread's CPU time, or
+a file could not be opened, CPU_MICROS is the null value. The test reads
+it before and after a connection's statements run and finds it grown,
+and a user that may not monitor finds no row (`server/test/shown.rs`).
+
+#### D3571. A login that succeeds is told as the event login while the node setting SERVER.LOGIN_EVENTS is ON, OFF by default
+
+Failed logins are told for an audit of who tried to connect (D43), but
+a successful one was not, so an auditor could not tell who connected
+when. Each authentication that succeeds is told as the event `login`
+(`Event::Login`), at level info, with the user it logged in as, the
+peer and the mechanism, never what the client proved by. A busy server
+takes many logins, and most operators want only those refused, so it is
+told only while SERVER.LOGIN_EVENTS is ON, which is OFF by default. The
+setting is the node's (D36), given by `--set` or the configuration file,
+as which logins a node audits is its operator's choice, not something a
+database's image carries to every replica. It is read as each login
+succeeds, a setting read once a login, so a change holds for the logins
+after with no restart (`told.rs`). The JSON sink writes it as
+`"event":"login"` with the three fields. The test logs in with the
+setting OFF and finds nothing told, sets it ON and finds one event naming
+the user, the address and the mechanism, and sets it OFF again
+(`server/test/diagnostics.rs`).
+
+#### D3572. EXPLAIN of a text that writes `?`s plans it as a statement prepared of it, each `?` shown as it is
+
+A normalized text of STATEMENT_STATISTICS writes each literal as `?`,
+and a monitor reading it wants its plan. EXPLAIN refused such a text
+with SQLSTATE 42000, as a `?` outside a prepared statement is a syntax
+error of direct SQL. EXPLAIN of a text that writes `?`s, given no values,
+now plans it as a statement prepared of it would be planned
+(`Params::explaining`). Each `?` its context types is a slot of the
+plan, shown as `?`, so the plan holds no value, and a monitor's
+EXPLAIN of it (D2483) hides nothing more. A `?` its context does not
+type, as `SELECT ?`, is still refused, as PREPARE refuses it, and
+EXPLAIN ANALYZE, which runs the statement, still refuses a `?`. A program
+that gives values through `Session::explain` is planned with them, as
+before. The test explains a query and an UPDATE written with `?`s, by
+its owner and by a monitor, and finds each `?` in the plan, and an
+untyped one refused (`test/integration/explain_analyze/monitored.rs`).
+
+#### D3573. STATEMENT_PLANS lists the text of each plan a statement noted, by PLAN_ID, its literals written `?`, bounded by STATEMENTS.KEPT
+
+STATEMENT_STATISTICS and STATEMENT_PROGRESS show a plan by its
+identifier (D2545), which tells a reader that a plan changed but not
+what it is. INFORMATION_SCHEMA.STATEMENT_PLANS lists the text of each
+plan a statement noted, by PLAN_ID, with the user whose statement noted
+it first and when, by the database's clock. Its text is the physical
+plan EXPLAIN shows, each literal written `?` as a monitor's EXPLAIN
+writes it (D2483), so it holds no value a statement was run with, cut at
+16384 characters.
+
+Listing costs no statement of a busy session more than about one a
+second. A plan not kept is hashed only by a statement that reads the CPU
+clock (D2546), and only that one lists it, under the database's one lock
+of plans, if it is not listed. A kept plan makes its identifier once, and
+keeps the listing it was last listed in, a count the plans begin at 1
+and move on as they are forgotten. Its execution compares that count
+with the listing now, one load each, and only its first execution in a
+listing lists it (`Kept::unlisted`). STATEMENTS.KEPT bounds the plans as
+it bounds the tallies. Past it the plan listed first is forgotten, to be
+listed again as a statement next notes it, and setting it to 0 forgets
+them all and begins the next listing, so each kept plan lists itself
+again at its next execution. Like the tallies they are held in memory
+alone and begun anew as the database opens. The owner and a holder of
+MONITOR see each plan's text, and any other user every row, the text of
+a plan another user's statement noted first the null value, as
+STATEMENT_STATISTICS shows another's text. The tests list a query's
+plan, read its text by role, and list a prepared point read's kept plan
+again after STATEMENTS.KEPT went to 0 and back
+(`test/integration/statement_plans.rs`).
+
+#### D3574. EXPLAIN of a query ends with a line giving its physical plan's identifier
+
+A reader who explains a statement could not match its plan with the
+PLAN_ID the statistics views show without running it. EXPLAIN of a
+query now ends with a line `-- plan id: ` and the 16 hexadecimal digits
+of the identifier of the physical plan it shows (D2545), after the lines
+of storage counts and extensions. So the plan a statement run directly
+with the text notes has that identifier, and STATEMENT_PLANS gives its
+text. The line is added after a monitor's literals are hidden, as it is
+none. EXPLAIN of a data change shows what it would do, of no one plan,
+and has no such line, nor does EXPLAIN ANALYZE, whose operators' lines
+end it. A plan kept for a prepared statement is planned with slots, so
+its identifier may differ from that of the text explained with
+literals. The test reads the identifier STATEMENT_STATISTICS gives a
+query and finds it on the last line of the query's EXPLAIN
+(`test/integration/statement_plans.rs`).
+
+#### D3575. STATEMENT_PROGRESS shows of each member of a spread part the time and bytes its feed took in, kept from its last message
+
+STATEMENT_PROGRESS showed each member's rows read of a part spread to
+it (D2645), but not how long it ran or what it sent, so a reader could
+not tell a slow member from a busy link, nor read either once a member
+had given its last morsel. The node's feeder of each member counts the
+bytes of each message it takes in and the time from the feed's start to
+that message, and tells both to the scan's count, beside the member's
+rows (`exec/progress/spread.rs`). A member's row shows them as
+ELAPSED_MICROS and BYTES_MOVED, and the node's own row shows them null.
+They are told once a message, which holds a batch of rows, on the
+feeder's own thread, so no row pays for them. The time stops at the
+member's last message, so a member whose part ended keeps how long it
+ran and what it moved while the statement runs on. A member whose feed
+moved bytes before it gave a morsel is shown only once it gives one, so a
+member shown has told its rows, as D2645 says. The test reads each
+member's row as it tells and finds both known and never falling
+(`server/test/spread/progressed.rs`).
+
+#### D3576. INDEX_COLUMNS lists each key part of each index, and INDEXES names the constraint an index enforces
+
+INDEXES.COLUMN_NAMES writes an index's key columns by commas, which a
+reader cannot split when a column's name holds a comma, and it named no
+constraint an index serves. INFORMATION_SCHEMA.INDEX_COLUMNS has a row
+for each key part of each index, its table, the index, its place from 1,
+and the column's name or, of an expression's part, its text as written.
+INDEXES.CONSTRAINT_NAME names the UNIQUE or PRIMARY KEY constraint whose
+key the index enforces, found as the unique index of no expression whose
+columns are that key, and the null value for an index CREATE INDEX made.
+Both are seen as INDEXES is, by a user that holds a privilege on the
+table, through the Definition Schema's own table of key parts. The tests
+list the parts of a table's indexes, one column of which has a comma in
+its name, with the constraints named, and find a user sees them only once
+granted a privilege (`test/integration/index_columns.rs`).
+
+#### D3577. REPLICAS shows on each node's own row the log position it holds and the one it knows committed
+
+REPLICAS showed each member's lag only on the primary, and only as a
+difference, so a reader of a backup could not tell where it stood. Each
+node's own row now shows APPLIED_LSN, the position of the group's log
+its database holds, and COMMITTED_LSN, the position its consensus last
+told it the log is committed through, as its driver keeps them
+(`Driver::holds`, `Driver::committed`). A reader of every node's REPLICAS
+so sees how far each has come, a backup as a primary. Another member's
+row shows them null, as a node knows another's position only as the lag
+a primary measures (D1489). They are read as the row is, under the
+driver's lock, as the lags are. The test finds each node's own row alone
+showing them, and once caught up every node holding the same position,
+committed on the primary (`server/test/replication.rs`).
 
 ## 2. Project layout
 
