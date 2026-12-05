@@ -162,7 +162,7 @@ impl Backups {
     }
 }
 
-impl super::Database {
+impl Database {
     /// \[DESIGN\] The fence job's look (RULES.md D3540). It looks at the
     /// store whether the database still holds its claim, and once it does
     /// not, the file manager notes the claim lost, so every statement is

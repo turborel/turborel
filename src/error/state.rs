@@ -532,10 +532,6 @@ impl SqlState {
     pub const HAND_OVER_REFUSED: SqlState = SqlState(*b"TBR03");
     /// \[EXTENSION\] A removed member's refusal (SQLCODE -917, RULES.md D3331).
     pub const REMOVED: SqlState = SqlState(*b"TBR04");
-    /// \[EXTENSION\] A statement of a database whose claim of its store's
-    /// space another opener took, which serves nothing (SQLCODE -917,
-    /// RULES.md D3541).
-    pub const FENCED: SqlState = SqlState(*b"TBS01");
     /// \[EXTENSION\] A debugger's request its target's state does not
     /// allow, such as attached already, not paused, or no such breakpoint
     /// (SQLCODE -910, RULES.md D1013).

@@ -133,7 +133,7 @@ impl StoreFileSystem {
             r
         });
         let counted = Arc::new(counts::Counted::over(store));
-        let store: Arc<dyn BackupTarget> = Arc::clone(&counted);
+        let store: Arc<dyn BackupTarget> = Arc::<counts::Counted>::clone(&counted);
         let shared = Shared {
             store,
             counted,
