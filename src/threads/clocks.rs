@@ -3,8 +3,20 @@
 //! CPU_MICROS. A thread that serves one database alone, while it does,
 //! is clocked by it. That is each of its executor's workers
 //! (`threads/pool.rs`) and its jobs' threads (`threads/worker.rs`), each
-//! for its life, and a server's connection home, from its start to its
-//! end (`Database::cpu_clocked`).
+//! for its life, a server's connection home, from its start to its end,
+//! a thread running a request apart from a home, or checking a login,
+//! while it does (`Database::cpu_clocked`), and a member's threads serving
+//! a part spread to it, while the part runs (`parts/asked.rs`).
+//!
+//! A part spread to members also takes CPU on them. Each member tells,
+//! with each morsel's done message, the CPU time the thread that ran the
+//! morsel spent on it, and the asker adds it to its database's time as it
+//! takes the morsel's rows (RULES.md D3579). So the asker's time holds
+//! each morsel whose rows it took, and the member's own time holds the
+//! same work again, as its own threads did it. A morsel the asker read
+//! itself, or whose done message never came, is counted on the member
+//! alone. A member of an older build tells none, and its morsels are
+//! counted on it alone.
 //!
 //! A thread clocked opens its scheduler's file once, as it begins to serve,
 //! and reads the CPU time it spent so far. No statement reads it. As the
@@ -63,6 +75,14 @@ impl Clocks {
         kept.next = key.wrapping_add(1);
         kept.live.push((key, thread));
         Some(Clocked { clocks: Arc::clone(self), key })
+    }
+
+    /// \[EXTENSION\] Adds `nanos` the database's work took on another
+    /// node, a morsel of a part spread to a member, as that member told it
+    /// (RULES.md D3579). It is counted as the time of a thread ended.
+    pub(crate) fn told(&self, nanos: u64) {
+        let mut kept = lock_builtin(&self.0);
+        kept.ended = kept.ended.saturating_add(nanos);
     }
 
     /// The nanoseconds of CPU the database's threads spent, those ended and

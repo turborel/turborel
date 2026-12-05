@@ -10,6 +10,12 @@
 //! of an older build reads the counts of its own counted steps by place
 //! and leaves the one past them unread. A member of an older build tells
 //! none, and its rows are shown as not known, never as none.
+//!
+//! \[EXTENSION\] Past the rows read a member tells, if its system tells a
+//! thread's CPU time, the nanoseconds of CPU the morsel took on it, which
+//! the asker adds to its database's CPU time (RULES.md D3579,
+//! `threads/clocks.rs`). It is one more count again, which an older node
+//! leaves unread, and a member that tells none adds none.
 
 use super::Remote;
 use crate::physical::{Plan, Watch};
@@ -60,6 +66,16 @@ impl Remote {
     /// the place after its `steps` counted steps'.
     pub(super) fn told(&self, member: u32, counts: &[u64], steps: usize) {
         told(&self.watch, member, (counts, steps));
+        clocked(&self.clocks, (counts, steps));
+    }
+}
+
+/// Adds to `clocks` the CPU time a member told with a morsel's `counts`,
+/// the count after its rows read, past its `steps` counted steps', if it
+/// told one (RULES.md D3579).
+fn clocked(clocks: &crate::threads::Clocks, (counts, steps): (&[u64], usize)) {
+    if let Some(&nanos) = counts.get(steps.saturating_add(1)) {
+        clocks.told(nanos);
     }
 }
 
@@ -119,6 +135,28 @@ mod tests {
         let fewer = counts_of(&older).unwrap();
         told(&watch, 5, (&fewer, 1));
         assert_eq!(rows.members(), [(2, Some(900)), (5, None)], "not known");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3579, D3570. A member's done message
+    /// with its CPU time past its rows read reads back whole, an older
+    /// node taking its step's count alone, and the asker adds the time to
+    /// its database's. A message of no time, as an older member or one
+    /// whose system tells none sends, adds none.
+    #[test]
+    fn a_members_cpu_time_rides_its_done_counts_into_the_askers_time() {
+        let newer = Message::Done(3, vec![7, 900, 4_000], None, None).encode();
+        assert_eq!(newer, done(&[7, 900, 4_000]));
+        let counts = counts_of(&newer).unwrap();
+        let stepped: Vec<u64> = [0_u64].iter().zip(&counts).map(|(_, c)| *c).collect();
+        assert_eq!(stepped, [7], "an older node takes its step's count");
+        let clocks = crate::threads::Clocks::default();
+        let before = clocks.nanos();
+        clocked(&clocks, (&counts, 1));
+        clocked(&clocks, (&counts_of(&done(&[7, 900])).unwrap(), 1));
+        clocked(&clocks, (&counts_of(&done(&[7])).unwrap(), 1));
+        if before.is_some() {
+            assert_eq!(clocks.nanos(), Some(4_000), "the told time alone");
+        }
     }
 
     /// Verifies: [EXTENSION] RULES.md D2645. A count given to the source of

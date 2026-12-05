@@ -96,3 +96,87 @@ fn a_kept_plan_is_listed_again_once_the_plans_are_forgotten() {
     bob.open_prepared(&point, &[number(5)]).unwrap().fetch().unwrap();
     assert_eq!(listed(&bob, &id), Some("BOB,SHOW".to_owned()), "listed again");
 }
+
+/// The physical plan `explained`, an EXPLAIN's text, shows, a line for
+/// each operator, trimmed.
+fn physical(explained: &str) -> Vec<String> {
+    let after = explained.lines().skip_while(|l| l.trim() != "-- physical:").skip(1);
+    after.take_while(|l| !l.trim().starts_with("--")).map(|l| l.trim().to_owned()).collect()
+}
+
+/// The text STATEMENT_PLANS shows `s` of the plan `id`, a line for each
+/// operator, trimmed.
+fn text_of(s: &Session, id: &str) -> Vec<String> {
+    let sql = format!("SELECT PLAN_TEXT FROM INFORMATION_SCHEMA.STATEMENT_PLANS WHERE PLAN_ID = '{id}'");
+    rows(s, &sql).unwrap().remove(0).lines().map(|l| l.trim().to_owned()).collect()
+}
+
+/// Verifies: [EXTENSION] RULES.md D3578, D3573, D3574. A prepared query's
+/// kept plan, a point read made before its values are known and a plan
+/// learned with its values alike, is listed by the identifier EXPLAIN of
+/// its text with literals gives, and its text is the physical plan that
+/// EXPLAIN shows, each operator described with its expressions, each
+/// literal written `?`. MC/DC of the text is a kept plan planned again
+/// to be shown (its expressions) against the plan as kept (none).
+#[test]
+fn a_kept_plan_has_the_identifier_and_text_explain_gives_its_text_with_literals() {
+    let db = planned();
+    let app = db.session("APP");
+    app.run("CREATE INDEX T_V ON T (V)").unwrap();
+    app.commit().unwrap();
+    let point = app.prepare("SELECT V FROM APP.T WHERE K = ?").unwrap();
+    let learned = app.prepare("SELECT K FROM APP.T WHERE V = ? AND K < 40").unwrap();
+    for v in 1..9 {
+        app.open_prepared(&point, &[number(v)]).unwrap().fetch().unwrap();
+        app.open_prepared(&learned, &[number(v)]).unwrap().fetch().unwrap();
+    }
+    for (text, literal) in [
+        ("SELECT V FROM APP.T WHERE K", "SELECT V FROM APP.T WHERE K = 3"),
+        ("SELECT K FROM APP.T WHERE V", "SELECT K FROM APP.T WHERE V = 3 AND K < 40"),
+    ] {
+        let id = plan_of(&app, text);
+        let explained = app.explain(literal, &Params::new()).unwrap();
+        assert_eq!(explained.lines().last(), Some(format!("-- plan id: {id}").as_str()), "{explained}");
+        let shown: Vec<String> = physical(&explained).into_iter().map(|l| l.replace("= 3", "= ?").replace("< 40", "< ?")).collect();
+        assert_eq!(text_of(&app, &id), shown, "{explained}");
+        assert!(shown.iter().any(|l| l.contains("= ?")), "its expressions: {shown:?}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3578. A statement its session runs for
+/// the first time notes its plan though it reads no CPU clock, so its row
+/// of STATEMENT_STATISTICS shows its plan from its first call, and the plan
+/// is listed. Past STATEMENTS.KEPT, a plan no tally holds is forgotten
+/// first, so every PLAN_ID STATEMENT_STATISTICS shows has its row in
+/// STATEMENT_PLANS. MC/DC of a plan noted is the first call of a text
+/// reading no clock (noted) against a plan a tally holds past the bound
+/// (kept).
+#[test]
+fn every_plan_statistics_show_is_listed_from_a_statements_first_call() {
+    let db = Database::new();
+    // Only a session's first two statements read the clock.
+    db.set_cpu_every(Duration::from_secs(3_600)).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    db.set_setting("STATEMENTS.KEPT", &number(4)).unwrap();
+    let s = db.session("APP");
+    for k in 0..20 {
+        s.run(&format!("INSERT INTO T VALUES ({k}, {})", k % 7)).unwrap();
+    }
+    s.commit().unwrap();
+    for query in [
+        "SELECT K FROM T WHERE V = 3 AND K > 2",
+        "SELECT COUNT(*) FROM T WHERE V < 3",
+        "SELECT V, COUNT(*) FROM T GROUP BY V",
+        "SELECT K FROM T ORDER BY V, K",
+        "SELECT DISTINCT V FROM T",
+        "SELECT MAX(K) FROM T WHERE V = 3 GROUP BY V",
+    ] {
+        rows(&s, query).unwrap();
+    }
+    let id = plan_of(&s, "SELECT MAX(K) FROM T WHERE V");
+    assert_eq!(id.len(), 16, "noted by its first call: {id}");
+    assert_eq!(listed(&s, &id), Some("APP,SHOW".to_owned()));
+    let unlisted = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS S WHERE S.PLAN_ID IS NOT NULL \
+                    AND NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.STATEMENT_PLANS P WHERE P.PLAN_ID = S.PLAN_ID)";
+    assert_eq!(rows(&s, unlisted).unwrap(), ["0"], "every plan shown listed");
+}

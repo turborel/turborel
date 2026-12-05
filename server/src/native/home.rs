@@ -25,7 +25,9 @@
 //! its end, which SERVER shows as the database's CPU_MICROS (RULES.md
 //! D3570). That reads the thread's clock as the home starts and as it ends,
 //! and never as a request runs. A request run apart, on any free thread, is
-//! not clocked, as that would read the clock with each one.
+//! clocked as it runs (`native/served.rs`), which reads the clock twice
+//! for each one. A request runs apart only when no place is free, and
+//! then that is small beside the request.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};

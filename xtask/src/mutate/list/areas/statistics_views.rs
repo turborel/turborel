@@ -1,9 +1,10 @@
 //! The mutations of the statistics views' later columns and views
-//! (RULES.md D3570 to D3577): the plans listed by their identifiers and
+//! (RULES.md D3570 to D3579): the plans listed by their identifiers and
 //! EXPLAIN's plan id, EXPLAIN of a text with `?`s, the key parts of
 //! indexes and the constraints they enforce, the database's threads'
-//! CPU, the login event, a member's time and bytes, and a node's own
-//! positions.
+//! CPU, the login event, a member's time and bytes, a node's own
+//! positions, the plans kept while a tally holds them and described, and
+//! a member's CPU told to the asker.
 
 use super::super::{Mutation, Package};
 
@@ -12,10 +13,14 @@ const LISTED: &str = "statement_plans::a_plan_is_listed_by_its_identifier_and_it
 /// The core's test of a kept plan listed again.
 const KEPT: &str = "statement_plans::a_kept_plan_is_listed_again_once_the_plans_are_forgotten";
 /// The core's unit test of the plans' bound.
-const BOUND: &str = "system::statements::plans::tests::a_plan_is_listed_once_within_its_bound";
+const BOUND: &str = "system::statements::plans::tests::a_plan_is_listed_once_within_its_bound_and_kept_while_held";
+/// The core's test of a kept plan's text and identifier.
+const KEPT_TEXT: &str = "statement_plans::a_kept_plan_has_the_identifier_and_text_explain_gives_its_text_with_literals";
+/// The core's test of a statement's first call listing its plan.
+const FIRST: &str = "statement_plans::every_plan_statistics_show_is_listed_from_a_statements_first_call";
 
 /// The statistics views' mutations, in the order they run.
-pub const STATISTICS_VIEWS: [Mutation; 15] = [
+pub const STATISTICS_VIEWS: [Mutation; 19] = [
     Mutation {
         name: "plans-listed-again",
         package: Package::Core,
@@ -31,9 +36,19 @@ pub const STATISTICS_VIEWS: [Mutation; 15] = [
         package: Package::Core,
         breaks: "one plan more than STATEMENTS.KEPT is kept",
         file: "src/system/statements/plans.rs",
-        original: "while kept.order.len() >= bound {",
-        replacement: "while kept.order.len() > bound {",
+        original: "order.len().saturating_add(1).saturating_sub(bound)",
+        replacement: "order.len().saturating_sub(bound)",
         integration: &[],
+        unit: &[BOUND],
+    },
+    Mutation {
+        name: "plans-held-forgotten",
+        package: Package::Core,
+        breaks: "a plan a tally holds is forgotten past the bound, so a PLAN_ID shown has no row",
+        file: "src/system/statements/plans.rs",
+        original: "let forgotten = over > 0 && held.is_some_and(|h| !h.contains(listed));",
+        replacement: "let forgotten = over > 0 && held.is_some();",
+        integration: &[FIRST],
         unit: &[BOUND],
     },
     Mutation {
@@ -41,9 +56,9 @@ pub const STATISTICS_VIEWS: [Mutation; 15] = [
         package: Package::Core,
         breaks: "the plans forgotten begin no new listing, so a kept plan is never listed again",
         file: "src/system/statements/plans.rs",
-        original: "        self.listing.fetch_add(1, Ordering::Relaxed);",
-        replacement: "        self.listing.load(Ordering::Relaxed);",
-        integration: &[KEPT],
+        original: "        if order.len() < was {\n            self.listing.fetch_add(1, Ordering::Relaxed);",
+        replacement: "        if order.len() < was {\n            self.listing.load(Ordering::Relaxed);",
+        integration: &[],
         unit: &[BOUND],
     },
     Mutation {
@@ -61,9 +76,29 @@ pub const STATISTICS_VIEWS: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a plan is listed as it was made to run, none of its operators described",
         file: "src/db/compiled/plans_listed.rs",
-        original: "            Some(optimized) => super::described_physical(st, optimized).explain(),",
-        replacement: "            Some(_) => physical.explain(),",
+        original: "described().map_or_else(|| physical.explain(), |p| p.explain())",
+        replacement: "described().map_or_else(|| physical.explain(), |_| physical.explain())",
         integration: &[LISTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "kept-plan-undescribed",
+        package: Package::Core,
+        breaks: "a kept plan is listed as it was kept, none of its expressions shown",
+        file: "src/db/compiled/plans_listed.rs",
+        original: "|d| d.plan(st).explain()",
+        replacement: "|_| kept.shown().explain()",
+        integration: &[KEPT_TEXT],
+        unit: &[],
+    },
+    Mutation {
+        name: "first-call-plan-unnoted",
+        package: Package::Core,
+        breaks: "a statement's first call reading no CPU clock notes no plan, so its row shows none",
+        file: "src/txn/stop/activity/tallies.rs",
+        original: "let first = kept > 0 && !lock_builtin(&activity.tallies).by.contains_key(&key);",
+        replacement: "let first = kept == usize::MAX && !lock_builtin(&activity.tallies).by.contains_key(&key);",
+        integration: &[FIRST],
         unit: &[],
     },
     Mutation {
@@ -125,6 +160,16 @@ pub const STATISTICS_VIEWS: [Mutation; 15] = [
         replacement: "            kept.ended = kept.ended.max(thread.spent().min(0));",
         integration: &[],
         unit: &["threads::clocks::tests::the_time_of_threads_clocked_never_falls"],
+    },
+    Mutation {
+        name: "member-cpu-untold",
+        package: Package::Core,
+        breaks: "a member's CPU time of a morsel is read past its place, so the asker adds none",
+        file: "src/exec/parallel/remote/progressed.rs",
+        original: "    if let Some(&nanos) = counts.get(steps.saturating_add(1)) {",
+        replacement: "    if let Some(&nanos) = counts.get(steps.saturating_add(2)) {",
+        integration: &[],
+        unit: &["exec::parallel::remote::progressed::tests::a_members_cpu_time_rides_its_done_counts_into_the_askers_time"],
     },
     Mutation {
         name: "login-told-always",

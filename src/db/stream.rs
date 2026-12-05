@@ -72,7 +72,9 @@ impl Stream {
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
         // [EXTENSION] The plan its statement read rows by (RULES.md D2545, D3573).
-        super::compiled::plans_listed::noted(st, tx.stop.activity(), (&physical, Some(&optimized)));
+        super::compiled::plans_listed::noted(st, tx.stop.activity(), &physical, || {
+            Some(super::compiled::described_physical(st, &optimized))
+        });
         // [DESIGN] Of the columns it reads, its increments reserved are
         // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
@@ -94,11 +96,13 @@ impl Stream {
     pub(super) fn run(st: &Arc<State>, tx: &Txn, run: Run, (reads, slots): (Arc<[QualifiedName]>, Option<Slots>)) -> Result<Stream> {
         // [EXTENSION] The plan its statement read rows by (RULES.md D2545, D3573).
         match &run {
-            Run::Plan(physical) => super::compiled::plans_listed::noted(st, tx.stop.activity(), (physical, None)),
+            Run::Plan(physical, described) => {
+                super::compiled::plans_listed::noted(st, tx.stop.activity(), physical, || described.as_ref().map(|d| d.plan(st)));
+            }
             Run::Point(kept) => super::compiled::plans_listed::noted_kept(st, tx.stop.activity(), kept),
         }
         let (physical, slots, subqueries) = match run {
-            Run::Plan(physical) => (*physical, slots, None),
+            Run::Plan(physical, _) => (*physical, slots, None),
             Run::Point(kept) => {
                 if let Some(point) = kept.point(st) {
                     for t in reads.iter() {

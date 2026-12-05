@@ -1423,6 +1423,8 @@ as the core of its verification approach (§8).
 | D3575 | STATEMENT_PROGRESS shows of each member of a spread part the time and bytes its feed took in, kept from its last message |
 | D3576 | INDEX_COLUMNS lists each key part of each index, and INDEXES names the constraint an index enforces |
 | D3577 | REPLICAS shows on each node's own row the log position it applied and the one it knows committed |
+| D3578 | Every PLAN_ID STATEMENT_STATISTICS shows has its row in STATEMENT_PLANS, a kept plan's text described as EXPLAIN's and its identifier that of EXPLAIN of its text with literals |
+| D3579 | CPU_MICROS counts requests run apart from a home, login checks and parts served, and a member tells each spread morsel's CPU to the asker, which adds it |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
@@ -43166,10 +43168,9 @@ as D2542 measured, so a server whose homes live for minutes pays far less
 than a microsecond a second for each, and a SELECT of SERVER with a few
 hundred threads live pays about a millisecond. Reading the clocks at
 each statement, as a request run apart would need, costs those 5
-microseconds on every statement, so a request
-that found no home and ran on any free thread is not counted, and the
-monitoring chapter says so. A part spread to members and run on their
-own threads is counted on theirs, not here. A live thread's time is kept
+microseconds on every statement, so a request run at home reads none.
+A request that found no home, a login's check, and a member's part
+served are counted as they run (D3579). A live thread's time is kept
 as the most read, so a read that fails, of a thread ending, never takes
 it back, and the time never falls. It is counted from when the database
 was made, through a close and an opening again in place, as its jobs
@@ -43229,9 +43230,8 @@ planned again from the statement's optimized plan, to be shown, its
 identifier the same as the plan is the same. That costs a planning only
 as a plan is first listed, outside the lock, and that planning, made
 only to be shown, is not counted among a thread's plannings (D613), as
-an EXPLAIN's is not. A kept plan holds no
-optimized plan, so its text is its operators with their tables, indexes
-and estimates, without their expressions.
+an EXPLAIN's is not. A kept plan's text is planned again so too, from
+what it keeps to plan it with (D3578).
 
 Listing costs no statement of a busy session more than about one a
 second. A plan not kept is hashed only by a statement that reads the CPU
@@ -43241,8 +43241,8 @@ keeps the listing it was last listed in, a count the plans begin at 1
 and move on as they are forgotten. Its execution compares that count
 with the listing now, one load each, and only its first execution in a
 listing lists it (`Kept::unlisted`). STATEMENTS.KEPT bounds the plans as
-it bounds the tallies. Past it the plan listed first is forgotten, to be
-listed again as a statement next notes it, and setting it to 0 forgets
+it bounds the tallies. Past it the plans listed first that no tally holds
+are forgotten (D3578), and setting it to 0 forgets
 them all and begins the next listing, so each kept plan lists itself
 again at its next execution. Like the tallies they are held in memory
 alone and begun anew as the database opens. The owner and a holder of
@@ -43324,6 +43324,75 @@ driver's lock, as the lags are. The test finds each node's own row alone
 showing them, and once caught up every node having applied the log
 through where the primary has it committed, each knowing it committed
 through some of what it applied (`server/test/replication.rs`).
+
+#### D3578. Every PLAN_ID STATEMENT_STATISTICS shows has its row in STATEMENT_PLANS, a kept plan's text described as EXPLAIN's and its identifier that of EXPLAIN of its text with literals
+
+STATEMENT_PLANS listed a plan as a statement noted it (D3573), but three
+gaps let a reader find a plan it could not read. Past STATEMENTS.KEPT the
+plan listed first was forgotten while a statement's row still showed
+it, and a kept plan forgotten so was never listed again, as its listing
+had not moved on. A plan not kept was noted only by a call that read the
+CPU clock, so a statement's row could go without its plan for a while.
+And a kept plan's text was its operators without their expressions, as
+it held nothing to describe them by.
+
+So a plan a tally holds is never forgotten. Past the bound, the plans
+listed first that no tally holds, of a live session or of those ended,
+are forgotten, and the next listing begins, so each kept plan's next
+execution looks once whether its plan is listed, and lists it if not.
+The plans the tallies hold are gathered outside the plans' lock, and only
+as a plan is listed past the bound. While the tallies hold more plans
+than the bound, as many are kept, each session's tallies being bounded
+themselves. A statement whose text its session runs for the first time
+notes its plan as a call that reads the clock does, which a look in the
+session's own tallies, under their lock, tells as it begins. A tally
+takes its plan from a run that listed it, so its PLAN_ID has its row
+before it shows, from its first call.
+
+A kept plan holds, while plans are kept, what it was made of, its
+statement with its slots and the values that chose its paths, and is
+planned again from it to be listed, each operator described as EXPLAIN
+describes it (`Described`). A plan run while a prepared statement learns
+holds its optimized plan likewise. Each is planned again only as its
+identifier is first listed in a listing, so no other execution plans
+anything for it. A plan made with slots has the shape EXPLAIN of its
+text with literals gives, as it is kept only if its paths follow no
+value, or once plans made with values agree with it (D422), and its
+identifier hashes nothing else (D2545). The tests list a prepared point
+read's plan and a plan a prepared query learned, by the identifier
+EXPLAIN of their texts with literals gives, their texts that EXPLAIN's
+physical plan, and find a statement's first call listing its plan and
+every PLAN_ID listed past a small bound
+(`test/integration/statement_plans.rs`), and the plans held kept past
+the bound (`system/statements/plans.rs`).
+
+#### D3579. CPU_MICROS counts requests run apart from a home, login checks and parts served, and a member tells each spread morsel's CPU to the asker, which adds it
+
+CPU_MICROS left out a request that found no connection home free and ran
+on any free thread, a login's check, and the work of a part spread to
+members (D3570). Each of the first two serves one database while it
+runs, so its thread is clocked as that database's while it does, two
+reads of its scheduler's file for each, paid only by a request that found
+no place, and by a login, each far longer than the reads. A member
+serving a part clocks the thread that serves it and the thread that runs
+its morsels as its own database's, beside its pool's workers that read
+them.
+
+The asking node's database is where the query runs, so its CPU_MICROS
+holds the CPU its spread parts took on the members too. A member reads
+the CPU clock of the thread that runs each morsel as it begins and ends
+it, and tells the nanoseconds after the rows its scans read, one more
+count at the end of the done message's counts (D2645), when its system
+tells a thread's CPU time. The message's form is as it was, an older node
+leaves the count unread, and an older member tells none. The asker adds
+it to its database's time as it takes the morsel's rows. So the asker's
+count holds each morsel whose rows it took, and the member's own count
+holds the same work, as its threads did it. A morsel the asker took back
+to read itself, or whose done message never came, is counted on the
+member alone. The tests read a done message with the time back whole, an
+older node taking its step's count alone, and the asker adding the time
+told and none of a message without it
+(`exec/parallel/remote/progressed.rs`).
 
 #### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
 

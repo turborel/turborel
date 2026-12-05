@@ -138,6 +138,37 @@ pub(super) fn described_physical(st: &State, optimized: &LogicalPlan) -> Plan {
     crate::physical::transferred(st, &seen, crate::physical::parallel(st, &seen, physical))
 }
 
+/// \[EXTENSION\] As `described_physical`, of the plan of a table's rows
+/// read to change them, which is not marked to run in parallel (RULES.md
+/// D3578).
+pub(super) fn described_rows(st: &State, optimized: &LogicalPlan) -> Plan {
+    PhysicalPlanner::describing(st).plan_seeing(optimized, Some(&Seen::default()))
+}
+
+/// \[EXTENSION\] As `plan_slotted` of `values` if given, else as `plan`,
+/// each operator described as EXPLAIN shows it. A kept query's plan is
+/// planned so again only as STATEMENT_PLANS lists it (RULES.md D3578).
+pub(super) fn described_query(st: &State, logical: LogicalPlan, values: Option<&[Value]>) -> Plan {
+    let planner = values.map_or_else(|| PhysicalPlanner::describing(st), |v| PhysicalPlanner::slotted(st, v).shown());
+    planned((st, &Seen::default()), logical, planner, None).2
+}
+
+/// \[EXTENSION\] As `plan_written_slotted` of `values` if given, else as
+/// `plan_written`, each operator described as EXPLAIN shows it, as
+/// `described_query` plans a kept query (RULES.md D3578).
+pub(super) fn described_written(st: &State, logical: LogicalPlan, values: Option<&[Value]>) -> Plan {
+    let seen = Seen::default();
+    let planner = || values.map_or_else(|| PhysicalPlanner::describing(st), |v| PhysicalPlanner::slotted_raising(st, v).shown());
+    let logical = fixed_outer(logical);
+    let (optimized, _) = plugged::optimize((st, &seen), logical.clone(), (None, WRITTEN_ACCESS_OFF));
+    let physical = planner().plan_seeing(&optimized, Some(&seen));
+    if is_table_access(&physical) {
+        return physical;
+    }
+    let found = located::located(optimized).unwrap_or_else(|| plugged::optimize((st, &seen), logical, (None, ROW_ACCESS_OFF)).0);
+    planner().plan_seeing(&found, Some(&seen))
+}
+
 /// As `plan`, to show. Each operator of the physical plan is described, as
 /// EXPLAIN shows it (`physical/shown.rs`).
 fn described(st: &State, logical: LogicalPlan) -> (LogicalPlan, Vec<&'static str>, Plan) {

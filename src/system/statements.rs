@@ -46,6 +46,7 @@ use super::{Seen, SystemTable, counted, cut_at, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::clock::{Clock, SystemClock};
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
 use crate::storage::Row;
 use crate::sync::{lock_builtin, read_builtin, write_builtin};
@@ -201,7 +202,21 @@ impl Statements {
         }
         let (user, text) = make();
         let listed = ListedPlan { user, text, at: utc_of_unix(read_builtin(&self.clock).now()) };
-        self.plans.list(id, bound, || listed);
+        // Past the bound, the plans no tally holds are found, outside the
+        // plans' lock, to be forgotten first (RULES.md D3578).
+        let held = self.plans.full(bound).then(|| self.held_plans());
+        self.plans.list(id, (bound, held.as_ref()), || listed);
+    }
+
+    /// \[EXTENSION\] The plans a tally holds now, of a live session or of
+    /// those ended (RULES.md D3578).
+    fn held_plans(&self) -> Xxh3Set<u64> {
+        let live = lock_builtin(&self.live);
+        let mut held: Xxh3Set<u64> = lock_builtin(&self.ended).plans().collect();
+        for tallies in live.iter() {
+            held.extend(lock_builtin(tallies).plans());
+        }
+        held
     }
 
     /// Forgets every tally, and every plan listed.

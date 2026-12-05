@@ -4,6 +4,8 @@
 //! the blocking pool. A session's end runs on any free thread too
 //! (`native.rs`).
 
+use turborel::db::Database;
+
 use super::home::{Home, Job, KEPT};
 use super::lent::{Loan, Running};
 use super::requests::Work;
@@ -35,9 +37,14 @@ impl Served {
 
     /// Runs it on any free thread of the blocking pool. It is not waited
     /// for, as the loan comes back once it is done. A runtime stopping drops
-    /// it unrun, which gives the loan back failed.
-    fn apart(self) {
-        drop(tokio::task::spawn_blocking(move || self.run_on(false)));
+    /// it unrun, which gives the loan back failed. \[EXTENSION\] The thread
+    /// is clocked as `db`'s while it runs, as it serves that database alone
+    /// meanwhile (RULES.md D3570).
+    fn apart(self, db: Database) {
+        drop(tokio::task::spawn_blocking(move || {
+            let _clocked = db.cpu_clocked();
+            self.run_on(false);
+        }));
     }
 }
 
@@ -48,7 +55,7 @@ pub(super) fn homed(home: &mut Option<Home<Served>>, services: &Services, served
     let Some(served) = sent(home.as_ref(), served) else { return };
     *home = services.hot().map(|place| Home::open(place, KEPT, Some(services.served().db.clone())));
     if let Some(served) = sent(home.as_ref(), served) {
-        served.apart();
+        served.apart(services.served().db.clone());
     }
 }
 

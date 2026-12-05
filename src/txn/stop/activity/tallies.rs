@@ -256,6 +256,12 @@ impl Tallies {
         self.by.values()
     }
 
+    /// \[EXTENSION\] The plan each holds, of those that noted one (RULES.md
+    /// D3578).
+    pub fn plans(&self) -> impl Iterator<Item = u64> + '_ {
+        self.by.values().map(|t| t.spent.plan).filter(|p| *p != 0)
+    }
+
     /// How many there are.
     pub fn len(&self) -> usize {
         self.by.len()
@@ -311,9 +317,16 @@ pub struct Tallied {
 impl Tallied {
     /// The run of `text` by `user`, of `activity`'s session, begun at
     /// `began` while `kept` tallies are kept. No plan is noted of it yet.
+    /// \[EXTENSION\] One its session tallies for the first time notes its
+    /// plan, so its tally shows its plan from its first call, and the plan
+    /// is listed as it is noted (RULES.md D3578). That looks in the
+    /// session's own tallies, under their lock, which no other session
+    /// takes but a reader of STATEMENT_STATISTICS.
     pub fn of(activity: &Activity, text: &Text, (user, kept): (&str, usize), began: i64) -> Tallied {
         activity.take_plan();
         let key = (text.key(), activity.user.of(&activity.tallies, user));
+        let first = kept > 0 && !lock_builtin(&activity.tallies).by.contains_key(&key);
+        activity.noting.store(first, Ordering::Relaxed);
         Tallied { key, counts: activity.counts(), waited: activity.waited(), kept, began }
     }
 
@@ -329,6 +342,7 @@ impl Tallied {
         let [_, _, worker] = spent.waits;
         let waits = [lock.saturating_sub(self.waited.0), io.saturating_sub(self.waited.1), worker];
         let spent = Spent { waits, plan: activity.take_plan(), ..spent };
+        activity.noting.store(false, Ordering::Relaxed);
         let run = Run { micros, rows, read, spilled, last: self.began, spent };
         let named = || lock_builtin(&activity.statement).as_ref().map(|(t, _)| Arc::clone(t)).filter(|t| t.key() == self.key.0);
         lock_builtin(&activity.tallies).ran(self.key, &run, self.kept, named);

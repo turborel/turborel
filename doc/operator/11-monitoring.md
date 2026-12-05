@@ -308,9 +308,9 @@ STATEMENT_PLANS gives the text of each plan a statement noted, by the
 PLAN_ID that STATEMENT_STATISTICS and STATEMENT_PROGRESS show. Its text
 is the physical plan [EXPLAIN](../sql/statements/explain.md) shows, each
 literal written `?`, so it holds no value a statement ran with. The plan
-a prepared statement keeps shows its operators with their tables,
-indexes and estimates, without their expressions. EXPLAIN of a query ends
-with a line giving that plan's identifier too.
+a prepared statement keeps is shown so too, and has the identifier
+EXPLAIN gives of its text with literals. EXPLAIN of a query ends with a
+line giving that plan's identifier.
 
 | Column | |
 |---|---|
@@ -320,12 +320,14 @@ with a line giving that plan's identifier too.
 | FIRST_NOTED | when it was noted first, by the database's clock |
 
 A plan is listed as a statement notes it, a plan kept for a prepared
-statement at its first run, another by a call that reads the CPU clock,
-so a plan run seldom may show in STATEMENT_STATISTICS before it shows
-here. Listing takes no statement of a busy session more time than about
-one a second. STATEMENTS.KEPT bounds the plans kept as it bounds the
-statements, past it the plan listed first is forgotten, and setting it to
-0 forgets them all. They are kept in memory alone, as the statistics are.
+statement at its first run, another by the first call of its statement
+in a session or a call that reads the CPU clock. A statement's row in
+STATEMENT_STATISTICS takes its plan from a call that listed it, so every
+PLAN_ID there has its row here. A plan is planned again to be shown once,
+as it is first listed, and no other call plans anything for it.
+STATEMENTS.KEPT bounds the plans kept as it bounds the statements. Past
+it the plans listed first that no statement's row shows are forgotten,
+and setting it to 0 forgets them all. They are kept in memory alone, as the statistics are.
 The owner and a holder of MONITOR see every text, and another user the
 text of the plans its own statements noted first.
 
@@ -425,13 +427,21 @@ counted from its first message.
 CPU_MICROS is the CPU time of the threads that serve the database
 alone, its executor's workers, its background jobs, and each
 connection's home, the thread that runs the connection's requests while
-it keeps it busy. So a server serving several databases tells which
-one spends the processors. Each thread reads its clock as it begins and
-as it ends, and a reader of SERVER reads each live one, so no statement
-pays for it. A request that found no home free and ran on any free
-thread of the server is not counted, nor the work of a part spread to
-other members, which counts on theirs. It is told on Linux alone, and
-is NULL elsewhere.
+it keeps it busy. A request that found no home free and ran on any free
+thread of the server is counted as it runs, and so is a login's check.
+So a server serving several databases tells which one spends the
+processors. Each thread reads its clock as it begins and as it ends,
+and a reader of SERVER reads each live one, so a statement run at home
+pays nothing for it.
+
+A part of a query spread to other members runs on their threads, which
+count it on their own rows. Each member also tells the node that asked
+the CPU each morsel took, and that node adds it to its own CPU_MICROS as
+it takes the morsel's rows. So the asking node's count holds the whole
+of its queries, and the two nodes' counts both hold the spread work. A
+morsel the asking node read itself after all, or that a member of an
+older release ran, is counted on the member alone. It is told on Linux
+alone, and is NULL elsewhere.
 
 ## Table and index statistics
 

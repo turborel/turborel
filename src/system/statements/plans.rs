@@ -3,9 +3,9 @@
 //! PLAN_ID STATEMENT_STATISTICS and STATEMENT_PROGRESS show. A row is a
 //! plan, its text the physical plan EXPLAIN shows, each literal written
 //! `?` as a monitor's EXPLAIN writes it, so it holds no value a statement
-//! was run with. A kept plan's text is its operators with their tables,
-//! indexes and estimates, without their expressions
-//! (`db/compiled/plans_listed.rs`). It names the user whose statement
+//! was run with. Each operator is described as EXPLAIN describes it, a kept
+//! plan's too, as it is planned again to be listed
+//! (`db/compiled/plans_listed.rs`, RULES.md D3578). It names the user whose statement
 //! noted it first and when, by the database's clock.
 //!
 //! A plan is listed as a statement notes its identifier (RULES.md D2545).
@@ -18,8 +18,11 @@
 //! statement of a busy session waits on it but about one a second.
 //!
 //! STATEMENTS.KEPT bounds the plans, as it bounds the tallies. Past it the
-//! plan listed first is forgotten, to be listed again as a statement next
-//! notes it. 0 keeps none, and setting it to 0 forgets them, as it forgets
+//! plans listed first that no tally holds are forgotten, and a kept plan
+//! forgotten is listed again as it next runs (RULES.md D3578). A plan a
+//! tally holds is never forgotten while it does, so every PLAN_ID
+//! STATEMENT_STATISTICS shows has its row here. As a tally takes its plan
+//! from a run that listed it, the row is here before the identifier shows. 0 keeps none, and setting it to 0 forgets them, as it forgets
 //! the tallies. The plans are held in memory alone, as the tallies are.
 //!
 //! The database's owner, and a holder of MONITOR, see every plan's text.
@@ -35,7 +38,7 @@ use super::super::{Seen, SystemTable, cut_at, identifier, text, text_column};
 use super::{KEY_DIGITS, hex_key, time};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
-use crate::hash::xxhash::Xxh3Map;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::storage::Row;
 use crate::sync::lock_builtin;
 use crate::value::Value;
@@ -87,8 +90,12 @@ impl Plans {
     }
 
     /// Lists the plan `id`, unless it is listed, as `make` makes it, while
-    /// `bound` plans are kept. Past them, the one listed first is forgotten.
-    pub(crate) fn list(&self, id: u64, bound: usize, make: impl FnOnce() -> Listed) {
+    /// `bound` plans are kept. Past them, those listed first that no tally
+    /// holds, as `held` says, are forgotten, none if it says nothing, and the next listing begins,
+    /// so a kept plan forgotten is listed again as it next runs. A plan a
+    /// tally holds is not, so while the tallies hold more plans than the
+    /// bound, as many are kept, each tally bounded itself (RULES.md D3578).
+    pub(crate) fn list(&self, id: u64, (bound, held): (usize, Option<&Xxh3Set<u64>>), make: impl FnOnce() -> Listed) {
         if bound == 0 {
             return;
         }
@@ -96,12 +103,29 @@ impl Plans {
         if kept.by_id.contains_key(&id) {
             return;
         }
-        while kept.order.len() >= bound {
-            let Some(first) = kept.order.pop_front() else { break };
-            kept.by_id.remove(&first);
+        let Kept { by_id, order } = &mut *kept;
+        let (was, mut over) = (order.len(), order.len().saturating_add(1).saturating_sub(bound));
+        if over > 0 {
+            order.retain(|listed| {
+                let forgotten = over > 0 && held.is_some_and(|h| !h.contains(listed));
+                if forgotten {
+                    by_id.remove(listed);
+                    over = over.saturating_sub(1);
+                }
+                !forgotten
+            });
         }
-        kept.by_id.insert(id, make());
-        kept.order.push_back(id);
+        if order.len() < was {
+            self.listing.fetch_add(1, Ordering::Relaxed);
+        }
+        by_id.insert(id, make());
+        order.push_back(id);
+    }
+
+    /// Whether `bound` plans or more are listed, so the next one listed
+    /// forgets one.
+    pub(crate) fn full(&self, bound: usize) -> bool {
+        lock_builtin(&self.kept).order.len() >= bound
     }
 
     /// Whether the plan `id` is listed.
@@ -169,26 +193,40 @@ mod tests {
         Listed { user: Some(Arc::from("U")), text: text.to_owned(), at }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D3573. A plan is listed once, the
-    /// text it was first listed with kept. Past the bound, the plan listed
-    /// first is forgotten. A bound of 0 lists none. Forgetting them all
-    /// begins the next listing, so a kept plan listed before is listed
-    /// again. MC/DC of a plan listed is a bound of none (not listed) against
-    /// a plan listed already (not listed again) against neither (listed).
+    /// Verifies: [EXTENSION] RULES.md D3573, D3578. A plan is listed once,
+    /// the text it was first listed with kept. Past the bound, the plan
+    /// listed first that no tally holds is forgotten, and the next listing
+    /// begins, so a kept plan forgotten is listed again. One a tally holds
+    /// is kept, past the bound if every one is held, and none is forgotten
+    /// with nothing told of what is held. A bound of 0 lists none.
+    /// Forgetting them all begins the next listing too. MC/DC of a plan
+    /// listed is a bound of none (not listed) against a plan listed already
+    /// (not listed again) against neither (listed), and of a plan forgotten
+    /// is one past the bound and not held (forgotten) against one held, and
+    /// one within the bound (both kept).
     #[test]
-    fn a_plan_is_listed_once_within_its_bound() {
+    fn a_plan_is_listed_once_within_its_bound_and_kept_while_held() {
         let plans = Plans::default();
-        plans.list(1, 2, || listed("A", 10));
-        plans.list(1, 2, || listed("B", 20));
-        plans.list(2, 2, || listed("C", 30));
-        plans.list(3, 0, || listed("D", 40));
+        let none = Xxh3Set::default();
+        plans.list(1, (2, Some(&none)), || listed("A", 10));
+        plans.list(1, (2, Some(&none)), || listed("B", 20));
+        plans.list(2, (2, None), || listed("C", 30));
+        plans.list(3, (0, Some(&none)), || listed("D", 40));
         let texts = |p: &Plans| p.all().into_iter().map(|(id, l)| (id, l.text)).collect::<Vec<_>>();
         assert_eq!(texts(&plans), [(1, "A".to_owned()), (2, "C".to_owned())], "listed once, none of a bound of 0");
-        plans.list(3, 2, || listed("E", 50));
-        assert_eq!(texts(&plans), [(2, "C".to_owned()), (3, "E".to_owned())], "the first forgotten past the bound");
+        assert!(plans.full(2) && !plans.full(3));
+        let held: Xxh3Set<u64> = [1].into_iter().collect();
         let before = plans.listing();
+        plans.list(3, (2, Some(&held)), || listed("E", 50));
+        assert_eq!(texts(&plans), [(1, "A".to_owned()), (3, "E".to_owned())], "the first not held forgotten");
+        assert_eq!(plans.listing(), before.saturating_add(1), "listed again as it next runs");
+        let all: Xxh3Set<u64> = [1, 3].into_iter().collect();
+        plans.list(4, (2, Some(&all)), || listed("F", 60));
+        plans.list(5, (3, None), || listed("G", 70));
+        assert_eq!(plans.all().len(), 4, "each held kept past the bound");
+        assert_eq!(plans.listing(), before.saturating_add(1), "none forgotten");
         plans.clear();
         assert!(plans.all().is_empty());
-        assert_eq!(plans.listing(), before.saturating_add(1), "the next listing");
+        assert_eq!(plans.listing(), before.saturating_add(2), "the next listing");
     }
 }

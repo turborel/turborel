@@ -114,6 +114,9 @@ pub(super) struct Remote {
     /// \[EXTENSION\] The count of the pipeline's scan, which each member's
     /// rows read are told beside (RULES.md D2645).
     watch: crate::physical::Watch,
+    /// \[EXTENSION\] The database's clock, to which each member's CPU
+    /// time of a morsel is added (RULES.md D3579).
+    clocks: Arc<crate::threads::Clocks>,
 }
 
 impl Remote {
@@ -167,7 +170,7 @@ impl Remote {
         // member opens is read twice. One declined or lost is read here and
         // noted so, as EXPLAIN ANALYZE shows.
         shared.answered();
-        Some(Remote { shared, watch })
+        Some(Remote { shared, watch, clocks: Arc::clone(db.jobs.workers().clocks()) })
     }
 
     /// The rows morsel `n` gave on a member, what its counted steps
