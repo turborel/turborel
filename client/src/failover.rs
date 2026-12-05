@@ -49,6 +49,9 @@ const DRAW_SHIFT: u32 = 33;
 /// node, as a node sends a client to the writer its range's claim names.
 const SENDS: u32 = 3;
 
+/// What gives the ways to reach a host, each with what it is called.
+type Targets<'a> = dyn Fn(&Host) -> Vec<(String, Result<Target>)> + 'a;
+
 /// A seed of the system's randomness, by the standard library alone. It
 /// is a hasher of random keys, finished over nothing.
 fn seed() -> u64 {
@@ -174,7 +177,7 @@ impl Settings {
     /// it is a refusal of SQLSTATE 08T03 naming one, sent on again as far
     /// as `SENDS` times; else `failure` (RULES.md D3610). The node is
     /// reached over its `targets`, as a host of the settings is.
-    fn sent(&self, failure: Failure, targets: &dyn Fn(&Host) -> Vec<(String, Result<Target>)>) -> Result<Connected> {
+    fn sent(&self, failure: Failure, targets: &Targets<'_>) -> Result<Connected> {
         let mut failure = failure;
         for _ in 0..SENDS {
             let Some(host) = sent_on(&failure).and_then(|address| sent::host_of(&address)) else { return Err(failure) };

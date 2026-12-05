@@ -10,13 +10,19 @@
 //! claim, an append whose answer was lost or whose member failed part way
 //! told failed or left in doubt for
 //! its own sync alone, a writer that
-//! does not serve again after a failed try or stops on a node behind, and a whole number given a text setting on the command line (RULES.md
-//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114, D3115, D3116).
+//! does not serve again after a failed try or stops on a node behind, a whole number given a text setting on the command line, a
+//! node serving a range it does not write, a range attribute read
+//! without its capability, a refusal not followed to the writer, a range
+//! serving keys past its bounds or while they move, a split copying
+//! before it narrows the source, a batch copied twice, and a range merged
+//! away left unforwarded (RULES.md R-TEST-9, D3101, D3102, D3103, D3106,
+//! D3109, D3110, D3114, D3115, D3116, D3610, D3611, D3612, D3613, D3614,
+//! D3615, D3616).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 21] = [
+pub const CLUSTER: [Mutation; 29] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -232,5 +238,85 @@ pub const CLUSTER: [Mutation; 21] = [
         replacement: "        if status.nonce != self.nonce {",
         integration: &[],
         unit: &["cluster::tests::simulated::a_writer_told_of_no_claim_by_a_node_behind_serves_again"],
+    },
+    Mutation {
+        name: "cluster-routing-any-range",
+        package: Package::Turboreld,
+        breaks: "a compute node serves a connection naming a range it does not write",
+        file: "server/src/cluster/routing.rs",
+        original: "            if ranges(db)? == [range] {",
+        replacement: "            if ranges(db)?.len() == 1 {",
+        integration: &["cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-range-without-capability",
+        package: Package::Server,
+        breaks: "a server reads the attribute range of a client that did not ask for range, refusing a client of an earlier release",
+        file: "server/src/native/routed.rs",
+        original: "    if !capabilities.iter().any(|asked| asked == RANGE) {",
+        replacement: "    if false {",
+        integration: &["ranges::moves::a_server_of_no_cluster_refuses_a_connection_naming_a_range"],
+        unit: &["native::routed::tests::a_hello_names_a_range_only_asking_for_range"],
+    },
+    Mutation {
+        name: "cluster-refusal-not-followed",
+        package: Package::Client,
+        breaks: "a client takes no refusal as sending it on to the range's writer",
+        file: "client/src/failover/sent.rs",
+        original: "    if failure.sqlstate != SqlState::RANGE_ELSEWHERE.as_str() {",
+        replacement: "    if true {",
+        integration: &[],
+        unit: &["failover::sent::tests::a_refusal_sends_a_connection_on_to_the_writer"],
+    },
+    Mutation {
+        name: "cluster-bounds-ignored",
+        package: Package::Client,
+        breaks: "a range serving runs a step on a key past its bounds",
+        file: "client/src/ranges/bounds.rs",
+        original: "            let Some(key) = key.filter(|key| !bounds.takes(key)) else { return Ok(None) };",
+        replacement: "            let Some(key) = key.filter(|_| false) else { return Ok(None) };",
+        integration: &[],
+        unit: &["ranges::bounds::tests::a_step_runs_where_the_bounds_take_its_key"],
+    },
+    Mutation {
+        name: "cluster-moving-served",
+        package: Package::Client,
+        breaks: "a range keys move to or from serves steps on them",
+        file: "client/src/ranges/bounds.rs",
+        original: "        State::Incoming | State::Merging => Ok(Some(Away::Moving)),",
+        replacement: "        State::Incoming | State::Merging => Ok(None),",
+        integration: &[],
+        unit: &["ranges::bounds::tests::a_step_runs_where_the_bounds_take_its_key"],
+    },
+    Mutation {
+        name: "cluster-split-unnarrowed",
+        package: Package::Server,
+        breaks: "a split copies keys while the source still serves them, then removes them from it",
+        file: "client/src/ranges/moves.rs",
+        original: "                    self.split_ends((source, &from), (at, target), &to)?;",
+        replacement: "                    let _ = (&from, at, target);",
+        integration: &["ranges::moves::ranges_split_and_merge_under_transfers_losing_and_doubling_no_row"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-copy-twice",
+        package: Package::Server,
+        breaks: "a batch of a move copied again is refused for the rows it copied before",
+        file: "client/src/ranges/moves.rs",
+        original: "            run(c, &removed)?;",
+        replacement: "            let _ = &removed;",
+        integration: &["ranges::moves::a_move_cut_off_is_finished_by_running_it_again"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-merge-unforwarded",
+        package: Package::Server,
+        breaks: "a range merged away is left merging, holding every step on it back",
+        file: "client/src/ranges/moves.rs",
+        original: "                let forwarded = Bounds { state: State::Forwarded, ..given.clone() };",
+        replacement: "                let forwarded = Bounds { state: State::Merging, ..given.clone() };",
+        integration: &["ranges::moves::ranges_split_and_merge_under_transfers_losing_and_doubling_no_row"],
+        unit: &[],
     },
 ];

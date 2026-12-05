@@ -97,11 +97,55 @@ A transaction within one range runs on that range's compute node as on
 any database. A transaction over several ranges is run by its client,
 through `turborel_client::ranges`, which keeps a schema of tables in
 each range (RANGES unless named) and coordinates the ranges' compute
-nodes. Its client says which range holds each key and how to connect
-to each range's writer. A transaction so run is serializable. One
-refused for a conflict is rolled back and is run again, as SQLSTATE
-40001 says. One whose commit was asked and never answered may have
-committed, and is told so. The Client Reference has the calls.
+nodes. A transaction so run is serializable. One refused for a conflict
+is rolled back and is run again, as SQLSTATE 40001 says. One whose
+commit was asked and never answered may have committed, and is told so.
+The Client Reference has the calls.
+
+## Sending clients to their range
+
+A client need not know which compute node writes which range. A
+connection that names its range, by the connection setting `range` or
+through the ranges client, may be made to any compute node. A compute
+node that writes that range serves it. Any other asks the log nodes
+which node writes the range now and refuses the connection with
+SQLSTATE 08T03, the writer's CLUSTER.ADDRESS its detail, and the client
+connects there. So a client is told one compute node, or a few, and
+finds every writer, wherever a writer is started or moved. The node
+never carries the connection on itself, since each range keeps its own
+users and the client signs in to the writer as to any database. A
+connection URI names the range so, `turborel://app@compute1:7422/?range=2`
+([Connecting](../client/04-library-connections.md)).
+
+A server that is no node of a cluster refuses a connection naming a
+range with SQLSTATE 08004. A connection that does not name a range is
+served by any server as before.
+
+## Splitting and merging ranges
+
+A range may be given bounds, the keys of the ranges client it holds,
+from its lowest key up to the key past its last. A client asks a range
+for a key, and a range that does not hold the key tells the client the
+range toward it and what it holds itself, so the client goes there and
+remembers. Bounds are given once, to one range that then holds every
+key, and later splits and merges divide them. A range that keeps no
+bounds holds the keys its client's own route sends it, as before.
+
+A split moves the keys of one range from a key up to another range,
+which holds nothing and was made by its page node already. A merge
+moves every key and record of a range into the range next below it.
+Both run while transactions run. A key is held by one range at every
+moment, and a step on a key being moved waits until the move commits
+the batch that holds it. A transaction that read keys a move changed
+is refused with SQLSTATE 40001 and is run again. A split or a merge cut
+off by a failure is finished by running it again. A range merged away
+holds nothing from then on and sends every step to the range it was
+merged into, and its number is never given keys again, since a
+transaction's record may still name it. Its page node keeps it.
+
+Splits and merges are calls of the ranges client, `split`, `merge` and
+`bound`, which the Client Reference has. Every client of ranges that
+keep bounds must be of a release that reads them.
 
 ## When a node fails
 

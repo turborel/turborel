@@ -173,8 +173,8 @@ fn not_a_target(target: u64) -> RangeError {
 
 /// Whether the range `c` is connected to holds no row and no record.
 fn empty(c: &mut Connection<TcpStream>, schema: &str) -> Result<bool> {
-    let count = |c: &mut Connection<TcpStream>, table: &str| -> Result<u64> {
-        Ok(rows(c, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
+    let count = |on: &mut Connection<TcpStream>, table: &str| -> Result<u64> {
+        Ok(rows(on, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
     };
     let (keys, records) = (count(c, "KV")?, count(c, "TXNS")?);
     Ok(keys == 0 && records == 0)

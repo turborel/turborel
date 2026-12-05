@@ -1315,6 +1315,15 @@ as the core of its verification approach (§8).
 | D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
 | D3115 | An append whose answer was lost is settled before the database is told |
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
+| D3610 | A connection naming its range is sent on to the range's writer, never carried on |
+| D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
+| D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
+| D3613 | A step on a key a range does not hold is sent on toward it, and the client learns |
+| D3614 | A split narrows the source before it copies, and serves the target after |
+| D3615 | A merge copies into the range below, widens it, and forwards the range merged away |
+| D3616 | A key being moved is held back by the target, never served twice |
+| D3617 | A range merged away is never given keys again |
+| D3618 | Splits and merges are calls of the ranges client, not SQL statements |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41241,6 +41250,125 @@ the range. Another writer holds it only when a log node tells of a claim
 of another's later than the node's own latest. A log node behind the
 group may tell of none, or of an earlier writer's, and its word is asked
 again rather than taken to stop the node.
+
+#### D3610. A connection naming its range is sent on to the range's writer, never carried on
+
+A client of a cluster had to know which compute node wrote each range.
+A writer moves as compute nodes are started, stopped or replaced, so
+that knowledge went stale. Now a connection may name its range, and any
+compute node takes it. A node that writes the range serves it. Any other
+asks the log nodes for the range's claim, whose leader is the writer's
+CLUSTER.ADDRESS, and refuses the connection before sign-in with SQLSTATE
+08T03, SQLCODE -919, the address its detail. The client connects there.
+The node does not carry the session on to the writer itself. Each range
+is a database of its own, with its own users (D3108), a SCRAM proof
+binds the channel the client opened, and a node carrying every byte of
+another's sessions would double their path. A refusal costs one round
+trip, once, as the client keeps the writer it found. A server of no
+cluster refuses a connection naming a range with 08004, as one naming a
+database it does not serve. The client library follows 08T03 by the
+connection setting `range`, at most three sends in a row, and by
+`ranges::through`, which keeps the writer it found for each range.
+
+#### D3611. The range a connection names travels as a Hello attribute under the capability `range`
+
+A new tag of Hello would be read by no server of an earlier release,
+which fails a connection carrying a tag it does not take. A Hello
+attribute is read by every server and shown, and a client asks for the
+capability `range` to say the attribute means a range. A server acts on
+the attribute only when the capability is asked, so a client of an
+earlier release that happened to send an attribute of that name is
+served as before. A client asks for `range` only when it names a range,
+as `compression` is asked only when wanted, so the capabilities a client
+of this release asks by default are those it asked before. Protocol
+version 1 grows only so.
+
+#### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
+
+A key's range was the client's `Route`, a function each client held, so
+no range could give keys away while clients ran. Now a range may keep
+its bounds in the table BOUNDS of the client's schema, one row of its
+state, its lowest key, the key past its last or none, the ranges below
+and above it, and the peer of a move. The states are S serving, I
+incoming, M merging and F forwarded. The row is a range's own, in its
+own database, so it changes with the range's own commits and the log
+nodes need know nothing of keys. Keys are compared as Rust compares
+strings, by their bytes, never by SQL's collation, which pads with
+spaces and may fold case, so a client, a move and a range agree on every
+key. A range that keeps no row holds what its client's `Route` sends it,
+as before bounds, and `bound` gives one range every key, from which
+splits divide them.
+
+#### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
+
+Each step of a transaction over ranges reads BOUNDS inside its own
+SERIALIZABLE transaction, so certification orders every step against
+every change of the bounds (D3109). A step on a key the range does not
+hold runs nothing and answers the range toward the key, BELOW or ABOVE,
+and the bounds the range holds. The client notes them and asks there. A
+client so learns each range's bounds, and sends a key to the range it
+learned takes it, else to its `Route`. A key's range is reached in as
+many hops as there are ranges between, at most 64, past which the step
+fails with 08T03. A record of a transaction stays on its anchor, and a
+forwarded anchor sends its records on too. Every client of ranges that
+keep bounds must be of a release that reads them, since an earlier
+client would write a key where it no longer belongs.
+
+#### D3614. A split narrows the source before it copies, and serves the target after
+
+A split of range A at key k into range B, empty and keeping no bounds,
+marks B incoming, peer A, holding k up to A's end. It then ends A at k
+with B above it, copies A's rows from k up to B a batch at a time, marks
+B serving, removes the moved rows from A, and tells the range above A
+that B is below it now. From the moment A is narrowed it serves none of
+the moved keys, and B serves none until its copy is done, so no key is
+served by two ranges. A step that read A's old bounds and commits after
+the narrowing is refused by certification, as the narrowing wrote the
+row it read. Each batch is written in one transaction that removes rows
+of the same keys first, so a batch copied twice is copied once. Each
+change of bounds is made only if they are still those read. So a split
+cut off anywhere is finished by running it again, which finds where it
+stopped by the two ranges' bounds.
+
+#### D3615. A merge copies into the range below, widens it, and forwards the range merged away
+
+A merge of range B into range A, the range next below it, marks B
+merging, peer A. It copies B's rows and B's records of transactions to
+A, widens A over B's keys with B's neighbor above, marks B forwarded,
+removes B's rows and records, and tells the range above B that A is
+below it now. While B is merging it serves nothing, and A serves B's
+keys only once widened, after every row is copied. A record goes with
+the rows, so a transaction anchored on B is decided at A, and a step on
+B's records is sent to A. A merge cut off is finished by running it
+again, as a split is.
+
+#### D3616. A key being moved is held back by the target, never served twice
+
+A step on a key whose range is incoming or merging runs nothing and is
+asked again a moment later, for ten seconds at most, after which it
+fails as a conflict to be run again. A move holds a key back for the
+copy of the batches before the move's next change of bounds, so a step
+waits briefly. Serving the key at both ranges while it moved, or at the
+source until the copy ended, would let two transactions each see a
+value the other overwrote.
+
+#### D3617. A range merged away is never given keys again
+
+An intent names its transaction's anchor by number, and a range that
+meets one asks the anchor's record. A range merged away forwards those
+asks to the range it merged into. If its number were given keys again,
+an intent naming it would be decided by a record that is not its own.
+So a range forwarded stays forwarded, refuses to be split into, and its
+page node keeps it.
+
+#### D3618. Splits and merges are calls of the ranges client, not SQL statements
+
+Bounds, splits and merges are those of the ranges client's keys, kept in
+its schema, so they are calls of that client, `bound`, `split`, `merge`
+and `bounds`, beside those that run its transactions. An SQL statement
+for them would need syntax of its own while the tables they move are
+the client's. A range a split moves keys to is made first by its page
+node, as any range is.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
