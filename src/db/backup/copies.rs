@@ -392,7 +392,7 @@ impl Database {
         let seed = Arc::new(Seed::new(vec![part], reading, RecoveryTarget::End));
         let highest = Lsn(of.descriptor.branch.max(of.descriptor.checkpoint));
         let kept = Arc::new(MemoryLog::after(highest));
-        self.set_log_storage(Box::new(SeededLogs::onto(Arc::clone(&seed), Arc::clone(&kept))))?;
+        self.set_log_storage(Box::new(SeededLogs::onto(Arc::clone(&seed), Arc::<MemoryLog>::clone(&kept))))?;
         let settled = self.settled_kept((fs, dir), &seed, &of.descriptor);
         if settled.is_err() {
             // The failure is what is told; the copy stays unsettled.

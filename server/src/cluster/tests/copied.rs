@@ -250,7 +250,7 @@ fn a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep() {
         for (range, (_, db)) in (1_u64..).zip(&writers) {
             committed(db, false, &[round]);
             let count = || c.pages.database(range).and_then(|p| rows(&p.session("APP"), "SELECT COUNT(*) FROM T").ok());
-            let want = vec![(round + 1).to_string()];
+            let want = vec![round.saturating_add(1).to_string()];
             assert!(eventually(|| count() == Some(want.clone())), "range {range} follows");
             c.pages.database(range).unwrap().checkpoint().unwrap();
         }
@@ -285,11 +285,11 @@ fn a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep() {
 fn a_floor_passes_checkpoints_kept_only_for_copies() {
     use turborel::disk::store::KeptCheckpoint;
     let at = |start: u64, taken_seconds: i64| KeptCheckpoint {
-        through: start + 1,
+        through: start.saturating_add(1),
         start,
         wall: 0,
         manifest: start,
-        taken: taken_seconds * 1_000_000,
+        taken: taken_seconds.saturating_mul(1_000_000),
     };
     let held = [at(10, 0), at(20, 100), at(30, 150)];
     assert_eq!(super::super::pages::floor_of(&held, 60), 20, "the copy's checkpoint, older than the keep, holds nothing");

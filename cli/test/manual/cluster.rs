@@ -96,11 +96,12 @@ fn eventually(done: impl Fn() -> bool) -> bool {
     false
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553. The
-/// examples of the chapter of the cluster run as printed, by OWNER, each
-/// node's owner, those of CLUSTER_LOG_GROUPS on log node 1, once it knows
-/// range 1's writer and a primary of its group, and the rest on the
-/// compute node.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553,
+/// D3730. The examples of the chapter of the cluster run as printed, by
+/// OWNER, each node's owner, those of CLUSTER_LOG_GROUPS on log node 1,
+/// once it knows range 1's writer and a primary of its group, and the rest
+/// on the compute node, its copy of range 1 as range 2 made by the page
+/// node.
 #[test]
 fn the_cluster_examples_run_as_printed() {
     let scratch = Scratch::new("manual-cluster");

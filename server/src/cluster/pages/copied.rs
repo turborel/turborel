@@ -25,6 +25,8 @@
 //! copy as its range is asked again. Copies are made one at a time.
 
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
@@ -42,6 +44,10 @@ use super::super::client::LogClient;
 use super::seeded::logged;
 use super::{Open, PageNode, Ranges, range_path};
 use crate::settings::cluster::RANGES;
+
+/// \[DESIGN\] The most ticks a copy waits for its parent to replay its
+/// log through the commit its group knows.
+const REPLAY_TICKS: u32 = 500;
 
 /// An error of a copy of a range.
 fn refused(why: &str) -> SqlError {
@@ -140,9 +146,17 @@ impl Ranges {
         let path = range_path(to);
         let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
         versions.begin_restore(&path)?;
-        // The parent's log known to its end, so a copy as of it holds every
-        // commit answered before the copy was asked.
-        open.log.committed();
+        // The parent's log known committed to its end and replayed through
+        // it, so a copy as of the end holds every commit answered before the
+        // copy was asked. A node stepped by hand replays as it is stepped.
+        let through = open.log.committed().0;
+        let began = Instant::now();
+        while !self.manual && open.replayed.load(Ordering::Acquire) < through {
+            if began.elapsed() > self.config.tick.saturating_mul(REPLAY_TICKS) {
+                return Err(refused(&format!("the range has not replayed its log through position {through} yet")));
+            }
+            std::thread::sleep(self.config.tick);
+        }
         let made = open.db.create_copy(&CopyOptions { dir: path.clone(), target: target.clone() })?;
         #[cfg(test)]
         cut::point(to, cut::Step::Branched)?;

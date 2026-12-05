@@ -431,7 +431,7 @@ impl Versions for StoreFileSystem {
 
     fn file_bytes(&self, dir: &Path) -> Result<Option<u64>> {
         let Ok(space) = self.locked_space(dir) else { return Ok(None) };
-        let durable = std::sync::Arc::clone(&space.live()?.durable);
+        let durable = Arc::clone(&space.live()?.durable);
         Ok(Some(durable.files.values().fold(0_u64, |sum, file| sum.saturating_add(file.size))))
     }
 

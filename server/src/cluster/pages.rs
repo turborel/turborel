@@ -36,6 +36,7 @@
 //! kept for its own keep, CLUSTER.RANGE_KEEP_SECONDS's or else
 //! CLUSTER.KEEP_SECONDS (RULES.md D3733), and the floor told the log nodes
 //! is the start of the oldest checkpoint kept within it (RULES.md D3734).
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

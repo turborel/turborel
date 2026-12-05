@@ -84,6 +84,22 @@ fn each_ranges_keep_is_what_the_setting_says() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D3730. A copy's directory names a range
+/// when it is a range's path, `range` and a number from 1 beside range 1's
+/// own, and no range otherwise, so that copy is refused as before.
+#[test]
+fn a_copy_names_a_range_by_its_path() {
+    use super::pages_target::copied_range;
+    use std::path::Path;
+    assert_eq!(copied_range(Path::new("/turborel/range7")), Some(7));
+    assert_eq!(copied_range(&super::pages::range_path(1).with_file_name("range12")), Some(12));
+    for other in
+        ["/turborel/range0", "/turborel/range07", "/turborel/copies/monday", "/turborel/range7/x", "/elsewhere/range7", "/turborel/rangex"]
+    {
+        assert_eq!(copied_range(Path::new(other)), None, "{other}");
+    }
+}
+
 /// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its
 /// role, NONE by default. CLUSTER.RANGES names ranges from 1, a range
 /// named twice once, and one not a number from 1 is refused. A log node

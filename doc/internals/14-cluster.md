@@ -281,14 +281,65 @@ catches up with. A page node reports each range it keeps as OPENING,
 SEEDING or KEPT, and CLUSTER_RANGES shows SEEDING beside the states
 D3552 gives it (D3607).
 
+## 14.10 Copies of a range and each range's keep
+
+A copy of a range is a range of its own (D3730). The compute node's
+store cannot make it, since what the node writes lasts only in its
+memory, so its store target hands a copy whose directory is a range's
+to the page node by the service request COPY, naming the range, the
+copy's number and its point (`cluster/pages_target.rs`), and refuses
+any other as before (D3550). The hub checks the certificate's binding of
+both ranges. The page node makes the copy in its store as a store copy
+is made, a descriptor and a first manifest that share the range's
+checkpoint, pinned by the range's manifest (`cluster/pages/copied.rs`).
+It first learns the range's commit from the log nodes, so the log the
+copy reads through reaches it, and a copy as of the end holds every
+commit answered before it was asked.
+
+The copy's log is a group of its own, as a seed's is. The page node
+settles the copy, recovering it through the parent's records kept
+in its branch-log object, beginning its timeline and taking its first
+checkpoint, while it keeps the records the opening wrote in memory
+(`Database::settle_copy_kept`, D3731). The group is made just before
+them, and the page node claims it and appends them at their own
+positions, as for a seed (D3601). The copy's space is marked from the
+first step to the last, as a restore's is (D3591), so a copy cut short
+is opened by no node, and the next asking for it drops its group and
+removes its space, through the parent's file system so the pin goes
+with it, before making it anew. Last, the page node takes the copy on
+and names it in its own CLUSTER.RANGES.
+
+A copy reads its parent's objects, as a store copy does, so the page
+node serves a range the objects of each space it descends from as well
+as its own (D3732). The chain is read from the copies' descriptors as
+the range opens. A range is not dropped while it has copies, and a copy
+dropped unpins its parent's checkpoint through the parent's file system
+(D3737). A restore point is found by name in the log from the oldest
+checkpoint kept, when no kept checkpoint names it, since a compute node
+takes no checkpoint of its own to note it in (D3738).
+
+Each range has its own keep, CLUSTER.RANGE_KEEP_SECONDS's entry for it
+or else CLUSTER.KEEP_SECONDS, given its database as the default of
+STORAGE.RETAIN_SECONDS, unlogged, so a following database takes it and
+the sweep of its store keeps its checkpoints that long (D3733). The
+floor a page node tells the log nodes is the start of the oldest
+checkpoint taken within the keep of the newest, so a checkpoint kept
+only for a copy past the keep holds back no record of the range's log
+(D3734). CLUSTER_RANGES on a page node shows each range's keep, the
+bytes its newest manifest names, and its history's bytes as its sweep
+counted them (D3735). A compute node's store target keeps no history,
+so RETAINED_HISTORY counts none there rather than the zero of a store
+it does not have (D3736).
+
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607 and D3642
-  in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607, D3642
+  and D3730 to D3738 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
-  for the restore a seed runs, `client/src/ranges` for
+  for the restore a seed runs, `src/db/backup/copies.rs` for the
+  copy a page node makes, `client/src/ranges` for
   transactions over ranges, and `support/` for the simulator.
 - The Cluster in the Operator's Guide, for the topology, the settings
   and the failures as an operator meets them.
