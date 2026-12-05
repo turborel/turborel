@@ -60,9 +60,9 @@ mod serve;
 mod shown;
 
 pub use live::{Clients, RangeState};
-pub use seeded::{RangeSeed, seeding_path};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
+pub use seeded::{RangeSeed, seeding_path};
 
 /// \[DESIGN\] The bytes of records a page node replays at once.
 const REPLAY_BYTES: u32 = 4 << 20;
