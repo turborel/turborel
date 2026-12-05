@@ -36,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	bb59c9d7939a368e	
-01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
+01-system	tree	src/db	25b4012994bb2281	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes and a directory's member file, which the overview of the system does not describe
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -769,7 +769,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	7eb051fe31e4784a	
+12-replication	chapter	-	556f6ad39670f7fc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
