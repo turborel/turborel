@@ -18,7 +18,7 @@ const COPY: &str = "cluster::tests::shown::a_compute_node_refuses_a_copy_of_its_
 const VIEWS: &str = "server/src/cluster/shown.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const CLUSTER_VIEWS: [Mutation; 9] = [
+pub const CLUSTER_VIEWS: [Mutation; 10] = [
     Mutation {
         name: "cluster-copy-admitted",
         package: Package::Server,
@@ -28,6 +28,16 @@ pub const CLUSTER_VIEWS: [Mutation; 9] = [
         replacement: "ok_or_else(no_store)?;",
         integration: &[],
         unit: &[COPY],
+    },
+    Mutation {
+        name: "counted-store-admits-every-copy",
+        package: Package::Core,
+        breaks: "a store's counts take the default and admit every copy, so a compute node's store makes a copy it loses (RULES.md D3550)",
+        file: "src/disk/store/counts.rs",
+        original: "        self.inner.admits_copy()",
+        replacement: "        Ok(())",
+        integration: &[],
+        unit: &["disk::store::counts::tests::a_counted_store_admits_a_copy_as_its_store_does"],
     },
     Mutation {
         name: "cluster-copy-refused-as-misuse",
