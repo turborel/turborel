@@ -332,9 +332,7 @@ impl BLinkTree {
                 if answers(&node, key)? {
                     self.tally.lookup();
                     self.counters.hinted.add(1);
-                    if hop > 0 {
-                        self.counters.hint_moved.add(1);
-                    }
+                    self.counters.hint_moved.add(u64::from(hop > 0));
                     return at(&node).map(|found| Some((id, found)));
                 }
                 node.right.filter(|_| node.level == 0 && (node.deleted || !node.covers(key)))
