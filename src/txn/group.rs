@@ -6,8 +6,11 @@
 //! durable in one pass over the clock, and wakes those commits one ticket
 //! at a time. The commits that came while it synced, and were not covered,
 //! are the next group. The first of them is woken to lead, and syncs for
-//! all of them at once. No other thread wakes, so a group's waiters never
-//! crowd onto one lock as a shared condition variable's would.
+//! all of them at once. It is woken before the commits covered, so the
+//! next sync begins while they are woken, as Aether's leader hands the
+//! next flush on at once (Johnson et al., VLDB 2010, RULES.md D3831). No
+//! other thread wakes, so a group's waiters never crowd onto one lock as a
+//! shared condition variable's would.
 //!
 //! The queue's lock is held only to add a commit or take a group, never
 //! during the sync. So appends, commits and their waits go on while the log
@@ -129,9 +132,10 @@ impl Transactions {
     }
 
     /// Leads a group. It syncs the log of the first commit queued through
-    /// the last record of that log queued. It marks the commits covered
-    /// durable and wakes them, and wakes the first of those left to lead the
-    /// next group.
+    /// the last record of that log queued. It wakes the first of those left
+    /// to lead the next group, then marks the commits covered durable and
+    /// wakes them. So the next sync never waits for a group's wake-ups,
+    /// one a thread, which grow with the group (RULES.md D3831).
     fn lead(&self) {
         let Some((log, through)) = self.group_through() else {
             // None is queued, so none is led, and the next to come leads.
@@ -149,6 +153,9 @@ impl Transactions {
             queue.leading = next.is_some();
             (covered, next)
         };
+        if let Some(next) = next {
+            next.set(LEAD);
+        }
         let state = if reached.is_ok() {
             self.clock.end_syncs(covered.iter().map(|q| q.at));
             SYNCED
@@ -157,9 +164,6 @@ impl Transactions {
         };
         for queued in covered {
             queued.ticket.set(state);
-        }
-        if let Some(next) = next {
-            next.set(LEAD);
         }
     }
 
@@ -234,10 +238,10 @@ mod tests {
         }
     }
 
-    /// Three commits' records in `log`, and their commit timestamps, ended
+    /// `n` commits' records in `log`, and their commit timestamps, ended
     /// and not durable.
-    fn three(shared: &Transactions, log: &Arc<dyn Log>) -> Vec<(Lsn, Timestamp)> {
-        (0..3)
+    fn appended(shared: &Transactions, log: &Arc<dyn Log>, n: usize) -> Vec<(Lsn, Timestamp)> {
+        (0..n)
             .map(|_| {
                 let at = shared.clock.take_commit();
                 shared.clock.end_commit(at);
@@ -246,11 +250,11 @@ mod tests {
             .collect()
     }
 
-    /// What each of three commits was told, synced in a group. The first
-    /// syncs alone while the other two queue behind it.
-    fn grouped(shared: &Transactions, gated: &Arc<Gated>) -> Vec<Result<()>> {
+    /// What each of `n` commits was told, synced in a group. The first
+    /// syncs alone while the others queue behind it.
+    fn grouped(shared: &Transactions, gated: &Arc<Gated>, n: usize) -> Vec<Result<()>> {
         let log: Arc<dyn Log> = Arc::<Gated>::clone(gated);
-        let commits = three(shared, &log);
+        let commits = appended(shared, &log, n);
         gated.hold(true);
         thread::scope(|scope| {
             let (log, commits) = (&log, &commits);
@@ -259,14 +263,14 @@ mod tests {
             while gated.syncs.load(Ordering::SeqCst) == 0 {
                 thread::yield_now();
             }
-            let rest = [scope.spawn(sync(1)), scope.spawn(sync(2))];
-            while lock_builtin(&shared.group.queue).queued.len() < 3 {
+            let rest: Vec<_> = (1..n).map(|i| scope.spawn(sync(i))).collect();
+            while lock_builtin(&shared.group.queue).queued.len() < n {
                 thread::yield_now();
             }
             assert_eq!(shared.clock.durable(), 0, "none synced yet");
             gated.hold(false);
             let mut told = vec![first.join().unwrap()];
-            told.extend(rest.map(|r| r.join().unwrap()));
+            told.extend(rest.into_iter().map(|r| r.join().unwrap()));
             told
         })
     }
@@ -279,10 +283,28 @@ mod tests {
     fn commits_that_come_during_a_sync_share_the_next() {
         let shared = Transactions::default();
         let gated = Arc::new(Gated::default());
-        let told = grouped(&shared, &gated);
+        let told = grouped(&shared, &gated, 3);
         assert!(told.iter().all(Result::is_ok), "{told:?}");
         assert_eq!(gated.syncs.load(Ordering::SeqCst), 2);
         assert_eq!(shared.clock.durable(), 3);
+        let queue = lock_builtin(&shared.group.queue);
+        assert!(queue.queued.is_empty() && !queue.leading);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D740, D3831. Sixty-four commits, one
+    /// leading a sync the log holds and sixty-three queued behind it while
+    /// it is held, all end on the next single sync. The group the second
+    /// leader takes is every commit that came while the first sync ran,
+    /// however many came. So the sixty-four take two syncs, all are durable,
+    /// and none is left queued or leading.
+    #[test]
+    fn every_commit_that_waits_on_a_held_sync_ends_on_the_next() {
+        let shared = Transactions::default();
+        let gated = Arc::new(Gated::default());
+        let told = grouped(&shared, &gated, 64);
+        assert!(told.iter().all(Result::is_ok), "{told:?}");
+        assert_eq!(gated.syncs.load(Ordering::SeqCst), 2, "the held sync, then one for the other sixty-three");
+        assert_eq!(shared.clock.durable(), 64);
         let queue = lock_builtin(&shared.group.queue);
         assert!(queue.queued.is_empty() && !queue.leading);
     }
@@ -296,7 +318,7 @@ mod tests {
         let shared = Transactions::default();
         let gated = Arc::new(Gated::default());
         gated.failing.store(true, Ordering::SeqCst);
-        let told = grouped(&shared, &gated);
+        let told = grouped(&shared, &gated, 3);
         assert!(told.iter().all(Result::is_err), "{told:?}");
         assert_eq!(shared.clock.durable(), 0);
         assert!(shared.taking_changes().is_err());

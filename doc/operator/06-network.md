@@ -266,7 +266,8 @@ client's next request itself while it comes within a second, so a client
 that thinks between its requests is answered with no move between
 threads. A connection idle for ten seconds gives its thread back and
 takes another at its next request. SERVER.WORKERS still bounds how many statements run at once, and an idle
-connection's thread runs none.
+connection's thread runs none. Nor does a commit waiting for the log's sync, which gives its worker up
+meanwhile, so more connections than SERVER.WORKERS can commit together in one sync.
 
 A connection past SERVER.MAX_CONNECTIONS is refused, and told why once
 its TLS, if any, is begun.

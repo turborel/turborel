@@ -26,6 +26,7 @@ mod pool;
 mod processors;
 mod scoped;
 mod share;
+mod syncing;
 mod turn;
 mod worker;
 
@@ -41,6 +42,8 @@ pub use processors::online;
 pub(crate) use processors::{Follower, Processors};
 pub(crate) use scoped::on_threads;
 pub(crate) use share::{Held as SharedWorkers, Share, below};
+pub use syncing::{SyncWait, set_sync_wait};
+pub(crate) use syncing::waiting_for_sync;
 pub(crate) use turn::{Hold, Turn, Turned};
 use worker::Worker;
 
