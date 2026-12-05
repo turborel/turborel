@@ -149,7 +149,7 @@ pub use fields::row_size;
 pub use lobs::{LobReply, LobRequest};
 pub use reply::Reply;
 pub use request::{Described, Request};
-pub use tail::{MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES};
+pub use tail::{MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES, attributes_bounded};
 
 /// \[DESIGN\] Attributes of a connection or a request, each a name and a
 /// value (RULES.md D191).

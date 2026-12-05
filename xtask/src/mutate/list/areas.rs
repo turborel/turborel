@@ -138,6 +138,7 @@ mod review_fixes;
 mod rewrites;
 mod row_path;
 mod scan_cuts;
+mod scrolled_wire;
 mod semi_joins;
 mod served_databases;
 mod server_lines;

@@ -13,7 +13,7 @@ use std::fmt;
 
 use turborel_protocol::capability::{ALL, COMPRESSION};
 use turborel_protocol::compress::DEFAULT_THRESHOLD;
-use turborel_protocol::{Attributes, Capabilities, Notice};
+use turborel_protocol::{Attributes, Capabilities, Failure, Notice};
 
 /// \[DESIGN\] The connection attribute that names the program.
 pub const APPLICATION: &str = "application";
@@ -89,6 +89,32 @@ impl Offer {
         self.attributes.push((name.to_owned(), value.to_owned()));
         self
     }
+
+    /// \[DESIGN\] Whether its attributes are within the protocol's bounds,
+    /// which a connection opening with it checks before it sends anything,
+    /// as the server would fail the connection of its Hello (RULES.md
+    /// D3532).
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 08001 if they are past them.
+    pub fn bounded(&self) -> Result<(), Failure> {
+        if turborel_protocol::attributes_bounded(&self.attributes) {
+            return Ok(());
+        }
+        Err(crate::settings::invalid(&unbounded("connection")))
+    }
+}
+
+/// \[DESIGN\] The refusal of `whose` attributes past their bounds, as the
+/// protocol states them (RULES.md D3532).
+pub(crate) fn unbounded(whose: &str) -> String {
+    format!(
+        "[DESIGN] the {whose} attributes are past their bounds: at most {} of them, each name of 1 to {} bytes and each value of at most {} bytes",
+        turborel_protocol::MAX_ATTRIBUTES,
+        turborel_protocol::MAX_ATTRIBUTE_NAME,
+        turborel_protocol::MAX_ATTRIBUTE_VALUE
+    )
 }
 
 /// What takes the notices the server sends.

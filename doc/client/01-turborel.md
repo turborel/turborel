@@ -188,7 +188,10 @@ comments do not end a statement.
 session, and then the client ends, as in `turborel -c "SELECT ..." -f
 setup.sql -c "COMMIT"`. Input piped to the client runs the same way,
 without banner or prompts. A statement that fails is told, and the run
-goes on, unless `--stop-on-error` ends it there.
+goes on, unless `--stop-on-error` ends it there. A statement canceled
+ends the run, with exit status 1, whether Ctrl-C canceled it, or another
+session by CANCEL CONNECTION, or STATEMENT.TIMEOUT_MS
+([Interrupting a statement](#interrupting-a-statement)).
 
 ```
 $ turborel -U ann -f run.sql
@@ -388,7 +391,9 @@ user as the first did, a typed password being asked for again.
 Ctrl-C cancels the statement running. The server stops it, and it fails
 with SQLCODE -920, SQLSTATE TB920, undone as a statement that fails is.
 In a typed session the client then prompts again, and a run of `-c`,
-`-f` or piped input ends there. Before the client has connected, Ctrl-C
+`-f` or piped input ends there, with exit status 1. It ends so too when
+another session cancels the statement by CANCEL CONNECTION, or it runs
+past STATEMENT.TIMEOUT_MS, which fail it alike. Before the client has connected, Ctrl-C
 ends it. A cancel the server does not answer within 10 seconds is given
 up, and Ctrl-C may be pressed again.
 

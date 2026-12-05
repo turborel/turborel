@@ -3,10 +3,10 @@
 //! SQLSTATE 08T02 until the database is open, as its node starts, is
 //! deposed or takes over, and then takes it. So a round of the hosts that
 //! kept none, one of them refusing so, is made again within the connect
-//! timeout. Each wait is the longer of twice the one before and the time
-//! the round took, so the rounds cost the server no more than half the
-//! time, and the last wait ends by the timeout. With no connect timeout
-//! there is no bound to keep, and no round is made again.
+//! timeout. Each wait is the longest of twice the one before, the time
+//! the round took and `LEAST_PAUSE`, so the rounds cost the server no
+//! more than half the time, and the last wait ends by the timeout. With no
+//! connect timeout there is no bound to keep, and no round is made again.
 
 use std::time::Duration;
 
@@ -19,10 +19,15 @@ pub(crate) fn reopening(failure: &Failure) -> bool {
     failure.sqlstate == SqlState::REOPENING.as_str()
 }
 
+/// \[EXTENSION\] The shortest wait before a round is made again, 1 ms, so
+/// a round a coarse clock measured as no time still waits, and the waits
+/// double from it (RULES.md D3530).
+const LEAST_PAUSE: Duration = Duration::from_millis(1);
+
 /// The wait before the next round, after one that took `round` and the
-/// wait `before`.
+/// wait `before`. It is at least `LEAST_PAUSE`.
 pub(super) fn pause(before: Duration, round: Duration) -> Duration {
-    before.saturating_mul(2).max(round)
+    before.saturating_mul(2).max(round).max(LEAST_PAUSE)
 }
 
 /// Whether the round that `tried` is made again after waiting `pause`, as
@@ -63,5 +68,21 @@ mod tests {
         assert_eq!(pause(Duration::ZERO, millis(3)), millis(3), "the round's time first");
         assert_eq!(pause(millis(3), millis(1)), millis(6), "then doubled");
         assert_eq!(pause(millis(6), millis(20)), millis(20), "or the round's, if longer");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3530. A round a coarse clock
+    /// measured as no time is followed by a wait of `LEAST_PAUSE`, and the
+    /// waits after it double from there, so the rounds never repeat with no
+    /// pause until the connect timeout. Regression test (R-TEST-7). Each
+    /// wait was the longer of twice the one before and the round's time,
+    /// so a round measured as 0 made every wait 0.
+    #[test]
+    fn a_round_measured_as_no_time_still_waits() {
+        let first = pause(Duration::ZERO, Duration::ZERO);
+        assert_eq!(first, LEAST_PAUSE);
+        assert_eq!(LEAST_PAUSE, Duration::from_millis(1));
+        let second = pause(first, Duration::ZERO);
+        assert_eq!(second, Duration::from_millis(2), "doubled from the least");
+        assert_eq!(pause(second, Duration::ZERO), Duration::from_millis(4));
     }
 }
