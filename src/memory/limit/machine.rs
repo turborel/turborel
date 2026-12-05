@@ -60,7 +60,7 @@ impl LimitSource for Machine {
     }
 
     fn bound(&self) -> Result<(Option<usize>, &'static str)> {
-        least_of(contained(), self.physical())
+        least_of(&contained(), self.physical())
     }
 }
 
@@ -72,8 +72,8 @@ impl LimitSource for Machine {
 /// # Errors
 ///
 /// SQLCODE -900 if neither can be read.
-fn least_of(container: Result<Option<usize>>, physical: Option<usize>) -> Result<(Option<usize>, &'static str)> {
-    let Ok(container) = container else {
+fn least_of(container: &Result<Option<usize>>, physical: Option<usize>) -> Result<(Option<usize>, &'static str)> {
+    let Ok(container) = *container else {
         let why = "neither the container's memory limit nor the machine's memory can be read on this system";
         return physical.map(|bytes| (Some(bytes), SOURCE_MEMORY)).ok_or_else(|| refused(why));
     };
@@ -128,14 +128,14 @@ mod tests {
     #[test]
     fn the_machine_s_limit_is_the_least_of_its_bounds() {
         let gib = 1_usize << 30_u32;
-        assert_eq!(least_of(Ok(Some(gib)), Some(8 * gib)).unwrap(), (Some(gib), SOURCE_CONTAINER), "a container in a large machine");
-        assert_eq!(least_of(Ok(Some(8 * gib)), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "a container larger than its machine");
-        assert_eq!(least_of(Ok(Some(gib)), Some(gib)).unwrap(), (Some(gib), SOURCE_CONTAINER), "equal");
-        assert_eq!(least_of(Ok(None), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "a virtual machine");
-        assert_eq!(least_of(Ok(Some(gib)), None).unwrap(), (Some(gib), SOURCE_CONTAINER), "memory not read");
-        assert_eq!(least_of(Ok(None), None).unwrap(), (None, SOURCE_MEMORY));
-        assert_eq!(least_of(unread(), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "macOS");
-        let refused = least_of(unread(), None).unwrap_err();
+        assert_eq!(least_of(&Ok(Some(gib)), Some(8 * gib)).unwrap(), (Some(gib), SOURCE_CONTAINER), "a container in a large machine");
+        assert_eq!(least_of(&Ok(Some(8 * gib)), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "a container larger than its machine");
+        assert_eq!(least_of(&Ok(Some(gib)), Some(gib)).unwrap(), (Some(gib), SOURCE_CONTAINER), "equal");
+        assert_eq!(least_of(&Ok(None), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "a virtual machine");
+        assert_eq!(least_of(&Ok(Some(gib)), None).unwrap(), (Some(gib), SOURCE_CONTAINER), "memory not read");
+        assert_eq!(least_of(&Ok(None), None).unwrap(), (None, SOURCE_MEMORY));
+        assert_eq!(least_of(&unread(), Some(gib)).unwrap(), (Some(gib), SOURCE_MEMORY), "macOS");
+        let refused = least_of(&unread(), None).unwrap_err();
         assert_eq!(refused.code, Code::Unsupported);
         assert!(refused.msg.contains("machine's memory") && refused.msg.contains("MEMORY.LIMIT_BYTES"), "{}", refused.msg);
     }
