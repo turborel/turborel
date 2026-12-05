@@ -171,6 +171,10 @@ impl State {
         for t in self.catalog.triggers_on(old) {
             catalog.put_trigger(texts::renamed_trigger(t, (old, new)));
         }
+        // [EXTENSION] RULES.md D3583 Its remarks and its columns' go along.
+        let mut comments = catalog.comments().clone();
+        comments.renamed_table(old, new);
+        catalog.set_comments(comments);
         self.catalog = Arc::from(catalog);
     }
 }

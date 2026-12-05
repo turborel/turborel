@@ -1406,6 +1406,9 @@ as the core of its verification approach (§8).
 | D3640 | A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised |
 | D3641 | A login to a replica whose opening again STORAGE.MAX_BYTES refused is refused with SQLSTATE 53100, naming the limit and the remedy, until a try opens it |
 | D3642 | A log service member whose driver halts of I/O or of a limit on resources is started again in place from its files by its job |
+| D3660 | A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again |
+| D3661 | A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it |
+| D3662 | A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
@@ -1430,9 +1433,21 @@ as the core of its verification approach (§8).
 | D3552 | CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it |
 | D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
+| D3580 | COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text |
+| D3581 | A remark may be on every kind of object a statement names, and on users, roles and the database |
+| D3582 | The remarks are the checkpoint image's last section, and an image without them has none |
+| D3583 | A remark goes with its object, and a table or column renamed takes its remarks along |
+| D3584 | The right to set a remark is the right to alter its object |
+| D3585 | DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS |
+| D3586 | COMMENT ON locks its object's name, or that of the table or domain its part is of |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 | D3650 | A program that tells a few characters past ASCII from the others reads them in classes, a step and a mark of each |
 | D3651 | A greedy loop of a set before the string's end takes the rest of a text at once unless a later character is one the set leaves out |
+| D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
+| D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
+| D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
+| D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
+| D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 
 ### The project
 
@@ -41631,8 +41646,10 @@ database kept alone becomes a member by ALTER DATABASE REPLICATION
 MEMBERS and that a new member starts over an empty directory
 (`replication/src/driver/log/storage.rs`). Nothing is written before the
 refusal, so the directory is left as it was and serves started as
-itself. No mark is added to tell a member's directory from one alone,
-as members made before it would lack the mark.
+itself. D3670 later records in each directory what it holds, so a
+member's start over a database kept alone is refused before its log is
+read, and this check stays for a directory made before that record
+(D3671).
 
 #### D3512. The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers
 
@@ -42947,6 +42964,83 @@ does, sees it halt as a claim cannot be written and serve nothing while
 the refusal stands, and once there is room sees it serve and take a
 claim and its sync (`turborel-replication`'s `test/service.rs`).
 
+#### D3660. A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again
+
+A fetch whose staged write STORAGE.MAX_BYTES refuses lets its staging go
+and waits `ROOM_WAIT_TICKS` before it begins again (D3423). Raising the
+limit did not shorten the wait, and the wait counts the replica's own
+ticks, so a member whose ticks lag waited longer still. The operator
+who raised a limit saw nothing happen, and in a group whose members all
+fetched at once no member became primary meanwhile. The replica's job
+already looks at its database's limit each run, to start a driver
+failed of the limit again at once as it is raised (D3640). That look is
+now made each run whatever the driver's state (`DriverJob`), and a limit
+raised or lifted, the driver serving, has it tell the fetch under way
+(`Driver::room_given`). A built-in fetch waiting for room makes its
+next request due and the driver sends it at once, the manifest asked
+again. A plug-in's fetch makes its last request due again, whose answer
+has it copy the export out again. A fetch waiting for an answer lost
+waits on, as the limit has nothing to do with it. `Fetching::room_given`
+is a provided method of the extension trait, a no-op by default, so a
+transfer of another crate keeps its own wait. The periodic try stays, as
+room comes back too as files are freed, which no look at the limit
+sees. The tests hold a member's ticks so no wait of its own can end, have
+its transfer refused, raise its limit and see it install with no restart
+and follow the group (`turborel-replication`'s `test/transfer_room.rs`),
+and see a refused fetch ask for the manifest at once when given room and
+wait on when given room while waiting for an answer
+(`test/storage_bounds.rs`).
+
+#### D3661. A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it
+
+A refused staged write was told only as `storage_refused`, naming the
+staged file, the bytes counted and the limit, at most once a minute for
+the database (D3422). That says neither how large the transfer is nor
+how far to raise the limit, and a member under a limit whose files and a
+transfer fit cannot tell that apart from one the transfer can never fit.
+Counting the transfer differently was weighed. The install removes the
+state files it replaces before it copies the staging into place, so the
+peak is the staging and its copy, not the old files beside both, and
+crediting the replaced files would admit more. But the replaced files
+are the live database, which serves reads and checkpoints while the
+fetch runs, so what they free at the install is not known as the staging
+is admitted, and the install's writes are not admitted again. A credit
+could let the install pass the limit unseen. The admission keeps its
+margin, and the refusal is told so the operator can act. A fetch now gives the bytes of the export it was
+refused for once (`Fetching::refused`, a provided method, none by
+default), and the driver tells its watch the member it fetches from, the
+bytes, and `needs`, its database's files with their reserve as last
+looked at and the export twice, staged and copied into place, the limit
+that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
+is first refused and at most once a minute after, as a fetch waiting for
+room is refused again at each try. A node tells it as the replica event
+`transfer_refused`, a warning, with `from`, `bytes`, `needs` and SQLSTATE
+53100. The test raises the refused member's limit to the `needs` told
+and sees the transfer installed (`turborel-replication`'s
+`test/transfer_room.rs`), and the server's test renders the line
+(`server/src/log/json/tests.rs`).
+
+#### D3662. A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands
+
+Each member tells the others its room at its ticks (D1483), and the
+primary refuses a change any member lacks room for. A driver failed takes
+no inputs and no ticks, and its job returned before it looked at its
+room while it waited to start again. So a member stopped by a failure
+told nothing more, and the primary judged it by the room it told before,
+a limit raised since unseen. A group whose backups had met their limits
+had its primary refuse every change with SQLSTATE 53100 after the
+operator raised the limits on every node. The job now looks at its
+database's room first in each run, failed or not (`DriverJob`), and a
+failed driver tells it when due, as each run stands for a tick
+(`Driver::share_room`). A report that fails to send is lost as a frame
+is and told again later, the driver's failure being what is told. A
+member that is down still tells nothing and is judged by its last room,
+as before. The test sets a backup's limit to leave it no room, sees the
+primary refuse a large row naming a member of the group, fails the
+backup's driver so that it cannot start again, lifts the limit, and sees
+the primary commit while the backup stays failed
+(`turborel-replication`'s `test/transfer_room.rs`).
+
 #### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
 
 D1619 begins the program's work on a replica's database, its settings
@@ -43479,6 +43573,119 @@ primary set the owner another password, and starts the backup again
 with ticks long enough that it catches up before its first look
 (`server/test/owner_recovery_replicated.rs`).
 
+#### D3580. COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text
+
+A user who reads a catalog wants to know what each table, column and
+routine is for, and no standard keeps such a text. So Turborel adds the
+statement `COMMENT ON <commented object> IS <comment text>`, the text a
+`<character string literal>` or NULL (`parser/comment.rs`). NULL, or an
+empty text, takes the remark away, and a second remark replaces the
+first, as an object has one at most. COMMENT is a `<non-reserved
+word>`, read as a statement's first word only where ON follows it, so a
+table or column of that name stays usable.
+
+The statement is a schema statement of the session's transaction (D33).
+It is staged with the transaction's other definitions, logged as its text
+(`Change::Defined`) and made again from it at commit, by recovery and by
+each replica, so no new kind of record is needed and a reader that knows
+no COMMENT refuses the record rather than misreading it. Its
+COMMAND_FUNCTION_CODE is -45, past those of copies. The remarks are a
+part of the catalog (`catalog/comments.rs`), kept under the kind of
+their object, its name, and the name of the column or constraint where
+the remark is on one. Export takes the image and the records, so a
+remark goes along with no change to it.
+
+#### D3581. A remark may be on every kind of object a statement names, and on users, roles and the database
+
+The kinds are schemas, tables and views, their columns, table
+constraints, domains and their constraints, assertions, collations,
+sequence generators, user-defined types, routines (functions, procedures
+and methods, by a `<specific routine designator>` as DROP reads it),
+triggers, SQL-server modules, indexes, property graphs, graph types, GQL
+graphs, embedding models, vector pipelines, extensions, registered XML
+Schemas, XQuery modules, roles, users, and the database, named by the
+catalog's name CATALOG.NAME gives. Of the named objects of the catalog
+these are all but four. A cast, a user-defined ordering and a transform
+have no name of their own, only that of their types, and the one
+character set, SQL_TEXT, is built in. The topologies, networks and
+reference systems of spatial data are rows of their own tables, made by
+routines, not objects a statement names. A declared local temporary
+table is the session's alone, in no log, so it takes no remark. A remark
+on a view is kept as one on a table, as TABLE names either, and VIEW a
+view alone.
+
+#### D3582. The remarks are the checkpoint image's last section, and an image without them has none
+
+A checkpoint's image keeps the remarks after the privileges on many
+schemas' future objects (D3254). Each is its kind's tag, a byte, its
+object's schema and name, its part's name and its text, after a count.
+An image of 0.1.0 ends before the section, and reads as one of no
+remark, as every section appended since reads (VERSIONING.md), so the
+image stays at version 1. A tag not known, or an empty text, which no
+remark has, is refused as damage, SQLCODE -916.
+
+#### D3583. A remark goes with its object, and a table or column renamed takes its remarks along
+
+Every change of the definitions that may drop an object takes away the
+remarks whose objects are no longer there (`State::prune_comments`). It
+is called at the end of each schema statement, of DROP, of ALTER TABLE,
+of DROP INDEX and of a user's change, and these run alike as a statement
+runs, as it is made again at commit and as recovery and each replica make
+it, so each makes the same remarks of the same definitions. An object
+dropped and made again of its name thus has none, and nothing of a
+dropped object lingers in an image. The catalog's own replacements of a
+descriptor, which remove and add it, are not hooked, so they keep its
+remark. RENAME TO moves the remarks on the table and on its columns and
+constraints to the new name, and RENAME COLUMN that on the column.
+
+#### D3584. The right to set a remark is the right to alter its object
+
+The remark on an object of a schema, a column or a constraint among
+them, is set by the schema's owner, as each ALTER of such an object asks
+[ISO/IEC 9075:1992 §11.10 AR1, §11.22 AR1], and that on an index by the
+owner of its table's schema, as ALTER INDEX asks. No statement alters a
+role, so the remark on one is set by a holder of it WITH ADMIN OPTION,
+who may drop it [ISO/IEC 9075-2:2023 §12.6 AR1]. That on a user is set by
+whoever may ALTER USER it (D2743), the database's owner or a holder of
+USER_ADMIN that manages the user, and those on the database and on an
+extension by the database's owner, or by any user of a database that
+has none (D43, D168). The right is checked as the statement runs, with
+the session's enabled authorization identifiers, and not again as it is
+made at commit or replayed, as for every schema statement.
+
+#### D3585. DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS
+
+The base table REMARKS of the Definition Schema has a row of each
+remark, with OBJECT_CATALOG, OBJECT_SCHEMA, OBJECT_NAME, OBJECT_TYPE,
+PART_NAME and REMARKS (`system/definition/remarks.rs`). Each view of the
+Information Schema that lists an object a remark may be on ends with a
+column REMARKS, the remark of the row's object read from that table by
+a scalar subquery, or null. A view shows only the rows its user may see,
+so a remark is seen with its object and never without it. The tables
+made in code, USERS, EXTENSIONS, EMBEDDING_MODELS, VECTOR_PIPELINES and
+INFORMATION_SCHEMA_CATALOG_NAME, give the column of their own, the last
+the database's remark. The short name views keep the columns their
+standard gives. The views of what runs, such as CONNECTIONS, REPLICAS
+and the cluster's nodes, ranges and log groups, list no object a
+statement names, so they take no REMARKS. REMARKS is CHARACTER_DATA,
+so a remark is of at most 32767 characters, and a longer one is refused
+as the statement runs, never cut. It is refused as a string stored in a
+column too short for it is, SQLCODE -301 and SQLSTATE 22001. A remark on an object that is not
+there is refused as every statement naming such an object is, as DROP,
+ALTER and GRANT refuse it. That is SQLCODE -103 and SQLSTATE 42000, or
+3F000 for a schema.
+
+#### D3586. COMMENT ON locks its object's name, or that of the table or domain its part is of
+
+The statement takes an exclusive lock on the name ALTER of its object
+would take, the table's for a column, a constraint or an index, the
+domain's for a domain constraint, a routine's specific name, the lock of
+role statements for a role, and an extension's own lock. A user
+and the database have no name lock, so their remarks take one of their
+own, in a schema whose name begins with a space and so is no object's.
+Two sessions remarking on one object thus take turns, and a remark never
+lands on an object another transaction is dropping.
+
 #### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
 
 The built-in catalog store writes each image to one of two block files
@@ -43597,6 +43804,164 @@ matcher of threads over texts with an LF, a CR, the newlines past
 ASCII, a character outside a class and U+2005, whose later octets are
 those of U+0085's, read by octets and one character at a time; a text
 of characters past ASCII taken with its characters between unmarked.
+#### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
+
+A database's directory holds a database kept by no group, whose `log/`
+is its own log, or a member of a replica group, whose `log/` is its
+replica's journal. Nothing stored told the two apart. D3511 refused a
+member's start over a database kept alone only when that log failed to
+read as a journal, so a log holding no record, or records that happened
+to read as entries, passed. The member's start then found a checkpoint
+its journal did not reach, took the files for a member's that lost its
+journal (D57), and cleared them to fetch the group's state, so the
+database kept alone was lost. The other way, a member's directory opened
+alone read the group's journal as the database's own log.
+
+So the directory says what it holds, in the member file `member` that
+D2932 kept for a database made a group in place, which is the node's own
+and no export carries (D3510). It holds one line, `standalone` for a
+database kept alone, `member` for a member its node's settings name, or
+`number=host:port` for a member made in place, which its node takes
+though its settings name none. One file serves, rather than a second
+beside it, because a database made a group in place changes from the
+one to the other at the member file's commit point (D2932), so the
+record and that change are one rename. Each write goes to `member.staged`,
+synced, renamed over the member file, and the directory synced, so a
+crash leaves the record before or the record after, never part of one.
+A staged file a crash left is removed as the directory is next opened
+(`db/stores/member.rs`).
+
+A database's first opening from a directory keeps the kind it expects,
+alone to serve (`open_files`, a restore, a copy) and a member to follow
+(`open_following`). It checks the record before anything there is read
+or changed, before a member's start looks at its catalog and journal to
+learn whether its journal was lost, and again once the directory is
+locked. A record of the other kind refuses it, SQLCODE -910, naming the
+remedy. A member's start over a database kept alone is told that such a
+database becomes a member by ALTER DATABASE REPLICATION MEMBERS and that
+a new member starts over an empty directory. A member's directory opened
+alone is told to start it as its member, take it out as a group of one
+by `turboreld alone`, or restore a backup of its group to keep its data
+alone. A directory that holds no catalog is recorded before its
+catalog, data or log are made, so a directory holding a database always
+holds its record, but for one made before D3671. An opening in place,
+of the same handle, finds no kind kept and checks nothing, as its first
+opening did and only ALTER DATABASE REPLICATION MEMBERS changes the
+record meanwhile. Every path that makes a directory goes through one of
+these openings, `turboreld tls init` and the offline commands and each
+database SERVER.DATABASES lists among them, or writes the record itself
+(D3672). No path makes a member's directory one kept alone, as
+`turboreld alone` leaves a member a member of a new group. The tests
+refuse each opening of the other kind, show every way of making a
+directory writing its record, and open a directory a kill left with a
+staged record or a record and nothing else (`test/integration/directory_kind.rs`,
+`turboreld`'s `test/node_tls.rs` and `test/databases.rs`). One refuses a
+member's start over a database kept alone whose log holds no record, so
+reads as a journal holding none, and keeps its catalog and data.
+
+#### D3671. A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it
+
+No release made a directory before D3670, but builds before it did, and
+their directories hold no member file. Refusing them would strand every
+such database, and guessing from their files is what D3670 replaced. So
+a directory holding a database and no member file is taken as made
+before the record. Its first opening goes on as it is asked to, and once
+it has opened, the record of that kind is written, so every opening
+after is certain. The guess stays only for that first opening. A
+member's start over such a directory meets D3511's check, which refuses
+a log no journal could have written, so D3511 is kept as a second line
+for these directories, and is not reached by one that holds its record.
+A member file of none of the three forms is refused, SQLCODE -916. The
+test removes the record of a database kept alone, opens it alone and
+finds it recorded again, and a member's opening refused after
+(`test/integration/directory_kind.rs`). Another removes the record of a
+directory `tls init` made a database in and starts it as a member,
+refused by D3511 (`turboreld`'s `test/node_tls.rs`).
+
+#### D3672. No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own
+
+The member file says what its own directory holds, not what the
+database's state is, so it is one of the node's own files that an
+export, a backup and a state transfer leave behind (D3510), with its
+staged write. A restore makes a database kept by no group, whatever
+directory the backup was taken in, so it records `standalone` in its
+staging directory before it writes anything there, and a seed (D1492)
+makes a member's directory, so it records `member` first. A member
+installing a state transfer keeps its member file, as an install
+removes only the database's state files and writes the export's. A copy
+on a store (D1539) is first opened alone, so it holds the record its
+parent's checkpoint kept, if any, and is recorded at that opening if it
+holds none. The tests restore a backup and find the directory recorded
+alone, seed a member and find it recorded a member though its source
+was kept alone, and install a primary's state into a member and find
+its record kept (`turboreld`'s `test/node_tls.rs`,
+`test/integration/seeding.rs`).
+
+#### D3680. A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew
+
+A transaction's end closes every cursor opened in it [X3.135-1986 §8.9
+GR2], and the session drops their rows as it ends. The native protocol's
+worker keeps a connection's open cursors in a table of its own (D45),
+and an entry left it only by Close, by a Fetch that read the last row,
+or as the session was renewed. A cursor left with rows to come, read
+forward or scrollable (D3533), stayed in the table after COMMIT or
+ROLLBACK. Its Fetch failed as a cursor closed with its transaction,
+while an Execute of its statement failed as the cursor open, until the
+client sent Close, which then succeeded. A scrollable cursor was even
+put back after a Fetch that failed so.
+
+So before each request the worker takes out of the table every cursor
+whose transaction ended (`Cursor::ended`), and notes each as closed so
+(`native/requests/transaction_ends.rs`). Whatever ended the transaction is met
+alike, COMMIT, ROLLBACK, a request that ends it, an autocommit's end or
+a cursor's under `fetch-ends` (D199), as each drops the rows. A Fetch of
+a cursor so noted fails with SQLSTATE 24000, saying the cursor was
+closed when its transaction ended, as a Fetch of it did before. A Close
+of it fails as a Close of a cursor not open does \[§13.4 GR1\], as it
+is not open, and forgets the note. An Execute opens it anew with no
+Close, and a Deallocate forgets its statement's notes. A scrollable
+cursor put back after a failed Fetch is so no more, as the look comes
+before the Fetch and takes it out first. The protocol has no cursor held past a commit, so none is spared.
+Taking them out at the end itself would mean each way a transaction
+ends told the worker, and a way missed would leave the fault. Looking
+before each request costs a look at each open cursor, of which a
+connection holds few. The wire and every format stay at version 1, and
+a client that closed its cursors after a commit, as drivers did to work
+around the fault, sees its Close fail with 24000 where it succeeded.
+The test speaks the protocol frame by frame, a scrollable cursor and
+one read forward, each ended by COMMIT, ROLLBACK and a request that ends
+its transaction, each followed by Fetch, Execute and Close
+(`server/test/ended_cursors.rs`).
+
+#### D3690. The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them
+
+Past FILES.MAX_OPEN, the file manager closes an idle file to open
+another, those without writes not yet synced first, each kind by its last
+use, ties by id (D56, D591). It sorted the open files with a key that
+read each file's last use and its unsynced mark from their atomics, and
+the standard library's `sort_by_key` reads the key again at every
+comparison. Other sessions stamp a file's use on each read and write, and
+mark it on each write, while the sort runs. So a file could compare as
+older than another and then as newer than the same one, which is no total
+order, and since Rust 1.81 the standard library's sort panics when it
+finds that. A long load past the bound, sixteen sessions loading a large
+schema at once, hit it in a session's thread. Its open transaction was
+dropped while the panic unwound, which cannot be rolled back then, so its
+tables were marked damaged and the database took no more changes (D1259).
+Below the bound no file is closed and nothing is sorted.
+
+Now each file's key is read once, before the sort compares any
+(`sort_by_cached_key`), and the order is that of the keys so read, each
+file's use as it stood a moment before. The order is otherwise
+unchanged. A use that lands during the sort can leave a file closed that
+was just used, which is opened again on its next use, as any file closed
+for the bound is. A unit test sorts files with a key that changes at each
+read and shows each read once and the order the reads gave, and another
+has sixteen threads read sixty-four files past a bound of four, each
+read stamping a file while another thread's eviction sorts, and all
+finish (`files/tests.rs`). The comparators of the other sorts were read
+for the same fault, a key read from state other threads change while
+the sort runs, and no other was found.
 
 ## 2. Project layout
 

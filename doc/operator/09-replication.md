@@ -85,11 +85,26 @@ over an empty directory would make a database of its own, as a new group
 of one. A node started over its files is made from them, whatever it is
 given. A database already running alone, with its data, is made a group
 in place instead ([Making a running database a
-group](#making-a-running-database-a-group)). Its directory, as one
-`turboreld tls init` or a user command made, started with
-REPLICATION.REPLICA set, is refused as the node starts, SQLCODE -910,
-saying its log is no replica's journal and how such a database becomes
-a member, and is left as it was.
+group](#making-a-running-database-a-group)).
+
+Each directory says what it holds in its file `member`, written before
+anything else as the directory is made ([A database's
+directory](03-databases.md#a-databases-directory)). It reads
+`standalone` for a database kept by no group, as `turboreld tls init`, a
+user command, a restore or a server not replicated makes one, and
+`member` for a member, as a node's first start with REPLICATION.REPLICA
+set makes one. A node started with REPLICATION.REPLICA set over a
+directory that records a database kept alone is refused as it starts,
+SQLCODE -910, before anything there is read, saying how such a database
+becomes a member, and the directory is left as it was. A member's
+directory opened alone, as by a server or command whose settings name no
+replica, is refused the same way, saying to start it as its member, to
+take it out as a group of one, or to restore a backup of its group into
+a new directory to keep its data alone. A directory holding a database
+but no `member` was made by a build before the file was kept. It is
+opened as it is asked to be, and its file is written then. Started as a
+member, its log is read first, and a log that is no replica's journal is
+refused, saying so.
 
 A node starting over an empty `log/`, because it is new to the group or
 its log is lost, learns the group's state from the others before it
@@ -473,9 +488,11 @@ A replicated database is managed through its primary, in SQL.
   the room its limit leaves over the group's own links, again every
   heartbeat and at once as it changes. The primary refuses a change with
   SQLSTATE 53100 while any member has no room for it, so a backup's disk
-  does not fill. A member that stops reporting is judged by the last room
-  it told, and one whose limit is raised has the primary take changes
-  again within a tick. A backup applies every change its group commits
+  does not fill. A member that stops reporting, stopped or cut off, is
+  judged by the last room it told, and one whose limit is raised has the
+  primary take changes again within a tick. A member that takes no part,
+  its replica stopped by a failure and waiting to start again, still
+  tells its room, so its limit raised counts at once there too. A backup applies every change its group commits
   whatever its own limit, as the members must hold the same rows
   ([A storage limit](03-databases.md#a-storage-limit)).
 
@@ -680,7 +697,8 @@ because a new member recovers from the answers of a majority of the
 members it is told of, less one, and a member still recovering answers
 none ([Changing the members](#changing-the-members)).
 
-The node's directory names the member it took, in its file `member`, so
+The node's directory names the member it took, in its file `member`,
+written by one rename over the record of a database kept alone, so
 the node started again is that member though its settings name no
 replica. REPLICATION.REPLICA, if given, is taken over the file. A crash
 while the statement runs leaves the database alone as it was, or a group
@@ -925,7 +943,15 @@ the limit is refused and told as a `storage_refused` event. The node
 then lets what it fetched go, waits forty ticks, twice what the primary
 keeps a transfer no one asks of, and begins the fetch again, so it waits
 for room, as an operator raises the limit or frees files, rather than
-stopping. A transfer of a plug-in is counted and waits the same way.
+stopping. Its STORAGE.MAX_BYTES raised or lifted meanwhile, it begins
+again at once, with no restart. A `transfer_refused` event says which
+member it fetches from, the bytes of the transfer, and `needs`, a limit
+that would admit it, which counts the node's files with the room their
+checkpoints keep and the transfer twice, as it is fetched and as the
+install copies it into place. It is told as a fetch is first refused,
+and at most once a minute after. Raising the limit to `needs` lets the
+node catch up. A transfer of a plug-in is counted and waits the same
+way.
 Whatever a killed node left in
 `transfer/` is removed as it starts.
 
@@ -944,8 +970,9 @@ is not there yet, so a node started again is not seeded again, and are
 refused for a node started with `--owner`.
 
 The newest backup's files are made in a staging directory beside the
-node's, its log's records then the archive's past it are written to the
-node's `log/`, and the directory is renamed into place. A crash
+node's, which first records a member in its file `member`, its log's
+records then the archive's past it are written to the node's `log/`,
+and the directory is renamed into place. A crash
 meanwhile leaves the staging directory, which the next start removes.
 This is told as a `seeded` event, with the backup and the last log
 position the database holds. The archive is read until its first gap.
