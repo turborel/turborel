@@ -39,6 +39,8 @@ const PACE: Duration = Duration::from_millis(40);
 /// Keys of client `c` begin at `c` times this, and of round `r` at `r`
 /// times a tenth of it, so no two transactions share one.
 const CLIENT_KEYS: i64 = 100_000_000;
+/// The keys of a client's round, a tenth of its own.
+const ROUND_KEYS: i64 = 10_000_000;
 
 /// The SQL port and the replication port of each member, by number from 1.
 struct Ports {
@@ -126,7 +128,9 @@ impl Group {
         let scratch = Scratch::new("turboreld-whole-kill");
         let free = turborel_test_support::ports::ports(6);
         let ports = Ports { sql: free[..3].to_vec(), group: free[3..].to_vec() };
-        free.iter().for_each(|p| turborel_test_support::ports::release(*p));
+        for p in &free {
+            turborel_test_support::ports::release(*p);
+        }
         let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, me, &ports)).collect();
         let children = lines
             .iter()
@@ -214,7 +218,7 @@ type Told = Arc<Mutex<Vec<i64>>>;
 /// after a failure, as a client of a member killed does, until `stop`.
 fn load(port: u16, (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
     let text = "x".repeat(WIDTH);
-    let mut next = i64::try_from(client).unwrap() * CLIENT_KEYS + round * (CLIENT_KEYS / 10);
+    let mut next = i64::try_from(client).unwrap() * CLIENT_KEYS + round * ROUND_KEYS;
     let mut c = None;
     while !stop.load(Ordering::Relaxed) {
         if c.is_none() {
@@ -265,8 +269,7 @@ fn holds_all(group: &Group, port: u16, told: &Told) {
     let mut c = connected(port).unwrap();
     let held: std::collections::BTreeSet<i64> = c
         .query("SELECT ID FROM T")
-        .map(|o| rows(&o))
-        .unwrap_or_else(|e| panic!("T is read at the primary: {e:?}\n{}", group.told()))
+        .map_or_else(|e| panic!("T is read at the primary: {e:?}\n{}", group.told()), |o| rows(&o))
         .iter()
         .map(|r| r.parse().unwrap())
         .collect();
