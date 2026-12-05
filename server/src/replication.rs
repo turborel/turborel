@@ -60,7 +60,7 @@ use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLogOptions, Log, Lsn};
 use turborel_replication::driver::Retention;
-use turborel_replication::driver::{Blocking, Inbox, Ticks, Watch};
+use turborel_replication::driver::{Blocking, Inbox, StateRefusal, Ticks, Watch};
 use turborel_replication::plugin::{Plugged, plugged};
 use turborel_replication::{
     Configuration, Driver, DriverJob, GroupLogs, Joined, Make, Member, PageDifferences, ReplicaEvent, ReplicaId, StateTransfer, Vr,
@@ -155,6 +155,10 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
     }
 
+    fn refused(&self, member: ReplicaId, refusal: &StateRefusal) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::StateRefused { member: member.0, why: refusal_text(refusal) } });
+    }
+
     /// The epoch, as the replica opens, which the links show. A
     /// reconfiguration tells it as an event too.
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
@@ -179,6 +183,17 @@ impl Watch for Telling {
             ReplicaEvent::Foreign { at } => ReplicaChange::Foreign { position: at.0 },
         };
         self.db.tell(&Event::Replica { change });
+    }
+}
+
+/// \[EXTENSION\] Why a state transfer was refused, as its event tells it
+/// (RULES.md D3624).
+fn refusal_text(refusal: &StateRefusal) -> String {
+    match refusal {
+        StateRefusal::Behind { through, first } => {
+            format!("behind: its export's records end at {}, before its log begins after {}", through.0, first.0)
+        }
+        StateRefusal::NotWhole { why } => format!("not whole: {why}"),
     }
 }
 

@@ -171,6 +171,32 @@ pub trait Watch: Send + Sync {
     /// §7]. It is told as the replica opens, and at each reconfiguration.
     /// By default it does nothing.
     fn epoch(&self, _epoch: u64, _configuration: &Configuration) {}
+    /// \[EXTENSION\] A state transfer of `member`'s, or asked by it, was
+    /// refused, as `refusal` tells (RULES.md D3624). By default it does
+    /// nothing.
+    fn refused(&self, _member: ReplicaId, _refusal: &StateRefusal) {}
+}
+
+/// \[EXTENSION\] Why a state transfer was refused (RULES.md D3623,
+/// D3624).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StateRefusal {
+    /// Told by the replica asked. Its export's records end at `through`,
+    /// before its journal begins after `first`, so its database holds less
+    /// than its log let go and a replica installing it could take nothing
+    /// after it. The request is left unanswered.
+    Behind {
+        /// Where the export's records end.
+        through: Lsn,
+        /// The position before the first record its journal holds.
+        first: Lsn,
+    },
+    /// Told by the replica fetching. The export fetched is not whole, or
+    /// cannot be read, as `why` tells. It is let go and fetched again.
+    NotWhole {
+        /// The refusal's message.
+        why: String,
+    },
 }
 
 /// \[EXTENSION\] A watch that tells nothing.
