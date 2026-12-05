@@ -41611,6 +41611,8 @@ starts or as its watch takes the settings, so a seed never runs to a
 place the operator did not name. They are live, as the other seed
 settings are, so a range is seeded to a point while its page node runs,
 the seed settings set first and CLUSTER.RANGES then naming the range.
+The time and the point are seen as the seed's backup and archive are,
+by the owner and a holder of BACKUP alone (D3520).
 
 #### D3609. A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported
 
