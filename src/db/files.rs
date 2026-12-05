@@ -15,6 +15,8 @@
 //!                    database first opens (`files/room/staged.rs`)
 //! lock               locked while a process has the database open
 //!                    (`FileSystem::lock`)
+//! member             what the directory holds, written first
+//!                    (`stores/member.rs`)
 //! undo/              the row store's older row versions
 //!                    (`engine/rows/undo.rs`), removed when the database
 //!                    opens
@@ -60,7 +62,7 @@ use super::image::Image;
 use super::recovery::Definitions;
 use super::snapshot::Snapshot;
 use super::standby::Opening as FirstOpening;
-use super::stores::{CatalogStore, OpenedLog, StorePlace};
+use super::stores::{CatalogStore, OpenedLog, StorePlace, record_if};
 use super::{Database, RecoveryReport, State, api};
 use crate::catalog::QualifiedName;
 use crate::diagnostics::{Diagnostics, Event};
@@ -332,6 +334,7 @@ impl Database {
     /// `open_files`, to serve or to follow as `mode` says. How it opened is
     /// kept, to open it again in place (`db/standby/reopen.rs`).
     pub(super) fn open_files_to(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
+        self.directory_awaited(&**fs, dir, mode)?;
         // Every file it opens through its file manager (RULES.md D56),
         // registered and limited.
         let state = self.snapshot()?;
@@ -372,6 +375,7 @@ impl Database {
         fs.create_dir_durably(dir)?;
         // Before anything is cleared or opened, so no other has it open.
         let held = Arc::new(fs.lock(&dir.join(LOCK))?);
+        let unrecorded = self.unrecorded(&**fs, dir)?;
         // [DESIGN] RULES.md D1480. Its files counted by one walk, the lock held.
         snapshot.files.count_files();
         snapshot.keep_in(fs, dir)?;
@@ -386,6 +390,7 @@ impl Database {
             encodings: snapshot.encodings.all()?,
         };
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
+            record_if(&**fs, dir, unrecorded)?;
             let place = Place::new(fs, dir, snapshot.layout(&snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
             return self.create_files(&place, &started, mode);
@@ -418,7 +423,7 @@ impl Database {
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;
-        Ok(opened)
+        record_if(&**fs, dir, unrecorded).map(|()| opened)
     }
 
     /// Reopens the database at `place` from `image`, if it was closed

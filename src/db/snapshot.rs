@@ -130,6 +130,9 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The users the owner protects, by name, which its image
     /// keeps at its end (`db/image.rs`, RULES.md D3063).
     pub(super) protected: Vec<String>,
+    /// \[EXTENSION\] The remarks on named objects, which its image keeps
+    /// last (`db/image.rs`, RULES.md D3582).
+    pub(super) comments: crate::catalog::Comments,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -205,6 +208,7 @@ impl Snapshot {
             future: st.catalog.future_grants().to_vec(),
             cutoffs: st.users.all_cutoffs().map(|(n, c)| (n.clone(), *c)).collect(),
             protected: st.users.all_protected().cloned().collect(),
+            comments: st.catalog.comments().clone(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -386,6 +390,7 @@ impl Snapshot {
             future: Vec::new(),
             cutoffs: Vec::new(),
             protected: Vec::new(),
+            comments: crate::catalog::Comments::default(),
         })
     }
 }
@@ -490,6 +495,7 @@ impl State {
         self.install_users(snapshot);
         catalog.set_roles(snapshot.roles.clone());
         catalog.set_future_grants(snapshot.future.clone());
+        catalog.set_comments(snapshot.comments.clone());
         self.catalog = Arc::from(catalog);
         Ok(())
     }

@@ -7,13 +7,16 @@
 //! whose database's replay or opening again its storage limit refused is
 //! started again too, at once as the limit is raised (D3640), and a login
 //! there meets the limit's refusal meanwhile (D3641). A log service
-//! member is started again the same way (D3642).
+//! member is started again the same way (D3642). A state transfer its
+//! limit refused fetches again at once as the limit is raised and says
+//! what it needs (D3660, D3661), and a failed driver still tells its room
+//! (D3662).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 12] = [
+pub const LIVENESS: [Mutation; 18] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -132,6 +135,72 @@ pub const LIVENESS: [Mutation; 12] = [
         original: "        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some();",
         replacement: "        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some_and(|_| false);",
         integration: &["stuck::a_primary_whose_changes_stopped_as_it_reconfigures_is_not_halted"],
+        unit: &[],
+    },
+    Mutation {
+        name: "raised-limit-leaves-the-fetch-waiting",
+        package: Package::Replication,
+        breaks: "a state transfer refused room waits out its wait though its database's limit was raised, and with its ticks held never fetches again (RULES.md D3660)",
+        file: "replication/src/driver/job.rs",
+        original: "        if raised && self.driver.failed().is_none() {",
+        replacement: "        if false && self.driver.failed().is_none() {",
+        integration: &["transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised"],
+        unit: &[],
+    },
+    Mutation {
+        name: "room-given-never-asks",
+        package: Package::Replication,
+        breaks: "a fetch waiting for room told its limit was raised still waits out its wait (RULES.md D3660)",
+        file: "replication/src/transfer.rs",
+        original: "    if waited.1 == ROOM_WAIT_TICKS {",
+        replacement: "    if waited.1 == 0 {",
+        integration: &[
+            "storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room",
+            "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised",
+        ],
+        unit: &[],
+    },
+    Mutation {
+        name: "room-given-cuts-an-answer-wait",
+        package: Package::Replication,
+        breaks: "a fetch waiting for an answer asks again as its limit is raised, though the limit has nothing to do with it (RULES.md D3660)",
+        file: "replication/src/transfer.rs",
+        original: "    if waited.1 == ROOM_WAIT_TICKS {",
+        replacement: "    if waited.1 != 0 {",
+        integration: &["storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room"],
+        unit: &[],
+    },
+    Mutation {
+        name: "refused-transfer-untold",
+        package: Package::Replication,
+        breaks: "a fetch by page differences refused room gives no bytes, so no transfer_refused event is told (RULES.md D3661)",
+        file: "replication/src/transfer/pages.rs",
+        original: "            self.refused = Some(export_bytes(&self.files));",
+        replacement: "            self.refused = None;",
+        integration: &[
+            "storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room",
+            "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised",
+        ],
+        unit: &[],
+    },
+    Mutation {
+        name: "needs-without-the-copy",
+        package: Package::Replication,
+        breaks: "the limit a refused transfer tells counts the export once, so raising the limit to it still refuses the fetch (RULES.md D3661)",
+        file: "replication/src/driver/transfer.rs",
+        original: "    files.saturating_add(bytes.saturating_mul(INSTALL_COPIES))",
+        replacement: "    files.saturating_add(bytes)",
+        integration: &[],
+        unit: &["driver::transfer::tests::a_refused_fetch_needs_its_files_and_the_export_twice"],
+    },
+    Mutation {
+        name: "failed-driver-room-untold",
+        package: Package::Replication,
+        breaks: "a failed driver tells the group nothing, so the primary judges it by the room it told before its limit was raised (RULES.md D3662)",
+        file: "replication/src/driver/room.rs",
+        original: "            if core.failed.is_some() {",
+        replacement: "            if false {",
+        integration: &["transfer_room::the_primary_follows_the_room_of_a_failed_member_once_its_limit_is_raised"],
         unit: &[],
     },
 ];

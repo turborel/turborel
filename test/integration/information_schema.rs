@@ -48,7 +48,8 @@ fn catalog() -> Database {
 /// default, nullability and data type. A character string has its length,
 /// length in octets and character set. An exact numeric is of decimal
 /// precision and an approximate one of binary precision. Each type is
-/// named as written.
+/// named as written. TABLES ends in \[EXTENSION\] REMARKS (RULES.md
+/// D3585).
 #[test]
 fn tables_and_columns_are_described_21_2_7() {
     let db = catalog();
@@ -105,6 +106,7 @@ fn tables_and_columns_are_described_21_2_7() {
             "10|IS_INSERTABLE_INTO|CHARACTER VARYING|32767",
             "11|IS_TYPED|CHARACTER VARYING|32767",
             "12|COMMIT_ACTION|CHARACTER VARYING|32767",
+            "13|REMARKS|CHARACTER VARYING|32767",
         ]
     );
 }
@@ -254,7 +256,7 @@ fn the_information_schema_is_the_databases_21_1() {
     assert_eq!(exec(&s, "DELETE FROM INFORMATION_SCHEMA.TABLES"), Err(Code::Privilege));
     assert_eq!(exec(&s, "UPDATE INFORMATION_SCHEMA.COLUMNS SET COLUMN_NAME = 'X'"), Err(Code::Privilege));
     db.set_setting("CATALOG.NAME", &Value::Char("SHOP".into())).unwrap();
-    assert_eq!(seen(&s, "SELECT * FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
+    assert_eq!(seen(&s, "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
     assert_eq!(seen(&s, "SELECT TABLE_CATALOG FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'P'"), ["SHOP"]);
     assert_eq!(
         seen(

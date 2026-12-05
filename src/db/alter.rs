@@ -225,6 +225,8 @@ impl State {
         // [EXTENSION] The property graphs that read it (§4.1 R4.7).
         dropped.absorb(self.graphs_altered(qn, action)?);
         self.refresh_sys_graphs()?;
+        // [EXTENSION] RULES.md D3583 The remarks on what it dropped go too.
+        self.prune_comments();
         Ok((dropped, built, reshape))
     }
 
