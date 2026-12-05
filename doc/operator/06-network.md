@@ -79,9 +79,10 @@ DB/tls is the node's own, not the database's state. A backup copies
 none of it and a restore makes none
 ([Restoring](10-backups.md#restoring)), and a member that fetches the
 database of a primary holding it takes none. `tls init` over a
-directory not there yet makes a database kept by no group, which is
-not then started as a member of a replica group. Started so, it is
-refused, saying so, and is made a group in place instead
+directory not there yet makes a database kept by no group, and its
+directory records so in its file `member`, so it is not then started as
+a member of a replica group. Started so, it is refused, saying so, and
+is made a group in place instead
 ([Making a running database a group](09-replication.md#making-a-running-database-a-group)).
 
 ```
