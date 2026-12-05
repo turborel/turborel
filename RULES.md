@@ -43804,6 +43804,7 @@ matcher of threads over texts with an LF, a CR, the newlines past
 ASCII, a character outside a class and U+2005, whose later octets are
 those of U+0085's, read by octets and one character at a time; a text
 of characters past ASCII taken with its characters between unmarked.
+
 #### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
 
 A database's directory holds a database kept by no group, whose `log/`
