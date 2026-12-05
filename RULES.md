@@ -41337,7 +41337,14 @@ takes it on later where it was, as a page node restarted does. A range
 taken on or let go by `PageNode::keep` or `PageNode::let_go` stays so
 until the settings change. SIGHUP takes CLUSTER.RANGES, CLUSTER.DROP_RANGES
 and the seed settings again from the configuration file. CLUSTER.RANGES
-of a compute node or follower is still taken as it starts.
+of a compute node or follower is still taken as it starts. As every
+CLUSTER setting is read as the node starts, `turboreld` sets each that
+`--set` or the configuration file gives before the node opens, those
+taken at once among them.
+
+Regression test (R-TEST-7). With CLUSTER.RANGES taken at once, the
+command line's value was set only after the node started, so a compute
+node named for range 2 wrote range 1, the default.
 
 #### D3603. A range named by CLUSTER.DROP_RANGES is let go, removed from the store and dropped by every log node
 
