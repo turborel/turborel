@@ -24,11 +24,12 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 
-use turborel::db::Database;
+use turborel::catalog::{predefined, predefined_names};
+use turborel::db::{Database, SignIn, UserLimits};
 use turborel::diagnostics::Event;
 use turborel::error::{Code, SqlError};
 use turborel::lexer::authorization_identifier;
-use turborel::system::{BACKUP, MONITOR};
+use turborel::system::MONITOR;
 use turborel_server::password::Pbkdf2;
 use turborel_server::replication::Replication;
 
@@ -162,6 +163,13 @@ pub enum UserCommand {
         /// Whether it owns the database.
         owner: bool,
     },
+    /// \[EXTENSION\] `add NAME --certificate`, a user that signs in by
+    /// certificate alone, as CREATE USER NAME CERTIFICATE makes one, no
+    /// password read (RULES.md D3514).
+    Certificate {
+        /// The user, as written.
+        name: String,
+    },
     /// `password NAME`, a user's new password, read.
     Password {
         /// The user, as written.
@@ -183,10 +191,11 @@ pub enum UserCommand {
     /// lost. On a member of a replica group it is staged for the group's
     /// primary to log (`member.rs`, RULES.md D2910).
     Recover,
-    /// \[DESIGN\] `grant NAME ROLE`, the role MONITOR or BACKUP granted the
-    /// user, the role created as the owner first if it is not there
-    /// (RULES.md D2484). `add NAME --monitor` is this with MONITOR, the
-    /// user added first, its password read.
+    /// \[DESIGN\] `grant NAME ROLE`, a role of every database granted the
+    /// user as the owner grants it, MONITOR, BACKUP, USER_ADMIN,
+    /// REPLICATION_ADMIN or OPERATOR (RULES.md D2484, D3515). `add NAME
+    /// --monitor` is this with MONITOR, the user added first, its password
+    /// read.
     Grant {
         /// The user, as written.
         name: String,
@@ -194,6 +203,13 @@ pub enum UserCommand {
         role: String,
         /// Whether the user is added first.
         added: bool,
+    },
+    /// \[EXTENSION\] `protect NAME`, the user protected from every holder
+    /// of USER_ADMIN, as ALTER USER NAME PROTECTED protects it (RULES.md
+    /// D3062, D3516).
+    Protect {
+        /// The user, as written.
+        name: String,
     },
 }
 
@@ -203,7 +219,11 @@ impl UserCommand {
         match self {
             UserCommand::Add { .. } | UserCommand::Password { .. } | UserCommand::Recover => true,
             UserCommand::Grant { added, .. } => *added,
-            UserCommand::Drop { .. } | UserCommand::Owner { .. } | UserCommand::List => false,
+            UserCommand::Certificate { .. }
+            | UserCommand::Drop { .. }
+            | UserCommand::Owner { .. }
+            | UserCommand::List
+            | UserCommand::Protect { .. } => false,
         }
     }
 }
@@ -220,6 +240,8 @@ pub fn parse_user(words: &[String]) -> Result<UserCommand, String> {
         ["add", name] => Ok(UserCommand::Add { name: named(name), owner: false }),
         ["add", name, "--owner"] => Ok(UserCommand::Add { name: named(name), owner: true }),
         ["add", name, "--monitor"] => Ok(UserCommand::Grant { name: named(name), role: MONITOR.to_owned(), added: true }),
+        ["add", name, "--certificate"] => Ok(UserCommand::Certificate { name: named(name) }),
+        ["protect", name] => Ok(UserCommand::Protect { name: named(name) }),
         ["grant", name, role] => Ok(UserCommand::Grant { name: named(name), role: named(role), added: false }),
         ["password", name] => Ok(UserCommand::Password { name: named(name) }),
         ["drop", name] => Ok(UserCommand::Drop { name: named(name) }),
@@ -227,7 +249,7 @@ pub fn parse_user(words: &[String]) -> Result<UserCommand, String> {
         ["list"] => Ok(UserCommand::List),
         ["recover"] => Ok(UserCommand::Recover),
         _ => Err(format!(
-            "user takes add NAME [--owner | --monitor], password NAME, drop NAME, owner NAME, grant NAME ROLE, list or recover, not {}",
+            "user takes add NAME [--owner | --monitor | --certificate], password NAME, drop NAME, owner NAME, grant NAME ROLE, protect NAME, list or recover, not {}",
             words.join(" ")
         )),
     }
@@ -270,6 +292,8 @@ fn act(
             add(db, &name, &read()?, *owner)?;
             format!("user {name} added{}", if *owner { ", the owner" } else { "" })
         }
+        UserCommand::Certificate { name } => certified(db, &user(name)?)?,
+        UserCommand::Protect { name } => protected(db, &user(name)?)?,
         UserCommand::Password { name } => {
             let name = user(name)?;
             let verifier = Pbkdf2::of(db).make(&read()?).map_err(failed)?;
@@ -307,6 +331,25 @@ fn act(
     Ok(())
 }
 
+/// \[EXTENSION\] Makes `name`, an authorization identifier read, a user of
+/// `db` that signs in by certificate alone, as the host program's API and
+/// CREATE USER NAME CERTIFICATE make one, and says so (RULES.md D2734,
+/// D3514). It keeps no verifier, so no password is read. The first user of
+/// a database with no owner owns it, as `user add` makes one.
+fn certified(db: &Database, name: &str) -> Result<String, String> {
+    db.create_user_signing_in(name, (&[], SignIn::Certificate), UserLimits::default()).map_err(|e| e.to_string())?;
+    Ok(format!("user {name} added, signing in by certificate"))
+}
+
+/// \[EXTENSION\] Protects `name`, an authorization identifier read, from
+/// every holder of USER_ADMIN, as the owner's ALTER USER NAME PROTECTED
+/// does, through the host program's API, and says so (RULES.md D3062,
+/// D3516). A user protected already stays so.
+fn protected(db: &Database, name: &str) -> Result<String, String> {
+    db.set_protected(name, true).map_err(|e| e.to_string())?;
+    Ok(format!("user {name} protected"))
+}
+
 /// \[DESIGN\] Gives the owner of `db`, a database of no replica group,
 /// the password `typed`, whatever its old one was, as `user password`
 /// would given the owner's name, and says so (RULES.md D2910).
@@ -319,10 +362,11 @@ fn recovered(db: &Database, typed: &str) -> Result<String, String> {
     Ok(format!("user {owner}, the owner, has a new password"))
 }
 
-/// \[DESIGN\] Grants `role`, MONITOR or BACKUP as written, to `name`, an
-/// authorization identifier read, as the owner of `db` grants it in SQL.
-/// Each is a role of every database, so the right is the one the owner
-/// gives (RULES.md D520, D2481, D2484, D3000). Gives the role's name.
+/// \[DESIGN\] Grants `role`, as written, a role of every database, to
+/// `name`, an authorization identifier read, as the owner of `db` grants
+/// it in SQL. The roles are MONITOR, BACKUP, USER_ADMIN, REPLICATION_ADMIN
+/// and OPERATOR, so the right is the one the owner gives (RULES.md D520,
+/// D2481, D2484, D3000, D3515). Gives the role's name.
 ///
 /// # Errors
 ///
@@ -330,8 +374,8 @@ fn recovered(db: &Database, typed: &str) -> Result<String, String> {
 /// may have no owner, or the grant may be refused.
 fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
     let role = user(role)?;
-    if role != MONITOR && role != BACKUP {
-        return Err(format!("user grant takes the role {MONITOR} or {BACKUP}, not {role}"));
+    if !predefined(&role) {
+        return Err(format!("user grant takes a role of every database, {}, not {role}", predefined_names().collect::<Vec<_>>().join(", ")));
     }
     let failed = |e: SqlError| e.to_string();
     let owner = db

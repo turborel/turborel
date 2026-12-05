@@ -8,7 +8,7 @@ use super::*;
 use std::path::PathBuf;
 
 use turborel::value::Decimal;
-use turborel_server::settings::{HOST, LISTEN, PORT, WORKERS};
+use turborel_server::settings::{HOST, LISTEN, PORT, TLS_LEAST_VERSION, WORKERS};
 
 /// The entries `text` sets, each `NAME=VALUE`, as a value is shown.
 fn read_as_text(text: &str) -> Vec<String> {
@@ -284,4 +284,39 @@ fn a_whole_number_keeps_its_meaning_for_every_other_setting() {
     assert!(refused.starts_with("cannot set JOBS.POLICY"), "{refused}");
     let policy = db.setting("JOBS.POLICY").unwrap();
     assert!(matches!(&policy, Value::Char(s) if s.as_str() == "AUTOMATIC"), "{policy:?}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3513, D3110. A number of digits and a
+/// period `--set` gives is exact, of its text as written. So a choice
+/// whose word it is takes it, as `--set SERVER.TLS_LEAST_VERSION=1.2`
+/// says, and a text setting takes the text, its last zero kept. A
+/// whole-number setting takes one of no fraction and refuses another, and
+/// a number with an exponent is approximate as before.
+/// Regression test (R-TEST-7): 1.2 was read as the approximate number
+/// 1.2E0, which the choice refused, SQLCODE -910.
+#[test]
+fn a_decimal_given_a_choice_or_a_text_setting_is_its_text() {
+    let db = declared();
+    let set = |text: &str| {
+        let (name, value) = crate::setting(text).unwrap();
+        Given { name, value, from: None }.set(&db)
+    };
+    let (_, value) = crate::setting("SERVER.TLS_LEAST_VERSION=1.2").unwrap();
+    assert!(matches!(value, Value::Exact(d) if d.units == 12_i128 && d.scale == 1_u32), "{value:?}");
+    set("SERVER.TLS_LEAST_VERSION=1.2").unwrap();
+    let least = db.setting(TLS_LEAST_VERSION).unwrap();
+    assert!(matches!(&least, Value::Char(s) if s.as_str() == "1.2"), "{least:?}");
+    set("REPLICATION.LISTEN=1.50").unwrap();
+    let listen = db.setting(LISTEN).unwrap();
+    assert!(matches!(&listen, Value::Char(s) if s.as_str() == "1.50"), "{listen:?}");
+    set("SERVER.WORKERS=3.0").unwrap();
+    let workers = db.setting(WORKERS).unwrap();
+    assert!(matches!(workers, Value::Exact(d) if d.units == 3_i128 && d.scale == 0_u32), "{workers:?}");
+    assert!(set("SERVER.WORKERS=3.5").unwrap_err().starts_with("cannot set SERVER.WORKERS"));
+    assert!(set("SERVER.TLS_LEAST_VERSION=1.4").unwrap_err().starts_with("cannot set SERVER.TLS_LEAST_VERSION"));
+    let (_, negative) = crate::setting("x=-0.5").unwrap();
+    assert!(matches!(negative, Value::Exact(d) if d.units == -5_i128 && d.scale == 1_u32), "{negative:?}");
+    for approximate in ["x=1e3", "x=.5", "x=1."] {
+        assert!(matches!(crate::setting(approximate).unwrap().1, Value::Approx(_)), "{approximate}");
+    }
 }

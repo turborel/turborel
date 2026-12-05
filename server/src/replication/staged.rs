@@ -21,11 +21,10 @@ use turborel::bytes::{Put, Reader};
 use turborel::disk::io::{Durability, FileSystem, OpenMode};
 use turborel::error::Result;
 
-/// \[DESIGN\] The request of an owner recovery, in a member's directory.
-pub const OWNER_RECOVERY_REQUEST: &str = "owner-recovery";
-/// \[DESIGN\] The request to start as a new group of one, in a member's
-/// directory.
-pub const ALONE_REQUEST: &str = "alone";
+/// \[DESIGN\] The request of an owner recovery, and the request to start
+/// as a new group of one, in a member's directory. Each is the node's own,
+/// so an export leaves it behind (RULES.md D3510).
+pub use turborel::db::export::{ALONE_REQUEST, OWNER_RECOVERY_REQUEST};
 /// \[DESIGN\] What a request is written as before it is renamed into place.
 const WRITING: &str = ".writing";
 /// \[DESIGN\] The format of an owner recovery's request, its first byte.
