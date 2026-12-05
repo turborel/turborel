@@ -138,6 +138,9 @@ fn fits_members(chain: &str, own: Option<&CertificateDer<'_>>) -> Result<()> {
 struct Taken {
     acceptor: TlsAcceptor,
     connector: TlsConnector,
+    /// The DER of the certificate it presents, which a node of the cluster
+    /// reads the ranges it is bound to from (RULES.md D3590).
+    own: Vec<u8>,
 }
 
 /// The TLS `named` makes, the file of the chain it presents, and the
@@ -153,11 +156,12 @@ fn take(named: &Named) -> Result<(Taken, (String, String))> {
     let (chain, key) = named.presented()?;
     let (served_chain, served_key) = crate::tls::identity(chain, key).map_err(untaken)?;
     fits_members(chain, served_chain.first())?;
+    let own = served_chain.first().map(|c| c.to_vec()).unwrap_or_default();
     let (own_chain, own_key) = (served_chain.clone(), served_key.clone_key());
     let (roots, authorities) = crate::tls::taken_roots(&named.authorities).map_err(untaken)?;
     let acceptor = TlsAcceptor::from(crate::tls::mutual_config((served_chain, served_key), roots.clone(), &named.offer).map_err(untaken)?);
     let connector = TlsConnector::from(crate::tls::presenting_config(roots, (own_chain, own_key), &named.offer).map_err(untaken)?);
-    Ok((Taken { acceptor, connector }, (chain.to_owned(), authorities.digest)))
+    Ok((Taken { acceptor, connector, own }, (chain.to_owned(), authorities.digest)))
 }
 
 /// What a lock guards, though a panic poisoned it, because it is replaced
@@ -200,6 +204,12 @@ impl Security {
     /// What secures a connection to another member, as the files are now.
     pub(super) fn connector(&self) -> TlsConnector {
         self.current().connector.clone()
+    }
+
+    /// \[EXTENSION\] The DER of the certificate it presents, as the files
+    /// are now (RULES.md D3590).
+    pub(super) fn own_certificate(&self) -> Vec<u8> {
+        self.current().own.clone()
     }
 
     /// What it is secured by, the files taken again first if the settings

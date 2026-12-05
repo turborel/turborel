@@ -3,7 +3,9 @@
 //! space fails as a full disk refuses it, of I/O (SQLCODE -915). That is a
 //! file made, a directory made, a file grown, and any write, as a file
 //! system that writes each block anew refuses one over bytes a file holds
-//! too. A read, a sync and a removal still succeed.
+//! too. A read, a sync and a removal still succeed. One made `capped`
+//! refuses as STORAGE.MAX_BYTES refuses a write instead, of a limit on
+//! resources (SQLCODE -918, SQLSTATE 53100, RULES.md D3642).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,13 +13,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result, SqlError, SqlState};
 
 /// \[TOOL\] A file system that a test fills and frees: see the module's
 /// documentation.
 pub struct FullDisk {
     inner: Arc<dyn FileSystem>,
-    full: Arc<AtomicBool>,
+    full: Arc<Fill>,
+}
+
+/// Whether a disk is full, and whether it refuses as a storage limit does.
+#[derive(Default)]
+struct Fill {
+    full: AtomicBool,
+    capped: bool,
 }
 
 /// An empty disk in memory, with room.
@@ -30,7 +39,7 @@ impl Default for FullDisk {
 /// A file of a `FullDisk`.
 struct FullFile {
     inner: Box<dyn DiskFile>,
-    full: Arc<AtomicBool>,
+    full: Arc<Fill>,
 }
 
 impl FullDisk {
@@ -44,9 +53,17 @@ impl FullDisk {
         FullDisk { inner, full: Arc::default() }
     }
 
+    /// An empty disk in memory, with room, that refuses as STORAGE.MAX_BYTES
+    /// refuses a write once filled, of a limit on resources (SQLCODE -918,
+    /// SQLSTATE 53100), not of I/O.
+    pub fn capped() -> FullDisk {
+        let full = Arc::new(Fill { full: AtomicBool::new(false), capped: true });
+        FullDisk { inner: Arc::new(MemoryFileSystem::new()), full }
+    }
+
     /// Fills the disk, or frees it, as `full` says.
     pub fn fill(&self, full: bool) {
-        self.full.store(full, Ordering::SeqCst);
+        self.full.full.store(full, Ordering::SeqCst);
     }
 
     /// Refuses what takes space while the disk is full.
@@ -55,12 +72,17 @@ impl FullDisk {
     }
 }
 
-/// Refuses what takes space while `full` holds, as a full disk does.
-fn room(full: &AtomicBool) -> Result<()> {
-    if full.load(Ordering::SeqCst) {
-        return Err(SqlError::new(Code::Io, "[TOOL] injected: no space left on device"));
+/// Refuses what takes space while `fill` is full, as a full disk does, or
+/// as a storage limit does if it is capped.
+fn room(fill: &Fill) -> Result<()> {
+    if !fill.full.load(Ordering::SeqCst) {
+        return Ok(());
     }
-    Ok(())
+    if fill.capped {
+        let why = "[TOOL] injected: the write would leave the files past STORAGE.MAX_BYTES";
+        return Err(SqlError::new(Code::Resources, why).with_state(SqlState::DISK_FULL));
+    }
+    Err(SqlError::new(Code::Io, "[TOOL] injected: no space left on device"))
 }
 
 impl FileSystem for FullDisk {
@@ -171,5 +193,20 @@ mod tests {
         fs.fill(false);
         file.write_all_at(b"more", 4).unwrap();
         assert_eq!(file.size().unwrap(), 8_u64);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3642. A capped disk, filled, refuses a
+    /// write of a limit on resources, SQLSTATE 53100, not of I/O, and
+    /// freed takes it again.
+    #[test]
+    fn a_capped_disk_refuses_as_a_storage_limit_does() {
+        let fs = FullDisk::capped();
+        fs.create_dir_all(Path::new("/d")).unwrap();
+        let file = fs.open(Path::new("/d/f"), OpenMode::CreateNew).unwrap();
+        fs.fill(true);
+        let refused = file.write_all_at(b"four", 0).unwrap_err();
+        assert_eq!((refused.code, refused.sqlstate()), (Code::Resources, SqlState::DISK_FULL));
+        fs.fill(false);
+        file.write_all_at(b"four", 0).unwrap();
     }
 }
