@@ -86,7 +86,7 @@ fn ran(typed: &str, ports: [u16; 2], pki: &Pki) -> String {
     let after = |words: &[String], option: &str| words.iter().position(|w| w == option).map(|at| at + 1).unwrap();
     let (host, port, tls) = (after(&words, "-h"), after(&words, "-p"), after(&words, "--tls"));
     let node: usize = words[host].strip_prefix("compute").unwrap().parse().unwrap();
-    words[host] = "localhost".to_owned();
+    "localhost".clone_into(&mut words[host]);
     words[port] = ports[node - 1].to_string();
     assert_eq!(words[tls], "ca.pem");
     words[tls] = pki.authority.display().to_string();
