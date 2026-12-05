@@ -36,8 +36,9 @@ use crate::{Config, Store, hosted, mechanisms, read_as_opened, register};
 
 /// \[EXTENSION\] The configuration file a database served beside the
 /// default may hold in its directory, of settings of its own as `--config`
-/// gives the default's (RULES.md D1551).
-pub(crate) const OWN_CONFIG: &str = "turboreld.toml";
+/// gives the default's (RULES.md D1551). It is the node's own, so an
+/// export leaves it behind (RULES.md D3510).
+pub(crate) use turborel::db::export::OWN_CONFIG;
 
 /// The reopeners of the sinks of the databases served beside the default,
 /// for SIGHUP to ask each to open its file again.
