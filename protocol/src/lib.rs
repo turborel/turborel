@@ -369,11 +369,16 @@ impl Failure {
     }
 
     /// Whether the connection it came on is lost. That is so of a connection
-    /// exception (SQLSTATE class 08), or of credentials refused as it is made
-    /// (28, of a connection exception's SQLCODE), after which the server
-    /// closes it. A statement's 28000 [ISO/IEC 9075:1992 §16.4 GR3, GR5]
-    /// leaves it. So does 08003, connection does not exist, which names another
-    /// connection, as END CONNECTION of one not served does.
+    /// exception (SQLSTATE class 08), or of class 28 with a connection
+    /// exception's SQLCODE, after which the server closes it. That is a
+    /// refusal of credentials as the connection is made, or of a session
+    /// whose user was dropped (28000). A statement's class 28 has another
+    /// SQLCODE and leaves it, as 28000 of SET SESSION AUTHORIZATION
+    /// [ISO/IEC 9075:1992 §16.4 GR3, GR5] and 28T02 of a range a
+    /// certificate does not bind (RULES.md D3720) do. So does 08003,
+    /// connection does not exist, which names another connection, as END
+    /// CONNECTION of one not served does. Its diagnostics' severity is
+    /// FATAL exactly when it is lost.
     pub fn ends_connection(&self) -> bool {
         let connecting = self.sqlcode == SqlError::new(Code::Connection, "").sqlcode();
         let another = self.sqlstate == SqlState::CONNECTION_DOES_NOT_EXIST.as_str();

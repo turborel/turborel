@@ -231,7 +231,7 @@ pub fn plain() -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the node is CLOSED and its links plain; SQLCODE -919,
+/// SQLCODE -910 if the node is CLOSED and its links plain; SQLCODE -104,
 /// SQLSTATE 28T02, if its certificate does not serve; as the member TLS's
 /// files are taken.
 pub fn own_fits(db: &Database, role: CertifiedRole, ranges: &[u64]) -> Result<()> {

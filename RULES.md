@@ -1318,6 +1318,7 @@ as the core of its verification approach (§8).
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
 | D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
+| D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
 | D3761 | A node's certificate names its roles, and each request is taken only of a role its table names |
 | D3762 | A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own |
@@ -41349,9 +41350,11 @@ bind is answered by a new refusal, UNBOUND, saying which end, and a
 member's link of such a group is refused once with a line in the log.
 The refusal is code 7 of the service's refusals, added as FULL was, and
 a client built before it reports an answer of no refusal it knows, as
-the request is refused either way, so the protocol grows compatibly. The asking client reports it with SQLCODE
--919 and SQLSTATE 28T02, of class 28, as a certificate refused for its
-user is. A page or compute node whose own certificate does not bind
+the request is refused either way, so the protocol grows compatibly.
+The asking client reports it with SQLSTATE 28T02, of class 28, as a
+certificate refused for its user is, and SQLCODE -104, the statement's
+refusal, which leaves its session and connection (D3720). A page or
+compute node whose own certificate does not bind
 each range of its CLUSTER.RANGES refuses to start with the same
 SQLSTATE, naming the first, rather than be refused at each request.
 With REPLICATION.TLS OFF no certificate is presented and nothing is
@@ -41379,6 +41382,36 @@ object of the store's layout, which an opener of before ignores, so the
 format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
 STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
 the program restores into a store too.
+
+#### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
+
+An error of SQLSTATE class 28 with SQLCODE -919 is the connection's.
+The server closes the connection after it, both as it refuses
+credentials as the connection is made and as it refuses the next
+request of a session whose user was dropped (28000, D43). The client
+library takes the connection as lost after it, and its diagnostics'
+severity is FATAL. SQLSTATE 28T02, a range a certificate does not bind
+(D3590), carried SQLCODE -919 too, though a statement of a compute
+node's client refused so fails alone and the server goes on serving its
+session. So the client library dropped a connection the server kept,
+and reported the failure FATAL.
+
+28T02 now carries SQLCODE -104, an authorization refusal of the
+statement, as 28000 of SET SESSION AUTHORIZATION [ISO/IEC 9075:1992
+§16.4 GR5] does. The rule that class 28 with SQLCODE -919 ends the
+connection then holds with no exception, so the client library keeps
+deciding by it, and the protocol's Error says so of both cases. A page
+or compute node that refuses to start for a range its certificate does
+not bind gives the same SQLSTATE and SQLCODE.
+
+A database whose changes an abort record refused so had stopped (D1258)
+refused each later change with SQLCODE -919 and 28T02 as well, which
+ended its client's connection. It now refuses them with SQLCODE -915,
+as after any other append that failed. An abort record refused so, of a
+transaction with no record in the log, now stops the database's changes
+too, as one refused for room does, since a log that refuses the range
+takes no change of it anyway. Only the SQLCODE a server sends changes,
+so the protocol stays version 1.
 
 #### D3760. A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN
 
@@ -41408,7 +41441,7 @@ each node's certificate of its role. The setting is a node's, read as
 it starts, seen by every user, as it names no address. Any value but
 OPEN is taken as CLOSED, so a value not read refuses. The refusal of a
 request is UNBOUND, saying why, which the asker reports with SQLSTATE
-28T02, so the protocol is unchanged.
+28T02 and SQLCODE -104 (D3720), so the protocol is unchanged.
 
 #### D3761. A node's certificate names its roles, and each request is taken only of a role its table names
 
@@ -41460,8 +41493,8 @@ is kept with its store until it is finished or abandoned. A list whose
 prefix lies within one range's space asks that store alone, and any
 other asks each store and keeps of each the objects it keeps, so an
 object a store holds of a range it does not keep is never listed. So
-the page node needs no other change, and no store format changes. The setting is read as the node
-starts, as CLUSTER.STORE is.
+the page node needs no other change, and no store format changes. The
+setting is read as the node starts, as CLUSTER.STORE is.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

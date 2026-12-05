@@ -227,7 +227,7 @@ impl Node {
 /// # Errors
 ///
 /// SQLCODE -910 if the settings are wrong, CLUSTER.CERTIFICATES CLOSED
-/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -919,
+/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -104,
 /// SQLSTATE 28T02, if the node's certificate does not serve its role or
 /// bind its ranges (RULES.md D3590, D3761); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {

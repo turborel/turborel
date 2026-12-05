@@ -95,8 +95,10 @@ would serve every range. It takes no plain link, so a node closed with
 REPLICATION.TLS OFF refuses to start, SQLCODE -910, saying so. OPEN, a
 certificate naming no role serves as any and one naming no range serves
 every range, and plain links are taken. A request refused fails with
-SQLSTATE 28T02, saying whether the asker's certificate or the node's
-own does not serve it and why. Each node checks its own certificate the
+SQLSTATE 28T02 and SQLCODE -104, saying whether the asker's certificate
+or the node's own does not serve it and why. A statement of a compute
+node's client refused so fails alone, and its session and connection go
+on. Each node checks its own certificate the
 same way as it starts, and one that would be refused, of another role
 or not binding each range of its CLUSTER.RANGES, refuses to start with
 the same SQLSTATE. A name of either scheme that is no role or range

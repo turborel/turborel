@@ -235,7 +235,7 @@ fn a_closed_node_takes_no_plain_link_and_checks_its_own_certificate() {
         (&["turborel:range:1"][..], "names no role"),
     ] {
         let wrong = fits(uris, CLOSED, CertifiedRole::Compute, &[1]).unwrap_err();
-        assert_eq!((wrong.code, wrong.sqlstate()), (Code::Connection, SqlState::RANGE_NOT_BOUND), "{wrong}");
+        assert_eq!((wrong.code, wrong.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND), "{wrong}");
         assert!(wrong.msg.contains(why), "{wrong}");
     }
     let unbound = fits(&["turborel:role:pages", "turborel:range:1"], CLOSED, CertifiedRole::Pages, &[1, 2]).unwrap_err();
