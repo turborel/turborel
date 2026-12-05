@@ -1485,7 +1485,9 @@ does, and `verify_backup` checks one without restoring it. A database
 not yet opened restores one into a directory not there yet with
 `restore`, and is closed once it is done. A program then opens the
 directory as any other
-([Backups and Recovery](../operator/10-backups.md)).
+([Backups and Recovery](../operator/10-backups.md)). With STORAGE.STORE
+set on it first, it restores into that store, in the directory's space
+([Restoring into a store](../operator/12-stores.md#restoring-into-a-store)).
 `RestoreOptions::backup` names the backup, or is empty for the one the
 recovery target reaches. The `RestoreReport` names the backup taken
 and, as a `Chosen`, why it was taken. A target the backup and the

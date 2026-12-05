@@ -4,7 +4,7 @@
 //! PLUGINS.DIRECTORIES.
 
 use super::builtin::text;
-use super::{Definition, Effect, Key, Kind};
+use super::{Definition, Effect, Key, Kind, SeenBy};
 
 /// PLUGINS.HOST.
 pub const PLUGINS_HOST: Key = Key(78);
@@ -22,5 +22,7 @@ pub(super) fn definitions() -> [Definition; 1] {
         node: true,
         effect: Effect::Start,
         doc: "The host plug-ins the node starts before the database opens, each name=directory, its program's SHA-256 digest pinned by @digest after the directory, separated by ';'. Empty, as it is until the host sets it, means none. The host sets it; SQL may not.".to_owned(),
+        // [EXTENSION] It names the plug-ins' directories (RULES.md D3520).
+        seen_by: SeenBy::Owner,
     }]
 }

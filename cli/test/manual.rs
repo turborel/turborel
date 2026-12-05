@@ -7,6 +7,7 @@
 mod altered;
 mod backup;
 mod chapters;
+mod cluster;
 mod commands;
 mod connecting;
 mod databases;

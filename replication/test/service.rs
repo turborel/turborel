@@ -4,18 +4,25 @@
 //! committed records without the service's own, and lets go the records
 //! below a floor. Opened again from its files, it knows the claim and the
 //! floor. Groups of three, under faults, run in the simulator, the real
-//! member behind its network (`simulate_service`).
+//! member behind its network (`simulate_service`). A member turned by its
+//! job, halted as its storage limit refuses its journal, is started again
+//! in place once it has room (RULES.md D3642).
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use turborel::db::{Database, Standby};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::Lsn;
-use turborel_replication::driver::{Joined, Ticker, Unwatched, Wait};
+use turborel::threads::JobPolicy;
+use turborel_replication::driver::{Blocking, Joined, Ticker, Ticks, Unwatched, Wait};
 use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Relay, Request};
-use turborel_replication::{Driver, ReplicaId, Transport, WholeFiles};
+use turborel_replication::{Driver, DriverJob, ReplicaId, Transport, WholeFiles};
+use turborel_test_support::full::FullDisk;
 use turborel_test_support::replication::configuration;
 use turborel_test_support::replication::sim::{ServiceReport, plans, simulate_service};
 
@@ -197,4 +204,71 @@ fn the_log_service_stays_safe_under_faults() {
     assert!(reports.iter().any(|r| r.fenced > 0), "a writer is fenced");
     assert!(reports.iter().any(|r| r.doubted > 0), "a sync is held in doubt");
     assert!(reports.iter().any(|r| r.unsettled > 0), "an append under a claim not committed is refused");
+}
+
+/// The interval of a tick of a member turned by its job.
+const TICK: Duration = Duration::from_millis(20_u64);
+
+/// The longest a test waits for a member to come to what it looks for.
+const PATIENCE: Duration = Duration::from_secs(60_u64);
+
+/// Waits until `done`, or panics naming `what` after `PATIENCE`.
+fn until(what: &str, done: &dyn Fn() -> bool) {
+    let began = Instant::now();
+    while !done() {
+        assert!(began.elapsed() < PATIENCE, "never {what}");
+        thread::sleep(Duration::from_millis(5_u64));
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1429, D3642. A member of a group of one,
+/// its files on a disk that refuses as STORAGE.MAX_BYTES refuses a write,
+/// is turned by its node's jobs, given what makes it again from its files.
+/// It serves. With the disk refusing, a writer's claim cannot be written to
+/// its journal, so its driver halts, and it serves nothing while the
+/// refusal stands, each try to start it again refused too. Once there is
+/// room it is started again in place, serves, and takes a writer's claim
+/// and syncs it. Regression test (R-TEST-7). A log service member's job
+/// had nothing to start its driver again, so one that halted of I/O or of
+/// a limit on resources never served again until its node was started
+/// again.
+#[test]
+fn a_member_halted_by_its_storage_limit_serves_again_once_it_has_room() {
+    let disk = Arc::new(FullDisk::capped());
+    let fs: Arc<dyn FileSystem> = disk.clone();
+    let files = MemberFiles {
+        fs: Arc::clone(&fs),
+        dir: PathBuf::from("/log/g1"),
+        members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
+        new: true,
+        retain_bytes: 0,
+    };
+    let joined = Joined {
+        transport: Arc::new(Alone),
+        inbox: Arc::default(),
+        ticker: Arc::new(Ticks::every(TICK)),
+        wait: Arc::new(Blocking { most: TICK }),
+        watch: Arc::new(Unwatched),
+        transfer: Arc::new(WholeFiles::new(Arc::clone(&fs), PathBuf::from("/log/g1/transfer"))),
+    };
+    let member = LogMember::open(1, &files, joined).unwrap();
+    let jobs = Database::new();
+    jobs.set_job_policy(JobPolicy::Automatic).unwrap();
+    let relay: Arc<dyn Standby> = Arc::<Relay>::clone(member.relay());
+    let job = DriverJob::restarting_over(&jobs, member.driver(), (TICK, relay), LogMember::remaking(&files)).unwrap();
+    jobs.request_job(job, Duration::ZERO);
+    until("serving", &|| member.status().serving);
+
+    disk.fill(true);
+    let refused = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
+    until("halted", &|| member.driver().failed().is_some());
+    thread::sleep(TICK * 50_u32);
+    assert!(!member.status().serving, "serving nothing while refused, after {refused:?}");
+
+    disk.fill(false);
+    until("serving again", &|| member.status().serving);
+    let claimed = member.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let Answer::Claimed { view, at } = claimed else { panic!("{claimed:?}") };
+    assert_eq!(member.handle(&Request::Sync { group: 1, through: at, view }, true), Answer::Synced(at));
+    member.driver().settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
 }
