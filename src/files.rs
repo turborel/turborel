@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 use std::time::Duration;
 
-use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, Holding, OpenMode};
+use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::Signal;
 use meter::Moved;
@@ -60,12 +60,12 @@ pub struct Registry {
     waiting: Mutex<()>,
     /// Set as the database closes. No file is opened after.
     shut: AtomicBool,
-    /// Whether its directory's lock is still held, of a lock another
-    /// opener may take (`fence.rs`).
-    holding: RwLock<Option<Holding>>,
     /// Set as it is closed or its lock is found taken. No file is changed
     /// after (`fence.rs`).
     fenced: AtomicBool,
+    /// Whether its directory's lock is still held, of a lock another
+    /// opener may take, and whether it is a store's claim (`fence.rs`).
+    lock: fence::Claim,
     /// The files noted, not the database's (`noted.rs`).
     noted: Mutex<HashMap<u64, Weak<noted::Entry>>>,
     /// What it tells, and where (`told.rs`).
@@ -463,7 +463,7 @@ impl DiskFile for Managed {
     }
     fn sync(&self, durability: Durability) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
-        self.handle.sync(self.id, durability)
+        self.handle.sync(self.id, durability).inspect_err(|_| self.handle.registry.sync_failed())
     }
     fn reserve(&self, size: u64) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
@@ -564,11 +564,11 @@ impl FileSystem for FileManager {
     fn sync_dir(&self, path: &Path) -> Result<()> {
         let (synced, closed) = self.registry.opened(spent::NO_FILE, || self.inner.sync_dir(path));
         self.registry.tell_each(&closed);
-        synced
+        synced.inspect_err(|_| self.registry.sync_failed())
     }
     fn lock(&self, path: &Path) -> Result<FileLock> {
         let lock = self.inner.lock(path)?;
-        self.registry.hold(lock.holding());
+        self.registry.hold(lock.holding(), self.inner.versions().is_some());
         Ok(lock)
     }
     /// Its file system's, whose space fences its own writes (RULES.md

@@ -187,7 +187,7 @@ use scroll::{Kept, Updatable};
 pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
-pub use stream::{Cursor, Direct};
+pub use stream::{Cursor, Direct, Orientation, Scrolled};
 pub use users::{Credentials, CutoffChange, LoggedStatement, RoleMade, SignIn, StatementLog, UserLimits, UserMade};
 pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
@@ -199,7 +199,7 @@ pub(crate) use users::{logged, put_logged, statement_log_change};
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
-pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
+pub use database::{Counting, Database, DatabaseCounts, EndedCounts, StoreState, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, check_whole, decode_records, records_through};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
@@ -473,13 +473,14 @@ impl Session {
 
     /// Starts a call. It marks the session busy and takes the current
     /// snapshot. A retired database, its replica removed from its group,
-    /// serves no call (RULES.md D57).
+    /// serves no call (RULES.md D57), nor one whose store claim was found
+    /// lost (RULES.md D3541).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if a call on this session is already running (a plug-in
     /// called back into it), or a lock is poisoned; -917 if the database
-    /// is retired.
+    /// is retired or fenced.
     fn enter(&self) -> Result<Call<'_>> {
         let already_busy = self.busy.replace(true);
         if already_busy {

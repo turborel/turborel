@@ -67,9 +67,9 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08001 | Connection exception: the client cannot connect |
 | 08002 | Connection exception: connection name in use |
 | 08003 | Connection exception: connection does not exist |
-| 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT |
+| 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT, a client in the clear where the server takes TCP over TLS alone, a protocol version other than 1, or a database the Hello names that the server does not serve or is closing |
 | 08006 | Connection exception: connection failure |
-| 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced, or a replica's journal write of it failed after it may have reached the disk; decided when the database is opened again from its log |
+| 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced, or a replica's journal write of it failed after it may have reached the disk; decided when the database is opened again from its log; a client never runs the commit again on its own, and the application decides |
 | 08T01 | Connection exception: refused, not to be retried, as the node's operator holds the database REFUSED; its message is the operator's, and a client tries no other host |
 | 08T02 | Connection exception: refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; made again once it is open, which a client does on its own within its connect timeout |
 | 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
@@ -337,6 +337,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |
 | TBR03 | A hand-over of a replica group's primacy, by ALTER DATABASE REPLICATION PRIMARY TO, is refused, its member no member, this node, or not caught up within a view timeout. The primary serves on. SQLCODE -910 |
 | TBR04 | A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000. SQLCODE -917 |
+| TBS01 | A statement on a database kept in a store whose directory a newer opener took, which it learned by a commit or by its look each STORAGE.FENCE_CHECK_MS. Its database serves nothing, not even a read, until it is stopped. SQLCODE -917 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

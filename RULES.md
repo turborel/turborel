@@ -1399,11 +1399,20 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3530 | A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits |
+| D3531 | No value on the wire has tag 18 or 19, the large object types' tags, and the protocol refuses one |
+| D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
+| D3533 | The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation |
+| D3534 | A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own |
+| D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
+| D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
+| D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 | D3620 | A database opened again in place is never made anew over its log, unless its directory is marked made again |
 | D3621 | No fetch of a state transfer begins while an install runs, and the last one asked begins as it ends |
 | D3622 | An install checks every staged file whole before anything goes, fetches again an export it refuses, and starts the replica again if it fails once begun |
 | D3623 | An export whose records end before the journal begins is never served, and one of a database holding nothing is never installed over a journal that let records go |
+| D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
 
@@ -42751,6 +42760,213 @@ applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
 
+#### D3530. A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits
+
+The client library makes its round of the hosts again while one refuses
+a login as its database is opened again (D2918). Each wait was the
+longer of twice the one before and the time the round took. A clock
+whose ticks are coarse measures a round on one host as no time, so the
+first wait was nothing, and every one after it twice nothing. The
+rounds repeated with no pause until the connect timeout, each a
+connection the server refused. So each wait is at least 1 ms
+(`LEAST_PAUSE` in `client/src/failover/again.rs`), and doubles from
+there. A millisecond is a tick of every clock a client runs on and far
+less than any reopen takes, so a reopen that ends is still met within a
+wait of its end, and the waits reach the round's own time within ten
+doublings. The test takes a round measured as no time and finds the
+waits 1, 2 and 4 ms. The wire and every format stay at version 1.
+
+#### D3531. No value on the wire has tag 18 or 19, the large object types' tags, and the protocol refuses one
+
+A data type's tag and a value's tag share one table, and the value
+table leaves out the tags of the types whose values are written
+otherwise. A large object's value is written by tag 20, held whole, or
+tag 21, by its locator (D79). Tags 18 and 19, CHARACTER LARGE OBJECT and
+BINARY LARGE OBJECT, are types alone. The protocol's reader still took
+either as a value, reading the stored form its kind writes, which may
+name a large object a table keeps by its id. So a client could send a
+value naming a stored large object it had never been given. The reader
+now refuses a value of tag 18 or 19 as a malformed message, failing the
+connection, as it refuses any tag of no value. No encoder ever wrote
+either, so no peer that keeps the protocol's form sees a change, and
+the protocol stays version 1. The other tags of types whose values go
+under another tag, 5, 7, 10 and 12, read the same value as the tag they
+stand beside, name nothing stored, and are left as they are, so a
+client that writes one still speaks to every server of this release.
+The test sends each tag in a reply's row and in an Execute's values,
+held whole and as a stored id, and both are refused, while tag 20 is
+read (`protocol/src/tests.rs`).
+
+#### D3532. The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends
+
+A message takes at most 32 attributes, each name of 1 to 64 bytes and
+each value of at most 1024, and the server fails the connection of a
+message past them (D191). The client library sent what its program gave
+it, so an `application_name` longer than 1024 bytes cost the connection
+with a malformed message, and query attributes past the bounds cost a
+session. The protocol now gives its bounds as one test
+(`attributes_bounded`), which its reader applies too. A connection
+whose offer holds attributes past them is refused with SQLSTATE 08001,
+the client unable to connect, before Hello is sent, and `Settings`
+refuses an `application_name` so before any host is tried.
+`set_query_attributes` refuses attributes past them as it refuses
+attributes not granted, with nothing sent and the connection kept.
+Cutting them to fit instead would send a program's attribute as one it
+did not write. The test opens connections with attributes one past
+each bound, and with every bound met, and reads what the client sent.
+
+#### D3533. The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation
+
+The database has SCROLL cursors, read-only ones kept as they are read
+(`db/scroll.rs`) and moved by FETCH's every orientation
+(`db/position.rs`) [ISO/IEC 9075:1992 §13.1, §13.3]. A program reached
+them through its own cursors alone, and a client of the server not at
+all, as a protocol cursor was read forward once. A client that scrolls
+had to hold the rows itself.
+
+So version 1 gains the capability `scroll` (D185). Execute's tail tag
+23 opens a query's cursor scrollable, and Fetch's tail tag 24 moves it
+first as its orientation says, a byte for PRIOR, FIRST, LAST, ABSOLUTE
+or RELATIVE and an `i64` J for the last two. A Fetch with no tag 24 moves
+NEXT, so a Fetch of the protocol's first form is unchanged. The row the
+move reaches is the first sent, and each after it the next, up to the
+Fetch's count. Suspended says the last move found a row, and Complete
+that one found none, of no data where no row was sent. Neither tag is
+written but where it says something and `scroll` was granted, so a peer
+that does not ask sees every message as before, and the protocol stays
+version 1. A request of either tag not granted fails the connection.
+
+The library makes a cursor of a session scrollable
+(`Session::scrollable`, `db/stream/scrolled.rs`) with the parts a
+program's SCROLL cursor has. Its rows are read as a move reaches them,
+held up to the work area and spilled past it (D38), and a move runs the
+rules of `db/position.rs`. It is closed as its transaction ends, a
+fetch of a row already held refused then too. The server keeps it among
+a connection's cursors (`native/requests/scrolled.rs`). It stays open
+past its last row, as a scrollable cursor must be for a FETCH PRIOR or
+FIRST after its end, and a Fetch that fails leaves it where it was
+\[GR7\], until Close. So an Execute of tag 23 that ends its transaction
+under `fetch-ends` (D199) ends it at the cursor's Close alone, never at
+a Fetch that reached the end. A scrollable cursor's Complete counts its
+own Fetch's rows and tells its own time, as no Fetch completes the
+cursor. Tag 24 on a cursor not scrollable is refused as FETCH of another
+orientation is on a cursor not SCROLL \[§13.3 SR3\], SQLSTATE 42000,
+the cursor left open as it was. The client library asks for `scroll` by
+default, and gives `open_scrollable` and `fetch_scrolled`. The tests
+move a cursor by each orientation in the library, in the server's
+worker and over a connection, and refuse the tags not granted.
+
+#### D3534. A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own
+
+A commit whose record may stand in the log though its sync or write
+failed is answered in doubt, SQLCODE -922 and SQLSTATE 08007 (D25,
+D3401). A compute node's commit that could not be confirmed is answered
+so too, as its log's failed sync, refused as a connection lost, turns
+the commit's answer into one in doubt. Class 08 is otherwise a
+connection's failure, and a client that takes the class as transient
+may run the commit again on a connection made anew, committing a
+transaction twice that had committed once. The client library already
+sent nothing again. Its connect and its pool make connections and never
+replay a statement, and a failure of class 08 loses the connection, so
+the program alone may run anything again. That is now kept as a rule
+and told to clients. The protocol's reference and the client library's
+pages say that 08007 is never retried on a client's own and that the
+program decides, once it has looked whether the transaction's changes
+stand. The test answers a COMMIT, and an Execute that ends its
+transaction under autocommit, with 08007, and finds the one request sent
+and the next statement refused as the connection lost, with nothing
+sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
+at version 1.
+
+#### D3540. A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there
+
+A claimant learned it was fenced only as its next commit found the
+manifest's number taken (D1534). One that committed nothing never
+learned it, and served reads from its cache of a state the newer opener
+had moved past. Now the job `turborel-fence`, asked for as a database
+on a store opens, lists the space's manifests each STORAGE.FENCE_CHECK_MS
+(`Space::confirm`, `Versions::confirm_claim`). A manifest numbered past
+its last commit's is read, and if its epoch is another's the space is
+fenced. One of its own epoch is its own commit, put and not yet taken as
+durable, so the look takes no turn of the commits. The job then asks the
+file manager whether the lock is held, which notes the claim lost
+(D3541), and asks to run no more. While the claim holds it asks again a
+period later, by the setting as it is then.
+
+The period is derived, not measured, as nothing about the database
+moves its best value. It bounds how long an idle claimant may serve a
+read after another claimed its space, and costs one listing a period,
+with a read only when a manifest is past its own. At a second that is
+86,400 listings a day of one prefix, far within what an object store
+serves, and a client moving to the newer opener spends about that long
+connecting and logging in, so few stale reads come past it. Each halving
+of the period doubles the listings for a window that the client's own
+move already spans. The setting takes from a millisecond, for a test or
+an operator who pays for listings to shorten the window, and is the
+database's, read at each look. A compute node of a cluster lists only
+its own manifests past the one it pinned, so its look always holds
+(D3107). The test of the space claims it twice and looks
+(`disk/store/space.rs`), and the integration test opens one store twice
+and waits for the idle first opener to refuse a read
+(`test/integration/store/claims.rs`).
+
+#### D3541. A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt
+
+A fenced claimant refused its writes (D56, D1534) but went on serving
+reads from its cache, so a client that never wrote read a state another
+opener had changed. Its next commit found the manifest's number taken,
+and since a failed sync of the log leaves every commit after it in doubt
+(D441), it was answered SQLCODE -922, SQLSTATE 08007, with the store's
+-915 beneath, though the manual said -915. That answer stays, as a
+failed sync is in doubt whatever its cause, and the manual now says so.
+
+The file manager notes a lock of a file system that keeps versions as a
+store's claim. The claim is found lost by a change the fence refuses, by
+a sync that fails, which then asks the lock's test, or by the fence job
+(D3540). The first finding tells `Event::Fenced`, a warning, once. From
+then on every call of every session is refused as it enters, by one
+flag read on the registry the snapshot holds, with SQLCODE -917 and
+SQLSTATE TBS01, a state of Turborel's class beside a removed member's
+TBR04 (D3331), so a client tells it apart and connects to the newer
+opener. Reads are refused because the cache may hold any page the newer
+opener has since changed, and no read can tell which. The database
+serves nothing until it is stopped, its Information Schema views
+included, as a removed member serves none of its own either. So a
+fenced database is seen by its `fenced` event, the server's log, and,
+when it is served beside a server's default, by the default's
+INFORMATION_SCHEMA.DATABASES, whose STORE_STATE asks the same test as
+SERVER's (D1551). The server's test serves a database on a store beside
+the default, fences it, and reads FENCED there while the fenced
+database's own SERVER read is refused with TBS01
+(`server/test/databases.rs`). A lock of a directory keeps its
+meaning, as a crashed test process's lock taken over leaves the old
+handle's reads to the tests that use them. The integration tests open
+one store twice, commit on the first after the second claimed it, read
+08007, then TBS01 for a read and a write of any session, and the event
+once (`test/integration/store/claims.rs`).
+
+#### D3542. INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed
+
+An operator of a database on a store had no count of what the store
+did, nor of whether the database still held it. SERVER now shows
+STORE_STATE, HOLDING or FENCED, and STORE_CACHE_BYTES,
+STORE_CACHE_HITS, STORE_CACHE_MISSES, STORE_GETS, STORE_PUTS,
+STORE_BYTES_PUT, STORE_LISTS and STORE_DELETES, each NULL off a store.
+The file system wraps its store in `Counted`, each of whose calls adds
+to an atomic of its own with no lock, a cost lost beside the call of the
+store it counts (`disk/store/counts.rs`). The cache counts its hits and
+misses under the lock its find takes already. A put counts
+once its upload is finished, an abandoned one not, and the bytes put are
+those written to uploads. The counts begin as the file system is made
+and are not kept. STORE_STATE asks the lock's test as it is read, so a
+row read as the claim is lost shows FENCED, though no statement runs on
+such a database after, and the default's DATABASES shows it from then
+on (D3541). `Database::counted` gives the same as
+`DatabaseCounts::store` and `store_state`. The unit tests count a
+store's calls and the cache's finds, and the server's test reads the
+columns of a database on a store and of one off it
+(`server/test/shown.rs`).
+
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 
 A staged owner recovery replaces only the owner's verifier its member
@@ -42876,6 +43092,49 @@ own that let records go, and fetches again. An export that carries no
 records, a modelled database's, is never refused. The tests serve and
 install a database made new against journals that let records go and
 that let none go (`turborel-replication`'s `test/installing.rs`).
+
+#### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
+
+The built-in catalog store writes each image to one of two block files
+and, once that one is full, writes the next alone to the other, made
+anew (D25). The switch makes the new file, writes and syncs its header
+and syncs the directory, appends the image and syncs the file, syncs the
+directory, removes the old file and syncs the directory again. Opening
+took the file whose last record is the later and removed the other, but
+required both to be block files. A process killed after the new file was
+made and before its header was written left it empty, and a crash before
+the header was synced could leave it short or holding zeros. Each open
+after was refused, SQLCODE -916, "too short to be a block file", start
+after start, for a lone database and for a member of a group alike.
+
+A file shorter than a header, or no longer than one and not a block
+file, holds no record. The header is synced before any record is
+appended, so a file whose header did not survive was never given its
+record. The old file is removed only once the new one holds its record
+and is synced with its directory, so while the new file is half made the
+old still holds every record, the last included. So opening, as the
+log's open treats a segment a rotation left half made (D25), now removes
+a catalog file it cannot open as a block file, SQLCODE -916, whose
+length is at most a header's, provided the other file opens. Choosing
+the file to keep is otherwise unchanged. The removal is synced with the
+directory. A file of that kind alone is still refused, since nothing
+then shows it to be the remains of a switch rather than the only copy of
+the catalog damaged. A file longer than a header that is not a block
+file, and a header naming a hash function not given (SQLCODE -910), are
+refused as before and nothing is removed, since a completed new file is
+always longer than a header and could be the newer catalog. The switch
+itself is unchanged, with no rename and no new file name, and the
+catalog's format is unchanged. A test stops the switch at each of its
+steps, as a killed process leaves the files, and opens the catalog
+again. The image before the switch stands until the new file holds the
+switch's image whole, which stands at every later step
+(`db/catalog_file/tests/killed.rs`). Unit tests open a catalog beside
+each half made form of the other file, empty, one byte, a header cut
+short, zeros and a torn header, in either direction, and show the
+refusals (`db/catalog_file/tests.rs`). A database stopped without
+closing beside an empty other catalog file opens with every committed
+row, and an empty catalog file alone is refused
+(`test/integration/reopen.rs`).
 
 ## 2. Project layout
 

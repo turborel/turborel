@@ -15,7 +15,7 @@ pub const COPY_COLUMNS: [Mutation; 9] = [
         package: Package::Server,
         breaks: "a CopyColumns is taken from a client granted `copy` but not `columns`",
         file: "server/src/native/next.rs",
-        original: "        Request::CopyColumns(_) => [Some(COPY), Some(COLUMNS)],",
+        original: "        Request::CopyColumns(_) => [Some(COPY), Some(COLUMNS), None],",
         replacement: "        Request::CopyColumns(_) => one(COPY),",
         integration: &[],
         unit: &["native::next::tests::copy_columns_needs_columns_and_copy"],
