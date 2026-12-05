@@ -170,7 +170,7 @@ fn each_statement_alone_is_a_new_transaction_ended_whole_8_2() {
         drop(cursor);
         s.commit().unwrap();
         assert_eq!(s.transaction(), None);
-        assert_eq!(db.active_transactions(), Ok(0), "no transaction is left open");
+        assert_eq!(db.active_transactions().unwrap(), 0, "no transaction is left open");
     }
     let mut distinct = ids.clone();
     distinct.sort_unstable();
@@ -198,7 +198,7 @@ fn a_transaction_after_one_ended_undoes_only_its_own_changes_8_9() {
     s.commit().unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["4".to_owned()]));
     s.commit().unwrap();
-    assert_eq!(db.active_transactions(), Ok(0));
+    assert_eq!(db.active_transactions().unwrap(), 0);
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §14.2 GR1, §14.3 GR4]; [DESIGN] RULES.md
