@@ -425,7 +425,8 @@ fn a_text_read_by_its_octets_is_matched_as_its_characters_are() {
 /// its octets, its straight runs compared at once.
 #[test]
 fn a_program_of_few_ways_keeps_no_mark_and_finds_the_same() {
-    let few = [("^https?://(www\\.)?([^/]+)/.*$", "s"), ("^(a|ab)(b|bc)[^/]+/", ""), ("^(x|xa)[^c]+c(d)?", ""), ("^abc", ""), ("^a.*$", "")];
+    let few =
+        [("^https?://(www\\.)?([^/]+)/.*$", "s"), ("^(a|ab)(b|bc)[^/]+/", ""), ("^(x|xa)[^c]+c(d)?", ""), ("^abc", ""), ("^a.*$", "")];
     let texts = [
         "http://wwwx.test/a",
         "http://www.a.test/b",
@@ -460,7 +461,8 @@ fn a_program_of_few_ways_keeps_no_mark_and_finds_the_same() {
             }
         }
     }
-    for (pattern, flag) in [("https?://x", ""), ("^(a*)*b", ""), ("^a+a", ""), ("^a.*?$", ""), ("^(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)c", "")]
+    for (pattern, flag) in
+        [("https?://x", ""), ("^(a*)*b", ""), ("^a+a", ""), ("^a.*?$", ""), ("^(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)c", "")]
     {
         assert!(!Regex::new(pattern, flag).unwrap().program.passed.few_ways, "{pattern:?}");
     }
