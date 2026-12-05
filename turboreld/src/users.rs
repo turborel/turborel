@@ -375,7 +375,10 @@ fn recovered(db: &Database, typed: &str) -> Result<String, String> {
 fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
     let role = user(role)?;
     if !predefined(&role) {
-        return Err(format!("user grant takes a role of every database, {}, not {role}", predefined_names().collect::<Vec<_>>().join(", ")));
+        return Err(format!(
+            "user grant takes a role of every database, {}, not {role}",
+            predefined_names().collect::<Vec<_>>().join(", ")
+        ));
     }
     let failed = |e: SqlError| e.to_string();
     let owner = db
