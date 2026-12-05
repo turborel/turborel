@@ -1394,6 +1394,7 @@ as the core of its verification approach (§8).
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
+| D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
 
 ### The project
 
@@ -42570,6 +42571,39 @@ still derived from MEMORY.BUDGET_BYTES. The test follows a limit of
 16 GiB, is deposed and opened again in place, and finds the same budget
 and pool, nothing reserved past the budget
 (`test/integration/memory_limit.rs`).
+
+#### D3480. A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns
+
+Applying the settings set the budget's limit first and resized the pools
+after, between telling the log and the files. A fall of the memory limit
+from 512 MiB to 16 MiB thus left the budget at 12 MiB for a while with
+the pool of the higher limit, 48 MiB, still reserved. The grace a fall
+keeps (D2962) was held only for the transactions open as the limit was
+read, so with none open there was none, and a sort begun in between was
+refused its spill area of 64 KiB (SQLCODE -918), now and then, under the
+test of a limit changed under load. Reservations past a budget are
+legitimate after a fall, but those the same change is about to give back
+must never refuse a statement. Three things change. A budget that grows
+takes its limit before the pools grow, and one that falls takes it only
+once the pools and the cache have shrunk and given back their share,
+whether a limit or MEMORY.BUDGET_BYTES lowered it, so between the two
+every reservation meets the limit before (`Database::apply_settings`).
+A fall of the limit holds the limit before as a grace for every
+reservation at once, and once its settings are applied keeps it for the
+transactions open then, with those of a fall before still open, or ends
+it with none (`settle_grace`), so a transaction begun meanwhile is held
+for too and D3326 stands. And a claim to follow the limit waits for every
+other thread's claim before the limit is read, and every apply of the
+settings and every settling of a fall holds one, so one change is read,
+sized, applied and told before the next. Two changes followed at once
+could otherwise size the budget of the older after the newer, a budget
+of 12 MiB under a limit of 512 MiB with its pool of 48 MiB. It waits on
+a condition variable, a thread's own claim is not waited for, and no lock
+is held while the settings reach plug-ins (R-ERR-4), as D3324 says. The
+test reserves a spill area through a hook placed as the settings are
+applied, the budget sized and the pools not yet, once as the limit falls
+with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
+both are granted (`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 

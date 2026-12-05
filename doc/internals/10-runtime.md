@@ -161,7 +161,12 @@ its budget follows, and its pool keeps its share (D3460).
 A raised limit grows the pool in place (D2521). A lowered one would
 refuse a statement under way memory it had a moment before, so the
 budget keeps its limit before as a grace until every transaction open as
-it fell has ended (D2962). A fall with none open keeps none (D3326). The pools let their clean frames past the new
+it fell has ended (D2962). A fall with none open keeps none (D3326). The
+grace stands for every reservation until the new limit's settings are
+applied, a budget that falls takes its limit only once the pools have
+shrunk and given back their share, and changes of the limit take turns,
+so a statement begun meanwhile is never refused for what the pools are
+about to give back (D3480). The pools let their clean frames past the new
 bound go at once, a checkpoint writes the dirty ones back, and the
 source gives the memory freed back to the system. A work area granted
 after the fall takes its share of the lower budget, so the fall moves a

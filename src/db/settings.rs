@@ -246,22 +246,45 @@ impl Database {
     /// (`live.rs`). Each extension and plug-in is told the database's
     /// values (`configure_plugins`).
     ///
+    /// A budget that grows takes its limit before the pools grow, and one
+    /// that falls takes it once they have shrunk and given back their
+    /// share, so the pools' reservations never stand past a limit they are
+    /// about to fit. A grace a fall of the memory limit held for the while
+    /// is then kept for the transactions open. The claim to follow the
+    /// limit is held until the memory is sized and a change told, and let
+    /// go before the extensions and plug-ins are told (RULES.md D2962,
+    /// D3324, D3480).
+    ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub(super) fn apply_settings(&self) -> Result<()> {
-        let (moved, _claim) = self.follow_limit()?;
+        let (moved, claim) = self.follow_limit()?;
         let st = self.snapshot()?;
         let sizes = st.memory_sizes();
-        st.memory.set_limit(sizes.budget);
+        let falls = sizes.budget < st.memory.limit();
+        if !falls {
+            st.memory.set_limit(sizes.budget);
+        }
         st.files.set_limit(usize::try_from(st.settings.integer(settings::FILES_MAX_OPEN)).unwrap_or(usize::MAX));
         let bytes = |key| u64::try_from(st.settings.integer(key)).unwrap_or(u64::MAX);
         let pool = u64::try_from(sizes.pool).unwrap_or(u64::MAX);
         st.files.set_room(bytes(settings::STORAGE_MAX_BYTES), pool, bytes(settings::LOG_SEGMENT_BYTES));
-        self.tell_durability()?;
-        self.tell_formats()?;
-        self.apply_live(&st)?;
+        let applied = self.tell_durability().and_then(|()| self.tell_formats()).and_then(|()| {
+            #[cfg(feature = "test-hooks")]
+            memory::hook::pools();
+            self.apply_live(&st)
+        });
+        if falls {
+            st.memory.set_limit(sizes.budget);
+        }
+        if moved == Some(true) {
+            self.settle_grace(&st);
+        }
+        applied?;
         self.limit_moved(moved)?;
+        // The memory is sized and a change told, so the next may be followed.
+        drop(claim);
         self.tell_extensions()?;
         self.archive_settings_applied()?;
         self.configure_plugins()

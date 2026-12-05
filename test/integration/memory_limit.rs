@@ -117,11 +117,13 @@ fn a_raised_limit_grows_the_pool_within_seconds() {
     assert!(ran(), "the job's run counted");
 }
 
-/// Verifies: [DESIGN] RULES.md D2961, D2962. While sessions sort, spilling,
-/// and insert on threads of their own, the limit falls and rises again and
-/// again, and every statement finishes. Once they end, the budget and the
-/// pool are those of the last limit, what is reserved fits the budget, no
-/// grace is held, and memory was given back.
+/// Verifies: [DESIGN] RULES.md D2961, D2962, D3480. While sessions sort,
+/// spilling, and insert on threads of their own, the limit falls and rises
+/// again and again, and every statement finishes. Once they end, the
+/// budget and the pool are those of the last limit, what is reserved fits
+/// the budget, no grace is held, and memory was given back. Regression
+/// test (R-TEST-7). Now and then a sort was refused its spill area, as the
+/// budget fell before the pool of the higher limit had shrunk.
 #[test]
 fn a_limit_changed_under_load_fails_no_statement() {
     let scratch = Scratch::new("memory-limit-load");
@@ -353,6 +355,55 @@ fn a_fall_with_no_transaction_open_holds_no_grace() {
     s.commit().unwrap();
     given.set(Some(16 * MIB));
     assert_eq!(db.reread_memory().unwrap().grace, 0, "the open one ended");
+}
+
+/// Verifies: [DESIGN] RULES.md D2962, D3480. A limit falls from 512 MiB
+/// to 16 MiB with no transaction open, so no grace is kept for one. As the
+/// settings are applied, the budget sized and the pool of 48 MiB not yet
+/// shrunk, a spill area of 64 KiB is reserved as a statement begun then
+/// reserves one, and it is granted. Once applied, the budget and the pool
+/// are the new limit's, no grace is held, and what is reserved fits. The
+/// limit raised again, MEMORY.BUDGET_BYTES set to 16 MiB lowers the budget
+/// with no grace at all, and a spill area reserved as it is applied is
+/// granted too. Regression test (R-TEST-7). The budget took its lower
+/// limit before the pool had shrunk, so a statement begun in between was
+/// refused its spill area (SQLCODE -918) under load.
+#[test]
+fn a_spill_area_reserved_as_the_budget_falls_is_granted() {
+    let scratch = Scratch::new("memory-limit-fall");
+    let db = Database::new();
+    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(512 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    filled(&db, 1);
+    assert!(db.memory_followed().unwrap().reserved >= 48 * MIB, "the pool of the higher limit");
+    let spill_area = |set: &dyn Fn()| {
+        let (budget, granted) = (db.memory_budget().unwrap(), Arc::new(Mutex::new(None)));
+        let saw = Arc::clone(&granted);
+        turborel::db::memory_hook::before_pools(Box::new(move || {
+            *saw.lock().unwrap() = Some(budget.reserve(65536, "a spill area").map(|r| r.bytes()).map_err(|e| e.msg));
+        }));
+        set();
+        let taken = granted.lock().unwrap().take();
+        taken.expect("the hook ran")
+    };
+    let fall = || {
+        given.set(Some(16 * MIB));
+        db.reread_memory().unwrap();
+    };
+    assert_eq!(spill_area(&fall), Ok(65536), "as the limit fell");
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 << 19_u32, 0));
+    assert!(shown.reserved <= shown.budget, "{shown:?}");
+    given.set(Some(512 * MIB));
+    assert_eq!(db.reread_memory().unwrap().pool, 48 * MIB);
+    let lowered = || db.set_setting("MEMORY.BUDGET_BYTES", &bytes(16 * MIB)).unwrap();
+    assert_eq!(spill_area(&lowered), Ok(65536), "as the budget set fell");
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.budget, shown.pool, shown.grace), (16 * MIB, 8 * MIB, 0));
+    assert!(shown.reserved <= shown.budget, "{shown:?}");
+    db.close().unwrap();
 }
 
 /// Verifies: [DESIGN] RULES.md D3324. A program's source is followed on

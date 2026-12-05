@@ -7,8 +7,9 @@
 //! budget SERVER shows, the purge's answer, a change the setting made
 //! taken by the job from what set it (D3323), and a reread or an apply of
 //! the settings that does not wait for a change another thread claimed
-//! (D3324), a grace held with no transaction open (D3326), and the shares
-//! of the limit lost as a database is opened again in place (D3460).
+//! (D3324), a grace held with no transaction open (D3326), the shares of
+//! the limit lost as a database is opened again in place (D3460), and a
+//! budget lowered before its pools shrink (D3480).
 
 use super::super::{Mutation, Package};
 
@@ -31,7 +32,7 @@ const SHARED: &str = "memory_limit::served_databases_share_the_limit_and_show_it
 
 /// Each mechanism of the memory limit followed broken alone, and the
 /// tests that fail.
-pub const MEMORY_LIMIT: [Mutation; 19] = [
+pub const MEMORY_LIMIT: [Mutation; 20] = [
     Mutation {
         name: "memory-limit-parents-unwalked",
         package: Package::Core,
@@ -97,7 +98,7 @@ pub const MEMORY_LIMIT: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a fall of the limit keeps the budget before as a grace (RULES.md D2962)",
         file: FOLLOW,
-        original: "            st.memory.hold_grace(st.memory.limit());\n",
+        original: "        st.memory.hold_grace(st.memory.limit());\n",
         replacement: "",
         integration: &[GRACE],
         unit: &[],
@@ -187,18 +188,18 @@ pub const MEMORY_LIMIT: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a reread finding the limit followed returns before the thread that claimed the change applies it (RULES.md D3324)",
         file: FOLLOW,
-        original: "            self.background().follow.wait_for_claims();\n            self.memory_settled(&st);",
-        replacement: "            self.memory_settled(&st);",
+        original: "            let _turn = self.background().follow.claim();\n",
+        replacement: "",
         integration: &["memory_limit::a_reread_waits_for_a_change_another_thread_claimed"],
         unit: &[],
     },
     Mutation {
         name: "memory-apply-unwaited",
         package: Package::Core,
-        breaks: "an apply of the settings finding the limit followed sizes the budget before the claimer has (RULES.md D3324)",
-        file: FOLLOW,
-        original: "            drop(claim);\n            follow.wait_for_claims();\n",
-        replacement: "            drop(claim);\n",
+        breaks: "an apply of the settings sizes the budget while another thread's claim is held, not in turn (RULES.md D3324, D3480)",
+        file: LIMIT,
+        original: "        while claims.iter().any(|t| *t != me) {\n",
+        replacement: "        while claims.iter().any(|t| *t != me) && false {\n",
         integration: &["memory_limit::a_set_waits_for_a_change_another_thread_claimed"],
         unit: &[],
     },
@@ -207,8 +208,8 @@ pub const MEMORY_LIMIT: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a fall with no transaction open holds a grace no job may end before the next fall (RULES.md D3326)",
         file: FOLLOW,
-        original: "        if held.is_empty() {\n            st.memory.end_grace();\n        } else {",
-        replacement: "        if held.is_empty() && false {\n            st.memory.end_grace();\n        } else {",
+        original: "        held.extend(fresh);\n        if held.is_empty() {\n            st.memory.end_grace();\n        }",
+        replacement: "        held.extend(fresh);",
         integration: &["memory_limit::a_fall_with_no_transaction_open_holds_no_grace"],
         unit: &[],
     },
@@ -220,6 +221,16 @@ pub const MEMORY_LIMIT: [Mutation; 19] = [
         original: "        fresh.follow_defaults()?;\n",
         replacement: "",
         integration: &["memory_limit::a_database_opened_again_in_place_keeps_the_limits_shares"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-budget-falls-before-pools",
+        package: Package::Core,
+        breaks: "a budget that falls takes its limit once the pools have shrunk, refusing no spill area between (RULES.md D3480)",
+        file: "src/db/settings.rs",
+        original: "        if !falls {\n            st.memory.set_limit(sizes.budget);\n        }\n",
+        replacement: "        st.memory.set_limit(sizes.budget);\n",
+        integration: &["memory_limit::a_spill_area_reserved_as_the_budget_falls_is_granted"],
         unit: &[],
     },
 ];
