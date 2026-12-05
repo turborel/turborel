@@ -31,7 +31,7 @@ fn a_commit_in_doubt_is_never_sent_again() {
     let sent = Rc::clone(&stream.sent);
     let mut c = Connection::open(stream, "X", &mut Trust).unwrap();
     let failure = c.query("COMMIT").unwrap_err();
-    assert_eq!((failure.sqlcode, failure.sqlstate.as_str()), (-922, "08007"), "{failure:?}");
+    assert_eq!((failure.sqlcode, failure.sqlstate.as_str()), (-922_i32, "08007"), "{failure:?}");
     assert!(c.is_lost(), "a commit in doubt ends the connection");
     assert_eq!(c.query("COMMIT").unwrap_err(), failure, "the next is told the loss");
     assert_eq!(*sent.borrow(), [HELLO, QUERY], "one COMMIT, never sent again");
