@@ -108,7 +108,7 @@ impl Session {
         // A write is undone whole if any of its changes fails, as a row
         // stored before its index refused it would be left otherwise.
         let mark = tx.mark()?;
-        let mut changed = 0_u64;
+        let mut count = 0_u64;
         let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
             let done = match change {
@@ -139,14 +139,14 @@ impl Session {
                     found.map(|(id, _)| st.delete_row(&tx, table, id)).transpose()?.is_some()
                 }
             };
-            changed = changed.saturating_add(u64::from(done));
+            count = count.saturating_add(u64::from(done));
             Ok(())
         });
         let made = made.and_then(|()| held_keys(st, &tx, table, &written));
         match made {
             Ok(()) => {
                 tx.release_mark(mark);
-                Ok(changed)
+                Ok(count)
             }
             Err(e) => Err(st.undo_to(&tx, mark, &e).err().unwrap_or(e)),
         }
@@ -187,40 +187,36 @@ fn sent(rows: RowIter, link: &dyn BranchLink) -> Result<()> {
 pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
     let desc = st.catalog.table(table).ok_or_else(|| refused(&format!("no table {}.{}", table.auth, table.ident)))?;
     let degree = desc.columns.len();
-    let rows = match desc.primary_key() {
-        Some(primary) => {
-            let index = st
-                .catalog
-                .indexes(table)
-                .into_iter()
-                .find(|ix| ix.unique && ix.columns == primary && ix.expressions.is_empty())
-                .ok_or_else(|| refused(&format!("no index of the primary key of {}.{}", table.auth, table.ident)))?;
-            probed(st, tx, (table, degree), index, key, true)
-        }
-        None => {
-            let plan = Plan::SeqScan {
-                table: table.clone(),
-                columns: (0..degree).collect(),
-                rows: 0,
-                cost: 1.0,
-                order: Vec::new(),
-                backward: false,
-                most: None,
-                located: true,
-                watch: Watch::default(),
-            };
-            let mut whole = Vec::new();
-            put_row(&mut whole, key);
-            let equal = move |row: &Row| {
-                let mut bytes = Vec::new();
-                put_row(&mut bytes, &row[..row.len().saturating_sub(1)].to_vec());
-                bytes == whole
-            };
-            let all = crate::exec::execute(plan, &Db::of(st), tx.id);
-            Box::new(all.filter(move |row| row.as_ref().map_or(true, &equal)))
-        }
+    let mut rows: RowIter = if let Some(primary) = desc.primary_key() {
+        let index = st
+            .catalog
+            .indexes(table)
+            .into_iter()
+            .find(|ix| ix.unique && ix.columns == primary && ix.expressions.is_empty())
+            .ok_or_else(|| refused(&format!("no index of the primary key of {}.{}", table.auth, table.ident)))?;
+        probed(st, tx, (table, degree), (index, key, true))
+    } else {
+        let plan = Plan::SeqScan {
+            table: table.clone(),
+            columns: (0..degree).collect(),
+            rows: 0,
+            cost: 1.0_f64,
+            order: Vec::new(),
+            backward: false,
+            most: None,
+            located: true,
+            watch: Watch::default(),
+        };
+        let mut whole = Vec::new();
+        put_row(&mut whole, key);
+        let equal = move |row: &Row| {
+            let mut bytes = Vec::new();
+            put_row(&mut bytes, &row.get(..row.len().saturating_sub(1)).unwrap_or_default().to_vec());
+            bytes == whole
+        };
+        let all = crate::exec::execute(plan, &Db::of(st), tx.id);
+        Box::new(all.filter(move |row| row.as_ref().map_or(true, &equal)))
     };
-    let mut rows = rows;
     let Some(mut row) = rows.next().transpose()? else { return Ok(None) };
     let id = row.pop().as_ref().map(row_id_of).transpose()?.flatten().ok_or_else(|| refused("a row read with no id"))?;
     Ok(Some((id, row)))
@@ -228,7 +224,7 @@ pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Ro
 
 /// The rows of `table`, of `degree` columns, whose key in `index` is
 /// `key`, as `tx` sees them, each followed by its id if `located`.
-fn probed(st: &Arc<State>, tx: &Txn, (table, degree): (&QualifiedName, usize), index: &IndexDesc, key: &Row, located: bool) -> RowIter {
+fn probed(st: &Arc<State>, tx: &Txn, (table, degree): (&QualifiedName, usize), (index, key, located): (&IndexDesc, &Row, bool)) -> RowIter {
     let plan = Plan::IndexScan {
         table: table.clone(),
         index: index.name.clone(),
@@ -238,8 +234,8 @@ fn probed(st: &Arc<State>, tx: &Txn, (table, degree): (&QualifiedName, usize), i
         reverse: false,
         columns: (0..degree).collect(),
         detail: String::new(),
-        est: 1.0,
-        cost: 1.0,
+        est: 1.0_f64,
+        cost: 1.0_f64,
         covering: false,
         located,
         decided: None,
@@ -272,7 +268,7 @@ fn held_keys(st: &Arc<State>, tx: &Txn, table: &QualifiedName, rows: &[&Row]) ->
             if !ix.nulls && key.iter().any(|v| matches!(v, Value::Null)) {
                 return Ok(());
             }
-            let holders = probed(st, tx, (table, degree), ix, &key, false).take(2).collect::<Result<Vec<_>>>()?;
+            let holders = probed(st, tx, (table, degree), (ix, &key, false)).take(2).collect::<Result<Vec<_>>>()?;
             if holders.len() > 1 {
                 return Err(SqlError::new(
                     Code::Constraint,

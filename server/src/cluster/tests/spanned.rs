@@ -73,6 +73,7 @@ fn a_writer_opens_branches_on_another_over_range_links() {
     let link_of = |n: usize| format!("127.0.0.1:{}", ports[n]);
     let (one, one_db) = linked(1, (&log_nodes, &listen, &link_of(4)), &runtime);
     let (two, two_db) = linked(2, (&log_nodes, &listen, &link_of(5)), &runtime);
+    assert_eq!(one_db.ranger().map(|r| r.own()), Some(1), "the writer's database is given its ranges");
     two_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let client = LogClient::new(2, &log_nodes, None, (TICK.saturating_mul(100), TICK));
     assert_eq!(client.status().unwrap().link, link_of(5), "the claim tells where range 2 takes range links");

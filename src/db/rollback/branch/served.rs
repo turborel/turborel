@@ -39,6 +39,12 @@ enum Next {
 }
 
 impl Database {
+    /// \[EXTENSION\] (RULES.md D3788) What this database knows of the
+    /// ranges of its spanning database, if a server gave it that.
+    pub fn ranger(&self) -> Option<Arc<dyn Ranger>> {
+        self.snapshot().ok().and_then(|st| st.jobs.ranging().get())
+    }
+
     /// \[EXTENSION\] (RULES.md D3788) Makes `ranger` what this database
     /// knows of the ranges of its spanning database and how it reaches
     /// their writers, or none.
@@ -86,44 +92,10 @@ impl Database {
     fn served(&self, session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
         loop {
             let Some(message) = next(link, types)? else { return Ok(Next::On) };
-            match self.answered(session, (open, ranger), message, link) {
+            match answered(session, (open, ranger), message, link) {
                 Ok(Next::On) => {}
                 Ok(done) => return Ok(done),
                 Err(e) => link.send(Message::Failed(e).encode())?,
-            }
-        }
-    }
-
-    /// Answers `message` of the branch `open` began in `session`.
-    fn answered(&self, session: &Session, (open, ranger): (&Open, &dyn Ranger), message: Message, link: &dyn BranchLink) -> Result<Next> {
-        match message {
-            Message::Scan(fragment) => session.branch_scan(open, &fragment, link).map(|()| Next::On),
-            Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
-            Message::Write(table, changes) => {
-                let changed = session.branch_write(open, &table, &changes)?;
-                link.send(Message::Done(changed).encode()).map(|()| Next::On)
-            }
-            Message::Mark => session.branch_mark().map(|()| Next::On),
-            Message::Undo => {
-                session.branch_undo()?;
-                link.send(Message::Done(0).encode()).map(|()| Next::On)
-            }
-            Message::Prepare(seen) => {
-                ranger.saw(seen);
-                let time = ranger.now();
-                session.prepare_branch(&open.name, time)?;
-                link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
-            }
-            Message::Commit(_) => {
-                session.commit()?;
-                link.send(Message::Done(0).encode()).map(|()| Next::Ended)
-            }
-            Message::Abort => {
-                session.rollback()?;
-                link.send(Message::Done(0).encode()).map(|()| Next::Ended)
-            }
-            Message::Open(_) | Message::Opened | Message::Rows(_) | Message::Done(_) | Message::Prepared(_) | Message::Failed(_) => {
-                Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer"))
             }
         }
     }
@@ -172,6 +144,40 @@ fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> 
             Ok(Some(bytes)) => return Message::decode(&bytes, types).map(Some),
             Err(e) if e.code == Code::Connection => return Ok(None),
             Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Answers `message` of the branch `open` began in `session`.
+fn answered(session: &Session, (open, ranger): (&Open, &dyn Ranger), message: Message, link: &dyn BranchLink) -> Result<Next> {
+    match message {
+        Message::Scan(fragment) => session.branch_scan(open, &fragment, link).map(|()| Next::On),
+        Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
+        Message::Write(table, changes) => {
+            let count = session.branch_write(open, &table, &changes)?;
+            link.send(Message::Done(count).encode()).map(|()| Next::On)
+        }
+        Message::Mark => session.branch_mark().map(|()| Next::On),
+        Message::Undo => {
+            session.branch_undo()?;
+            link.send(Message::Done(0).encode()).map(|()| Next::On)
+        }
+        Message::Prepare(seen) => {
+            ranger.saw(seen);
+            let time = ranger.now();
+            session.prepare_branch(&open.name, time)?;
+            link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
+        }
+        Message::Commit(_) => {
+            session.commit()?;
+            link.send(Message::Done(0).encode()).map(|()| Next::Ended)
+        }
+        Message::Abort => {
+            session.rollback()?;
+            link.send(Message::Done(0).encode()).map(|()| Next::Ended)
+        }
+        Message::Open(_) | Message::Opened | Message::Rows(_) | Message::Done(_) | Message::Prepared(_) | Message::Failed(_) => {
+            Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer"))
         }
     }
 }
