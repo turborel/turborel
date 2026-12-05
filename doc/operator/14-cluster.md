@@ -54,6 +54,30 @@ ticks every REPLICATION.TICK_MS, which sets how soon a log node that
 stopped is given up. Each setting is in
 [Appendix C](../appendix/c-settings.md).
 
+## Certificates bound to ranges
+
+A node's certificate may bind it to ranges. Each subject alternative
+name that is a uniform resource identifier `turborel:range:N` binds its
+holder to range N, and a certificate may list several. One that lists
+none serves every range, as a log node's does, so a cluster whose
+certificates name no range works as before.
+
+```text
+subjectAltName = DNS:compute1, URI:turborel:range:1
+```
+
+A log or page node takes a request of a range only if the certificate
+of the node asking and its own both bind it. So a compute node issued
+for range 1 cannot claim, write or read range 2, and a page node issued
+for ranges 1 and 2 keeps no other. A request refused so fails with
+SQLSTATE 28T02, saying whether the asker's certificate or the node's
+own does not bind the range. A page or compute node whose own
+certificate does not bind each range of its CLUSTER.RANGES refuses to
+start with the same SQLSTATE, naming the range. A name of the scheme
+that is no range number binds to nothing, so a mistake in a
+certificate refuses rather than widens what its holder may do. With
+REPLICATION.TLS OFF no certificate is presented and nothing is bound.
+
 ## Starting a cluster
 
 The log nodes start first, then the page node, then the compute nodes.
@@ -269,6 +293,13 @@ node writing the range was making fails with it. A log node catching up stages w
 fetches within the limit too, waiting for room rather than stopping,
 and keeps at most an eighth of the limit of each range's journal behind
 its floor.
+
+A range's member on a log node that stops on a failed write of its
+journal, as a full disk or the limit makes it, is started again in place
+from its files, as a replica is
+([Replication](09-replication.md#serving)). It tries
+again, waiting twice as long each time, and rejoins its range's group
+once the disk or the limit leaves room, with no restart of the node.
 
 ## See also
 

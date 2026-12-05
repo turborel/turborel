@@ -135,5 +135,6 @@ pub(super) fn newest() -> [&'static [Mutation]; 33] {
         &super::cluster_views::CLUSTER_VIEWS,
         &super::layout_seen::LAYOUT_SEEN,
         &super::scrolled_wire::SCROLLED_WIRE,
+        &super::ended_cursors::ENDED_CURSORS,
     ]
 }

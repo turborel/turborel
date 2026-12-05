@@ -13,7 +13,6 @@ use crate::db::{Session, api};
 use crate::error::{Code, Result, fail};
 use crate::exec::HeldRows;
 use crate::storage::Row;
-use crate::sync::lock_builtin;
 
 /// [ISO/IEC 9075:1992 §13.3] `<fetch orientation>`, where a FETCH of a
 /// scrollable cursor moves it.
@@ -81,6 +80,11 @@ impl Scrolled {
         &self.cursor.columns
     }
 
+    /// Whether its transaction ended, which closed it (RULES.md D3680).
+    pub fn ended(&self) -> bool {
+        self.cursor.ended()
+    }
+
     /// [ISO/IEC 9075:1992 §13.3] FETCH, moving as `to` says. It gives the
     /// row it is then on, or none for no data, before the first row or
     /// after the last \[GR5b\].
@@ -90,7 +94,7 @@ impl Scrolled {
     /// SQLCODE -501 if its transaction has ended. Reading a row failed,
     /// and the cursor stays where it was \[GR7\].
     pub fn fetch(&mut self, to: Orientation) -> Result<Option<Row>> {
-        if lock_builtin(&self.cursor.rows).is_none() {
+        if self.cursor.ended() {
             return fail(Code::Cursor, "[X3.135-1986 §8.2 GR2, §8.9 GR2] the cursor was closed when its transaction ended");
         }
         let from = self.at;

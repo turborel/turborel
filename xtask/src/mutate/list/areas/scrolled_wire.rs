@@ -99,7 +99,7 @@ pub const SCROLLED_WIRE: [Mutation; 8] = [
         package: Package::Core,
         breaks: "a scrollable cursor gives rows it holds after its transaction ended",
         file: "src/db/stream/scrolled.rs",
-        original: "        if lock_builtin(&self.cursor.rows).is_none() {",
+        original: "        if self.cursor.ended() {",
         replacement: "        if false {",
         integration: &[],
         unit: &[ENDED],
