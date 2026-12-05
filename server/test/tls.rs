@@ -79,9 +79,16 @@ fn a_client_trusts_only_its_authorities() {
     assert_eq!(state(&misnamed).0, "08006", "{misnamed}");
     assert!(over_tls(&server, &pki, "no name").is_err(), "not a name");
     over_tls(&server, &pki, "localhost").unwrap().terminate().unwrap();
-    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let nobody = tls::connect(gone, ("localhost", &config), "X", &mut Trust).err().unwrap();
-    assert!(nobody.message.contains("cannot connect"), "{nobody}");
+    // A port let go is free for any other test's server to take before
+    // this client connects to it, and the client then meets that server.
+    // So a port another server took is passed over for a fresh one.
+    let nobody = (0..20)
+        .map(|_| {
+            let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+            tls::connect(gone, ("localhost", &config), "X", &mut Trust).err().unwrap()
+        })
+        .find(|error| error.message.contains("cannot connect"));
+    assert!(nobody.is_some(), "a client met a server on each of 20 ports let go");
 }
 
 /// Verifies: [DESIGN] RULES.md D42. A client connecting over TLS opens one
