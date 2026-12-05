@@ -78,11 +78,21 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages())
+    nodes().into_iter().chain(pages()).chain([certificates()])
+}
+
+/// The setting of which certificates a node takes (RULES.md D3760).
+fn certificates() -> Definition {
+    node(
+        CERTIFICATES,
+        Kind::Choice(CERTIFICATE_POLICIES),
+        Value::Char(CLOSED.into()),
+        "CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.",
+    )
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 9] {
+fn nodes() -> [Definition; 8] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -128,12 +138,6 @@ fn nodes() -> [Definition; 9] {
             Kind::Integer { min: 10, max: i128::from(u32::MAX) },
             whole(DEFAULT_LOG_WAIT_MS),
             "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
-        ),
-        node(
-            CERTIFICATES,
-            Kind::Choice(CERTIFICATE_POLICIES),
-            Value::Char(CLOSED.into()),
-            "CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.",
         ),
     ]
 }

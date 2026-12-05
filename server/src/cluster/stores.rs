@@ -95,6 +95,10 @@ pub fn of(db: &Database, dir: &Path, (default, apart): (&str, &str)) -> Result<A
     Ok(Arc::new(RangeStores::new(store, opened)))
 }
 
+/// Each upload begun, by its handle here: its store, none the default,
+/// and its handle there.
+type Uploads = BTreeMap<u64, (Option<usize>, u64)>;
+
 /// \[EXTENSION\] A target that keeps each range's objects in its range's
 /// store, and every other object in its default store.
 pub struct RangeStores {
@@ -102,9 +106,7 @@ pub struct RangeStores {
     apart: Vec<Arc<dyn BackupTarget>>,
     /// The space of each range kept apart, and the index of its store.
     spaces: Vec<(String, usize)>,
-    /// Each upload begun, by its handle here: its store, none the
-    /// default, and its handle there.
-    uploads: Mutex<BTreeMap<u64, (Option<usize>, u64)>>,
+    uploads: Mutex<Uploads>,
     next: AtomicU64,
 }
 
@@ -136,7 +138,7 @@ impl RangeStores {
     }
 
     /// Its uploads, held.
-    fn uploads(&self) -> Result<MutexGuard<'_, BTreeMap<u64, (Option<usize>, u64)>>> {
+    fn uploads(&self) -> Result<MutexGuard<'_, Uploads>> {
         // A thread that panicked holding them left them as they were.
         self.uploads.lock().map_err(|_| SqlError::new(Code::Api, "[EXTENSION] RULES.md D3762: the stores' uploads were left by a panic"))
     }
