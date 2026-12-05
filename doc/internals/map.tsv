@@ -1000,7 +1000,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3425	aeaf28310536e069	
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
 14-cluster	decision	D3642	8fbd30b3310e8821	
-14-cluster	decision	D3760	1f8f81df5b00d3cc	
+14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	ba1e7207bb9ee583	
 14-cluster	decision	D3762	07aa44039a03af84	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
