@@ -3,21 +3,27 @@
 //! test sets (`GivenLimit`) in place of a container's, so a raised or
 //! lowered limit is tested where no control group can be changed.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use turborel::catalog::TableDesc;
-use turborel::db::{Database, OpenOptions};
+use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, Level};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
 use turborel::engine::rows::{RowStore, TableOptions};
 use turborel::error::{Code, Result, SqlError};
+use turborel::log::MemoryLog;
 use turborel::memory::{GivenLimit, Host, LimitSource, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING};
 use turborel::storage::{StorageEngine, TableStorage};
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Kept, Scratch, fetched, os};
+use crate::following::{Given, give, last, primary};
 
 const MIB: usize = 1 << 20;
+const GIB: usize = 1 << 30;
 /// The longest a test waits for the job to take a change it takes within
 /// seconds. The bound only turns a hang into a failure (R-TEST-5).
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -384,6 +390,37 @@ fn a_set_waits_for_a_change_another_thread_claimed() {
     assert_eq!(db.memory_followed().unwrap().budget, 48 * MIB);
     given.set(Some(32 * MIB));
     assert_eq!(db.reread_memory().unwrap().budget, 24 * MIB);
+}
+
+/// Verifies: [DESIGN] RULES.md D2961, D3460, D57. A database following a
+/// group's log follows a limit of 16 GiB given after it opened, as a
+/// server follows its container's, its budget 12 GiB and its pool 1.5 GiB.
+/// Deposed and opened again in place, as a program made a group in place
+/// is, it keeps those shares, and nothing reserved passes its budget.
+/// Regression test (R-TEST-7). The state made again from its first opening
+/// took the built-in defaults, a budget of 1 GiB, while the budget still
+/// followed the limit and so set them no more. The pool before, past that
+/// budget, refused the new one (SQLCODE -918) on a machine of more memory.
+#[test]
+fn a_database_opened_again_in_place_keeps_the_limits_shares() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let log = Arc::new(MemoryLog::new());
+    drop(primary(&log));
+    let db = Database::new();
+    db.set_log_storage(Box::new(Given(Arc::clone(&log)))).unwrap();
+    let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
+    give(&db, &log, holds, last(&log));
+    db.follow_memory(Arc::new(GivenLimit::new(Some(16 * GIB)))).unwrap();
+    let shares = |db: &Database| {
+        let shown = db.memory_followed().unwrap();
+        assert!(shown.reserved <= shown.budget, "{} reserved of {}", shown.reserved, shown.budget);
+        (shown.budget, shown.pool)
+    };
+    assert_eq!(shares(&db), (12 * GIB, 1536 * MIB), "followed");
+    db.depose().unwrap();
+    db.reopen().unwrap();
+    assert_eq!(shares(&db), (12 * GIB, 1536 * MIB), "opened again in place");
+    assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (12 * GIB).to_string(), "the default followed");
 }
 
 /// The memory limits `kept` was told, each with its level, its limit, and

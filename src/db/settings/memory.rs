@@ -52,6 +52,22 @@ impl State {
         MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool }
     }
 
+    /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES
+    /// and STORAGE.CACHE_BYTES to their shares of the limit its budget
+    /// follows now, or to the built-in defaults under none (RULES.md D2961,
+    /// D3460). They are in no image nor log, so a state made again from the
+    /// first opening takes them here, as the budget still follows its limit.
+    ///
+    /// # Errors
+    ///
+    /// As `Settings::set_default`.
+    pub(in crate::db) fn follow_defaults(&mut self) -> Result<()> {
+        let (budget, pool) = defaults_of(self.memory.followed().limit);
+        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;
+        self.settings.set_default(POOL_BYTES, &whole(pool))?;
+        self.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
+    }
+
     /// Whether a buffer pool still lets frames past its bound go.
     fn pools_settling(&self) -> bool {
         self.pages.settling() || self.rekey.data().is_some_and(|(pool, _)| pool.settling())
@@ -189,12 +205,7 @@ impl Database {
             self.hold_grace(&st);
         }
         if now.limit != was.limit {
-            let (budget, pool) = defaults_of(now.limit);
-            self.change(|state| {
-                state.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;
-                state.settings.set_default(POOL_BYTES, &whole(pool))?;
-                state.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
-            })?;
+            self.change(State::follow_defaults)?;
         }
         Ok((Some(fell), Some(claim)))
     }

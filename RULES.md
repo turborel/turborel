@@ -1393,6 +1393,7 @@ as the core of its verification approach (§8).
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
+| D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 
 ### The project
 
@@ -42549,6 +42550,26 @@ exchange does (D1427), and is refused as one to make again if the
 database was or is being opened again since. The task makes it again at
 the next tick, as it does a look that failed. A look that reads a
 database with no owner outside a reopen is done still, as before.
+
+#### D3460. A database opened again in place keeps the shares of the memory limit its budget follows
+
+A limit followed sets the defaults of MEMORY.BUDGET_BYTES,
+STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES (D2961), and those defaults
+are in no image nor log. A database opened again in place, deposed,
+taking an export or made a group of one, begins from the state of its
+first opening (D57), which took the built-in defaults, as a server
+follows its container's limit only once it has opened. The budget still
+followed the same limit, so nothing set the shares again. The budget
+fell to 1 GiB while the pool of the service before, sized of a larger
+limit, still held its share of it, and the new pool was refused
+(SQLCODE -918), on a machine of more memory than a hosted runner. The
+state made again now takes the defaults of the limit its budget follows
+(`State::follow_defaults`), as a change of the limit does, so the
+budget, the pool and the cache keep their shares, and every share is
+still derived from MEMORY.BUDGET_BYTES. The test follows a limit of
+16 GiB, is deposed and opened again in place, and finds the same budget
+and pool, nothing reserved past the budget
+(`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 
