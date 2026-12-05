@@ -244,27 +244,23 @@ impl Session {
             | SchemaStatement::Ordering(_)
             | SchemaStatement::Transform(_)
             | SchemaStatement::AlterTransform(_) => self.type_object(st, statement, schema),
+            // Only the owner of its schema alters a sequence generator or a domain.
             SchemaStatement::AlterSequence(a) => {
-                let qn = qualify(&a.name, schema);
-                // [ISO/IEC 9075-2:2023 §11.73 AR1] Only the owner of its
-                // schema alters a sequence generator.
-                if !self.owns_schema(st, &qn.auth) {
-                    let msg =
-                        format!("[ISO/IEC 9075-2:2023 §11.73 AR1] sequence generator {qn} is in a schema {} does not own", self.auth());
-                    return Err(SqlError::new(Code::Privilege, msg).or_at(a.name.at));
-                }
-                Ok(qn)
+                self.altered(st, (&a.name, schema), ("ISO/IEC 9075-2:2023 §11.73 AR1", "sequence generator"))
             }
-            SchemaStatement::AlterDomain(a) => {
-                let qn = qualify(&a.name, schema);
-                // [§11.22 AR1] Only the owner of its schema alters a domain.
-                if !self.owns_schema(st, &qn.auth) {
-                    let msg = format!("[ISO/IEC 9075:1992 §11.22 AR1] domain {qn} is in a schema {} does not own", self.auth());
-                    return Err(SqlError::new(Code::Privilege, msg).or_at(a.name.at));
-                }
-                Ok(qn)
-            }
+            SchemaStatement::AlterDomain(a) => self.altered(st, (&a.name, schema), ("ISO/IEC 9075:1992 §11.22 AR1", "domain")),
         }
+    }
+
+    /// The `kind` named `name`, qualified by `schema` if written without
+    /// one, in a schema the session owns, as the rule `cited` says.
+    fn altered(&self, st: &State, (name, schema): (&TableName, &str), (cited, kind): (&str, &str)) -> Result<QualifiedName> {
+        let qn = qualify(name, schema);
+        if !self.owns_schema(st, &qn.auth) {
+            let msg = format!("[{cited}] {kind} {qn} is in a schema {} does not own", self.auth());
+            return Err(SqlError::new(Code::Privilege, msg).or_at(name.at));
+        }
+        Ok(qn)
     }
 
     /// The name `name` of an object to define, qualified by the session's
@@ -319,14 +315,7 @@ impl State {
                 let defined = self.create_view(schema, v)?;
                 self.with_future(SchemaObjects::Views, &qualify(&v.name, schema), defined)
             }
-            SchemaStatement::Grant(p) => {
-                let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
-                let mut defined = self.grant(&a, schema, p)?;
-                self.module_grants_upgraded();
-                // So no role is created of a grantee's name meanwhile.
-                defined.locks.push((super::roles::roles_lock(), LockMode::Shared));
-                Ok(defined)
-            }
+            SchemaStatement::Grant(p) => self.grant_statement((auth, role), schema, p),
             SchemaStatement::Revoke(r) => {
                 let a = self.cell_grantor((auth, role), r.grantor).or_at(r.table.at)?;
                 self.revoke((&a, schema), r)
@@ -364,6 +353,16 @@ impl State {
             SchemaStatement::Comment(c) => self.comment((auth, schema), c),
         }?;
         self.prune_comments();
+        Ok(defined)
+    }
+
+    /// GRANT `p` of the cell `auth` and `role`, its names in schema `schema`.
+    fn grant_statement(&mut self, (auth, role): (&str, Option<&str>), schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
+        let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
+        let mut defined = self.grant(&a, schema, p)?;
+        self.module_grants_upgraded();
+        // So no role is created of a grantee's name meanwhile.
+        defined.locks.push((super::roles::roles_lock(), LockMode::Shared));
         Ok(defined)
     }
 

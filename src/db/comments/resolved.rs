@@ -79,25 +79,9 @@ impl State {
             CommentObject::TableConstraint(k, t) => self.commented_constraint(qualify(t, schema), k),
             CommentObject::DomainConstraint(k, d) => self.commented_domain_constraint(qualify(d, schema), k),
             CommentObject::Routine(d) => self.commented_routine((auth, schema), d),
-            CommentObject::Index(name, _) => {
-                let ix = self.catalog.index(name).ok_or_else(|| no_object(CommentKind::Index, name))?;
-                let right = Right::Schema(ix.table.auth.clone());
-                Ok(Commented { key: CommentKey::unqualified(CommentKind::Index, name), right, lock: ix.table.clone() })
-            }
-            CommentObject::Extension(name, _) => {
-                if !self.catalog.extensions().iter().any(|e| e.name == *name) {
-                    return Err(no_object(CommentKind::Extension, name));
-                }
-                let lock = crate::db::extensions::extension_lock(name);
-                Ok(Commented { key: CommentKey::unqualified(CommentKind::Extension, name), right: Right::Owner, lock })
-            }
-            CommentObject::Role(name, _) => {
-                if !self.catalog.roles().is_role(name) {
-                    return Err(no_object(CommentKind::Role, name));
-                }
-                let (key, right) = (CommentKey::unqualified(CommentKind::Role, name), Right::Role(name.clone()));
-                Ok(Commented { key, right, lock: crate::db::roles::roles_lock() })
-            }
+            CommentObject::Index(name, _) => self.commented_identified(CommentKind::Index, name),
+            CommentObject::Extension(name, _) => self.commented_identified(CommentKind::Extension, name),
+            CommentObject::Role(name, _) => self.commented_identified(CommentKind::Role, name),
             // Whether the user is there is asked with the right to it, as no
             // lock holds it there until commit (`State::prune_comments`).
             CommentObject::User(name, _) => {
@@ -120,6 +104,25 @@ impl State {
             | CommentObject::XmlSchema(n)
             | CommentObject::XQueryModule(n) => self.commented_object(other_kind(object), qualify(n, schema)).or_at(n.at),
         }
+    }
+
+    /// The index, extension or role named `name`, of the kind `kind`.
+    fn commented_identified(&self, kind: CommentKind, name: &str) -> Result<Commented> {
+        let key = CommentKey::unqualified(kind, name);
+        if kind == CommentKind::Index {
+            let ix = self.catalog.index(name).ok_or_else(|| no_object(kind, name))?;
+            return Ok(Commented { key, right: Right::Schema(ix.table.auth.clone()), lock: ix.table.clone() });
+        }
+        if kind == CommentKind::Extension {
+            if !self.catalog.extensions().iter().any(|e| e.name == name) {
+                return Err(no_object(kind, name));
+            }
+            return Ok(Commented { key, right: Right::Owner, lock: crate::db::extensions::extension_lock(name) });
+        }
+        if !self.catalog.roles().is_role(name) {
+            return Err(no_object(kind, name));
+        }
+        Ok(Commented { key, right: Right::Role(name.to_owned()), lock: crate::db::roles::roles_lock() })
     }
 
     /// The object of `kind` named `qn`, of its schema's owner.

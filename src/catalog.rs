@@ -50,8 +50,8 @@ pub mod xquery_modules;
 
 use crate::value::collation::CollationRef;
 pub use collations::CollationDesc;
-pub use comments::{CommentKey, CommentKind, Comments};
 pub use columns::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, Identity};
+pub use comments::{CommentKey, CommentKind, Comments};
 pub use constraints::{Constrained, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, MatchType, ReferentialAction};
 pub(crate) use domains::granted;
 pub use domains::{DomainDesc, UsageDesc, usage_held};

@@ -84,9 +84,8 @@ impl Session {
             Right::Role(role) => {
                 let authorization = self.authorization();
                 let cell = authorization.of(st.catalog.roles()).cell;
-                let admin = st.catalog.roles().authorizations.iter().any(|x| {
-                    x.role == *role && x.grantable && x.grantee.as_deref().is_some_and(|g| cell.includes(g))
-                });
+                let held = |x: &crate::catalog::RoleAuthorization| x.grantee.as_deref().is_some_and(|g| cell.includes(g));
+                let admin = st.catalog.roles().authorizations.iter().any(|x| x.role == *role && x.grantable && held(x));
                 if admin {
                     return Ok(());
                 }
