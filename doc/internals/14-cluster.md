@@ -288,7 +288,7 @@ store cannot make it, since what the node writes lasts only in its
 memory, so its store target hands a copy whose directory is a range's
 to the page node by the service request COPY, naming the range, the
 copy's number and its point (`cluster/pages_target.rs`), and refuses
-any other as before (D3550). The hub checks the certificate's binding of
+any other as before, as it would be lost with the node. The hub checks the certificate's binding of
 both ranges. The page node makes the copy in its store as a store copy
 is made, a descriptor and a first manifest that share the range's
 checkpoint, pinned by the range's manifest (`cluster/pages/copied.rs`).
