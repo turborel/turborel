@@ -71,10 +71,16 @@ fn table(db: &Database, sql: &str) -> Vec<String> {
         Ok(cursor) => cursor,
         Err(e) => return vec![e.to_string()],
     };
-    while let Ok(Some(row)) = cursor.fetch() {
-        found.push(row.iter().map(ToString::to_string).collect::<Vec<_>>().join(","));
+    loop {
+        match cursor.fetch() {
+            Ok(Some(row)) => found.push(row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")),
+            Ok(None) => return found,
+            Err(e) => {
+                found.push(e.to_string());
+                return found;
+            }
+        }
     }
-    found
 }
 
 /// Whether `done` comes true within thirty seconds.
