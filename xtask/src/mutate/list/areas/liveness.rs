@@ -3,13 +3,15 @@
 //! arrived, its database's work runs on a job apart from its inputs, and
 //! one whose journal failed is started again from its files, as is a
 //! primary whose database stopped taking changes (D1618), unless a change
-//! of members it appended will open its database again (D2941).
+//! of members it appended will open its database again (D2941). One
+//! whose database's replay or opening again its storage limit refused is
+//! started again too, at once as the limit is raised (D3640).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 8] = [
+pub const LIVENESS: [Mutation; 10] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -35,10 +37,30 @@ pub const LIVENESS: [Mutation; 8] = [
         package: Package::Replication,
         breaks: "a driver whose journal failed of I/O is never started again, so a full disk wedges its replica until its node restarts",
         file: "replication/src/driver/restart.rs",
-        original: "        if failed.code != Code::Io {",
-        replacement: "        if failed.code == Code::Io {",
+        original: "        if !restarts(&failed) {",
+        replacement: "        if restarts(&failed) {",
         integration: &["restart::a_replica_whose_journal_failed_serves_again_once_it_writes"],
         unit: &[],
+    },
+    Mutation {
+        name: "storage-refusal-for-good",
+        package: Package::Replication,
+        breaks: "a driver whose database's replay or opening again STORAGE.MAX_BYTES refused is never started again, so its group loses its quorum for good (RULES.md D3640)",
+        file: "replication/src/driver/restart.rs",
+        original: "    matches!(failed.code, Code::Io | Code::Resources)",
+        replacement: "    matches!(failed.code, Code::Io)",
+        integration: &["disk_full::backups_refused_a_spill_resume_once_their_limit_is_raised"],
+        unit: &["driver::restart::tests::a_driver_failed_of_io_or_of_a_resource_limit_starts_again"],
+    },
+    Mutation {
+        name: "raised-limit-waits-out-its-wait",
+        package: Package::Replication,
+        breaks: "a driver failed of its storage limit waits out its whole wait though the limit was raised meanwhile (RULES.md D3640)",
+        file: "replication/src/driver/job.rs",
+        original: "    left.is_zero() || raised",
+        replacement: "    left.is_zero() || (raised && false)",
+        integration: &[],
+        unit: &["driver::job::tests::a_try_is_due_once_its_wait_ends_or_the_limit_is_raised"],
     },
     Mutation {
         name: "removal-told-before-retired",

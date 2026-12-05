@@ -1394,6 +1394,7 @@ as the core of its verification approach (§8).
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
 | D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
+| D3640 | A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
@@ -42627,6 +42628,56 @@ as the program keeps it until the fetch ends. The test caps a node
 whose program serves a transfer, sees the copy refused and the fetch
 wait, and with the limit lifted sees the staging counted until it is let
 go (`turborel-replication`'s `test/processes.rs`).
+
+#### D3640. A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised
+
+A spill file refused at STORAGE.MAX_BYTES fails what wrote it with
+SQLCODE -918, SQLSTATE 53100 (D3422). On a replica that is the replay
+of what its group committed, or its database's opening again in place
+as it is deposed or started again. Either failure halts the driver, as
+any failure of its database's turn does. Only a driver failed of I/O was
+started again (D1429), so one failed of the limit stayed halted, took
+no further part in the consensus, and logins were refused with 08T02 for
+good. A group whose backups met their limits so, as they applied under
+load or opened again after a view change, lost its quorum, and raising
+the limit brought none back, as no try was made.
+
+A driver failed of a limit on resources, SQLCODE -918, is now started
+again as one failed of I/O is (`restarts`, in the driver's
+`restart.rs`). Its journal is opened again from its files and its
+database opened again in place, which the limit, once raised, or the
+files, once freed, lets through. The memory budget's refusal has the
+same code and passes the same way, as memory a statement held is given
+back. Any other failure stays a halt. The job waits twice as long after
+each try, up to 64 ticks, as after a full disk. While it waits it looks
+at its database's limit every tick, and a limit raised or lifted since
+it last looked has it try at once with its waits begun again, so a
+member resumes within a tick of an operator giving it room
+(`DriverJob`). Logins stay refused with 08T02 meanwhile, as the
+database is being opened again and will be, and each refusal is told as
+a `storage_refused` event at most once a minute and as the job's
+failure.
+
+A backup does spill to apply. It holds the records of each transaction
+its group has not ended past MEMORY.WORK_BYTES, and its replay keeps the
+row changes it reads in a list that spills past it, whether it replays
+what is committed or what its log holds since the last checkpoint as it
+opens again. Holding them in memory alone would let a long transaction
+take the memory budget, so the spill stays. Reserving its room on every
+member was weighed. The group's room (D1483) would then keep, beside
+the reserve, room for what a recovery may spill, so the primary would
+refuse changes while a member could not open again. That room is bounded
+by the log since the last checkpoint, which D3420 keeps within a quarter
+of the limit, but keeping a quarter more free on every member would
+refuse a quarter of every limit to the data for an event that a raised
+limit or a freed file ends. So the spill is admitted as before, against
+the member's own limit, and a refusal is a wait that the operator ends,
+told as it begins, not a halt. The test fills a group of three, sets
+each backup's limit below what its opening again spills, starts each
+again in place, sees each refused and kept from logins while its limit
+stands, and once the limits are lifted sees each backup serve, hold every row
+and follow what the primary commits next (`turborel-replication`'s
+`test/disk_full.rs`).
 
 #### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
 
