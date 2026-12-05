@@ -269,9 +269,7 @@ fn traced(group: &[Member], net: &Net, what: &str, done: &dyn Fn() -> bool) {
         }
         thread::sleep(Duration::from_millis(5_u64));
     }
-    let took = format!("{what} after {} ms", began.elapsed().as_millis());
-    eprintln!("{took}");
-    net.note(ReplicaId(0), &took);
+    net.note(ReplicaId(0), &format!("{what} after {} ms", began.elapsed().as_millis()));
 }
 
 /// Waits until `done`, or panics naming `what` after `PATIENCE`.
