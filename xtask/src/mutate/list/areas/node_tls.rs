@@ -100,7 +100,7 @@ pub const NODE_TLS: [Mutation; 17] = [
         package: Package::Core,
         breaks: "a directory made before the member file is never recorded, so it stays a guess (RULES.md D3670)",
         file: "src/db/files.rs",
-        original: "        record_if(&**fs, dir, unrecorded)?;\n        Ok(opened)",
+        original: "        record_if(&**fs, dir, unrecorded).map(|()| opened)",
         replacement: "        Ok(opened)",
         integration: &[MADE_BEFORE],
         unit: &[],

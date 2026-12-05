@@ -28,6 +28,22 @@ the node's certificates are, which no copy of the database takes. So
 nothing of the state is left behind when a replica takes the primary's
 state, and nothing of the primary's node comes with it.
 
+A member's directory and a lone database's both keep their log in
+`log/`, and nothing in the log itself tells the group's journal from a
+database's own. So the directory's member file, one of the node's own,
+records which it holds, written before anything else as the directory
+is made and renamed over whole, never written in part (D3670). A
+database's first opening from a directory checks it before anything
+there is read. A member's start over a lone database is refused before
+it could take the database's files for a member's that lost its
+journal and clear them, and a member's directory is never opened alone.
+A directory holding a database and no member file opens as it is asked
+to and is recorded then, and a member's start over one meets the
+journal's own check, which refuses a log no journal wrote (D3671,
+D3511). A restore records a lone database and a seed a member, as no
+copy of the database carries the file, and an install keeps the
+member's own (D3672).
+
 A table whose engine keeps state outside the database's directory and
 log says so through its storage contract (`TableStorage::kept_elsewhere`).
 No engine can give such state to an export, and the contract has no hook
@@ -387,8 +403,9 @@ image's let go and a state of view 0 naming the node alone, so the
 group's log goes on where the database's ended and its positions keep
 rising (D2932). The directory is changed by renames, the journal staged
 beside the log, the log set aside and the journal put in its place, and
-the member file written last. That write is the commit point, and the
-node starting settles a directory a crash left between. The database is
+the member file, which recorded a database kept alone, renamed over last
+to name the member. That rename is the commit point, and the node
+starting settles a directory a crash left between. The database is
 opened over the group's log as a follower, and its replica, the only
 member, serves after one view change alone. The node takes the member of
 the lower number named, the next epoch's primary, and the other is

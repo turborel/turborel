@@ -423,8 +423,7 @@ impl Database {
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;
-        record_if(&**fs, dir, unrecorded)?;
-        Ok(opened)
+        record_if(&**fs, dir, unrecorded).map(|()| opened)
     }
 
     /// Reopens the database at `place` from `image`, if it was closed

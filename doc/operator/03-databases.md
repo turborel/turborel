@@ -22,6 +22,19 @@ A database kept in a directory holds these files there.
 | `transfer/` | on a replica, the files of a state transfer it is fetching, until it installs them |
 | `plugins/` | the files of plug-in engines and index methods, each in a directory of its name, made as one first keeps a file. A plug-in that declares its directory shadowed has its writes reach it at checkpoints, through side files `NAME.shadow0` and `NAME.shadow1`, so a crash leaves it as the last checkpoint did |
 | `lock` | held while a server, or a program, has the database open |
+| `member` | what the directory holds, `standalone` for a database kept by no group, `member` for a member of a replica group, or the member a database made a group in place took, as `number=host:port` ([Replication](09-replication.md#a-replica-group)) |
+
+`member` is written before any other file as the directory is made, by
+writing `member.staged`, syncing it and renaming it over `member`, so a
+crash leaves the record whole or none, and a staged file a crash left is
+removed as the database next opens. A database is opened alone only
+from a directory recording `standalone`, and as a member only from one
+recording a member. Either other opening is refused, SQLCODE -910,
+before anything there is read. A directory holding a database but no
+`member` was made before the file was kept, and records what it is
+opened as once it has opened. No backup holds `member`, so a restore
+writes `standalone` and a member installing the primary's database keeps
+its own.
 
 `undo/` and `tmp/` are made anew each time the database opens, and
 `transfer/` is emptied as it first opens, so no file a process killed
