@@ -249,7 +249,7 @@ fn loaded(group: &[Member], first: u32, rows_of: u32) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1429, D3422, D3640. In a group of three
+/// Verifies: [DESIGN] RULES.md D1429, D3422, D3640, D3641. In a group of three
 /// whose members' MEMORY.WORK_BYTES is its least, the primary commits
 /// rows whose changes pass it many times over, and each backup applies
 /// them. Each backup's STORAGE.MAX_BYTES is then set to leave less room
@@ -257,13 +257,16 @@ fn loaded(group: &[Member], first: u32, rows_of: u32) {
 /// in place, as a full disk starts it. Its database's opening again spills
 /// the changes it replays, which the limit refuses (SQLSTATE 53100), so
 /// its driver halts of that refusal, and the primary is left with no
-/// quorum. It stays so while the limit stands. Once each backup's limit is
+/// quorum. It stays so while the limit stands, and a login there is
+/// refused with SQLSTATE 53100, naming the limit and that the database
+/// waits to be opened again, not with 08T02 (D3641). Once each backup's limit is
 /// lifted, each is started again, takes logins and holds every row, and
 /// the primary, followed by a quorum again, commits more that each backup
 /// applies. Regression test (R-TEST-7). A driver halted of a limit on
 /// resources was never started again, so a group whose backups met their
 /// limits as they applied or opened again lost its quorum for good, even
-/// once the limits were raised.
+/// once the limits were raised, and a login there was refused with 08T02
+/// as if the wait were a moment's.
 #[test]
 fn backups_refused_a_spill_resume_once_their_limit_is_raised() {
     let given = [
@@ -292,11 +295,17 @@ fn backups_refused_a_spill_resume_once_their_limit_is_raised() {
     }
     for m in &backups {
         until("its opening refused a spill", &|| m.driver.failed().is_some_and(|e| e.code == Code::Resources));
+        // [DESIGN] RULES.md D3641. A login meets the refusal, not a moment's wait.
+        until("a login refused for room", &|| m.db.login_service().is_err_and(|e| e.sqlstate() == SqlState::DISK_FULL));
     }
     // Tried again a while, the limit still in place.
     thread::sleep(TICK * 100_u32);
     for m in &backups {
-        assert!(!m.takes_logins(), "not opened again while the limit stands");
+        let refused = m.db.login_service().unwrap_err();
+        assert_eq!((refused.code, refused.sqlstate()), (Code::Resources, SqlState::DISK_FULL), "{refused}");
+        assert!(refused.msg.contains("STORAGE.MAX_BYTES") && refused.msg.contains("opened again"), "{refused}");
+        let failed = m.driver.failed().map(|e| e.msg).unwrap_or_default();
+        assert!(failed.is_empty() || failed.contains("opened again"), "the job's failure says the opening waits: {failed}");
     }
 
     for m in &backups {

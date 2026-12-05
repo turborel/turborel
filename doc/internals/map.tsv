@@ -885,6 +885,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3560	05c1b2c35c791943	
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
+12-replication	decision	D3641		
+12-replication	decision	D3642		
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -985,6 +987,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3642		
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	

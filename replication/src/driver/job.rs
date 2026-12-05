@@ -127,6 +127,23 @@ impl DriverJob {
         DriverJob::added(db, driver, (every, Some(standby)), None)
     }
 
+    /// \[DESIGN\] As `add_over`, the driver started again by `remake` once
+    /// it fails of I/O or of a limit on resources, as a log service
+    /// member's is (RULES.md D1429, D3642). Its relay has no limit of its
+    /// own to look at, so it tries again as its waits end.
+    ///
+    /// # Errors
+    ///
+    /// `Database::add_job`'s.
+    pub fn restarting_over(
+        db: &Database,
+        driver: &Arc<Driver>,
+        (every, standby): (Duration, Arc<dyn Standby>),
+        remake: Remake,
+    ) -> Result<JobHandle> {
+        DriverJob::added(db, driver, (every, Some(standby)), Some(remake))
+    }
+
     /// The jobs of `add`, over `standby` if given, starting the driver
     /// again by `remake` if given.
     fn added(

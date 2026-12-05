@@ -474,7 +474,11 @@ same way, as when STORAGE.MAX_BYTES refuses a spill file the database
 writes to apply what the group committed or to open again. While it
 waits the job looks at the limit each tick and tries at once as it is
 raised, so a backup that met its limit resumes as soon as it has room
-(D3640). Each try deposes the database and opens it again, so a
+(D3640). Meanwhile a login there meets the limit's refusal, which names
+the remedy, rather than the transient refusal of a reopen, as the wait
+lasts until an operator acts (D3641). A member of the log service on a
+cluster's log node is started again the same way from its files, its
+relay opening again as it is (D3642). Each try deposes the database and opens it again, so a
 replica that fails again before it moves on serves nothing meanwhile.
 The job halts a primary whose database stopped taking changes, as a
 hand-over that failed leaves it, and starts it the same way, so its
@@ -745,7 +749,7 @@ it replaces, so only it decides and shows the outcome (D3276).
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
-  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792 and D3640
+  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792 and D3640 to D3642
   in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.

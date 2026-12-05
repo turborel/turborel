@@ -4,7 +4,9 @@
 //! (`turborel_replication::service`). Each group's member keeps its
 //! journal and its relay's state in `cluster/g<range>` of the node's
 //! directory, and is turned by jobs of the node's own database, as a
-//! replica's driver is (`DriverJob::add_over`).
+//! replica's driver is (`DriverJob::restarting_over`). One that halts of
+//! I/O or of a limit on resources is started again in place from its
+//! files, as a replica's is (RULES.md D1429, D3642).
 //!
 //! One hub takes every link (`replication/net/hub.rs`). A member's link
 //! names its group, and the node hands it to that group's member. A group
@@ -189,7 +191,8 @@ impl Groups {
         let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.hold));
         let relay: Arc<dyn Standby> = Arc::<turborel_replication::service::Relay>::clone(member.relay());
         let jobs = Database::new();
-        let job = DriverJob::add_over(&jobs, member.driver(), config.tick, relay)?;
+        let remake = LogMember::remaking(&files);
+        let job = DriverJob::restarting_over(&jobs, member.driver(), (config.tick, relay), remake)?;
         transport.serve_hosted(&self.runtime, &self.db, jobs.job_asker(job));
         jobs.request_job(job, Duration::ZERO);
         let opened = Arc::new(Held { member, transport, jobs });
