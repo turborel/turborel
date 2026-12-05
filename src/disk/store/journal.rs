@@ -74,7 +74,9 @@ pub(crate) struct Journal {
     /// The space's names as last appended, so they are appended again only
     /// once they change.
     pub(crate) names: Mutex<Option<Names>>,
-    _lock: FileLock,
+    /// The lock of its directory, which a journal taken over from it in
+    /// this process shares.
+    lock: Arc<FileLock>,
 }
 
 /// A journal a space of this process holds, and that space's fence.
@@ -99,12 +101,12 @@ pub(crate) fn hold(journal: &Arc<Journal>, fenced: &Arc<AtomicBool>) -> Result<(
     Ok(())
 }
 
-/// The journal `mark` names in `here`, if a space of this process holds
-/// it. That space is fenced, so it appends no more.
-fn taken_over(here: &Path, mark: &Mark) -> Result<Option<Arc<Journal>>> {
+/// The journal in `here` a space of this process holds, if one does. That
+/// space is fenced, so it appends no more.
+fn taken_over(here: &Path) -> Result<Option<Arc<Journal>>> {
     let held = lock(&HELD)?;
     let Some((journal, fenced)) = held.get(here) else { return Ok(None) };
-    let Some(journal) = journal.upgrade().filter(|j| j.id == mark.id) else { return Ok(None) };
+    let Some(journal) = journal.upgrade() else { return Ok(None) };
     fenced.store(true, Ordering::Release);
     Ok(Some(journal))
 }
@@ -182,20 +184,20 @@ fn clear(fs: &dyn FileSystem, here: &Path) -> Result<()> {
 impl Journal {
     /// A new journal in `here`, locked by `held`, its log made before its
     /// id, so one cut short is no journal and is cleared.
-    fn create(options: &JournalOptions, here: PathBuf, held: FileLock) -> Result<Journal> {
+    fn create(options: &JournalOptions, here: PathBuf, held: Arc<FileLock>) -> Result<Journal> {
         let id = crate::plugin::package::hex(&crate::value::types::uuid::generate::random_id());
         let log = FileLog::create(Arc::clone(&options.fs), &here.join(LOG), Arc::new(Xxh3Hash), log_options())?;
         let file = options.fs.open(&here.join(ID), OpenMode::CreateNew)?;
         file.write_all_at(id.as_bytes(), 0)?;
         file.sync(Durability::Full)?;
         options.fs.sync_dir(&here)?;
-        Ok(Journal { id, log, dir: here, fs: Arc::clone(&options.fs), last: Mutex::new(None), names: Mutex::new(None), _lock: held })
+        Ok(Journal { id, log, dir: here, fs: Arc::clone(&options.fs), last: Mutex::new(None), names: Mutex::new(None), lock: held })
     }
 
     /// The journal `id` in `here`, locked by `held`.
-    fn open(options: &JournalOptions, here: PathBuf, id: String, held: FileLock) -> Result<Journal> {
+    fn open(options: &JournalOptions, here: PathBuf, id: String, held: Arc<FileLock>) -> Result<Journal> {
         let (log, _) = FileLog::open(Arc::clone(&options.fs), &here.join(LOG), &[Arc::new(Xxh3Hash)], &[], log_options())?;
-        Ok(Journal { id, log, dir: here, fs: Arc::clone(&options.fs), last: Mutex::new(None), names: Mutex::new(None), _lock: held })
+        Ok(Journal { id, log, dir: here, fs: Arc::clone(&options.fs), last: Mutex::new(None), names: Mutex::new(None), lock: held })
     }
 
     /// Appends `record`, and its position.
@@ -253,7 +255,7 @@ impl Journal {
     /// SQLCODE -915 if it cannot be removed.
     pub(crate) fn retire(journal: Arc<Journal>) -> Result<()> {
         let Ok(journal) = Arc::try_unwrap(journal) else { return Ok(()) };
-        let Journal { log, dir, fs, _lock: held, .. } = journal;
+        let Journal { log, dir, fs, lock: held, .. } = journal;
         drop(log);
         clear(&*fs, &dir)?;
         drop(held);
@@ -280,13 +282,17 @@ pub(crate) fn take(options: Option<&JournalOptions>, (name, dir): (&str, &Path),
         };
     };
     let here = journal_dir(journals, name);
-    if let Some(mark) = found
-        && let Some(journal) = taken_over(&here, mark)?
+    let prior = taken_over(&here)?;
+    if let (Some(journal), Some(mark)) = (&prior, found)
+        && journal.id == mark.id
     {
-        return Ok(Taken { journal: Some(journal), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
+        return Ok(Taken { journal: Some(Arc::clone(journal)), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
     }
     options.fs.create_dir_durably(&here)?;
-    let locked = options.fs.lock(&here.join(LOCK))?;
+    let locked = match prior {
+        Some(journal) => Arc::clone(&journal.lock),
+        None => Arc::new(options.fs.lock(&here.join(LOCK))?),
+    };
     let local = read_id(&*options.fs, &here)?;
     if let Some(mark) = found.filter(|m| local.as_deref() == Some(m.id.as_str())) {
         let journal = Journal::open(options, here, mark.id.clone(), locked)?;
