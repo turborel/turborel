@@ -22,6 +22,7 @@ mod early;
 mod follow;
 mod lost;
 mod nodes;
+mod shown;
 mod simulated;
 mod storage;
 mod views;

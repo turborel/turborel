@@ -24,7 +24,7 @@ const LOCKS_WAIT: &str = "SELECT SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SC
 /// default too. Regression test (R-TEST-7). A value was cut to 256.
 #[test]
 fn a_settings_value_is_shown_whole() {
-    use turborel::settings::{Definition, Effect, Kind};
+    use turborel::settings::{Definition, Effect, Kind, SeenBy};
     let db = setup();
     let path = "/a".repeat(500);
     let declared = Definition {
@@ -35,6 +35,7 @@ fn a_settings_value_is_shown_whole() {
         node: false,
         effect: Effect::Statement,
         doc: "A path.".into(),
+        seen_by: SeenBy::Everyone,
     };
     db.declare_setting(declared).unwrap();
     db.set_setting("PLUGIN.PATH", &word(&"/b".repeat(512))).unwrap();

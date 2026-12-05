@@ -226,6 +226,15 @@ certificate a replica presents to its group's other members is taken
 again in the same ways ([Certificates of the
 members](09-replication.md#certificates-of-the-members)).
 
+INFORMATION_SCHEMA.SERVER shows what the server took of
+SERVER.TLS_CLIENT_CA. CLIENT_CA_DIGEST is the SHA-256 of the file as it
+was read, as `sha256sum` prints it, CLIENT_CA_AUTHORITIES the
+certificates it holds and CLIENT_CA_TAKEN when it was taken. Each is
+NULL while no client is asked for a certificate. `tls_reloaded` tells
+the same digest as `ca_digest`, so an operator who replaced the file
+compares the two with the digest of the file in place
+([The server's counts](11-monitoring.md#the-servers-counts)).
+
 ## Limits on connections
 
 | Setting | Limit |
@@ -423,9 +432,10 @@ connection does. Its transaction is rolled back and its locks let go. A
 client that sent its next request ahead, or closed a TLS connection
 with its closing alert, is found as the statement ends instead.
 
-The database's owner sees the connections served, a holder of USER_ADMIN
-those of the users it manages beside its own, and the owner alone the server's
-counts, in INFORMATION_SCHEMA.CONNECTIONS and INFORMATION_SCHEMA.SERVER
+The database's owner sees the connections served, a holder of
+USER_ADMIN those of the users it manages beside its own, and the owner
+and a holder of MONITOR the server's counts, in
+INFORMATION_SCHEMA.CONNECTIONS and INFORMATION_SCHEMA.SERVER
 ([The Information Schema](../sql/07-information-schema.md)), and
 [Monitoring](11-monitoring.md) shows what each session does. Here the
 server's one connection is the owner's own, over TCP without TLS, and

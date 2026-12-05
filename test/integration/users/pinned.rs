@@ -6,7 +6,7 @@
 //! changes its limits as before. A name no user has pins nothing until the
 //! user is made. A change of the setting holds at once, SQL never sets it,
 //! and each member of a replica group pins by its own, kept as it is
-//! opened again in place.
+//! opened again in place. USERS shows whom it pins.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -72,6 +72,31 @@ fn svc(db: &Database) -> Vec<String> {
     let found = rows(&s, "SELECT TRIM(SIGN_IN) || ' ' || TRIM(PROTECTED) FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'SVC'").unwrap();
     s.commit().unwrap();
     found
+}
+
+/// Verifies: [EXTENSION] RULES.md D3523. USERS shows PINNED, YES of each
+/// user the node's USERS.PINNED names and NO of every other, read as the
+/// row is, so a change of the setting shows at once. A name no user has
+/// shows nothing, and a user made of that name shows YES from then on.
+/// MC/DC pairs of `State::pinned`: a user named and made against one
+/// named not made (EVE before and after), and one made and named against
+/// one made not named (SVC against ADM).
+#[test]
+fn users_shows_whom_the_node_pins() {
+    let db = serviced();
+    let pinned = |db: &Database| {
+        let s = db.session("OWNER");
+        let found = rows(&s, "SELECT TRIM(USER_NAME) || ' ' || PINNED FROM INFORMATION_SCHEMA.USERS ORDER BY USER_NAME").unwrap();
+        s.commit().unwrap();
+        found
+    };
+    assert_eq!(pinned(&db), ["ADM NO", "DAN NO", "OWNER NO", "SVC NO"]);
+    pin(&db, "svc, eve");
+    assert_eq!(pinned(&db), ["ADM NO", "DAN NO", "OWNER NO", "SVC YES"], "EVE not made");
+    committed(&db, "OWNER", &["CREATE USER eve CERTIFICATE"]);
+    assert_eq!(pinned(&db), ["ADM NO", "DAN NO", "EVE YES", "OWNER NO", "SVC YES"]);
+    pin(&db, "");
+    assert_eq!(pinned(&db), ["ADM NO", "DAN NO", "EVE NO", "OWNER NO", "SVC NO"]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3382, D3383, D3385. With SVC pinned,

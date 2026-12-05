@@ -5,7 +5,7 @@ use std::thread;
 
 use turborel::db::{Database, OpenOptions};
 use turborel::error::Code;
-use turborel::settings::{Definition, Effect, Kind, Source};
+use turborel::settings::{Definition, Effect, Kind, SeenBy, Source};
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Scratch, after_crash, count, locking_setup, os, setup};
@@ -172,6 +172,7 @@ fn database_settings_outlive_the_database() {
         node: false,
         effect: Effect::Statement,
         doc: "How deep.".into(),
+        seen_by: SeenBy::Everyone,
     };
     let open = || {
         let db = Database::new();
@@ -322,6 +323,7 @@ fn node_setting(session: bool, effect: Effect) -> Definition {
         node: true,
         effect,
         doc: "Where this node listens.".into(),
+        seen_by: SeenBy::Everyone,
     }
 }
 

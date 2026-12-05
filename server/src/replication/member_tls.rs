@@ -140,7 +140,8 @@ struct Taken {
     connector: TlsConnector,
 }
 
-/// The TLS `named` makes, and the file of the chain it presents.
+/// The TLS `named` makes, the file of the chain it presents, and the
+/// digest of the file of authorities it took (RULES.md D3525).
 ///
 /// # Errors
 ///
@@ -148,15 +149,15 @@ struct Taken {
 /// (`Named::presented`). SQLCODE -915 if one cannot be read or is not what
 /// it should be, or the certificate does not serve a member
 /// (`fits_members`).
-fn take(named: &Named) -> Result<(Taken, String)> {
+fn take(named: &Named) -> Result<(Taken, (String, String))> {
     let (chain, key) = named.presented()?;
     let (served_chain, served_key) = crate::tls::identity(chain, key).map_err(untaken)?;
     fits_members(chain, served_chain.first())?;
     let (own_chain, own_key) = (served_chain.clone(), served_key.clone_key());
-    let roots = crate::tls::roots(&named.authorities).map_err(untaken)?;
+    let (roots, authorities) = crate::tls::taken_roots(&named.authorities).map_err(untaken)?;
     let acceptor = TlsAcceptor::from(crate::tls::mutual_config((served_chain, served_key), roots.clone(), &named.offer).map_err(untaken)?);
     let connector = TlsConnector::from(crate::tls::presenting_config(roots, (own_chain, own_key), &named.offer).map_err(untaken)?);
-    Ok((Taken { acceptor, connector }, chain.to_owned()))
+    Ok((Taken { acceptor, connector }, (chain.to_owned(), authorities.digest)))
 }
 
 /// What a lock guards, though a panic poisoned it, because it is replaced
@@ -218,9 +219,9 @@ impl Security {
         let named = Named::of(&self.db);
         whole(self.tried.lock()).clone_from(&named);
         match take(&named) {
-            Ok((taken, certificate)) => {
+            Ok((taken, (certificate, ca_digest))) => {
                 *whole(self.taken.write()) = Arc::new(taken);
-                self.db.tell(&Event::TlsReloaded { certificate });
+                self.db.tell(&Event::TlsReloaded { certificate, ca_digest });
                 true
             }
             Err(e) => {

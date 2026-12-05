@@ -10,7 +10,7 @@
 use turborel::settings::{Definition, Effect, Kind, ON, SWITCHES};
 use turborel::value::Value;
 
-use super::{MAX_TEXT, node};
+use super::{MAX_TEXT, addressed, node};
 
 /// \[EXTENSION\] The PEM file of the members' certificates' authorities.
 pub const REPLICATION_CA: &str = "REPLICATION.CA";
@@ -25,10 +25,11 @@ pub const REPLICATION_TLS_CERTIFICATE: &str = "REPLICATION.TLS_CERTIFICATE";
 pub const REPLICATION_TLS_KEY: &str = "REPLICATION.TLS_KEY";
 
 /// A file of the node's, named by text, taken again for the links made
-/// after a change (RULES.md D1627).
+/// after a change (RULES.md D1627). It names a file the members are secured
+/// by, so its value is seen as the members' addresses are (RULES.md D3520).
 fn taken_again(name: &str, doc: &str) -> Definition {
     let effect = Effect::Connection;
-    Definition { effect, ..node(name, Kind::Text { max: MAX_TEXT }, Value::Char(String::new().into()), doc) }
+    Definition { effect, ..addressed(name, Kind::Text { max: MAX_TEXT }, Value::Char(String::new().into()), doc) }
 }
 
 /// The settings of the links' TLS, as `declare_replication` declares them.
