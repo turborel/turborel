@@ -65,10 +65,10 @@ impl Members {
     fn step(&mut self, index: usize, input: Input) {
         let me = ReplicaId(u32::try_from(index).unwrap() + 1);
         let mut inputs = VecDeque::from([input]);
-        while let Some(input) = inputs.pop_front() {
+        while let Some(next) = inputs.pop_front() {
             let node = &mut self.nodes[index];
             let mut out = Vec::new();
-            node.vr.step(input, &mut out);
+            node.vr.step(next, &mut out);
             for output in out {
                 match output {
                     Output::Send { to, frame } => self.frames.push_back((me, to, frame.to_vec())),
@@ -145,7 +145,7 @@ fn made(dir: &Path, index: usize, applied: Lsn) -> Node {
 #[test]
 fn a_whole_group_stopped_at_once_after_retention_serves_again() {
     let scratch = Scratch::new("replication-whole-group");
-    let dirs: Vec<_> = (1..=3).map(|n| scratch.path(&format!("journal{n}"))).collect();
+    let dirs: Vec<_> = (1..=3_u32).map(|n| scratch.path(&format!("journal{n}"))).collect();
     let nodes = dirs.iter().enumerate().map(|(index, dir)| made(dir, index, Lsn(0))).collect();
     let mut group = Members { nodes, frames: VecDeque::new() };
     for index in 0..3 {
@@ -158,7 +158,7 @@ fn a_whole_group_stopped_at_once_after_retention_serves_again() {
         group.step(0, Input::Append(Record::from(bytes)));
         group.settle();
     }
-    for _ in 0..3 {
+    for _ in 0..3_u32 {
         group.tick();
     }
     let applied: Vec<Lsn> = group.nodes.iter().map(|n| n.applied).collect();
@@ -167,14 +167,14 @@ fn a_whole_group_stopped_at_once_after_retention_serves_again() {
     for index in 0..3 {
         group.step(index, Input::Retain(Lsn(RETAINED)));
     }
-    for (dir, before) in dirs.iter().zip(before) {
-        assert!(segments(dir) < before, "the journal's first segments dropped: {} of {before}", segments(dir));
+    for (dir, held) in dirs.iter().zip(before) {
+        assert!(segments(dir) < held, "the journal's first segments dropped: {} of {held}", segments(dir));
     }
 
     // Every member stops at once, and is made again from its files.
-    drop(group);
-    let nodes = dirs.iter().zip(&applied).enumerate().map(|(index, (dir, &at))| made(dir, index, at)).collect();
-    let mut group = Members { nodes, frames: VecDeque::new() };
+    group.nodes.clear();
+    group.frames.clear();
+    group.nodes = dirs.iter().zip(&applied).enumerate().map(|(index, (dir, &at))| made(dir, index, at)).collect();
     for (index, &at) in applied.iter().enumerate() {
         group.step(index, Input::Opened(at));
     }
