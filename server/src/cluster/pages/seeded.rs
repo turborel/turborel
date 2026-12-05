@@ -15,9 +15,9 @@
 //! the node claims it, which takes the position before the first, and
 //! appends them, each at its own position, and syncs them. The seed's path
 //! is then renamed to the range's, and the range is opened as any is,
-//! following its log from its checkpoint. The restore records its
-//! directory standalone, so the seed records it a member's before that
-//! (RULES.md D3670).
+//! following its log from its checkpoint. A restore whose records are
+//! kept so records its directory a member's, as the range follows its
+//! group's log (RULES.md D3670).
 //!
 //! A failure before the rename drops the group and removes the seed's
 //! path, so the next try begins again. A crash after the group was made
@@ -30,8 +30,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use turborel::backup::seed::RecoveryTarget;
+use turborel::db::Database;
 use turborel::db::backup::RestoreOptions;
-use turborel::db::{Database, MEMBER, record_member_file};
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
@@ -122,10 +122,6 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
         timeline: None,
     };
     let (_, records) = Database::new().restore_kept(fs, &options)?;
-    // A restore records its directory standalone, kept by no group, and a
-    // range follows its group's log, so the seed records it a member's
-    // before it is followed (RULES.md D3670).
-    record_member_file(&**fs, &staged, MEMBER)?;
     if let Err(e) = logged(range, &records) {
         // The failure is what is told; the group and the seed's path go,
         // so the next try begins again.

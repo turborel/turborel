@@ -269,8 +269,9 @@ each member's consensus, journal and relay begun there as though the
 records before are delivered and let go. The page node claims the
 group, the claim taking the position after the base, and appends the
 records at their own positions, so the range's log and its checkpoint
-agree. A restore records its directory standalone (D3670), so the seed
-records it a member's before the range follows its log. The restore's
+agree. A restore records its directory standalone (D3670), but one
+whose records are kept for a range's log records it a member's, as the
+range follows its log. The restore's
 space is renamed to the range's only then, so a
 seed cut short leaves no range to open, and is undone and seeded anew.
 A compute node pins a checkpoint before it claims (D3604), so no writer
