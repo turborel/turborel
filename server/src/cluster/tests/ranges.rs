@@ -12,7 +12,7 @@ use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
 use super::super::client::LogClient;
-use super::super::follower::FollowerNode;
+use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::pages::RangeState;
 use super::nodes::{TICK, compute, compute_config, page_node_of};
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
@@ -166,7 +166,7 @@ fn a_follower_serves_a_ranges_reads() {
     committed(&writer_db, true, &[1, 2]);
 
     let follower_db = configured(&[(REPLICATION_TLS, "OFF")]);
-    let follower = FollowerNode::start(&follower_db, &compute_config(1, &log_nodes, &listen)).unwrap();
+    let follower = FollowerNode::start(&follower_db, &compute_config(1, &log_nodes, &listen), (&FollowConfig::default(), None)).unwrap();
     assert_eq!(count(&follower_db).as_deref(), Some("2"), "every commit before it started");
     committed(&writer_db, false, &[3]);
     assert!(eventually(|| count(&follower_db).as_deref() == Some("3")), "it follows the writer");

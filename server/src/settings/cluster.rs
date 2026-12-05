@@ -11,7 +11,7 @@
 //! CLUSTER.ROLE, CLUSTER.RANGES and CLUSTER.DROP_RANGES by everyone
 //! (RULES.md D3520).
 
-use turborel::settings::{Definition, Effect, Kind, SeenBy};
+use turborel::settings::{Definition, Effect, Kind, OFF, SWITCHES, SeenBy};
 use turborel::value::Value;
 
 use super::{MAX_TEXT, addressed, node, whole};
@@ -47,6 +47,9 @@ pub const SEED_BACKUP: &str = "CLUSTER.SEED_BACKUP";
 /// seeding backup a range made new is recovered through, or empty for none
 /// (RULES.md D3600).
 pub const SEED_ARCHIVE: &str = "CLUSTER.SEED_ARCHIVE";
+/// \[EXTENSION\] Whether a follower takes its range's writes once the
+/// writer falls silent (RULES.md D3743).
+pub const STANDBY: &str = "CLUSTER.STANDBY";
 /// \[EXTENSION\] The milliseconds a compute node waits for most log nodes
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
@@ -92,7 +95,7 @@ fn seed_target(name: &str, default: Value, doc: &str) -> Definition {
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 8] {
+fn nodes() -> [Definition; 9] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -119,7 +122,13 @@ fn nodes() -> [Definition; 8] {
             LISTEN,
             text.clone(),
             empty(),
-            "The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.",
+            "The host and port a log or page node takes links at, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part.",
+        ),
+        node(
+            STANDBY,
+            Kind::Choice(SWITCHES),
+            Value::Char(OFF.into()),
+            "Whether a follower takes its range's writes once the log nodes have not heard the writer for twice their view timeout, ON, fencing that writer and going on from what it replayed, or serves reads alone, OFF.",
         ),
         live_node(
             RANGES,
