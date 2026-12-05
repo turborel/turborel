@@ -39,7 +39,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
+| CLUSTER.LISTEN | log and page nodes and followers | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part of its writer's queries |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
@@ -47,6 +47,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
 | CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
+| CLUSTER.STANDBY | followers | ON, a follower takes its range's writes once the writer falls silent; OFF, the default, it serves reads alone |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
 
 The links between nodes are secured as a replica group's members are,
@@ -113,6 +114,22 @@ page node's directory holds its own users and settings, as any
 database's does. Clients connect to a compute node as to any server,
 on SERVER.PORT.
 
+A range has no owner until a compute node writing it starts with
+`--owner NAME`, which makes NAME the range's first user and its owner.
+The owner is then in the range itself, in its log and its pages, so
+every later compute node and follower of the range has it, wherever it
+starts. `--owner` on a later compute node changes nothing, as on any
+database that has an owner, and the event log says so, `owner_kept`.
+Until a compute node has started with `--owner`, no one can sign in to
+the range.
+
+A compute node reads its pages as of the checkpoint it started from,
+which its page node keeps for CLUSTER.KEEP_SECONDS after a newer one,
+a day by default. So a compute node, and a follower too, must be
+started again within CLUSTER.KEEP_SECONDS of its start. One that runs
+longer fails to read a page its checkpoint held once that checkpoint is
+gone.
+
 A compute node listens for clients only once its range takes writes,
 and then writes its listening line to standard error. The cluster is
 ready when every compute node has written that line. A compute node
@@ -135,6 +152,14 @@ lets it go, removes its pages from its store and its log from every log
 node, and asks again each tick until every log node has answered. A
 range named by both settings is refused, and nothing changes until one
 of them is put right.
+
+A page node started again does the same with the ranges its settings
+name then. A range it kept before and no longer names is let go, its
+pages and log kept, and only CLUSTER.DROP_RANGES drops one, as the node
+starts as well as while it runs. So a page node started with
+CLUSTER.RANGES=1,3 that kept range 2 before leaves range 2 whole, for a
+later start or another page node, and one started with
+CLUSTER.DROP_RANGES=2 removes it.
 
 ```toml
 # /etc/turborel/pages.toml, the page node's --config: it keeps ranges 1,
@@ -182,8 +207,11 @@ set, so they are emptied once the range is seeded.
 ## Followers
 
 A follower serves one range's reads, so reads spread over more machines
-than the one writing the range. It is started as a compute node is,
-with CLUSTER.ROLE FOLLOWER and no CLUSTER.ADDRESS, and keeps no file.
+than the one writing the range. It may also run parts of the writer's
+queries, and stand by to take the range when the writer fails. It is
+started as a compute node is, with CLUSTER.ROLE FOLLOWER, and keeps no
+file. It needs CLUSTER.ADDRESS only if it stands by, as the address it
+then writes at.
 
 ```sh
 turboreld --dir /srv/follower1 \
@@ -205,6 +233,42 @@ longer than CLUSTER.KEEP_SECONDS is started again within it. A follower
 that loses the log nodes holds what it read and catches up once they
 are back.
 
+A follower whose CLUSTER.LISTEN names a host and port takes parts of
+its writer's queries there. It tells the log nodes so each tick, and the
+writer learns from them each tick which followers take parts, so a
+session on the writer that sets EXECUTOR.SPREAD_MEMBERS has the
+parallel parts of its queries read partly on those followers, as on the
+members of a replica group ([Replication](09-replication.md)). EXPLAIN
+on the writer then shows a part spread over up to so many members, and
+EXPLAIN ANALYZE the morsels they gave. A follower reads a part at the
+statement's own snapshot, once it has replayed the log that far, and
+otherwise declines it, so the writer reads it itself and the rows are
+the same either way. A part's link is secured by REPLICATION.TLS as the
+node's other links are. A follower that stops taking parts is left out
+within the log's view timeout, ten ticks.
+
+A follower whose CLUSTER.STANDBY is ON is a warm standby. The writer
+tells the log nodes it lives each tick, and once they have not heard it
+for twice their view timeout, two seconds at the default tick, the
+standby takes the range. It claims it, which fences the writer, so a
+commit the writer tries after is refused, replays from where it stands
+through its claim, and writes from then on, taking clients on SERVER.PORT
+and naming CLUSTER.ADDRESS to clients that ask for the range's writer.
+It reopens nothing and reads no checkpoint anew, so it takes the range
+in the time the log nodes take to notice the silence and the few
+records it had not yet replayed. Every commit the writer answered before
+holds on it. One standby for each range is enough. Two may both take
+the range, and then the later claim wins and the other stops at its
+next commit.
+
+```sh
+turboreld --dir /srv/standby1 \
+  --set CLUSTER.ROLE=FOLLOWER --set CLUSTER.RANGES=1 --set CLUSTER.STANDBY=ON \
+  --set CLUSTER.LISTEN=standby1:7432 --set CLUSTER.ADDRESS=standby1:7422 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.PAGE_NODES=pages:7431 ...
+```
+
 ## Transactions over ranges
 
 A transaction within one range runs on that range's compute node as on
@@ -224,7 +288,7 @@ committed, and is told so. The Client Reference has the calls.
 | A log node | its ranges go on while most log nodes stand; a log node started again catches up from the others |
 | Most log nodes | commits wait for CLUSTER.LOG_WAIT_MS, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
-| A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
+| A compute node | its range takes no writes until a compute node is started for it, anywhere, or a standby follower takes it within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
@@ -278,8 +342,9 @@ the position the checkpoint a compute node opened from holds the log
 through, or of the newest its page node keeps. LOG_POSITION is through
 where the range's log is known committed, or on a page node replayed.
 A column a node cannot know is NULL. A log node knows no page node or
-checkpoint, a page node no writer, claim or view, and a page node reads
-the log from whichever log node answers, so it shows no primary.
+checkpoint. A page node knows no writer, claim or view, and it reads
+the log from whichever log node answers, so it shows LOG_PRIMARY and
+LOG_VIEW_NUMBER NULL.
 
 STATE is SERVING when the range takes writes. On a log node a writer's
 claim of it is committed in its group, and on a page node it is

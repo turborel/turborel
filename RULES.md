@@ -1444,6 +1444,98 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3740 | A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout |
+| D3741 | A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub |
+| D3742 | The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago |
+| D3743 | A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay |
+| D3744 | A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts |
+| D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
+
+#### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
+
+A follower whose CLUSTER.LISTEN names an address, or whose
+CLUSTER.STANDBY is ON, sends request FOLLOW to its range's log primary
+each tick, naming a number of its own and the address where it takes a
+part's links, empty if it takes none. The primary notes it in memory,
+never in the group's log, and offers it to the writer while it asked
+within the lease, the consensus's view timeout, as a primary not heard
+for that long is given up. A primary new to the group knows no follower
+until each asks again, within a tick. A follower naming no address is
+noted and offered to no writer. FOLLOW and its answer HEARD are new
+kinds of the service link, grown within version 1. A follower's hub at
+CLUSTER.LISTEN takes a part's links and no other request.
+
+#### D3741. A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub
+
+A compute node started by `turboreld` asks its range's log primary each
+tick for the followers, by request FOLLOWERS naming its nonce, answered
+with their addresses, and registers a spreader over them, so
+EXECUTOR.SPREAD_MEMBERS asks parts of them as a replica asks the
+members of its group (D1511 to D1519). A follower keeps the number it
+was first given while the writer runs. A part's link is a connection to
+the follower's hub, secured by the member TLS of REPLICATION.TLS and
+bound as the certificates at its ends allow (D3590). It begins with the
+parts' hello, `TBPART`, and an offer naming the range, answered with the
+follower's own and the threads it states, and then carries the part as
+a member's link does. A follower serves a part at the part's snapshot
+once it replayed through the part's position, and else declines it,
+which the writer reads itself (D1512). A writer whose claim is not in
+force is refused FOLLOWERS as fenced.
+
+#### D3742. The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago
+
+A writer's FOLLOWERS is its sign that it lives. The primary notes the
+time of each from the writer of the claim in force, and answers a
+follower's FOLLOW with HEARD, the milliseconds since. A claim the
+primary has not heard its writer under yet counts as heard when the
+primary first sees it, so a primary new to the group, or a claim new to
+it, gives its writer the whole wait before anyone takes it for lost. A
+writer's ask that fails is asked again at the next tick.
+
+#### D3743. A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay
+
+A standby follower that is told HEARD of at least twice the view
+timeout in ticks takes the range. The view timeout is how long the log
+group takes to give up a silent primary, and a writer's asks wait out
+such a change, so the standby waits that long for the silence to mean
+anything and as long again for a change of the log's primary the writer
+waits on. It claims the range, which fences the writer, whose appends
+are then refused (D3107), replays the log from where it stands through
+its claim and is promoted. Its database is the one it followed, opened
+nowhere again, so the change costs the replay of what it had not
+replayed yet. It then writes and is watched as a compute node is,
+spreading over the followers if started by `turboreld`. A claim that
+fails leaves it following, to stand by again. A replay or promotion that
+fails after its claim leaves it to serve again at its next watch, as a
+compute node's failed log does (D3116). Two standbys may both take the
+range, and the later claim wins, the earlier stopping at its next
+commit as a writer fenced does. A transaction answered as committed by the writer before is in
+the log the standby replays, and one the writer commits after the claim
+is refused, so every committed transaction holds whole on the standby.
+The test runs transfers between accounts on the writer as it falls
+silent, and finds every transfer answered on either writer kept and
+every balance what the ledger moved (`cluster/tests/standby.rs`).
+
+#### D3744. A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts
+
+A page node's CLUSTER.RANGES says which ranges it keeps, whether it
+changes while the node runs (D3602) or between two starts. A range it
+kept before and no longer names is let go, its group kept on the log
+nodes and its pages in the store, so this node or another takes it on
+later where it was. Only CLUSTER.DROP_RANGES drops a range, and a node
+started with it naming a range drops that range as it starts, its group
+on every log node and its pages in the store, as it would while running
+(D3603). So a setting mistyped at a start loses nothing.
+
+#### D3745. A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES
+
+A page node showed in CLUSTER_RANGES the log node that last gave it an
+answer only a primary gives, and that answer's view, which its manual
+said it does not know. It reads the log from whichever log node answers,
+and asks the primary only now and then, so what it last met may be long
+gone. It now shows both NULL, as its manual says.
+
+Regression test (R-TEST-7). A page node showed LOG_PRIMARY 1.
 
 ### The project
 
