@@ -100,6 +100,9 @@ fn a_setting_read_as_the_server_starts_says_a_change_waits() {
     use crate::common::{rows, start};
     use turborel_server::settings::{MAX_MESSAGE_BYTES, PORT, WORKERS};
     let db = turborel::db::Database::new();
+    // SERVER.PORT is the owner's to see (RULES.md D3520).
+    db.create_user("ANN", b"x").unwrap();
+    db.set_owner("ANN").unwrap();
     let server = start(&db, &[]);
     let mut c = server.connect("ann");
     let shown = |c: &mut turborel_client::connection::Connection<std::net::TcpStream>, name: &str| {
@@ -334,7 +337,7 @@ fn every_text_setting_seen_by_everyone_was_chosen_so() {
         .map(|l| l.definition.name.as_str())
         .collect();
     open.sort_unstable();
-    assert_eq!(open, ["CLUSTER.RANGES", "DATABASE.HOLD_MESSAGE", "USERS.PINNED"]);
+    assert_eq!(open, ["CLUSTER.RANGES", "DATABASE.HOLD_MESSAGE", "EXECUTOR.KERNELS", "GQL.GRAPH", "STORAGE.CHECKSUM_KEY", "USERS.PINNED"]);
     let operated = listed.iter().filter(|l| l.definition.seen_by == SeenBy::Operator);
     assert!(operated.clone().count() == 3 && operated.clone().all(|l| turborel::db::operator_setting(&l.definition.name)));
 }

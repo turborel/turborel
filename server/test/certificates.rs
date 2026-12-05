@@ -167,7 +167,7 @@ fn the_server_shows_the_client_authorities_it_took() {
     let server = start_with(&db, &[], vec![Arc::new(Certified::new(db.clone()))]);
     let digest = |path: &std::path::Path| hex(&Crypto.sha256(&std::fs::read(path).unwrap()));
     let shown = "SELECT COALESCE(CLIENT_CA_DIGEST, '-') || ' ' || COALESCE(CAST(CLIENT_CA_AUTHORITIES AS VARCHAR(20)), '-') || ' ' \
-                 || CASE WHEN CLIENT_CA_TAKEN IS NULL THEN '-' ELSE 'TAKEN' END FROM INFORMATION_SCHEMA.SERVER";
+                 || TRIM(CASE WHEN CLIENT_CA_TAKEN IS NULL THEN '-' ELSE 'TAKEN' END) FROM INFORMATION_SCHEMA.SERVER";
     let mut owner = server.connect("OWNER");
     assert_eq!(rows(&owner.query(shown).unwrap()), [format!("{} 1 TAKEN", digest(&pki.authority))], "as it started");
     let both = pki.scratch.path("both.pem");
