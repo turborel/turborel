@@ -115,13 +115,32 @@ impl BackupTarget for Counted {
     fn admits_copy(&self) -> Result<()> {
         self.inner.admits_copy()
     }
+    /// The store it counts makes a copy elsewhere if it does, so a compute
+    /// node's copy is still its page node's range (RULES.md D3730).
+    fn copy_elsewhere(
+        &self,
+        dir: &std::path::Path,
+        copy: &std::path::Path,
+        target: &crate::backup::seed::RecoveryTarget,
+    ) -> Option<Result<crate::db::backup::CopyReport>> {
+        self.inner.copy_elsewhere(dir, copy, target)
+    }
+    /// The store it counts says whether it keeps the history (RULES.md
+    /// D3736).
+    fn keeps_history(&self) -> bool {
+        self.inner.keeps_history()
+    }
 }
 
 // Unit tests of the counts of a store's calls (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::backup::MemoryTarget;
+    use crate::backup::seed::RecoveryTarget;
+    use crate::log::Lsn;
 
     /// Verifies: [DESIGN] RULES.md D3542. Each read, list and removal of
     /// the store counts one, each object put whole counts one with the
@@ -175,6 +194,18 @@ mod tests {
         fn admits_copy(&self) -> Result<()> {
             Err(crate::error::SqlError::new(crate::error::Code::Unsupported, "keeps no copy"))
         }
+        fn copy_elsewhere(
+            &self,
+            _dir: &std::path::Path,
+            copy: &std::path::Path,
+            _target: &crate::backup::seed::RecoveryTarget,
+        ) -> Option<Result<crate::db::backup::CopyReport>> {
+            let made = crate::db::backup::CopyReport { checkpoint: Lsn(1), branch: Lsn(2), records: 3, timeline: 4 };
+            (copy == std::path::Path::new("/elsewhere")).then_some(Ok(made))
+        }
+        fn keeps_history(&self) -> bool {
+            false
+        }
     }
 
     /// Verifies: [DESIGN] RULES.md D3542, D3550. A store counted says
@@ -189,5 +220,25 @@ mod tests {
         assert_eq!(refusing.admits_copy().err().map(|e| e.code), Some(crate::error::Code::Unsupported));
         let keeping = Counted::over(Arc::new(MemoryTarget::new("memory:keeping")));
         assert!(keeping.admits_copy().is_ok());
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3730, D3736. A store counted makes a
+    /// copy elsewhere as the store beneath it does, and keeps the history
+    /// as it does, so a compute node's copy is still made by its page node
+    /// and its history is not counted where none is kept.
+    ///
+    /// Regression test (R-TEST-7), of the kind D3550's was: a count that
+    /// took the trait's defaults would make the copy in memory and count a
+    /// history that is never kept.
+    #[test]
+    fn a_counted_store_copies_elsewhere_and_keeps_history_as_its_store_does() {
+        let elsewhere = Counted::over(Arc::new(Keepless(MemoryTarget::new("memory:elsewhere"))));
+        let made = elsewhere.copy_elsewhere(Path::new("/db"), Path::new("/elsewhere"), &RecoveryTarget::End);
+        assert_eq!(made.map(|m| m.map(|r| r.timeline).ok()), Some(Some(4)));
+        assert!(elsewhere.copy_elsewhere(Path::new("/db"), Path::new("/other"), &RecoveryTarget::End).is_none());
+        assert!(!elsewhere.keeps_history());
+        let keeping = Counted::over(Arc::new(MemoryTarget::new("memory:keeping-history")));
+        assert!(keeping.copy_elsewhere(Path::new("/db"), Path::new("/elsewhere"), &RecoveryTarget::End).is_none());
+        assert!(keeping.keeps_history());
     }
 }

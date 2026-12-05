@@ -28,12 +28,14 @@ use crate::backup::seeded::SeededLogs;
 use crate::backup::timeline::Lineage;
 use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
+use crate::db::backup::KeptRecords;
 use crate::db::files::{DatabaseFiles, Mode};
 use crate::db::{Database, OpenOptions, Opened, api};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::log::{FileLogOptions, Log, Lsn};
+use crate::log::record::marks::point_name;
+use crate::log::{FileLogOptions, Log, Lsn, MemoryLog};
 use crate::settings::{ARCHIVE_MODE, ARCHIVE_TARGET, ARCHIVE_TIMELINE};
 
 /// \[EXTENSION\] A copy of a database to make (RULES.md D1543).
@@ -188,14 +190,21 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is not kept on a store, or something
     /// is at the copy's directory; SQLCODE -900 (SQLSTATE 0A000) if the
-    /// store keeps no copy, as a cluster's compute node's does not
-    /// (RULES.md D3550); SQLCODE -910 (SQLSTATE TBB02) if no kept
-    /// checkpoint and the log reach the point; else as the store fails.
+    /// store keeps no copy, as a cluster's compute node's does not of a
+    /// directory that is no range (RULES.md D3550, D3730); SQLCODE -910
+    /// (SQLSTATE TBB02) if no kept checkpoint and the log reach the point;
+    /// else as the store fails.
     pub fn create_copy(&self, options: &CopyOptions) -> Result<CopyReport> {
         let files = self.exported_files()?;
+        let store = files.dir.0.versions().ok_or_else(no_store)?.store();
+        // A store that has its copies made elsewhere, where they last, makes
+        // this one so (RULES.md D3730).
+        if let Some(made) = store.copy_elsewhere(&files.dir.1, &beside(&files.dir.1, &options.dir), &options.target) {
+            return made;
+        }
         // Refused before the checkpoint and before anything is written, so
         // a copy that would be lost leaves no trace of itself.
-        files.dir.0.versions().ok_or_else(no_store)?.store().admits_copy()?;
+        store.admits_copy()?;
         if matches!(options.target, RecoveryTarget::End) {
             self.checkpoint()?;
         }
@@ -259,10 +268,34 @@ impl Database {
     /// The kept checkpoint of `kept` a copy as of `target` is made from.
     fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
         let point = match target {
-            RecoveryTarget::Point(name) => point_of(&self.backup_history()?, name),
+            RecoveryTarget::Point(name) => match point_of(&self.backup_history()?, name) {
+                Some(at) => Some(at),
+                None => self.point_in_log(kept, name)?,
+            },
             RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Time(_) => None,
         };
         checkpoint_for(kept, target, point).ok_or_else(|| not_reached(target))
+    }
+
+    /// The position of restore point `name` in the log from the oldest of
+    /// `kept`, if one of that name is there. A database whose restore
+    /// points another node made, as a page node's range's are its compute
+    /// node's, has none of them in its history, but every one in its log
+    /// (RULES.md D3738).
+    fn point_in_log(&self, kept: &[KeptCheckpoint], name: &str) -> Result<Option<Lsn>> {
+        let Some(oldest) = kept.first() else { return Ok(None) };
+        let Some(log) = self.snapshot()?.log.clone() else { return Ok(None) };
+        let end = log.end();
+        for read in log.read_from(Lsn(oldest.start)) {
+            let (at, bytes) = read?;
+            if at >= end {
+                break;
+            }
+            if point_name(&bytes).as_deref() == Some(name) {
+                return Ok(Some(at));
+            }
+        }
+        Ok(None)
     }
 
     /// The archive this database's log goes to, if it is archived.
@@ -329,6 +362,58 @@ impl Database {
         self.checkpoint()?;
         versions.settle(dir)?;
         Ok(Some(opened))
+    }
+
+    /// \[EXTENSION\] Opens copy `dir` of the store `fs` the first time, as
+    /// `open_files` does, recovering it to its point and beginning its
+    /// timeline, with the records it writes of its own, its recovery's and
+    /// its checkpoint's, kept in memory numbered one by one past its point,
+    /// and closes it (RULES.md D3731). It is then settled, and the database
+    /// recovers from that checkpoint through those records alone, which are
+    /// returned. A cluster's page node so makes a copy of a range a range,
+    /// the records the first of its log.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `fs` is no store, `dir` is no copy not yet settled,
+    /// or this database holds files or a log storage already; as
+    /// `open_files` and as the store fails, the copy then left unsettled.
+    pub fn settle_copy_kept(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<KeptRecords> {
+        let versions = fs.versions().ok_or_else(no_store)?;
+        let Some(of) = versions.copy_of(dir)?.filter(|of| !of.settled) else {
+            return Err(api(format!("[EXTENSION] RULES.md D3731: {} is no copy not yet opened", dir.display())));
+        };
+        if self.files()?.is_some() || self.log_storage_set()?.is_some() {
+            return Err(api("[EXTENSION] RULES.md D3731: a copy is settled by a database of nothing yet, with no log storage of its own"));
+        }
+        versions.unsettle(dir)?;
+        let (_, reading) = self.backup_formats()?;
+        let part = SeedPart { target: versions.store(), object: of.descriptor.log.clone(), upto: None };
+        let seed = Arc::new(Seed::new(vec![part], reading, RecoveryTarget::End));
+        let highest = Lsn(of.descriptor.branch.max(of.descriptor.checkpoint));
+        let kept = Arc::new(MemoryLog::after(highest));
+        self.set_log_storage(Box::new(SeededLogs::onto(Arc::clone(&seed), Arc::clone(&kept))))?;
+        let settled = self.settled_kept((fs, dir), &seed, &of.descriptor);
+        if settled.is_err() {
+            // The failure is what is told; the copy stays unsettled.
+            let _ = self.close();
+        }
+        settled?;
+        kept.read_from(Lsn(0)).collect()
+    }
+
+    /// `settle_copy_kept`'s work, its log storage set: the copy opened,
+    /// recovered through `seed`, begun, checkpointed, settled and closed.
+    fn settled_kept(&self, (fs, dir): (&Arc<dyn FileSystem>, &Path), seed: &Arc<Seed>, descriptor: &Descriptor) -> Result<()> {
+        let versions = fs.versions().ok_or_else(no_store)?;
+        self.open_files_to(fs, dir, &OpenOptions::default(), Mode::Serve)?;
+        if !seed.reached()?.met {
+            return Err(not_reached(&RecoveryTarget::End));
+        }
+        self.copy_began(descriptor)?;
+        self.checkpoint()?;
+        versions.settle(dir)?;
+        self.close()
     }
 
     /// Begins the timeline of the copy `descriptor` describes, opened the

@@ -204,6 +204,8 @@ pub mod service {
     pub const CREATE_AT: u8 = 13;
     /// Drop a group, its member and its files (RULES.md D3603).
     pub const DROP: u8 = 14;
+    /// Make a range a copy of another as of a point (RULES.md D3730).
+    pub const COPY: u8 = 15;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -226,6 +228,8 @@ pub mod service {
     pub const SIZE_IS: u8 = 0x8A;
     /// A refusal.
     pub const REFUSED: u8 = 0x8B;
+    /// A copy of a range made (RULES.md D3730).
+    pub const COPIED: u8 = 0x8C;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
@@ -288,7 +292,7 @@ pub const PART_KINDS: [Tag; 7] = [
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
-pub const SERVICE_KINDS: [Tag; 25] = [
+pub const SERVICE_KINDS: [Tag; 27] = [
     base(service::STATUS, "STATUS"),
     base(service::CREATE, "CREATE"),
     base(service::CLAIM, "CLAIM"),
@@ -303,6 +307,7 @@ pub const SERVICE_KINDS: [Tag; 25] = [
     base(service::SIZE, "SIZE"),
     base(service::CREATE_AT, "CREATEAT"),
     base(service::DROP, "DROP"),
+    base(service::COPY, "COPY"),
     base(service::DONE, "DONE"),
     base(service::STATUS_IS, "STATUSIS"),
     base(service::CLAIMED, "CLAIMED"),
@@ -314,6 +319,7 @@ pub const SERVICE_KINDS: [Tag; 25] = [
     base(service::NAMES, "NAMES"),
     base(service::SIZE_IS, "SIZEIS"),
     base(service::REFUSED, "REFUSED"),
+    base(service::COPIED, "COPIED"),
 ];
 
 /// \[DESIGN\] A set of capabilities, as a hello carries it, a bit each.

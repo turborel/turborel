@@ -1,17 +1,18 @@
 //! \[EXTENSION\] A page node's answers to compute nodes (RULES.md D3106):
 //! a range's status, its newest checkpoint pinned, and the objects of its
-//! space in the store. A range not kept is no group the node holds, and
-//! one kept and not open yet says why.
+//! space in the store, and of the spaces it is a copy of, whose objects its
+//! files share (RULES.md D3732). A range not kept is no group the node
+//! holds, and one kept and not open yet says why. A copy of a range is
+//! made as `copied.rs` says (RULES.md D3730).
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use turborel::disk::store::space_name;
 use turborel::error::{Code, Result};
 use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Pinned, Refusal, Request, Status};
 
-use super::{Open, Range, Ranges, kept, range_path, refused};
+use super::{Open, Range, Ranges, kept, refused};
 use crate::replication::{Serve, TcpTransport};
 
 /// The answer of `range`, kept and not open yet, to `request`: a status
@@ -39,7 +40,8 @@ fn unopened(range: &Range, request: &Request) -> Answer {
         | Request::Unpin { .. }
         | Request::Get { .. }
         | Request::List { .. }
-        | Request::Size { .. } => {
+        | Request::Size { .. }
+        | Request::Copy { .. } => {
             let failed = range.failed.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let why = failed.unwrap_or_else(|| "it is opening".to_owned());
             Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {} is not open yet: {why}", range.number)))
@@ -49,6 +51,9 @@ fn unopened(range: &Range, request: &Request) -> Answer {
 
 impl Serve for Ranges {
     fn answer(&self, request: &Request) -> Answer {
+        if let Request::Copy { group, to, point } = request {
+            return self.copy_answer(*group, *to, point);
+        }
         let group = request.group();
         let Some(range) = self.range(group) else { return Answer::Refused(Refusal::NoGroup) };
         let Some(open) = range.open.get() else { return unopened(&range, request) };
@@ -79,13 +84,12 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
         })),
         Request::Pin { .. } => newest(open, range),
         Request::Unpin { .. } => Ok(Answer::Done),
-        Request::Get { name, offset, most, .. } => Ok(Answer::Bytes(store.read(within(range, name)?, *offset, *most)?)),
+        Request::Get { name, offset, most, .. } => Ok(Answer::Bytes(store.read(within(open, range, name)?, *offset, *most)?)),
         Request::List { prefix, .. } => {
-            let space = format!("{}/", space_name(&range_path(range)));
-            let names = store.list(prefix)?.into_iter().filter(|name| name.starts_with(&space)).collect();
+            let names = store.list(prefix)?.into_iter().filter(|name| of_spaces(open, name)).collect();
             Ok(Answer::Names(names))
         }
-        Request::Size { name, .. } => Ok(Answer::Size(store.size(within(range, name)?)?)),
+        Request::Size { name, .. } => Ok(Answer::Size(store.size(within(open, range, name)?)?)),
         Request::Create { .. }
         | Request::CreateAt { .. }
         | Request::Drop { .. }
@@ -93,14 +97,21 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
         | Request::Append { .. }
         | Request::Sync { .. }
         | Request::Read { .. }
-        | Request::Floor { .. } => Err(refused("a page node keeps no log, so ask a log node")),
+        | Request::Floor { .. }
+        | Request::Copy { .. } => Err(refused("a page node keeps no log, so ask a log node")),
     }
 }
 
-/// `name`, if it is an object of range `range`'s space or a prefix of one.
-fn within(range: u64, name: &str) -> Result<&str> {
-    let space = space_name(&range_path(range));
-    if name.strip_prefix(&space).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')) {
+/// Whether `name` is an object of one of `open`'s spaces, its range's own
+/// or one it is a copy of (RULES.md D3732), or a prefix of one.
+fn of_spaces(open: &Open, name: &str) -> bool {
+    open.spaces.iter().any(|space| name.strip_prefix(space.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+}
+
+/// `name`, if it is an object of range `range`, opened as `open`, as
+/// `of_spaces` says.
+fn within<'a>(open: &Open, range: u64, name: &'a str) -> Result<&'a str> {
+    if of_spaces(open, name) {
         return Ok(name);
     }
     Err(refused(&format!("{name} is no object of range {range}")))

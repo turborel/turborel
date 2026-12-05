@@ -19,6 +19,7 @@ use turborel_test_support::Scratch;
 
 mod bounded;
 mod certified;
+mod copied;
 mod early;
 mod follow;
 mod lost;
@@ -33,7 +34,7 @@ mod views;
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
-use crate::settings::cluster::{DROP_RANGES, LOG_NODES, NODE, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP};
+use crate::settings::cluster::{DROP_RANGES, LOG_NODES, NODE, RANGE_KEEP_SECONDS, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, REPLICATION_TLS};
 
 /// `s` as a value, a whole number if it is one and otherwise text.
@@ -65,6 +66,22 @@ fn a_follower_seed_and_drop_are_what_the_settings_say() {
     let both = configured(&[(RANGES, "1,2"), (DROP_RANGES, "2")]);
     assert_eq!(super::pages_config(&both).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(super::dropped_ranges(&both).unwrap(), [2]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3733. CLUSTER.RANGE_KEEP_SECONDS names
+/// each range's own keep, spaces apart, none when empty. A part that is no
+/// range from 1, =, and seconds from 1, or a range named twice, is
+/// refused, and a page node's configuration with it.
+#[test]
+fn each_ranges_keep_is_what_the_setting_says() {
+    assert!(super::range_keeps(&configured(&[])).unwrap().is_empty());
+    let keeps = super::range_keeps(&configured(&[(RANGE_KEEP_SECONDS, " 2=3600, 5 = 1 ")])).unwrap();
+    assert_eq!(keeps.into_iter().collect::<Vec<_>>(), [(2, 3600), (5, 1)]);
+    for wrong in ["2", "0=5", "2=0", "x=5", "2=x", "2=1,2=3", "2=4294967296"] {
+        let db = configured(&[(RANGE_KEEP_SECONDS, wrong)]);
+        assert_eq!(super::range_keeps(&db).unwrap_err().code, Code::Api, "{wrong}");
+        assert_eq!(super::pages_config(&db).err().map(|e| e.code), Some(Code::Api), "{wrong}");
+    }
 }
 
 /// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its

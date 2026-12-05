@@ -10,16 +10,28 @@
 //! pinned, so the node's claim of the space puts the manifest after it,
 //! its own (RULES.md D1534). No object of the page nodes' is changed or
 //! removed by it, as a sweep's removal of one is let be.
+//!
+//! A copy of the range whose directory is a range's, `range` and a number
+//! beside its own, is made by the page node keeping the range, by the
+//! service request COPY, so it lasts as a range of its own (RULES.md
+//! D3730). Any other copy is refused, as it would be made in the node's
+//! memory (RULES.md D3550). The store keeps none of the range's history,
+//! so the node counts none (RULES.md D3736).
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use turborel::backup::seed::RecoveryTarget;
 use turborel::backup::{BackupTarget, MemoryTarget};
-use turborel::error::{Code, Result, SqlError};
-use turborel_replication::service::{Answer, Refusal, Request};
+use turborel::db::backup::CopyReport;
+use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel::log::Lsn;
+use turborel_replication::service::{Answer, CopyPoint, Refusal, Request};
 
 use super::clock::{Clock, passed, wall};
+use super::pages::range_path;
 use crate::replication::{Ask, LinkSeen};
 
 /// \[EXTENSION\] A compute node's store over the page nodes.
@@ -214,13 +226,68 @@ impl BackupTarget for PagesTarget {
     fn admits_copy(&self) -> Result<()> {
         // What the node writes is its own, in memory, and no page node
         // keeps it, so a copy made here would be gone as the node stops
-        // (RULES.md D3550).
+        // (RULES.md D3550). A copy that is a range is made by the page node
+        // (`copy_elsewhere`), and only another is asked here.
         Err(SqlError::new(
             Code::Unsupported,
             format!(
-                "[EXTENSION] RULES.md D3550: range {} is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies",
+                "[EXTENSION] RULES.md D3550: range {} is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a copy of a range is a range, named as 'range' and its number",
                 self.range
             ),
         ))
+    }
+    fn copy_elsewhere(&self, _dir: &Path, copy: &Path, target: &RecoveryTarget) -> Option<Result<CopyReport>> {
+        let to = copied_range(copy).filter(|to| *to != self.range)?;
+        Some(self.copy_range(to, target))
+    }
+    fn keeps_history(&self) -> bool {
+        // The range's history is its page node's, which shows its bytes
+        // (RULES.md D3736).
+        false
+    }
+}
+
+/// The range a copy at `copy` is made as, if `copy` is a range's path,
+/// `/turborel/range` and its number, as `range7` beside the range's own
+/// names it (RULES.md D3730).
+pub fn copied_range(copy: &Path) -> Option<u64> {
+    let name = copy.strip_prefix(range_path(0).parent()?).ok()?.to_str()?;
+    let range = name.strip_prefix("range")?.parse::<u64>().ok().filter(|n| *n > 0)?;
+    (range_path(range) == copy).then_some(range)
+}
+
+/// What a copy as of `target` asks for.
+fn point_of(target: &RecoveryTarget) -> CopyPoint {
+    match target {
+        RecoveryTarget::End => CopyPoint::End,
+        RecoveryTarget::Position(at) => CopyPoint::Position(turborel_replication::Lsn(at.0)),
+        RecoveryTarget::Time(micros) => CopyPoint::Time(*micros),
+        RecoveryTarget::Point(name) => CopyPoint::Point(name.clone()),
+    }
+}
+
+impl PagesTarget {
+    /// Has the page node keeping the range make range `to` a copy of it as
+    /// of `target`, asked once of each page node until one keeping the
+    /// range answers, as a copy asked again might be made twice (RULES.md
+    /// D3730).
+    fn copy_range(&self, to: u64, target: &RecoveryTarget) -> Result<CopyReport> {
+        let answer = self.ask_once(&Request::Copy { group: self.range, to, point: point_of(target) })?;
+        match answer {
+            Answer::Copied(made) => Ok(CopyReport {
+                checkpoint: Lsn(made.checkpoint.0),
+                branch: Lsn(made.branch.0),
+                records: made.records,
+                timeline: made.timeline,
+            }),
+            Answer::Refused(Refusal::Failed(why)) => {
+                let refused =
+                    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3730: the copy of range {} was refused: {why}", self.range));
+                // A point the page node's checkpoints and log do not reach is
+                // told as a store's copy tells it.
+                Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused })
+            }
+            other => Err(refusal("a copy", &other)),
+        }
     }
 }

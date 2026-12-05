@@ -4,12 +4,16 @@
 //! keeps, and itself. Its ranges are those it keeps, each with the newest
 //! checkpoint its store keeps and the position it replayed the log
 //! through, SEEDING while it is seeded from a backup (RULES.md D3607),
-//! and serving once opened.
+//! and serving once opened. Of each range open it shows its keep, the
+//! bytes of its files as they stand and the bytes of its history its store
+//! keeps, as its last checkpoint counted them (RULES.md D3735).
 
 use std::sync::atomic::Ordering;
 
-use super::super::shown::{Cluster, NodeRow, RangeRow, SEEDING, SERVING, WAITING, past_zero};
-use super::Ranges;
+use turborel::disk::store::HistoryCount;
+
+use super::super::shown::{Cluster, NodeRow, RangeKept, RangeRow, SEEDING, SERVING, WAITING, past_zero};
+use super::{Open, Ranges, range_path};
 use crate::replication::LinkSeen;
 use crate::settings::cluster::{LOG, PAGES};
 
@@ -59,8 +63,24 @@ impl Cluster for Ranges {
                 } else {
                     WAITING
                 },
+                kept: kept_of(open, range.number, self.keep_of(range.number)),
             }
         };
         self.all().iter().map(row).collect()
     }
+}
+
+/// What range `range` keeps, `open` if it is open: its keep of `keep`
+/// seconds, which the node gives its database at its next step, and the
+/// bytes of its files and its history as its store counted them, none
+/// that cannot be read, is not counted yet, or of a range not open.
+fn kept_of(open: Option<&Open>, range: u64, keep: u64) -> RangeKept {
+    let Some(open) = open else { return RangeKept { keep_seconds: Some(keep), ..RangeKept::default() } };
+    let (path, versions) = (range_path(range), open.fs.versions());
+    let current_bytes = versions.and_then(|v| v.file_bytes(&path).ok().flatten());
+    let retained_bytes = versions.and_then(|v| match v.history(&path).ok()? {
+        HistoryCount::Counted(h) => Some(h.checkpoint_bytes.saturating_add(h.version_bytes)),
+        HistoryCount::NoStore | HistoryCount::Uncounted => None,
+    });
+    RangeKept { keep_seconds: Some(keep), current_bytes, retained_bytes }
 }

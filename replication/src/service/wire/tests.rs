@@ -21,6 +21,10 @@ fn requests() -> Vec<Request> {
         Request::Size { group: 12, name: "-c/1/0.1".into() },
         Request::CreateAt { group: 13, base: Lsn(1 << 40) },
         Request::Drop { group: 14 },
+        Request::Copy { group: 15, to: 7, point: CopyPoint::End },
+        Request::Copy { group: 15, to: 8, point: CopyPoint::Position(Lsn(42)) },
+        Request::Copy { group: 15, to: 9, point: CopyPoint::Time(-5) },
+        Request::Copy { group: 15, to: 10, point: CopyPoint::Point("BEFORE_SALE".into()) },
     ]
 }
 
@@ -38,6 +42,7 @@ fn answers() -> Vec<Answer> {
         Answer::Bytes(vec![1, 2, 3]),
         Answer::Names(vec!["a".into(), "b".into()]),
         Answer::Size(1 << 40),
+        Answer::Copied(Copied { checkpoint: Lsn(10), branch: Lsn(14), records: 3, timeline: 2 }),
         Answer::Refused(Refusal::NotPrimary(Some(2))),
         Answer::Refused(Refusal::NotPrimary(None)),
         Answer::Refused(Refusal::Fenced(11)),
@@ -49,9 +54,10 @@ fn answers() -> Vec<Answer> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603. Every
+/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730. Every
 /// request and answer is read back as it was written, its group kept, a
-/// creation at a base and a drop among them, and each kind's first byte is
+/// creation at a base, a drop and a copy at each kind of point among them,
+/// and each kind's first byte is
 /// one the registry names. Among the refusals is that of a group a node's
 /// certificate does not bind.
 #[test]
@@ -69,6 +75,12 @@ fn every_message_is_read_back_as_written() {
     assert_eq!(Request::Append { group: 4, epoch: 1, nonce: 2, records: Vec::new() }.group(), 4);
     assert_eq!(Request::CreateAt { group: 13, base: Lsn(9) }.group(), 13);
     assert_eq!(Request::Drop { group: 14 }.group(), 14);
+    let copy = Request::Copy { group: 1, to: 7, point: CopyPoint::End };
+    assert_eq!((copy.group(), copy.groups()), (1, vec![1, 7]), "a copy acts on its range and on the copy's");
+    assert_eq!(Request::Drop { group: 14 }.groups(), [14]);
+    let mut odd = copy.encode().unwrap();
+    *odd.last_mut().unwrap() = 9;
+    assert!(Request::decode(&odd).unwrap_err().msg.contains("no point of a copy is of kind 9"));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102. A message cut short at any byte,

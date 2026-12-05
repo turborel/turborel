@@ -82,6 +82,9 @@ pub struct KeptCheckpoint {
     /// \[EXTENSION\] The manifest naming the files as it left them, which
     /// a compute node reads the files as of (RULES.md D3107).
     pub manifest: u64,
+    /// \[EXTENSION\] The wall time it was taken, which its keep is counted
+    /// from, in microseconds from 1970 (RULES.md D3734).
+    pub taken: i64,
 }
 
 /// \[DESIGN\] A file system that keeps versions of a database's files, an
@@ -185,6 +188,17 @@ pub trait Versions: Send + Sync {
     fn count_history(&self, _dir: &Path) -> Result<()> {
         Ok(())
     }
+    /// \[EXTENSION\] The bytes of `dir`'s files as its last manifest names
+    /// them, each file's size, its current bytes, as a cluster's view of its
+    /// ranges shows them (RULES.md D3735). It never walks the store. None
+    /// if `dir` is not open, as the default has.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the manifest cannot be read.
+    fn file_bytes(&self, _dir: &Path) -> Result<Option<u64>> {
+        Ok(None)
+    }
     /// \[EXTENSION\] What the store's file system counted of its work, as
     /// INFORMATION_SCHEMA.SERVER shows it (RULES.md D3542). The default
     /// counted nothing.
@@ -221,6 +235,17 @@ pub trait Versions: Send + Sync {
     ///
     /// SQLCODE -915 if the store cannot be written.
     fn end_restore(&self, dir: &Path) -> Result<()>;
+    /// \[EXTENSION\] Whether the space of `dir` is marked by a restore not
+    /// yet whole, under way or cut short, so a cluster's page node knows a
+    /// copy of a range it was making cut short (RULES.md D3591, D3731). The
+    /// default marks none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    fn restoring(&self, _dir: &Path) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -291,7 +316,7 @@ impl Versions for StoreFileSystem {
         Ok(kept
             .iter()
             .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through, k.seq)))
-            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall, manifest: k.seq })
+            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall, manifest: k.seq, taken: k.taken })
             .collect())
     }
 
@@ -385,14 +410,29 @@ impl Versions for StoreFileSystem {
     }
 
     fn history(&self, dir: &Path) -> Result<super::HistoryCount> {
+        // A store that keeps no history, a compute node's, has none to tell
+        // (RULES.md D3736).
+        if !self.shared.store.keeps_history() {
+            return Ok(super::HistoryCount::NoStore);
+        }
         let space = self.locked_space(dir)?;
         Ok(lock(&space.history)?.read())
     }
 
     fn count_history(&self, dir: &Path) -> Result<()> {
-        // A database that holds no claim here, a standby's, has none to count.
+        // A database that holds no claim here, a standby's, has none to
+        // count, nor one whose store keeps no history.
         let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        if !self.shared.store.keeps_history() {
+            return Ok(());
+        }
         super::history::walk(&self.shared, &space)
+    }
+
+    fn file_bytes(&self, dir: &Path) -> Result<Option<u64>> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(None) };
+        let durable = std::sync::Arc::clone(&space.live()?.durable);
+        Ok(Some(durable.files.values().fold(0_u64, |sum, file| sum.saturating_add(file.size))))
     }
 
     fn counts(&self) -> super::StoreCounts {
@@ -410,6 +450,10 @@ impl Versions for StoreFileSystem {
 
     fn end_restore(&self, dir: &Path) -> Result<()> {
         self.unmark_restore(dir)
+    }
+
+    fn restoring(&self, dir: &Path) -> Result<bool> {
+        self.marked_restore(dir)
     }
 }
 

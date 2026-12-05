@@ -27,6 +27,8 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use turborel::db::Database;
+use turborel::disk::io::FileSystem;
+use turborel::disk::store::space_name;
 use turborel::error::{Code, Result, SqlError};
 
 use super::super::client::LogClient;
@@ -146,8 +148,27 @@ impl PageNode {
         if self.ranges.dropped.lock().unwrap_or_else(PoisonError::into_inner).contains(&range) {
             return Ok(true);
         }
+        // A range whose copies share its checkpoint is dropped after them,
+        // as a database's copies are (RULES.md D3737).
+        if let Some(open) = self.ranges.range(range).and_then(|kept| kept.open.get().map(|o| Arc::clone(&o.fs))) {
+            let copies = open.versions().map(|v| v.copies(&range_path(range))).transpose()?.unwrap_or_default();
+            if let Some((copy, _)) = copies.first() {
+                return Err(SqlError::new(
+                    Code::Api,
+                    format!("[EXTENSION] RULES.md D3737: range {range} has a copy at {}, which is dropped first", copy.display()),
+                ));
+            }
+        }
         self.let_go(range);
         let fs = self.ranges.store_fs()?;
+        // A copy of a range this node keeps lets go of its parent's pin as
+        // it goes (RULES.md D3737).
+        if let Some((dir, parent_fs)) = self.parent_keeping(&fs, range)?
+            && let Some(versions) = parent_fs.versions()
+            && fs.exists(&range_path(range))?
+        {
+            versions.drop_copy(&dir, &range_path(range))?;
+        }
         for path in [range_path(range), seeding_path(range)] {
             if fs.exists(&path)? {
                 fs.remove_tree(&path)?;
@@ -158,6 +179,18 @@ impl PageNode {
             self.ranges.dropped.lock().unwrap_or_else(PoisonError::into_inner).insert(range);
         }
         Ok(whole)
+    }
+
+    /// The directory of the range `range` of `fs` is a copy of, and the
+    /// file system it is open on here, if it is a copy and this node keeps
+    /// its parent open.
+    fn parent_keeping(&self, fs: &Arc<dyn FileSystem>, range: u64) -> Result<Option<(std::path::PathBuf, Arc<dyn FileSystem>)>> {
+        let Some(versions) = fs.versions() else { return Ok(None) };
+        let Some(of) = versions.copy_of(&range_path(range))? else { return Ok(None) };
+        let parent = space_name(&of.descriptor.parent);
+        let open =
+            self.ranges.all().iter().filter_map(|r| r.open.get()).find(|o| o.spaces.first() == Some(&parent)).map(|o| Arc::clone(&o.fs));
+        Ok(open.map(|fs| (of.descriptor.parent, fs)))
     }
 
     /// \[EXTENSION\] Each range kept, by number, and what the node is doing

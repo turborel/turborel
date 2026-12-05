@@ -12,7 +12,12 @@
 //! UNPIN   group holder             GET     group name offset most
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
+//! COPY    group to point
 //! ```
+//!
+//! A point of COPY is its kind and then its value: 0 the log's end, 1 a
+//! position (u64), 2 a time (i64, microseconds from 1970) or 3 a restore
+//! point's name (string).
 //!
 //! A refusal says why, as a kind of its own and words for the operator,
 //! with the member the node takes for the group's primary, if it knows
@@ -146,6 +151,44 @@ pub enum Request {
         /// The group.
         group: u64,
     },
+    /// Make range `to` a copy of range `group` as of `point`, its own group
+    /// on the log nodes and its pages shared with `group`'s in the page
+    /// node's store, which keeps it (RULES.md D3730).
+    Copy {
+        /// The range copied.
+        group: u64,
+        /// The range the copy is made as.
+        to: u64,
+        /// The point it is a copy as of.
+        point: CopyPoint,
+    },
+}
+
+/// \[EXTENSION\] The point a copy of a range is made as of (RULES.md
+/// D3730), as AS OF names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CopyPoint {
+    /// The log's end.
+    End,
+    /// After the record at this position, or the last before it.
+    Position(Lsn),
+    /// Before the first commit after this instant, microseconds from 1970.
+    Time(i64),
+    /// After the restore point of this name.
+    Point(String),
+}
+
+/// \[EXTENSION\] A copy of a range made (RULES.md D3730).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Copied {
+    /// The parent's checkpoint its files are as of.
+    pub checkpoint: Lsn,
+    /// The last record of the parent's it holds.
+    pub branch: Lsn,
+    /// The parent's records it holds past the checkpoint.
+    pub records: u64,
+    /// The timeline it begins.
+    pub timeline: u32,
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -242,6 +285,8 @@ pub enum Answer {
     Names(Vec<String>),
     /// An object's size.
     Size(u64),
+    /// A copy of a range made (RULES.md D3730).
+    Copied(Copied),
     /// Refused.
     Refused(Refusal),
 }
@@ -263,7 +308,29 @@ impl Request {
             | Request::List { group, .. }
             | Request::Size { group, .. }
             | Request::CreateAt { group, .. }
-            | Request::Drop { group } => *group,
+            | Request::Drop { group }
+            | Request::Copy { group, .. } => *group,
+        }
+    }
+
+    /// The groups it acts on: its own, and the range a copy is made as.
+    pub fn groups(&self) -> Vec<u64> {
+        match self {
+            Request::Copy { group, to, .. } => vec![*group, *to],
+            Request::Status { .. }
+            | Request::Create { .. }
+            | Request::Claim { .. }
+            | Request::Append { .. }
+            | Request::Sync { .. }
+            | Request::Read { .. }
+            | Request::Floor { .. }
+            | Request::Pin { .. }
+            | Request::Unpin { .. }
+            | Request::Get { .. }
+            | Request::List { .. }
+            | Request::Size { .. }
+            | Request::CreateAt { .. }
+            | Request::Drop { .. } => vec![self.group()],
         }
     }
 
@@ -306,6 +373,10 @@ impl Request {
                 out.put_u32(*most);
             }
             Request::List { prefix: text, .. } | Request::Size { name: text, .. } => out.put_str(text),
+            Request::Copy { to, point, .. } => {
+                out.put_u64(*to);
+                put_point(&mut out, point);
+            }
         }
         Ok(out)
     }
@@ -327,6 +398,7 @@ impl Request {
             Request::Size { .. } => kinds::SIZE,
             Request::CreateAt { .. } => kinds::CREATE_AT,
             Request::Drop { .. } => kinds::DROP,
+            Request::Copy { .. } => kinds::COPY,
         }
     }
 
@@ -354,11 +426,51 @@ impl Request {
             kinds::SIZE => Request::Size { group, name: r.str()? },
             kinds::CREATE_AT => Request::CreateAt { group, base: Lsn(r.u64()?) },
             kinds::DROP => Request::Drop { group },
+            kinds::COPY => Request::Copy { group, to: r.u64()?, point: point(&mut r)? },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;
         Ok(request)
     }
+}
+
+/// The kinds of a copy's point.
+const AT_END: u8 = 0;
+/// A position.
+const AT_POSITION: u8 = 1;
+/// A time.
+const AT_TIME: u8 = 2;
+/// A restore point.
+const AT_POINT: u8 = 3;
+
+/// Writes `point`, its kind and then its value.
+fn put_point(out: &mut Vec<u8>, point: &CopyPoint) {
+    match point {
+        CopyPoint::End => out.put_u8(AT_END),
+        CopyPoint::Position(at) => {
+            out.put_u8(AT_POSITION);
+            out.put_u64(at.0);
+        }
+        CopyPoint::Time(micros) => {
+            out.put_u8(AT_TIME);
+            out.put_u64(u64::from_le_bytes(micros.to_le_bytes()));
+        }
+        CopyPoint::Point(name) => {
+            out.put_u8(AT_POINT);
+            out.put_str(name);
+        }
+    }
+}
+
+/// The point `r` holds next.
+fn point(r: &mut Reader<'_>) -> Result<CopyPoint> {
+    Ok(match r.u8()? {
+        AT_END => CopyPoint::End,
+        AT_POSITION => CopyPoint::Position(Lsn(r.u64()?)),
+        AT_TIME => CopyPoint::Time(i64::from_le_bytes(r.u64()?.to_le_bytes())),
+        AT_POINT => CopyPoint::Point(r.str()?),
+        other => return Err(r.corrupt(&format!("no point of a copy is of kind {other}"))),
+    })
 }
 
 /// The records `r` holds next, their count and then each.
@@ -404,6 +516,12 @@ impl Answer {
                 }
             }
             Answer::Size(size) => out.put_u64(*size),
+            Answer::Copied(copied) => {
+                out.put_u64(copied.checkpoint.0);
+                out.put_u64(copied.branch.0);
+                out.put_u64(copied.records);
+                out.put_u32(copied.timeline);
+            }
             Answer::Refused(refusal) => put_refusal(&mut out, refusal),
         }
         Ok(out)
@@ -422,6 +540,7 @@ impl Answer {
             Answer::Bytes(_) => kinds::BYTES,
             Answer::Names(_) => kinds::NAMES,
             Answer::Size(_) => kinds::SIZE_IS,
+            Answer::Copied(_) => kinds::COPIED,
             Answer::Refused(_) => kinds::REFUSED,
         }
     }
@@ -451,6 +570,9 @@ impl Answer {
                 Answer::Names((0..count).map(|_| r.str()).collect::<Result<_>>()?)
             }
             kinds::SIZE_IS => Answer::Size(r.u64()?),
+            kinds::COPIED => {
+                Answer::Copied(Copied { checkpoint: Lsn(r.u64()?), branch: Lsn(r.u64()?), records: r.u64()?, timeline: r.u32()? })
+            }
             kinds::REFUSED => Answer::Refused(refusal(&mut r)?),
             other => return Err(r.corrupt(&format!("no answer is of kind {other}"))),
         };

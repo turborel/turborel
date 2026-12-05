@@ -61,8 +61,8 @@ use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
 use crate::settings::cluster::{
-    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE,
-    SEED_ARCHIVE, SEED_BACKUP, STORE,
+    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES,
+    RANGE_KEEP_SECONDS, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
@@ -172,6 +172,32 @@ fn named_ranges(db: &Database, name: &str) -> Result<Vec<u64>> {
         }
     }
     Ok(ranges)
+}
+
+/// \[EXTENSION\] Each range's own keep CLUSTER.RANGE_KEEP_SECONDS names,
+/// in seconds, by range (RULES.md D3733).
+///
+/// # Errors
+///
+/// SQLCODE -910 if a part is not a range from 1, =, and seconds from 1 to
+/// CLUSTER.KEEP_SECONDS's greatest, or names a range twice.
+pub fn range_keeps(db: &Database) -> Result<BTreeMap<u64, u64>> {
+    let text = settings::text(db, RANGE_KEEP_SECONDS);
+    let mut keeps = BTreeMap::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let parsed = part.split_once('=').and_then(|(range, seconds)| {
+            let range = range.trim().parse::<u64>().ok().filter(|r| *r > 0)?;
+            let seconds = seconds.trim().parse::<u64>().ok().filter(|s| (1..=u64::from(u32::MAX)).contains(s))?;
+            Some((range, seconds))
+        });
+        let (range, seconds) = parsed.ok_or_else(|| {
+            refused(&format!("{RANGE_KEEP_SECONDS} names {part}, not a range, =, and its seconds from 1 to {}", u32::MAX))
+        })?;
+        if keeps.insert(range, seconds).is_some() {
+            return Err(refused(&format!("{RANGE_KEEP_SECONDS} names range {range} twice")));
+        }
+    }
+    Ok(keeps)
 }
 
 /// \[EXTENSION\] The seed CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE
@@ -299,6 +325,7 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
     if let Some(both) = kept.iter().find(|r| dropped.contains(r)) {
         return Err(refused(&format!("range {both} is named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both")));
     }
+    range_keeps(db)?;
     Ok(pages::PagesConfig {
         listen: listen(db)?,
         ranges: kept,

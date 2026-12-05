@@ -3,13 +3,13 @@
 //! none, as CLUSTER.ROLE says. They are the node's own, read as it starts,
 //! as a replica's are (`cluster.rs`). A node's links are secured by the
 //! member TLS of REPLICATION.TLS, and tick as REPLICATION.TICK_MS says.
-//! A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed of a
-//! range made new while it runs, so a change of any holds within a tick
-//! (RULES.md D3600, D3602, D3603).
+//! A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES, the seed of a
+//! range made new and each range's own keep while it runs, so a change of
+//! any holds within a tick (RULES.md D3600, D3602, D3603, D3733).
 //! Those that name a node's address or a target are seen as a replica's
 //! members are, the seed's backup and archive as ARCHIVE.TARGET is, and
-//! CLUSTER.ROLE, CLUSTER.RANGES and CLUSTER.DROP_RANGES by everyone
-//! (RULES.md D3520).
+//! CLUSTER.ROLE, CLUSTER.RANGES, CLUSTER.DROP_RANGES and
+//! CLUSTER.RANGE_KEEP_SECONDS by everyone (RULES.md D3520).
 
 use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
@@ -47,6 +47,10 @@ pub const SEED_BACKUP: &str = "CLUSTER.SEED_BACKUP";
 /// seeding backup a range made new is recovered through, or empty for none
 /// (RULES.md D3600).
 pub const SEED_ARCHIVE: &str = "CLUSTER.SEED_ARCHIVE";
+/// \[EXTENSION\] The seconds a page node keeps each checkpoint of the
+/// ranges it names, each a range, =, and its seconds, by commas, in place
+/// of CLUSTER.KEEP_SECONDS for those ranges (RULES.md D3733).
+pub const RANGE_KEEP_SECONDS: &str = "CLUSTER.RANGE_KEEP_SECONDS";
 /// \[EXTENSION\] The milliseconds a compute node waits for most log nodes
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
@@ -141,11 +145,16 @@ fn nodes() -> [Definition; 8] {
     ]
 }
 
-/// The settings a page node takes while it runs: the ranges it drops and
-/// the seed of a range it makes new.
-fn live() -> [Definition; 3] {
+/// The settings a page node takes while it runs: the ranges it drops,
+/// the seed of a range it makes new, and each range's own keep.
+fn live() -> [Definition; 4] {
     let empty = || Value::Char(String::new().into());
     [
+        live_node(
+            RANGE_KEEP_SECONDS,
+            empty(),
+            "The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.",
+        ),
         live_node(
             DROP_RANGES,
             empty(),
