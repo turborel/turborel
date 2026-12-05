@@ -414,6 +414,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D31	fa52b9a1fb8dadfe	
 07-transactions	decision	D33	6821cc69cec538d2	
 07-transactions	decision	D3401	41cfcfad777a8ab1	
+07-transactions	decision	D3776	0000000000000000	
+07-transactions	decision	D3777	0000000000000000	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
@@ -520,6 +522,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3412	6d27eed18c939e18	
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
+08-log	decision	D3776	0000000000000000	
+08-log	decision	D3777	0000000000000000	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	

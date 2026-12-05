@@ -69,7 +69,8 @@ outside any txn   a setting, a user, an owner, a user's leave to create
                   a user, a user's log of statements turned on or
                   off, a statement that log keeps, a sequence's
                   resume point, what an index trained
-ends and marks    commit, abort, a statement undone
+ends and marks    commit, abort, a statement undone, a branch
+                  over ranges prepared
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
 ```
@@ -481,6 +482,18 @@ records arrive, and a restore runs it over a log seeded from a backup
 and the archive (D57). A kind of record recovery handles needs nothing
 more anywhere else.
 
+A branch over ranges prepared is a transaction left open with a prepare
+record and no end (D3776). Recovery undoes it as it undoes every such
+transaction, and notes it with the changes it made that stand. Once the
+database serves, before any session runs, an abort record ends the old
+transaction, and a transaction of its own makes the changes again and
+prepares under the branch's name and hybrid time. Its reads are not
+logged, so it counts as having read the whole of each table the branch
+joined, which refuses more than it must and never less. Commit records
+name the global timestamps of the branches that committed, and a
+checkpoint's image carries the greatest of them, so a range's clock
+reads past them however far back its log was cut (D3777).
+
 ## 8.10 Torn tails and damage
 
 A crash may cut the last write to the log short, which loses nothing
@@ -543,7 +556,8 @@ it never decodes (D57). A replicated log is another `Log`, whose sync
 returns once the group has committed the record, so the commit point
 stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
-(D57). A commit record carries the floor its reader on a replica moves
+(D57), but for a branch over ranges prepared, which it keeps again as
+recovery does (8.9). A commit record carries the floor its reader on a replica moves
 its covered timestamp by, and an abort record the timestamp its
 transaction took, so every timestamp is named by a record (D1500,
 D1501). A member promoted begins no timeline, as its log goes on with
@@ -575,7 +589,8 @@ too (D1545).
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412 and D3591 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3776 and D3777 in
+  RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

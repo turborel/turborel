@@ -35,7 +35,8 @@
 //! never appends its commit. Promoted, the database ends each transaction
 //! it holds open. It appends an abort record of each to its new log and
 //! syncs it before it serves, so each replica following that log ends it
-//! too.
+//! too. \[EXTENSION\] A branch over ranges prepared is kept again instead,
+//! as recovery keeps one (`db/recovery/branches.rs`, RULES.md D3776).
 //!
 //! A replica the log alone no longer brings up to date takes the
 //! primary's export (`Standby::export`, `db/export.rs`). That is its last
@@ -209,7 +210,9 @@ fn scope(record: &Record) -> Scope {
         | Change::Defined { .. }
         | Change::Spatial(_)
         | Change::Schema { .. }
-        | Change::LobPut { .. } => true,
+        | Change::LobPut { .. }
+        // [EXTENSION] RULES.md D3776. Held with its branch, which a promotion keeps again.
+        | Change::Prepared { .. } => true,
         Change::CreateIndex { .. }
         | Change::DropIndex { .. }
         | Change::AlterIndex { .. }

@@ -1,9 +1,12 @@
-//! The mutations of a spanning database's keyspace, route map and hybrid
-//! clock (RULES.md R-TEST-9, D3771, D3772, D3779). A key without its tag,
-//! an interval holding its end, a range's old bounds kept, a chain of
-//! forwards cut short, a gap in the map read as no end, a clock that does
-//! not step past its last reading, and a range number past the clock's
-//! bits taken, each broken.
+//! The mutations of a spanning database's keyspace, route map, hybrid
+//! clock and branches prepared (RULES.md R-TEST-9, D3771, D3772, D3776,
+//! D3777, D3779). A key without its tag, an interval holding its end, a
+//! range's old bounds kept, a chain of forwards cut short, a gap in the map
+//! read as no end, a clock that does not step past its last reading, a
+//! range number past the clock's bits taken, a branch prepared ordered one
+//! way alone, a branch committed left prepared in its table, a branch that
+//! waits for none before it, a branch a crash leaves not kept again, and a
+//! commit record without its global timestamp, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -17,10 +20,16 @@ const PIECES: &str = "span::map::tests::a_read_is_cut_into_the_pieces_each_range
 /// The clock's unit tests.
 const READINGS: &str = "span::clock::tests::a_reading_is_past_every_one_taken_or_seen";
 const NAMED: &str = "span::clock::tests::a_clock_names_ranges_below_most_ranges_alone";
+/// The branches' tests.
+const KEPT_READ: &str = "prepared_branches::a_branch_prepared_keeps_what_it_read_and_wrote";
+const ORDERED: &str = "prepared_branches::branches_commit_in_global_order";
+const CRASHED: &str = "prepared_branches::a_branch_prepared_outlasts_a_crash";
+const PROMOTED: &str = "prepared_branches::a_promoted_standby_keeps_a_branch_prepared";
+const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 7] = [
+pub const SPANNING: [Mutation; 12] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -90,5 +99,55 @@ pub const SPANNING: [Mutation; 7] = [
         replacement: "        if range > MOST_RANGES {",
         integration: &[],
         unit: &[NAMED],
+    },
+    Mutation {
+        name: "span-branch-either-way",
+        package: Package::Core,
+        breaks: "a branch prepared is ordered only as a later commit, so a transaction writing what it read commits beside it",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "            let held = other.at == PREPARED\n",
+        replacement: "            let held = other.at == PREPARED && false\n",
+        integration: &[KEPT_READ],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-moved",
+        package: Package::Core,
+        breaks: "a branch committed is validated again and left prepared in its table, refusing every later reader of its rows",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "            if open.prepared {",
+        replacement: "            if open.prepared && false {",
+        integration: &[ORDERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-order",
+        package: Package::Core,
+        breaks: "a branch commits as soon as it is told, before a branch undecided ahead of it in the global order",
+        file: "src/txn/branches.rs",
+        original: "        while ahead(&*held) {",
+        replacement: "        while ahead(&*held) && false {",
+        integration: &[ORDERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-kept",
+        package: Package::Core,
+        breaks: "a branch a crash or a promotion left prepared is forgotten, so its transaction's decision finds nothing",
+        file: "src/db/recovery/branches.rs",
+        original: "        for branch in st.tx.branches.take_left() {",
+        replacement: "        for branch in st.tx.branches.take_left().into_iter().take(0) {",
+        integration: &[CRASHED, PROMOTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-commit-global",
+        package: Package::Core,
+        breaks: "a commit record leaves out its global timestamp, so a range's clock may read below one committed",
+        file: "src/log/record/marks.rs",
+        original: "    out.put_u64(global);",
+        replacement: "    let _ = global;",
+        integration: &[],
+        unit: &[FORMAT],
     },
 ];

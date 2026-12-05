@@ -400,12 +400,38 @@ begins only if no horizon the clock has given is past it, since a
 collection using such a horizon may have freed what it would read. The clock notes
 each horizon it gives, so the check takes no lock a writer waits on.
 
+## 7.13 Branches prepared
+
+A transaction over the ranges of a spanning database has a branch on
+each range it touches, and each branch is a transaction of that range's
+database (D3776). A branch prepares before its transaction is decided.
+Every engine it joined validates it as one committing after every other,
+since its own commit timestamp is not known yet, and its records and a
+prepare record are synced. Its session gives it up, and the database
+keeps it by its name with its locks and versions. Until it ends, each
+validation that read what it writes or wrote what it read is refused,
+either way, so nothing it depends on can change before its decision, and
+its validation at its commit timestamp only moves it to its place. A
+branch that gave up its reads at prepare could meet a branch on another
+range that wrote them, a write skew no serial order gives.
+
+A branch told to commit takes its commit timestamp then, as any commit
+does, and its commit record names its transaction's global timestamp
+(D3777). It first waits for each branch beside it prepared at a hybrid
+time below that timestamp that is undecided, or decided earlier in the
+global order and not yet committed. A branch preparing later reads a
+time past every global timestamp committed on its range. So a snapshot
+sees the transactions over ranges committed on a range as a run of their
+global order, never one without another before it. The wait is for
+decisions and for commits ahead in that order, which wait for no lock.
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886 and D1889 in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3776 and D3777 in
+  RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.
