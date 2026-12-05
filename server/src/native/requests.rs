@@ -12,7 +12,7 @@
 //! statement, so its reply is never held back while another may wait on a
 //! client reading it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::sync::Arc;
 use std::time::Instant;
@@ -42,6 +42,7 @@ mod outgoing;
 mod replied;
 mod scrolled;
 mod timed;
+mod transaction_ends;
 
 /// The number of a prepared statement and of one of its cursors, the
 /// client's to choose (RULES.md D188). The cursor's is 0 for its one
@@ -162,6 +163,9 @@ pub(super) struct Held {
     pub(super) session: Session,
     statements: HashMap<u32, Prepared>,
     cursors: HashMap<At, Open>,
+    /// The cursors its transaction's end closed, not opened or closed
+    /// since (`requests/transaction_ends.rs`, RULES.md D3680).
+    ended: HashSet<At>,
     copy: Option<Copy>,
     /// What the client was granted (RULES.md D185).
     pub(super) granted: Capabilities,
@@ -234,7 +238,8 @@ impl Held {
         session.collect_after_reply(true);
         let (statements, cursors, status) = (HashMap::new(), HashMap::new(), Status::default());
         let (copy, arrived, clock, carried, debugging, debug_ended) = (None, None, None, Timing::default(), None, false);
-        Held { session, statements, cursors, copy, granted, status, serves, arrived, clock, carried, debugging, debug_ended }
+        let ended = HashSet::new();
+        Held { session, statements, cursors, ended, copy, granted, status, serves, arrived, clock, carried, debugging, debug_ended }
     }
 
     /// Abandons the copy under way, if one is, with everything it did
@@ -252,6 +257,7 @@ impl Held {
     /// (RULES.md D189).
     pub(super) fn renew(&mut self, session: Session) -> Session {
         self.cursors.clear();
+        self.ended.clear();
         self.statements.clear();
         (self.copy, self.status, self.carried) = (None, Status::default(), Timing::default());
         (self.debugging, self.debug_ended) = (None, false);
@@ -287,6 +293,7 @@ impl Held {
     /// A write of replies failed, so the connection is gone.
     pub(super) fn one(&mut self, work: Work, out: &mut Outgoing<'_>, (max_statements, more): (usize, bool)) -> Result<bool> {
         self.start();
+        self.close_ended();
         let ends = self.ends(&work);
         let counted = Counted::of(&work);
         let attributes = self.attributes(&work);
@@ -389,12 +396,12 @@ impl Held {
             }
             Work::Fetch(at, moved) => {
                 // [§17.15 GR1, §13.3 GR1]
-                let open = self.cursors.remove(&at).ok_or_else(|| Cut::Failed(not_open()))?;
+                let open = self.taken(at).map_err(Cut::Failed)?;
                 self.moved(at, open, moved, out)
             }
             Work::Close(at) => {
                 // [§17.16 GR1, §13.4 GR1]
-                let closed = self.cursors.remove(&at).ok_or_else(not_open);
+                let closed = self.closed(at);
                 closed.map(|_| Some(Reply::Complete(Completion::Success.into()))).map_err(failed)
             }
             Work::Deallocate(n) => self.deallocate(n).map(|()| Some(Reply::Complete(Completion::Success.into()))).map_err(failed),
@@ -455,6 +462,7 @@ impl Held {
         if self.cursors.keys().any(|(statement, _)| *statement == n) {
             return Err(cursor_state("[ISO/IEC 9075:1992 §17.7 GR2] a cursor of the statement is open: close it first"));
         }
+        self.ended.retain(|(statement, _)| *statement != n);
         self.statements.remove(&n).map(drop).ok_or_else(|| no_statement(n))
     }
 
@@ -505,6 +513,7 @@ impl Held {
         let cursor = self.session.open_prepared(prepared, values).map_err(Cut::Failed)?;
         let warning = self.session.warning();
         let cursor = self.reading(cursor, scroll).map_err(Cut::Failed)?;
+        self.ended.remove(&at);
         self.moved(at, Open { attributes, ends, ..Open::new(cursor, warning) }, (rows, Orientation::Next), out)
     }
 

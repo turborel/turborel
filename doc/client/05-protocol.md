@@ -604,6 +604,14 @@ With `fetch-ends` granted, the transaction then ends as the cursor does,
 with the Fetch that reads its last row or the Close that closes it.
 Without it, a cursor left open leaves the transaction to the client.
 
+A transaction's end closes every cursor opened in it, scrollable or not,
+whatever ends it. That is COMMIT, ROLLBACK, a request that ends it, an
+autocommit's end or a cursor's with `fetch-ends`. The protocol has no
+cursor held past a commit. A Fetch of a cursor so closed fails (SQLSTATE
+24000), saying the cursor was closed when its transaction ended, and a
+Close of it fails as of a cursor not open. An Execute of its statement
+opens the cursor anew, with no Close before it.
+
 The cursor is number 0 unless tag 3 names another, with `cursors`
 granted. A cursor already open of that number fails (SQLSTATE 24000).
 
@@ -626,7 +634,9 @@ Fetch 'F'
 ```
 
 Sends more rows of an open cursor, then Suspended if it has more, or a
-Complete once it has none. A cursor not open fails (SQLSTATE 24000).
+Complete once it has none. A cursor not open fails (SQLSTATE 24000),
+and so does one its transaction's end closed, until an Execute opens it
+again.
 
 With `scroll` granted, tag 24 moves a scrollable cursor first as its
 orientation says, and the row it moves to is the first sent, each after
@@ -651,7 +661,8 @@ Close 'C'
 ```
 
 Closes an open cursor. Answered with a Complete, or an Error if it is
-not open.
+not open (SQLSTATE 24000). A cursor its transaction's end closed is not
+open, and its Close is answered so.
 
 ### Deallocate 'D'
 
