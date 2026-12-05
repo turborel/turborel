@@ -112,6 +112,7 @@ impl Core {
                 if matches!(self.handed, Handed::Waiting) {
                     self.handed = Handed::Idle;
                 }
+                self.reconfigured = None;
                 self.service_start = position(self.first, self.records.len());
                 self.committed = self.committed.max(Lsn(self.service_start.0.saturating_sub(1)));
                 self.pending.push_back(Effect::Serve(view));

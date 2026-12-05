@@ -456,7 +456,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	966ad4b2d78b5e33	
+08-log	chapter	-	c94fe4307b44928e	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -517,6 +517,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3401	41cfcfad777a8ab1	
 08-log	decision	D3410	7909964b1ddb7894	
 08-log	decision	D3412	6d27eed18c939e18	
+08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
@@ -763,7 +764,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	10b1f4067b8a5785	
+12-replication	chapter	-	a1f64a6c520f9b8a	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -847,12 +848,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2931	cfa00eae501c9e23	
 12-replication	decision	D2932	31580ce118b9ee0c	
 12-replication	decision	D2933	24117a2a662c44db	
-12-replication	decision	D2934	161b2028008de12b	
+12-replication	decision	D2934	b8c46e23f888f1ba	
 12-replication	decision	D2935	c6523ed168529860	
 12-replication	decision	D2937	d062c698d8165a7c	
 12-replication	decision	D2938	4d05e0192a69277b	
 12-replication	decision	D2939	b61884b07735c6ea	
 12-replication	decision	D2940	12c8554ee8e96267	
+12-replication	decision	D2941	d7cefaabcf328702	
 12-replication	decision	D2952	0e5a3f0adac06222	
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	

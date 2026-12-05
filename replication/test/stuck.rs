@@ -1,7 +1,9 @@
 //! A primary whose database stopped taking changes as a hand-over it was
 //! asked failed, started again in place so that its group has a writer
 //! again, or, on a node of host plug-ins, its node stopped (RULES.md
-//! D1618, D1258, D1429, D270). The group of three runs in one process,
+//! D1618, D1258, D1429, D270). One whose database stopped so as a change
+//! of members waits is not halted, as the epoch the change begins opens
+//! the database again (D2941). The group of three runs in one process,
 //! its frames carried between inboxes, some of them dropped.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -329,4 +331,66 @@ fn a_primary_of_host_plugins_whose_changes_stopped_stops_its_node() {
     committed(&group, 5, WRITERLESS);
     let others: Vec<&Member> = group.iter().filter(|m| m.id != primary).collect();
     hold_what_was_committed(&group, &others, two);
+}
+
+/// A group of three whose primary's database stopped taking changes as a
+/// change of members to the primary alone waits. A transaction's records
+/// are in the log, and the backups' answers are dropped, so the change's
+/// mark waits uncommitted. The commit is refused, and its abort record
+/// too. The primary is not halted while the mark waits, its database not
+/// opened again. The answers are then heard again. It gives the group,
+/// the primary, and the primary's service before the change.
+fn stopped_as_it_reconfigures(muted: &Muted) -> (Vec<Member>, ReplicaId, u64) {
+    let group = group(muted, None);
+    until("made T", PATIENCE, &|| {
+        let Some(primary) = group.iter().find(|m| m.driver.serving().is_some()) else { return false };
+        primary.db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").is_ok() || primary.shown().is_some()
+    });
+    committed(&group, 1, PATIENCE);
+    let primary = group.iter().find(|m| m.driver.serving().is_some()).unwrap();
+    let answers: Vec<(ReplicaId, ReplicaId)> = group.iter().filter(|m| m.id != primary.id).map(|m| (m.id, primary.id)).collect();
+    let open = primary.db.session("APP");
+    open.run("INSERT INTO T VALUES (3)").unwrap();
+    primary.db.checkpoint().unwrap();
+    thread::sleep(TICK * 4_u32);
+    let service = primary.db.login_service().unwrap();
+    mute(muted, &answers, true);
+    let before = primary.driver.log().end();
+    thread::scope(|scope| {
+        let changing = scope.spawn(|| primary.db.reconfigure(&format!("{}=m{}:7423", primary.id.0, primary.id.0)));
+        until("the mark appended", PATIENCE, &|| primary.driver.log().end() > before);
+        assert!(open.commit().is_err(), "a commit refused as the mark waits");
+        let stopped = primary.db.log_failure().map(|e| e.sqlstate());
+        assert_eq!(stopped, Some(SqlState::CONNECTION_FAILURE), "its abort record refused as a connection lost");
+        thread::sleep(TICK * 20_u32);
+        assert_eq!(primary.db.login_service().ok(), Some(service), "not halted, nor opened again, as the mark waits");
+        mute(muted, &answers, false);
+        let ran = changing.join().unwrap();
+        assert!(ran.as_ref().map_or_else(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE, |()| true), "{ran:?}");
+    });
+    let id = primary.id;
+    (group, id, service)
+}
+
+/// Verifies: [DESIGN] RULES.md D2941, D1618, D2934. A group of three whose
+/// primary's database stopped taking changes as a change of members to it
+/// alone waits (`stopped_as_it_reconfigures`). Once the change commits the
+/// primary enters its epoch, its database opened again once, and serves
+/// alone, taking a row. It holds every row committed and none of the
+/// transaction refused. Regression test (R-TEST-7). The driver's job
+/// halted the primary as the mark waited, its database opened again by the
+/// halt and again by the epoch, and its backups changed the view.
+#[test]
+fn a_primary_whose_changes_stopped_as_it_reconfigures_is_not_halted() {
+    let muted = Muted::default();
+    let (group, id, service) = stopped_as_it_reconfigures(&muted);
+    let primary = group.iter().find(|m| m.id == id).unwrap();
+    until("opened again", PATIENCE, &|| primary.db.login_service().is_ok_and(|s| s > service));
+    committed(&group, 5, PATIENCE);
+    assert_eq!(primary.db.login_service().ok(), Some(service + 1), "opened again once, as it entered the epoch");
+    let keys = primary.shown().unwrap();
+    assert!(keys == ["1", "5"], "{keys:?}");
+    for m in &group {
+        m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
+    }
 }

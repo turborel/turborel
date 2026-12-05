@@ -384,8 +384,9 @@ fn stopped_in_time(nodes: Vec<Node>) {
 /// Verifies: [EXTENSION] RULES.md D57, D2934 [VRR §7]. A group of three is
 /// shrunk to its primary alone by ALTER DATABASE REPLICATION MEMBERS while
 /// a writer goes on there. The two left are told `removed`. The one kept
-/// serves alone, REPLICAS showing it alone, holds every key the writer was
-/// told committed, and goes on taking writes. Started again over its
+/// is opened again in place once, as it enters the epoch, and serves alone,
+/// REPLICAS showing it alone. It holds every key the writer was told
+/// committed, and goes on taking writes. Started again over its
 /// directory, its settings naming the three, it serves alone from its log
 /// and takes writes still.
 #[test]
@@ -404,9 +405,13 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     let service = serving.db.login_service().unwrap();
     let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
     changed(&serving.db, &format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'"));
-    // The primary named, it is not opened again, so a login is taken in the
-    // service it had (RULES.md D2934).
-    assert_eq!(serving.db.login_service().ok(), Some(service), "the primary kept is not opened again");
+    // The primary kept is deposed as it enters the epoch the change begins,
+    // as any reconfiguration's primary is, and opened again in place once,
+    // or by a view change before. A writer's transaction refused meanwhile
+    // does not halt it (RULES.md D2934, D2941). A login meanwhile is told to
+    // connect again (SQLSTATE 08T02).
+    let once = eventually(|| serving.db.login_service().ok() == Some(service + 1));
+    assert!(once, "the service was {service}, now {:?}: {:?}", serving.db.login_service(), serving.kept.all());
     let before = keys(&serving.db).len();
     assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
     let told = writer.stopped();
@@ -415,6 +420,7 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     }
     let held = keys(&serving.db);
     assert!(told.iter().all(|k| held.contains(k)), "told {told:?}, held {held:?}");
+    assert_eq!(serving.db.login_service().ok(), Some(service + 1), "opened again once: {:?}", serving.kept.all());
     let shown = "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS";
     assert!(eventually(|| rows(&serving.db.session("OWNER"), shown) == Ok(vec![kept.to_string()])));
     let mut nodes = nodes;

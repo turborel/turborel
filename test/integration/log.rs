@@ -85,6 +85,23 @@ fn a_reopened_file_log_keeps_its_records() {
     assert!(kept.iter().any(|(p, _)| *p == positions[40]) && kept.len() >= 21);
 }
 
+/// Verifies: [DESIGN] RULES.md D3470, file log. A writer may sync its
+/// commit record after a checkpoint's truncation removed the segment that
+/// holds it. The sync succeeds, as the record is durable, and a position
+/// the log never gave is still refused with SQLCODE -910.
+#[test]
+fn a_position_truncated_away_is_synced_as_durable() {
+    let scratch = Scratch::new("log-truncated-sync");
+    let log = file_log(&scratch.path("log"), small_segments());
+    let positions: Vec<Lsn> = (0..60).map(|n| log.append(&record(n)).unwrap()).collect();
+    log.sync(positions[59]).unwrap();
+    log.truncate_before(positions[59]).unwrap();
+    assert_eq!(log.read_at(positions[0]).unwrap(), None, "its segment is removed");
+    log.sync(positions[0]).unwrap();
+    assert!(log.sync_reached(positions[0]).unwrap() > positions[0]);
+    assert_eq!(log.sync(Lsn(u64::MAX)).err().map(|e| e.code), Some(Code::Api), "no such position");
+}
+
 /// Verifies: [DESIGN] RULES.md D25, file log recovery. A torn end of the
 /// last segment is cut and the records before it remain; a last segment a
 /// crash left half created (shorter than a block file's header) is removed;

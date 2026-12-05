@@ -391,9 +391,10 @@ added by the change of members any group makes, so it joins as above
 (D2933). A new member's recovery waits for the answers of f + 1 of the
 members it is told of, and one recovering answers none, so every change
 keeps f + 1 of the members it names and a group of one grows by one
-member at a time (D2935). A group shrunk to one member stays a group of one, its journal
-kept, as undoing it would be the same change run backwards with nothing
-gained (D2934). The commands on a stopped member's directory read the
+member at a time (D2935). A group shrunk to one member stays a group of
+one, its journal kept, as undoing it would be the same change run
+backwards with nothing gained (D2934). Its primary is deposed as it
+enters the epoch and opened again in place, as at any change of members. The commands on a stopped member's directory read the
 member file without settling the directory, which they hold only after,
 so a group made in place is taken out or has its owner's password
 recovered as any member (D2937). A change of members whose sync fails
@@ -470,7 +471,9 @@ replica that fails again before it moves on serves nothing meanwhile.
 The job halts a primary whose database stopped taking changes, as a
 hand-over that failed leaves it, and starts it the same way, so its
 group has a writer again. A node of host plug-ins is stopped then, as a
-plug-in's failure stops it (D1618). A defect stays a halt. A node being stopped first lets the
+plug-in's failure stops it (D1618). One that appended a change of
+members is not halted so, as the epoch the change begins, or a view
+change, opens its database again (D2941). A defect stays a halt. A node being stopped first lets the
 driver's turn in flight end, so nothing the driver does changes the
 database after the stop (D1225).
 

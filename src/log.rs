@@ -81,7 +81,8 @@ pub type Records<'a> = Box<dyn Iterator<Item = Result<(Lsn, Vec<u8>)>> + 'a>;
 /// * `read_at(p)` returns the record `append` returned `p` for, while
 ///   the log holds it, and none for a position it never gave.
 /// * `truncate_before(p)` may remove records before `p`, never one at or
-///   after it.
+///   after it. A position it removed is synced as one durable, as a
+///   writer that appended before the truncation may sync it after.
 /// * Methods may be called from several threads at once (`Send + Sync`), and
 ///   never call back into the database (RULES.md R-ERR-4).
 pub trait Log: Send + Sync {

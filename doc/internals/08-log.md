@@ -344,6 +344,12 @@ gate open   log stale index entries and large objects
             truncate the log behind the image's start
 ```
 
+A writer that appended its commit record before the checkpoint record
+may sync it only after the truncation removed its segment. The
+checkpoint's sync made that record durable already, so the file log
+counts the segments its truncation removed and syncs a position in one
+as durable at once (D3470). The commit is not put in doubt.
+
 Writers wait only while the pages changed since the last checkpoint are
 marked owed to this one. The pages are then captured copy on write as
 writers go on (D590). Whoever reaches an owed page first takes it as it
