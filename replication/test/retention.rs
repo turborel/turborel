@@ -292,7 +292,10 @@ fn a_retention_keeps_the_last_state_and_the_first_marks() {
     again.sync().unwrap();
     assert_eq!(first_tag(), 5_u8, "cut at the mark again");
     let (mut third, kept) = LogJournal::open(Arc::clone(&log)).unwrap();
-    assert_eq!((kept.state, kept.first, kept.marks.keys().copied().collect::<Vec<_>>()), (Some(b"next view".to_vec()), Lsn(4), vec![Lsn(5)]));
+    assert_eq!(
+        (kept.state, kept.first, kept.marks.keys().copied().collect::<Vec<_>>()),
+        (Some(b"next view".to_vec()), Lsn(4), vec![Lsn(5)])
+    );
     // A state past the cut is not written again.
     third.persist_state(b"last view").unwrap();
     let entries = || log.read_from(Lsn(0)).count();
