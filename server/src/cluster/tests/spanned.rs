@@ -46,7 +46,7 @@ fn asked(link: &dyn BranchLink, message: &Message) -> Message {
 
 /// The next answer on `link`, within 30 seconds.
 fn answer(link: &dyn BranchLink) -> Message {
-    for _ in 0..300 {
+    for _ in 0..300_u32 {
         if let Some(bytes) = link.recv(Duration::from_millis(100)).unwrap() {
             return Message::decode(&bytes, &TypeRegistry::default()).unwrap();
         }
@@ -78,34 +78,9 @@ fn a_writer_opens_branches_on_another_over_range_links() {
     let client = LogClient::new(2, &log_nodes, None, (TICK.saturating_mul(100), TICK));
     assert_eq!(client.status().unwrap().link, link_of(5), "the claim tells where range 2 takes range links");
 
-    let tls = None;
-    let ranges = Spanning::new(&one_db, 1, (&log_nodes, tls), (TICK.saturating_mul(100), TICK), runtime.handle()).unwrap();
-    let t = QualifiedName { auth: "APP".into(), ident: "T".into() };
-    let open = |name: &[u8]| {
-        Message::Open(Open { name: name.to_vec(), auth: "APP".into(), role: None, level: IsolationLevel::Serializable, seen: ranges.now() })
-    };
-    let branch = ranges.open(2).unwrap();
-    assert!(matches!(asked(&*branch, &open(b"first")), Message::Opened));
-    let insert = Message::Write(t.clone(), vec![Change::Insert(vec![int(1), int(10)]), Change::Insert(vec![int(2), int(20)])]);
-    assert!(matches!(asked(&*branch, &insert), Message::Done(2)));
-    branch.send(Message::Get(t.clone(), vec![vec![int(2)]]).encode()).unwrap();
-    let Message::Rows(got) = answer(&*branch) else { panic!("no rows") };
-    assert_eq!(got.len(), 1);
-    assert!(matches!(answer(&*branch), Message::Done(1)));
-    assert!(matches!(asked(&*branch, &Message::Commit(0)), Message::Done(0)));
-    assert_eq!(rows(&two_db.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,10", "2,20"]);
-
-    let second = ranges.open(2).unwrap();
-    assert!(matches!(asked(&*second, &open(b"second")), Message::Opened));
-    let update = Message::Write(t, vec![Change::Update(vec![int(1)], vec![int(1), int(11)])]);
-    assert!(matches!(asked(&*second, &update), Message::Done(1)));
-    let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now())) else { panic!("not prepared") };
-    ranges.saw(time);
-    assert!(ranges.now() > time, "range 1's clock moved past range 2's prepare time");
-    assert_eq!(two_db.prepared_branches().len(), 1);
-    assert!(matches!(asked(&*second, &Message::Commit(time.saturating_add(16))), Message::Done(0)));
-    assert!(eventually(|| two_db.prepared_branches().is_empty()));
-    assert_eq!(rows(&two_db.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,11", "2,20"]);
+    let ranges = Spanning::new(&one_db, 1, (&log_nodes, None), (TICK.saturating_mul(100), TICK), runtime.handle()).unwrap();
+    committed(&ranges, &two_db);
+    decided(&ranges, &two_db);
 
     one.stop();
     two.stop();
@@ -115,4 +90,47 @@ fn a_writer_opens_branches_on_another_over_range_links() {
         node.stop();
     }
     pages.stop();
+}
+
+/// The table both branches write, range 2's `APP.T`.
+fn table() -> QualifiedName {
+    QualifiedName { auth: "APP".into(), ident: "T".into() }
+}
+
+/// Opens the branch `name` on range 2 through `ranges`, as APP at
+/// SERIALIZABLE.
+fn opened(ranges: &Spanning, name: &[u8]) -> Box<dyn BranchLink> {
+    let branch = ranges.open(2).unwrap();
+    let open = Open { name: name.to_vec(), auth: "APP".into(), role: None, level: IsolationLevel::Serializable, seen: ranges.now() };
+    assert!(matches!(asked(&*branch, &Message::Open(open)), Message::Opened));
+    branch
+}
+
+/// A branch on range 2 inserts two rows, gets one and commits, and the
+/// rows are `two`'s.
+fn committed(ranges: &Spanning, two: &Database) {
+    let branch = opened(ranges, b"first");
+    let insert = Message::Write(table(), vec![Change::Insert(vec![int(1), int(10)]), Change::Insert(vec![int(2), int(20)])]);
+    assert!(matches!(asked(&*branch, &insert), Message::Done(2)));
+    branch.send(Message::Get(table(), vec![vec![int(2)]]).encode()).unwrap();
+    let Message::Rows(got) = answer(&*branch) else { panic!("no rows") };
+    assert_eq!(got.len(), 1);
+    assert!(matches!(answer(&*branch), Message::Done(1)));
+    assert!(matches!(asked(&*branch, &Message::Commit(0)), Message::Done(0)));
+    assert_eq!(rows(&two.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,10", "2,20"]);
+}
+
+/// A branch on range 2 updates a row and prepares, its prepare time
+/// moving `ranges`' clock past it, and commits at its decision.
+fn decided(ranges: &Spanning, two: &Database) {
+    let second = opened(ranges, b"second");
+    let update = Message::Write(table(), vec![Change::Update(vec![int(1)], vec![int(1), int(11)])]);
+    assert!(matches!(asked(&*second, &update), Message::Done(1)));
+    let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now())) else { panic!("not prepared") };
+    ranges.saw(time);
+    assert!(ranges.now() > time, "range 1's clock moved past range 2's prepare time");
+    assert_eq!(two.prepared_branches().len(), 1);
+    assert!(matches!(asked(&*second, &Message::Commit(time.saturating_add(16))), Message::Done(0)));
+    assert!(eventually(|| two.prepared_branches().is_empty()));
+    assert_eq!(rows(&two.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,11", "2,20"]);
 }

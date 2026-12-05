@@ -55,18 +55,21 @@ fn every_message_of_a_branch_reads_back_as_written() {
         let (bytes, back) = again(message);
         assert_eq!(back.encode(), bytes, "{message:?}");
     }
-    let Message::Failed(e) = again(&all[13]).1 else { panic!("not a failure") };
-    assert_eq!((e.code, e.state, e.msg.as_str()), (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key"));
+    let Message::Failed(failed) = again(&all[13]).1 else { panic!("not a failure") };
+    assert_eq!(
+        (failed.code, failed.state, failed.msg.as_str()),
+        (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key")
+    );
     let mut bad_level =
         Message::Open(Open { name: Vec::new(), auth: "A".into(), role: None, level: IsolationLevel::Serializable, seen: 0 }).encode();
-    let at = bad_level.len() - 9;
-    bad_level[at] = 5;
+    let level_at = bad_level.len() - 9;
+    bad_level[level_at] = 5;
     let mut bad_change = Message::Write(table, vec![Change::Delete(key)]).encode();
-    let at = 1 + 4 + 3 + 4 + 1 + 4;
-    assert_eq!(bad_change[at], 3, "the change's kind");
-    bad_change[at] = 4;
+    let kind_at = 1 + 4 + 3 + 4 + 1 + 4;
+    assert_eq!(bad_change[kind_at], 3, "the change's kind");
+    bad_change[kind_at] = 4;
     for bad in [vec![10_u8], bad_level, bad_change] {
-        let e = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
-        assert_eq!(e.code, Code::Connection, "{bad:?}: {e}");
+        let refused = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
+        assert_eq!(refused.code, Code::Connection, "{bad:?}: {refused}");
     }
 }
