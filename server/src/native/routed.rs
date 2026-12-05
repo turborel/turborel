@@ -70,7 +70,7 @@ mod tests {
         let of = |text: &str| vec![(RANGE_ATTRIBUTE.to_owned(), text.to_owned())];
         assert_eq!(named(&asked, &of(" 3 ")).unwrap(), Some(3));
         assert_eq!(named(&[], &of("3")).unwrap(), None, "not asked");
-        assert_eq!(named(&asked, &[("other".to_owned(), "3".to_owned())]).unwrap(), None, "not named");
+        assert_eq!(named(&asked, &vec![("other".to_owned(), "3".to_owned())]).unwrap(), None, "not named");
         for wrong in ["0", "x", ""] {
             assert_eq!(named(&asked, &of(wrong)).unwrap_err().sqlstate(), SqlState::CONNECTION_REJECTED, "{wrong}");
         }

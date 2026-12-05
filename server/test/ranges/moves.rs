@@ -134,7 +134,9 @@ fn transfers(ranges: &Arc<Ranges>, me: usize, accounts: &[String], stop: &Atomic
     let expected = i64::try_from(accounts.len()).unwrap() * 100;
     while !stop.load(Ordering::Acquire) || i < 20 {
         let (from, to) = (&accounts[(i * 7 + me) % accounts.len()], &accounts[(i * 3 + 1) % accounts.len()]);
-        match transfer(ranges, from, to) {
+        // A transfer to the same account would put twice to one key.
+        let moved = if from == to { Err(RangeError::Conflict(String::new())) } else { transfer(ranges, from, to) };
+        match moved {
             Ok(()) => done += 1,
             Err(RangeError::Conflict(_)) => {}
             Err(e) => panic!("a transfer by client {me} failed: {e}"),

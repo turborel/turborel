@@ -354,6 +354,15 @@ its capability is granted and it has something to say, so a message
 whose tail is empty is its first form (D185). Compression is such a
 capability (D196).
 
+A capability may give meaning to what a peer of an earlier release
+sends already. The capability `range` says the Hello attribute of that
+name names a cluster's range, and a node that does not write the range
+refuses the connection before sign-in with SQLSTATE 08T03, the writer's
+address its detail (D3610, D3611). The attribute is read only when the
+capability is asked, so a client of an earlier release that sends one
+is served as before, and a client asks for `range` only when it names a
+range.
+
 The protocol separates two kinds of fault. A frame that is itself
 malformed loses the connection, because the stream cannot be
 trusted to be in step. A value inside a well formed reply that the client
