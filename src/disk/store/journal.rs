@@ -75,6 +75,9 @@ pub(crate) struct Journal {
     _lock: FileLock,
 }
 
+/// A journal a space of a file system holds, and that space's fence.
+pub(crate) type Held = (std::sync::Weak<Journal>, Arc<std::sync::atomic::AtomicBool>);
+
 /// What a claim of a space found of its journal.
 #[derive(Default)]
 pub(crate) struct Taken {
@@ -255,17 +258,17 @@ pub(crate) fn take(
     };
     let here = journal_dir(journals, name);
     options.fs.create_dir_durably(&here)?;
-    let held = options.fs.lock(&here.join(LOCK))?;
+    let locked = options.fs.lock(&here.join(LOCK))?;
     let local = read_id(&*options.fs, &here)?;
     if let Some(mark) = found.filter(|m| local.as_deref() == Some(m.id.as_str())) {
-        let journal = Journal::open(options, here, mark.id.clone(), held)?;
+        let journal = Journal::open(options, here, mark.id.clone(), locked)?;
         return Ok(Taken { journal: Some(Arc::new(journal)), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
     }
     if let Some(mark) = found.filter(|m| !given_up(m)) {
         return Err(missing(dir, mark));
     }
     clear(&*options.fs, &here)?;
-    let journal = Journal::create(options, here, held)?;
+    let journal = Journal::create(options, here, locked)?;
     let mark = Mark { id: journal.id.clone(), covered: journal.end() };
     Ok(Taken { journal: Some(Arc::new(journal)), mark: Some(mark), replay: None, discarded: found.map(|m| m.id.clone()) })
 }

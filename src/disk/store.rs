@@ -131,7 +131,7 @@ pub(crate) struct Shared {
     /// fence of the space holding it, so a claim of a space again by this
     /// file system takes the journal over from the older claim (RULES.md
     /// D3595).
-    pub(crate) journals: Mutex<BTreeMap<String, (std::sync::Weak<journal::Journal>, Arc<std::sync::atomic::AtomicBool>)>>,
+    pub(crate) journals: Mutex<BTreeMap<String, journal::Held>>,
     /// The journals a claim gave up, by the directory of their space, told
     /// once (RULES.md D3594).
     pub(crate) discarded: Mutex<BTreeMap<PathBuf, String>>,

@@ -145,9 +145,8 @@ mod tests {
     fn the_journals_defaults_are_derived() {
         assert_eq!(JOURNAL_FLUSH_MS, FENCE_CHECK_MS);
         assert_eq!(JOURNAL_BYTES, i128::from(crate::log::DEFAULT_SEGMENT_SIZE));
-        let [journal, flush, bytes] = journal();
-        assert_eq!(journal.default, text(""));
-        assert_eq!(flush.default, whole(JOURNAL_FLUSH_MS));
-        assert_eq!(bytes.default, count(JOURNAL_BYTES));
+        let [dir, flush, bytes] = journal();
+        let shown = |d: &Definition| d.default.to_string();
+        assert_eq!([shown(&dir), shown(&flush), shown(&bytes)], [String::new(), "1000".to_owned(), "67108864".to_owned()]);
     }
 }
