@@ -527,7 +527,7 @@ fn eviction_reads_each_key_once_before_it_sorts() {
     let files: Vec<Box<dyn DiskFile>> = (0..40_u32).map(|n| fs.open(Path::new(&format!("/{n}")), OpenMode::CreateNew).unwrap()).collect();
     let mut handles: Vec<(u64, Arc<Handle>)> = registry.locked().iter().filter_map(|(id, h)| Some((*id, h.upgrade()?))).collect();
     handles.sort_unstable_by_key(|(id, _)| *id);
-    let ids = |handles: &[(u64, Arc<Handle>)]| handles.iter().map(|(id, _)| *id).collect::<Vec<u64>>();
+    let ids = |sorted: &[(u64, Arc<Handle>)]| sorted.iter().map(|(id, _)| *id).collect::<Vec<u64>>();
     let backward: Vec<u64> = ids(&handles).into_iter().rev().collect();
     // Each read finds the key changed, as another thread's use would leave it.
     let mut reads = 0_u64;
