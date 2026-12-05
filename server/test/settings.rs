@@ -343,7 +343,18 @@ fn every_text_setting_seen_by_everyone_was_chosen_so() {
         .map(|l| l.definition.name.as_str())
         .collect();
     open.sort_unstable();
-    assert_eq!(open, ["CLUSTER.DROP_RANGES", "CLUSTER.RANGES", "DATABASE.HOLD_MESSAGE", "EXECUTOR.KERNELS", "GQL.GRAPH", "STORAGE.CHECKSUM_KEY", "USERS.PINNED"]);
+    assert_eq!(
+        open,
+        [
+            "CLUSTER.DROP_RANGES",
+            "CLUSTER.RANGES",
+            "DATABASE.HOLD_MESSAGE",
+            "EXECUTOR.KERNELS",
+            "GQL.GRAPH",
+            "STORAGE.CHECKSUM_KEY",
+            "USERS.PINNED"
+        ]
+    );
     let operated = listed.iter().filter(|l| l.definition.seen_by == SeenBy::Operator);
     assert!(operated.clone().count() == 3 && operated.clone().all(|l| turborel::db::operator_setting(&l.definition.name)));
 }
