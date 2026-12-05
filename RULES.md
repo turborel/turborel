@@ -32241,7 +32241,7 @@ service of its database ends just after it completes. A request that
 ends its transaction with its statement commits after it, and that
 commit is refused as the service ended. A completion of a statement that
 changed nothing, as it held no transaction and wrote no commit record,
-is so told as it is, not that refusal (`native/requests/transaction_ends.rs`), and
+is so told as it is, not that refusal (`native/requests/ended.rs`), and
 the session's next request is refused as a connection lost. A statement
 that changed anything is told the refusal, so no client is told complete
 a change not known durable in the group, and it connects again. A
