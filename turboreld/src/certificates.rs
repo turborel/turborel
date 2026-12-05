@@ -8,6 +8,11 @@
 //! as `verify-full`, the client's default, asks (D3210), from its first
 //! connection.
 //!
+//! Each certificate names its key by a Subject Key Identifier, and the
+//! server's names the authority's key by an Authority Key Identifier, as
+//! RFC 5280 §4.2.1.1 and §4.2.1.2 ask, so a client's TLS that checks
+//! certificates strictly finds the chain (RULES.md D3512).
+//!
 //! The authority's key signs once and is dropped, never written, so no
 //! one can sign another certificate by it. The server's key is written
 //! for its owner alone to read on Unix. Files already there are never
@@ -31,8 +36,10 @@ pub const TLS_COMMAND: &str = "tls";
 const INIT: &str = "init";
 /// The option naming one more name of the server's certificate.
 const NAME_OPTION: &str = "--name";
-/// The directory of the files, within the database's.
-pub const TLS_DIRECTORY: &str = "tls";
+/// The directory of the files, within the database's. It is the node's
+/// own, so an export leaves it behind, and no backup or member installing
+/// one takes it (RULES.md D3510).
+pub use turborel::db::export::TLS_DIRECTORY;
 /// The authority's certificate, which a client trusts (`tls_roots`,
 /// `--tls`).
 pub const AUTHORITY_FILE: &str = "ca.pem";
@@ -177,6 +184,9 @@ fn made(more: &[String], today: (i64, i64, i64)) -> Result<Made, String> {
     params.distinguished_name.push(DnType::CommonName, AUTHORITY_NAME);
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    // A self-signed authority names its own key as its authority's too,
+    // which RFC 5280 §4.2.1.1 allows (RULES.md D3512).
+    params.use_authority_key_identifier_extension = true;
     hold(&mut params, today)?;
     let signing = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let issuer = CertifiedIssuer::self_signed(params, signing).map_err(failed)?;
@@ -184,6 +194,12 @@ fn made(more: &[String], today: (i64, i64, i64)) -> Result<Made, String> {
     let mut server = CertificateParams::new(names(more)).map_err(failed)?;
     server.distinguished_name.push(DnType::CommonName, LOOPBACK[0]);
     server.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    // An end entity's basic constraints say so, with its Subject Key
+    // Identifier, and its Authority Key Identifier names the authority's
+    // key, which a strict check asks of every certificate not self-signed
+    // (RFC 5280 §4.2.1.1, §4.2.1.2, RULES.md D3512).
+    server.is_ca = IsCa::ExplicitNoCa;
+    server.use_authority_key_identifier_extension = true;
     hold(&mut server, today)?;
     let certificate = server.signed_by(&key, &issuer).map_err(failed)?;
     Ok(Made { authority: issuer.pem(), chain: certificate.pem(), key: key.serialize_pem() })
@@ -255,5 +271,53 @@ mod tests {
         assert!(made(&["ünicode.example".to_owned()], (2026, 12, 4)).is_err());
         let (year, month, day) = today();
         assert!(year > 2000 && (1..=12).contains(&month) && (1..=31).contains(&day), "a day of the calendar");
+    }
+
+    /// The last arc of the OIDs of the Subject Key Identifier and the
+    /// Authority Key Identifier, 2.5.29.14 and 2.5.29.35 (RFC 5280).
+    const SKI: u8 = 14;
+    const AKI: u8 = 35;
+
+    /// The DER of the PEM certificate `pem`.
+    fn der(pem: &str) -> Vec<u8> {
+        let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
+        turborel::xml::base64(&body).unwrap()
+    }
+
+    /// The key identifier of the extension 2.5.29.`arc` of `der`, if it
+    /// has it. Its value is an OCTET STRING, the identifier itself in a
+    /// Subject Key Identifier, and in an Authority Key Identifier a
+    /// SEQUENCE whose first field, \[0\], is the identifier. Neither is
+    /// critical, so no BOOLEAN comes between.
+    fn key_id(der: &[u8], arc: u8) -> Option<Vec<u8>> {
+        let oid = [0x06, 0x03, 0x55, 0x1D, arc];
+        let at = der.windows(oid.len()).position(|w| w == oid)?.saturating_add(oid.len());
+        // Past the OCTET STRING's tag and length, and the SEQUENCE's.
+        let value = &der[at.saturating_add(2)..];
+        let (length, id) = if arc == SKI { (value[1], &value[2..]) } else { (value[3], &value[4..]) };
+        Some(id[..usize::from(length)].to_vec())
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3512. Each certificate `tls init`
+    /// makes names its key by a Subject Key Identifier, and names the
+    /// authority's key by an Authority Key Identifier, the server's that
+    /// of the authority's Subject Key Identifier, as RFC 5280 §4.2.1.1 and
+    /// §4.2.1.2 ask. The server's basic constraints, critical, say it is
+    /// no authority. Regression test (R-TEST-7): the server's certificate
+    /// had neither identifier, so a client's TLS that checks certificates
+    /// strictly refused it.
+    #[test]
+    fn the_certificates_name_their_keys() {
+        let pems = made(&[], (2026, 12, 4)).unwrap();
+        let (authority, server) = (der(&pems.authority), der(&pems.chain));
+        let own = key_id(&authority, SKI).unwrap();
+        assert_eq!(own.len(), 20, "a truncated SHA-256 of the key");
+        assert_eq!(key_id(&authority, AKI).as_ref(), Some(&own));
+        assert_eq!(key_id(&server, AKI).as_ref(), Some(&own));
+        let server_own = key_id(&server, SKI).unwrap();
+        assert_eq!(server_own.len(), 20);
+        assert_ne!(server_own, own);
+        let no_authority = [0x06, 0x03, 0x55, 0x1D, 0x13, 0x01, 0x01, 0xFF, 0x04, 0x02, 0x30, 0x00];
+        assert!(server.windows(no_authority.len()).any(|w| w == no_authority));
     }
 }

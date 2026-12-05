@@ -137,8 +137,13 @@ pub(crate) fn before_open(name: &str) -> bool {
 }
 
 /// Whether the setting `name` of `db` is read as a database is created or
-/// opened, and so set before it is.
+/// opened, and so set before it is. Every CLUSTER setting is, as a node
+/// starts as it opens, those a page node takes while it runs too (RULES.md
+/// D3602).
 pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
+    if name.trim().get(..8).is_some_and(|head| head.eq_ignore_ascii_case("CLUSTER.")) {
+        return true;
+    }
     let settings = db.settings().unwrap_or_default();
     settings
         .iter()

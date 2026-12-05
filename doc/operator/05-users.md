@@ -305,7 +305,9 @@ statement, or keeps its own if it signed in by password already. A user
 of certificates alone has none to keep, so the statement is refused
 without one. Neither ALTER USER ... PASSWORD nor `turboreld user
 password` gives a password to a user of certificates alone. `turboreld
-user add` and `--owner` make users that sign in by password.
+user add` and `--owner` make users that sign in by password, and
+`turboreld user add NAME --certificate` one that signs in by
+certificate alone.
 
 A user made before there was this choice, or by a program's API with
 nothing said, signs in by password if it has a password and by
@@ -934,11 +936,12 @@ file](#passwords-from-a-file)).
 
 | Command | Does |
 |---|---|
-| `user add NAME [--owner \| --monitor]` | adds a user, the owner, or granted MONITOR, if asked |
+| `user add NAME [--owner \| --monitor \| --certificate]` | adds a user, the owner, granted MONITOR, or signing in by certificate alone, if asked |
 | `user password NAME` | gives a user a new password |
 | `user drop NAME` | drops a user |
 | `user owner NAME` | makes a user the owner |
-| `user grant NAME ROLE` | grants a user the role MONITOR or BACKUP |
+| `user grant NAME ROLE` | grants a user the role MONITOR, BACKUP, USER_ADMIN, REPLICATION_ADMIN or OPERATOR |
+| `user protect NAME` | protects a user from every holder of USER_ADMIN |
 | `user list` | lists the users, the owner marked |
 | `user recover` | gives the owner a new password, its old one lost ([The owner's password lost](#the-owners-password-lost)) |
 
@@ -962,7 +965,28 @@ and BACKUP, to take its backups
 ([Backups and Recovery](10-backups.md#the-role-backup)). Each runs as
 the owner would in SQL. The owner creates the role first if it has none
 of that name, then grants it, so it is given and taken back as any role
-is. The database needs an owner first, and no other role is granted so.
+is. The database needs an owner first. `grant` gives the other roles of
+every database too, USER_ADMIN, REPLICATION_ADMIN and OPERATOR, as the
+owner grants them in SQL, so a node is set up with the user a program
+manages users, the group or the node as, and no other role is granted so.
+
+`add NAME --certificate` adds a user that signs in by certificate alone,
+as CREATE USER NAME CERTIFICATE does
+([How a user signs in](#how-a-user-signs-in)), and reads no password, as
+the user has none. `protect NAME` protects a user from every holder of
+USER_ADMIN, as the owner's ALTER USER NAME PROTECTED does ([Protected
+users](#protected-users)). So a service's own user is set up before the
+database is first served, by certificate, granted its roles and out of
+the holders' reach.
+
+```
+$ turboreld --dir /var/lib/turborel/main user add svc --certificate
+user SVC added, signing in by certificate
+$ turboreld --dir /var/lib/turborel/main user grant svc user_admin
+user SVC granted USER_ADMIN
+$ turboreld --dir /var/lib/turborel/main user protect svc
+user SVC protected
+```
 
 ```
 $ turboreld --dir /var/lib/turborel/main user add carol --monitor

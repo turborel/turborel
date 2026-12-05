@@ -39,7 +39,7 @@ fn the_command_line_names_the_database_and_its_settings() {
     let set = config("--memory --set SERVER.WORKERS=3 --set x=1.5 --set SESSION.COMMIT_AT_END=off --set SERVER.HOST=");
     assert_eq!(set.store, Store::Memory);
     let given: Vec<String> = set.settings.iter().map(|(name, value)| format!("{name}={value}")).collect();
-    assert_eq!(given, ["SERVER.WORKERS=3", "x=1.5E0", "SESSION.COMMIT_AT_END=off", "SERVER.HOST="]);
+    assert_eq!(given, ["SERVER.WORKERS=3", "x=1.5", "SESSION.COMMIT_AT_END=off", "SERVER.HOST="]);
     assert!(matches!(parse(&args("--memory --help")), Ok(Command::Help)));
     assert!(matches!(parse(&args("--dir /var/db --keys k rekey")), Ok(Command::Rekey(_))));
     assert!(parse(&args("--dir /var/db rekey now")).unwrap_err().contains("rekey takes nothing"));

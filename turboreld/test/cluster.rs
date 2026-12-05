@@ -307,6 +307,10 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
 /// compute node is cut off from the log and page nodes and joined again. Outcomes a kill
 /// left unknown are allowed; the checker finds nothing SERIALIZABLE
 /// excludes, the bank's total holds, and transactions commit throughout.
+/// Each compute node writes the range its command line names, as RULES.md
+/// D3602 sets every CLUSTER setting before the node opens; regression test
+/// (R-TEST-7), as range 2's writer wrote range 1 when CLUSTER.RANGES was
+/// set after.
 #[test]
 fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut cluster = Cluster::start();

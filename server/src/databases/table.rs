@@ -3,7 +3,11 @@
 //! D1551). Each has a row, by its name, with the directory SERVER.DATABASES
 //! gives it, whether it is open, closed, failed, or being opened or closed,
 //! its connections while it is open, and why it failed. A database a
-//! program gave has no directory. Any user but the owner sees no row.
+//! program gave has no directory. Of an open database kept on a store it
+//! shows whether it holds its claim of the store's space, HOLDING or
+//! FENCED, so the default's owner sees a database fenced that refuses
+//! every statement of its own, SERVER's read among them (RULES.md D3541).
+//! Any user but the owner sees no row.
 
 use std::sync::Weak;
 
@@ -24,6 +28,8 @@ const NAME_LENGTH: u32 = 128;
 const TEXT_LENGTH: u32 = 1024;
 /// The length of STATE, its longest word's, OPENING or CLOSING.
 const STATE_LENGTH: u32 = 7;
+/// The length of STORE_STATE, its longest word's, HOLDING.
+const STORE_STATE_LENGTH: u32 = 7;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.DATABASES.
 pub(super) struct Table(pub(super) Weak<Registry>);
@@ -40,6 +46,7 @@ impl SystemTable for Table {
             text("STATE", STATE_LENGTH, true),
             counted("CONNECTIONS"),
             text("MESSAGE", TEXT_LENGTH, false),
+            text("STORE_STATE", STORE_STATE_LENGTH, false),
         ]
     }
 
@@ -54,11 +61,11 @@ impl SystemTable for Table {
         Ok(entries
             .iter()
             .map(|(name, entry)| {
-                let (state, connections, message) = match &entry.state {
-                    State::Open(served) => (OPEN, served.shown.connections(), None),
-                    State::Closed => (CLOSED, 0, None),
-                    State::Failed(why) => (FAILED, 0, Some(why.as_str())),
-                    State::Busy(doing) => (*doing, 0, None),
+                let (state, connections, message, store) = match &entry.state {
+                    State::Open(served) => (OPEN, served.shown.connections(), None, served.db.store_state()),
+                    State::Closed => (CLOSED, 0, None, None),
+                    State::Failed(why) => (FAILED, 0, Some(why.as_str()), None),
+                    State::Busy(doing) => (*doing, 0, None, None),
                 };
                 vec![
                     word(name),
@@ -66,6 +73,7 @@ impl SystemTable for Table {
                     word(state),
                     count(u64::try_from(connections).unwrap_or(u64::MAX)),
                     message.map_or(Value::Null, |m| word(&truncated(m))),
+                    store.map_or(Value::Null, |s| word(s.word())),
                 ]
             })
             .collect())
@@ -79,6 +87,8 @@ fn truncated(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use turborel::db::StoreState;
+
     use super::super::{CLOSING, OPENING};
     use super::*;
 
@@ -92,6 +102,9 @@ mod tests {
         assert_eq!(truncated("short"), "short");
         for word in [OPEN, CLOSED, FAILED, OPENING, CLOSING] {
             assert!(word.len() <= usize::try_from(STATE_LENGTH).unwrap(), "{word}");
+        }
+        for state in [StoreState::Holding, StoreState::Fenced] {
+            assert!(state.word().len() <= usize::try_from(STORE_STATE_LENGTH).unwrap(), "{}", state.word());
         }
     }
 }
