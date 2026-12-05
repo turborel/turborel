@@ -149,8 +149,8 @@ impl Database {
         }
         let Some(log) = logs.open(&place)? else { return Ok(None) };
         // The checkpoint holds every record before its position.
-        let lost = log.log.end() < image.through;
-        Ok(lost.then_some(image.database))
+        let cut = log.log.end() < image.through;
+        Ok(cut.then_some(image.database))
     }
 
     /// Once opened as `mode` says, from a checkpoint holding every record
