@@ -39,12 +39,16 @@ fn source(scratch: &Scratch) -> (String, String) {
     (backup, archive)
 }
 
-/// Verifies: [EXTENSION] RULES.md D3600, D3601, D3604. A page node making
+/// Verifies: [EXTENSION] RULES.md D3600, D3601, D3604, D3670. A page node making
 /// range 1 new while a seed is given restores the newest backup through
 /// the archive into its store, writes the restore's own records to the
 /// range's log, and opens it. A compute node then holds every row the
 /// backup and the archive held, and writes on, and the page node follows
 /// its writes. A range made new with no seed, alongside, is empty.
+///
+/// Regression test (R-TEST-7). A restore records its directory
+/// standalone (D3670), and a following database refuses such a directory,
+/// so a range seeded was never opened.
 #[test]
 fn a_range_is_seeded_from_a_backup_and_the_archive() {
     let scratch = Scratch::new("ranges_seeded");

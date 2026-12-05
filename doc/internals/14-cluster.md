@@ -267,8 +267,10 @@ each member's consensus, journal and relay begun there as though the
 records before are delivered and let go. The page node claims the
 group, the claim taking the position after the base, and appends the
 records at their own positions, so the range's log and its checkpoint
-agree. The restore's space is renamed to the range's only then, so a
-seed cut short leaves no range to open, and is undone and seeded anew.
+agree. A restore records its directory standalone (D3670), but one
+whose records are kept for a range's log records it a member's, as the
+range follows its log. The restore's space is renamed to the range's
+only then, so a seed cut short leaves no range to open, and is undone and seeded anew.
 A compute node pins a checkpoint before it claims (D3604), so no writer
 claims a range while it is seeded.
 
@@ -283,8 +285,8 @@ D3552 gives it (D3607).
 
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607 and D3642
-  in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607, D3642
+  and D3670 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
