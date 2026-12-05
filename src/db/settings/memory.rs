@@ -157,7 +157,8 @@ impl Database {
             // In turn with a change another thread follows, so a grace it
             // holds for the while is not ended before it is settled.
             let _turn = self.background().follow.claim();
-            self.memory_settled(&self.snapshot()?);
+            let settled = self.snapshot()?;
+            self.memory_settled(&settled);
         } else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {
             self.apply_settings()?;
         }
