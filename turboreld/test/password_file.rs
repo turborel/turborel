@@ -23,6 +23,7 @@ fn config(words: &[String]) -> Config {
         | Command::Version
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::DiscardJournal(..)
         | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {

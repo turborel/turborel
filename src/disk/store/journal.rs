@@ -149,7 +149,7 @@ impl Journal {
     /// A new journal in `here`, locked by `held`, its log made before its
     /// id, so one cut short is no journal and is cleared.
     fn create(options: &JournalOptions, here: PathBuf, held: FileLock) -> Result<Journal> {
-        let id: String = crate::value::types::uuid::generate::random_id().iter().map(|b| format!("{b:02x}")).collect();
+        let id = crate::plugin::package::hex(&crate::value::types::uuid::generate::random_id());
         let log = FileLog::create(Arc::clone(&options.fs), &here.join(LOG), Arc::new(Xxh3Hash), log_options())?;
         let file = options.fs.open(&here.join(ID), OpenMode::CreateNew)?;
         file.write_all_at(id.as_bytes(), 0)?;

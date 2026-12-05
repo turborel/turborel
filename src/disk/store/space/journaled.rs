@@ -199,7 +199,8 @@ impl Space {
         if let Err(e) = ended {
             // The journal still acknowledges what the store lacks.
             let mut live = self.live()?;
-            live.mark = live.durable.journal.clone();
+            let durable = Arc::clone(&live.durable);
+            live.mark.clone_from(&durable.journal);
             drop(live);
             *lock(&self.journal)? = Some(journal);
             return Err(e);
