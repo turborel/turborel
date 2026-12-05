@@ -21,10 +21,15 @@
 //! node answers that it holds the range no more, the range was dropped,
 //! and the node stops too (RULES.md D3605). The watch asks that every
 //! `DROP_TICKS` even while nothing fails, so an idle node stops as well.
+//!
+//! The node shows its log and page nodes and its range in
+//! INFORMATION_SCHEMA's cluster views (`compute/shown.rs`, RULES.md
+//! D3551). A copy of its range is refused, as what it writes is in memory
+//! (`PagesTarget::admits_copy`, RULES.md D3550).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -41,7 +46,10 @@ use super::follow;
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
+use super::shown as cluster_shown;
 use crate::replication::{Ask, Asking, client_tls};
+
+mod shown;
 
 /// \[DESIGN\] The bytes of records a compute node follows at once.
 const FOLLOW_BYTES: u32 = 4 << 20;
@@ -93,6 +101,27 @@ struct Writer {
     claimed: AtomicU64,
     /// The watches since it last asked whether the range was dropped.
     watched: AtomicU64,
+    /// The log nodes, by number, as CLUSTER.LOG_NODES names them.
+    log_nodes: BTreeMap<ReplicaId, String>,
+    /// Its store over the page nodes, once made, and the position the
+    /// checkpoint it pinned holds the log through.
+    pages: (OnceLock<Arc<PagesTarget>>, AtomicU64),
+    /// Where it stands, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it.
+    phase: Mutex<Phase>,
+}
+
+/// \[EXTENSION\] Where a compute node stands (RULES.md D3552).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Phase {
+    /// It claims its range and follows the log through its claim.
+    Claiming,
+    /// It writes.
+    Serving,
+    /// A try to serve again failed, and the next watch tries again.
+    Waiting,
+    /// Another writer claimed the range later, at this epoch, taking
+    /// clients at this address, so the node stops.
+    Fenced(u64, String),
 }
 
 /// An error of the compute node's.
@@ -141,6 +170,7 @@ impl ComputeNode {
     /// As `start`'s.
     pub fn start_over(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>)) -> Result<ComputeNode> {
         let writer = Arc::new(Writer::open(db, config, (client, pages), &wall())?);
+        show_cluster(db, &writer)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let (watching, tick, watcher) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer));
         // Through the thread manager's builder, labeled and given its stack
@@ -165,6 +195,7 @@ impl ComputeNode {
         clock: &Arc<dyn Clock>,
     ) -> Result<ComputeNode> {
         let writer = Arc::new(Writer::open(db, config, nodes, clock)?);
+        show_cluster(db, &writer)?;
         Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None) })
     }
 
@@ -214,22 +245,29 @@ impl Writer {
             serving: AtomicBool::new(false),
             claimed: AtomicU64::new(0),
             watched: AtomicU64::new(0),
+            log_nodes: config.log_nodes.clone(),
+            pages: (OnceLock::new(), AtomicU64::new(0)),
+            phase: Mutex::new(Phase::Claiming),
         };
         // Pinned before the claim, as a page node pins a range only once it
         // is open, so no writer claims a range being seeded (RULES.md D3604).
-        let (manifest, _) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
+        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
         patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.tick.saturating_mul(100), config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
+        // Made once, as the node opens.
+        let _first = writer.pages.0.set(Arc::clone(&target));
+        writer.pages.1.store(through, Ordering::Release);
         let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
         writer.serve_from(holds)?;
         writer.serving.store(true, Ordering::Release);
+        writer.entered(Phase::Serving);
         Ok(writer)
     }
 
@@ -267,8 +305,10 @@ impl Writer {
         }
         let why = failure.map_or_else(|| "an earlier try to serve again failed".to_owned(), |e| e.msg);
         self.serving.store(false, Ordering::Release);
+        self.entered(Phase::Claiming);
         let Err(e) = self.serve_again() else {
             self.serving.store(true, Ordering::Release);
+            self.entered(Phase::Serving);
             return true;
         };
         if e.code == Code::Api {
@@ -277,6 +317,7 @@ impl Writer {
             let _stopped = self.db.stop_node(&format!("{why}; then {}", e.msg));
             return false;
         }
+        self.entered(Phase::Waiting);
         self.db.tell(&turborel::diagnostics::Event::Failed(e));
         true
     }
@@ -308,6 +349,7 @@ impl Writer {
         // log node behind the group may tell of none or an earlier one, so
         // only a later claim of another's is that writer's (RULES.md D3116).
         if status.nonce != self.nonce && status.epoch > claimed {
+            self.entered(Phase::Fenced(status.epoch, status.leader.clone()));
             return Err(refused(&format!(
                 "range {} was claimed by {} since, so it is that writer's",
                 self.log.client().group(),
@@ -329,6 +371,23 @@ impl Writer {
 /// more, as it was dropped (RULES.md D3605).
 pub fn dropped(range: u64) -> SqlError {
     refused(&format!("range {range} was dropped, as no log node holds its log any more, so the node stops"))
+}
+
+/// Registers the cluster's views of `writer` with `db`, its database.
+fn show_cluster(db: &Database, writer: &Arc<Writer>) -> Result<()> {
+    cluster_shown::register(db, writer, false)
+}
+
+impl Writer {
+    /// It stands at `phase` now.
+    fn entered(&self, phase: Phase) {
+        *self.phase.lock().unwrap_or_else(PoisonError::into_inner) = phase;
+    }
+
+    /// Where it stands.
+    fn phase(&self) -> Phase {
+        self.phase.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
 }
 
 /// The error of a status told by a log node behind the group, which knows

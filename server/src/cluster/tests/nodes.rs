@@ -48,7 +48,7 @@ pub(super) fn compute_config(range: u64, log_nodes: &LogNodes, page: &str) -> Co
 
 /// A page node keeping ranges 1 and 2 at `listen`, its store in
 /// `scratch`, and its database.
-fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, log_nodes: &LogNodes) -> (PageNode, Database) {
+pub(super) fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, log_nodes: &LogNodes) -> (PageNode, Database) {
     page_node_of(scratch, runtime, (listen, log_nodes), (&[1, 2], None))
 }
 

@@ -61,6 +61,15 @@ thread, so a sync that waits holds no I/O thread. A group is made only
 when every log node answers that it holds none, so two nodes that
 disagree never make it twice.
 
+The listener knows the certificates at both ends of a link secured by
+mutual TLS, and a certificate's subject alternative names may bind its
+holder to ranges as URIs `turborel:range:N` (D3590). One naming none
+binds to nothing in particular. A request, and a member's link, of a
+group either certificate does not bind is refused as UNBOUND before the
+node sees it, so the check is the listener's alone and the relay and
+the page service need not know of it. A page or compute node checks its
+own certificate against its ranges once as it starts.
+
 A group's files lie in the directory the log node's own database opens
 from, and are kept through that database's file system made only to
 count, so its STORAGE.MAX_BYTES bounds them (D3425). A journal write is
@@ -68,7 +77,10 @@ never refused, as a member holds what its group commits. The serving
 member's node admits a client's append against its limit first and
 refuses one with no room as FULL, before the group takes any of it. A
 group's transfer stages through the staging file system and waits for
-room as a replica's does.
+room as a replica's does. A member whose journal write fails all the
+same, of a full disk, halts, and its node's job starts it again in place
+from its files as a replica's does, its relay opening again as it stands
+(D3642).
 
 ## 14.3 Writers, syncs and doubt
 
@@ -244,8 +256,8 @@ A range made new may be seeded from a backup and an archive
 (`cluster/pages/seeded.rs`, D3600). The records of a backup and its
 archive cannot become the range's log, as a log's positions are its
 group's and a file log's are not one by one. So the page node restores
-the backup through the archive in memory, as a restore does, and copies
-the database closed into the store, its space committed once,
+the backup through the archive into the store, as a restore into a store
+does, its space marked until it is whole (D3591),
 keeping in memory the records the restore writes of its own, those its
 recovery and its last checkpoint log, numbered one by one past the
 archive's last (`Database::restore_kept`). The database recovers from
@@ -266,11 +278,13 @@ checkpoint over the page nodes, its log the service's, and never claims
 core refuses every change on it. It replays through the group's commit
 before it serves and then each tick, by the same read a compute node
 catches up with. A page node reports each range it keeps as OPENING,
-SEEDING or KEPT (D3607).
+SEEDING or KEPT, and CLUSTER_RANGES shows SEEDING beside the states
+D3552 gives it (D3607).
 
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116 and D3600 to D3607 in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607 and D3642
+  in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

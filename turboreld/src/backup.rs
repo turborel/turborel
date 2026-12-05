@@ -1,7 +1,9 @@
 //! \[EXTENSION\] `turboreld --dir PATH [--keys DIR] --restore TARGET ...`
 //! and `turboreld [--keys DIR] --verify-backup TARGET ...` (RULES.md D161,
 //! D164). A backup is restored into `--dir`, a directory not there yet,
-//! and recovered to the point asked for. Or a backup is checked without
+//! and recovered to the point asked for. With STORAGE.STORE given by
+//! `--set` or `--config`, it is restored into that directory's space of
+//! the store (RULES.md D3591). Or a backup is checked without
 //! restoring it. Each runs with no server, through a database given the plug-ins the
 //! program ships, so a backup of an encrypted database is read with the
 //! keys of `--keys`.
@@ -19,6 +21,21 @@ use crate::{Config, Store, register};
 
 /// \[EXTENSION\] The microseconds in a minute, of a timestamp's zone.
 const MICROS_PER_MINUTE: i64 = 60_000_000;
+/// \[EXTENSION\] The settings of `--set` and `--config` a restore takes,
+/// beside PLUGINS.HOST, which name the store it restores into and bound
+/// the store's cache (RULES.md D3591).
+const STORE_SETTINGS: [&str; 2] = ["STORAGE.STORE", "STORAGE.CACHE_BYTES"];
+
+/// Sets on `db` the settings of `config` that name the store a restore
+/// makes its database in.
+///
+/// # Errors
+///
+/// The configuration file cannot be read, or a setting is refused.
+fn store_settings(db: &Database, config: &Config) -> Result<(), String> {
+    let given = crate::config_file::given(db, config, crate::config_file::entries(config)?)?;
+    given.iter().filter(|g| STORE_SETTINGS.iter().any(|s| g.name.trim().eq_ignore_ascii_case(s))).try_for_each(|g| g.set(db))
+}
 
 /// What `--restore` or `--verify-backup` asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +121,7 @@ pub fn run_backup(config: &Config, command: &BackupCommand, out: &mut dyn Write)
     match command {
         BackupCommand::Restore { location, backup, archive, target } => {
             let Store::Dir(dir) = &config.store else { return Err("--restore restores into a directory: name it with --dir".into()) };
+            store_settings(&db, config)?;
             let options = RestoreOptions {
                 dir: PathBuf::from(dir),
                 location: location.clone(),

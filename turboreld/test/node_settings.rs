@@ -41,14 +41,15 @@ fn file(scratch: &Scratch, me: usize, max: u64) -> String {
     path.display().to_string()
 }
 
-/// What `node` shows of its node's settings, as it should with
+/// What `node` shows its owner of its node's settings, as it should with
 /// STORAGE.MAX_BYTES at `max`: the rows of `SHOWN`, and those expected.
 fn shown(node: &Running, max: u64) -> (Vec<String>, Vec<String>) {
     let mut expected: Vec<String> = OTHERS.iter().map(|o| (*o).to_owned()).collect();
     expected.extend([format!("STORAGE.MAX_BYTES,{max},NODE"), PINNED.to_owned()]);
     let mut seen = Vec::new();
     eventually(|| {
-        seen = rows_at(node, "X", SHOWN);
+        // BACKUP.TARGETS is the owner's to see (RULES.md D3520).
+        seen = rows_at(node, "OWNER", SHOWN);
         seen == expected
     });
     (seen, expected)

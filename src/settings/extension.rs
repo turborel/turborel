@@ -118,7 +118,7 @@ impl Settings {
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::super::{Definition, Effect, Kind, Own, Settings};
+    use super::super::{Definition, Effect, Kind, Own, SeenBy, Settings};
     use super::Owner;
     use crate::value::{Decimal, Value};
 
@@ -133,6 +133,7 @@ mod tests {
             node: false,
             effect: Effect::Statement,
             doc: String::new(),
+            seen_by: SeenBy::Everyone,
         }
     }
 

@@ -1,9 +1,11 @@
 //! \[DESIGN\] RULES.md D36. The values the settings taken as what reads
 //! them starts (`Effect::Start`) had as it started. So a change that waits
-//! for a restart says so where settings are shown.
+//! for a restart says so where settings are shown. Which settings are read
+//! as a database is made or opened is here too (`read_as_opened`).
 
 use std::sync::Mutex;
 
+use super::{Definition, Effect};
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
@@ -21,7 +23,15 @@ const CACHE_BYTES_NAME: &str = "STORAGE.CACHE_BYTES";
 
 /// The settings read as a database is made or opened that are neither
 /// fixed at creation nor taken at a start (`read_as_opened`).
-pub(super) const OPENED: [&str; 5] = [ENCODINGS_NAME, CHECKSUM_KEY_NAME, BUDGET_BYTES_NAME, POOL_BYTES_NAME, CACHE_BYTES_NAME];
+const OPENED: [&str; 5] = [ENCODINGS_NAME, CHECKSUM_KEY_NAME, BUDGET_BYTES_NAME, POOL_BYTES_NAME, CACHE_BYTES_NAME];
+
+/// \[DESIGN\] Whether a setting's value is read as a database is created or opened, so it is set before (RULES.md D36). These are
+/// the settings fixed at creation or taken at the next start, and the formats of its files. A database made takes STORAGE.ENCODINGS
+/// and STORAGE.CHECKSUM_KEY for its first files, and one opened for what it writes from then on (D48). The buffer pool is reserved
+/// of MEMORY.BUDGET_BYTES, and it and a store's cache are made of their sizes (D2521).
+pub fn read_as_opened(definition: &Definition) -> bool {
+    matches!(definition.effect, Effect::Creation | Effect::Start) || OPENED.contains(&definition.name.as_str())
+}
 
 /// The values settings had as what reads them started, by name. A
 /// database's snapshots of its definitions share them, because what

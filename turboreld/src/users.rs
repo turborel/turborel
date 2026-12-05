@@ -193,9 +193,9 @@ pub enum UserCommand {
     Recover,
     /// \[DESIGN\] `grant NAME ROLE`, a role of every database granted the
     /// user as the owner grants it, MONITOR, BACKUP, USER_ADMIN,
-    /// REPLICATION_ADMIN or OPERATOR (RULES.md D2484, D3515). `add NAME
-    /// --monitor` is this with MONITOR, the user added first, its password
-    /// read.
+    /// REPLICATION_ADMIN or OPERATOR (RULES.md D2484, D3000, D3515). `add
+    /// NAME --monitor` is this with MONITOR, the user added first, its
+    /// password read.
     Grant {
         /// The user, as written.
         name: String,

@@ -30,6 +30,11 @@ A setting taken at the next start shows the value it started with in the
 column STARTED_VALUE of INFORMATION_SCHEMA.SETTINGS. Its IS_PENDING is
 YES while the value set differs from it.
 
+A setting that names an address, a path or a target shows its value,
+its default and the value it started with to the owner, and to the role
+that acts on what it names, alone. To every other user each is NULL
+([Who sees what](../operator/11-monitoring.md#who-sees-what)).
+
 A setting marked *node* is the node's alone
 ([Replication](../operator/09-replication.md)). Its value is never logged
 or kept with the database, which other nodes may share. It is given as

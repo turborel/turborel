@@ -296,7 +296,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	29744653b238dc54	
+05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	94ee44d134ed4490	
 06-tables	decision	D100	843615caa252f0ff	
@@ -457,7 +457,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	c94fe4307b44928e	
+08-log	chapter	-	4367cec4a0647b70	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -519,6 +519,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3410	7909964b1ddb7894	
 08-log	decision	D3412	6d27eed18c939e18	
 08-log	decision	D3470	28f58cd34c0744ee	
+08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
@@ -539,12 +540,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	cf75e1e7f97443ab	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
+08-log	tree	src/db/backup	b87cd81c8705600b	
 08-log	tree	src/db/checkpoint	4c3f620b07bc96de	the checkpoint tree moved only by the work merged from the release line, which left the log, its checkpoints and its backups as told
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	182343327c3ca468	
+09-storage	chapter	-	dbc2567e509bdfc5	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -596,6 +597,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3490	de22d16c13ac592f	
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
+09-storage	decision	D3591	c6da4fd154372007	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
@@ -769,7 +771,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	c1176059cef64fa8	
+12-replication	chapter	-	c84b5f0e119396d3	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -885,6 +887,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3560	05c1b2c35c791943	
 12-replication	decision	D3601	baf797fc7bb2681b	
+12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
+12-replication	decision	D3641	d69917fedce1b883	
+12-replication	decision	D3642	8fbd30b3310e8821	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -899,8 +904,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	002c2f79f45de218	
-12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
+12-replication	tree	replication/src/driver	a9b98da1f9cf7e4d	
+12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -967,7 +972,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	d7b040a8981dee2c	
+14-cluster	chapter	-	e26c28ecc7f01e55	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -985,6 +990,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3590	a80ede99185117c5	
 14-cluster	decision	D3600	79b7e239560d393a	
 14-cluster	decision	D3601	baf797fc7bb2681b	
 14-cluster	decision	D3602	c4adc7ee02d529d3	
@@ -993,8 +999,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3605	5d41da6741e99988	
 14-cluster	decision	D3606	feb4b73ed65f73ce	
 14-cluster	decision	D3607	f5ed7f0eab41c441	
+14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	2b0a217ddcef543a	
+14-cluster	tree	server/src/cluster	dff176bb37f8459d	

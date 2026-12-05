@@ -185,6 +185,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
 | 28000 | Invalid authorization specification |
 | 28T01 | Invalid authorization specification: a client's certificate, verified and of the user named, was issued before the user's certificate cutoff, ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE. SQLCODE -919 |
+| 28T02 | Invalid authorization specification: a cluster node's certificate binds it, or binds the node asked, to other ranges than the one a request or CLUSTER.RANGES names ([Cluster](../operator/14-cluster.md#certificates-bound-to-ranges)). SQLCODE -919 |
 | 2B000 | Dependent privilege descriptors still exist |
 | 2D000 | Invalid transaction termination: COMMIT or ROLLBACK while an ATOMIC compound statement runs |
 | 2E000 | Invalid connection name |
@@ -319,7 +320,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 42T05 | Syntax error or access rule violation: DROP USER named a user the node's USERS.PINNED pins. SQLCODE -104 |
 | 44000 | With check option violation |
 | 45000 | Unhandled user-defined exception: a SIGNAL or RESIGNAL of a condition declared with no SQLSTATE that no handler handled |
-| 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep, or a write growing a spill file or a replica's staged file past it |
+| 53100 | Insufficient resources: disk full, a change that would leave the database's files, or those of a member of its group of replicas, past STORAGE.MAX_BYTES, with the room its checkpoints keep, or a write growing a spill file or a replica's staged file past it; or a login refused while a replica's database, whose opening again in place the limit refused, waits for room to be opened again, which raising STORAGE.MAX_BYTES or freeing files ends |
 | 54061 | Program limit exceeded: a GRAPH_TABLE's search passed MAX_PATH_LENGTH, MAX_PATHS_PER_PARTITION or MAX_SEARCH_STATES (GRF-0061) |
 | TB910 | The Rust API was misused, or a defect, or a registered vector distance function that breaks its contract; or a change of a replica group ALTER DATABASE refuses, REPLICATION MEMBERS of a database no server can make a group, keeping fewer than half the group's members, rounded up, or adding a member numbered no higher than every number the group has given, and PRIMARY TO of a database kept by no group or while a change of the members or a hand-over is pending ([ALTER DATABASE](../sql/statements/alter-database.md)) |
 | TB911 | Conflict with another transaction: the statement undone, the transaction going on |

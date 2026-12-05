@@ -25,10 +25,10 @@ use turborel_protocol::der::{OID, SEQUENCE, VERSION, element, expect};
 const EXTENSIONS: u8 = 0xa3;
 /// \[DESIGN\] DER's tag of a BOOLEAN [X.690 §8.2], an extension's
 /// criticality.
-const BOOLEAN: u8 = 0x01;
+pub(super) const BOOLEAN: u8 = 0x01;
 /// \[DESIGN\] DER's tag of an OCTET STRING [X.690 §8.7], an extension's
 /// value.
-const OCTET_STRING: u8 = 0x04;
+pub(super) const OCTET_STRING: u8 = 0x04;
 /// \[DESIGN\] The fields of tbsCertificate up to its subject's public key,
 /// other than the version, which the extensions come after.
 const BEFORE_EXTENSIONS: usize = 6;
@@ -63,7 +63,7 @@ impl Usage<'_> {
 
 /// The body of the extensions of the certificate `der`, a sequence of
 /// extensions, empty if it has none.
-fn extensions(der: &[u8]) -> Option<&[u8]> {
+pub(super) fn extensions(der: &[u8]) -> Option<&[u8]> {
     let (certificate, _) = expect(der, SEQUENCE)?;
     let (mut fields, _) = expect(certificate, SEQUENCE)?;
     if let Some((_, rest)) = expect(fields, VERSION) {

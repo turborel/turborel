@@ -1,11 +1,10 @@
 //! \[EXTENSION\] A range made new from a backup and the archive (RULES.md
 //! D3600). A page node making a range new, with a seed given, restores the
-//! newest backup at the seed's location, recovering it through the
-//! archive's records to their end, as `turboreld --restore` does. It
-//! restores into memory, as a store takes no file before a database holds
-//! its space, and copies the database into its store at the seed's own
-//! path (`seeding_path`, `copied.rs`), so a seed cut short is never taken
-//! for the range.
+//! newest backup at the seed's location into its store, recovering it
+//! through the archive's records to their end, as `turboreld --restore`
+//! does. The restore makes the database in place in the store at the
+//! seed's own path (`seeding_path`), its space marked until it is whole
+//! (RULES.md D3591), so a seed cut short is never taken for the range.
 //!
 //! A restore replays the backup's and the archive's records and writes
 //! records of its own, those its recovery and its last checkpoint log, and
@@ -32,7 +31,6 @@ use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::RestoreOptions;
 use turborel::disk::io::FileSystem;
-use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
 
@@ -113,19 +111,15 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
     if fs.exists(&staged)? {
         fs.remove_tree(&staged)?;
     }
-    let restored = PathBuf::from(format!("/seed/range{}", range.number));
     let options = RestoreOptions {
-        dir: restored.clone(),
+        dir: staged.clone(),
         location: seed.backup.clone(),
         backup: String::new(),
         archive: seed.archive.clone(),
         target: RecoveryTarget::End,
         timeline: None,
     };
-    let memory: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let (_, records) = Database::new().restore_kept(&memory, &options)?;
-    super::copied::copy_into((&*memory, &restored), (&**fs, &staged))?;
-    drop(memory);
+    let (_, records) = Database::new().restore_kept(fs, &options)?;
     if let Err(e) = logged(range, &records) {
         // The failure is what is told; the group and the seed's path go,
         // so the next try begins again.
@@ -155,6 +149,8 @@ fn logged(range: &Range, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
     if epoch != base.saturating_add(1) {
         return Err(refused(&format!("the seed's claim took position {epoch}, not {}, before its records", base.saturating_add(1))));
     }
+    #[cfg(test)]
+    held::wait(range.number);
     let mut next = first;
     for batch in batches(records) {
         let bodies: Vec<Vec<u8>> = batch.iter().map(|(_, body)| body.clone()).collect();
@@ -181,4 +177,33 @@ fn batches(records: &[(Lsn, Vec<u8>)]) -> Vec<&[(Lsn, Vec<u8>)]> {
     }
     runs.extend(records.get(start..).filter(|rest| !rest.is_empty()));
     runs
+}
+
+/// A seed held after its claim and before its records, as a test holds
+/// it to show no writer claims the range meanwhile (RULES.md D3604).
+#[cfg(test)]
+pub(crate) mod held {
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    /// The ranges whose seeds are held.
+    static HELD: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+
+    /// Holds the seed of `range` until `release`.
+    pub(crate) fn hold(range: u64) {
+        HELD.lock().unwrap().insert(range);
+    }
+
+    /// Lets the seed of `range` go on.
+    pub(crate) fn release(range: u64) {
+        HELD.lock().unwrap().remove(&range);
+    }
+
+    /// Waits while the seed of `range` is held.
+    pub(crate) fn wait(range: u64) {
+        while HELD.lock().unwrap().contains(&range) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
