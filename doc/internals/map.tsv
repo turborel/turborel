@@ -892,7 +892,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3620	91a5b04b2a08f422	
 12-replication	decision	D3621	d208dff5978bd92a	
 12-replication	decision	D3622	0186888b96e7534d	
-12-replication	decision	D3623	5662c148e5700937	
+12-replication	decision	D3623	05a94f1aa34f6f65	D3623 now names the refusal of a state ending before the journal, which the chapter states with D3802
 12-replication	decision	D3624	e2437ffa306e6258	
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
 12-replication	decision	D3641	d69917fedce1b883	
