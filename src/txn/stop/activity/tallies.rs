@@ -321,11 +321,19 @@ impl Tallied {
     /// plan, so its tally shows its plan from its first call, and the plan
     /// is listed as it is noted (RULES.md D3578). That looks in the
     /// session's own tallies, under their lock, which no other session
-    /// takes but a reader of STATEMENT_STATISTICS.
+    /// takes but a reader of STATEMENT_STATISTICS, unless it is the
+    /// statement last found counted, which a load tells.
     pub fn of(activity: &Activity, text: &Text, (user, kept): (&str, usize), began: i64) -> Tallied {
         activity.take_plan();
         let key = (text.key(), activity.user.of(&activity.tallies, user));
-        let first = kept > 0 && !lock_builtin(&activity.tallies).by.contains_key(&key);
+        let mixed = key.0 ^ key.1.rotate_left(32);
+        let first = kept > 0 && activity.tallied.load(Ordering::Relaxed) != mixed && {
+            let counted = lock_builtin(&activity.tallies).by.contains_key(&key);
+            if counted {
+                activity.tallied.store(mixed, Ordering::Relaxed);
+            }
+            !counted
+        };
         activity.noting.store(first, Ordering::Relaxed);
         Tallied { key, counts: activity.counts(), waited: activity.waited(), kept, began }
     }

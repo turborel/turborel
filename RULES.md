@@ -43345,7 +43345,10 @@ as a plan is listed past the bound. While the tallies hold more plans
 than the bound, as many are kept, each session's tallies being bounded
 themselves. A statement whose text its session runs for the first time
 notes its plan as a call that reads the clock does, which a look in the
-session's own tallies, under their lock, tells as it begins. A tally
+session's own tallies, under their lock, tells as it begins. A run of
+the statement last found counted takes no lock, as the session keeps
+which that was, so a session running one statement over and over pays a
+load for it. A tally
 takes its plan from a run that listed it, so its PLAN_ID has its row
 before it shows, from its first call.
 

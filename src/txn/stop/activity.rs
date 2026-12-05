@@ -133,6 +133,10 @@ pub struct Activity {
     /// text its tallies count, which notes its plan as one that reads the
     /// CPU clock does (RULES.md D3578).
     noting: AtomicBool,
+    /// \[EXTENSION\] The text and user its tallies were last found to
+    /// count, mixed into one number, so a run of the same statement as the
+    /// last takes no lock to tell it is not the first (RULES.md D3578).
+    tallied: AtomicU64,
     /// \[EXTENSION\] The progress of its statements running, each listed
     /// while its statement holds it (RULES.md D2641).
     watched: Mutex<Vec<Weak<Watched>>>,
