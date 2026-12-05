@@ -287,8 +287,9 @@ fn second() -> [&'static [Mutation]; 48] {
     ]
 }
 
-/// The planner's newest areas, in the order they run.
-fn planner() -> [&'static [Mutation]; 18] {
+/// The planner's newest areas, in the order they run, then the statistics
+/// views' later ones, as `last` holds no more.
+fn planner() -> [&'static [Mutation]; 19] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -308,6 +309,7 @@ fn planner() -> [&'static [Mutation]; 18] {
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
+        &statistics_views::STATISTICS_VIEWS,
     ]
 }
 
@@ -431,8 +433,8 @@ fn plugins() -> [&'static [Mutation]; 14] {
 }
 
 /// The last areas, in order, from graph compatibility's to those of
-/// RULES.md D330 to D336, then the statistics views' later ones.
-fn last() -> [&'static [Mutation]; 49] {
+/// RULES.md D330 to D336.
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -482,6 +484,5 @@ fn last() -> [&'static [Mutation]; 49] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
-        &statistics_views::STATISTICS_VIEWS,
     ]
 }
