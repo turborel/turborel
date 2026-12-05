@@ -268,7 +268,7 @@ fn told_missing(first: &Node, others: &[Node], told: &[i64]) -> String {
         let replay = if replay.is_empty() { "its replay thread runs".to_owned() } else { format!("its replay thread FAILED {replay:?}") };
         format!("holds {} of the missing, last {:?}, {replay}", missing.iter().filter(|k| has.contains(k)).count(), has.last())
     };
-    let mut said = vec![format!("{kind}: missing {missing:?} of {} told"), format!("first {}", told_of(first))];
+    let mut said = vec![format!("{kind}: missing {missing:?} of {} told", told.len()), format!("first {}", told_of(first))];
     said.extend(others.iter().enumerate().map(|(n, other)| format!("member {} {}", n + 2, told_of(other))));
     said.push(format!("FIRST EVENTS {:?}", events(first)));
     said.extend(others.iter().enumerate().map(|(n, other)| format!("MEMBER {} EVENTS {:?}", n + 2, events(other))));
