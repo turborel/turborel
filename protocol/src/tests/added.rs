@@ -62,8 +62,8 @@ fn added_requests_read_back_as_written() {
         },
         Request::Query { sql: "SELECT 1; SELECT 2".into(), ends: true, attributes: attributes(1), multi: true },
         Request::Query { sql: "S".into(), ends: false, attributes: Vec::new(), multi: true },
-        Request::Execute { statement: 1, cursor: 7, values: vec![], rows: 2, ends: false, attributes: attributes(2) },
-        Request::Fetch { statement: 1, cursor: u32::MAX, rows: 0 },
+        Request::Execute { statement: 1, cursor: 7, values: vec![], rows: 2, ends: false, attributes: attributes(2), scroll: true },
+        Request::Fetch { statement: 1, cursor: u32::MAX, rows: 0, orientation: turborel::db::Orientation::Relative(i64::MIN) },
         Request::Close { statement: 1, cursor: 3 },
         Request::Describe(Described::Statement(4)),
         Request::Describe(Described::Cursor { statement: 4, cursor: 0 }),
@@ -110,7 +110,15 @@ fn tails_and_attributes_are_bounded() {
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[3, 1, 0, 0, 0]].concat()), Some(FAILED), "a cursor of a Query");
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[2, 2]].concat()), Some(FAILED), "a tag twice");
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[9]].concat()), Some(FAILED), "a tag no request has");
-    let execute = body(&encoded(&Request::Execute { statement: 0, cursor: 0, values: vec![], rows: 0, ends: false, attributes: vec![] }));
+    let execute = body(&encoded(&Request::Execute {
+        statement: 0,
+        cursor: 0,
+        values: vec![],
+        rows: 0,
+        ends: false,
+        attributes: vec![],
+        scroll: false,
+    }));
     let backwards = [execute.as_slice(), &[3, 1, 0, 0, 0, 1, 0, 0, 0, 0]].concat();
     assert_eq!(refused(b'E', &backwards), Some(FAILED), "out of order");
     assert_eq!(refused(b'Y', &[0, 1, 0, 0, 0, 1, 0, 0, 0]), Some(FAILED), "a statement's cursor");

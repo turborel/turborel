@@ -5,6 +5,7 @@ mod added;
 mod columns;
 
 use turborel::bytes::{Put, Reader};
+use turborel::db::Orientation;
 use turborel::error::Result;
 use turborel::storage::Row;
 use turborel::storage::lanes::Lanes;
@@ -12,7 +13,10 @@ use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
 use crate::fields::{flag, put_flag, put_row, put_strs, row, strs};
-use crate::tail::{ATTRIBUTES, CURSOR, DATABASE, MULTI, ROLE, Tail, attributes, put_attributes, put_mark, put_number, put_text};
+use crate::tail::{
+    ATTRIBUTES, CURSOR, DATABASE, MULTI, ORIENTATION, ROLE, SCROLL, Tail, attributes, orientation, put_attributes, put_mark, put_number,
+    put_orientation, put_text,
+};
 use crate::{Attributes, CancelKey, DebugRequest, KEY_BYTES, LobRequest, broken, frame};
 
 const HELLO: u8 = b'H';
@@ -120,6 +124,9 @@ pub enum Request {
         ends: bool,
         /// \[DESIGN\] The request's attributes, as a Query's. Its tail.
         attributes: Attributes,
+        /// \[EXTENSION\] Whether a query's cursor is opened scrollable, with
+        /// `scroll` (RULES.md D3533). Its tail.
+        scroll: bool,
     },
     /// [ISO/IEC 9075:1992 §17.15] At most `rows` more rows of the statement's
     /// cursor, all if 0.
@@ -130,6 +137,11 @@ pub enum Request {
         cursor: u32,
         /// The most rows sent, all if 0.
         rows: u32,
+        /// \[EXTENSION\] [ISO/IEC 9075:1992 §13.3] Where a scrollable cursor
+        /// moves first, to the first row sent, each after it the next, with
+        /// `scroll` (RULES.md D3533). NEXT for a cursor that is not. Its
+        /// tail.
+        orientation: Orientation,
     },
     /// [ISO/IEC 9075:1992 §17.16] Closes the statement's cursor.
     Close {
@@ -220,18 +232,20 @@ impl Request {
                 b.put_u32(*statement);
                 b.put_str(sql);
             }),
-            Request::Execute { statement, cursor, values, rows, ends, attributes } => frame(out, EXECUTE, |b| {
+            Request::Execute { statement, cursor, values, rows, ends, attributes, scroll } => frame(out, EXECUTE, |b| {
                 b.put_u32(*statement);
                 put_row(b, values);
                 b.put_u32(*rows);
                 put_flag(b, *ends);
                 put_attributes(b, ATTRIBUTES, attributes);
                 put_number(b, CURSOR, *cursor, 0);
+                put_mark(b, SCROLL, *scroll);
             }),
-            Request::Fetch { statement, cursor, rows } => frame(out, FETCH, |b| {
+            Request::Fetch { statement, cursor, rows, orientation } => frame(out, FETCH, |b| {
                 b.put_u32(*statement);
                 b.put_u32(*rows);
                 put_number(b, CURSOR, *cursor, 0);
+                put_orientation(b, ORIENTATION, *orientation);
             }),
             Request::Close { statement, cursor } => frame(out, CLOSE, |b| {
                 b.put_u32(*statement);
@@ -275,20 +289,21 @@ impl Request {
             ANSWER => Request::Answer(r.bytes()?.to_vec()),
             QUERY => {
                 let (sql, ends) = (r.str()?, flag(&mut r)?);
-                let (attributes, multi, _) = tail(&mut r, &[ATTRIBUTES, MULTI])?;
+                let Tailed { attributes, multi, .. } = tail(&mut r, &[ATTRIBUTES, MULTI])?;
                 Request::Query { sql, ends, attributes, multi }
             }
             PREPARE => Request::Prepare { statement: r.u32()?, sql: r.str()? },
             EXECUTE => {
                 let (statement, values, rows, ends) = (r.u32()?, row(&mut r)?, r.u32()?, flag(&mut r)?);
-                let (attributes, _, cursor) = tail(&mut r, &[ATTRIBUTES, CURSOR])?;
-                Request::Execute { statement, cursor, values, rows, ends, attributes }
+                let Tailed { attributes, cursor, scroll, .. } = tail(&mut r, &[ATTRIBUTES, CURSOR, SCROLL])?;
+                Request::Execute { statement, cursor, values, rows, ends, attributes, scroll }
             }
             FETCH => {
                 let (statement, rows) = (r.u32()?, r.u32()?);
-                Request::Fetch { statement, cursor: tail(&mut r, &[CURSOR])?.2, rows }
+                let Tailed { cursor, orientation, .. } = tail(&mut r, &[CURSOR, ORIENTATION])?;
+                Request::Fetch { statement, cursor, rows, orientation }
             }
-            CLOSE => Request::Close { statement: r.u32()?, cursor: tail(&mut r, &[CURSOR])?.2 },
+            CLOSE => Request::Close { statement: r.u32()?, cursor: tail(&mut r, &[CURSOR])?.cursor },
             DEALLOCATE => Request::Deallocate { statement: r.u32()? },
             CANCEL => {
                 let key = <[u8; KEY_BYTES]>::try_from(r.take(KEY_BYTES)?).map_err(|_| r.corrupt("a key is cut short"))?;
@@ -337,15 +352,28 @@ fn hello(r: &mut Reader<'_>) -> Result<Request> {
     Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role })
 }
 
-/// A request's tail, of the tags `taken`. It gives its attributes, whether
-/// it is several statements, and its cursor, each its default if absent.
-fn tail(r: &mut Reader<'_>, taken: &[u8]) -> Result<(Attributes, bool, u32)> {
-    let (mut found, mut tail) = ((Vec::new(), false, 0), Tail::new());
+/// The fields of a request's tail, each its default if absent.
+#[derive(Default)]
+struct Tailed {
+    attributes: Attributes,
+    /// The Query is several statements.
+    multi: bool,
+    cursor: u32,
+    /// The Execute opens its cursor scrollable.
+    scroll: bool,
+    orientation: Orientation,
+}
+
+/// A request's tail, of the tags `taken`.
+fn tail(r: &mut Reader<'_>, taken: &[u8]) -> Result<Tailed> {
+    let (mut found, mut tail) = (Tailed::default(), Tail::new());
     while let Some(tag) = tail.next(r, taken)? {
         match tag {
-            ATTRIBUTES => found.0 = attributes(r)?,
-            MULTI => found.1 = true,
-            _ => found.2 = r.u32()?,
+            ATTRIBUTES => found.attributes = attributes(r)?,
+            MULTI => found.multi = true,
+            SCROLL => found.scroll = true,
+            ORIENTATION => found.orientation = orientation(r)?,
+            _ => found.cursor = r.u32()?,
         }
     }
     Ok(found)

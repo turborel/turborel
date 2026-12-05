@@ -21,6 +21,9 @@ use std::sync::{Arc, Mutex};
 
 mod chunks;
 mod ranged;
+mod scrolled;
+
+pub use scrolled::{Orientation, Scrolled};
 
 use super::prepared::Run;
 use super::{Completion, Database, State};
