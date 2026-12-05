@@ -336,9 +336,7 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         // the work begun once a replica serves, which holds the turn of the
         // definitions until its group commits, so the server never waits
         // behind it to set what follows the limit.
-        if hearing.is_some() {
-            server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
-        }
+        hearing.map_or(Ok(()), |_| server.databases().follow_memory(memory::container())).map_err(|e| e.to_string())?;
         settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
     });
