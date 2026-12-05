@@ -8,7 +8,7 @@
 //! that takes no store from its settings (RULES.md R-TEST-9, D3590,
 //! D3591).
 
-use super::{Mutation, Package};
+use super::super::{Mutation, Package};
 
 /// The tests of certificates bound to ranges over a cluster's links.
 const CERTIFIED: &str = "cluster::tests::certified::a_certificate_bound_to_ranges_is_refused_every_other";

@@ -239,7 +239,7 @@ fn the_program_restores_into_a_store() {
     let (into_dir, plainly) = backup_command(&format!("--dir {} --restore {backups}", plain.display()));
     turboreld::run_backup(&into_dir, &plainly, &mut Vec::new()).unwrap();
     let expected = held(&plain, &clock);
-    assert!(!expected.is_empty());
+    assert_ne!(expected, Vec::<String>::new());
     assert_eq!(held_in_store(&dir, &store), expected);
     let refused = turboreld::run_backup(&into_store, &command, &mut Vec::new()).unwrap_err();
     assert!(refused.contains("there already"), "{refused}");
