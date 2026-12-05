@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
+use turborel::db::{Database, ExportedFile, MEMBER, OpenOptions, Standby, StateSource, record_member_file};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result};
@@ -230,6 +230,9 @@ fn page_differences_fetch_only_what_differs() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     filled(&fs, "/source", 20000_i32).close().unwrap();
     copy_tree(&fs, Path::new("/source"), Path::new("/behind"));
+    // The copy is a member's behind the source, as its member file records
+    // (RULES.md D3670).
+    record_member_file(&*fs, Path::new("/behind"), MEMBER).unwrap();
     let source = Database::new();
     source.open_files(&fs, Path::new("/source"), &OpenOptions::default()).unwrap();
     let s = source.session("APP");
