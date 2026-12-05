@@ -17,7 +17,7 @@ mod slots;
 mod turn;
 
 pub(super) use admitted::Admitted;
-pub use counts::{Counting, DatabaseCounts};
+pub use counts::{Counting, DatabaseCounts, StoreState};
 pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;

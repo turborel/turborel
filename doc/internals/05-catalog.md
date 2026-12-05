@@ -23,7 +23,11 @@ The built-in store appends each image to a block file in the database's
 directory and syncs it. Once the file holds as many images as
 CATALOG.COMPACT_AFTER_IMAGES says, the next goes alone to a second file,
 synced before the first is removed, so a crash during the switch leaves
-one of them whole (9.4). Opening installs the last image and replays only the
+one of them whole (9.4). The new file's header is synced before an
+image goes into it, so a new file a crash left without a whole header
+holds none, and opening removes it beside the other. Alone, such a file
+is refused, as nothing then shows it to be the remains of a switch
+(D3630). Opening installs the last image and replays only the
 definitions logged after it (8.9).
 
 So the definitions take two forms on disk, and each has its reason.
