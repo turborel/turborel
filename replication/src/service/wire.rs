@@ -178,6 +178,9 @@ pub enum Refusal {
     NoGroup,
     /// It failed, saying why.
     Failed(String),
+    /// The node's STORAGE.MAX_BYTES leaves no room for the records, so the
+    /// group took none of them, saying why (RULES.md D3425).
+    Full(String),
 }
 
 /// \[EXTENSION\] An answer of a service link.
@@ -476,6 +479,8 @@ const NO_GROUP: u8 = 3;
 const FAILED: u8 = 4;
 /// A claim not committed yet.
 const UNSETTLED: u8 = 5;
+/// No room under the node's limit.
+const FULL: u8 = 6;
 
 /// Writes `refusal`.
 fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
@@ -497,6 +502,10 @@ fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
             out.put_u8(FAILED);
             out.put_str(why);
         }
+        Refusal::Full(why) => {
+            out.put_u8(FULL);
+            out.put_str(why);
+        }
     }
 }
 
@@ -508,6 +517,7 @@ fn refusal(r: &mut Reader<'_>) -> Result<Refusal> {
         UNSETTLED => Refusal::Unsettled(r.u64()?),
         NO_GROUP => Refusal::NoGroup,
         FAILED => Refusal::Failed(r.str()?),
+        FULL => Refusal::Full(r.str()?),
         other => return Err(r.corrupt(&format!("no refusal is of kind {other}"))),
     })
 }

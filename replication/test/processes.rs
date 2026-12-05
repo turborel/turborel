@@ -9,14 +9,17 @@
 //! serve it through the real bridges (`plugged.rs`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use turborel::db::{Database, ExportedFile, StateSource};
+use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
+use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, Result, SqlError};
 use turborel::files::FileOwner;
 use turborel::value::Value;
 use turborel_replication::plugin::{Plugged, PluginTransfer, plugged};
 use turborel_replication::{Lsn, Member, ReplicaId, StateTransfer, Transport, staging_dir};
 use turborel_test_support::Scratch;
+use turborel_test_support::database::number;
 
 /// The example's program, as the workspace's build made it.
 pub(crate) fn program() -> PathBuf {
@@ -45,7 +48,11 @@ fn installed(scratch: &Scratch) -> PathBuf {
 
 /// A node's database declaring REPL in `dir`, and its parts so plugged.
 fn node(scratch: &Scratch, dir: &Path) -> (Database, Plugged) {
-    let db = Database::new();
+    node_of(scratch, dir, Database::new())
+}
+
+/// `db` declaring REPL in `dir`, and its parts so plugged.
+fn node_of(scratch: &Scratch, dir: &Path, db: Database) -> (Database, Plugged) {
     db.set_setting("PLUGINS.DIRECTORIES", &Value::Char(scratch.dir.display().to_string().into())).unwrap();
     db.set_setting("PLUGINS.HOST", &Value::Char(format!("REPL={}", dir.display()).into())).unwrap();
     let members = [Member { id: ReplicaId(1), address: "one".into() }, Member { id: ReplicaId(2), address: "two".into() }];
@@ -186,4 +193,48 @@ fn a_transfer_killed_mid_chunk_stops_the_node_and_the_next_fetch_starts_clean() 
     expected.extend(source.bytes.iter().cloned());
     assert_eq!(staged, expected);
     assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 0, "the fetch's staging let go with it, none of the killed one's left");
+}
+
+/// Verifies: [DESIGN] RULES.md D3426, a plug-in's transfer under the
+/// limit. Its staging counts as it is written, so a fetch whose copy would
+/// pass the room STORAGE.MAX_BYTES leaves lets what it copied go and waits
+/// longer than for an answer lost, rather than failing. Once the limit is
+/// lifted it stages the export, which counts until it is let go.
+/// Regression test (R-TEST-7). The staging was counted only once the
+/// database opened again, so it grew past the limit unseen.
+#[test]
+fn a_plugin_transfer_counts_its_staging_and_waits_for_room() {
+    let scratch = Scratch::new("plugin-transfer-bounded");
+    let dir = installed(&scratch);
+    let big: Vec<u8> = (0..200_000_u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
+    let mut source = Held::of(vec![big, b"small".to_vec()]);
+    let db = Database::new();
+    let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+    db.open_files(&fs, &scratch.path("node"), &OpenOptions::default()).unwrap();
+    let (db, plugs) = node_of(&scratch, &dir, db);
+    let space = db.space().unwrap();
+    db.set_setting("STORAGE.MAX_BYTES", &number(space.used + space.reserve + 65_536)).unwrap();
+    let transfer = plugs.transfer.unwrap();
+    let start = db.bytes_on_disk().unwrap();
+    let mut fetching = transfer.begin(ReplicaId(2)).unwrap();
+    while let Some(request) = fetching.request() {
+        let answer = transfer.serve(&mut source, (ReplicaId(1), 7), &request).unwrap().unwrap();
+        assert!(!fetching.take(&answer).unwrap(), "the copy is refused room");
+    }
+    assert_eq!(db.bytes_on_disk().unwrap(), start, "what it copied let go");
+    let mut idle = 0_u32;
+    let request = loop {
+        if let Some(asked) = fetching.request() {
+            break asked;
+        }
+        fetching.waited();
+        idle += 1;
+    };
+    assert!(idle > 5, "it waits longer than for an answer lost: {idle} ticks");
+    db.set_setting("STORAGE.MAX_BYTES", &number(0_u64)).unwrap();
+    let answer = transfer.serve(&mut source, (ReplicaId(1), 7), &request).unwrap().unwrap();
+    assert!(fetching.take(&answer).unwrap(), "with room, the export is staged");
+    assert!(db.bytes_on_disk().unwrap() >= start + 200_000, "the staging counts as written");
+    drop(fetching.fetched().unwrap());
+    assert_eq!(db.bytes_on_disk().unwrap(), start, "let go, it counts no more");
 }

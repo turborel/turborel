@@ -343,8 +343,12 @@ which counts each staged byte as it is written and admits each write
 with the install's copy of all staged (D3423). A refusal returned
 would halt the driver, so the fetch lets its staging go and
 waits, longer than the primary keeps an export no one asks of, before
-it begins again from the manifest. A staging a killed process left is
-removed as the database first opens (D3424).
+it begins again from the manifest. A plug-in's transfer stages through
+the same file system, its export copied out of its program as the fetch
+is done rather than at the install, so a refusal meets a fetch that can
+still wait, and it asks its last request again once it has (D3426). A
+staging a killed process left is removed as the database first opens
+(D3424).
 
 The built-in transfer takes the export's files in pieces, a request at a
 time. The node's transfer goes further. It hashes the export's files in

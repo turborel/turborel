@@ -117,8 +117,9 @@ fn a_plugin_consensus_that_dies_answers_nothing() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D272. A plug-in's state transfer stages
-/// each chunk only once its digest is checked. A chunk not of its digest
-/// fails the fetch stop, nothing is installed, and the next fetch begins
+/// each chunk only once its digest is checked, as the program says the
+/// fetch is done (D3426). A chunk not of its digest fails the fetch, so
+/// nothing is installed, and the next fetch begins
 /// by clearing what was half staged.
 #[test]
 fn a_plugin_transfer_stages_only_checked_chunks() {
@@ -152,8 +153,7 @@ fn a_plugin_transfer_stages_only_checked_chunks() {
     let transfer = PluginTransfer::new(pipe, Arc::clone(&fs), dir.clone());
     let mut fetch = transfer.begin(ReplicaId(2)).unwrap();
     assert_eq!(fetch.request(), Some(vec![crate::transfer::REQUEST]));
-    assert!(fetch.take(&[crate::transfer::ANSWER]).unwrap());
-    let refused = fetch.fetched().err().unwrap();
+    let refused = fetch.take(&[crate::transfer::ANSWER]).unwrap_err();
     assert_eq!(refused.state, Some(turborel::plugin::errors::VIOLATION));
     assert!(transfer.failed().is_some());
     assert_eq!(fs.read_dir(&dir).unwrap().len(), 1, "the file half staged");

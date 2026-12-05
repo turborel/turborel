@@ -863,8 +863,8 @@ the limit is refused and told as a `storage_refused` event. The node
 then lets what it fetched go, waits forty ticks, twice what the primary
 keeps a transfer no one asks of, and begins the fetch again, so it waits
 for room, as an operator raises the limit or frees files, rather than
-stopping. A transfer of a plug-in stages as its plug-in writes it, and
-is counted once the database opens again. Whatever a killed node left in
+stopping. A transfer of a plug-in is counted and waits the same way.
+Whatever a killed node left in
 `transfer/` is removed as it starts.
 
 ## Seeding a new member

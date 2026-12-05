@@ -132,6 +132,20 @@ node that cannot open a range keeps trying, logs each failure, and tells
 a compute node asking for the range why, so the compute node's own
 failure to start names the cause.
 
+## A log node's storage
+
+A log node keeps each range's journal in `cluster/` of its directory,
+the directory its own database opens from, so they count against its
+STORAGE.MAX_BYTES as they are written
+([Databases](03-databases.md#a-storage-limit)). The node serving a
+range admits each append against that limit, with the room its
+checkpoints keep, and refuses one there is no room for with SQLSTATE
+53100, before the range takes any of it, and the change the compute
+node writing the range was making fails with it. A log node catching up stages what it
+fetches within the limit too, waiting for room rather than stopping,
+and keeps at most an eighth of the limit of each range's journal behind
+its floor.
+
 ## See also
 
 - [Replication](09-replication.md), for the replica groups the log
