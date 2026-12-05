@@ -190,7 +190,7 @@ mod tests {
         let refused = unbound("why");
         assert_eq!((refused.code, refused.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND));
         let told = turborel_protocol::Failure::from(&refused);
-        assert_eq!((told.sqlcode, told.sqlstate.as_str()), (-104, "28T02"));
+        assert_eq!((told.sqlcode, told.sqlstate.as_str()), (-104_i32, "28T02"));
         assert!(!told.ends_connection(), "{told}");
         let severity = told.diagnostics.as_ref().and_then(|d| d.severity.clone());
         assert_eq!(severity.as_deref(), Some(turborel_protocol::ERROR));
