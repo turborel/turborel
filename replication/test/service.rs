@@ -279,6 +279,7 @@ fn a_member_halted_by_its_storage_limit_serves_again_once_it_has_room() {
         dir: PathBuf::from("/log/g1"),
         members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
         new: true,
+        base: Lsn(0),
         retain_bytes: 0,
     };
     let joined = Joined {
