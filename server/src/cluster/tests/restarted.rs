@@ -80,11 +80,7 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
 
     let (pages, _db) = start(&[1], "2");
     assert!(eventually(|| held(2, false)), "range 2's group is dropped as the node starts");
-    assert!(
-        eventually(|| !named_under(&scratch.path("store"), "range2")),
-        "and its pages: {:?}",
-        named(&scratch.path("store"), "range2")
-    );
+    assert!(eventually(|| !named_under(&scratch.path("store"), "range2")), "and its pages: {:?}", named(&scratch.path("store"), "range2"));
     assert!(pages.replayed(1).is_some() || eventually(|| pages.replayed(1).is_some()), "range 1 is kept");
     pages.stop();
     for (node, _) in &logs {
