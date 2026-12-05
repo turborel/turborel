@@ -11,7 +11,7 @@ use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::number;
 
-use super::{addresses, configured, eventually, free_ports};
+use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::cluster::client::LogClient;
 use crate::cluster::logs::{LogConfig, LogNode};
 use crate::settings::REPLICATION_TLS;
@@ -27,7 +27,7 @@ use crate::settings::REPLICATION_TLS;
 fn a_log_node_counts_its_groups_and_refuses_an_append_past_its_limit() {
     let scratch = Scratch::new("log_node_bounded");
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
-    let nodes = addresses(&free_ports(1));
+    let nodes = addresses(&node_ports(1));
     let dir = scratch.path("log1");
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
@@ -35,7 +35,7 @@ fn a_log_node_counts_its_groups_and_refuses_an_append_past_its_limit() {
     let start = db.bytes_on_disk().unwrap();
     let config = LogConfig {
         members: (ReplicaId(1), nodes.clone()),
-        listen: nodes[&ReplicaId(1)].clone(),
+        listen: listening_at(&nodes[&ReplicaId(1)]),
         dir,
         tick: Duration::from_millis(20),
         retain_bytes: 1 << 20,
