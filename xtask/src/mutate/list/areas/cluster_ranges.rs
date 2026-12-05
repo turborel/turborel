@@ -1,8 +1,8 @@
 //! The mutations of a cluster's ranges changed while it runs (RULES.md
 //! R-TEST-9, D3600 to D3606). A seed's base and rename, a group begun at a
 //! base, a drop at a log node, the settings taken and checked, a writer
-//! pinning before it claims, a writer stopping on a range dropped and a
-//! follower's watch, each broken.
+//! pinning before it claims, a writer stopping on a range dropped, a
+//! follower's watch and who sees a seed's target, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -13,7 +13,7 @@ const SEEDED: &str = "cluster::tests::seeded::a_range_is_seeded_from_a_backup_an
 
 /// Each mechanism of ranges changed live taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RANGES: [Mutation; 10] = [
+pub const CLUSTER_RANGES: [Mutation; 11] = [
     Mutation {
         name: "ranges-seed-base",
         package: Package::Server,
@@ -121,5 +121,15 @@ pub const CLUSTER_RANGES: [Mutation; 10] = [
         ),
         integration: &[],
         unit: &["cluster::tests::seeded::a_writer_claims_no_range_while_it_is_seeded"],
+    },
+    Mutation {
+        name: "ranges-seed-seen-by-all",
+        package: Package::Server,
+        breaks: "every user sees where a range's seed is restored from (RULES.md D3520)",
+        file: "server/src/settings/cluster.rs",
+        original: "    Definition { seen_by: SeenBy::Backup, ..live_node(name, default, doc) }\n",
+        replacement: "    Definition { seen_by: SeenBy::Everyone, ..live_node(name, default, doc) }\n",
+        integration: &["settings::a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it"],
+        unit: &[],
     },
 ];
