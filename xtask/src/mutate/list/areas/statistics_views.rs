@@ -61,7 +61,7 @@ pub const STATISTICS_VIEWS: [Mutation; 14] = [
         package: Package::Core,
         breaks: "a plan is listed as it was made to run, none of its operators described",
         file: "src/db/compiled/plans_listed.rs",
-        original: "            Some(optimized) => super::compiled::described_physical(st, optimized).explain(),",
+        original: "            Some(optimized) => super::described_physical(st, optimized).explain(),",
         replacement: "            Some(_) => physical.explain(),",
         integration: &[LISTED],
         unit: &[],
