@@ -1411,7 +1411,8 @@ as the core of its verification approach (§8).
 | D3620 | A database opened again in place is never made anew over its log, unless its directory is marked made again |
 | D3621 | No fetch of a state transfer begins while an install runs, and the last one asked begins as it ends |
 | D3622 | An install checks every staged file whole before anything goes, fetches again an export it refuses, and starts the replica again if it fails once begun |
-| D3623 | An export whose records end before the journal begins is never served, and one of a database holding nothing is never installed over a journal that let records go |
+| D3623 | An export whose records end before the journal begins is never served, so an export of a database holding nothing is installed only from a replica whose journal holds every record after it |
+| D3624 | A refused state transfer is told as a `state_refused` event, with the member and why |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
@@ -43077,7 +43078,7 @@ the database untouched and fetched again, and deliver to a database
 behind the window while a fetch runs (`turborel-replication`'s
 `test/installing.rs`).
 
-#### D3623. An export whose records end before the journal begins is never served, and one of a database holding nothing is never installed over a journal that let records go
+#### D3623. An export whose records end before the journal begins is never served, so an export of a database holding nothing is installed only from a replica whose journal holds every record after it
 
 A database's journal lets go only records its files hold (D57), so a
 true export's records reach at least the position before the journal's
@@ -43085,13 +43086,43 @@ first. One whose records end before it is of a database holding less
 than its log let go, as one made anew does. A replica installing it
 could take nothing after it, and lost what it held. So a driver whose
 fresh export's records end before its journal begins answers no request
-of it, and the fetcher asks again of a fresh export. The fetcher cannot
-see the server's journal, so it refuses only what such an export always
-is, a database holding through 0 with no records, over a journal of its
-own that let records go, and fetches again. An export that carries no
-records, a modelled database's, is never refused. The tests serve and
-install a database made new against journals that let records go and
-that let none go (`turborel-replication`'s `test/installing.rs`).
+of it, and the fetcher asks again of a fresh export. That refusal is
+exact. The replica serving is the one a fetcher takes the log after the
+export from (VR's `source`), and it serves an export only if its journal
+holds every record after where the export's records end. A fetcher
+installing such an export behind its own journal is safe, since VR
+begins its window again at the export's position and fetches the log
+after it from the replica serving. So the fetcher refuses nothing for
+its position. An earlier guess on the fetcher's side refused an export
+of a database holding nothing over a journal of its own that let records
+go. It cannot tell such an export of a group truly holding nothing from
+one made anew, so it refused a current group's state and fetched again
+until the replica serving took a checkpoint, and it was taken out. The
+tests serve a database made anew against journals that let records go
+and that let none go, and install an empty group's state at once over a
+journal that let records go (`turborel-replication`'s
+`test/installing.rs`).
+
+#### D3624. A refused state transfer is told as a `state_refused` event, with the member and why
+
+A replica that refused to serve an export behind its journal (D3623), or
+let go an export fetched that was not whole (D3622), told no one, so an
+operator saw only a replica fetching for a long while. Each refusal is
+now told through the driver's watch (`Watch::refused`, by default
+nothing, so a watch written before is unchanged) as a `StateRefusal`.
+`Behind` carries where the export's records end and where the journal
+begins, told by the replica asked. `NotWhole` carries the refusal's
+message, told by the replica fetching. A node tells it as the replica
+event `state_refused`, a warning, with `member`, the member asked or
+asking, and `why`, beginning `behind` or `not whole`. A fetcher asks
+again every few ticks, so the replica asked tells its refusal once until
+the positions change and not at each request, and serving an export
+clears it. The fetcher refuses at most once each `ROOM_WAIT_TICKS`. The
+consensus plug-ins' events are not touched, as the driver, not the
+consensus, refuses. The tests watch both refusals, the refusal to serve
+told once over two requests (`turborel-replication`'s
+`test/installing.rs`), and the event's line of JSON (`turborel-server`'s
+`log/json/tests.rs`).
 
 #### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
 

@@ -1,9 +1,10 @@
 //! A replica's state transfer installed while its consensus moves on, and
-//! its database opened again in place (RULES.md D3620 to D3623). No fetch
-//! begins while an install runs. An export not whole, or of a database
-//! holding nothing over a journal that let records go, is fetched again,
-//! and nothing of the database goes meanwhile. An export whose records end
-//! before the journal begins is never served. A database opened again in
+//! its database opened again in place (RULES.md D3620 to D3624). No fetch
+//! begins while an install runs. An export not whole is fetched again, and
+//! nothing of the database goes meanwhile. An export whose records end
+//! before the journal begins is never served, and one of a group holding
+//! nothing is installed at once. Each refusal is told, with its reason. A
+//! database opened again in
 //! place that finds no catalog is refused, unless its directory is marked
 //! made again. Each fetcher is a driver whose consensus gives what the test
 //! asks of it, over a transport that keeps what it sends.
@@ -18,9 +19,10 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::files::REMADE;
 use turborel::log::{Log, Lsn};
 use turborel::threads::JobPolicy;
-use turborel_replication::driver::{Inbox, Unwatched};
+use turborel_replication::driver::{Inbox, StateRefusal, Watch};
 use turborel_replication::{
-    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, ReplicaId, StateTransfer, Transport, WholeFiles,
+    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, Record, ReplicaEvent, ReplicaId, StateTransfer, Transport,
+    WholeFiles,
 };
 use turborel_test_support::database::rows;
 
@@ -78,6 +80,23 @@ impl Consensus for Asking {
     }
 }
 
+/// The refusals of state transfers a driver told, each with its member.
+type Refused = Arc<Mutex<Vec<(ReplicaId, StateRefusal)>>>;
+
+/// A watch that keeps the refusals told, and tells nothing else.
+struct Refusals(Refused);
+
+impl Watch for Refusals {
+    fn committed(&self, _window: (Lsn, Lsn), _log: &[Record]) {}
+    fn serving(&self, _view: u64) {}
+    fn stopped(&self) {}
+    fn outcome(&self, _at: Lsn, _record: &[u8], _kept: Option<bool>) {}
+    fn event(&self, _event: &ReplicaEvent) {}
+    fn refused(&self, member: ReplicaId, refusal: &StateRefusal) {
+        self.0.lock().unwrap().push((member, refusal.clone()));
+    }
+}
+
 /// A replica fetching state: its driver, its database following in `fs`
 /// at `/db`, and what it stages in `staging`.
 struct Fetcher {
@@ -88,19 +107,21 @@ struct Fetcher {
     asked: Asked,
     sent: Sent,
     inbox: Arc<Inbox>,
+    refused: Refused,
 }
 
 impl Fetcher {
     /// A replica whose journal begins after `first`, its database made new.
     fn new(first: Lsn) -> Fetcher {
         let (asked, sent, inbox) = (Asked::default(), Sent::default(), Arc::<Inbox>::default());
+        let refused = Refused::default();
         let staging: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let driver = Driver::new(Parts {
             first,
             transport: Arc::new(Keeping(Arc::clone(&sent))),
             inbox: Arc::clone(&inbox),
             transfer: Arc::new(WholeFiles::new(Arc::clone(&staging), PathBuf::from("/transfer"))),
-            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Unwatched))
+            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Refusals(Arc::clone(&refused))))
         });
         let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let db = Database::new();
@@ -108,7 +129,7 @@ impl Fetcher {
         db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
         let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
         driver.join(holds).unwrap();
-        Fetcher { driver, db, fs, staging, asked, sent, inbox }
+        Fetcher { driver, db, fs, staging, asked, sent, inbox, refused }
     }
 
     /// Asks its consensus to give `output` at the next tick.
@@ -220,11 +241,12 @@ fn a_fetch_asked_while_an_install_runs_begins_once_it_ends() {
     assert!(f.taken(OTHER).iter().any(|frame| frame[0] == REQUEST), "the fetch asked begins once the install ends");
 }
 
-/// Verifies: [EXTENSION] RULES.md D3622. A state transfer fetched whose
-/// staged file is gone before it is installed, as another fetch's clearing
-/// would leave it, is not installed. The consensus is told nothing, the
-/// database keeps its catalog, and after a while the replica fetches the
-/// state again from the manifest. Regression test (R-TEST-7): the install
+/// Verifies: [EXTENSION] RULES.md D3622, D3624. A state transfer fetched
+/// whose staged file is gone before it is installed, as another fetch's
+/// clearing would leave it, is not installed. The consensus is told
+/// nothing, the database keeps its catalog, the refusal is told as not
+/// whole, and after a while the replica fetches the state again from the
+/// manifest. Regression test (R-TEST-7): the install
 /// removed the database's state files first, then failed reading the
 /// staged file, leaving no catalog and the replica stuck.
 #[test]
@@ -240,31 +262,30 @@ fn an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes() {
     assert!(f.asked.installed.lock().unwrap().is_empty(), "the consensus is told of no install");
     assert!(f.has_catalog(), "nothing of the database went");
     assert!(!f.fs.exists(&Path::new("/db").join(REMADE)).unwrap());
+    let refused = f.refused.lock().unwrap().clone();
+    let [(member, StateRefusal::NotWhole { why })] = &refused[..] else { panic!("{refused:?}") };
+    assert_eq!(*member, SERVING);
+    assert!(!why.is_empty(), "the refusal tells its error");
     assert!(f.fetches_again(), "the state is fetched again");
 }
 
-/// Verifies: [EXTENSION] RULES.md D3623. An export of a database made new,
-/// holding nothing, is refused over a replica whose journal let records
-/// go, so the replica keeps its database and fetches again. The same
-/// export installs over a replica whose journal let none go, as its
-/// journal holds every record after it. Regression test (R-TEST-7): a
-/// replica installed a peer's empty state at position 0 and lost the rows
-/// and users its own database held.
+/// Verifies: [EXTENSION] RULES.md D3623. An export of a group's database
+/// holding nothing, served by a replica whose journal let nothing go, is
+/// installed at once, whatever the journal of the replica fetching let go,
+/// as the replica serving holds every record after it. Nothing is refused.
+/// Regression test (R-TEST-7): a fetcher whose journal let records go
+/// refused it and fetched again until the replica serving took a
+/// checkpoint, as it could not tell it from a state made anew.
 #[test]
-fn an_empty_state_is_never_installed_over_a_journal_that_let_records_go() {
-    // A replica's database made new, as one made anew over its log is.
+fn an_empty_state_of_a_current_group_is_installed_at_once() {
+    // A replica's database made new, whose journal let nothing go.
     let empty = Fetcher::new(Lsn(0)).db;
     let behind = Fetcher::new(Lsn(5));
     behind.fetch(&mut *empty.export().unwrap());
     behind.driver.carry_out(&behind.db).unwrap();
     assert!(behind.driver.failed().is_none());
-    assert!(behind.asked.installed.lock().unwrap().is_empty(), "refused over records let go");
-    assert!(behind.fetches_again(), "the state is fetched again");
-
-    let whole = Fetcher::new(Lsn(0));
-    whole.fetch(&mut *empty.export().unwrap());
-    whole.driver.carry_out(&whole.db).unwrap();
-    assert_eq!(*whole.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed over a journal that let none go");
+    assert_eq!(*behind.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed at once");
+    assert!(behind.refused.lock().unwrap().is_empty());
 }
 
 /// Verifies: [EXTENSION] RULES.md D3622. A replica whose database holds
@@ -283,10 +304,12 @@ fn a_delivery_waits_for_the_state_being_fetched() {
     assert!(f.driver.failed().is_none());
 }
 
-/// Verifies: [EXTENSION] RULES.md D3623. A replica whose database holds
-/// nothing while its journal begins after a position it let go answers no
-/// request for its state, as a replica installing it could take nothing
-/// after it. One whose journal let nothing go answers. Regression test
+/// Verifies: [EXTENSION] RULES.md D3623, D3624. A replica whose database
+/// holds nothing while its journal begins after a position it let go
+/// answers no request for its state, as a replica installing it could
+/// take nothing after it, so no replica installs it at position 0. The
+/// refusal is told as behind, once though the request is asked again. One
+/// whose journal let nothing go answers and tells nothing. Regression test
 /// (R-TEST-7): a member's database made anew over its log handed out its
 /// empty state, which others installed at position 0.
 #[test]
@@ -295,11 +318,15 @@ fn a_state_behind_the_journal_is_never_served() {
     let request = WholeFiles::new(staging, PathBuf::from("/asking")).begin(ReplicaId(1)).unwrap().request().unwrap();
     for (first, answered) in [(Lsn(5), false), (Lsn(0), true)] {
         let f = Fetcher::new(first);
-        f.inbox.push(SERVING, request.clone());
-        f.driver.move_on().unwrap();
-        f.driver.carry_out(&f.db).unwrap();
+        for _ in 0_u8..2 {
+            f.inbox.push(SERVING, request.clone());
+            f.driver.move_on().unwrap();
+            f.driver.carry_out(&f.db).unwrap();
+        }
         let answers = f.taken(SERVING);
         assert_eq!(answers.iter().any(|frame| frame[0] == ANSWER), answered, "journal after {first:?}");
+        let told = if answered { Vec::new() } else { vec![(SERVING, StateRefusal::Behind { through: Lsn(0), first })] };
+        assert_eq!(*f.refused.lock().unwrap(), told, "journal after {first:?}");
     }
 }
 

@@ -20,15 +20,14 @@
 //! its own staged files would be discarded as the install lets its export
 //! go. So no fetch begins while an install runs, and the last one asked
 //! begins once it ends (RULES.md D3621). The export fetched is found
-//! whole, and of a state its records reach, before the consensus is told
-//! of it or anything of the database goes. One that is not is let go and
-//! fetched again after a while, and an install that fails once it began
-//! has the replica started again, its database opened anew from nothing,
-//! so it fetches the state again (RULES.md D3622). An export whose records
-//! end before this replica's journal begins is never served, as a
-//! replica installing it could take nothing after it, and one of a
-//! database holding nothing is never installed over a journal that let
-//! records go (RULES.md D3623).
+//! whole before the consensus is told of it or anything of the database
+//! goes. One that is not is let go and fetched again after a while, and
+//! an install that fails once it began has the replica started again,
+//! its database opened anew from nothing, so it fetches the state again
+//! (RULES.md D3622). An export whose records end before this replica's
+//! journal begins is never served, as a replica installing it could take
+//! nothing after it (RULES.md D3623). Each refusal is told, with its
+//! reason (RULES.md D3624).
 
 use std::collections::VecDeque;
 
@@ -39,7 +38,7 @@ use turborel::db::{RECORDS_FILE, Standby, StateSource, check_whole, decode_recor
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::Lsn;
 
-use super::{Core, Driver, Effect, misuse};
+use super::{Core, Driver, Effect, StateRefusal, misuse};
 use crate::transfer::{ROOM_WAIT_TICKS, stamp};
 use crate::{Input, Record, ReplicaId};
 
@@ -122,7 +121,7 @@ impl Driver {
         };
         let served = match kept {
             Some(served) => Some(served),
-            None => self.fresh_export(db)?,
+            None => self.fresh_export(db, from)?,
         };
         // Unanswered, the request is asked again, of a fresh export.
         let Some(mut served) = served else { return Ok(()) };
@@ -139,17 +138,25 @@ impl Driver {
         Ok(())
     }
 
-    /// A fresh export of the database, numbered. \[EXTENSION\] It is none
-    /// if its records end before the journal begins (RULES.md D3623). Its
-    /// database then holds less than the log let go, as one made anew from
-    /// nothing does, and a replica installing it could take nothing after it.
-    fn fresh_export(&self, db: &dyn Standby) -> Result<Option<Served>> {
+    /// A fresh export of the database, numbered, for `from`. \[EXTENSION\]
+    /// It is none if its records end before the journal begins (RULES.md
+    /// D3623). Its database then holds less than the log let go, as one
+    /// made anew from nothing does, and a replica installing it could take
+    /// nothing after it. The refusal is told once until its positions
+    /// change (RULES.md D3624).
+    fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
         let mut source = db.export()?;
         let through = records_through(&mut *source)?;
         let mut core = self.core()?;
-        if through.is_some_and(|through| through < core.first) {
+        if let Some(through) = through.filter(|through| *through < core.first) {
+            let first = core.first;
+            let told = core.behind.replace((through, first));
+            if told != Some((through, first)) {
+                core.watch.refused(from, &StateRefusal::Behind { through, first });
+            }
             return Ok(None);
         }
+        core.behind = None;
         core.exports = core.exports.wrapping_add(1);
         Ok(Some(Served { source, idle: 0, number: stamp().wrapping_add(core.exports) }))
     }
@@ -193,18 +200,15 @@ impl Driver {
         }
     }
 
-    /// `install`'s work, of `fetched`, from `from`. An export not whole, or
-    /// of a database holding nothing over a journal that let records go,
-    /// is let go and fetched again (RULES.md D3622, D3623). An install that
-    /// fails is an I/O failure, so the replica is started again.
+    /// `install`'s work, of `fetched`, from `from`. An export not whole is
+    /// let go and fetched again (RULES.md D3622). An install that fails is
+    /// an I/O failure, so the replica is started again.
     fn install_fetched(&self, db: &dyn Standby, from: ReplicaId, mut fetched: Box<dyn StateSource>) -> Result<()> {
         let checked = check_whole(&mut *fetched).and_then(|()| records_of(&mut *fetched));
-        // Refused, the export is fetched again, its failure told by none,
-        // as the replica fetching goes on as it waits.
-        let Ok(carried) = checked else { return self.fetch_again(from, fetched) };
-        if empty_over(carried.as_ref(), self.core()?.first) {
-            return self.fetch_again(from, fetched);
-        }
+        let carried = match checked {
+            Ok(carried) => carried,
+            Err(refused) => return self.fetch_again(from, fetched, &refused),
+        };
         if let Some((holds, records)) = carried {
             {
                 let mut core = self.core()?;
@@ -235,20 +239,15 @@ impl Driver {
 
     /// `fetched`, from `from`, let go with its staging, and fetched again
     /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
-    /// drop the export it keeps and take a fresh one (RULES.md D3622).
-    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>) -> Result<()> {
+    /// drop the export it keeps and take a fresh one (RULES.md D3622). The
+    /// refusal is told with its error, `refused` (RULES.md D3624).
+    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &SqlError) -> Result<()> {
         drop(fetched);
-        self.core()?.installs.again = Some((from, ROOM_WAIT_TICKS));
+        let mut core = self.core()?;
+        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });
+        core.installs.again = Some((from, ROOM_WAIT_TICKS));
         Ok(())
     }
-}
-
-/// \[EXTENSION\] Whether `carried`, an export's records, are of a
-/// database holding nothing, while the journal, beginning after `first`,
-/// let records go (RULES.md D3623). A database holds them only as its
-/// files, so such an export lost them, as one made anew from nothing has.
-fn empty_over(carried: Option<&(Lsn, Vec<Record>)>, first: Lsn) -> bool {
-    carried.is_some_and(|(holds, records)| *holds == Lsn(0) && records.is_empty() && first > Lsn(0))
 }
 
 /// \[EXTENSION\] An install's failure `e`, as an I/O failure, so the
@@ -361,27 +360,5 @@ impl Core {
             }
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verifies: [EXTENSION] RULES.md D3623. An export of a database
-    /// holding nothing, through 0 with no record after, is refused over a
-    /// journal that let records go. MC/DC of its three conditions, each
-    /// shown against the refusal: an export holding through a position, one
-    /// carrying records, and a journal that let none go each install. An
-    /// export that carries no records, a modelled database's, is never
-    /// refused here.
-    #[test]
-    fn an_empty_export_is_refused_over_a_journal_that_let_records_go() {
-        let record: Record = Record::from(&b"r"[..]);
-        assert!(empty_over(Some(&(Lsn(0), Vec::new())), Lsn(5)), "nothing, over records let go");
-        assert!(!empty_over(Some(&(Lsn(3), Vec::new())), Lsn(5)), "holding through a position");
-        assert!(!empty_over(Some(&(Lsn(0), vec![record])), Lsn(5)), "carrying records");
-        assert!(!empty_over(Some(&(Lsn(0), Vec::new())), Lsn(0)), "no record let go");
-        assert!(!empty_over(None, Lsn(5)), "no records carried");
     }
 }

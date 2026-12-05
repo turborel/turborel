@@ -285,6 +285,11 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("from", u64::from(*from));
             json.text("why", why);
         }
+        ReplicaChange::StateRefused { member, why } => {
+            json.text("change", "state_refused");
+            json.number("member", u64::from(*member));
+            json.text("why", why);
+        }
         ReplicaChange::AppendRefused => json.text("change", "append_refused"),
         ReplicaChange::Recovering => json.text("change", "recovering"),
         ReplicaChange::Recovered { view, from } => {

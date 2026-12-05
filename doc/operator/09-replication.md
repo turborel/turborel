@@ -911,8 +911,15 @@ directory that holds the log in `log/` but no `catalog.0` or
 so the node stops rather than serve or hand out an empty database. Its
 files are then restored from a backup, or its directory removed so it
 joins again as a new member does. A node also never serves the state of
-a database that holds less than its log let go, and never installs the
-state of a database that holds nothing over a log that let records go.
+a database that holds less than its log let go, as a node installing it
+could take nothing after it.
+
+Each refusal is told as a `state_refused` event, a warning, with the
+member asked or asking and why. The reason begins `behind` on the node
+asked, which tells where its state's records end and where its log
+begins, once until they change. It begins `not whole` on the node
+fetching, which tells what it found and fetches again after forty
+ticks.
 
 ## Seeding a new member
 

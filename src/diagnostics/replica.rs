@@ -98,6 +98,17 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+    /// \[EXTENSION\] A state transfer of member `member`'s, or asked by it,
+    /// was refused, as `why` tells (RULES.md D3624). Its export's records
+    /// ended before its log begins, so it left the request unanswered, or
+    /// the export fetched was not whole, so it was let go and is fetched
+    /// again.
+    StateRefused {
+        /// The member asked, or asking.
+        member: u32,
+        /// Why, `behind` or `not whole` first.
+        why: String,
+    },
     /// \[EXTENSION\] The node's directory was seeded from `backup` and the
     /// archive before its replica joined, its database holding the log
     /// through `position` (RULES.md D1492).
@@ -145,6 +156,7 @@ impl ReplicaChange {
             | ReplicaChange::OwnerRecovered
             | ReplicaChange::TakenOut { .. } => Level::Info,
             ReplicaChange::FrameRefused { .. }
+            | ReplicaChange::StateRefused { .. }
             | ReplicaChange::Recovering
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused

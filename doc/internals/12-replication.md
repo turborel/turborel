@@ -357,8 +357,12 @@ files held, and an empty database there would serve, or hand out, a
 state that lost them. So a directory holding a log and no catalog is
 refused unless it is marked. A replica never serves an export whose
 records end before its journal begins, as the replica installing it
-could take nothing after it, and never installs an export of a database
-holding nothing over a journal that let records go (D3623).
+could take nothing after it (D3623). The replica serving is the one the
+replica installing takes the log after the export from, so its journal
+holds every record after the export and the export is installed at once,
+whatever the journal of the replica installing let go. Each refusal, of
+a request or of an export not whole, is told as an event with its reason
+(D3624).
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write

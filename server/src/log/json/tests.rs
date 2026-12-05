@@ -178,6 +178,10 @@ fn a_replicas_events_are_lines_of_json() {
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
         (
+            ReplicaChange::StateRefused { member: 2, why: "not whole".into() },
+            r#""level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole"}"#,
+        ),
+        (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),

@@ -1,12 +1,12 @@
 //! The mutations of a replica's install and its openings in place
-//! (RULES.md R-TEST-9, D3620 to D3623). A database opened again in place
+//! (RULES.md R-TEST-9, D3620 to D3624). A database opened again in place
 //! without its catalog is made anew; a directory marked made again is
 //! refused all the same; clearing the state files marks nothing; a fetch
 //! begins while an install runs; the fetch asked meanwhile never begins;
 //! the driver, or the database, installs an export not whole; an export
-//! refused is never fetched again; an empty export is installed over a
-//! journal that let records go; an export behind the journal is served;
-//! and a delivery to a database behind the window fails while it fetches.
+//! refused is never fetched again, or let go untold; an export behind the
+//! journal is served, or its refusal told at every request; and a
+//! delivery to a database behind the window fails while it fetches.
 
 use super::super::{Mutation, Package};
 
@@ -18,7 +18,7 @@ const FOUND: &str = "src/db/files/found.rs";
 const IMPORT: &str = "src/db/standby/import.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const INSTALLS: [Mutation; 11] = [
+pub const INSTALLS: [Mutation; 12] = [
     Mutation {
         name: "in-place-made-anew",
         package: Package::Replication,
@@ -99,20 +99,27 @@ pub const INSTALLS: [Mutation; 11] = [
         file: DRIVER,
         original: "            if ticks == 0 {\n                self.fetch_from(from)?;",
         replacement: "            if ticks == u64::MAX {\n                self.fetch_from(from)?;",
-        integration: &[
-            "installing::an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes",
-            "installing::an_empty_state_is_never_installed_over_a_journal_that_let_records_go",
-        ],
+        integration: &["installing::an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes"],
         unit: &[],
     },
     Mutation {
-        name: "empty-installed",
+        name: "not-whole-untold",
         package: Package::Replication,
-        breaks: "an export of a database holding nothing is installed over a journal that let records go, and the rows it held are lost",
+        breaks: "an export fetched and refused as not whole is let go with no event, so an operator sees only a replica waiting",
         file: DRIVER,
-        original: "        if empty_over(carried.as_ref(), self.core()?.first) {",
-        replacement: "        if false {",
-        integration: &["installing::an_empty_state_is_never_installed_over_a_journal_that_let_records_go"],
+        original: "        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });\n",
+        replacement: "",
+        integration: &["installing::an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes"],
+        unit: &[],
+    },
+    Mutation {
+        name: "behind-told-each-request",
+        package: Package::Replication,
+        breaks: "a refusal to serve an export behind the journal is told again at every request, one event a tick while a replica asks",
+        file: DRIVER,
+        original: "            if told != Some((through, first)) {",
+        replacement: "            if told.is_some() || told.is_none() {",
+        integration: &["installing::a_state_behind_the_journal_is_never_served"],
         unit: &[],
     },
     Mutation {
@@ -120,8 +127,8 @@ pub const INSTALLS: [Mutation; 11] = [
         package: Package::Replication,
         breaks: "an export whose records end before the journal begins is served, so a replica installs a state it can take nothing after",
         file: DRIVER,
-        original: "        if through.is_some_and(|through| through < core.first) {",
-        replacement: "        if false {",
+        original: "        if let Some(through) = through.filter(|through| *through < core.first) {",
+        replacement: "        if let Some(through) = through.filter(|_| false) {",
         integration: &["installing::a_state_behind_the_journal_is_never_served"],
         unit: &[],
     },
