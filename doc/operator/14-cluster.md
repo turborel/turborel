@@ -44,6 +44,9 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
 | CLUSTER.SEED_ARCHIVE | page nodes | the archive a range made new is recovered through past its backup, to its end; empty, the backup alone |
+| CLUSTER.SEED_UNTIL_TIME | page nodes | the instant a seed recovers to, as `--until-time` takes it; empty, the default, to the end |
+| CLUSTER.SEED_UNTIL_LSN | page nodes | the log position a seed recovers through, as `--until-lsn` takes it; 0, the default, to the end |
+| CLUSTER.SEED_UNTIL_POINT | page nodes | the restore point a seed recovers to, as `--until-point` takes it; empty, the default, to the end |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
 | CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
@@ -121,7 +124,7 @@ cause and never listens.
 
 ## Adding and dropping ranges
 
-A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the two seed
+A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 settings while it runs, from its configuration file when it is sent
 SIGHUP or from `SET DATABASE` by a user allowed to, and acts within a
 tick. A value `--set` gave is kept over the file's, as for every
@@ -165,6 +168,32 @@ bringing the range to its last commit. The page node restores it into
 its store, writes the restore's own records to the range's log, and
 only then opens the range, which shows SEEDING meanwhile. A compute
 node waits for the range to be open before it claims it.
+
+A range is seeded as its page node starts, CLUSTER.RANGES naming it
+and the seed settings given with `--set` or in the configuration file,
+or while the node runs, the seed settings set first and CLUSTER.RANGES
+then naming the range. The seed recovers to the archive's end, or
+stops where one of CLUSTER.SEED_UNTIL_TIME, CLUSTER.SEED_UNTIL_LSN and
+CLUSTER.SEED_UNTIL_POINT says, as `turboreld --restore` stops at
+`--until-time`, `--until-lsn` or `--until-point`, and chooses its
+backup as that restore does. At most one of them is set, and a time or
+a restore point is reached through the archive alone, so it needs
+CLUSTER.SEED_ARCHIVE. A page node given settings that break these rules
+does not start, and one running takes on no range while they stand, its
+log telling why. A range a
+page node seeds is told in its log as the event `restored`, with the
+range, the backup restored, why it was chosen, the records replayed,
+the last record and the timeline the range begins, as `turboreld
+--restore` reports a restore ([Diagnostics](08-diagnostics.md)), and
+its history records the restore as any restore's does.
+
+```sh
+turboreld --dir /srv/pages \
+  --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.SEED_BACKUP=dir:/backups/sales --set CLUSTER.SEED_ARCHIVE=dir:/archive/sales \
+  --set CLUSTER.SEED_UNTIL_POINT=BEFORE_LOAD ...
+```
 
 A seed reads its backup and archive with Turborel's built-in encodings
 and targets, as a restore from a database of nothing does, so a backup

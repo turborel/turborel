@@ -312,7 +312,12 @@ whose records are kept for a range's log records it a member's, as the
 range follows its log. The restore's space is renamed to the range's
 only then, so a seed cut short leaves no range to open, and is undone and seeded anew.
 A compute node pins a checkpoint before it claims (D3604), so no writer
-claims a range while it is seeded.
+claims a range while it is seeded. The seed recovers to the archive's
+end or to the target the seed settings name, read as a restore reads
+its own (`cluster/seeding.rs`, D3608), and settings that break its rules
+are refused before the node changes anything. Once the range
+is in place the page node tells what the restore did through its sink,
+as a restore by the server program reports it (D3609).
 
 A follower opens its range as a compute node does, from a pinned
 checkpoint over the page nodes, its log the service's, and never claims
@@ -325,7 +330,7 @@ D3552 gives it (D3607).
 
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607, D3642
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642
   and D3670 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and

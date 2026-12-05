@@ -30,9 +30,11 @@
 use std::time::Duration;
 
 mod replica;
+mod restored;
 mod storage;
 
 pub use replica::ReplicaChange;
+pub use restored::Restored;
 pub use storage::StorageBound;
 
 use crate::db::Opened;
@@ -259,6 +261,9 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
+    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md
+    /// D3609).
+    Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -506,6 +511,7 @@ impl Event {
             | Event::Reconfigured { .. }
             | Event::HandedOver { .. }
             | Event::Registered { .. }
+            | Event::Restored(_)
             | Event::Listening { .. }
             | Event::Stopping { .. }
             | Event::TlsReloaded { .. } => Level::Info,

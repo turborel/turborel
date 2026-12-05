@@ -6,6 +6,8 @@
 //! A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed of a
 //! range made new while it runs, so a change of any holds within a tick
 //! (RULES.md D3600, D3602, D3603).
+//! A seed recovers to the end of the archive, or to the point the
+//! CLUSTER.SEED_UNTIL settings name (RULES.md D3608).
 //! Those that name a node's address or a target are seen as a replica's
 //! members are, the seed's backup and archive as ARCHIVE.TARGET is, and
 //! CLUSTER.ROLE, CLUSTER.RANGES and CLUSTER.DROP_RANGES by everyone
@@ -47,6 +49,15 @@ pub const SEED_BACKUP: &str = "CLUSTER.SEED_BACKUP";
 /// seeding backup a range made new is recovered through, or empty for none
 /// (RULES.md D3600).
 pub const SEED_ARCHIVE: &str = "CLUSTER.SEED_ARCHIVE";
+/// \[EXTENSION\] The instant a seed recovers to, as `turboreld --restore
+/// --until-time` takes it, or empty for none (RULES.md D3608).
+pub const SEED_UNTIL_TIME: &str = "CLUSTER.SEED_UNTIL_TIME";
+/// \[EXTENSION\] The log position a seed recovers through, as
+/// `--until-lsn` takes it, or 0 for none (RULES.md D3608).
+pub const SEED_UNTIL_LSN: &str = "CLUSTER.SEED_UNTIL_LSN";
+/// \[EXTENSION\] The restore point a seed recovers to, as
+/// `--until-point` takes it, or empty for none (RULES.md D3608).
+pub const SEED_UNTIL_POINT: &str = "CLUSTER.SEED_UNTIL_POINT";
 /// \[EXTENSION\] The milliseconds a compute node waits for most log nodes
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
@@ -76,7 +87,7 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages()).chain(live())
+    nodes().into_iter().chain(pages()).chain(live()).chain(until())
 }
 
 /// A node's setting a page node takes while it runs, at once.
@@ -160,6 +171,33 @@ fn live() -> [Definition; 3] {
             SEED_ARCHIVE,
             empty(),
             "The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.",
+        ),
+    ]
+}
+
+/// The settings that stop a seed short of the archive's end, as
+/// `turboreld --restore` stops (RULES.md D3608).
+fn until() -> [Definition; 3] {
+    let empty = || Value::Char(String::new().into());
+    [
+        live_node(
+            SEED_UNTIL_TIME,
+            empty(),
+            "The instant, YYYY-MM-DD HH:MM:SS of UTC unless it writes its zone, a range a page node seeds is recovered to, as turboreld --restore --until-time; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
+        ),
+        Definition {
+            effect: Effect::Statement,
+            ..node(
+                SEED_UNTIL_LSN,
+                Kind::Integer { min: 0, max: i128::from(i64::MAX) },
+                whole(0),
+                "The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.",
+            )
+        },
+        live_node(
+            SEED_UNTIL_POINT,
+            empty(),
+            "The restore point a range a page node seeds is recovered to, as turboreld --restore --until-point; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
         ),
     ]
 }
