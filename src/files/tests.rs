@@ -2,7 +2,8 @@
 //! of open files kept by closing the one used least recently, a file opened again
 //! as it is next used, a file waiting while every open one is in use, a
 //! file with writes not yet synced synced before it is closed and a failed
-//! sync kept for its next, the counts shown, and the fence of its files.
+//! sync kept for its next, the order eviction tries files in, the counts
+//! shown, and the fence of its files.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -512,4 +513,65 @@ fn a_tree_is_renamed_and_removed_in_the_file_system_under() {
     closed.close_all();
     assert_eq!(closing.rename(Path::new("/kept"), Path::new("/moved")).unwrap_err().code, Code::Api, "fenced");
     assert!(closing.exists(Path::new("/kept")).unwrap(), "not moved");
+}
+
+/// Verifies: [DESIGN] RULES.md D591, D3690. Eviction reads each file's key
+/// once, before its sort compares any, and orders the files by the keys so
+/// read, files with writes not yet synced after those without, ties by id.
+/// This is a regression test. The sort once read the keys again at each
+/// comparison while other threads stamped their files' uses, so two
+/// comparisons could disagree, and the sort panicked.
+#[test]
+fn eviction_reads_each_key_once_before_it_sorts() {
+    let (fs, registry) = manager(0);
+    let files: Vec<Box<dyn DiskFile>> = (0..40_u32).map(|n| fs.open(Path::new(&format!("/{n}")), OpenMode::CreateNew).unwrap()).collect();
+    let mut handles: Vec<(u64, Arc<Handle>)> = registry.locked().iter().filter_map(|(id, h)| Some((*id, h.upgrade()?))).collect();
+    handles.sort_unstable_by_key(|(id, _)| *id);
+    let ids = |handles: &[(u64, Arc<Handle>)]| handles.iter().map(|(id, _)| *id).collect::<Vec<u64>>();
+    let backward: Vec<u64> = ids(&handles).into_iter().rev().collect();
+    // Each read finds the key changed, as another thread's use would leave it.
+    let mut reads = 0_u64;
+    evicted::in_eviction_order(&mut handles, |_| {
+        reads = reads.saturating_add(1);
+        (false, 1_000_u64.saturating_sub(reads))
+    });
+    assert_eq!(reads, 40, "each key read once");
+    assert_eq!(ids(&handles), backward, "by the key read of each, the one read later first");
+    // Of one last use, the files of odd names have writes not yet synced.
+    let unsynced = |h: &Handle| h.path.to_string_lossy().trim_start_matches('/').parse::<u32>().is_ok_and(|n| !n.is_multiple_of(2));
+    let mut expected: Vec<(bool, u64)> = handles.iter().map(|(id, h)| (unsynced(h), *id)).collect();
+    expected.sort_unstable();
+    evicted::in_eviction_order(&mut handles, |h| (unsynced(h), 7));
+    assert_eq!(handles.iter().map(|(id, h)| (unsynced(h), *id)).collect::<Vec<_>>(), expected, "synced first, ties by id");
+    assert!(expected.first().is_some_and(|e| !e.0) && expected.last().is_some_and(|e| e.0));
+    drop(files);
+}
+
+/// Verifies: [DESIGN] RULES.md D56, D3690. Threads reading many files past
+/// the limit at once all finish, each read stamping its file's use while
+/// another thread's eviction sorts the files. This is a regression test.
+/// The sort once read each file's stamp again at every comparison, so a
+/// use landing in the middle made two comparisons disagree, and the
+/// standard library's sort panicked that the order was not total.
+#[test]
+fn files_used_while_another_evicts_are_sorted_whole() {
+    let (fs, registry) = manager(4);
+    let files: Arc<Vec<Box<dyn DiskFile>>> =
+        Arc::new((0..64_u32).map(|n| fs.open(Path::new(&format!("/{n}")), OpenMode::CreateNew).unwrap()).collect());
+    let readers: Vec<std::thread::JoinHandle<()>> = (0..16_usize)
+        .map(|t| {
+            let files = Arc::clone(&files);
+            std::thread::spawn(move || {
+                let mut back = [0_u8; 1];
+                for n in 0..20_000_usize {
+                    let at = t.wrapping_mul(7).wrapping_add(n.wrapping_mul(13)).checked_rem(files.len()).unwrap();
+                    assert_eq!(files[at].read_at(&mut back, 0).unwrap(), 0);
+                }
+            })
+        })
+        .collect();
+    for reader in readers {
+        reader.join().unwrap();
+    }
+    assert!(registry.open.load(Ordering::Acquire) <= 4, "the limit kept");
 }
