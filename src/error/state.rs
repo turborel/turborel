@@ -34,14 +34,11 @@ impl SqlState {
     pub const PRIVILEGE_NOT_REVOKED: SqlState = SqlState(*b"01006");
     /// Warning: privilege not granted [ISO/IEC 9075:1992 §11.36 GR14, GR15].
     pub const PRIVILEGE_NOT_GRANTED: SqlState = SqlState(*b"01007");
-    /// Warning: search condition too long for information schema [ISO/IEC
-    /// 9075:1992 §11.9 GR2, §11.34 GR4].
+    /// Warning: search condition too long for information schema [ISO/IEC 9075:1992 §11.9 GR2, §11.34 GR4].
     pub const SEARCH_CONDITION_TOO_LONG: SqlState = SqlState(*b"01009");
-    /// Warning: query expression too long for information schema [ISO/IEC
-    /// 9075:1992 §11.19 GR13].
+    /// Warning: query expression too long for information schema [ISO/IEC 9075:1992 §11.19 GR13].
     pub const QUERY_EXPRESSION_TOO_LONG: SqlState = SqlState(*b"0100A");
-    /// Warning: statement too long for information schema [ISO/IEC
-    /// 9075-2:2023 §11.49 GR4].
+    /// Warning: statement too long for information schema [ISO/IEC 9075-2:2023 §11.49 GR4].
     pub const STATEMENT_TOO_LONG: SqlState = SqlState(*b"0100F");
     /// Warning: string data, right truncation [ISO/IEC 9075:1992 §9.1
     /// GR3b, GR3e; §6.10 GR5c ii, GR6c ii; ISO/IEC 9075-2:2023 §9.1 GR7i,
