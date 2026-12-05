@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use turborel::db::Database;
 use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::value::{Decimal, Value};
 use turborel_server::replication::staged;
 use turborel_server::settings::TICK_MS;
 
@@ -54,7 +55,8 @@ fn a_password_set_while_a_member_was_stopped_supersedes_its_recovery() {
     assert!(eventually(|| nodes.iter().all(|n| owners(&n.db).as_deref() == Some(b"set".as_slice()))), "the others hold it");
 
     // Its first look waits a tick, so it catches up first.
-    let again = start_with(&scratch, (me, &ports), (None, &runtime), (false, &[(TICK_MS, "3000")]));
+    let slow = Value::Exact(Decimal::new(3000, 0));
+    let again = start_with(&scratch, (me, &ports), (None, &runtime), (false, &[(TICK_MS, slow)]));
     let ended = |kind: &str| !again.kept.of(&format!("Replica {{ change: {kind} }}")).is_empty();
     assert!(eventually(|| ended("OwnerRecoverySuperseded") || ended("OwnerRecovered")), "{:?}", again.kept.all());
     assert!(ended("OwnerRecoverySuperseded") && !ended("OwnerRecovered"), "superseded: {:?}", again.kept.all());

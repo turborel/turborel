@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use turborel::error::{Code, SqlState};
+use turborel::value::Value;
 use turborel_client::connection::{self, Connection, Trust};
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 
@@ -198,7 +199,8 @@ fn a_member_seeded_from_a_backup_joins_without_a_copy() {
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
     let grown = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members.join(","));
     on_primary(&nodes, |db| db.session("OWNER").run(&grown).map(drop).map_err(|e| e.code));
-    let seeding: [(&str, &str); 2] = [(SEED_BACKUP, &backups), (SEED_ARCHIVE, &archive)];
+    let text = |s: &str| Value::Char(s.into());
+    let seeding: [(&str, Value); 2] = [(SEED_BACKUP, text(&backups)), (SEED_ARCHIVE, text(&archive))];
     let fourth = start_with(&scratch, (4, &ports), (None, &runtime), (false, &seeding));
     assert!(fourth.kept.all().iter().any(|e| e.contains("Seeded")), "{:?}", fourth.kept.all());
     assert!(eventually(|| fourth.rows("SELECT K FROM T ORDER BY K") == Ok(through(4))), "{:?}", fourth.kept.all());

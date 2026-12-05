@@ -65,12 +65,13 @@ pub(crate) fn start(
     start_with(scratch, (me, ports), (pki, runtime), (new_group, &[]))
 }
 
-/// A node as `start` starts one, its node settings `set` set besides.
+/// A node as `start` starts one, its node settings `set` set besides,
+/// after its own, so one of them may be set again.
 pub(crate) fn start_with(
     scratch: &Scratch,
     (me, ports): (u32, &[u16]),
     (pki, runtime): (Option<&Pki>, &tokio::runtime::Runtime),
-    (new_group, set): (bool, &[(&str, &str)]),
+    (new_group, set): (bool, &[(&str, Value)]),
 ) -> Node {
     let db = Database::new();
     let kept = Kept::default();
@@ -92,7 +93,7 @@ pub(crate) fn start_with(
     // give its primary up for want of a heartbeat.
     db.set_setting(TICK_MS, &number(50)).unwrap();
     for (name, value) in set {
-        db.set_setting(name, &text(value)).unwrap();
+        db.set_setting(name, value).unwrap();
     }
     let dir = scratch.path(&format!("node{me}"));
     let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
