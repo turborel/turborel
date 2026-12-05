@@ -30,8 +30,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use turborel::backup::seed::RecoveryTarget;
-use turborel::db::{Database, MEMBER, record_member_file};
 use turborel::db::backup::RestoreOptions;
+use turborel::db::{Database, MEMBER, record_member_file};
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
