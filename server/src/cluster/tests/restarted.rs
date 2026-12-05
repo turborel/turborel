@@ -36,7 +36,8 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
     let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let held = |range: u64, held: bool| logs.iter().all(|(node, _)| node.groups().contains(&range) == held);
-    let start = |ranges: &[u64], dropped: &str| page_node_dropping(&scratch, runtime.handle(), (&listen, &log_nodes), (ranges, None), dropped);
+    let start =
+        |ranges: &[u64], dropped: &str| page_node_dropping(&scratch, runtime.handle(), (&listen, &log_nodes), (ranges, None), dropped);
 
     let (pages, _db) = start(&[1, 2], "");
     assert!(eventually(|| pages.replayed(2).is_some()), "range 2 is opened: {:?}", pages.failure(2));
