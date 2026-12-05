@@ -43941,8 +43941,8 @@ no statement that runs.
 
 A unit test shows a thread tells its host around the wait and another
 thread tells nobody (`threads/syncing.rs`). A server test, with one
-worker and a log whose syncs it holds, has eight connections commit
-while the first commit's sync is held. All eight wait on the log's sync
+worker and a database whose disk holds its syncs (D1635's seam), has
+eight connections commit while the first commit's sync is held. All eight wait on the log's sync
 at once, shown waiting on IO in CONNECTIONS, then all commit
 (`server/test/synced_commits.rs`). It failed before, with one connection
 waiting on IO and seven for the worker. The durability of a commit is

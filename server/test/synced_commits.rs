@@ -4,18 +4,16 @@
 //! while one sync runs, and all of them join the group the next sync makes
 //! durable.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use turborel::db::Database;
-use turborel::disk::io::Durability;
-use turborel::error::Result;
-use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel_server::settings::WORKERS;
+use turborel_test_support::held::HeldSyncs;
 
-use crate::common::{done, start};
+use crate::common::{Scratch, done, rows, start};
 
 /// The connections that commit at once, eight times the one worker.
 const COMMITTERS: usize = 8;
@@ -24,56 +22,9 @@ const COMMITTERS: usize = 8;
 const LOOKS: usize = 2_000;
 /// The pause between two looks.
 const PAUSE: Duration = Duration::from_millis(5);
-
-/// A memory log whose syncs wait while it is held, counted as each begins
-/// (RULES.md D6, a test-local plug-in), as a slow disk's flush holds them.
-#[derive(Default)]
-struct Gated {
-    log: MemoryLog,
-    held: Mutex<bool>,
-    opened: Condvar,
-    syncs: AtomicUsize,
-}
-
-impl Gated {
-    fn hold(&self, held: bool) {
-        *self.held.lock().unwrap() = held;
-        self.opened.notify_all();
-    }
-}
-
-impl Log for Gated {
-    fn capabilities(&self) -> LogCapabilities {
-        LogCapabilities { durable: true }
-    }
-    fn set_durability(&self, durability: Durability) {
-        self.log.set_durability(durability);
-    }
-    fn append(&self, record: &[u8]) -> Result<Lsn> {
-        self.log.append(record)
-    }
-    fn sync(&self, through: Lsn) -> Result<()> {
-        self.syncs.fetch_add(1, Ordering::SeqCst);
-        let mut held = self.held.lock().unwrap();
-        while *held {
-            held = self.opened.wait(held).unwrap();
-        }
-        drop(held);
-        self.log.sync(through)
-    }
-    fn read_from(&self, from: Lsn) -> Records<'_> {
-        self.log.read_from(from)
-    }
-    fn truncate_before(&self, before: Lsn) -> Result<()> {
-        self.log.truncate_before(before)
-    }
-    fn end(&self) -> Lsn {
-        self.log.end()
-    }
-    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
-        self.log.bytes_between(from, to)
-    }
-}
+/// The longest the test waits for the first commit's sync to be held. The
+/// bound only turns a hang into a failure.
+const HELD_WITHIN: Duration = Duration::from_secs(10);
 
 /// The connections of `db` waiting for the log's sync, as its owner reads
 /// CONNECTIONS through a session of its own, embedded, which takes no
@@ -100,45 +51,50 @@ fn until(mut seen: impl FnMut() -> bool) -> bool {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3830, D740, D42. A server of one
-/// worker (SERVER.WORKERS 1) whose log holds its syncs takes the commits
-/// of eight connections, each with a row inserted, while the first
-/// commit's sync is held. All eight wait on the log's sync at once, each
-/// having given the worker up, so the seven after the first queue for the
-/// next sync while the first runs. Let go, every commit ends, and every
-/// row is there. Regression test (R-TEST-7). A commit kept its worker
-/// through its wait, so the seven waited for the worker, never for the
-/// sync, and no group the log synced was wider than the workers. This
-/// test then saw one connection waiting on IO, never eight.
+/// worker (SERVER.WORKERS 1), whose database's disk holds its syncs as a
+/// slow drive's flush does, takes the commits of eight connections, each
+/// with a row inserted, while the first commit's sync is held. All eight
+/// wait on the log's sync at once, each having given the worker up, so
+/// the seven after the first queue for the next sync while the first
+/// runs. Let go, every commit ends, and every row is there. Regression
+/// test (R-TEST-7). A commit kept its worker through its wait, so the
+/// seven waited for the worker, never for the sync, and no group the log
+/// synced was wider than the workers. This test then saw one connection
+/// waiting on IO, never eight.
 #[test]
 fn commits_past_the_workers_wait_for_one_sync_together() {
-    let gated = Arc::new(Gated::default());
+    let scratch = Scratch::new("synced-commits");
+    let disk = Arc::new(HeldSyncs::over(Arc::new(OsFileSystem)));
+    let fs: Arc<dyn FileSystem> = Arc::<HeldSyncs>::clone(&disk);
     let db = Database::new();
+    db.open_files(&fs, &scratch.dir, &OpenOptions::default()).unwrap();
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
-    db.set_log(Arc::clone(&gated) as Arc<dyn Log>).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     let server = start(&db, &[(WORKERS, 1)]);
     let mut connections: Vec<_> = (0..COMMITTERS).map(|_| server.connect("X")).collect();
     for (k, c) in connections.iter_mut().enumerate() {
         assert_eq!(done(&c.query(&format!("INSERT INTO T VALUES ({k})")).unwrap()), 1);
     }
-    let before = gated.syncs.load(Ordering::SeqCst);
-    gated.hold(true);
+    disk.hold(true);
     let commit = |mut c: turborel_client::connection::Connection<std::net::TcpStream>| {
         thread::spawn(move || c.query("COMMIT").map(|o| done(&o)).map_err(|e| e.sqlcode))
     };
     let mut rest = connections.split_off(1);
     let first = commit(connections.remove(0));
-    assert!(until(|| gated.syncs.load(Ordering::SeqCst) > before), "the first commit's sync held");
+    assert!(disk.until_waited(1, HELD_WITHIN), "the first commit's sync held");
     let others: Vec<_> = rest.drain(..).map(commit).collect();
     let all = COMMITTERS.to_string();
     let together = until(|| waiting_on_io(&db) == all);
     let seen = waiting_on_io(&db);
-    gated.hold(false);
+    disk.hold(false);
     let mut told = vec![first.join().unwrap()];
     told.extend(others.into_iter().map(|t| t.join().unwrap()));
     assert!(together, "all {COMMITTERS} commits waited for the log's sync at once, not {seen}");
     assert!(told.iter().all(|t| *t == Ok(0)), "{told:?}");
     let mut check = server.connect("X");
-    assert_eq!(crate::common::rows(&check.query("SELECT COUNT(*) FROM T").unwrap()), [COMMITTERS.to_string()]);
+    assert_eq!(rows(&check.query("SELECT COUNT(*) FROM T").unwrap()), [COMMITTERS.to_string()]);
+    drop(check);
+    server.stop();
+    db.close().unwrap();
 }
