@@ -260,6 +260,12 @@ for the log's sync as it wakes, and a server tells it how long its
 request waited for a worker (D2543). The tally keeps each statement's
 calls in fixed buckets of latency, and the identifier of its plan, a
 hash of the plan's shape (D2544, D2545).
+A database's CPU is summed from its own threads, each worker of its
+pool, each background worker and each connection's home in a server,
+not from its statements. Each registers as it starts and reads the
+scheduler's count of itself only when the database's CPU is read, so a
+statement pays nothing for it, and a thread that ends leaves its time
+behind (D3570).
 
 Events carry no wall-clock time, since the sink stamps them as it takes
 them. They carry no row data except a slow statement's text, and not
