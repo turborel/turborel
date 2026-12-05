@@ -106,7 +106,7 @@ struct CallingBack {
 }
 
 impl FileSystem for CallingBack {
-    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+    fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
         self.files.open(path, mode)
     }
     fn remove(&self, path: &Path) -> Result<()> {
@@ -171,7 +171,7 @@ struct FailingSync {
 }
 
 impl FileSystem for FailingSync {
-    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+    fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
         self.files.open(path, mode)
     }
     fn remove(&self, path: &Path) -> Result<()> {
@@ -258,7 +258,7 @@ mod killed;
 
 /// The bytes of the file at `path` of `fs`.
 fn bytes_of(fs: &Arc<dyn FileSystem>, path: &Path) -> Vec<u8> {
-    let file = fs.open(path, crate::disk::io::OpenMode::ReadOnly).unwrap();
+    let file = fs.open(path, OpenMode::ReadOnly).unwrap();
     let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
     file.read_exact_at(&mut bytes, 0).unwrap();
     bytes
@@ -269,7 +269,7 @@ fn write_whole(fs: &Arc<dyn FileSystem>, path: &Path, bytes: &[u8]) {
     if fs.exists(path).unwrap() {
         fs.remove(path).unwrap();
     }
-    fs.open(path, crate::disk::io::OpenMode::CreateNew).unwrap().write_all_at(bytes, 0).unwrap();
+    fs.open(path, OpenMode::CreateNew).unwrap().write_all_at(bytes, 0).unwrap();
 }
 
 /// The forms a crash may leave a new catalog file in before its header was
@@ -285,7 +285,7 @@ fn half_made_forms(fs: &Arc<dyn FileSystem>) -> Vec<Vec<u8>> {
     assert_eq!(header.len(), len);
     let mut torn = header.clone();
     torn[64..].fill(0);
-    vec![Vec::new(), header[..1].to_vec(), header[..len - 1].to_vec(), vec![0; len], torn]
+    vec![Vec::new(), header[..1].to_vec(), header[..len.saturating_sub(1)].to_vec(), vec![0; len], torn]
 }
 
 /// Verifies: [DESIGN] RULES.md D3630, D25. A catalog whose other file a
@@ -312,10 +312,10 @@ fn a_half_made_other_file_is_removed() {
         drop(store);
         for form in half_made_forms(&fs) {
             write_whole(&fs, &dir.join(name(1 - active)), &form);
-            let store = opened(&fs, DIR).unwrap();
-            assert_eq!(store.last(), Some(last.clone()), "active {active}, a half made file of {} bytes", form.len());
+            let reopened = opened(&fs, DIR).unwrap();
+            assert_eq!(reopened.last(), Some(last.clone()), "active {active}, a half made file of {} bytes", form.len());
             assert!(!fs.exists(&dir.join(name(1 - active))).unwrap(), "the half made file is removed");
-            store.record(&last, COMPACT_AFTER).unwrap();
+            reopened.record(&last, COMPACT_AFTER).unwrap();
         }
     }
 }
