@@ -589,8 +589,8 @@ use turborel_client::target::connect_to;
 
 let reach = in_the_clear();
 let connect: Connect = Arc::new(move |range| {
-    let (target, _) = reach(&format!("compute{range}:7422"))?;
-    connect_to(&target, "ann", &mut Trust)
+    let (targets, _) = reach(&format!("compute{range}:7422"))?;
+    connect_to(&targets[0], "ann", &mut Trust)
 });
 let route: Route = Arc::new(|key: &str| if key < "m" { 1 } else { 2 });
 let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));

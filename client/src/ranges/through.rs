@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::net::ToSocketAddrs;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use turborel::error::SqlState;
 use turborel_protocol::Failure;
 
 use super::Connect;
@@ -32,9 +33,10 @@ const SENDS: u32 = 3;
 pub type Proof = Arc<dyn Fn() -> Box<dyn Mechanism> + Send + Sync>;
 
 /// \[EXTENSION\] How the node at an address, a host and port, is reached:
-/// its target, over TLS or plain TCP, and whether TLS whose handshake
-/// fails is tried again over plain TCP.
-pub type Reach = Arc<dyn Fn(&str) -> connection::Result<(Target, bool)> + Send + Sync>;
+/// a target of each address the host has, in the order tried, over TLS or
+/// plain TCP, and whether TLS whose handshake fails is tried again over
+/// plain TCP.
+pub type Reach = Arc<dyn Fn(&str) -> connection::Result<(Vec<Target>, bool)> + Send + Sync>;
 
 /// \[EXTENSION\] A `Reach` of every node over plain TCP, as the cluster's
 /// own links go where they run in the clear. A password is never proved
@@ -42,8 +44,7 @@ pub type Reach = Arc<dyn Fn(&str) -> connection::Result<(Target, bool)> + Send +
 pub fn in_the_clear() -> Reach {
     Arc::new(|address: &str| {
         let found = address.to_socket_addrs().map_err(|e| connection::failed(&format!("[DESIGN] cannot find {address}: {e}")))?;
-        let first = found.into_iter().next().ok_or_else(|| connection::failed(&format!("[DESIGN] {address} has no address")))?;
-        Ok((Target::Tcp(first), false))
+        Ok((found.map(Target::Tcp).collect(), false))
     })
 }
 
@@ -54,29 +55,41 @@ pub fn in_the_clear() -> Reach {
 pub fn secured(config: Arc<rustls::ClientConfig>, named: Option<(String, String)>) -> Reach {
     let clear = in_the_clear();
     Arc::new(move |address: &str| {
-        let (Target::Tcp(at), _) = clear(address)? else {
-            return Err(connection::failed(&format!("[DESIGN] {address} is no address over TCP")));
-        };
+        let (plain, _) = clear(address)?;
         let given = named.as_ref().filter(|(of, _)| of == address).map(|(_, name)| name.clone());
         let host = || match crate::failover::host_of(address) {
             Some(crate::settings::Host::Tcp(name, _)) => Some(name),
             _ => None,
         };
         let name = given.or_else(host).ok_or_else(|| connection::failed(&format!("[DESIGN] {address} names no host")))?;
-        Ok((Target::Tls(at, name, Arc::clone(&config)), false))
+        let secured = plain.into_iter().filter_map(|target| match target {
+            Target::Tcp(at) => Some(Target::Tls(at, name.clone(), Arc::clone(&config))),
+            #[cfg(any(unix, windows))]
+            Target::Local(_) => None,
+            Target::Tls(..) => None,
+        });
+        Ok((secured.collect(), false))
     })
 }
 
 /// A connection to the node at `address`, reached as `reach` says, asking
-/// what `offer` asks.
+/// what `offer` asks. Each target is tried in turn until one is connected
+/// to or refuses, as a refusal is the node's answer.
 fn connect_at(
     address: &str,
     (user, mechanism): (&str, &mut dyn Mechanism),
     (reach, offer): (&Reach, Offer),
 ) -> connection::Result<Connected> {
-    let (target, preferring) = reach(address)?;
+    let (targets, preferring) = reach(address)?;
     let connect = if preferring { connect_preferring } else { connect_offering };
-    connect(&target, (user, mechanism), (Timeouts::default(), offer))
+    let mut last = connection::failed(&format!("[DESIGN] {address} has no address"));
+    for target in &targets {
+        match connect(target, (user, &mut *mechanism), (Timeouts::default(), offer.clone())) {
+            Err(failure) if failure.sqlstate == SqlState::CONNECTION_FAILURE.as_str() => last = failure,
+            done => return done,
+        }
+    }
+    Err(last)
 }
 
 /// A connection to range `range`'s writer, asked of the node at `address`

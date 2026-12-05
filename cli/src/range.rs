@@ -137,11 +137,13 @@ fn reach(options: &Options, node: &str) -> Result<Reach, String> {
     let named = tls.and_then(|tls| tls.name.clone()).map(|name| (node.to_owned(), name));
     let config = crate::targets(&options.server)?.into_iter().find_map(|target| match target {
         Target::Tls(_, _, config) => Some(config),
-        _ => None,
+        Target::Tcp(_) => None,
+        #[cfg(any(unix, windows))]
+        Target::Local(_) => None,
     });
     let Some(config) = config else { return Ok(in_the_clear()) };
     let inner = secured(config, named);
-    Ok(Arc::new(move |address: &str| inner(address).map(|(target, _)| (target, preferring))))
+    Ok(Arc::new(move |address: &str| inner(address).map(|(targets, _)| (targets, preferring))))
 }
 
 /// What makes the mechanism of each connection, of `options`' credentials,
