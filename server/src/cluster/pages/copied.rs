@@ -41,7 +41,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
-use super::seeded::logged;
+use super::seeded::logged_from;
 use super::{Open, PageNode, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
@@ -164,10 +164,11 @@ impl Ranges {
         if self.manual {
             db.set_job_policy(JobPolicy::Manual)?;
         }
-        let records = db.settle_copy_kept(fs, &path)?;
+        let (end, records) = db.settle_copy_kept(fs, &path)?;
         #[cfg(test)]
         cut::point(to, cut::Step::Settled)?;
-        logged(client, to, &records)?;
+        let first = records.first().map_or(end.0, |(at, _)| at.0);
+        logged_from(client, to, first, &records)?;
         #[cfg(test)]
         cut::point(to, cut::Step::Logged)?;
         versions.end_restore(&path)?;

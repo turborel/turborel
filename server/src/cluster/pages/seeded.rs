@@ -138,6 +138,14 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
 /// synced, as a seed and a copy of a range do (RULES.md D3600, D3731).
 pub(super) fn logged(client: &LogClient, number: u64, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
     let first = records.first().map(|(at, _)| at.0).ok_or_else(|| refused("the restore wrote no record of its own"))?;
+    logged_from(client, number, first, records)
+}
+
+/// `logged`'s work, the group's log beginning at position `first`, the
+/// first of `records` if there are any. A copy's first checkpoint may need
+/// none of the records it wrote, so it gives its log's end and none
+/// (RULES.md D3731).
+pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
     if records.iter().zip(first..).any(|((at, _), n)| at.0 != n) {
         return Err(refused("the restore's own records are not numbered one by one"));
     }

@@ -122,6 +122,27 @@ impl PagesTarget {
         Err(last)
     }
 
+    /// A page node's answer to a copy `request`, asked once of each until
+    /// one answers, as `ask_once` asks, each awaited as long as a copy
+    /// takes, `COPY_WAITS` times a request's (RULES.md D3730).
+    fn ask_patiently(&self, request: &Request) -> Result<Answer> {
+        let count = self.pages.len();
+        let first = self.at.load(Ordering::Relaxed);
+        let mut last = failed("CLUSTER.PAGE_NODES names no page node");
+        for step in 0..count {
+            let index = first.saturating_add(step).checked_rem(count).unwrap_or(0);
+            let Some(asking) = self.pages.get(index) else { continue };
+            match asking.ask_patiently(request, COPY_WAITS) {
+                Ok(Answer::Refused(Refusal::NoGroup)) => {
+                    last = failed(&format!("page node {} keeps no range {}", asking.address(), self.range));
+                }
+                Ok(answer) => return Ok(answer),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
     /// \[EXTENSION\] The address of the page node it last had an answer
     /// from, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it (RULES.md
     /// D3551).
@@ -247,6 +268,10 @@ impl BackupTarget for PagesTarget {
     }
 }
 
+/// \[DESIGN\] How many times a request's wait a copy of a range is awaited,
+/// as the page node makes it whole before it answers.
+const COPY_WAITS: u32 = 30;
+
 /// The range a copy at `copy` is made as, if `copy` is a range's path,
 /// `/turborel/range` and its number, as `range7` beside the range's own
 /// names it (RULES.md D3730).
@@ -272,7 +297,7 @@ impl PagesTarget {
     /// range answers, as a copy asked again might be made twice (RULES.md
     /// D3730).
     fn copy_range(&self, to: u64, target: &RecoveryTarget) -> Result<CopyReport> {
-        let answer = self.ask_once(&Request::Copy { group: self.range, to, point: point_of(target) })?;
+        let answer = self.ask_patiently(&Request::Copy { group: self.range, to, point: point_of(target) })?;
         if let Answer::Copied(made) = answer {
             return Ok(CopyReport {
                 checkpoint: Lsn(made.checkpoint.0),

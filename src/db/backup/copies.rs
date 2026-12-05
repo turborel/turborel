@@ -369,8 +369,8 @@ impl Database {
     /// timeline, with the records it writes of its own, its recovery's and
     /// its checkpoint's, kept in memory numbered one by one past its point,
     /// and closes it (RULES.md D3731). It is then settled, and the database
-    /// recovers from that checkpoint through those records alone, which are
-    /// returned. A cluster's page node so makes a copy of a range a range,
+    /// recovers from that checkpoint through those records alone. The log's
+    /// end and the records its checkpoint did not let go are returned. A cluster's page node so makes a copy of a range a range,
     /// the records the first of its log.
     ///
     /// # Errors
@@ -378,7 +378,7 @@ impl Database {
     /// SQLCODE -910 if `fs` is no store, `dir` is no copy not yet settled,
     /// or this database holds files or a log storage already; as
     /// `open_files` and as the store fails, the copy then left unsettled.
-    pub fn settle_copy_kept(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<KeptRecords> {
+    pub fn settle_copy_kept(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<(Lsn, KeptRecords)> {
         let versions = fs.versions().ok_or_else(no_store)?;
         let Some(of) = versions.copy_of(dir)?.filter(|of| !of.settled) else {
             return Err(api(format!("[EXTENSION] RULES.md D3731: {} is no copy not yet opened", dir.display())));
@@ -399,7 +399,9 @@ impl Database {
             let _ = self.close();
         }
         settled?;
-        kept.read_from(Lsn(0)).collect()
+        // The records the checkpoint needs none of are let go, so those
+        // kept may be none, and the log goes on at its end.
+        Ok((kept.end(), kept.read_from(Lsn(0)).collect::<Result<KeptRecords>>()?))
     }
 
     /// `settle_copy_kept`'s work, its log storage set: the copy opened,
