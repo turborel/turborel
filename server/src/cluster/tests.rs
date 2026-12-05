@@ -4,7 +4,6 @@
 //! killed, runs in `turboreld/test/cluster.rs`.
 
 use std::collections::BTreeMap;
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -72,10 +71,19 @@ fn a_node_is_what_its_settings_say() {
     assert_eq!(config.members.0, ReplicaId(2));
 }
 
-/// Ports free now, `count` of them.
-pub(super) fn free_ports(count: usize) -> Vec<u16> {
-    let held: Vec<TcpListener> = (0..count).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+/// Ports for `count` nodes, each held until its node is about to listen
+/// (RULES.md D3230). A node's address is fixed before it starts, as the
+/// others name it, so it cannot be a port the system chooses as it listens.
+pub(super) fn node_ports(count: usize) -> Vec<u16> {
+    turborel_test_support::ports::ports(count)
+}
+
+/// The address `address`, its port let go for a node about to listen there.
+pub(super) fn listening_at(address: &str) -> String {
+    if let Some(port) = address.rsplit(':').next().and_then(|p| p.parse().ok()) {
+        turborel_test_support::ports::release(port);
+    }
+    address.to_owned()
 }
 
 /// Three log nodes' addresses, by number.
@@ -104,7 +112,7 @@ pub(super) fn log_node_telling(
     db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
     let config = LogConfig {
         members: (ReplicaId(me), nodes.clone()),
-        listen: nodes[&ReplicaId(me)].clone(),
+        listen: listening_at(&nodes[&ReplicaId(me)]),
         dir: scratch.path(&format!("log{me}")),
         tick: Duration::from_millis(20),
         retain_bytes: 1 << 20,
@@ -139,7 +147,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     // and the work of a node shows here first, as a link that opened a
     // group before its creation did (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
-    let nodes = addresses(&free_ports(3));
+    let nodes = addresses(&node_ports(3));
     let mut running: Vec<Option<(LogNode, Database)>> = (1..=3).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();
     let client = LogClient::new(1, &nodes, None, (Duration::from_secs(10), Duration::from_millis(20)));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");

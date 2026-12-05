@@ -235,7 +235,7 @@ pub fn run(
 ) -> Result<(), String> {
     let runtime = turborel_server::runtime::runtime(None).map_err(|e| format!("cannot start: {e}"))?;
     let retaken = Retaken::default();
-    within(config, Some((&runtime, &retaken)), |mut server| {
+    within_begun(config, Some((&runtime, &retaken)), |mut server, begin| {
         let db = server.database().clone();
         mechanisms(&db)?.into_iter().try_for_each(|m| server.add_authenticator(m)).map_err(|e| e.to_string())?;
         server.set_opener(Arc::new(served::Opening::new(config, runtime.handle().clone(), &retaken)));
@@ -246,7 +246,7 @@ pub fn run(
                 () = halted => {}
             }
         };
-        runtime.block_on(serve(server, ready, (stop, hurry), &retaken))?;
+        runtime.block_on(serve(server, (ready, begin), (stop, hurry), &retaken))?;
         hosted::why_halted(&db).map_or(Ok(()), Err)
     })
 }
@@ -284,6 +284,22 @@ pub(crate) fn mechanisms(db: &Database) -> Result<Vec<Arc<dyn Authenticator>>, S
 /// What failed, for the operator, in opening or closing the database, in
 /// setting a setting, or in `work`.
 fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnOnce(Server) -> Result<(), String>) -> Result<(), String> {
+    // A program that serves begins its work itself (`run`), and one that
+    // does not serve has none left to begin.
+    within_begun(config, hearing, |server, _| work(server))
+}
+
+/// Does `work` as `within` does, handing it too the work the program does
+/// on the database once the server serves it, if it has any (`settled`).
+///
+/// # Errors
+///
+/// As `within`'s.
+fn within_begun(
+    config: &Config,
+    hearing: Option<(&Runtime, &Retaken)>,
+    work: impl for<'a> FnOnce(Server, Option<Begin<'a>>) -> Result<(), String>,
+) -> Result<(), String> {
     // Read first, so a file that is wrong touches nothing.
     let entries = config_file::entries(config)?;
     let db = Database::new();
@@ -331,8 +347,8 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
-        settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
-        work(server)
+        let begin = settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
+        work(server, begin)
     });
     let stopped = stop_node(&db, &node, &grown);
     let closed = match &config.store {
@@ -397,12 +413,15 @@ pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. Its TLS, if any, and its
+/// `hurry`. `ready` is told where it listens. The program's work on the
+/// database, if any, begins once the server follows the memory limit, as
+/// that changes the definitions and the work holds their turn until its
+/// group commits it (RULES.md D1619, D3450). Its TLS, if any, and its
 /// databases are put in `retaken`, for SIGHUP to take again, and its
 /// databases are taken out once it stops (RULES.md D2766).
 async fn serve(
     server: Server,
-    ready: impl FnOnce(&[String]),
+    (ready, begin): (impl FnOnce(&[String]), Option<Begin<'_>>),
     (stop, hurry): (impl Future<Output = ()>, impl Future<Output = ()>),
     retaken: &Retaken,
 ) -> Result<(), String> {
@@ -411,6 +430,9 @@ async fn serve(
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
     server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
+    if let Some(begin) = begin {
+        begin();
+    }
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation
@@ -458,7 +480,7 @@ pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
 use hosted::noted;
 pub use member::run_alone;
-use opening::{Grown, Node, adopted, opened, settled, stop_node};
+use opening::{Begin, Grown, Node, adopted, opened, settled, stop_node};
 pub(crate) use opening::{before_open, read_as_opened};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};

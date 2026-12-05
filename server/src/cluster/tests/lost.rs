@@ -12,7 +12,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Refusal, Request};
 use turborel_test_support::Scratch;
 
-use super::{addresses, eventually, free_ports, log_node};
+use super::{addresses, eventually, log_node, node_ports};
 use crate::cluster::client::LogClient;
 use crate::cluster::service_log::ServiceLog;
 use crate::replication::{Ask, Asking};
@@ -87,7 +87,7 @@ fn lose_once(name: &str, how: Loss) -> Lost {
     let (taken, unclaimed, failed) = (how != Loss::Dropped, how == Loss::Unsettled, how == Loss::Failed);
     let scratch = Scratch::new(name);
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
-    let nodes = addresses(&free_ports(3));
+    let nodes = addresses(&node_ports(3));
     let _running: Vec<_> = (1..=3_u32).map(|me| log_node(&scratch, &runtime, (me, &nodes))).collect();
     let wait = (Duration::from_secs(2), Duration::from_millis(20));
     let losing = |address: &String| {

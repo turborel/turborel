@@ -12,7 +12,8 @@
 //! outcome (RULES.md D3270 to D3276), its end and its asking left
 //! unkept, its position dropped, its file not read as the node starts nor
 //! written by the command, any flag read as set, and its row shown to
-//! every user.
+//! every user. Of a look at the request, one a reopen in place ran
+//! during taken as of a database with no owner (RULES.md D3451).
 
 use super::super::{Mutation, Package};
 
@@ -42,11 +43,13 @@ const READS_BACK: &str = "replication::outcome::tests::an_outcome_reads_back";
 const SHOWN: &str = "recovery_outcome::a_recovery_outcome_is_kept_and_shown";
 /// The outcome's file and view.
 const OUTCOME: &str = "server/src/replication/outcome.rs";
+/// The test of a look during a reopen.
+const REOPENED: &str = "replication::owner::tests::a_look_during_a_reopen_decides_nothing";
 /// The program's test of a member taken out and grown back.
 const GROWS: &str = "taken_out::a_member_taken_out_grows_back_to_three";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OWNER_RECOVERY: [Mutation; 20] = [
+pub const OWNER_RECOVERY: [Mutation; 21] = [
     Mutation {
         name: "owner-recovery-replaces-any",
         package: Package::Server,
@@ -246,5 +249,15 @@ pub const OWNER_RECOVERY: [Mutation; 20] = [
         replacement: "if false {",
         integration: &[SHOWN],
         unit: &[],
+    },
+    Mutation {
+        name: "owner-recovery-look-during-reopen",
+        package: Package::Server,
+        breaks: "a look that ran while the database was opened again reads no owner and ends the asking, so the outcome stays ASKED",
+        file: OWNER,
+        original: "    let service = db.login_service()?;\n    let owner = db.owner()?;\n    let held = match &owner {\n        Some(owner) => db.verifier(owner)?.unwrap_or_default(),\n        None => Vec::new(),\n    };\n    db.refuse_reopened_since(service)?;\n",
+        replacement: "    let owner = db.owner()?;\n    let held = match &owner {\n        Some(owner) => db.verifier(owner)?.unwrap_or_default(),\n        None => Vec::new(),\n    };\n",
+        integration: &[],
+        unit: &[REOPENED],
     },
 ];

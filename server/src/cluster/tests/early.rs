@@ -10,7 +10,7 @@ use turborel::diagnostics::{Diagnostics, Event, ReplicaChange};
 use turborel_replication::ReplicaId;
 use turborel_test_support::Scratch;
 
-use super::{addresses, eventually, free_ports, log_node, log_node_telling};
+use super::{addresses, eventually, log_node, log_node_telling, node_ports};
 use crate::cluster::client::LogClient;
 
 /// Counts the links refused as being for a group held by no member here.
@@ -43,7 +43,7 @@ fn a_link_before_its_group_is_created_is_refused_once_and_the_group_commits_once
 fn early_link(io: usize) {
     let scratch = Scratch::new(&format!("early_link_{io}"));
     let runtime = crate::runtime::runtime(Some(io)).unwrap();
-    let nodes = addresses(&free_ports(3));
+    let nodes = addresses(&node_ports(3));
     let refused = Arc::new(AtomicUsize::new(0));
     let first = log_node(&scratch, &runtime, (1, &nodes));
     let second = log_node_telling(&scratch, &runtime, (2, &nodes), Some(Box::new(Refusals(Arc::clone(&refused)))));

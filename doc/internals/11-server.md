@@ -422,6 +422,12 @@ connection. Begun after, it waits alone, and a close ends it by stopping
 the node. Nothing a replica's commit waits on takes that turn, neither
 the driver's stepping job nor the links, so no other change holding it
 can close such a circle, and one waiting behind it ends as it does.
+The default's work begins later still, once the server follows the
+memory limit, as following sets the defaults the limit gives and is the
+last change of the definitions it makes before it takes connections
+(D3450). Begun before, the first member of a new group, which serves at
+once and alone, would hold the turn and the server would never become
+ready.
 
 Closing one sets it closing before it ends its connections, and a
 connection that enters a database looks whether it is closing only once
@@ -442,7 +448,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023 and D3215 in RULES.md.
+  D3021, D3023, D3215 and D3450 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
