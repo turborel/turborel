@@ -106,7 +106,7 @@ struct CallingBack {
 }
 
 impl FileSystem for CallingBack {
-    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+    fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
         self.files.open(path, mode)
     }
     fn remove(&self, path: &Path) -> Result<()> {
@@ -171,7 +171,7 @@ struct FailingSync {
 }
 
 impl FileSystem for FailingSync {
-    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+    fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
         self.files.open(path, mode)
     }
     fn remove(&self, path: &Path) -> Result<()> {
@@ -251,4 +251,103 @@ fn a_switch_of_formats_stands_until_its_file_is_made() {
     store.set_formats(hash(), Pipeline::none());
     store.record(b"fourth", 0).unwrap();
     assert_eq!(store.formats_behind(), 0, "the full file's compaction took the new formats");
+}
+
+// A switch killed at each of its steps (RULES.md D3630).
+mod killed;
+
+/// The bytes of the file at `path` of `fs`.
+fn bytes_of(fs: &Arc<dyn FileSystem>, path: &Path) -> Vec<u8> {
+    let file = fs.open(path, OpenMode::ReadOnly).unwrap();
+    let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
+    file.read_exact_at(&mut bytes, 0).unwrap();
+    bytes
+}
+
+/// Writes `bytes` as the whole file at `path` of `fs`, made anew.
+fn write_whole(fs: &Arc<dyn FileSystem>, path: &Path, bytes: &[u8]) {
+    if fs.exists(path).unwrap() {
+        fs.remove(path).unwrap();
+    }
+    fs.open(path, OpenMode::CreateNew).unwrap().write_all_at(bytes, 0).unwrap();
+}
+
+/// The forms a crash may leave a new catalog file in before its header was
+/// synced, each holding no record. It is empty, one byte, a header cut
+/// short, a header's length of zeros, and a header that is zeros past its
+/// first 64 bytes.
+fn half_made_forms(fs: &Arc<dyn FileSystem>) -> Vec<Vec<u8>> {
+    let scratch = Path::new(DIR).join("scratch");
+    drop(BlockFile::create(&**fs, &scratch, hash(), Pipeline::none(), BlockOptions::default()).unwrap());
+    let header = bytes_of(fs, &scratch);
+    fs.remove(&scratch).unwrap();
+    let len = usize::try_from(HEADER_LEN).unwrap();
+    assert_eq!(header.len(), len);
+    let mut torn = header.clone();
+    torn[64..].fill(0);
+    vec![Vec::new(), header[..1].to_vec(), header[..len.saturating_sub(1)].to_vec(), vec![0; len], torn]
+}
+
+/// Verifies: [DESIGN] RULES.md D3630, D25. A catalog whose other file a
+/// switch left half made opens with its last record, whichever of the two
+/// is the one in use. The half made file is removed, and the catalog takes
+/// records again. The half made forms are empty, one byte, a header cut
+/// short, a header's length of zeros and a header torn after its
+/// first 64 bytes.
+///
+/// Regression test (R-TEST-7). With `catalog.0` empty beside a whole
+/// `catalog.1`, the open was refused as SQLCODE -916, "too short to be a
+/// block file", and the database never opened again.
+#[test]
+fn a_half_made_other_file_is_removed() {
+    for active in 0..2 {
+        let fs = disk();
+        let dir = Path::new(DIR);
+        let store = CatalogFile::create(Arc::clone(&fs), dir.to_path_buf(), (hash(), Pipeline::none())).unwrap();
+        store.record(b"first", COMPACT_AFTER).unwrap();
+        if active == 1 {
+            store.record(b"second", 0).unwrap();
+        }
+        let last = store.last().unwrap();
+        drop(store);
+        for form in half_made_forms(&fs) {
+            write_whole(&fs, &dir.join(name(1 - active)), &form);
+            let reopened = opened(&fs, DIR).unwrap();
+            assert_eq!(reopened.last(), Some(last.clone()), "active {active}, a half made file of {} bytes", form.len());
+            assert!(!fs.exists(&dir.join(name(1 - active))).unwrap(), "the half made file is removed");
+            reopened.record(&last, COMPACT_AFTER).unwrap();
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D3630, D25. A catalog file not a block file
+/// is still refused, as SQLCODE -916, unless it is half made beside a block
+/// file. Alone, an empty file and a header's length of zeros are refused.
+/// Beside a whole file, a file longer than a header that is not a block
+/// file is refused, and so is a header of a hash function not given, as
+/// SQLCODE -910. Nothing refused is removed.
+#[test]
+fn a_damaged_catalog_file_is_still_refused() {
+    let refused = |fs: &Arc<dyn FileSystem>| CatalogFiles.open(&StorePlace::new(fs, Path::new(DIR), &formats())).err().map(|e| e.code);
+    let dir = Path::new(DIR);
+    let len = usize::try_from(HEADER_LEN).unwrap();
+    for alone in [Vec::new(), vec![0; len]] {
+        let fs = disk();
+        write_whole(&fs, &dir.join(name(0)), &alone);
+        assert_eq!(refused(&fs), Some(Code::Corrupt), "a half made file alone, of {} bytes", alone.len());
+        assert!(fs.exists(&dir.join(name(0))).unwrap());
+    }
+    let fs = disk();
+    let store = CatalogFile::create(Arc::clone(&fs), dir.to_path_buf(), (hash(), Pipeline::none())).unwrap();
+    store.record(b"first", COMPACT_AFTER).unwrap();
+    drop(store);
+    let mut longer = bytes_of(&fs, &dir.join(name(0)));
+    longer[0] ^= 1;
+    write_whole(&fs, &dir.join(name(1)), &longer);
+    assert_eq!(refused(&fs), Some(Code::Corrupt), "a damaged file longer than a header");
+    let other: Arc<dyn HashFunction> = Arc::new(Crc::new(crate::hash::crc::CRC32_ISO_HDLC).unwrap());
+    fs.remove(&dir.join(name(1))).unwrap();
+    drop(BlockFile::create(&*fs, &dir.join(name(1)), other, Pipeline::none(), BlockOptions::default()).unwrap());
+    assert_eq!(refused(&fs), Some(Code::Api), "a header of a hash function not given");
+    assert!(fs.exists(&dir.join(name(0))).unwrap() && fs.exists(&dir.join(name(1))).unwrap(), "nothing removed");
 }

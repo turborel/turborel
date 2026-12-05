@@ -442,3 +442,35 @@ fn every_durable_file_is_exported() {
     assert_eq!(db.export_manifest().unwrap(), manifest);
     assert_eq!(Database::new().export_manifest().err().map(|e| e.code), Some(Code::Api));
 }
+
+/// Verifies: [DESIGN] RULES.md D3510. What a database's directory holds of
+/// its node's own is never exported: the node's certificates and key in
+/// `tls/`, a database's own configuration file, and the requests an
+/// offline command stages on a member and their outcome, beside the lock
+/// and the member file. The manifest is the same with each there, and a
+/// file of no kind the database knows is refused still (SQLCODE -910).
+/// Regression test (R-TEST-7): `tls/ca.pem`, which `turboreld tls init`
+/// writes, was refused as a file of no kind known, so BACKUP DATABASE and
+/// the state transfer that seeds a new member failed on such a directory.
+#[test]
+fn a_node_s_own_files_are_never_exported() {
+    let scratch = Scratch::new("replicated-node-files");
+    let dir = scratch.path("db");
+    let db = Database::new();
+    db.open_files(&os(), &dir, &OpenOptions::default()).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+    db.checkpoint().unwrap();
+    let manifest = db.export_manifest().unwrap();
+    std::fs::create_dir_all(dir.join("tls")).unwrap();
+    for own in ["tls/ca.pem", "tls/chain.pem", "tls/key.pem", "turboreld.toml", "owner-recovery", "owner-recovery-outcome", "alone"] {
+        std::fs::write(dir.join(own), b"the node's").unwrap();
+    }
+    std::fs::write(dir.join("member"), b"1=localhost:7423\n").unwrap();
+    assert_eq!(db.export_manifest().unwrap(), manifest);
+    assert!(turborel::db::export::NODE_FILES.contains(&"tls"));
+    std::fs::write(dir.join("tls.pem"), b"state").unwrap();
+    let refused = db.export_manifest().unwrap_err();
+    assert_eq!(refused.code, Code::Api);
+    assert!(refused.msg.contains("tls.pem"), "{refused}");
+    db.close().unwrap();
+}

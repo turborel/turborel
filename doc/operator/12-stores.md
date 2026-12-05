@@ -25,14 +25,30 @@ whole is opened again on another machine from the store alone, and
 recovered as after a crash.
 
 A store tells no opener whether another still runs. The newest opener
-of a directory takes it, and an older one is fenced: its next commit is
-refused, SQLCODE -915, so it never writes over the newer's.
+of a directory takes it, and an older one is fenced, so it never writes
+over the newer's. The older's next commit finds the directory taken and
+is answered as a commit in doubt, SQLCODE -922 and SQLSTATE 08007, with
+the store's refusal, SQLCODE -915, beneath it. Its client learns the
+commit's fate from the newer opener, which never holds it. An older
+opener that commits nothing learns it is fenced by looking at the store
+each STORAGE.FENCE_CHECK_MS, a second by default, for the newer's claim.
+From the moment it learns, by either way, it tells the `fenced` event
+once ([Diagnostics](08-diagnostics.md)) and refuses every statement,
+reads too, with SQLCODE -917 and SQLSTATE TBS01, as its cache may hold
+what the newer opener has changed since. It serves nothing more until
+it is stopped. Its SERVER view is refused with the rest, as a removed
+member's is. SERVER's STORE_STATE is HOLDING while the database holds
+its directory. A fenced database is seen by its `fenced` event and the
+server's log, and, when it is served beside a server's default, by the
+default's owner in INFORMATION_SCHEMA.DATABASES, whose STORE_STATE reads
+FENCED ([Several databases in one server](03-databases.md#several-databases-in-one-server)).
 
 | Setting | Takes effect | What it says |
 |---|---|---|
 | STORAGE.STORE | at the next start | the store's location; empty keeps the files in the directory |
 | STORAGE.CACHE_BYTES | at once | the bytes of the cache, reserved of MEMORY.BUDGET_BYTES, grown or shrunk while the database runs |
 | STORAGE.RETAIN_SECONDS | at once | how long each checkpoint is kept for copies, with the log after it |
+| STORAGE.FENCE_CHECK_MS | from the next look | how often an opener looks whether a newer one took its directory |
 
 The cache holds what was read and what was written and not yet synced.
 Past its bound, unsynced writes are put early and the reads least used
@@ -164,6 +180,14 @@ of the database, and the database it is a copy of if it is one, with the
 checkpoint and branch point of the log, the copy's timeline, when it was
 made, and whether it was opened yet
 ([The Information Schema](../sql/07-information-schema.md)).
+
+INFORMATION_SCHEMA.SERVER shows, of a database kept in a store, whether
+it holds its directory, the bytes its cache holds with its hits and
+misses, and the objects it read, put, listed and removed with the bytes
+put ([The server's counts](11-monitoring.md#the-servers-counts)).
+INFORMATION_SCHEMA.DATABASES on a server's default shows the same claim
+of each database served beside it, HOLDING or FENCED, so a database
+fenced, which reads nothing of its own, is seen from the default.
 
 INFORMATION_SCHEMA.RETAINED_HISTORY shows the bytes the store keeps of
 the database's history, the checkpoints kept but the newest in

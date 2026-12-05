@@ -4,6 +4,7 @@
 //! (`state.rs`).
 
 mod bound;
+mod fenced;
 mod more;
 mod spatial;
 mod state;

@@ -52,6 +52,7 @@ mod keys;
 #[cfg(unix)]
 mod member_hangup;
 mod node_settings;
+mod node_tls;
 mod password_file;
 // SIGHUP is Unix's.
 #[cfg(unix)]

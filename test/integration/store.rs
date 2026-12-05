@@ -3,7 +3,8 @@
 //! says (`faults.rs`). The tests run a database with its files there and
 //! only its cache local, check the file system's contract and the store's
 //! fencing, and make, open and drop copies of a database as of a point.
-//! They crash each step and race the sweep of versions against copies.
+//! They crash each step and race the sweep of versions against copies,
+//! and fence an opener another claimed the store from (`claims.rs`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use crate::common::Scratch;
 use crate::database::{LockingEngine, small_pool};
 
 mod backend;
+mod claims;
 mod copies;
 mod crashes;
 mod faults;

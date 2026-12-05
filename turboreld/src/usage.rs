@@ -32,12 +32,15 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
 
 User commands, on a database no server holds; a password is typed, or read from
 standard input or --password-file:
-  user add NAME [--owner | --monitor]
-                            a user, the database's owner, or granted MONITOR, if asked
+  user add NAME [--owner | --monitor | --certificate]
+                            a user, the database's owner, granted MONITOR, or signing in
+                            by certificate alone, no password read, if asked
   user password NAME        a user's new password
   user drop NAME            drop a user
   user owner NAME           make a user the database's owner
-  user grant NAME ROLE      grant a user MONITOR or BACKUP, as the owner
+  user grant NAME ROLE      grant a user MONITOR, BACKUP, USER_ADMIN, REPLICATION_ADMIN or
+                            OPERATOR, as the owner
+  user protect NAME         protect a user from every holder of USER_ADMIN
   user list                 every user, the owner marked
   user recover              the owner's new password, its old one lost; on a member of a
                             replica group, stopped, staged for the group's primary to log

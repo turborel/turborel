@@ -440,7 +440,11 @@ other bytes (D2721).
 
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
-taken is fenced (D1534). A bounded cache of what is read, reserved of the
+taken is fenced (D1534). A claimant that commits nothing looks at the
+newest manifest on a job of its own, and finds a newer epoch there
+(D3540). Once fenced either way it serves no statement, not even a read,
+as its cache may hold what the newer claimant has changed since (D3541).
+A bounded cache of what is read, reserved of the
 budget, keeps the hot chunks (D1535), and the files never synced stay on
 the local file system (D1536). Because no object is ever changed, a kept
 checkpoint's manifest reads every page as that checkpoint wrote it,

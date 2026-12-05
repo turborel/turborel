@@ -1327,6 +1327,13 @@ as the core of its verification approach (§8).
 | D3213 | A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly |
 | D3214 | TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike |
 | D3215 | `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them |
+| D3510 | What a database's directory holds of its node's own is never the database's state, so an export, a backup and a state transfer leave it behind and a restore makes none |
+| D3511 | A node started as a member over a directory whose log is no replica's journal is refused, saying how a database kept alone becomes a member |
+| D3512 | The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers |
+| D3513 | `--set` reads digits, a period and digits as an exact number of that text, so a text setting or a choice takes the text as written |
+| D3514 | `turboreld user add NAME --certificate` adds a user that signs in by certificate alone, no password read |
+| D3515 | `turboreld user grant` grants every role of every database, USER_ADMIN, REPLICATION_ADMIN and OPERATOR beside MONITOR and BACKUP |
+| D3516 | `turboreld user protect NAME` protects a user from every holder of USER_ADMIN, as the owner's ALTER USER ... PROTECTED |
 | D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
 | D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 | D3270 | A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting |
@@ -1406,7 +1413,11 @@ as the core of its verification approach (§8).
 | D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
 | D3533 | The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation |
 | D3534 | A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own |
+| D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
+| D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
+| D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
+| D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
 
@@ -41549,6 +41560,136 @@ rcgen, which the tests used for their certificates (D26), makes them.
 It signs through aws-lc-rs, the one cryptography the project uses, and
 is now a dependency of `turboreld` too, recorded in D3 and D26.
 
+#### D3510. What a database's directory holds of its node's own is never the database's state, so an export, a backup and a state transfer leave it behind and a restore makes none
+
+An export lists every file of the database's directory, and refuses a
+file of no kind the file manager knows, so no state is left behind
+(D57). `turboreld tls init` writes the node's certificates and key in
+the directory's `tls/` (D3215), which are of no such kind, so BACKUP
+DATABASE of such a database was refused, and so was the state transfer
+that seeds a new member from such a primary, which serves the same
+export. The same held of a database's own configuration file, which a
+database served beside the default keeps in its directory (D1551), and
+of the requests an offline command stages on a member and their outcome
+(D2910, D2914, D3272).
+
+None of these is the database's state. Each names the node, holds its
+secrets or asks it to do something as it starts, and a copy of the
+database on another node must not take it. So the core keeps their
+names in one list, `NODE_FILES` (`src/db/export.rs`), with the lock and
+the member file the export already passed over (D2932), and the export
+passes over every path whose first part is one of them. A backup holds
+none, a restore makes none, and a member installing a state transfer
+takes none and keeps its own, as the install removes only the state's
+files. The server's crates take these names from the core, so each is
+written once.
+
+A restored database's settings are those of the database backed up, so
+with SERVER.TLS on its SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY name
+the files of the node it was backed up on. The restored node runs `tls
+init` on its directory, which makes certificates of its own and names
+them, or is given its own files as it starts. A file of no kind known
+outside the list is refused as before.
+
+#### D3511. A node started as a member over a directory whose log is no replica's journal is refused, saying how a database kept alone becomes a member
+
+`turboreld tls init` over a directory not there yet, or a user command,
+makes a database kept by no group, whose `log/` is the database's own
+log. Started with REPLICATION.REPLICA set, the node read that log as its
+replica's journal, and failed with "a stored replication journal entry
+is malformed", SQLSTATE TB916, saying nothing of why. The manual
+promises that a node started over its files is made from them, and that
+a database running alone becomes a group in place, by ALTER DATABASE
+REPLICATION MEMBERS (D2930), so such a directory is not to become a
+member by its start.
+
+A journal on files is the core's file log, which checks each block by
+its checksum as it reads it. So an entry that is no journal's entry was
+written by something other than a journal, not torn or damaged, and
+that is a database's own log. The group's log storage so turns a
+journal that cannot be read as one, as it opens the file log of the
+directory's `log/`, into a refusal, SQLCODE -910, that says the log is
+no replica's journal, names the entry that showed it, and says that a
+database kept alone becomes a member by ALTER DATABASE REPLICATION
+MEMBERS and that a new member starts over an empty directory
+(`replication/src/driver/log/storage.rs`). Nothing is written before the
+refusal, so the directory is left as it was and serves started as
+itself. No mark is added to tell a member's directory from one alone,
+as members made before it would lack the mark.
+
+#### D3512. The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers
+
+RFC 5280 asks that a certificate not self-signed name its issuer's key
+by an Authority Key Identifier (§4.2.1.1), and that an authority name
+its own key by a Subject Key Identifier (§4.2.1.2), which it asks of an
+end entity too, as a SHOULD. The server's certificate `tls init` made
+had neither, and a client's TLS that checks certificates strictly, as
+the default context of some languages does, refused it. So the
+authority's certificate carries both, its Authority Key Identifier its
+own key's, which §4.2.1.1 allows of a self-signed one, and the server's
+carries its own key's Subject Key Identifier and the authority's as its
+Authority Key Identifier, with basic constraints, critical, that say it
+is no authority. Each identifier is rcgen's, a truncated SHA-256 of the
+key. Certificates made before keep working with every client that took
+them, and are made again with the identifiers by removing the directory
+and running `tls init` again.
+
+#### D3513. `--set` reads digits, a period and digits as an exact number of that text, so a text setting or a choice takes the text as written
+
+`--set NAME=VALUE` cannot tell a setting's kind as it reads, and read a
+value with a period as an approximate number. A choice refuses a
+number, and the text of an approximate number is written with an
+exponent, so `--set SERVER.TLS_LEAST_VERSION=1.2` was refused as 1.2E0,
+though D3110 says the least version's words are taken. So a value of an
+optional sign, digits, a period and digits is read as an exact number,
+of the scale its fraction's digits are, whose text is the value as
+written, a last zero kept. A text setting or a choice that refuses the
+number takes its text, as D3110 has a whole number taken, so 1.2 is the
+word 1.2 and REPLICATION.LISTEN=1.50 the text 1.50. A number's setting
+keeps the number, and a whole number's setting takes one with no
+fraction, 3.0 as 3, and refuses another. A value with an exponent, or a
+period with no digit on a side, is approximate as before, and one of
+more digits than an exact number holds too. The configuration file is
+TOML, whose float is a float, so a choice there is written as a string,
+as before.
+
+#### D3514. `turboreld user add NAME --certificate` adds a user that signs in by certificate alone, no password read
+
+A service that signs in by certificate (D2734) had no user an operator
+could make before its database was first served, as `user add` makes
+users of passwords and reads one. So `user add NAME --certificate`
+makes the user as CREATE USER NAME CERTIFICATE does, through the host
+program's API (`Database::create_user_signing_in`), keeping no verifier,
+and reads no password. As `user add`, it needs no owner, and the first
+user of a database with no owner owns it (D43). It says `user NAME
+added, signing in by certificate`. It is not combined with `--owner` or
+`--monitor`, as each of those reads a password.
+
+#### D3515. `turboreld user grant` grants every role of every database, USER_ADMIN, REPLICATION_ADMIN and OPERATOR beside MONITOR and BACKUP
+
+D2484 let `user grant` give MONITOR and BACKUP alone. A host that runs
+the database for its owner sets up, before the first start, the users
+that manage users, the group and the node, which hold USER_ADMIN
+(D2740), REPLICATION_ADMIN (D2950) and OPERATOR (D3002). Each is a role
+of every database, granted by the owner as MONITOR and BACKUP are. So
+`user grant NAME ROLE` takes any of the five, the predefined roles
+(`catalog::predefined`), and grants it as D2484 says, by GRANT run as
+the owner and committed, so the right is the one the owner gives in
+SQL and the core's rules for each role hold. Any other role is refused,
+saying which are taken.
+
+#### D3516. `turboreld user protect NAME` protects a user from every holder of USER_ADMIN, as the owner's ALTER USER ... PROTECTED
+
+A service's own user is protected from the holders of USER_ADMIN by the
+owner (D3062), which an operator setting a node up could not do with no
+session. So `user protect NAME` protects the user through the host
+program's API (`Database::set_protected`), which D3062 lets protect any
+user, as the owner may, and says `user NAME protected`. A user protected
+already stays so, and a name of no user is refused. Taking protection
+away offline is not given. USERS.PINNED keeps a pinned user protected
+from every SQL statement (D3380), and a command that took protection
+away through the API would pass over the pin.
+
 #### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
 
 A member is named by `localhost` and a port fixed before it starts, as
@@ -42923,6 +43064,95 @@ and the next statement refused as the connection lost, with nothing
 sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
 at version 1.
 
+#### D3540. A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there
+
+A claimant learned it was fenced only as its next commit found the
+manifest's number taken (D1534). One that committed nothing never
+learned it, and served reads from its cache of a state the newer opener
+had moved past. Now the job `turborel-fence`, asked for as a database
+on a store opens, lists the space's manifests each STORAGE.FENCE_CHECK_MS
+(`Space::confirm`, `Versions::confirm_claim`). A manifest numbered past
+its last commit's is read, and if its epoch is another's the space is
+fenced. One of its own epoch is its own commit, put and not yet taken as
+durable, so the look takes no turn of the commits. The job then asks the
+file manager whether the lock is held, which notes the claim lost
+(D3541), and asks to run no more. While the claim holds it asks again a
+period later, by the setting as it is then.
+
+The period is derived, not measured, as nothing about the database
+moves its best value. It bounds how long an idle claimant may serve a
+read after another claimed its space, and costs one listing a period,
+with a read only when a manifest is past its own. At a second that is
+86,400 listings a day of one prefix, far within what an object store
+serves, and a client moving to the newer opener spends about that long
+connecting and logging in, so few stale reads come past it. Each halving
+of the period doubles the listings for a window that the client's own
+move already spans. The setting takes from a millisecond, for a test or
+an operator who pays for listings to shorten the window, and is the
+database's, read at each look. A compute node of a cluster lists only
+its own manifests past the one it pinned, so its look always holds
+(D3107). The test of the space claims it twice and looks
+(`disk/store/space.rs`), and the integration test opens one store twice
+and waits for the idle first opener to refuse a read
+(`test/integration/store/claims.rs`).
+
+#### D3541. A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt
+
+A fenced claimant refused its writes (D56, D1534) but went on serving
+reads from its cache, so a client that never wrote read a state another
+opener had changed. Its next commit found the manifest's number taken,
+and since a failed sync of the log leaves every commit after it in doubt
+(D441), it was answered SQLCODE -922, SQLSTATE 08007, with the store's
+-915 beneath, though the manual said -915. That answer stays, as a
+failed sync is in doubt whatever its cause, and the manual now says so.
+
+The file manager notes a lock of a file system that keeps versions as a
+store's claim. The claim is found lost by a change the fence refuses, by
+a sync that fails, which then asks the lock's test, or by the fence job
+(D3540). The first finding tells `Event::Fenced`, a warning, once. From
+then on every call of every session is refused as it enters, by one
+flag read on the registry the snapshot holds, with SQLCODE -917 and
+SQLSTATE TBS01, a state of Turborel's class beside a removed member's
+TBR04 (D3331), so a client tells it apart and connects to the newer
+opener. Reads are refused because the cache may hold any page the newer
+opener has since changed, and no read can tell which. The database
+serves nothing until it is stopped, its Information Schema views
+included, as a removed member serves none of its own either. So a
+fenced database is seen by its `fenced` event, the server's log, and,
+when it is served beside a server's default, by the default's
+INFORMATION_SCHEMA.DATABASES, whose STORE_STATE asks the same test as
+SERVER's (D1551). The server's test serves a database on a store beside
+the default, fences it, and reads FENCED there while the fenced
+database's own SERVER read is refused with TBS01
+(`server/test/databases.rs`). A lock of a directory keeps its
+meaning, as a crashed test process's lock taken over leaves the old
+handle's reads to the tests that use them. The integration tests open
+one store twice, commit on the first after the second claimed it, read
+08007, then TBS01 for a read and a write of any session, and the event
+once (`test/integration/store/claims.rs`).
+
+#### D3542. INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed
+
+An operator of a database on a store had no count of what the store
+did, nor of whether the database still held it. SERVER now shows
+STORE_STATE, HOLDING or FENCED, and STORE_CACHE_BYTES,
+STORE_CACHE_HITS, STORE_CACHE_MISSES, STORE_GETS, STORE_PUTS,
+STORE_BYTES_PUT, STORE_LISTS and STORE_DELETES, each NULL off a store.
+The file system wraps its store in `Counted`, each of whose calls adds
+to an atomic of its own with no lock, a cost lost beside the call of the
+store it counts (`disk/store/counts.rs`). The cache counts its hits and
+misses under the lock its find takes already. A put counts
+once its upload is finished, an abandoned one not, and the bytes put are
+those written to uploads. The counts begin as the file system is made
+and are not kept. STORE_STATE asks the lock's test as it is read, so a
+row read as the claim is lost shows FENCED, though no statement runs on
+such a database after, and the default's DATABASES shows it from then
+on (D3541). `Database::counted` gives the same as
+`DatabaseCounts::store` and `store_state`. The unit tests count a
+store's calls and the cache's finds, and the server's test reads the
+columns of a database on a store and of one off it
+(`server/test/shown.rs`).
+
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 
 A staged owner recovery replaces only the owner's verifier its member
@@ -42954,6 +43184,49 @@ The test stops a backup, stages a recovery in its directory, has the
 primary set the owner another password, and starts the backup again
 with ticks long enough that it catches up before its first look
 (`server/test/owner_recovery_replicated.rs`).
+
+#### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
+
+The built-in catalog store writes each image to one of two block files
+and, once that one is full, writes the next alone to the other, made
+anew (D25). The switch makes the new file, writes and syncs its header
+and syncs the directory, appends the image and syncs the file, syncs the
+directory, removes the old file and syncs the directory again. Opening
+took the file whose last record is the later and removed the other, but
+required both to be block files. A process killed after the new file was
+made and before its header was written left it empty, and a crash before
+the header was synced could leave it short or holding zeros. Each open
+after was refused, SQLCODE -916, "too short to be a block file", start
+after start, for a lone database and for a member of a group alike.
+
+A file shorter than a header, or no longer than one and not a block
+file, holds no record. The header is synced before any record is
+appended, so a file whose header did not survive was never given its
+record. The old file is removed only once the new one holds its record
+and is synced with its directory, so while the new file is half made the
+old still holds every record, the last included. So opening, as the
+log's open treats a segment a rotation left half made (D25), now removes
+a catalog file it cannot open as a block file, SQLCODE -916, whose
+length is at most a header's, provided the other file opens. Choosing
+the file to keep is otherwise unchanged. The removal is synced with the
+directory. A file of that kind alone is still refused, since nothing
+then shows it to be the remains of a switch rather than the only copy of
+the catalog damaged. A file longer than a header that is not a block
+file, and a header naming a hash function not given (SQLCODE -910), are
+refused as before and nothing is removed, since a completed new file is
+always longer than a header and could be the newer catalog. The switch
+itself is unchanged, with no rename and no new file name, and the
+catalog's format is unchanged. A test stops the switch at each of its
+steps, as a killed process leaves the files, and opens the catalog
+again. The image before the switch stands until the new file holds the
+switch's image whole, which stands at every later step
+(`db/catalog_file/tests/killed.rs`). Unit tests open a catalog beside
+each half made form of the other file, empty, one byte, a header cut
+short, zeros and a torn header, in either direction, and show the
+refusals (`db/catalog_file/tests.rs`). A database stopped without
+closing beside an empty other catalog file opens with every committed
+row, and an empty catalog file alone is refused
+(`test/integration/reopen.rs`).
 
 ## 2. Project layout
 

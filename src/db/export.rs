@@ -11,7 +11,10 @@
 //! files, each with its length and owner, as the last checkpoint left
 //! them. It leaves out the log's and the catalog's files, which their own
 //! stores carry, and the mark of running, which the image recorded not
-//! clean carries (RULES.md D1164). The export holds the checkpoints' turn
+//! clean carries (RULES.md D1164). It leaves out too what is the node's
+//! own and never the database's state (`NODE_FILES`, RULES.md D3510), as
+//! the node's certificates and key, so no backup or member installing
+//! the export takes them. The export holds the checkpoints' turn
 //! for its life (`Database::export`), so no checkpoint changes the data
 //! file meanwhile. The turn is held shared, so several replicas fetch at
 //! once.
@@ -45,6 +48,39 @@ use crate::txn::Persistence;
 /// of the log's kind, so a replica installing the export writes it into
 /// its log and not among its files.
 pub const RECORDS_FILE: &str = "log/export.records";
+
+/// \[DESIGN\] The directory, within a database's, of its node's own
+/// certificates and key, which `turboreld tls init` writes (RULES.md
+/// D3215, D3510).
+pub const TLS_DIRECTORY: &str = "tls";
+/// \[DESIGN\] The configuration file of a database a server serves
+/// beside its default, in its directory (RULES.md D3510).
+pub const OWN_CONFIG: &str = "turboreld.toml";
+/// \[DESIGN\] The request of an owner recovery an offline command
+/// stages in a member's directory (RULES.md D2910).
+pub const OWNER_RECOVERY_REQUEST: &str = "owner-recovery";
+/// \[DESIGN\] The outcome of the latest owner recovery staged on a
+/// member, beside its request (RULES.md D3272).
+pub const OUTCOME_FILE: &str = "owner-recovery-outcome";
+/// \[DESIGN\] The request to start a member as a new group of one
+/// (RULES.md D2914).
+pub const ALONE_REQUEST: &str = "alone";
+
+/// \[DESIGN\] What a database's directory holds of its node's own, never
+/// of the database's state, by the first part of its path within the
+/// directory (RULES.md D3510). Each names the node, holds its secrets or
+/// asks it to do something as it starts, so an export leaves it behind,
+/// and neither a backup nor a member installing the export takes it.
+/// They are the lock, the member file (RULES.md D2932), the node's
+/// certificates and key, a database's own configuration file, and the
+/// requests an offline command stages on a member and their outcome.
+pub const NODE_FILES: [&str; 7] = [LOCK, MEMBER_FILE, TLS_DIRECTORY, OWN_CONFIG, OWNER_RECOVERY_REQUEST, OUTCOME_FILE, ALONE_REQUEST];
+
+/// Whether `within`, a path within a database's directory, is of its
+/// node's own (`NODE_FILES`).
+fn node_own(within: &Path) -> bool {
+    within.components().next().is_some_and(|first| NODE_FILES.iter().any(|own| first.as_os_str() == *own))
+}
 
 /// The records of an export's file `RECORDS_FILE` encoded. The position
 /// before the first comes first, then each record's position and bytes.
@@ -239,8 +275,8 @@ fn manifest(files: &DatabaseFiles) -> Result<Vec<ExportedFile>> {
     let mut listed = Vec::new();
     for path in walk(fs, dir)? {
         let within = path.strip_prefix(dir).unwrap_or(&path);
-        // The member file names this node, not the state (RULES.md D2932).
-        if within == Path::new(LOCK) || within == Path::new(MEMBER_FILE) {
+        // The node's own files are not the state (RULES.md D2932, D3510).
+        if node_own(within) {
             continue;
         }
         let kind = FileKind::of(within);

@@ -52,7 +52,8 @@ The commands do these things.
   a certificate it signs for the server, of this machine's loopback and
   each `--name`, and turns SERVER.TLS on with them, so a client trusting
   PATH/tls/ca.pem verifies the server by its default
-  ([TLS](06-network.md#tls)).
+  ([TLS](06-network.md#tls)). PATH/tls is the node's own, which no
+  backup or member fetching the database takes.
 - `--restore` restores a backup of TARGET into PATH, a directory not
   there yet. `--verify-backup` checks a backup without restoring it.
   Either takes the one `--backup` names. Otherwise `--verify-backup`

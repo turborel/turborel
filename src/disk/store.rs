@@ -35,6 +35,7 @@
 //! * `collect` sweeps the objects nothing names.
 //! * `history` counts the bytes of the checkpoints kept but the newest,
 //!   as each sweep walks and once after opening.
+//! * `counts` counts the store's calls and the cache's hits and misses.
 //! * `moved` moves or removes a whole space.
 //! * `restoring` marks a space a restore makes until it is whole.
 
@@ -44,6 +45,7 @@ use std::sync::{Arc, Mutex};
 
 mod cache;
 mod collect;
+mod counts;
 mod file;
 mod frame;
 mod handle;
@@ -60,6 +62,7 @@ mod sync;
 mod tree;
 mod versions;
 
+pub use counts::StoreCounts;
 pub use frame::STORE_FORMAT;
 #[cfg(feature = "test-hooks")]
 pub use history::hold_walk;
@@ -97,8 +100,10 @@ pub struct StoreOptions {
 
 /// \[DESIGN\] What every handle of a store's file system shares.
 pub(crate) struct Shared {
-    /// The store.
+    /// The store, its calls counted.
     pub(crate) store: Arc<dyn BackupTarget>,
+    /// The same store, for its counts (`counts.rs`).
+    counted: Arc<counts::Counted>,
     /// The local cache.
     pub(crate) cache: Cache,
     /// The local file system of files never synced.
@@ -132,8 +137,11 @@ impl StoreFileSystem {
             r.stand();
             r
         });
+        let counted = Arc::new(counts::Counted::over(store));
+        let target: Arc<dyn BackupTarget> = Arc::<counts::Counted>::clone(&counted);
         let shared = Shared {
-            store,
+            store: target,
+            counted,
             cache: Cache::new(options.cache_bytes),
             local: options.local,
             spaces: Mutex::new(BTreeMap::new()),
@@ -152,6 +160,14 @@ impl StoreFileSystem {
     /// The bound of its cache.
     pub fn cache_limit(&self) -> usize {
         self.shared.cache.limit()
+    }
+
+    /// \[EXTENSION\] What it counted of its work, as SERVER shows it
+    /// (RULES.md D3542).
+    pub fn counts(&self) -> StoreCounts {
+        let (cache_hits, cache_misses) = self.shared.cache.hits_and_misses();
+        let cache_bytes = u64::try_from(self.shared.cache.held()).unwrap_or(u64::MAX);
+        StoreCounts { cache_bytes, cache_hits, cache_misses, ..self.shared.counted.now() }
     }
 
     /// \[DESIGN\] Makes its cache hold `bytes` at most, as
