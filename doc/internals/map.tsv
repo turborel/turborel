@@ -771,7 +771,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	85c715c9a205eeb4	
+12-replication	chapter	-	c1176059cef64fa8	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -969,7 +969,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	839abdfd2b8528c4	
+14-cluster	chapter	-	658cd2ca712447d4	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -989,7 +989,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3425	aeaf28310536e069	
 14-cluster	decision	D3600	79b7e239560d393a	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3601	baf797fc7bb2681b	the chapter cited the seeding decisions already, and only their rows were missing
-14-cluster	decision	D3602	4d5f6972060db689	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3602	c4adc7ee02d529d3	
 14-cluster	decision	D3603	110bc8d3a5a77c99	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3604	71962578683c674b	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3605	5d41da6741e99988	
