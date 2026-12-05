@@ -176,7 +176,7 @@ fn branches_commit_in_global_order() {
     prepared(&db, "b", 10, &["UPDATE T SET V = 20 WHERE K = 2"]);
     let (told, done) = mpsc::channel();
     let b = {
-        let db = db.clone();
+        let (db, told) = (db.clone(), told.clone());
         thread::spawn(move || {
             db.commit_branch(b"b", 11).unwrap();
             told.send("b").unwrap();
@@ -185,7 +185,6 @@ fn branches_commit_in_global_order() {
     assert!(done.recv_timeout(Duration::from_millis(200)).is_err(), "b waits for a, undecided");
     let a = {
         let db = db.clone();
-        let told = told.clone();
         thread::spawn(move || {
             db.commit_branch(b"a", 12).unwrap();
             told.send("a").unwrap();

@@ -15,6 +15,7 @@ fn open() -> Open {
         preserving: false,
         made: crate::hash::xxhash::Xxh3Set::default(),
         adopted: crate::hash::xxhash::Xxh3Set::default(),
+        prepared: false,
     }
 }
 
