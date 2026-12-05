@@ -70,6 +70,7 @@ pub struct Interval {
 
 impl Interval {
     /// \[EXTENSION\] Every key.
+    #[must_use]
     pub fn every() -> Interval {
         Interval { low: Vec::new(), high: None }
     }
@@ -85,6 +86,7 @@ impl Interval {
     }
 
     /// \[EXTENSION\] The keys both it and `other` hold, empty if none.
+    #[must_use]
     pub fn meet(&self, other: &Interval) -> Interval {
         let low = self.low.clone().max(other.low.clone());
         let high = match (&self.high, &other.high) {

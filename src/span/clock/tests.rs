@@ -36,5 +36,5 @@ fn a_clock_names_ranges_below_most_ranges_alone() {
     assert_eq!(Hybrid::new(MOST_RANGES).unwrap_err().code, Code::Unsupported);
     let clock = Hybrid::new(7).unwrap();
     let far = clock.now(Duration::from_secs(u64::MAX));
-    assert_eq!(far, (u64::MAX & !RANGE_MASK) | 7);
+    assert_eq!(far, !RANGE_MASK | 7);
 }

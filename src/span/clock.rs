@@ -68,7 +68,7 @@ impl Hybrid {
         let micros = u64::try_from(since_epoch.as_micros()).unwrap_or(u64::MAX);
         let counts = micros.checked_div(COUNT_MICROS).unwrap_or(micros);
         // A wall clock past what a reading holds reads as the greatest.
-        let wall = (counts.checked_mul(RANGE_SPAN).unwrap_or(u64::MAX) & !RANGE_MASK) | self.range;
+        let wall = (counts.saturating_mul(RANGE_SPAN) & !RANGE_MASK) | self.range;
         let mut last = self.last.load(Ordering::Acquire);
         loop {
             let next = wall.max((last.saturating_add(RANGE_SPAN) & !RANGE_MASK) | self.range);
