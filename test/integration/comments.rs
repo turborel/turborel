@@ -192,7 +192,11 @@ fn a_remark_goes_with_its_object_and_follows_a_rename() {
     ];
     committed(&db, "ANN", &remarked);
     committed(&db, "ANN", &["COMMENT ON INDEX IX IS 'ix'"]);
-    committed(&db, "ANN", &["DROP TABLE LOOSE RESTRICT", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK RESTRICT", "CREATE ROLE CLERK"]);
+    committed(
+        &db,
+        "ANN",
+        &["DROP TABLE LOOSE RESTRICT", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK RESTRICT", "CREATE ROLE CLERK"],
+    );
     assert_eq!(remark(&db, "ANN", "TABLES WHERE TABLE_NAME = 'LOOSE'"), ["-"], "LOOSE made again");
     assert_eq!(remark(&db, "ANN", "APPLICABLE_ROLES WHERE ROLE_NAME = 'CLERK'"), ["-"], "CLERK made again");
     db.session("ANN").run("DROP INDEX IX").unwrap();
@@ -210,9 +214,10 @@ fn a_remark_goes_with_its_object_and_follows_a_rename() {
     s.run("COMMENT ON TABLE RR IS 'rolled back'").unwrap();
     s.rollback().unwrap();
     assert_eq!(remark(&db, "ANN", "TABLES WHERE TABLE_NAME = 'RR'"), ["r"]);
-    let lib = ["CREATE SCHEMA LIB CREATE TABLE L (K INTEGER)", "COMMENT ON TABLE LIB.L IS 'l'", "COMMENT ON SCHEMA LIB IS 'lib'"];
-    committed(&db, "ANN", &lib);
-    committed(&db, "ANN", &["DROP SCHEMA LIB CASCADE", "CREATE SCHEMA LIB CREATE TABLE L (K INTEGER)"]);
+    let lib = "CREATE SCHEMA LIB AUTHORIZATION ANN CREATE TABLE L (K INTEGER)";
+    db.schema(lib).unwrap();
+    committed(&db, "ANN", &["COMMENT ON TABLE LIB.L IS 'l'", "COMMENT ON SCHEMA LIB IS 'lib'", "DROP SCHEMA LIB CASCADE"]);
+    db.schema(lib).unwrap();
     assert_eq!(remark(&db, "ANN", "TABLES WHERE TABLE_SCHEMA = 'LIB'"), ["-"]);
     assert_eq!(remark(&db, "ANN", "SCHEMATA WHERE SCHEMA_NAME = 'LIB'"), ["-"]);
 }
