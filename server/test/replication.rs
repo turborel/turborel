@@ -166,20 +166,23 @@ fn own_positions(node: &Node) -> String {
     rows(&node.db.session("OWNER"), own).ok().and_then(|r| r.first().cloned()).unwrap_or_default()
 }
 
-/// Whether `primary` applied the log through where it has it committed,
-/// and each of `nodes` applied it through there too, knowing it committed
+/// The applied and committed positions `node` shows of itself.
+fn positions_of(node: &Node) -> Option<(u64, u64)> {
+    let at = own_positions(node);
+    let (applied, committed) = at.split_once(',')?;
+    Some((applied.parse().ok()?, committed.parse().ok()?))
+}
+
+/// Whether each of `nodes` applied the log through where `primary` has
+/// it committed, the primary through there at least, as it applies what
+/// it appends before it is committed, and each knows the log committed
 /// through some of what it applied.
 fn positioned(primary: &Node, nodes: &[Node]) -> bool {
-    let at = own_positions(primary);
-    let Some((held, committed)) = at.split_once(',') else { return false };
-    let Ok(through) = held.parse::<u64>() else { return false };
+    let Some((_, through)) = positions_of(primary) else { return false };
     through > 0
-        && held == committed
-        && nodes.iter().all(|n| {
-            let at = own_positions(n);
-            let Some((h, c)) = at.split_once(',') else { return false };
-            h == held && c.parse::<u64>().is_ok_and(|c| c > 0 && c <= through)
-        })
+        && nodes
+            .iter()
+            .all(|n| positions_of(n).is_some_and(|(applied, committed)| applied >= through && committed > 0 && committed <= applied))
 }
 
 /// Verifies: [EXTENSION] RULES.md D57. Three nodes over TCP with mutual
@@ -234,9 +237,9 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let unknown: Vec<String> = (1..=3).map(|m| format!("{m},-1,-1")).collect();
     assert_eq!(rows(&backup.db.session("OWNER"), lag), Ok(unknown), "a backup knows no lag");
     // [EXTENSION] RULES.md D3577. Each node shows its own positions, and
-    // none of another's. Caught up, every node applied the log through the
-    // same position, the primary has it committed through there, and each
-    // knows it committed through some of it.
+    // none of another's. Caught up, every node applied the log through
+    // where the primary has it committed, and each knows it committed
+    // through some of what it applied.
     let placed = "SELECT IS_SELF FROM INFORMATION_SCHEMA.REPLICAS WHERE APPLIED_LSN IS NOT NULL AND COMMITTED_LSN IS NOT NULL";
     for node in &nodes {
         assert_eq!(rows(&node.db.session("OWNER"), placed), Ok(vec!["YES".to_owned()]), "its own row alone");

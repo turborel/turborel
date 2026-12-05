@@ -42933,8 +42933,9 @@ so sees how far each has come, a backup as a primary. Another member's
 row shows them null, as a node knows another's position only as the lag
 a primary measures (D1489). They are read as the row is, under the
 driver's lock, as the lags are. The test finds each node's own row alone
-showing them, and once caught up every node holding the same position,
-committed on the primary (`server/test/replication.rs`).
+showing them, and once caught up every node having applied the log
+through where the primary has it committed, each knowing it committed
+through some of what it applied (`server/test/replication.rs`).
 
 ## 2. Project layout
 
