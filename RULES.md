@@ -36321,6 +36321,7 @@ the retention durable and then cuts the log, apart from the lock if it
 syncs apart. The log is still never cut before a journal that says so.
 A crash before that sync keeps records the retention let go, which the
 journal holds again, and a window larger than retained is harmless.
+
 #### D3500. A journal's retention never cuts its last state or the mark of the first record kept, writing the state again past the cut
 
 The protocol's state, its view, configuration and commit, is written to
