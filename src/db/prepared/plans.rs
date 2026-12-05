@@ -35,6 +35,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
+use super::super::compiled::plans_listed as listed;
 use super::super::merge::Inserting;
 use super::super::write::{Target, Written};
 use super::super::{Call, Cursor, Session, State};
@@ -404,7 +405,8 @@ impl Keeping<'_> {
             return self.learn((columns, logical), Learning::default(), params.dynamic_values());
         }
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
-        let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?);
+        let described = listed::query(self.st, &logical, None);
+        let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?.described_by(described));
         self.keep(|k| k.physical = Physical::Fixed(Arc::clone(&plan), Arc::clone(&reads), None))?;
         Ok((columns, Run::Point(plan), reads, params.dynamic_slots()))
     }
@@ -445,7 +447,8 @@ impl Keeping<'_> {
                     return self.learn_write(w, Learning::default(), slots);
                 }
                 let reads: Arc<[QualifiedName]> = w.rows.tables().into();
-                let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?);
+                let described = listed::written(self.st, &w.rows, None);
+                let plan = Arc::new(prepared_plan(plan, crate::optimizer::prepared::budget(self.st))?.described_by(described));
                 self.keep(|k| k.physical = Physical::Fixed(Arc::clone(&plan), Arc::clone(&reads), None))?;
                 point::written(self.st, w, (&plan, reads), slots)
             }
@@ -462,11 +465,11 @@ impl Keeping<'_> {
     fn learn_write(&self, w: Arc<BoundWrite>, was: Learning, slots: Slots) -> Result<Written> {
         let values = &*slots;
         let (seen, reads): (Seen, Arc<[QualifiedName]>) = (Seen::default(), w.rows.tables().into());
-        let (_, _, plan) = super::super::written_seen((self.st, &seen), filled(w.rows.clone(), values)?);
+        let (optimized, _, plan) = super::super::written_seen((self.st, &seen), filled(w.rows.clone(), values)?);
         let learned = was.after(&plan, super::super::plan_written_slotted((self.st, &seen), w.rows.clone(), values));
-        let physical = learned.kept(&reads, (self.st, &seen));
+        let physical = learned.kept(&reads, (self.st, &seen), listed::written(self.st, &w.rows, Some(values)));
         self.keep(|k| k.physical = physical)?;
-        Written::slotted(w, Some((plan, reads)), slots)
+        Written::slotted(w, Some((plan, reads, listed::rows(self.st, optimized))), slots)
     }
 
     /// An execution of a query learning its plan, so far as `was` says. Its
@@ -480,9 +483,10 @@ impl Keeping<'_> {
         let seen = Seen::default();
         let (optimized, _, plan) = super::super::plan_seen((self.st, &seen), filled(logical.clone(), values)?);
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
-        let physical = was.after(&plan, super::super::plan_slotted((self.st, &seen), logical, values)).kept(&reads, (self.st, &seen));
-        self.keep(|k| k.physical = physical)?;
-        Ok((columns, Run::Plan(Box::new(plan)), reads, None))
+        let described = listed::query(self.st, &logical, Some(values));
+        let learned = was.after(&plan, super::super::plan_slotted((self.st, &seen), logical, values));
+        self.keep(|k| k.physical = learned.kept(&reads, (self.st, &seen), described))?;
+        Ok((columns, Run::Plan(Box::new(plan), listed::optimized(self.st, optimized)), reads, None))
     }
 }
 

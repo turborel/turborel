@@ -20,7 +20,8 @@
 //!   file here and its RULES.md decision, as `SETTINGS` (D36), `USERS`
 //!   (D43), `MEMORY_RESERVATIONS` (D38), `JOBS` (D55), `FILES` (D56),
 //!   `FILE_FORMATS` (D48), `ASSERTION_TOTALS` (D51), `STATEMENT_STATISTICS`
-//!   (D521), `TABLE_STATISTICS` and `INDEX_STATISTICS` (D522) and
+//!   (D521), `STATEMENT_PLANS` (D3573), `TABLE_STATISTICS` and
+//!   `INDEX_STATISTICS` (D522) and
 //!   `COLUMN_STATISTICS` (D990). `builtin` lists them all.
 //!
 //! A system table is an extension point (`SystemTable`). A plug-in may add
@@ -110,7 +111,10 @@ impl Since {
         self.0.store(at, std::sync::atomic::Ordering::Relaxed);
     }
 }
-pub use statements::{DEFAULT_KEPT as STATEMENTS_KEPT_DEFAULT, GROUP as STATEMENTS_GROUP, KEPT as STATEMENTS_KEPT, Statements, Text};
+pub use statements::{
+    DEFAULT_KEPT as STATEMENTS_KEPT_DEFAULT, GROUP as STATEMENTS_GROUP, KEPT as STATEMENTS_KEPT, ListedPlan, PLAN_LENGTH, Plans,
+    Statements, Text,
+};
 pub use statements::{KEY_DIGITS, key_digits};
 
 use std::collections::HashMap;
@@ -304,6 +308,7 @@ pub(crate) fn builtin() -> SystemTables {
         Arc::new(totals::AssertionTotals),
         Arc::new(statements::StatementStatistics),
         Arc::new(statements::StatementLatency),
+        Arc::new(statements::StatementPlans),
         Arc::new(information::CatalogName),
     ];
     tables.extend(definition::tables());

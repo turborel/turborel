@@ -165,14 +165,15 @@ impl Logins {
     }
 
     /// Runs `check`, a step of a login, on a blocking thread, once fewer
-    /// than SERVER.MAX_LOGINS of `db` run.
+    /// than SERVER.MAX_LOGINS of `db` run. \[EXTENSION\] The thread is
+    /// clocked as `db`'s while it checks (RULES.md D3570).
     ///
     /// # Errors
     ///
     /// A connection failure if the thread failed, which is a defect.
     pub async fn check<T: Send + 'static>(&self, db: &Database, check: impl FnOnce() -> T + Send + 'static) -> Result<T> {
         let permit = self.limit.take(|| count(db, MAX_LOGINS)).await;
-        let ran = tokio::task::spawn_blocking(move || {
+        let ran = crate::runtime::apart(db.clone(), move || {
             let _held = permit;
             check()
         });

@@ -5,6 +5,7 @@
 //! filled too (D418).
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use super::{ProbeSlot, filled_scan, slot_value};
@@ -60,7 +61,34 @@ pub(crate) fn prepared_plan(plan: Plan, budget: Option<&Arc<MemoryBudget>>) -> R
         range: OnceLock::new(),
         subqueries,
         id: OnceLock::new(),
+        listed: Arc::default(),
+        described: None,
     })
+}
+
+/// \[EXTENSION\] How a plan made to run is planned again to be shown, each
+/// operator described as EXPLAIN shows it, as STATEMENT_PLANS lists it
+/// (RULES.md D3578). It holds what the plan was made of, the statement and
+/// the values that chose its paths, and plans it only when asked.
+#[derive(Clone)]
+pub(crate) struct Described(Arc<dyn Fn(&State) -> Plan + Send + Sync>);
+
+impl Described {
+    /// What `plan` plans again, in a state given then.
+    pub(crate) fn new(plan: impl Fn(&State) -> Plan + Send + Sync + 'static) -> Described {
+        Described(Arc::new(plan))
+    }
+
+    /// The plan, planned again in `st` to be shown.
+    pub(crate) fn plan(&self, st: &State) -> Plan {
+        (self.0)(st)
+    }
+}
+
+impl std::fmt::Debug for Described {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Described")
+    }
 }
 
 struct Filling<'a> {
@@ -288,6 +316,12 @@ pub(crate) struct Kept {
     subqueries: Arc<KeptSubqueries>,
     /// Its plan's identifier, made as first asked (RULES.md D2545).
     id: OnceLock<u64>,
+    /// \[EXTENSION\] The listing of STATEMENT_PLANS its plan was last
+    /// listed in, 0 before it is (RULES.md D3573). A copy of it shares it.
+    listed: Arc<AtomicU64>,
+    /// \[EXTENSION\] How its plan is planned again to be listed, if it is
+    /// kept while plans are (RULES.md D3578).
+    described: Option<Described>,
 }
 
 impl Kept {
@@ -296,6 +330,38 @@ impl Kept {
     /// D2545).
     pub(crate) fn plan_id(&self) -> u64 {
         *self.id.get_or_init(|| crate::physical::plan_id(&self.plan))
+    }
+
+    /// \[EXTENSION\] Whether its plan is yet to be listed in `listing`, the
+    /// listing of STATEMENT_PLANS now, which it is taken to be from now
+    /// (RULES.md D3573). So only its first execution in a listing lists it,
+    /// and every other reads one count.
+    pub(crate) fn unlisted(&self, listing: u64) -> bool {
+        if self.listed.load(Ordering::Relaxed) == listing {
+            return false;
+        }
+        // Two executions at once may both have read an earlier listing, and
+        // only the one that moves it on lists the plan.
+        let was = self.listed.swap(listing, Ordering::Relaxed);
+        was != listing
+    }
+
+    /// Its plan, as kept, its slots in place, to be shown.
+    pub(crate) fn shown(&self) -> &Plan {
+        &self.plan
+    }
+
+    /// \[EXTENSION\] It, its plan planned again to be listed as
+    /// `described` says, if given (RULES.md D3578).
+    #[must_use]
+    pub(crate) fn described_by(self, described: Option<Described>) -> Kept {
+        Kept { described, ..self }
+    }
+
+    /// \[EXTENSION\] How its plan is planned again to be listed, if it is
+    /// (RULES.md D3578).
+    pub(crate) fn described(&self) -> Option<&Described> {
+        self.described.as_ref()
     }
 
     /// Whether an execution with the values `slots` places each of its

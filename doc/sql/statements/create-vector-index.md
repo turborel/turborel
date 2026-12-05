@@ -238,7 +238,8 @@ EXPLAIN SELECT ID FROM DOCS ORDER BY VECTOR_DISTANCE(EMBEDDING, '[1,0,0]', 'COSI
      Sort VECTOR_DISTANCE(DOCS.EMBEDDING, TO_VECTOR('[1,0,0]', 3, 'FLOAT32'), 'COSINE')
        Project DOCS.ID, VECTOR_DISTANCE(DOCS.EMBEDDING, TO_VECTOR('[1,0,0]', 3, 'FLOAT32'), 'COSINE')
          NearestScan ANN.DOCS using DOCS_HNSW [hnsw]: VECTOR_DISTANCE(DOCS.EMBEDDING, TO_VECTOR('[1,0,0]', 3, 'FLOAT32'), 'COSINE')  (first=2, cost=31.4; approximate COSINE post-filter, target accuracy=index, search list=index, beam width=index, probes=index, rerank=every candidate by exact distance)
-(19 rows)
+ -- plan id: 3743e580aad45e49
+(20 rows)
 ```
 
 Of a table UNIT (ID INTEGER, V VECTOR(2, FLOAT32)) of vectors of norm 1,

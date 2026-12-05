@@ -298,3 +298,26 @@ fn a_failed_tls_handshake_is_told() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].starts_with(&format!(r#"TlsFailed {{ peer: "{peer}", message: ""#)), "{told:?}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D3571. A login that succeeds is told
+/// only while the node setting SERVER.LOGIN_EVENTS is ON, which is OFF by
+/// default. It tells the user it logged in as, where from and the
+/// mechanism, and is told for the logins after the setting is changed, with
+/// no restart. MC/DC of a login told is the setting ON (told) against OFF
+/// (not told).
+#[test]
+fn a_login_is_told_only_while_login_events_is_on() {
+    let (db, kept) = database();
+    let server = start(&db, &[]);
+    let logins = || kept.of("Login {");
+    connection::connect(server.address, "X", &mut Trust).unwrap().terminate().unwrap();
+    assert_eq!(logins(), Vec::<String>::new(), "OFF by default");
+    db.set_setting("SERVER.LOGIN_EVENTS", &turborel::value::Value::Char("ON".into())).unwrap();
+    connection::connect(server.address, "X", &mut Trust).unwrap().terminate().unwrap();
+    let told = logins();
+    assert_eq!(told.len(), 1, "{:?}", kept.all());
+    assert!(told[0].starts_with(r#"Login { user: "X", peer: "127.0.0.1:"#) && told[0].ends_with(r#"", mechanism: "trust" }"#), "{told:?}");
+    db.set_setting("SERVER.LOGIN_EVENTS", &turborel::value::Value::Char("OFF".into())).unwrap();
+    connection::connect(server.address, "X", &mut Trust).unwrap().terminate().unwrap();
+    assert_eq!(logins().len(), 1, "OFF again");
+}

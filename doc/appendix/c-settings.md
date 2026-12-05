@@ -57,7 +57,9 @@ widen ([Backups](../operator/10-backups.md#where-backups-may-go)), and
 USERS.PINNED, the users whose sign-in and protection no statement
 changes, which its owner cannot lift
 ([Users](../operator/05-users.md#pinned-users)). Of the
-server's settings, those of REPLICATION marked *node* are the node's.
+server's settings, those of REPLICATION marked *node* are the node's, and
+SERVER.LOGIN_EVENTS, which logins the node tells of
+([Diagnostics](../operator/08-diagnostics.md)).
 
 ## The database's settings
 
@@ -370,6 +372,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.KEEPALIVE_PROBES | 0 | INTEGER FROM 0 TO 127 | from the next connection |  |
 | SERVER.LOB_INLINE_BYTES | 65536 | INTEGER FROM 0 TO 8388608 | at once |  |
 | SERVER.LOGIN_DELAY_MS | 10000 | INTEGER FROM 0 TO 4294967295 | at once |  |
+| SERVER.LOGIN_EVENTS | OFF | ONE OF ON, OFF | from the next connection | *node* |
 | SERVER.LOGIN_TIMEOUT_MS | 60000 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.MAX_CONNECTIONS | 100 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.MAX_LOGINS | 4 | INTEGER FROM 1 TO 64 | at once |  |
@@ -427,6 +430,7 @@ Each is described in a sentence.
 - SERVER.KEEPALIVE_PROBES. The probes unanswered after which the system closes a TCP connection, its transaction rolled back. Zero means the system's own.
 - SERVER.LOB_INLINE_BYTES. The longest large object, in octets, a result sends whole; a longer one is sent by its locator, which the client reads a chunk at a time.
 - SERVER.LOGIN_DELAY_MS. The longest, in milliseconds, a login waits after failed ones from its client's address. Zero means no wait.
+- SERVER.LOGIN_EVENTS. Whether each client whose authentication succeeds is told as the event login, with its user, peer and mechanism (ON), or only the logins refused are told (OFF). It is the node's, given by --set or the configuration file, and holds for the logins after a change.
 - SERVER.LOGIN_TIMEOUT_MS. The milliseconds a connection has, from when it is taken, to begin TLS and authenticate, the two together, before it is closed. Zero means no limit.
 - SERVER.MAX_CONNECTIONS. Connections the server takes at once, at most.
 - SERVER.MAX_LOGINS. Authentications the server checks at once, at most, apart from its statements' workers.

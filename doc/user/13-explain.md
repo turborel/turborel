@@ -54,7 +54,8 @@ EXPLAIN SELECT DOOR FROM BADGES WHERE ID = 42;
  -- physical:
  Project BADGES.DOOR
    IndexScan ANN.BADGES using ANN.BADGES.UNIQUE1 [btree]: BADGES.ID = 42  (est. rows=1, cost=20.6)
-(12 rows)
+ -- plan id: aadc338e34ec9f9c
+(13 rows)
 ```
 
 Each line is a step, and the lines indented under it are its inputs. A
@@ -92,7 +93,8 @@ EXPLAIN SELECT ID FROM BADGES WHERE DOOR = 'door 7';
  Project BADGES.ID
    Filter BADGES.DOOR = 'door 7'  (est. rows=75)
      SeqScan ANN.BADGES  (rows=3000, cost=2800.0)
-(13 rows)
+ -- plan id: cc66bc94335d222b
+(14 rows)
 OK
 OK
  PLAN
@@ -109,7 +111,8 @@ OK
  -- physical:
  Project BADGES.ID
    IndexScan ANN.BADGES using BADGES_DOOR [btree]: BADGES.DOOR = 'door 7'  (est. rows=75, cost=657.0)
-(12 rows)
+ -- plan id: f126c7cad3572189
+(13 rows)
 ```
 
 The estimates come from statistics of each table, which Turborel
@@ -153,7 +156,8 @@ EXPLAIN SELECT E.NAME, B.DOOR FROM EMPLOYEES E JOIN BADGES B ON B.EMPLOYEE = E.I
      Project EMPLOYEES.ID, EMPLOYEES.NAME, NULL, NULL
        Filter E.DEPT = 'OPS'  (est. rows=1)
          SeqScan ANN.EMPLOYEES  (rows=3, cost=2.9)
-(22 rows)
+ -- plan id: 10d1037ea9b7919b
+(23 rows)
 ```
 
 The rules moved the condition on DEPT down to EMPLOYEES, below the
