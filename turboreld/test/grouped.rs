@@ -150,9 +150,30 @@ fn a_program_made_a_group_in_place_is_taken_out_and_grows_back() {
     let back = [(1, ports[0]), (3, ports[2])];
     assert!(owned(&again, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", named(&back))));
     let third = running(config(&member_line(&scratch, (3, &back), &pki)));
-    assert!(eventually(|| rows_at(&third, "X", read) == ["1", "2", "3"]), "member 3 joined");
+    let joined = eventually(|| rows_unless_refused(&third, "X", read) == ["1", "2", "3"]);
+    assert!(joined, "member 3 joined:\n{}", told_by(&scratch, &[1, 3]));
     stop(third);
     stop(again);
+}
+
+/// The rows of `sql` at `running` as `user`, none while a login is refused.
+fn rows_unless_refused(running: &Running, user: &str, sql: &str) -> Vec<String> {
+    let at: std::net::SocketAddr = running.0[0].parse().unwrap();
+    let Ok(mut c) = turborel_client::connection::connect(at, user, &mut turborel_client::connection::Trust) else { return Vec::new() };
+    let found = c.query(sql).map(|o| turborel_test_support::client::rows(&o)).unwrap_or_default();
+    drop(c.terminate());
+    found
+}
+
+/// What the diagnostics logs of the nodes `nodes` told, for a test that
+/// fails to say why.
+fn told_by(scratch: &Scratch, nodes: &[usize]) -> String {
+    let mut lines = Vec::new();
+    for n in nodes {
+        let log = std::fs::read_to_string(scratch.path(&format!("node{n}.log"))).unwrap_or_default();
+        lines.extend(log.lines().map(|l| format!("node{n}: {l}")));
+    }
+    lines.join("\n")
 }
 
 /// Runs `sql` at `running` as OWNER once, and says whether it was done.
