@@ -61,6 +61,8 @@ pub trait Journal: Send {
     /// If `through` is before where they began, the journal begins again
     /// there, holding none. So a state transfer installed begins the log
     /// before where it was let go, with the exporter's records persisted after.
+    /// \[DESIGN\] Whatever it lets go, opened again it holds the last state,
+    /// and the mark of each record it holds (RULES.md D3500).
     ///
     /// # Errors
     ///
@@ -209,7 +211,9 @@ pub(crate) fn read_mark(r: &mut Reader<'_>) -> Result<Mark> {
 /// Opening it reads them all, in order, as the writes left the journal. A
 /// retention, once durable, lets the log's records before the first record
 /// kept go (`Log::truncate_before`), so a file log drops its segments
-/// before it.
+/// before it. That record's mark, written just before it, is kept with it,
+/// and a last state written before it is written again first (RULES.md
+/// D3500).
 pub struct LogJournal {
     log: Arc<dyn Log>,
     /// The log's position of the last entry written and not yet synced.
@@ -227,11 +231,18 @@ pub struct LogJournal {
     cut: Option<Lsn>,
     /// The records made durable and not yet returned by `sync`.
     owed: Vec<Lsn>,
-    /// Where in the log each record held was written, by its position.
+    /// Where in the log the entries of each record held begin, by its
+    /// position, those of a record marked as it was written at its mark
+    /// (RULES.md D3500).
     written: BTreeMap<u64, Lsn>,
-    /// The position the last write marked, if it was a mark. The record
-    /// written next there is marked by it.
-    marking: Option<u64>,
+    /// The position the last write marked, if it was a mark, and where in
+    /// the log the mark was written. The record written next there is
+    /// marked by it.
+    marking: Option<(u64, Lsn)>,
+    /// \[DESIGN\] The last state written, and where in the log, so a
+    /// retention that would let its entry go writes it again (RULES.md
+    /// D3500).
+    state: Option<(Lsn, Vec<u8>)>,
 }
 
 impl LogJournal {
@@ -243,10 +254,10 @@ impl LogJournal {
     /// or writes a record past the position after the last.
     pub fn open(log: Arc<dyn Log>) -> Result<(LogJournal, Recovered)> {
         let mut recovered = Recovered::default();
-        let mut written = BTreeMap::new();
+        let mut places = Places::default();
         for read in log.read_from(Lsn(0)) {
             let (at, entry) = read?;
-            apply(&mut recovered, &entry, (at, &mut written))?;
+            apply(&mut recovered, &entry, (at, &mut places))?;
         }
         // A mark written for a record a crash lost is void.
         let last = recovered.first.0.saturating_add(u64::try_from(recovered.records.len()).unwrap_or(u64::MAX));
@@ -260,8 +271,9 @@ impl LogJournal {
             cut_in_flight: false,
             cut: None,
             owed: Vec::new(),
-            written,
+            written: places.written,
             marking: None,
+            state: places.state.zip(recovered.state.clone()),
         };
         Ok((journal, recovered))
     }
@@ -288,6 +300,24 @@ impl LogJournal {
         self.cut_in_flight = false;
         Ok(())
     }
+
+    /// \[DESIGN\] Writes the last state again, if its entry is before
+    /// `kept`, the log's first entry a retention keeps. So the cut never
+    /// takes the journal's last state, and a member made again after its
+    /// whole group stopped at once knows its view, rather than every member
+    /// recovering from others that are all recovering too (RULES.md D3500).
+    /// The same bytes, written later, recover the same state, and the next
+    /// sync makes them durable before it cuts.
+    fn keep_state(&mut self, kept: Lsn) -> Result<()> {
+        let Some(state) = self.state.as_ref().filter(|(at, _)| *at < kept).map(|(_, state)| state.clone()) else {
+            return Ok(());
+        };
+        let mut entry = vec![STATE];
+        entry.extend_from_slice(&state);
+        self.write(&entry)?;
+        self.state = self.unsynced.map(|at| (at, state));
+        Ok(())
+    }
 }
 
 impl Journal for LogJournal {
@@ -296,14 +326,15 @@ impl Journal for LogJournal {
     }
 
     fn persist(&mut self, at: Lsn, record: &[u8]) -> Result<()> {
+        let marked = self.marking.take().filter(|&(marking, _)| marking == at.0);
         let mut entry = vec![RECORD];
         entry.put_u64(at.0);
-        entry.put_u8(u8::from(self.marking.take() == Some(at.0)));
+        entry.put_u8(u8::from(marked.is_some()));
         entry.extend_from_slice(record);
         self.write(&entry)?;
         if let Some(wrote) = self.unsynced {
             self.written.split_off(&at.0);
-            self.written.insert(at.0, wrote);
+            self.written.insert(at.0, marked.map_or(wrote, |(_, mark)| mark));
         }
         self.waiting.push(at);
         Ok(())
@@ -321,7 +352,8 @@ impl Journal for LogJournal {
     /// The retention is written, and made durable by the next sync before
     /// the log before the first record kept is let go. So the log is never
     /// cut before a journal that does not say so, and no sync waits under
-    /// the driver's lock for it (RULES.md D1637).
+    /// the driver's lock for it (RULES.md D1637). The last state is
+    /// written again past the cut if it is before it (RULES.md D3500).
     fn retain(&mut self, through: Lsn) -> Result<()> {
         let mut entry = vec![RETAIN];
         entry.put_u64(through.0);
@@ -330,6 +362,7 @@ impl Journal for LogJournal {
         self.cut_in_flight |= !self.flight.0.is_empty();
         self.written = self.written.split_off(&through.0.saturating_add(1));
         if let Some(&kept) = self.written.values().next() {
+            self.keep_state(kept)?;
             self.cut = Some(kept);
         }
         Ok(())
@@ -340,7 +373,7 @@ impl Journal for LogJournal {
         entry.put_u64(at.0);
         put_mark(&mut entry, mark);
         self.write(&entry)?;
-        self.marking = Some(at.0);
+        self.marking = self.unsynced.map(|wrote| (at.0, wrote));
         Ok(())
     }
 
@@ -349,6 +382,7 @@ impl Journal for LogJournal {
         entry.extend_from_slice(state);
         self.marking = None;
         self.write(&entry)?;
+        self.state = self.unsynced.map(|at| (at, state.to_vec()));
         self.sync_writes()
     }
 
@@ -398,6 +432,18 @@ impl Journal for LogJournal {
     }
 }
 
+/// Where in the log a journal opened found what it keeps track of.
+#[derive(Default)]
+struct Places {
+    /// Where the entries of each record held begin, as `LogJournal` keeps it.
+    written: BTreeMap<u64, Lsn>,
+    /// The position the last mark was for, where it was written, and the
+    /// mark, until a record is read.
+    mark: Option<(u64, Lsn, Mark)>,
+    /// Where the last state was written.
+    state: Option<Lsn>,
+}
+
 /// A RETAIN entry applied. The records through `through` are let go, and
 /// the journal begins after it, before or after where it did.
 fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: u64) {
@@ -417,39 +463,52 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
     }
 }
 
+/// A RECORD entry applied, written at `at` of the log, its tag read.
+fn record(recovered: &mut Recovered, r: &mut Reader<'_>, (at, places): (Lsn, &mut Places)) -> Result<()> {
+    let position = r.u64()?;
+    let marked = flag(r)?;
+    // The log's first entry, the entries before it let go with the
+    // records they wrote. The journal begins before it.
+    if recovered.records.is_empty() && position > recovered.first.0.saturating_add(1) {
+        recovered.first = Lsn(position.saturating_sub(1));
+    }
+    let kept = position.checked_sub(recovered.first.0).and_then(|n| n.checked_sub(1)).and_then(|n| usize::try_from(n).ok());
+    let kept = kept.filter(|&n| n <= recovered.records.len());
+    let kept = kept.ok_or_else(|| r.corrupt("it writes a record past the position after the last, or one let go"))?;
+    recovered.records.truncate(kept);
+    recovered.records.push(crate::Record::from(r.rest()));
+    // A mark at this position is the record's if the record says
+    // so, written just after it. Another's record there, written
+    // after a crash lost the one marked, is unmarked. The records
+    // after, let go, take their marks.
+    recovered.marks.retain(|&at_mark, _| at_mark.0 < position || (at_mark.0 == position && marked));
+    // A record marked as it was written begins at its mark, so a
+    // retention keeping it keeps the mark, then the log's first entry,
+    // read before the journal knew where it began (RULES.md D3500).
+    let pending = places.mark.take().filter(|(of, _, _)| marked && *of == position);
+    let begins = pending.map_or(at, |(_, written, mark)| {
+        recovered.marks.insert(Lsn(position), mark);
+        written
+    });
+    places.written.split_off(&position);
+    places.written.insert(position, begins);
+    Ok(())
+}
+
 /// `recovered` as the entry `entry`, written at `at` of the log, leaves
-/// it. `written` is where each record kept was written.
-fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTreeMap<u64, Lsn>)) -> Result<()> {
+/// it. `places` is where in the log what the journal keeps track of was
+/// written.
+fn apply(recovered: &mut Recovered, entry: &[u8], (at, places): (Lsn, &mut Places)) -> Result<()> {
     let mut r = Reader::new(entry, JOURNAL);
     match r.u8()? {
-        RECORD => {
-            let position = r.u64()?;
-            let marked = flag(&mut r)?;
-            // The log's first entry, the entries before it let go with the
-            // records they wrote. The journal begins before it.
-            if recovered.records.is_empty() && position > recovered.first.0.saturating_add(1) {
-                recovered.first = Lsn(position.saturating_sub(1));
-            }
-            let kept = position.checked_sub(recovered.first.0).and_then(|n| n.checked_sub(1)).and_then(|n| usize::try_from(n).ok());
-            let kept = kept.filter(|&n| n <= recovered.records.len());
-            let kept = kept.ok_or_else(|| r.corrupt("it writes a record past the position after the last, or one let go"))?;
-            recovered.records.truncate(kept);
-            recovered.records.push(crate::Record::from(r.rest()));
-            // A mark at this position is the record's if the record says
-            // so, written just after it. Another's record there, written
-            // after a crash lost the one marked, is unmarked. The records
-            // after, let go, take their marks.
-            recovered.marks.retain(|&at_mark, _| at_mark.0 < position || (at_mark.0 == position && marked));
-            written.split_off(&position);
-            written.insert(position, at);
-        }
+        RECORD => record(recovered, &mut r, (at, places))?,
         TRUNCATE => {
             let after = r.u64()?;
             r.finish()?;
             recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
             recovered.marks.retain(|&marked, _| marked.0 <= after);
             recovered.delivered = recovered.delivered.min(Lsn(after));
-            written.split_off(&after.saturating_add(1));
+            places.written.split_off(&after.saturating_add(1));
         }
         DELIVERED => {
             let through = r.u64()?;
@@ -460,6 +519,7 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
             let marked = Lsn(r.u64()?);
             let mark = read_mark(&mut r)?;
             r.finish()?;
+            places.mark = Some((marked.0, at, mark.clone()));
             // A mark for the record written next is kept until that is
             // read, which says whether it is its.
             let last = recovered.first.0.saturating_add(u64::try_from(recovered.records.len()).unwrap_or(u64::MAX));
@@ -470,9 +530,12 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, written): (Lsn, &mut BTre
         RETAIN => {
             let through = r.u64()?;
             r.finish()?;
-            retain(recovered, written, through);
+            retain(recovered, &mut places.written, through);
         }
-        STATE => recovered.state = Some(r.rest().to_vec()),
+        STATE => {
+            recovered.state = Some(r.rest().to_vec());
+            places.state = Some(at);
+        }
         _ => return Err(r.corrupt("its tag is of no entry known")),
     }
     Ok(())

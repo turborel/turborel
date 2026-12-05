@@ -11,7 +11,9 @@ committed once a majority of the group holds it durably, so the group
 bears the loss of fewer than half its nodes. Three nodes bear one lost,
 and five bear two. When the primary is lost, the backup replicas choose the next
 primary among themselves within seconds, and go on. The node lost, run
-again, rejoins and catches up. The protocol is Viewstamped Replication,
+again, rejoins and catches up. A group whose nodes all stop at once, as
+a power cut stops them, serves again once a majority of them runs, with
+every change it committed. The protocol is Viewstamped Replication,
 and each term of a primary is a *view*.
 
 Replication is set up on each node by its settings, given as the server
@@ -859,7 +861,9 @@ Each node keeps the group's log only as far back as its own database
 needs it. A checkpoint lets the records it holds go, except for
 REPLICATION.RETAIN_BYTES of them, so a backup replica down for a while catches
 up from the log of the others as it comes back. The log's segments in
-`log/` are dropped as records go. Under the node's STORAGE.MAX_BYTES it
+`log/` are dropped as records go. Whatever goes, the node keeps the
+group's view in what remains, so it never needs the others to tell it
+where it stood when every node starts again at once. Under the node's STORAGE.MAX_BYTES it
 keeps at most an eighth of the limit so, whatever REPLICATION.RETAIN_BYTES
 asks, and tells a `storage_retained` event as that bound begins to hold,
 so a member further behind fetches the state instead
