@@ -29,9 +29,10 @@ const ROWS: usize = 10;
 const WIDTH: usize = 2000;
 /// The transactions told committed, in all, after which a round kills the
 /// group. They are enough that the members checkpoint and let their
-/// journals go several times before the kill (`REPLICATION.RETAIN_BYTES`
-/// held to a share of the memory budget, RULES.md D3306).
-const ROUND_COMMITS: usize = 1500;
+/// journals go many times before the kill, as each checkpoint comes due
+/// and retention keeps no more than a sixteenth of the members' small
+/// memory budget (RULES.md D3306).
+const ROUND_COMMITS: usize = 2500;
 /// The pause between two transactions of a client, so each commits about
 /// 25 a second, as the loads that found the defect did.
 const PACE: Duration = Duration::from_millis(40);
@@ -64,8 +65,8 @@ fn line(scratch: &Scratch, me: usize, ports: &Ports) -> Vec<String> {
         ("REPLICATION.REPLICA", me.to_string()),
         ("REPLICATION.MEMBERS", members.join(",")),
         ("REPLICATION.TLS", "OFF".into()),
-        ("STORAGE.POOL_BYTES", "16777216".into()),
-        ("MEMORY.BUDGET_BYTES", "268435456".into()),
+        ("STORAGE.POOL_BYTES", "8388608".into()),
+        ("MEMORY.BUDGET_BYTES", "33554432".into()),
     ];
     let mut line = vec!["--dir".to_owned(), scratch.path(&format!("node{me}")).display().to_string()];
     for (name, value) in settings {
