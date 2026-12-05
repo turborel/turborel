@@ -651,6 +651,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3070	538fd1bd17cd0955	
 10-runtime	decision	D3326	ff3f7a875afc1ea3	
 10-runtime	decision	D3460	ab35af88747dccfe	
+10-runtime	decision	D3480		
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
