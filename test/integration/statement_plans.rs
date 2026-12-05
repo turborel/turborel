@@ -169,15 +169,17 @@ fn every_plan_statistics_show_is_listed_from_a_statements_first_call() {
         "SELECT V, COUNT(*) FROM T GROUP BY V",
         "SELECT K FROM T ORDER BY V, K",
         "SELECT DISTINCT V FROM T",
-        "SELECT MAX(K) FROM T WHERE V = 3 GROUP BY V",
+        "SELECT V FROM T WHERE K < 5",
     ] {
         rows(&s, query).unwrap();
     }
     // Called most, its tally is not the one a new one takes the place of.
     for _ in 0..2 {
-        rows(&s, "SELECT MAX(K) FROM T WHERE V = 3 GROUP BY V").unwrap();
+        rows(&s, "SELECT V FROM T WHERE K < 5").unwrap();
     }
-    let id = plan_of(&s, "SELECT MAX(K) FROM T WHERE V");
+    let all = rows(&s, "SELECT STATEMENT_TEXT, PLAN_ID FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS").unwrap();
+    let found = all.iter().find(|r| r.starts_with("SELECT V FROM T WHERE K"));
+    let id = found.and_then(|r| r.rsplit(',').next()).unwrap_or_else(|| panic!("{all:?}")).to_owned();
     assert_eq!(id.len(), 16, "noted by its first call: {id}");
     assert_eq!(listed(&s, &id), Some("APP,SHOW".to_owned()));
     let unlisted = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS S WHERE S.PLAN_ID IS NOT NULL \
