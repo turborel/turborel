@@ -60,7 +60,7 @@ pub const STATISTICS_VIEWS: [Mutation; 14] = [
         name: "plan-listed-undescribed",
         package: Package::Core,
         breaks: "a plan is listed as it was made to run, none of its operators described",
-        file: "src/db/plans_listed.rs",
+        file: "src/db/compiled/plans_listed.rs",
         original: "            Some(optimized) => super::compiled::described_physical(st, optimized).explain(),",
         replacement: "            Some(_) => physical.explain(),",
         integration: &[LISTED],

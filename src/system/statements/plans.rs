@@ -5,8 +5,8 @@
 //! `?` as a monitor's EXPLAIN writes it, so it holds no value a statement
 //! was run with. A kept plan's text is its operators with their tables,
 //! indexes and estimates, without their expressions
-//! (`db/plans_listed.rs`). It names the user whose statement noted it first and
-//! when, by the database's clock.
+//! (`db/compiled/plans_listed.rs`). It names the user whose statement
+//! noted it first and when, by the database's clock.
 //!
 //! A plan is listed as a statement notes its identifier (RULES.md D2545).
 //! A kept plan is listed by its first execution, and again by its first

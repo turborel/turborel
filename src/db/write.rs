@@ -441,7 +441,7 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
         ObjectRows::Filled(logical) => (Some(logical), None),
         ObjectRows::Kept(plan, reads) => (None, Some((*plan, reads))),
         ObjectRows::Point(kept, reads, _) => {
-            super::plans_listed::noted_kept(st, tx.stop.activity(), &kept);
+            super::compiled::plans_listed::noted_kept(st, tx.stop.activity(), &kept);
             let entries = pointed::object_row(st, tx, (&bound, &kept, &reads), (&db, slots.as_deref().unwrap_or_default()))?;
             return Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries));
         }
@@ -466,7 +466,7 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
         }
     };
     // [EXTENSION] The plan its statement found its rows by (RULES.md D2545, D3573).
-    super::plans_listed::noted(st, tx.stop.activity(), (&physical, optimized.as_ref()));
+    super::compiled::plans_listed::noted(st, tx.stop.activity(), (&physical, optimized.as_ref()));
     let plan = super::explain::analyzing(tx, st, (physical, optimized.as_ref()));
     // [EXTENSION] Its nodes count their progress while its rows are found (RULES.md D2641).
     let _watched = tx.stop.activity().watch(&plan, &st.ran.pace);
