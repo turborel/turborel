@@ -188,7 +188,7 @@ fn an_index_made_and_a_delete_undone_keep_the_leaves() {
     assert_eq!((missed, absent), (0, 0), "CREATE INDEX");
     assert!(found >= u64::try_from(sampled().count()).unwrap(), "{found}");
 
-    s.run(&format!("DELETE FROM T WHERE K < {}", ROWS / 2)).unwrap();
+    s.run("DELETE FROM T WHERE K < 1500").unwrap();
     s.rollback().unwrap();
     answered_at_hints(&s, ("S", "T"), "DELETE undone");
 }
