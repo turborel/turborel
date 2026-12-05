@@ -95,6 +95,7 @@ impl Driver {
             ))
         })?;
         core.own.insert(at.0, Record::from(record));
+        core.reconfigured = true;
         Ok(at)
     }
 

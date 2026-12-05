@@ -467,7 +467,9 @@ replica that fails again before it moves on serves nothing meanwhile.
 The job halts a primary whose database stopped taking changes, as a
 hand-over that failed leaves it, and starts it the same way, so its
 group has a writer again. A node of host plug-ins is stopped then, as a
-plug-in's failure stops it (D1618). A defect stays a halt. A node being stopped first lets the
+plug-in's failure stops it (D1618). One that appended a change of
+members is not halted so, as the epoch the change begins, or a view
+change, opens its database again (D2941). A defect stays a halt. A node being stopped first lets the
 driver's turn in flight end, so nothing the driver does changes the
 database after the stop (D1225).
 

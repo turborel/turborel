@@ -347,25 +347,6 @@ fn stopped_in_time(nodes: Vec<Node>) {
     assert!(told.recv_timeout(Duration::from_secs(60)).is_ok(), "a node did not stop in time, its database's close waiting");
 }
 
-/// The service `primary`'s database serves in once it has entered the epoch a
-/// change of members began and serves there, later than `before`, as it
-/// was opened again in place entering it. A login meanwhile is told to
-/// connect again (SQLSTATE 08T02).
-fn serving_alone(primary: &Node, before: u64) -> u64 {
-    let entered = |e: &String| e.contains("EpochEntered");
-    let serves = || {
-        let all = primary.kept.all();
-        all.iter().position(entered).is_some_and(|at| all[at..].iter().any(|e| e.contains("Serving {")))
-    };
-    let mut now = None;
-    let served = eventually(|| {
-        now = primary.db.login_service().ok().filter(|&s| s > before && serves());
-        now.is_some()
-    });
-    assert!(served, "the service was {before}, now {:?}", primary.db.login_service());
-    now.unwrap_or(before)
-}
-
 /// Verifies: [EXTENSION] RULES.md D57, D2934 [VRR §7]. A group of three is
 /// shrunk to its primary alone by ALTER DATABASE REPLICATION MEMBERS while
 /// a writer goes on there. The two left are told `removed`. The one kept
@@ -391,10 +372,12 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
     changed(&serving.db, &format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'"));
     // The primary kept is deposed as it enters the epoch the change begins,
-    // as any reconfiguration's primary is, and opened again in place, a view
-    // change before deposing it too. Once it serves in the epoch it is not
-    // made a database alone, nor opened again (RULES.md D2934).
-    let alone_now = serving_alone(serving, service);
+    // as any reconfiguration's primary is, and opened again in place once,
+    // or by a view change before. A writer's transaction refused meanwhile
+    // does not halt it (RULES.md D2934, D2941). A login meanwhile is told to
+    // connect again (SQLSTATE 08T02).
+    let once = eventually(|| serving.db.login_service().ok() == Some(service + 1));
+    assert!(once, "the service was {service}, now {:?}: {:?}", serving.db.login_service(), serving.kept.all());
     let before = keys(&serving.db).len();
     assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
     let told = writer.stopped();
@@ -403,7 +386,7 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     }
     let held = keys(&serving.db);
     assert!(told.iter().all(|k| held.contains(k)), "told {told:?}, held {held:?}");
-    assert_eq!(serving.db.login_service().ok(), Some(alone_now), "not opened again once it served alone: {:?}", serving.kept.all());
+    assert_eq!(serving.db.login_service().ok(), Some(service + 1), "opened again once: {:?}", serving.kept.all());
     let shown = "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS";
     assert!(eventually(|| rows(&serving.db.session("OWNER"), shown) == Ok(vec![kept.to_string()])));
     let mut nodes = nodes;

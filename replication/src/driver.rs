@@ -216,6 +216,10 @@ struct Core {
     rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
     handed: Handed,
+    /// \[DESIGN\] Whether it appended a reconfiguration in its service.
+    /// Its epoch entered ends the service, the database opened again then
+    /// (RULES.md D2941).
+    reconfigured: bool,
     /// \[DESIGN\] What each member's link speaks, as last told the
     /// consensus (`driver/spoken.rs`).
     spoken: spoken::Spoken,
@@ -465,6 +469,7 @@ impl Core {
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
             handed: Handed::Idle,
+            reconfigured: false,
             spoken: spoken::Spoken::default(),
         }
     }
