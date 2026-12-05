@@ -136,10 +136,10 @@ fn changes_of_the_group_tell_who_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D57, D3804. A replica's events are
-/// lines of JSON, each naming what changed and its fields. They include
-/// the view and its primary, the view served, the member of a link, the
-/// sender and reason of a frame refused, and a promotion waiting.
+/// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
+/// of JSON, each naming what changed and its fields. They include the
+/// view and its primary, the view served, the member of a link, and the
+/// sender and reason of a frame refused.
 #[test]
 fn a_replicas_events_are_lines_of_json() {
     let shown = |change: ReplicaChange| line(at(0, 0), &Event::Replica { change });
@@ -178,10 +178,6 @@ fn a_replicas_events_are_lines_of_json() {
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
         (
-            ReplicaChange::ServeWaits { view: 2, holds: 9, op: 12 },
-            r#""level":"warning","event":"replica","change":"serve_waits","view":2,"holds":9,"op":12}"#,
-        ),
-        (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),
@@ -193,6 +189,18 @@ fn a_replicas_events_are_lines_of_json() {
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3804. A primary waiting to serve is
+/// a replica's line of JSON, a warning naming the view, where its
+/// database holds the log and where the log it took over ends.
+#[test]
+fn a_primary_waiting_to_serve_is_a_line_of_json() {
+    let change = ReplicaChange::ServeWaits { view: 2, holds: 9, op: 12 };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"serve_waits","view":2,"holds":9,"op":12}"#
+    );
 }
 
 /// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
