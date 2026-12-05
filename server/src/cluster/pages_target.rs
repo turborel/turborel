@@ -20,7 +20,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::clock::{Clock, passed, wall};
-use crate::replication::Ask;
+use crate::replication::{Ask, LinkSeen};
 
 /// \[EXTENSION\] A compute node's store over the page nodes.
 pub struct PagesTarget {
@@ -110,8 +110,21 @@ impl PagesTarget {
         Err(last)
     }
 
+    /// \[EXTENSION\] The address of the page node it last had an answer
+    /// from, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it (RULES.md
+    /// D3551).
+    pub fn page_node(&self) -> Option<String> {
+        self.pages.get(self.at.load(Ordering::Relaxed)).map(|asking| asking.address().to_owned())
+    }
+
+    /// \[EXTENSION\] What its link to each page node shows, by the page
+    /// node's address (RULES.md D3551).
+    pub fn links(&self) -> Vec<(String, LinkSeen)> {
+        self.pages.iter().map(|asking| (asking.address().to_owned(), asking.seen())).collect()
+    }
+
     /// \[EXTENSION\] Pins the newest checkpoint of `range` a page node keeps,
-    /// giving its manifest and its start.
+    /// giving its manifest and the position it holds the log through.
     ///
     /// # Errors
     ///
@@ -120,7 +133,7 @@ impl PagesTarget {
         let mut last = failed("CLUSTER.PAGE_NODES names no page node");
         for asking in pages {
             match asking.ask(&Request::Pin { group: range, holder: turborel_replication::nonce() }) {
-                Ok(Answer::Pinned(pinned)) => return Ok((pinned.manifest, pinned.start.0)),
+                Ok(Answer::Pinned(pinned)) => return Ok((pinned.manifest, pinned.through.0)),
                 Ok(answer) => last = refusal("a pin", &answer),
                 Err(e) => last = e,
             }
@@ -197,5 +210,17 @@ impl BackupTarget for PagesTarget {
         let answer = self.ask(&Request::Size { group: self.range, name: name.to_owned() })?;
         let Answer::Size(size) = answer else { return Err(refusal("a size", &answer)) };
         Ok(size)
+    }
+    fn admits_copy(&self) -> Result<()> {
+        // What the node writes is its own, in memory, and no page node
+        // keeps it, so a copy made here would be gone as the node stops
+        // (RULES.md D3550).
+        Err(SqlError::new(
+            Code::Unsupported,
+            format!(
+                "[EXTENSION] RULES.md D3550: range {} is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies",
+                self.range
+            ),
+        ))
     }
 }

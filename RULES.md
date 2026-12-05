@@ -1414,6 +1414,10 @@ as the core of its verification approach (§8).
 | D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
 | D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
 | D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
+| D3550 | A compute node refuses a copy of its range with SQLSTATE 0A000, as its store keeps what it writes in memory |
+| D3551 | A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read |
+| D3552 | CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it |
+| D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
@@ -43099,6 +43103,99 @@ on (D3541). `Database::counted` gives the same as
 store's calls and the cache's finds, and the server's test reads the
 columns of a database on a store and of one off it
 (`server/test/shown.rs`).
+
+#### D3550. A compute node refuses a copy of its range with SQLSTATE 0A000, as its store keeps what it writes in memory
+
+A compute node's database is on a store over the page nodes' objects of
+its range, under objects of its own held in memory (D3107). CREATE
+DATABASE COPY there found a store, as D1543 asks, and made the copy. Its
+descriptor, its manifest and its branch log went to the node's own
+objects in memory, so no file of the cluster named the copy.
+DATABASE_COPIES listed it, unsettled, until the node stopped, and then
+it was gone, and DROP DATABASE COPY found no such copy. A statement
+answered done whose effect is lost is worse than one refused.
+
+A copy of a range would need the page node to keep the copy's objects
+and its log to come from the log service, which copies do not yet do.
+So a target says whether a copy made on it as a store would last, by
+`BackupTarget::admits_copy`, which admits every copy by default, and a
+compute node's store over the page nodes refuses one. `create_copy`
+asks before it takes a checkpoint or writes anything, so the refusal
+leaves nothing behind. The refusal is SQLCODE -900, SQLSTATE 0A000, a
+feature not supported, as the statement is valid and the database could
+run it if the range kept copies. The test makes a copy on a compute node
+and finds it refused and none listed
+(`server/src/cluster/tests/shown.rs`).
+
+#### D3551. A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read
+
+No view showed a cluster's nodes, and a compute node had no REPLICAS and
+showed only its CLUSTER settings. Each node now registers
+INFORMATION_SCHEMA.CLUSTER_NODES and CLUSTER_RANGES with its own
+database, and a log node CLUSTER_LOG_GROUPS too (D3553). A database of
+no cluster has none of them, as one of no replica group has no REPLICAS
+(D57). A log node registers them as it starts, a page node as its
+ranges' threads start, and a compute node once it serves.
+
+A view shows what the node already keeps, so reading it waits on no
+link. A log node knows the log nodes of CLUSTER.LOG_NODES, linked to each
+in every group it holds, and the links of a group's transport keep
+whether each is up and when a frame last came. A page node knows the
+log nodes, linked through the client of each range it keeps, and
+itself. A compute node knows the log nodes, the page nodes of
+CLUSTER.PAGE_NODES and itself. A link to a node of the cluster
+(`Asking`) notes whether its last request was answered and when, apart
+from the link's own lock, which a request holds while it waits, so a
+read of the view never waits for a sync held at a log node. NODE_NUMBER
+is a log node's number, and NULL of a page or compute node, which have
+none. RANGES names the ranges a node holds as far as this node knows,
+every group on a log node, a page node's own ranges, and a compute
+node's one range for every node it deals with.
+
+#### D3552. CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it
+
+A log node shows each group it holds, with the claim in force and its
+writer's address and the log committed, as its member's status tells,
+and the primary and view its member serves in as primary, or else the
+view its group's watch kept (D3553). A group starts in view 0 and enters
+no view, so a backup knows a view only once one changes. It knows no
+page node or checkpoint. A range serves there once its group committed
+a writer's claim, which a primary did, and waits before. A page node shows each range
+it keeps, itself as its page node, the newest checkpoint its store keeps
+and the position it replayed through. It serves once opened and waits
+before. It knows no writer or claim, and reads the log from whichever
+log node answers, as a backup answers a read, so it names no primary.
+
+A compute node shows its range with its own address and claim, the page
+node it last read from and the checkpoint it pinned. Its client of the
+log service notes the log node whose answer only a primary gives, a
+claim, an append, a sync, a fence or a status serving, and the latest
+view such an answer named. The range is CLAIMING while the node claims
+it and follows the log to its claim, SERVING once it writes, WAITING
+after a try to serve again failed (D3116), and FENCED once a log node
+told of another writer's later claim, whose epoch and address it then
+shows. A fenced node stops, so FENCED is seen only until it does. A
+column a node cannot know is NULL. The test reads each view on each
+kind of node of a small cluster (`server/src/cluster/tests/shown.rs`).
+
+#### D3553. A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is
+
+A log node shows a row for each member of each group it holds, as
+REPLICAS shows a replica group (D1489, D1417). A watch of each group's
+member keeps, in the links of the group's transport, the epoch the
+member is in and the view it entered, as a replica's watch keeps them
+for REPLICAS. ROLE is PRIMARY, BACKUP or UNKNOWN in that view, this node
+UNKNOWN as primary until its reads are confirmed, and LAG_LSN is the lag
+the member's driver measures as primary, 0 of itself, and NULL on a
+backup.
+
+The views tell how the cluster is laid out and reached, so they are
+shown as REPLICAS is (D2482, D2955, D3008). The owner of a node's
+database and a holder of REPLICATION_ADMIN see every row and column. A
+holder of MONITOR or OPERATOR sees every row with ADDRESS,
+WRITER_ADDRESS and PAGE_NODE NULL. Any other user sees no row. The test
+reads the views as each kind of user on a compute node and a log node
+(`server/src/cluster/tests/shown.rs`).
 
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 

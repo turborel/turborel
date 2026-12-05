@@ -26,6 +26,7 @@ Each view an operator reads is told in a chapter of its own.
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | OWNER_RECOVERY | where the latest owner recovery a member staged stands | [Where a recovery stands](09-replication.md#where-a-recovery-stands) |
+| CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | on a node of a cluster, the nodes it knows, its ranges and, on a log node, each range's group | [What a node shows](14-cluster.md#what-a-node-shows) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
 | RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
@@ -58,17 +59,21 @@ In TABLE_STATISTICS, TABLE_ACTIVITY and INDEX_STATISTICS they see the
 tables on which they hold a privilege, and those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
-MEMORY_RESERVATIONS, REPLICAS and OWNER_RECOVERY, which other users see
-empty. OWNER_RECOVERY tells whether a recovery of the owner's password
+MEMORY_RESERVATIONS, REPLICAS, OWNER_RECOVERY and a cluster node's
+CLUSTER_NODES, CLUSTER_RANGES and CLUSTER_LOG_GROUPS, which other users
+see empty, and a holder of OPERATOR those of REPLICAS and the cluster's
+views. OWNER_RECOVERY tells whether a recovery of the owner's password
 was recovered or superseded, which the owner may not sign in to read. What
 would tell how the node is laid out, or how to reach it, stays the
 owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
-and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
+and REPLICAS.ADDRESS, CLUSTER_NODES.ADDRESS and CLUSTER_RANGES'
+WRITER_ADDRESS and PAGE_NODE as NULL, as does an operator. `turboreld user add NAME --monitor` adds a
 user granted MONITOR with no session, creating the role as the owner if
 it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
 holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
-too, as it names the members' addresses, and OWNER_RECOVERY
+too, as it names the members' addresses, OWNER_RECOVERY, and the
+cluster's views with their addresses
 ([Users](05-users.md#managing-replication-without-the-owner)).
 
 A holder of MONITOR may also see the plan of any statement by
