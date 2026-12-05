@@ -128,7 +128,7 @@ pub struct Faults {
     /// \[DESIGN\] Per mille, at each moment, that every replica up
     /// crashes at once, as a power cut or a kill of every process stops a
     /// whole group, each losing the writes its disk had not made durable
-    /// (RULES.md D3800).
+    /// (RULES.md D3803).
     pub whole: u32,
 }
 

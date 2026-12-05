@@ -184,7 +184,9 @@ impl Driver {
         let (from, fetched) = {
             let mut core = self.core()?;
             let Some((from, fetching)) = core.fetching.take() else { return Ok(()) };
-            if core.serving.is_some() || core.retired {
+            // [DESIGN] RULES.md D3804. A primary not promoted yet, which
+            // waits for the state its database lacks, takes it.
+            if core.promoted || core.retired {
                 return Ok(());
             }
             core.source = None;
@@ -211,7 +213,7 @@ impl Driver {
         let checked = check_whole(&mut *fetched).and_then(|()| records_of(&mut *fetched));
         let carried = match checked {
             Ok(carried) => carried,
-            Err(refused) => return self.fetch_again(from, fetched, StateRefusal::NotWhole { why: refused.msg }),
+            Err(refused) => return self.fetch_again(from, fetched, &StateRefusal::NotWhole { why: refused.msg }),
         };
         if let Some((holds, mut records)) = carried {
             // [DESIGN] RULES.md D3802. The records the journal let go, which
@@ -222,7 +224,7 @@ impl Driver {
             let early = usize::try_from(first.0.saturating_sub(holds.0)).unwrap_or(usize::MAX);
             let through = Lsn(holds.0.saturating_add(u64::try_from(records.len()).unwrap_or(u64::MAX)));
             if early > records.len() {
-                return self.fetch_again(from, fetched, StateRefusal::Before { through, first });
+                return self.fetch_again(from, fetched, &StateRefusal::Before { through, first });
             }
             let taken: Vec<Record> = records.drain(..early).collect();
             let after = Lsn(holds.0.max(first.0));
@@ -264,10 +266,10 @@ impl Driver {
     /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
     /// drop the export it keeps and take a fresh one (RULES.md D3622,
     /// D3802). The refusal is told, `refused` (RULES.md D3624).
-    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: StateRefusal) -> Result<()> {
+    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &StateRefusal) -> Result<()> {
         drop(fetched);
         let mut core = self.core()?;
-        core.watch.refused(from, &refused);
+        core.watch.refused(from, refused);
         core.installs.again = Some((from, ROOM_WAIT_TICKS));
         Ok(())
     }

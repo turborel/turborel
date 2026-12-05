@@ -136,10 +136,10 @@ fn changes_of_the_group_tell_who_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
-/// of JSON, each naming what changed and its fields. They include the
-/// view and its primary, the view served, the member of a link, and the
-/// sender and reason of a frame refused.
+/// Verifies: [EXTENSION] RULES.md D40, D57, D3804. A replica's events are
+/// lines of JSON, each naming what changed and its fields. They include
+/// the view and its primary, the view served, the member of a link, the
+/// sender and reason of a frame refused, and a promotion waiting.
 #[test]
 fn a_replicas_events_are_lines_of_json() {
     let shown = |change: ReplicaChange| line(at(0, 0), &Event::Replica { change });

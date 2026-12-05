@@ -897,7 +897,9 @@ REPLICATION.RETAIN_BYTES of them, so a backup replica down for a while catches
 up from the log of the others as it comes back. The log's segments in
 `log/` are dropped as records go. Whatever goes, the node keeps the
 group's view in what remains, so it never needs the others to tell it
-where it stood when every node starts again at once. Under the node's STORAGE.MAX_BYTES it
+where it stood when every node starts again at once, and every record
+its database lacks, so a node killed with its group under load gives its
+database the changes committed past its last checkpoint as it starts. Under the node's STORAGE.MAX_BYTES it
 keeps at most an eighth of the limit so, whatever REPLICATION.RETAIN_BYTES
 asks, and tells a `storage_retained` event as that bound begins to hold,
 so a member further behind fetches the state instead
@@ -911,7 +913,13 @@ the primary's last checkpoint left them, with the log's records that
 checkpoint is recovered with, over the same link, into `transfer/` in its
 directory. It takes only the pages that differ from its own files and
 copies the rest. Then it installs them in place of its own, told as a
-`state_installed` event, and follows the log from there.
+`state_installed` event, and follows the log from there. A node whose
+own log begins after the first record the transfer carries, as a
+primary chosen while its database is behind, gives its database the
+records its log let go as it installs, and keeps all of its own log. A
+primary chosen so serves once its database holds the whole log it took
+over, and tells a `serve_waits` event, a warning, with the view, where
+its database holds the log and where the log ends, while it waits.
 
 The primary serves the transfer out of its files, which no checkpoint
 changes meanwhile, and a checkpoint due waits until the transfer is
@@ -938,7 +946,10 @@ file named `remade` in its directory. As it starts again, or as its
 replica starts again in place, it makes its database anew there,
 holding nothing, and fetches the state again.
 
-A node never makes its database anew over its log otherwise. A
+A node never makes its database anew over its log otherwise, but where
+its log was lost and holds less than the last checkpoint of its files
+needs, as when `log/` was removed by hand. Its files are then of no use,
+and it makes its database anew and fetches the state. A
 directory that holds the log in `log/` but no `catalog.0` or
 `catalog.1`, as when they were removed by hand, is refused with SQLCODE
 -910, as the node starts and as its database is opened again in place,
@@ -946,14 +957,17 @@ so the node stops rather than serve or hand out an empty database. Its
 files are then restored from a backup, or its directory removed so it
 joins again as a new member does. A node also never serves the state of
 a database that holds less than its log let go, as a node installing it
-could take nothing after it.
+could take nothing after it, and never installs one whose records end
+before its own log begins, as its database would lack the records
+between.
 
 Each refusal is told as a `state_refused` event, a warning, with the
 member asked or asking and why. The reason begins `behind` on the node
 asked, which tells where its state's records end and where its log
 begins, once until they change. It begins `not whole` on the node
-fetching, which tells what it found and fetches again after forty
-ticks.
+fetching, which tells what it found, or `before`, which tells where the
+state's records end and where its log begins. Either way the node
+fetches again after forty ticks.
 
 ## Seeding a new member
 

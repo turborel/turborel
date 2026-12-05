@@ -1437,6 +1437,11 @@ as the core of its verification approach (§8).
 | D3624 | A refused state transfer is told as a `state_refused` event, with the member and why |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
+| D3800 | A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing |
+| D3801 | An install lets no record of the log go and cuts none but one differing from the exporter's committed records |
+| D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
+| D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
+| D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
 
 ### The project
 
@@ -43572,10 +43577,9 @@ of it, and the fetcher asks again of a fresh export. That refusal is
 exact. The replica serving is the one a fetcher takes the log after the
 export from (VR's `source`), and it serves an export only if its journal
 holds every record after where the export's records end. A fetcher
-installing such an export behind its own journal is safe, since VR
-begins its window again at the export's position and fetches the log
-after it from the replica serving. So the fetcher refuses nothing for
-its position. An earlier guess on the fetcher's side refused an export
+installing such an export behind its own journal is safe, as its
+database takes the records the journal let go (D3802). So the fetcher
+refuses nothing for its position but a gap. An earlier guess on the fetcher's side refused an export
 of a database holding nothing over a journal of its own that let records
 go. It cannot tell such an export of a group truly holding nothing from
 one made anew, so it refused a current group's state and fetched again
@@ -43684,6 +43688,92 @@ The test speaks the protocol frame by frame, a scrollable cursor and
 one read forward, each ended by COMMIT, ROLLBACK and a request that ends
 its transaction, each followed by Fetch, Execute and Close
 (`server/test/ended_cursors.rs`).
+
+#### D3800. A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing
+
+A group killed whole under load lost commits its clients were told had
+committed, and then never served. Its members' journals, opened again,
+began past what their databases held. Each database's export then ended
+before its own journal began, so no member served one (D3623), and none
+could be given the records it lacked. A retention cuts the journal's log
+at the first record it keeps (D3500), and the retentions written after
+that record and before the last one stay in the log after the cut.
+Opened again, the journal read that record first, knew itself to begin
+just before it, and then read each such retention as behind where it
+began. A retention behind the journal's first was taken to begin the
+journal again, as an install once did, so every record went, those its
+database had not taken among them. Now a retention at or before where
+the journal begins tells nothing, opened again or not, and the driver's
+window and the simulator's journal agree. Nothing begins the log again
+before where it was let go (D3801). The test cuts a journal on files at
+a retention written after another and opens it again holding every
+record the last kept (`turborel-replication`'s `test/retention.rs`).
+
+#### D3801. An install lets no record of the log go and cuts none but one differing from the exporter's committed records
+
+An install whose state was behind the replica's window began the window
+again at the state's position, and let the journal go with it. The
+records after the exporter's were let go too, though they may have been
+acknowledged, and an elected primary whose database took such a state no
+longer held the log it took over, so it never served. Now an install
+keeps the log. The exporter's records are committed, so a record that
+differs from them is one never committed, and only it, and those after,
+are cut. A state reaching past the log's end lets the log begin after
+it, as before. A state behind the window can no longer come of an export
+carrying records (D3802). One of a database whose export carries none,
+a modelled one's, leaves the log as it is, and the state is fetched
+again from the member it came from. The tests are D3802's, the
+simulator's (D3803) and VR's own of installs.
+
+#### D3802. A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused
+
+An export carries its checkpoint and the records from where its database
+holds the log (D57). A replica whose journal begins later, as a primary
+elected with its database behind does, could not take them into its log
+without beginning it again (D3801). The driver now splits them. Those
+after where its journal begins go to the consensus as the state's
+records, the state told as held through where the journal begins, and
+are made durable before the database takes the export. Those before are
+given the database, by its one replay, once it took the export, so its
+database holds the log through where the journal begins. A crash between
+leaves a database behind its journal, which fetches again (D57). An
+export whose records end before the journal begins would leave a gap,
+so it is refused, told on the fetcher as `before` with where the
+records end and where the journal begins (D3624), and fetched again
+after `ROOM_WAIT_TICKS`. That replaces D3623's note that a fetcher
+installing an export behind its journal begins its window again. The
+test installs an export of a checkpoint taken with a transaction open
+on a replica whose journal begins in the midst of its records, and one
+whose journal begins past them (`turborel-replication`'s
+`test/installing.rs`).
+
+#### D3803. A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check
+
+The operator's guide says a group whose members all stop at once serves
+again once a majority runs, with every change it committed. A test of
+three `turboreld` processes loads four clients committing ten rows of
+two thousand characters each, each client noting the commits that
+returned, kills the three at once, starts them again and checks that a
+member serves and holds every commit noted. It does so twice, its memory
+budget small so checkpoints and retentions come often
+(`turboreld`'s `test/whole_kill.rs`). The simulator crashes every
+replica up at once at a chance a plan sets (`Faults::whole`), and its
+`whole` plan, of real databases, meets that with little of the log kept,
+so states are fetched. Its checker asks that a primary serves at the end
+holding the committed log (`turborel-replication`'s
+`test/databases.rs`).
+
+#### D3804. A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest
+
+A primary is promoted once its database holds the log it took over. One
+asked to serve while its database held less failed its driver, and
+nothing asked it again. Now its promotion waits. The driver's watch is
+told (`Watch::serve_waits`, by default nothing), a node tells it as the
+replica event `serve_waits`, a warning, with `view`, `holds` and `op`,
+and the promotion is asked again once a delivery or an install brings
+its database to the log's end, if it is still that view's primary. The
+tests are the event's line of JSON (`turborel-server`'s
+`log/json/tests.rs`) and the whole kill (D3803).
 
 ## 2. Project layout
 

@@ -284,18 +284,18 @@ fn holds_all(group: &Group, port: u16, told: &Told) {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D57, D3800, D3801, D3802. A group of
+/// Verifies: [EXTENSION] RULES.md D57, D3800, D3801, D3802, D3803, D3804. A group of
 /// three processes loaded by four clients is killed whole, every member
 /// outright at once, while its clients commit. Started again from its
 /// files, it serves again, and its primary holds every transaction a
 /// client was told committed. Loaded and killed whole a second time, it
 /// serves again holding every transaction told committed in both rounds.
-/// Regression test (R-TEST-7). The group started again never served, as
-/// its primary elected installed a state transfer after its view change
-/// and dropped its service; the install cut every member's log back to
-/// the exporter's checkpoint, so transactions told committed were lost on
-/// all three; and a second start made each database anew over its files
-/// and served an empty one.
+/// Regression test (R-TEST-7). Started again a second time, the group
+/// never served. Each member's journal, opened again, read a retention
+/// written after the first record a later one kept as the journal begun
+/// again, so it began past what its database held. Transactions told
+/// committed were gone from every member, and each member's export ended
+/// before its own journal began, so none was served.
 #[test]
 fn a_group_killed_whole_under_load_serves_again_with_every_commit() {
     let mut group = Group::start();

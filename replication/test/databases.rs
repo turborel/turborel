@@ -104,16 +104,13 @@ fn backups_hold_what_the_primary_holds() {
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
 }
 
-/// Verifies: [DESIGN] RULES.md D3800, D3801, D3802, D57 [VRR §4.2];
+/// Verifies: [DESIGN] RULES.md D3803, D3800, D3801, D3802, D57 [VRR §4.2];
 /// R-TEST-11. Groups of three real databases keeping little of the log
 /// are crashed whole, every replica at once, each losing the writes its
 /// disk had not made durable, through the faults of `databases`. Each
 /// time the group serves again, and after the calm its primary holds the
 /// committed log and every backup what the primary holds. Replicas
-/// started again fetch the states of others. Regression test (R-TEST-7).
-/// A replica installing a state whose records began before its own log
-/// let the whole log go, records committed among it, and an elected
-/// primary that installed one never served.
+/// started again fetch the states of others.
 #[test]
 fn a_group_crashed_whole_serves_again_with_what_it_committed() {
     let make: Make = Arc::new(make_vr);

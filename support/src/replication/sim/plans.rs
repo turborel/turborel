@@ -319,7 +319,7 @@ pub fn seeding() -> Plan {
 /// the writes its disk had not made durable, and the log keeping 256
 /// bytes. So replicas behind fetch the state of others, and replicas
 /// started again find checkpoints that differ from each other's (RULES.md
-/// D3800). The group must serve again after each, holding every record it
+/// D3803). The group must serve again after each, holding every record it
 /// committed.
 pub fn whole() -> Plan {
     let mut plan = databases();

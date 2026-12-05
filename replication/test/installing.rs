@@ -22,7 +22,7 @@ use turborel::log::{Log, Lsn};
 use turborel::threads::JobPolicy;
 use turborel_replication::driver::{Inbox, StateRefusal, Watch};
 use turborel_replication::{
-    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, Record, ReplicaEvent, ReplicaId, StateTransfer, Transport,
+    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, Record, ReplicaEvent, ReplicaId, Role, StateTransfer, Transport,
     WholeFiles,
 };
 use turborel_test_support::database::rows;
@@ -84,12 +84,22 @@ impl Consensus for Asking {
 /// The refusals of state transfers a driver told, each with its member.
 type Refused = Arc<Mutex<Vec<(ReplicaId, StateRefusal)>>>;
 
-/// A watch that keeps the refusals told, and tells nothing else.
-struct Refusals(Refused);
+/// The promotions a driver told, each with its view: waiting, with where
+/// the database holds the log and where the log ends, or done.
+type Served = Arc<Mutex<Vec<(u64, Option<(Lsn, Lsn)>)>>>;
+
+/// A watch that keeps the refusals and promotions told, and tells nothing
+/// else.
+struct Refusals(Refused, Served);
 
 impl Watch for Refusals {
     fn committed(&self, _window: (Lsn, Lsn), _log: &[Record]) {}
-    fn serving(&self, _view: u64) {}
+    fn serving(&self, view: u64) {
+        self.1.lock().unwrap().push((view, None));
+    }
+    fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
+        self.1.lock().unwrap().push((view, Some((holds, op))));
+    }
     fn stopped(&self) {}
     fn outcome(&self, _at: Lsn, _record: &[u8], _kept: Option<bool>) {}
     fn event(&self, _event: &ReplicaEvent) {}
@@ -109,20 +119,21 @@ struct Fetcher {
     sent: Sent,
     inbox: Arc<Inbox>,
     refused: Refused,
+    served: Served,
 }
 
 impl Fetcher {
     /// A replica whose journal begins after `first`, its database made new.
     fn new(first: Lsn) -> Fetcher {
         let (asked, sent, inbox) = (Asked::default(), Sent::default(), Arc::<Inbox>::default());
-        let refused = Refused::default();
+        let (refused, served) = (Refused::default(), Served::default());
         let staging: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let driver = Driver::new(Parts {
             first,
             transport: Arc::new(Keeping(Arc::clone(&sent))),
             inbox: Arc::clone(&inbox),
             transfer: Arc::new(WholeFiles::new(Arc::clone(&staging), PathBuf::from("/transfer"))),
-            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Refusals(Arc::clone(&refused))))
+            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Refusals(Arc::clone(&refused), Arc::clone(&served))))
         });
         let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let db = Database::new();
@@ -130,7 +141,7 @@ impl Fetcher {
         db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
         let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
         driver.join(holds).unwrap();
-        Fetcher { driver, db, fs, staging, asked, sent, inbox, refused }
+        Fetcher { driver, db, fs, staging, asked, sent, inbox, refused, served }
     }
 
     /// Asks its consensus to give `output` at the next tick.
@@ -501,4 +512,33 @@ fn a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_beg
     assert!(g.asked.installed.lock().unwrap().is_empty());
     assert_eq!(*g.refused.lock().unwrap(), [(SERVING, StateRefusal::Before { through, first: after })]);
     assert!(g.fetches_again());
+}
+
+/// Verifies: [DESIGN] RULES.md D3804, D57. A replica made primary of its
+/// view while its database holds less than the log it took over, as one
+/// elected with its database behind is, waits to serve, told so, and its
+/// driver goes on. Not yet promoted, it installs the state it fetches,
+/// and once its database holds the whole log it is promoted, told as
+/// serving. Regression test (R-TEST-7): the promotion failed the driver,
+/// and nothing asked it again, so the group never served.
+#[test]
+fn a_primary_whose_database_holds_less_serves_once_it_takes_the_state() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = filled(&fs, "/source", 300_i32);
+    let (holds, _) = carried(&mut *source.export().unwrap());
+    assert!(holds > Lsn(0));
+    let f = Fetcher::new(Lsn(0));
+    f.ask(Output::Retain { through: holds });
+    f.ask(Output::Role(Role::Primary { view: 1 }));
+    f.driver.move_on().unwrap();
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(*f.served.lock().unwrap(), [(1, Some((Lsn(0), holds)))]);
+    assert_eq!(f.driver.serving(), None);
+    f.fetch(&mut *source.export().unwrap());
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(f.served.lock().unwrap().last(), Some(&(1, None)));
+    assert_eq!(f.driver.serving(), Some(1));
+    assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["300".to_owned()]));
 }
