@@ -593,6 +593,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3425	aeaf28310536e069	
 09-storage	decision	D3426	0c91c80f303d6792	
 09-storage	decision	D3490	de22d16c13ac592f	
+09-storage	decision	D3591		
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
@@ -979,6 +980,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3590		
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	

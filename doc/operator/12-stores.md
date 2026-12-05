@@ -54,6 +54,28 @@ CACHE_BYTES = 268_435_456
 RETAIN_SECONDS = 86_400    # keep a day of checkpoints for copies
 ```
 
+## Restoring into a store
+
+A backup is restored into a store by a restore given STORAGE.STORE,
+`turboreld --restore` with it set by `--set` or in its `--config` file,
+or `Database::restore` on a database it is set on. The database is made
+in the space of PATH in the store, since a store renames nothing, and
+the server then opens it from there with the same STORAGE.STORE. Here
+the backup of `main` is restored into the store of the example above.
+
+```
+$ turboreld --dir /srv/main --set STORAGE.STORE=dir:/mnt/store --restore /var/backups/main
+```
+
+The space is marked before the first file is put and the mark is taken
+away once the database is recovered and closed. A server is refused a
+space so marked, SQLCODE -915, so a restore cut short leaves no
+database any server opens, and the next restore into PATH removes what
+it left and begins anew. A restore that fails removes what it made. A
+restore into a space that holds a database is refused, SQLCODE -910,
+and the database is kept. STORAGE.CACHE_BYTES given beside
+STORAGE.STORE bounds the restore's cache.
+
 ## Copies
 
 A copy of a database kept in a store is a database of its own, made in

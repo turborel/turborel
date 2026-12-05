@@ -61,6 +61,15 @@ thread, so a sync that waits holds no I/O thread. A group is made only
 when every log node answers that it holds none, so two nodes that
 disagree never make it twice.
 
+The listener knows the certificates at both ends of a link secured by
+mutual TLS, and a certificate's subject alternative names may bind its
+holder to ranges as URIs `turborel:range:N` (D3590). One naming none
+binds to nothing in particular. A request, and a member's link, of a
+group either certificate does not bind is refused as UNBOUND before the
+node sees it, so the check is the listener's alone and the relay and
+the page service need not know of it. A page or compute node checks its
+own certificate against its ranges once as it starts.
+
 A group's files lie in the directory the log node's own database opens
 from, and are kept through that database's file system made only to
 count, so its STORAGE.MAX_BYTES bounds them (D3425). A journal write is
@@ -225,7 +234,7 @@ page node that follows it, and by a compute node started in its place.
 
 ## See also
 
-- Decisions D25, D1621 and D3100 to D3116 in RULES.md.
+- Decisions D25, D1621, D3100 to D3116 and D3590 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `client/src/ranges` for

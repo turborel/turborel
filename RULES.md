@@ -41262,9 +41262,9 @@ The hub of a log or page node reads the certificate the other end
 presented and its own. A service request of a range either does not
 bind is answered by a new refusal, UNBOUND, saying which end, and a
 member's link of such a group is refused once with a line in the log.
-The refusal is code 7 of the service's answers, which a client of
-version 1 that does not know it reports as an unknown answer, so the
-protocol grows compatibly. The asking client reports it with SQLCODE
+The refusal is code 7 of the service's refusals, added as FULL was, and
+a client built before it reports an answer of no refusal it knows, as
+the request is refused either way, so the protocol grows compatibly. The asking client reports it with SQLCODE
 -919 and SQLSTATE 28T02, of class 28, as a certificate refused for its
 user is. A page or compute node whose own certificate does not bind
 each range of its CLUSTER.RANGES refuses to start with the same

@@ -453,12 +453,19 @@ no walk of the store (D2532). After an opening, a job walks the space
 once in the background to make the first count, and a sweep's count
 made meanwhile supersedes it (D2533).
 
+A restore stages its files and renames the directory (9.2), but a store
+renames nothing, so a restore into one makes the database in its space
+in place (D3591). It marks the space first, and a claim of a marked
+space is refused but to the file system that marked it, which the
+restore works through. The mark goes once the database is recovered and
+closed, and the next restore removes a space a crash left marked.
+
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720 and D2721, and rules R-ERR-4 and R-SAFE-1,
+  D1645, D2532, D2533, D2720, D2721 and D3591, and rules R-ERR-4 and R-SAFE-1,
   in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
