@@ -97,7 +97,7 @@ impl Copies {
     /// Whether one more copy of `bytes` bytes may be kept. If so it is
     /// counted, and charged to the reservation if there is one.
     fn admit(&self, bytes: usize) -> bool {
-        let counted = self.kept.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < self.most).then(|| n.saturating_add(1)));
+        let counted = self.kept.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < self.most).then(|| n.saturating_add(1)));
         if counted.is_err() {
             return false;
         }
@@ -147,17 +147,17 @@ impl BufferPool {
         }
         let bytes: Arc<[u8]> = Arc::from(&page[..]);
         let copy = Copy { key, stamp, bytes: Arc::clone(&bytes) };
-        let at = match set.place(key, |old| self.unchanged(old.key.file, old.key.id, old.stamp)) {
-            Some(at) => at,
-            None => {
-                if self.copies.admit(bytes.len()) {
-                    set.ways.push(copy);
-                    return (bytes, stamp);
-                }
-                // At the pool's most, a set not full gives up its hand's
-                // way, and an empty one keeps nothing.
-                set.hand.checked_rem(set.ways.len()).unwrap_or(0)
+        let placed = set.place(key, |old| self.unchanged(old.key.file, old.key.id, old.stamp));
+        let at = if let Some(at) = placed {
+            at
+        } else {
+            if self.copies.admit(bytes.len()) {
+                set.ways.push(copy);
+                return (bytes, stamp);
             }
+            // At the pool's most, a set not full gives up its hand's way,
+            // and an empty one keeps nothing.
+            set.hand.checked_rem(set.ways.len()).unwrap_or(0)
         };
         if let Some(way) = set.ways.get_mut(at) {
             *way = copy;
