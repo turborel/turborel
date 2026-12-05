@@ -21,6 +21,7 @@ use crate::value::{DataType, Value};
 pub(crate) mod codec;
 mod collations;
 mod columns;
+pub(crate) mod comments;
 mod constraints;
 mod domains;
 mod embedding;
@@ -50,6 +51,7 @@ pub mod xquery_modules;
 use crate::value::collation::CollationRef;
 pub use collations::CollationDesc;
 pub use columns::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, Identity};
+pub use comments::{CommentKey, CommentKind, Comments};
 pub use constraints::{Constrained, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, MatchType, ReferentialAction};
 pub(crate) use domains::granted;
 pub use domains::{DomainDesc, UsageDesc, usage_held};
@@ -129,8 +131,7 @@ impl fmt::Display for QualifiedName {
     }
 }
 
-/// [X3.135-1986 §4.4] A base table's description, and which storage
-/// engine holds its rows.
+/// [X3.135-1986 §4.4] A base table's description, and which storage engine holds its rows.
 #[derive(Debug, Clone)]
 pub struct TableDesc {
     /// The table's name.
@@ -143,8 +144,7 @@ pub struct TableDesc {
     pub constraints: Vec<ConstraintDesc>,
     /// \[DESIGN\] The name of the storage engine that holds the rows.
     pub engine: String,
-    /// \[EXTENSION\] The engine's table options it sets, by name, in order
-    /// of name; the others are their defaults (RULES.md D41).
+    /// \[EXTENSION\] The engine's table options it sets, by name, in order of name; the others are their defaults (RULES.md D41).
     pub options: Vec<(String, Value)>,
     /// \[DESIGN\] Which storage of the table holds its rows. It is 0 for
     /// the first, and one more for each ALTER TABLE that gave it a new one
@@ -155,8 +155,7 @@ pub struct TableDesc {
     /// and what a commit does to its rows; none for a persistent base
     /// table.
     pub temporary: Option<Temporary>,
-    /// [ISO/IEC 9075-2:2023 §4.17.9] Of a typed table, its structured type,
-    /// self-referencing column and supertable.
+    /// [ISO/IEC 9075-2:2023 §4.17.9] Of a typed table, its structured type, self-referencing column and supertable.
     pub typed: Option<TypedDesc>,
     /// [ISO/IEC 9075-2:2023 §4.16.1] Its period descriptors.
     pub periods: Vec<PeriodDesc>,
@@ -173,8 +172,7 @@ impl TableDesc {
         self.columns.iter().enumerate().find(|(_, c)| c.name == name)
     }
 
-    /// The types of the columns at `positions`, such as those of an
-    /// index's key, if the table has them all.
+    /// The types of the columns at `positions`, such as those of an index's key, if the table has them all.
     pub fn types(&self, positions: &[usize]) -> Option<Vec<DataType>> {
         positions.iter().map(|&p| self.columns.get(p).map(|c| c.data_type.clone())).collect()
     }
@@ -299,7 +297,7 @@ pub struct IndexDesc {
 ///   `remove_routine`, by specific name, `routines` and `routines_named` in the order of their timestamps
 ///   of creation; and `put_graph`, `graph`, `graphs` and `remove_graph`, `graphs` in the order of their
 ///   names. `gql` holds the graph types and GQL graphs (RULES.md D144). After `set_future_grants`,
-///   `future_grants` returns those set, in their order.
+///   `future_grants` returns those set, in their order. After `set_comments`, `comments` returns those set.
 /// * `duplicate` returns an independent copy. Changing either leaves the
 ///   other as it was. Each snapshot of the database's definitions holds its
 ///   own copy, and a change of definitions works on a fresh duplicate
@@ -573,6 +571,10 @@ pub trait Catalog: Send + Sync {
     fn future_grants(&self) -> &[FutureGrant];
     /// Make `grants` those privileges, in place of those there were.
     fn set_future_grants(&mut self, grants: Vec<FutureGrant>);
+    /// \[EXTENSION\] The remarks COMMENT ON set on named objects (RULES.md D3580).
+    fn comments(&self) -> &Comments;
+    /// Make `comments` the remarks, in place of those there were.
+    fn set_comments(&mut self, comments: Comments);
     /// An independent copy of this catalog.
     fn duplicate(&self) -> Box<dyn Catalog>;
 }

@@ -326,6 +326,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
+        ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);
@@ -335,6 +336,16 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
         ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
+}
+
+/// \[DESIGN\] The fields of a state transfer refused room by
+/// STORAGE.MAX_BYTES, fetched `from` a member, of an export of `bytes`
+/// that a limit of `needs` admits (RULES.md D3661).
+fn transfer_refused(json: &mut Json, from: u32, (bytes, needs): (u64, u64)) {
+    numbered(json, "transfer_refused", ("from", u64::from(from)));
+    json.number("bytes", bytes);
+    json.number("needs", needs);
+    json.text("sqlstate", SqlState::DISK_FULL.as_str());
 }
 
 /// The fields of a replica's change `change` that names a log position.

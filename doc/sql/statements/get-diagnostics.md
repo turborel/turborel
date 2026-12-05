@@ -88,6 +88,7 @@ own statements have negative codes.
 | END CONNECTION, CANCEL CONNECTION | -12, -13 |
 | EXPLAIN | -14 |
 | OPEN DATABASE, CLOSE DATABASE | -41, -42 |
+| COMMENT | -45 |
 
 The condition information items, of condition 1:
 

@@ -63,7 +63,10 @@ pub const ANSWER: u8 = crate::capabilities::tags::ANSWER;
 /// * \[DESIGN\] A built-in fetch whose staged write is refused at
 ///   STORAGE.MAX_BYTES (SQLSTATE 53100) lets what it staged go and begins
 ///   again from the manifest after `ROOM_WAIT_TICKS`, rather than failing
-///   (RULES.md D3423).
+///   (RULES.md D3423). Told its database's limit was raised
+///   (`Fetching::room_given`), one waiting so asks again at once, and the
+///   refusal, with the bytes of the export, is given once
+///   (`Fetching::refused`) to be told (RULES.md D3660, D3661).
 /// * Frames begin with `REQUEST` or `ANSWER`.
 pub trait StateTransfer: Send + Sync {
     /// Its name, for the operator.
@@ -105,6 +108,18 @@ pub trait Fetching: Send {
     ///
     /// SQLCODE -910 if it is not done.
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>>;
+    /// \[DESIGN\] The bytes of the export a staged write refused at
+    /// STORAGE.MAX_BYTES was of, if one was since this was last asked, so
+    /// the driver tells the operator what the transfer needs (RULES.md
+    /// D3661). By default none, for a fetch that says nothing of it.
+    fn refused(&mut self) -> Option<u64> {
+        None
+    }
+    /// \[DESIGN\] Its database's STORAGE.MAX_BYTES was raised or lifted. A
+    /// fetch waiting for room asks again at once, its next request due,
+    /// rather than waiting out `ROOM_WAIT_TICKS` (RULES.md D3660). By
+    /// default it does nothing, and the fetch waits on as it would.
+    fn room_given(&mut self) {}
 }
 
 /// \[DESIGN\] The bytes of a file an answer carries at most.
@@ -210,6 +225,21 @@ pub(crate) fn refused_for_room(e: &SqlError) -> bool {
     e.sqlstate() == SqlState::DISK_FULL
 }
 
+/// \[DESIGN\] The bytes of the export whose manifest lists `files`, as a
+/// refusal tells them (RULES.md D3661).
+pub(crate) fn export_bytes(files: &[ExportedFile]) -> u64 {
+    files.iter().fold(0, |bytes, file| bytes.saturating_add(file.length))
+}
+
+/// \[DESIGN\] `waited`, a fetch's ticks waited and those to wait, made due
+/// if it waits for room, as its database's limit was raised (RULES.md
+/// D3660). A fetch waiting for an answer lost waits on.
+pub(crate) fn given_room(waited: &mut (u64, u64)) {
+    if waited.1 == ROOM_WAIT_TICKS {
+        waited.0 = waited.1;
+    }
+}
+
 /// The state a fetch staged in `files` of `fs`, its image `image`, once it
 /// is `done`.
 pub(crate) fn fetched_state(
@@ -260,6 +290,7 @@ impl StateTransfer for WholeFiles {
             done: false,
             waited: (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS),
             open: None,
+            refused: None,
         }))
     }
 
@@ -312,6 +343,9 @@ struct Fetch {
     waited: (u64, u64),
     /// The staged file being written.
     open: Option<(usize, Box<dyn DiskFile>)>,
+    /// The bytes of the export a staged write was refused room for, not
+    /// yet told (RULES.md D3661).
+    refused: Option<u64>,
 }
 
 impl Fetching for Fetch {
@@ -337,6 +371,7 @@ impl Fetching for Fetch {
             if !refused_for_room(&e) {
                 return Err(e);
             }
+            self.refused = Some(export_bytes(&self.files));
             self.restart()?;
             self.waited = (0, ROOM_WAIT_TICKS);
             Ok(false)
@@ -345,6 +380,14 @@ impl Fetching for Fetch {
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
         fetched_state(self.done, self.fs, self.image, self.files)
+    }
+
+    fn refused(&mut self) -> Option<u64> {
+        self.refused.take()
+    }
+
+    fn room_given(&mut self) {
+        given_room(&mut self.waited);
     }
 }
 

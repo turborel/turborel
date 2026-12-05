@@ -136,6 +136,7 @@ mod range_joins;
 mod range_path;
 mod range_reads;
 mod release_fixes;
+mod remarks;
 mod reopened;
 mod retained;
 mod review_fixes;
