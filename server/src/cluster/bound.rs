@@ -12,10 +12,12 @@
 //! node issued for range 1 cannot claim or read range 2, and its own, so a
 //! node bound to some ranges holds no group of another. A member's link of
 //! a group is so taken too. A refusal is the service's UNBOUND, which the
-//! asker reports with SQLSTATE 28T02. A page or compute node whose own
-//! certificate does not bind each range of its CLUSTER.RANGES refuses to
-//! start, saying so, rather than be refused at each request. With
-//! REPLICATION.TLS OFF no certificate is presented, and nothing is bound.
+//! asker reports with SQLSTATE 28T02 and SQLCODE -104, a refusal of the
+//! statement that leaves its session and connection (RULES.md D3720). A
+//! page or compute node whose own certificate does not bind each range of
+//! its CLUSTER.RANGES refuses to start, saying so, rather than be refused
+//! at each request. With REPLICATION.TLS OFF no certificate is presented,
+//! and nothing is bound.
 
 use std::collections::BTreeSet;
 
@@ -98,9 +100,11 @@ impl Bindings {
 }
 
 /// \[EXTENSION\] The error of a request refused for a range a certificate
-/// does not bind, `why` (SQLCODE -919, SQLSTATE 28T02).
+/// does not bind, `why` (SQLCODE -104, SQLSTATE 28T02). It is the
+/// statement's, so it never reads as a connection's failure, which class 28
+/// with SQLCODE -919 is (RULES.md D3720).
 pub fn unbound(why: &str) -> SqlError {
-    SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3590: {why}")).with_state(SqlState::RANGE_NOT_BOUND)
+    SqlError::new(Code::Privilege, format!("[EXTENSION] RULES.md D3590: {why}")).with_state(SqlState::RANGE_NOT_BOUND)
 }
 
 /// \[EXTENSION\] Refuses a node of `db`'s settings whose own certificate
@@ -108,7 +112,7 @@ pub fn unbound(why: &str) -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -919, SQLSTATE 28T02, naming the first range not bound; as the
+/// SQLCODE -104, SQLSTATE 28T02, naming the first range not bound; as the
 /// member TLS's files are taken.
 pub fn own_binds(db: &Database, ranges: &[u64]) -> Result<()> {
     let Some(own) = own_certificate(db)? else { return Ok(()) };
@@ -173,7 +177,24 @@ mod tests {
         assert!(own.contains("this node's"), "{own}");
         assert_eq!(both(&one, &one).refused(1), None);
         assert_eq!(Bindings::OPEN.refused(9), None);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3720, D3590. A range a certificate
+    /// does not bind is refused with SQLSTATE 28T02 and SQLCODE -104, so a
+    /// client neither takes the connection as lost nor reports it FATAL,
+    /// while a refusal of credentials (28000, SQLCODE -919) ends the
+    /// connection still. Regression test (R-TEST-7). It carried SQLCODE
+    /// -919, so a client dropped a connection the server went on serving.
+    #[test]
+    fn a_range_not_bound_is_the_statements_refusal() {
         let refused = unbound("why");
-        assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::RANGE_NOT_BOUND));
+        assert_eq!((refused.code, refused.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND));
+        let told = turborel_protocol::Failure::from(&refused);
+        assert_eq!((told.sqlcode, told.sqlstate.as_str()), (-104_i32, "28T02"));
+        assert!(!told.ends_connection(), "{told}");
+        let severity = told.diagnostics.as_ref().and_then(|d| d.severity.clone());
+        assert_eq!(severity.as_deref(), Some(turborel_protocol::ERROR));
+        let credentials = SqlError::new(Code::Connection, "no").with_state(SqlState::INVALID_AUTHORIZATION);
+        assert!(turborel_protocol::Failure::from(&credentials).ends_connection(), "28000 of SQLCODE -919");
     }
 }
