@@ -108,6 +108,7 @@ impl Database {
     /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.first_opening("takes an export")?;
+        self.deposed_before("it takes an export")?;
         // [EXTENSION] RULES.md D3622. Whole and read before its own goes.
         check_whole(&mut *source)?;
         // Its own id, which its log's segments name, before its files go.

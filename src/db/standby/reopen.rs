@@ -225,6 +225,18 @@ impl Database {
         self.opening()?.ok_or_else(|| api(format!("[DESIGN] RULES.md D57: only a database opened from its files {deed}")))
     }
 
+    /// Refuses a database serving, which is deposed before `deed`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it serves.
+    pub(in crate::db) fn deposed_before(&self, deed: &str) -> Result<()> {
+        if self.snapshot()?.tx.held().is_none() {
+            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
+        }
+        Ok(())
+    }
+
     /// Ends its service in place and begins another over `opening`'s state,
     /// the one it was first opened with, its node's settings as they are
     /// now (`Settings::take_node_values`) and the defaults the memory limit
@@ -241,10 +253,8 @@ impl Database {
     /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
     /// cannot be taken.
     pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<()> {
+        self.deposed_before(deed)?;
         let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
-        }
         let files = self.files()?;
         // No checkpoint nor maintenance of the service ending meanwhile.
         let _checkpoint = files.as_ref().map(|files| files.checkpointer.taking.take("a checkpoint")).transpose()?;
