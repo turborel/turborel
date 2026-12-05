@@ -42,7 +42,7 @@ use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
 use super::seeded::logged_from;
-use super::{Open, PageNode, Ranges, range_path};
+use super::{Open, PageNode, Range, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
 /// \[DESIGN\] The most ticks a copy waits for its parent to replay its
@@ -97,6 +97,7 @@ impl Ranges {
         let client = clients(to);
         let fs = self.store_fs()?;
         self.ready(open, (&client, to), &fs)?;
+        self.replayed_through(&parent, open)?;
         match self.copy_into(open, (&client, to), &fs, &target_of(point)) {
             Ok(made) => {
                 self.name_range(to)?;
@@ -113,6 +114,32 @@ impl Ranges {
                 Err(e)
             }
         }
+    }
+
+    /// Waits for `parent`'s database, `open`, to replay every record its
+    /// group has committed, so a copy as of the end holds every commit
+    /// answered before the copy was asked. A position committed past the
+    /// last record replayed may be a claim, no record of the database's, so
+    /// it is replayed through once a read past it finds nothing. A node
+    /// stepped by hand replays as it is stepped.
+    fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
+        let through = open.log.committed().0;
+        let began = Instant::now();
+        while !self.manual {
+            let replayed = open.replayed.load(Ordering::Acquire);
+            if replayed >= through {
+                return Ok(());
+            }
+            let (committed, records) = parent.client.read(Lsn(replayed.saturating_add(1)), 1)?;
+            if records.is_empty() && committed.0 >= through && open.replayed.load(Ordering::Acquire) == replayed {
+                return Ok(());
+            }
+            if began.elapsed() > self.config.tick.saturating_mul(REPLAY_TICKS) {
+                return Err(refused(&format!("the range has not replayed its log through position {through} yet")));
+            }
+            std::thread::sleep(self.config.tick);
+        }
+        Ok(())
     }
 
     /// Readies range `to` to be made a copy: refused if it is there whole,
@@ -146,17 +173,6 @@ impl Ranges {
         let path = range_path(to);
         let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
         versions.begin_restore(&path)?;
-        // The parent's log known committed to its end and replayed through
-        // it, so a copy as of the end holds every commit answered before the
-        // copy was asked. A node stepped by hand replays as it is stepped.
-        let through = open.log.committed().0;
-        let began = Instant::now();
-        while !self.manual && open.replayed.load(Ordering::Acquire) < through {
-            if began.elapsed() > self.config.tick.saturating_mul(REPLAY_TICKS) {
-                return Err(refused(&format!("the range has not replayed its log through position {through} yet")));
-            }
-            std::thread::sleep(self.config.tick);
-        }
         let made = open.db.create_copy(&CopyOptions { dir: path.clone(), target: target.clone() })?;
         #[cfg(test)]
         cut::point(to, cut::Step::Branched)?;
