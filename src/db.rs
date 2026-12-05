@@ -187,7 +187,7 @@ use scroll::{Kept, Updatable};
 pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
-pub use stream::{Cursor, Direct};
+pub use stream::{Cursor, Direct, Orientation, Scrolled};
 pub use users::{Credentials, CutoffChange, LoggedStatement, RoleMade, SignIn, StatementLog, UserLimits, UserMade};
 pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,

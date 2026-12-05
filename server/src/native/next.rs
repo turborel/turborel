@@ -8,9 +8,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use turborel::db::Orientation;
 use turborel::error::Result;
 use turborel_protocol::capability::{
-    CHANGE_USER, COLUMNS, COPY, CURSORS, DEBUGGER, DESCRIBE, MULTI_STATEMENT, PING, QUERY_ATTRIBUTES, RESET,
+    CHANGE_USER, COLUMNS, COPY, CURSORS, DEBUGGER, DESCRIBE, MULTI_STATEMENT, PING, QUERY_ATTRIBUTES, RESET, SCROLL,
 };
 use turborel_protocol::{Attributes, Capabilities, Reply, Request, broken};
 
@@ -40,23 +41,25 @@ fn carried(attributes: Attributes) -> Option<Arc<Attributes>> {
     (!attributes.is_empty()).then(|| Arc::new(attributes))
 }
 
-/// The capabilities `request` needs, up to two, each if it uses it.
-fn needs(request: &Request) -> [Option<&'static str>; 2] {
-    let one = |name| [Some(name), None];
+/// The capabilities `request` needs, up to three, each if it uses it.
+fn needs(request: &Request) -> [Option<&'static str>; 3] {
+    let one = |name| [Some(name), None, None];
+    let numbered = |cursor: u32| (cursor != 0).then_some(CURSORS);
     match request {
         Request::Query { attributes, multi, .. } => {
-            [(!attributes.is_empty()).then_some(QUERY_ATTRIBUTES), multi.then_some(MULTI_STATEMENT)]
+            [(!attributes.is_empty()).then_some(QUERY_ATTRIBUTES), multi.then_some(MULTI_STATEMENT), None]
         }
-        Request::Execute { attributes, cursor, .. } => {
-            [(!attributes.is_empty()).then_some(QUERY_ATTRIBUTES), (*cursor != 0).then_some(CURSORS)]
+        Request::Execute { attributes, cursor, scroll, .. } => {
+            [(!attributes.is_empty()).then_some(QUERY_ATTRIBUTES), numbered(*cursor), scroll.then_some(SCROLL)]
         }
-        Request::Fetch { cursor, .. } | Request::Close { cursor, .. } => [(*cursor != 0).then_some(CURSORS), None],
+        Request::Fetch { cursor, orientation, .. } => [numbered(*cursor), (*orientation != Orientation::Next).then_some(SCROLL), None],
+        Request::Close { cursor, .. } => [numbered(*cursor), None, None],
         Request::Describe(_) => one(DESCRIBE),
         Request::Ping => one(PING),
         Request::Reset => one(RESET),
         Request::ChangeUser { .. } => one(CHANGE_USER),
         Request::CopyIn { .. } | Request::CopyData(_) | Request::CopyEnd { .. } => one(COPY),
-        Request::CopyColumns(_) => [Some(COPY), Some(COLUMNS)],
+        Request::CopyColumns(_) => [Some(COPY), Some(COLUMNS), None],
         Request::Debug(_) => one(DEBUGGER),
         Request::Hello { .. }
         | Request::Answer(_)
@@ -64,7 +67,7 @@ fn needs(request: &Request) -> [Option<&'static str>; 2] {
         | Request::Deallocate { .. }
         | Request::Lob(_)
         | Request::Cancel(_)
-        | Request::Terminate => [None, None],
+        | Request::Terminate => [None, None, None],
     }
 }
 
@@ -82,10 +85,10 @@ pub(super) fn next_of(request: Request, granted: Capabilities) -> Result<Option<
     Ok(Some(Next::Work(match request {
         Request::Query { sql, ends, attributes, multi } => Work::Query { sql, ends, attributes: carried(attributes), multi },
         Request::Prepare { statement, sql } => Work::Prepare(statement, sql),
-        Request::Execute { statement, cursor, values, rows, ends, attributes } => {
-            Work::Execute { at: (statement, cursor), values, rows, ends, attributes: carried(attributes) }
+        Request::Execute { statement, cursor, values, rows, ends, attributes, scroll } => {
+            Work::Execute { at: (statement, cursor), values, rows, ends, attributes: carried(attributes), scroll }
         }
-        Request::Fetch { statement, cursor, rows } => Work::Fetch((statement, cursor), rows),
+        Request::Fetch { statement, cursor, rows, orientation } => Work::Fetch((statement, cursor), (rows, orientation)),
         Request::Close { statement, cursor } => Work::Close((statement, cursor)),
         Request::Deallocate { statement } => Work::Deallocate(statement),
         Request::Lob(request) => Work::Lob(request),
@@ -269,12 +272,31 @@ mod tests {
         assert!(next_of(query(true), Capabilities::NONE).is_err(), "multi not granted");
         assert!(matches!(next_of(query(true), Capabilities::of(&[MULTI_STATEMENT])), Ok(Some(Next::Work(_)))));
         assert!(matches!(next_of(query(false), Capabilities::NONE), Ok(Some(Next::Work(_)))));
-        let fetch = Request::Fetch { statement: 1, cursor: 2, rows: 0 };
+        let fetch = Request::Fetch { statement: 1, cursor: 2, rows: 0, orientation: Orientation::Next };
         assert!(next_of(fetch, Capabilities::NONE).is_err(), "a numbered cursor not granted");
         assert!(matches!(next_of(Request::Ping, Capabilities::of(&[PING])), Ok(None)));
         assert!(next_of(Request::Ping, Capabilities::NONE).is_err());
         assert!(work_of(Request::Reset, Capabilities::all()).is_none());
         assert!(work_of(Request::Terminate, Capabilities::all()).is_none());
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3533, D185. An Execute that opens its
+    /// cursor scrollable, and a Fetch of an orientation other than NEXT,
+    /// need `scroll` granted, and fail the connection without it. One that
+    /// does neither is the protocol's first form, taken with nothing
+    /// granted.
+    #[test]
+    fn scrolling_needs_scroll_granted() {
+        let execute =
+            |scroll| Request::Execute { statement: 1, cursor: 0, values: Vec::new(), rows: 0, ends: false, attributes: Vec::new(), scroll };
+        let fetch = |orientation| Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation };
+        let taken = |request, granted: &[&str]| matches!(next_of(request, Capabilities::of(granted)), Ok(Some(Next::Work(_))));
+        assert!(next_of(execute(true), Capabilities::NONE).is_err(), "scroll not granted");
+        assert!(taken(execute(true), &[SCROLL]));
+        assert!(taken(execute(false), &[]), "the first form");
+        assert!(next_of(fetch(Orientation::Prior), Capabilities::NONE).is_err(), "scroll not granted");
+        assert!(taken(fetch(Orientation::Absolute(-1)), &[SCROLL]));
+        assert!(taken(fetch(Orientation::Next), &[]), "the first form");
     }
 
     /// Verifies: [DESIGN] RULES.md D1148, D185. CopyColumns needs `columns`

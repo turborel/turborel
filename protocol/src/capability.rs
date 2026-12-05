@@ -89,8 +89,13 @@ pub const DATABASE: &str = "database";
 /// fails the login (RULES.md D2605).
 pub const ROLE: &str = "role";
 
+/// \[EXTENSION\] A query's cursor opened scrollable by Execute, and a
+/// Fetch that moves it as its orientation says, NEXT, PRIOR, FIRST, LAST,
+/// ABSOLUTE or RELATIVE [ISO/IEC 9075:1992 §13.3] (RULES.md D3533).
+pub const SCROLL: &str = "scroll";
+
 /// Every capability of version 1, in the order of their bits.
-pub const ALL: [&str; 24] = [
+pub const ALL: [&str; 25] = [
     NOTICES,
     STATUS,
     DIAGNOSTICS,
@@ -115,6 +120,7 @@ pub const ALL: [&str; 24] = [
     COLUMNS,
     DATABASE,
     ROLE,
+    SCROLL,
 ];
 
 /// \[DESIGN\] A set of capabilities, one bit for each of `ALL`.

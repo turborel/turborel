@@ -85,6 +85,7 @@ mod replication;
 mod replication_admin;
 mod savepoints;
 mod scram;
+mod scrolled;
 mod settings;
 mod shown;
 mod sign_in;

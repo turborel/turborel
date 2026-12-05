@@ -1406,6 +1406,11 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3530 | A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits |
+| D3531 | No value on the wire has tag 18 or 19, the large object types' tags, and the protocol refuses one |
+| D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
+| D3533 | The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation |
+| D3534 | A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 
 ### The project
@@ -42883,6 +42888,124 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3530. A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits
+
+The client library makes its round of the hosts again while one refuses
+a login as its database is opened again (D2918). Each wait was the
+longer of twice the one before and the time the round took. A clock
+whose ticks are coarse measures a round on one host as no time, so the
+first wait was nothing, and every one after it twice nothing. The
+rounds repeated with no pause until the connect timeout, each a
+connection the server refused. So each wait is at least 1 ms
+(`LEAST_PAUSE` in `client/src/failover/again.rs`), and doubles from
+there. A millisecond is a tick of every clock a client runs on and far
+less than any reopen takes, so a reopen that ends is still met within a
+wait of its end, and the waits reach the round's own time within ten
+doublings. The test takes a round measured as no time and finds the
+waits 1, 2 and 4 ms. The wire and every format stay at version 1.
+
+#### D3531. No value on the wire has tag 18 or 19, the large object types' tags, and the protocol refuses one
+
+A data type's tag and a value's tag share one table, and the value
+table leaves out the tags of the types whose values are written
+otherwise. A large object's value is written by tag 20, held whole, or
+tag 21, by its locator (D79). Tags 18 and 19, CHARACTER LARGE OBJECT and
+BINARY LARGE OBJECT, are types alone. The protocol's reader still took
+either as a value, reading the stored form its kind writes, which may
+name a large object a table keeps by its id. So a client could send a
+value naming a stored large object it had never been given. The reader
+now refuses a value of tag 18 or 19 as a malformed message, failing the
+connection, as it refuses any tag of no value. No encoder ever wrote
+either, so no peer that keeps the protocol's form sees a change, and
+the protocol stays version 1. The other tags of types whose values go
+under another tag, 5, 7, 10 and 12, read the same value as the tag they
+stand beside, name nothing stored, and are left as they are, so a
+client that writes one still speaks to every server of this release.
+The test sends each tag in a reply's row and in an Execute's values,
+held whole and as a stored id, and both are refused, while tag 20 is
+read (`protocol/src/tests.rs`).
+
+#### D3532. The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends
+
+A message takes at most 32 attributes, each name of 1 to 64 bytes and
+each value of at most 1024, and the server fails the connection of a
+message past them (D191). The client library sent what its program gave
+it, so an `application_name` longer than 1024 bytes cost the connection
+with a malformed message, and query attributes past the bounds cost a
+session. The protocol now gives its bounds as one test
+(`attributes_bounded`), which its reader applies too. A connection
+whose offer holds attributes past them is refused with SQLSTATE 08001,
+the client unable to connect, before Hello is sent, and `Settings`
+refuses an `application_name` so before any host is tried.
+`set_query_attributes` refuses attributes past them as it refuses
+attributes not granted, with nothing sent and the connection kept.
+Cutting them to fit instead would send a program's attribute as one it
+did not write. The test opens connections with attributes one past
+each bound, and with every bound met, and reads what the client sent.
+
+#### D3533. The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation
+
+The database has SCROLL cursors, read-only ones kept as they are read
+(`db/scroll.rs`) and moved by FETCH's every orientation
+(`db/position.rs`) [ISO/IEC 9075:1992 §13.1, §13.3]. A program reached
+them through its own cursors alone, and a client of the server not at
+all, as a protocol cursor was read forward once. A client that scrolls
+had to hold the rows itself.
+
+So version 1 gains the capability `scroll` (D185). Execute's tail tag
+23 opens a query's cursor scrollable, and Fetch's tail tag 24 moves it
+first as its orientation says, a byte for PRIOR, FIRST, LAST, ABSOLUTE
+or RELATIVE and an `i64` J for the last two. A Fetch with no tag 24 moves
+NEXT, so a Fetch of the protocol's first form is unchanged. The row the
+move reaches is the first sent, and each after it the next, up to the
+Fetch's count. Suspended says the last move found a row, and Complete
+that one found none, of no data where no row was sent. Neither tag is
+written but where it says something and `scroll` was granted, so a peer
+that does not ask sees every message as before, and the protocol stays
+version 1. A request of either tag not granted fails the connection.
+
+The library makes a cursor of a session scrollable
+(`Session::scrollable`, `db/stream/scrolled.rs`) with the parts a
+program's SCROLL cursor has. Its rows are read as a move reaches them,
+held up to the work area and spilled past it (D38), and a move runs the
+rules of `db/position.rs`. It is closed as its transaction ends, a
+fetch of a row already held refused then too. The server keeps it among
+a connection's cursors (`native/requests/scrolled.rs`). It stays open
+past its last row, as a scrollable cursor must be for a FETCH PRIOR or
+FIRST after its end, and a Fetch that fails leaves it where it was
+\[GR7\], until Close. So an Execute of tag 23 that ends its transaction
+under `fetch-ends` (D199) ends it at the cursor's Close alone, never at
+a Fetch that reached the end. A scrollable cursor's Complete counts its
+own Fetch's rows and tells its own time, as no Fetch completes the
+cursor. Tag 24 on a cursor not scrollable is refused as FETCH of another
+orientation is on a cursor not SCROLL \[§13.3 SR3\], SQLSTATE 42000,
+the cursor left open as it was. The client library asks for `scroll` by
+default, and gives `open_scrollable` and `fetch_scrolled`. The tests
+move a cursor by each orientation in the library, in the server's
+worker and over a connection, and refuse the tags not granted.
+
+#### D3534. A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own
+
+A commit whose record may stand in the log though its sync or write
+failed is answered in doubt, SQLCODE -922 and SQLSTATE 08007 (D25,
+D3401). A compute node's commit that could not be confirmed is answered
+so too, as its log's failed sync, refused as a connection lost, turns
+the commit's answer into one in doubt. Class 08 is otherwise a
+connection's failure, and a client that takes the class as transient
+may run the commit again on a connection made anew, committing a
+transaction twice that had committed once. The client library already
+sent nothing again. Its connect and its pool make connections and never
+replay a statement, and a failure of class 08 loses the connection, so
+the program alone may run anything again. That is now kept as a rule
+and told to clients. The protocol's reference and the client library's
+pages say that 08007 is never retried on a client's own and that the
+program decides, once it has looked whether the transaction's changes
+stand. The test answers a COMMIT, and an Execute that ends its
+transaction under autocommit, with 08007, and finds the one request sent
+and the next statement refused as the connection lost, with nothing
+sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
+at version 1.
 
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 

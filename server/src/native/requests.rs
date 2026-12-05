@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use turborel::binder::OutColumn;
-use turborel::db::{Completion, Cursor, Database, Direct, Prepared, Session};
+use turborel::db::{Completion, Database, Direct, Orientation, Prepared, Session};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::storage::Row;
 use turborel::storage::lanes::Lanes;
@@ -34,11 +34,13 @@ use super::debugging::Debugging;
 use super::status::Status;
 use crate::shown::{Present, Requests};
 pub(super) use outgoing::Outgoing;
+use scrolled::Reading;
 
 mod debugged;
 mod ended;
 mod outgoing;
 mod replied;
+mod scrolled;
 mod timed;
 
 /// The number of a prepared statement and of one of its cursors, the
@@ -55,11 +57,13 @@ pub(super) enum Work {
     /// [§17.6] A statement to prepare as number `.0`.
     Prepare(u32, String),
     /// [§17.10, §17.14] Statement `at.0` executed with `values`. A query's
-    /// cursor is numbered `at.1`, and at most `rows` of its rows are sent,
-    /// all if 0. The transaction ends with it if `ends`.
-    Execute { at: At, values: Vec<Value>, rows: u32, ends: bool, attributes: Option<Arc<Attributes>> },
-    /// [§17.15] At most `.1` more rows of the cursor `.0`.
-    Fetch(At, u32),
+    /// cursor is numbered `at.1`, scrollable if `scroll` (RULES.md D3533),
+    /// and at most `rows` of its rows are sent, all if 0. The transaction
+    /// ends with it if `ends`.
+    Execute { at: At, values: Vec<Value>, rows: u32, ends: bool, attributes: Option<Arc<Attributes>>, scroll: bool },
+    /// [§17.15] At most `.1.0` more rows of the cursor `.0`, the first where
+    /// `.1.1` moves it.
+    Fetch(At, (u32, Orientation)),
     /// [§17.16] The cursor `.0` closed.
     Close(At),
     /// [§17.7] Statement `.0` destroyed.
@@ -103,7 +107,7 @@ impl Work {
 /// A cursor of a prepared statement, open between requests (RULES.md
 /// D199).
 struct Open {
-    cursor: Cursor,
+    cursor: Reading,
     /// The row read past the last sent, which showed it had more.
     next: Option<Row>,
     /// The warning its rows raised as it was opened, its completion's once
@@ -121,7 +125,7 @@ struct Open {
 
 impl Open {
     /// `cursor`, just opened, its rows raising `warning`.
-    fn new(cursor: Cursor, warning: Option<SqlState>) -> Open {
+    fn new(cursor: Reading, warning: Option<SqlState>) -> Open {
         Open { cursor, next: None, warning, attributes: None, sent: 0, ends: false, spent: Timing::default() }
     }
 }
@@ -333,9 +337,12 @@ impl Held {
     /// Whether the transaction ends with `work`.
     fn ends(&self, work: &Work) -> bool {
         match work {
-            Work::Query { ends, .. } | Work::Execute { ends, .. } => *ends,
+            Work::Query { ends, .. } => *ends,
+            // A scrollable cursor ends it at its Close alone (RULES.md D3533).
+            Work::Execute { ends, scroll, at, .. } => *ends && !(*scroll && self.statements.get(&at.0).is_some_and(Prepared::is_query)),
             Work::CopyEnd(_) => self.copy.as_ref().is_some_and(Copy::ends),
-            Work::Fetch(at, _) | Work::Close(at) => self.cursors.get(at).is_some_and(|open| open.ends),
+            Work::Fetch(at, _) => self.cursors.get(at).is_some_and(|open| open.ends && !open.cursor.scrolls()),
+            Work::Close(at) => self.cursors.get(at).is_some_and(|open| open.ends),
             Work::Prepare(..)
             | Work::Deallocate(_)
             | Work::Lob(_)
@@ -375,12 +382,16 @@ impl Held {
                 self.direct(&sql, out).map(Some)
             }
             Work::Prepare(n, sql) => self.prepare(n, &sql, max_statements).map(Some).map_err(failed),
-            Work::Execute { at, values, rows, attributes, ends } => {
+            Work::Execute { at, values, rows, attributes, ends, scroll } => {
                 super::position::applied(&self.session, &self.serves.db, None).map_err(failed)?;
                 let ends = ends && self.granted.has(turborel_protocol::capability::FETCH_ENDS);
-                self.execute(at, &values, (rows, out), (attributes, ends))
+                self.execute(at, &values, (rows, out), (attributes, ends, scroll))
             }
-            Work::Fetch(at, rows) => self.fetch(at, (rows, out)),
+            Work::Fetch(at, moved) => {
+                // [§17.15 GR1, §13.3 GR1]
+                let open = self.cursors.remove(&at).ok_or_else(|| Cut::Failed(not_open()))?;
+                self.moved(at, open, moved, out)
+            }
             Work::Close(at) => {
                 // [§17.16 GR1, §13.4 GR1]
                 let closed = self.cursors.remove(&at).ok_or_else(not_open);
@@ -419,7 +430,7 @@ impl Held {
         match self.session.direct(sql).map_err(Cut::Failed)? {
             Direct::Done(completion) => Ok(Reply::Complete(completion.into())),
             Direct::Rows(cursor) => {
-                let mut open = Open::new(cursor, self.session.warning());
+                let mut open = Open::new(Reading::Forward(cursor), self.session.warning());
                 describe(&open.cursor, self.granted, out);
                 send_rows(&self.session, &mut open, 0, out).map(|ended| ended.reply())
             }
@@ -433,7 +444,7 @@ impl Held {
             Described::Statement(n) => self.statements.get(&n).map(|p| prepared_reply(n, p, self.granted)).ok_or_else(|| no_statement(n)),
             Described::Cursor { statement, cursor } => {
                 let open = self.cursors.get(&(statement, cursor)).ok_or_else(not_open)?;
-                Ok(Reply::Description(described(&open.cursor.columns, self.granted)))
+                Ok(Reply::Description(described(open.cursor.columns(), self.granted)))
             }
         }
     }
@@ -464,16 +475,17 @@ impl Held {
     }
 
     /// [§17.10, §17.14] Executes statement `at.0` with `values`. A query's
-    /// cursor is opened as `at.1` with `attributes`, and the transaction
-    /// ends as it does if `ends`. At most `rows` of it are sent, of the
-    /// columns Prepared gave, with no Description. A CALL's output dynamic
-    /// parameters are sent as a row of those columns before its Complete.
+    /// cursor is opened as `at.1` with `attributes`, scrollable if `scroll`,
+    /// and the transaction ends as it does if `ends`. At most `rows` of it
+    /// are sent, of the columns Prepared gave, with no Description. A CALL's
+    /// output dynamic parameters are sent as a row of those columns before
+    /// its Complete.
     fn execute(
         &mut self,
         at: At,
         values: &[Value],
         (rows, out): (u32, &mut Outgoing<'_>),
-        (attributes, ends): (Option<Arc<Attributes>>, bool),
+        (attributes, ends, scroll): (Option<Arc<Attributes>>, bool, bool),
     ) -> std::result::Result<Option<Reply>, Cut> {
         let prepared = self.statements.get(&at.0).ok_or_else(|| Cut::Failed(no_statement(at.0)))?;
         if !prepared.is_query() {
@@ -492,14 +504,8 @@ impl Held {
         }
         let cursor = self.session.open_prepared(prepared, values).map_err(Cut::Failed)?;
         let warning = self.session.warning();
-        self.sent(at, Open { attributes, ends, ..Open::new(cursor, warning) }, (rows, out))
-    }
-
-    /// [§17.15] At most `rows` more rows of the cursor `at`. It fails with
-    /// SQLSTATE 24000 if the cursor is not open [§13.3 GR1].
-    fn fetch(&mut self, at: At, (rows, out): (u32, &mut Outgoing<'_>)) -> std::result::Result<Option<Reply>, Cut> {
-        let open = self.cursors.remove(&at).ok_or_else(|| Cut::Failed(not_open()))?;
-        self.sent(at, open, (rows, out))
+        let cursor = self.reading(cursor, scroll).map_err(Cut::Failed)?;
+        self.moved(at, Open { attributes, ends, ..Open::new(cursor, warning) }, (rows, Orientation::Next), out)
     }
 
     /// Sends at most `rows` rows of `open`, the cursor `at`. It is kept open
@@ -542,8 +548,8 @@ impl Ended {
 
 /// Gathers the columns of `cursor`'s rows, as a client granted `granted`
 /// is told them.
-fn describe(cursor: &Cursor, granted: Capabilities, out: &mut Outgoing<'_>) {
-    out.gathered.push(Reply::Description(described(&cursor.columns, granted)));
+fn describe(cursor: &Reading, granted: Capabilities, out: &mut Outgoing<'_>) {
+    out.gathered.push(Reply::Description(described(cursor.columns(), granted)));
 }
 
 /// Gathers at most `limit` rows of `open`, all if 0, sent ahead in batches
@@ -555,7 +561,7 @@ fn send_rows(session: &Session, open: &mut Open, limit: u32, out: &mut Outgoing<
     loop {
         let row = match open.next.take() {
             Some(row) => Some(row),
-            None => open.cursor.fetch().map_err(Cut::Failed)?,
+            None => open.cursor.fetch(Orientation::Next).map_err(Cut::Failed)?,
         };
         let Some(row) = row else { break };
         if sent == limit {
