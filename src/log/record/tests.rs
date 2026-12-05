@@ -59,7 +59,10 @@ fn every_kind() -> Vec<Record> {
         Change::Update { table: table(), generation: u32::MAX, row: u64::MAX, before: vec![], after: edge_row() },
         Change::Delete { table: table(), generation: 7, row: 0, before: edge_row() },
         Change::GroupLoaded(GroupLoaded { table: table(), generation: 4, first: 1, last: u64::MAX, extent: vec![0, 0xFF, 9] }),
-        Change::Commit { at: 42, wall: 7, floor: u64::MAX },
+        Change::Commit { at: 42, wall: 7, floor: u64::MAX, global: 0 },
+        Change::Commit { at: 43, wall: 8, floor: 0, global: u64::MAX },
+        Change::Prepared { name: vec![0, 0xFF, 7], time: u64::MAX, joined: vec![table(), table()] },
+        Change::Prepared { name: vec![], time: 0, joined: vec![] },
         Change::RestorePoint { name: "BEFORE".into(), wall: -3 },
         Change::Abort { at: u64::MAX },
         Change::Abort { at: 0 },
@@ -264,10 +267,11 @@ fn every_kind_of_record_reads_back_as_written() {
 
 /// Verifies: [DESIGN] RULES.md D25, log records. The format is fixed. A
 /// commit record is version, kind, transaction, commit timestamp, wall
-/// time (RULES.md D164) and floor (D1500), little-endian.
+/// time (RULES.md D164), floor (D1500) and global timestamp (D3777),
+/// little-endian.
 #[test]
 fn the_format_is_fixed() {
-    let bytes = Record { tx: 0x0102, change: Change::Commit { at: 0x0A0B, wall: 0, floor: 0x0A0A } }.encode();
+    let bytes = Record { tx: 0x0102, change: Change::Commit { at: 0x0A0B, wall: 0, floor: 0x0A0A, global: 0x0C0C } }.encode();
     assert_eq!(
         bytes,
         [
@@ -275,7 +279,8 @@ fn the_format_is_fixed() {
             &0x0102_u64.to_le_bytes(),
             &0x0A0B_u64.to_le_bytes(),
             &0_i128.to_le_bytes(),
-            &0x0A0A_u64.to_le_bytes()
+            &0x0A0A_u64.to_le_bytes(),
+            &0x0C0C_u64.to_le_bytes()
         ]
         .concat()
     );

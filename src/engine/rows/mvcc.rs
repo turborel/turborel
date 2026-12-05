@@ -1,5 +1,4 @@
-//! \[DESIGN\] Multi-version concurrency control in the row store (RULES.md D29,
-//! D31).
+//! \[DESIGN\] Multi-version concurrency control in the row store (RULES.md D29, D31).
 //!
 //! The newest version of each row is in the table's tree. Older committed
 //! versions are in the undo store (`undo.rs`), and each version names the one
@@ -100,8 +99,7 @@ use crate::sync::lock_builtin;
 use crate::txn::{ReadMode, Timestamp, TxId};
 use crate::value::types::TypeRegistry;
 
-/// SQLCODE -911, for a row another transaction changed. The message does
-/// not tell the row id, which means nothing to whoever reads it.
+/// SQLCODE -911, for a row another transaction changed. The message does not tell the row id, which means nothing to whoever reads it.
 fn conflict() -> SqlError {
     SqlError::new(
         Code::Conflict,
@@ -194,6 +192,8 @@ struct Open {
     /// (`TableStorage::preserving`). Then no commit is checked against it,
     /// nor it against any.
     preserving: bool,
+    /// \[EXTENSION\] Whether it is kept validated as a branch prepared (`commit.rs`, RULES.md D3776).
+    prepared: bool,
     /// The large objects it made, and those a version it wrote names
     /// (`rows/lobs/owned.rs`).
     made: Xxh3Set<u64>,
@@ -228,8 +228,7 @@ struct Validated {
     at: Timestamp,
     reads: Reads,
     writes: Xxh3Set<RowId>,
-    /// Whether it wrote more rows than are tracked. Then they count as
-    /// every row, and its writes and their rows are not kept.
+    /// Whether it wrote more rows than are tracked. Then they count as every row, and its writes and their rows are not kept.
     wrote_many: bool,
     /// What it changed (`reads.rs`), decoded only once a reader's
     /// conditions, regions or scans are checked against it (RULES.md D444,
@@ -376,6 +375,7 @@ impl RowTable {
             checked: true,
             reads_since: None,
             preserving: false,
+            prepared: false,
             made: Xxh3Set::default(),
             adopted: Xxh3Set::default(),
         };

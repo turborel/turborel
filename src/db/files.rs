@@ -477,7 +477,12 @@ impl Database {
                 Mode::Follow => self.change(|st| st.define_unlogged(name, Some(value)))?,
             }
         }
-        self.apply_settings()
+        self.apply_settings()?;
+        // [EXTENSION] RULES.md D3776. A database following holds the records of a branch left open, and keeps none again.
+        match mode {
+            Mode::Serve => self.keep_branches_again(),
+            Mode::Follow => self.snapshot().map(|st| st.tx.branches.leave(Vec::new())),
+        }
     }
 
     /// The log at `place`, of the database's log storage, known durable

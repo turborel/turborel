@@ -137,6 +137,9 @@ pub(super) struct Image {
     pub(super) tables: Vec<(QualifiedName, u32, Vec<u8>)>,
     /// Each index's locator.
     pub(super) indexes: Vec<(String, u32, Vec<u8>)>,
+    /// \[EXTENSION\] The greatest global timestamp a commit had named
+    /// (RULES.md D3777).
+    pub(super) global: Timestamp,
 }
 
 impl Image {
@@ -190,6 +193,7 @@ impl Image {
         let (logs, entries) = &self.snapshot.statement_logs;
         crate::db::users::put_kept(&mut out, logs, entries);
         crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
+        out.put_u64(self.global);
         Ok(out)
     }
 
@@ -275,6 +279,7 @@ impl Image {
         snapshot.protected = crate::db::users::protected_users(&mut r)?;
         snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
+        let global = r.u64()?;
         r.finish()?;
         Ok(Image {
             features,
@@ -291,6 +296,7 @@ impl Image {
             snapshot,
             tables,
             indexes,
+            global,
         })
     }
 }
@@ -318,6 +324,7 @@ mod tests {
             snapshot: Snapshot::default(),
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
+            global: 13,
         }
     }
 
@@ -325,8 +332,9 @@ mod tests {
     /// an image. Its features, flag, database, positions of each log
     /// stream, highest id and highest commit timestamp apart, last
     /// commit's wall time, covered timestamp and the abort records past
-    /// it, the highest commit timestamp a version may carry, definitions
-    /// and locators read back as written.
+    /// it, the highest commit timestamp a version may carry, definitions,
+    /// locators and the greatest global timestamp (D3777) read back as
+    /// written.
     #[test]
     fn an_image_reads_back_as_written() {
         let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
@@ -337,6 +345,7 @@ mod tests {
         assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
+        assert_eq!(read.global, 13);
         assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }

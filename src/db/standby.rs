@@ -292,7 +292,12 @@ impl Standby for Database {
         let tx = Arc::clone(&self.snapshot()?.tx);
         refuse_deposed(tx.held(), "is promoted")?;
         self.join_group("promoted")?;
-        let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();
+        // [EXTENSION] RULES.md D3776. A branch prepared is replayed with no
+        // end, so it is left open, and kept again once it serves.
+        let kinds: Vec<(TxId, bool)> = lock_builtin(&tx.followed).iter().map(|(id, held)| (*id, held.prepared)).collect();
+        let open: Vec<TxId> = kinds.iter().filter(|(_, prepared)| !prepared).map(|(id, _)| *id).collect();
+        let prepared = kinds.iter().filter(|(_, prepared)| *prepared).map(|(id, _)| id);
+        tx.branches.leave(Vec::new());
         let mut ends = Vec::new();
         for &id in &open {
             let record = Record { tx: id, change: Change::Abort { at: 0 } };
@@ -304,7 +309,7 @@ impl Standby for Database {
         }
         let held: Vec<FollowedRecords> = {
             let mut followed = lock_builtin(&tx.followed);
-            open.iter().filter_map(|id| followed.remove(id)).collect()
+            open.iter().chain(prepared).filter_map(|id| followed.remove(id)).collect()
         };
         self.replay_now(ends, held, last.unwrap_or_default())?;
         // [DESIGN] RULES.md D1584. A run of the whole a crash cut ends in
@@ -317,6 +322,7 @@ impl Standby for Database {
         // Where its archive stood is relisted and claimed (RULES.md D1599).
         self.archive_forgotten()?;
         tx.hold(None);
+        self.keep_branches_again()?;
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
@@ -384,6 +390,7 @@ fn sort_out(
             }
             Scope::Open(id) => {
                 let held = followed.entry(id).or_insert_with(|| FollowedRecords::new(space.clone()));
+                held.prepared |= matches!(record.change, Change::Prepared { .. });
                 if let Err(e) = held.push(Followed { at, bytes }) {
                     sorted.failed.get_or_insert(e);
                 }

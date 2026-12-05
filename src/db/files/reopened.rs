@@ -76,6 +76,7 @@ impl Database {
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past((image.highest_id, image.highest_timestamp), image.wall);
+            st.tx.branches.saw(image.global);
             // A version stamped at or before what its files hold names no
             // older one of this life of the store, and one stamped later
             // does, whatever its ids (RULES.md D1546, D1607).

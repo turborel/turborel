@@ -6,8 +6,8 @@ use std::sync::Arc;
 use super::definitions::{self, create_index, defined, dropped, options, schema, sequence};
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE, USER_SIGN_IN,
+    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, PREPARED, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING,
+    SPATIAL, STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE, USER_SIGN_IN,
     USER_STATEMENT_LOG,
 };
 use super::lobs::lob_change;
@@ -46,6 +46,7 @@ impl Record {
             COMMIT => marks::commit(&mut r)?,
             RESTORE_POINT => marks::point(&mut r)?,
             ABORT => Change::Abort { at: r.u64()? },
+            PREPARED => marks::prepared(&mut r)?,
             CHECKPOINT => Change::Checkpoint,
             STATEMENT_UNDONE => Change::StatementUndone { from: Lsn(r.u64()?) },
             STALE => Change::Stale { through: Lsn(r.u64()?), index: r.str()?, row: r.u64()?, key: row(&mut r)? },

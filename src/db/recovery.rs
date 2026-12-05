@@ -43,6 +43,7 @@
 //! same result.
 
 mod analysis;
+mod branches;
 mod changes;
 mod groups;
 mod mend;
@@ -177,6 +178,7 @@ impl Database {
         self.snapshot()?.prune_counters()?;
         self.set_log(log)?;
         self.apply_settings()?;
+        self.keep_branches_again()?;
         Ok(report)
     }
 
@@ -241,6 +243,11 @@ impl Database {
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
         let touched = self.undone_and_redone(&mut changes, (&analysis, keeping), &mut report)?;
+        // [EXTENSION] RULES.md D3776. The branches left prepared are noted, to be kept again.
+        let open = analysis.open_branches();
+        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, open)? };
+        self.snapshot()?.tx.branches.leave(left);
+        self.snapshot()?.tx.branches.saw(analysis.global);
         // The large objects no row names now are freed. They are those of
         // transactions that did not commit, or of versions replaced
         // (RULES.md D79).
@@ -302,6 +309,7 @@ impl Database {
             | Change::Spatial(_)
             | Change::Commit { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::LobPut { .. }
@@ -352,7 +360,8 @@ impl Database {
             }
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
-            Change::Checkpoint | Change::RestorePoint { .. } => {}
+            // [EXTENSION] RULES.md D3776. Noted by analysis, and kept again once the log is read (`recovery/branches.rs`).
+            Change::Checkpoint | Change::RestorePoint { .. } | Change::Prepared { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
@@ -447,6 +456,7 @@ impl Database {
                 | Change::Delete { .. }
                 | Change::Commit { .. }
                 | Change::Abort { .. }
+                | Change::Prepared { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
                 | Change::StatementLogged(_)

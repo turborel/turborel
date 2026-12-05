@@ -1,0 +1,117 @@
+//! \[EXTENSION\] A session's transaction prepared as a branch of a
+//! transaction over ranges, and a branch's end (RULES.md D3776, D3777). A
+//! server's range link calls these for the branches its ranges run. No
+//! statement does.
+
+use std::sync::Arc;
+
+use crate::db::{Database, Session, State};
+use crate::error::{Code, Result, SqlError};
+use crate::settings::COMMIT_SYNC;
+use crate::span::PreparedBranch;
+
+impl Session {
+    /// \[EXTENSION\] Prepares the session's transaction as the branch `name`
+    /// of a transaction over ranges, at hybrid time `time` (RULES.md D3776).
+    /// Its reserved increments are applied and its deferred constraints
+    /// checked first, as for a commit. The session then holds no
+    /// transaction, and its database keeps the branch, with its locks and
+    /// versions, until `Database::commit_branch` or
+    /// `Database::rollback_branch` ends it. A session with no transaction
+    /// prepares one that read and wrote nothing.
+    ///
+    /// # Errors
+    ///
+    /// As `commit`'s refusals, the transaction rolled back. SQLCODE -900
+    /// for a transaction that changed definitions, or wrote a temporary
+    /// table. SQLCODE -910 for a branch of that name prepared already, or
+    /// if called back from a plug-in. The log's, if the prepare record
+    /// cannot be written or synced, the branch then kept all the same.
+    pub fn prepare_branch(&self, name: &[u8], time: u64) -> Result<()> {
+        let call = self.enter()?;
+        self.db.noted(self.prepare_in(call.state(), name, time))
+    }
+
+    /// `prepare_branch`'s work in the snapshot `st`.
+    fn prepare_in(&self, st: &Arc<State>, name: &[u8], time: u64) -> Result<()> {
+        let tx = self.ensure_transaction(st);
+        let checked = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx)).and_then(|()| st.commit_admitted(&tx));
+        // Its definitions would be published as it commits, on every range
+        // at once, which a branch does not yet do.
+        let defined = if self.inner.borrow().staged.is_some() {
+            Err(SqlError::new(
+                Code::Unsupported,
+                "[EXTENSION] RULES.md D3776: a branch over ranges that changed definitions is not prepared",
+            ))
+        } else {
+            Ok(())
+        };
+        if let Err(e) = checked.and(defined) {
+            // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
+            self.rollback_in(st)?;
+            return Err(e);
+        }
+        let ending = self.end_transaction();
+        let Some(tx) = ending else { return Ok(()) };
+        tx.set_sync_commit(st.settings.is_on(COMMIT_SYNC));
+        let prepared = st.prepare(&tx, name, time);
+        self.locators_ended(false);
+        self.temporaries_ended(st, Some(tx.id));
+        prepared
+    }
+}
+
+impl Database {
+    /// \[EXTENSION\] Commits the branch `name` prepared here, its
+    /// transaction committed at global timestamp `global` (RULES.md D3777).
+    /// It waits for each branch before it in the global order
+    /// (`txn/branches.rs`). Then it commits at a commit timestamp taken
+    /// now, its commit record naming `global`, and returns once it is
+    /// durable.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is prepared here, or it was
+    /// told to commit already. SQLCODE -922 if its commit record's sync
+    /// failed, so it is held in doubt (RULES.md D25).
+    pub fn commit_branch(&self, name: &[u8], global: u64) -> Result<()> {
+        let (tx, ended) = self.snapshot()?.commit_prepared(name, global)?;
+        if ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt) {
+            self.hold_in_doubt(tx);
+        } else {
+            self.count_ended(ended.is_ok());
+        }
+        self.maintain_if_due();
+        self.noted(ended)
+    }
+
+    /// \[EXTENSION\] Rolls back the branch `name` prepared here (RULES.md
+    /// D3777).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is prepared here, or it was
+    /// told to commit. SQLCODE -914 if a change could not be undone, the
+    /// branch ended all the same (RULES.md D19).
+    pub fn rollback_branch(&self, name: &[u8]) -> Result<()> {
+        let ended = self.snapshot()?.rollback_prepared(name);
+        if !ended.as_ref().err().is_some_and(|e| e.code == Code::Api) {
+            self.count_ended(false);
+        }
+        self.maintain_if_due();
+        self.noted(ended)
+    }
+
+    /// \[EXTENSION\] The branches prepared here and not yet ended, in the
+    /// order of their names (RULES.md D3777).
+    pub fn prepared_branches(&self) -> Vec<PreparedBranch> {
+        self.snapshot().map(|st| st.tx.branches.listed()).unwrap_or_default()
+    }
+
+    /// \[EXTENSION\] The greatest global timestamp a branch committed here
+    /// named, 0 for none (RULES.md D3777). A range's hybrid clock reads
+    /// past it before a branch prepares here.
+    pub fn greatest_global(&self) -> u64 {
+        self.snapshot().map_or(0, |st| st.tx.branches.greatest())
+    }
+}

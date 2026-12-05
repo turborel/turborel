@@ -5,28 +5,56 @@
 //! from a record's bytes without the database's types or keys
 //! (`commit_wall`, `point_name`).
 
+use super::fields::{put_table, table};
 use super::kinds::{COMMIT, RESTORE_POINT};
 use super::{Change, RECORD_VERSION};
 use crate::bytes::{Put, Reader};
+use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::txn::Timestamp;
 
 /// Where a record's body begins, after its version, kind and transaction.
 const BODY: usize = 10;
 
-/// Writes a commit's body, its timestamp, wall time and floor. The floor
-/// goes last, so its wall time is read without it (`commit_wall`).
-pub(super) fn put_commit(out: &mut Vec<u8>, at: Timestamp, wall: i64, floor: Timestamp) {
+/// Writes a commit's body, its timestamp, wall time, floor and global
+/// timestamp. The floor and global timestamp go last, so its wall time is
+/// read without them (`commit_wall`).
+pub(super) fn put_commit(out: &mut Vec<u8>, (at, wall): (Timestamp, i64), floor: Timestamp, global: Timestamp) {
     out.put_u64(at);
     out.put_i128(i128::from(wall));
     out.put_u64(floor);
+    out.put_u64(global);
 }
 
 /// A commit, as `put_commit` wrote it.
 pub(super) fn commit(r: &mut Reader<'_>) -> Result<Change> {
     let at = r.u64()?;
     let wall = wall(r)?;
-    Ok(Change::Commit { at, wall, floor: r.u64()? })
+    let floor = r.u64()?;
+    Ok(Change::Commit { at, wall, floor, global: r.u64()? })
+}
+
+/// \[EXTENSION\] Writes a prepare record's body, its branch's name, its
+/// hybrid time and the tables it joined (RULES.md D3776).
+pub(super) fn put_prepared(out: &mut Vec<u8>, name: &[u8], time: u64, joined: &[QualifiedName]) {
+    out.put_bytes(name);
+    out.put_u64(time);
+    out.put_u32(u32::try_from(joined.len()).unwrap_or(u32::MAX));
+    for table in joined {
+        put_table(out, table);
+    }
+}
+
+/// A prepare record, as `put_prepared` wrote it.
+pub(super) fn prepared(r: &mut Reader<'_>) -> Result<Change> {
+    let name = r.bytes()?.to_vec();
+    let time = r.u64()?;
+    let count = r.u32()?;
+    let mut joined = Vec::new();
+    for _ in 0..count {
+        joined.push(table(r)?);
+    }
+    Ok(Change::Prepared { name, time, joined })
 }
 
 /// Writes a restore point's body, its name and wall time.
@@ -77,7 +105,7 @@ mod tests {
     /// record whole. It reads none from a record of another kind.
     #[test]
     fn commits_and_points_are_read_from_bytes() {
-        let commit = Record { tx: 3, change: Change::Commit { at: 9, wall: -5, floor: 8 } }.encode();
+        let commit = Record { tx: 3, change: Change::Commit { at: 9, wall: -5, floor: 8, global: 0 } }.encode();
         let point = Record { tx: 0, change: Change::RestorePoint { name: "P".into(), wall: 4 } }.encode();
         assert_eq!(commit_wall(&commit), Some(-5));
         assert_eq!(point_name(&point), Some("P".to_owned()));

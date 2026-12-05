@@ -181,7 +181,7 @@ impl State {
 
     /// Phase 1. Asks every participant in `joined` to validate at the
     /// commit timestamp `at`. Nothing has committed if this fails.
-    fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
+    pub(super) fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits

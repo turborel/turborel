@@ -1338,6 +1338,8 @@ as the core of its verification approach (§8).
 | D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
 | D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
 | D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
+| D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
+| D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -41667,6 +41669,45 @@ and a part no range is known to hold is asked of a range first. A range
 merged away is forwarded to the range that took its keys (D3617), and a
 chain of forwards longer than a bound, or one that comes round, says the
 map is wrong and the range is asked. `src/span/map.rs`.
+
+#### D3776. A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends
+
+A branch is the part of a transaction over ranges one range runs. It
+prepares by validating, in every engine it joined, as a transaction
+committing after every other would, since its commit timestamp is not
+known until its transaction is decided. Its records and a prepare record
+naming it, its hybrid time and the tables it joined are then synced, its
+session gives it up, and its database keeps it with its locks and
+versions. Until it ends, every validation is refused that read what it
+writes or wrote what it read, either way, as is a branch preparing beside
+it, so its validation at its commit timestamp only moves it to its place
+(Breitbart, Georgakopoulos, Rusinkiewicz and Silberschatz, "On Rigorous
+Transaction Scheduling", 1991). Giving up its reads at prepare was ruled
+out, as two branches on two ranges could each write what the other read.
+A transaction that changed definitions or wrote a temporary table is not
+prepared. Recovery and a promoted standby keep a branch left prepared
+again. An abort record ends its old transaction, and a transaction of its
+own makes its changes again and counts as having read the whole of each
+table the branch joined, since its reads are not logged.
+`src/txn/branches.rs`, `src/db/recovery/branches.rs`.
+
+#### D3777. A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash
+
+A branch told to commit takes its commit timestamp then, as any commit
+does, and its commit record names its transaction's global timestamp.
+Taking it at prepare was ruled out, as a reader of the range could then
+see one transaction over ranges and not another committed before it, and
+the durable timestamp would wait on the decision. It first waits for each
+branch prepared on its range at a hybrid time below its global timestamp
+that is undecided, or decided at an earlier global timestamp and not yet
+committed, after Corbett et al., "Spanner" (OSDI 2012). A branch preparing
+later reads a hybrid time past every global timestamp committed there,
+which recovery reads back from commit records and checkpoints carry. So a
+snapshot sees the transactions over ranges committed on a range as a run
+of their global order. A branch is named once while prepared, and told to
+commit once. One that wrote nothing ends as one rolled back does. A
+commit whose record's sync failed is held in doubt (D25).
+`src/txn/branches.rs`, `src/db/rollback/branch.rs`.
 
 #### D3779. A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told
 

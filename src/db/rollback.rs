@@ -1,6 +1,8 @@
 //! Rolling back a session's transaction, and ending the session's last
 //! one [X3.135-1986 §7.1 GR2, §8.9].
 
+mod branch;
+
 use super::area::commands;
 use super::{Session, State};
 use crate::error::{Result, SqlState};

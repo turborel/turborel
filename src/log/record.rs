@@ -166,6 +166,10 @@ pub enum Change {
         /// before it had ended, so its record is earlier in the log, or it
         /// logged nothing (RULES.md D1500).
         floor: Timestamp,
+        /// \[EXTENSION\] Of a branch of a transaction over ranges, the
+        /// transaction's global timestamp, 0 for a transaction on one range
+        /// (RULES.md D3777).
+        global: Timestamp,
     },
     /// \[EXTENSION\] A restore point, recovery's target by name (RULES.md
     /// D164); replayed as nothing.
@@ -174,6 +178,19 @@ pub enum Change {
         name: String,
         /// When it was made by the database's clock.
         wall: i64,
+    },
+    /// \[EXTENSION\] The transaction, a branch of a transaction over
+    /// ranges, prepared. Its records before this are durable, and it waits
+    /// for its transaction's decision. Recovery and a database promoted
+    /// keep it prepared (RULES.md D3776).
+    Prepared {
+        /// Its branch's name, as its transaction's record names it.
+        name: Vec<u8>,
+        /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
+        time: u64,
+        /// The tables it joined. Kept again, it counts as having read each
+        /// whole.
+        joined: Vec<QualifiedName>,
     },
     /// The transaction was rolled back.
     Abort {
@@ -514,7 +531,8 @@ impl Record {
                 images::put_update(out, (table, *generation, *row), before, after);
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
-            Change::Commit { at, wall, floor } => marks::put_commit(out, *at, *wall, *floor),
+            Change::Commit { at, wall, floor, global } => marks::put_commit(out, (*at, *wall), *floor, *global),
+            Change::Prepared { name, time, joined } => marks::put_prepared(out, name, *time, joined),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}

@@ -31,6 +31,7 @@ impl Record {
             | Change::Commit { .. }
             | Change::RestorePoint { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
             | Change::Checkpoint
             | Change::StatementUndone { .. }
             | Change::LobPut { .. }

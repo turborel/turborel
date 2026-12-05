@@ -71,6 +71,7 @@ use crate::sync::{Alone, Gate, lock, lock_builtin};
 
 mod access;
 mod begin;
+pub(crate) mod branches;
 mod capabilities;
 mod clock;
 mod collect;
@@ -144,6 +145,8 @@ pub type TxId = u64;
 /// of the latest committed state outside any transaction, as when an index
 /// is built. No transaction is given this id.
 pub const NO_TRANSACTION: TxId = 0;
+/// \[EXTENSION\] The commit timestamp a branch over ranges is validated at as it prepares, before its own is known (RULES.md D3776).
+pub const PREPARED: Timestamp = Timestamp::MAX;
 /// The id of the first transaction the coordinator starts.
 const FIRST_TRANSACTION: TxId = 1;
 
@@ -191,6 +194,8 @@ pub(crate) struct TxState {
     /// The commit timestamp it took and committed nothing at, 0 for none.
     /// Its abort record names it (RULES.md D1501).
     abandoned: Timestamp,
+    /// \[EXTENSION\] Of a branch prepared, the global timestamp of its transaction's commit, which its commit record names (RULES.md D3777).
+    global: Timestamp,
     /// The state of the first unrecoverable error a statement of it failed
     /// with, such as a refused conflict (RULES.md D1415). Its session's end
     /// then rolls it back.
@@ -292,6 +297,8 @@ pub(crate) struct Transactions {
     maintenance: Mutex<BTreeSet<QualifiedName>>,
     /// Whether `maintenance` names any table.
     noted: AtomicBool,
+    /// \[EXTENSION\] The branches of transactions over ranges prepared here (`txn/branches.rs`, RULES.md D3777).
+    pub(crate) branches: branches::Branches,
     /// Whether the maintenance job was asked for since it last took the
     /// tables noted, or looks again itself (RULES.md D2810).
     maintenance_asked: AtomicBool,
@@ -365,6 +372,7 @@ impl Default for Transactions {
             pass_since: Mutex::new(None),
             pass_now: AtomicBool::new(false),
             pass_told: AtomicBool::new(false),
+            branches: branches::Branches::default(),
             maintenance: Mutex::new(BTreeSet::new()),
             noted: AtomicBool::new(false),
             maintenance_asked: AtomicBool::new(false),

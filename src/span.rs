@@ -22,3 +22,16 @@ pub mod map;
 pub use clock::Hybrid;
 pub use keys::Interval;
 pub use map::RangeMap;
+
+/// \[EXTENSION\] A branch of a transaction over ranges prepared in a
+/// database, as it lists them (`Database::prepared_branches`, RULES.md
+/// D3777).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedBranch {
+    /// Its name, as its transaction's record names it.
+    pub name: Vec<u8>,
+    /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
+    pub time: u64,
+    /// Its transaction's global timestamp, once it is told to commit.
+    pub global: Option<u64>,
+}
