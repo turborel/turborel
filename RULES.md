@@ -41395,7 +41395,10 @@ own positions and syncs them, and only then renames the seeding path to
 the range's and opens the range as any. A failure drops the group and
 removes the seeding path. A group held with a seeding path and no
 range's path is a seed cut short, undone the same way and seeded anew.
-Pages in the store with no group are never seeded over. The seed
+The restore records the seeding path standalone (D3670), and the seed
+records it a member's before the range follows its log, as a following
+database refuses a standalone directory. Pages in the store with no
+group are never seeded over. The seed
 settings are node settings taken at once, and apply to every range made
 new while they are set.
 
