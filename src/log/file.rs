@@ -197,8 +197,7 @@ pub struct FileLog {
     /// Whether a segment's file was removed since its directory was last
     /// synced (`truncate_before`, RULES.md D848).
     removals_unsynced: AtomicBool,
-    /// Segments numbered below it were removed by its truncation, so a
-    /// position in one was given and needs no sync (RULES.md D3470).
+    /// Segments numbered below it were truncated away (RULES.md D3470).
     truncated: AtomicU64,
     /// The segment appends go to.
     active: RwLock<Arc<Segment>>,
@@ -521,10 +520,8 @@ impl Log for FileLog {
         self.healthy()?;
         let (number, id) = split(through);
         let kept = self.segment(number);
-        // [DESIGN] RULES.md D3470. A segment truncated away was sealed and
-        // lay behind a position its truncater made durable, so its records
-        // are as durable as the log makes any. A commit's sync may still
-        // come after, from a writer that appended before the truncation.
+        // [DESIGN] RULES.md D3470. A segment truncated away was sealed, and
+        // lay behind a position its truncater made durable, so is durable.
         if kept.is_none() && number < self.truncated.load(Ordering::Acquire) {
             return Ok(Lsn(through.0.saturating_add(1)));
         }
@@ -569,8 +566,7 @@ impl Log for FileLog {
             // The file goes first. If it cannot be removed, the segment stays
             // readable, rather than its records being lost to readers.
             self.fs.remove(&self.dir.join(segment_name(n)))?;
-            // It is counted truncated before it leaves the map, so a sync
-            // finds it in one or the other.
+            // Counted before it leaves the map, so a sync finds it in one.
             self.truncated.fetch_max(n.saturating_add(1), Ordering::AcqRel);
             lock_builtin(&self.segments).remove(&n);
             self.removals_unsynced.store(true, Ordering::Release);
