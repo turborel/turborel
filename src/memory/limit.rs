@@ -205,15 +205,16 @@ pub(crate) struct Follow {
     /// Whether a pool let frames go at the last look, so memory is given
     /// back once more after.
     pub(crate) settling: AtomicBool,
-    /// The threads following a change of the limit now, each until it has
-    /// applied the settings and told the change (RULES.md D3324).
+    /// The threads following the limit now, each until it has applied the
+    /// settings and told a change, one at a time but for a thread's own
+    /// claims again (RULES.md D3324, D3480).
     claims: Mutex<Vec<ThreadId>>,
     /// Told as a claim ends.
     ended: Condvar,
 }
 
-/// \[DESIGN\] A thread's claim to follow a change of the limit, ended as
-/// it is dropped (RULES.md D3324).
+/// \[DESIGN\] A thread's claim to follow the limit, ended as it is
+/// dropped (RULES.md D3324).
 pub(crate) struct Claim<'a>(&'a Follow);
 
 impl Drop for Claim<'_> {
@@ -238,24 +239,22 @@ impl Follow {
         *self.source.write().unwrap_or_else(PoisonError::into_inner) = Some(source);
     }
 
-    /// This thread's claim to follow the change it found, held until the
-    /// settings are applied and the change told.
+    /// \[DESIGN\] This thread's claim to follow the limit, held until the
+    /// settings are applied and a change told, or a fall settled. It waits
+    /// first until no other thread holds a claim, so one change is sized,
+    /// applied and told before the next is read, and what finds the limit
+    /// already followed sees it applied and told (RULES.md D3324, D3480).
+    /// A claim of this thread's own, as a plug-in told the settings sets
+    /// one again, is not waited for. No lock is held while a claim's
+    /// settings are applied, as they reach plug-ins (RULES.md R-ERR-4).
     pub(crate) fn claim(&self) -> Claim<'_> {
-        self.claims.lock().unwrap_or_else(PoisonError::into_inner).push(std::thread::current().id());
-        Claim(self)
-    }
-
-    /// Waits until no other thread follows a change it claimed, so what
-    /// finds the limit already followed sees it applied and told. A claim
-    /// of this thread's own, as a plug-in told the settings sets one
-    /// again, is not waited for. No lock is held while a claim's settings
-    /// are applied, as they reach plug-ins (RULES.md R-ERR-4).
-    pub(crate) fn wait_for_claims(&self) {
         let me = std::thread::current().id();
         let mut claims = self.claims.lock().unwrap_or_else(PoisonError::into_inner);
         while claims.iter().any(|t| *t != me) {
             claims = self.ended.wait(claims).unwrap_or_else(PoisonError::into_inner);
         }
+        claims.push(me);
+        Claim(self)
     }
 }
 

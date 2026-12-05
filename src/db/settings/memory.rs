@@ -11,6 +11,11 @@
 //! which reservations are still granted until every transaction open as
 //! it fell has ended. A statement under way then finishes, or spills as
 //! its grant says, and never fails for memory that was just there. The
+//! grace stands for every reservation from the fall until the settings of
+//! the new limit are applied, and the budget takes its lower limit only
+//! once the pools have shrunk and given back their share, so a statement
+//! begun meanwhile is never refused for what the pools are about to give
+//! back. Changes of the limit are followed one at a time. The
 //! pools let go their clean frames past their new bound at once, and a
 //! checkpoint is asked, which writes the dirty ones back so they go too.
 //! The source is asked to give memory back to the system then, and each
@@ -149,8 +154,11 @@ impl Database {
         let st = self.snapshot()?;
         let (read, followed) = (self.limit_read(&st), st.memory.followed());
         if read == followed {
-            self.background().follow.wait_for_claims();
-            self.memory_settled(&st);
+            // In turn with a change another thread follows, so a grace it
+            // holds for the while is not ended before it is settled.
+            let _turn = self.background().follow.claim();
+            let settled = self.snapshot()?;
+            self.memory_settled(&settled);
         } else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {
             self.apply_settings()?;
         }
@@ -176,27 +184,25 @@ impl Database {
 
     /// Follows the limit read now, as the settings are applied. If it
     /// changed, the defaults that follow it are set, and if it fell, the
-    /// budget's limit before is held as a grace for the transactions open
-    /// now, if any (`hold_grace`). It gives whether it changed, and if so whether it fell, with
-    /// its claim to the change, held until the change is told. Finding the
-    /// change followed already, it waits until whoever claimed it has told
-    /// it (RULES.md D3324).
+    /// budget's limit before is held as a grace (`hold_grace`). It gives
+    /// whether it changed, and if so whether it fell, with its claim,
+    /// held until the settings are applied and the change told. The claim
+    /// is taken before the limit is read, in turn with any other thread's,
+    /// so a change is read only once the one before is applied (RULES.md
+    /// D3324, D3480).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
-    pub(super) fn follow_limit(&self) -> Result<(Option<bool>, Option<Claim<'_>>)> {
+    pub(super) fn follow_limit(&self) -> Result<(Option<bool>, Claim<'_>)> {
         #[cfg(feature = "test-hooks")]
         hook::before();
+        let claim = self.background().follow.claim();
         let st = self.snapshot()?;
         let now = self.limit_read(&st);
-        let follow = &self.background().follow;
-        let claim = follow.claim();
         let was = st.memory.follow(now.clone());
         if now == was {
-            drop(claim);
-            follow.wait_for_claims();
-            return Ok((None, None));
+            return Ok((None, claim));
         }
         #[cfg(feature = "test-hooks")]
         hook::claimed();
@@ -207,7 +213,7 @@ impl Database {
         if now.limit != was.limit {
             self.change(State::follow_defaults)?;
         }
-        Ok((Some(fell), Some(claim)))
+        Ok((Some(fell), claim))
     }
 
     /// What follows a change of the limit once the settings are applied.
@@ -235,19 +241,33 @@ impl Database {
         Ok(())
     }
 
-    /// Holds the budget's limit before as a grace for the transactions open
-    /// as the limit falls, with those of a fall before still open. With
-    /// none open no grace is held, and one held before ends, so a later
-    /// fall keeps the limit just before it (RULES.md D2962, D3326).
+    /// \[DESIGN\] Holds the budget's limit before as a grace as the limit
+    /// falls, for every reservation until the settings sized of the new
+    /// limit are applied, when `settle_grace` keeps it for the transactions
+    /// open then. A grace held before ends first unless a transaction it
+    /// was held for is still open, so a fall keeps the limit just before it
+    /// (RULES.md D2962, D3326, D3480).
     fn hold_grace(&self, st: &State) {
+        let mut held = lock_builtin(&self.background().follow.held_for);
+        held.retain(|&tx| st.tx.stop_of(tx).is_some());
+        if held.is_empty() {
+            st.memory.end_grace();
+        }
+        st.memory.hold_grace(st.memory.limit());
+    }
+
+    /// \[DESIGN\] Keeps the grace a fall held for the transactions open now
+    /// that its settings are applied, with those of a fall before still
+    /// open. A transaction begun while they were applied reserved under
+    /// the grace, so it is among them. With none open the grace ends
+    /// (RULES.md D2962, D3326, D3480).
+    pub(super) fn settle_grace(&self, st: &State) {
         let mut held = lock_builtin(&self.background().follow.held_for);
         held.retain(|&tx| st.tx.stop_of(tx).is_some());
         let fresh: Vec<_> = st.tx.open().into_iter().filter(|tx| !held.contains(tx)).collect();
         held.extend(fresh);
         if held.is_empty() {
             st.memory.end_grace();
-        } else {
-            st.memory.hold_grace(st.memory.limit());
         }
     }
 
@@ -279,10 +299,12 @@ impl Database {
 }
 
 /// \[DESIGN\] A test's hooks, each run once by this thread as it next
-/// follows the limit (RULES.md D3323, D3324). One runs after a setting
-/// changed and before the limit is read, so a test does there what the job
-/// would. The other runs once a change is claimed and before it is
-/// applied, so a test reads the limit meanwhile on another thread.
+/// follows the limit (RULES.md D3323, D3324, D3480). One runs after a
+/// setting changed and before the limit is read, so a test does there what
+/// the job would. Another runs once a change is claimed and before it is
+/// applied, so a test reads the limit meanwhile on another thread. The
+/// last runs as the settings are applied, the budget sized and the pools
+/// not yet, so a test reserves there as a statement would.
 #[cfg(feature = "test-hooks")]
 pub mod hook {
     use std::cell::RefCell;
@@ -295,6 +317,8 @@ pub mod hook {
         static BEFORE: Hook = RefCell::new(None);
         /// The hook this thread runs as it next claims a change.
         static CLAIMED: Hook = RefCell::new(None);
+        /// The hook this thread runs as its pools next take their sizes.
+        static POOLS: Hook = RefCell::new(None);
     }
 
     /// Runs `hook` once as this thread next follows the limit.
@@ -305,6 +329,12 @@ pub mod hook {
     /// Runs `hook` once as this thread next claims a change of the limit.
     pub fn once_claimed(hook: Box<dyn FnOnce()>) {
         CLAIMED.with(|next| *next.borrow_mut() = Some(hook));
+    }
+
+    /// Runs `hook` once as this thread next applies the settings, before
+    /// the pools take their sizes.
+    pub fn before_pools(hook: Box<dyn FnOnce()>) {
+        POOLS.with(|next| *next.borrow_mut() = Some(hook));
     }
 
     /// Runs the hook of `which` this thread was given, if any, taken first
@@ -324,6 +354,11 @@ pub mod hook {
     /// Runs the hook given to run once a change is claimed.
     pub(super) fn claimed() {
         run(&CLAIMED);
+    }
+
+    /// Runs the hook given to run before the pools take their sizes.
+    pub(in crate::db) fn pools() {
+        run(&POOLS);
     }
 }
 
