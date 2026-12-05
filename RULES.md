@@ -1399,6 +1399,7 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
 
@@ -42745,6 +42746,49 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
+
+The built-in catalog store writes each image to one of two block files
+and, once that one is full, writes the next alone to the other, made
+anew (D25). The switch makes the new file, writes and syncs its header
+and syncs the directory, appends the image and syncs the file, syncs the
+directory, removes the old file and syncs the directory again. Opening
+took the file whose last record is the later and removed the other, but
+required both to be block files. A process killed after the new file was
+made and before its header was written left it empty, and a crash before
+the header was synced could leave it short or holding zeros. Each open
+after was refused, SQLCODE -916, "too short to be a block file", start
+after start, for a lone database and for a member of a group alike.
+
+A file shorter than a header, or no longer than one and not a block
+file, holds no record. The header is synced before any record is
+appended, so a file whose header did not survive was never given its
+record. The old file is removed only once the new one holds its record
+and is synced with its directory, so while the new file is half made the
+old still holds every record, the last included. So opening, as the
+log's open treats a segment a rotation left half made (D25), now removes
+a catalog file it cannot open as a block file, SQLCODE -916, whose
+length is at most a header's, provided the other file opens. Choosing
+the file to keep is otherwise unchanged. The removal is synced with the
+directory. A file of that kind alone is still refused, since nothing
+then shows it to be the remains of a switch rather than the only copy of
+the catalog damaged. A file longer than a header that is not a block
+file, and a header naming a hash function not given (SQLCODE -910), are
+refused as before and nothing is removed, since a completed new file is
+always longer than a header and could be the newer catalog. The switch
+itself is unchanged, with no rename and no new file name, and the
+catalog's format is unchanged. A test stops the switch at each of its
+steps, as a killed process leaves the files, and opens the catalog
+again. The image before the switch stands until the new file holds the
+switch's image whole, which stands at every later step
+(`db/catalog_file/tests/killed.rs`). Unit tests open a catalog beside
+each half made form of the other file, empty, one byte, a header cut
+short, zeros and a torn header, in either direction, and show the
+refusals (`db/catalog_file/tests.rs`). A database stopped without
+closing beside an empty other catalog file opens with every committed
+row, and an empty catalog file alone is refused
+(`test/integration/reopen.rs`).
 
 ## 2. Project layout
 
