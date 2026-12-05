@@ -39,8 +39,8 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
     let start =
         |ranges: &[u64], dropped: &str| page_node_dropping(&scratch, runtime.handle(), (&listen, &log_nodes), (ranges, None), dropped);
 
-    let (pages, _db) = start(&[1, 2], "");
-    assert!(eventually(|| pages.replayed(2).is_some()), "range 2 is opened: {:?}", pages.failure(2));
+    let (first, _first_db) = start(&[1, 2], "");
+    assert!(eventually(|| first.replayed(2).is_some()), "range 2 is opened: {:?}", first.failure(2));
     let (two, two_db) = compute(2, &log_nodes, &listen);
     two_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     let s = two_db.session("APP");
@@ -48,22 +48,22 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
     s.commit().unwrap();
     two.stop();
     drop(two_db.close());
-    pages.stop();
-    drop(pages);
+    first.stop();
+    drop(first);
 
-    let (pages, _db) = start(&[1], "");
-    assert!(eventually(|| pages.replayed(1).is_some()), "range 1 is opened");
-    assert_eq!(pages.replayed(2), None, "range 2 is let go");
+    let (fewer, _fewer_db) = start(&[1], "");
+    assert!(eventually(|| fewer.replayed(1).is_some()), "range 1 is opened");
+    assert_eq!(fewer.replayed(2), None, "range 2 is let go");
     assert!(held(2, true), "its group is kept");
     assert!(named_under(&scratch.path("store"), "range2"), "its pages are kept");
-    pages.stop();
-    drop(pages);
+    fewer.stop();
+    drop(fewer);
 
-    let (pages, _db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1, 2], None));
-    let count = || pages.database(2).and_then(|db| rows(&db.session("APP"), "SELECT COUNT(*) FROM T").ok());
+    let (again, _again_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1, 2], None));
+    let count = || again.database(2).and_then(|db| rows(&db.session("APP"), "SELECT COUNT(*) FROM T").ok());
     assert!(eventually(|| count() == Some(vec!["2".to_owned()])), "named again, range 2 holds every row");
-    pages.stop();
-    drop(pages);
+    again.stop();
+    drop(again);
 
     let (pages, _db) = start(&[1], "2");
     assert!(eventually(|| held(2, false)), "range 2's group is dropped as the node starts");

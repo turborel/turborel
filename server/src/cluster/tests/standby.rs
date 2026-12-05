@@ -107,8 +107,8 @@ fn a_writers_queries_spread_over_its_followers() {
     one.spread(cluster.runtime.handle()).unwrap();
     one_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)").unwrap();
     let s = one_db.session("APP");
-    for first in (0..3_000).step_by(500) {
-        let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, {}, {})", k % 11, (k * 37) % 3_000)).collect();
+    for first in (0_i64..3_000_i64).step_by(500) {
+        let values: Vec<String> = (first..first + 500_i64).map(|k| format!("({k}, {}, {})", k % 11_i64, (k * 37_i64) % 3_000_i64)).collect();
         s.run(&format!("INSERT INTO R VALUES {}", values.join(", "))).unwrap();
     }
     s.commit().unwrap();

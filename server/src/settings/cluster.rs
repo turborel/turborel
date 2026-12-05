@@ -79,7 +79,7 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages()).chain(live())
+    nodes().into_iter().chain(pages()).chain(live()).chain(followers())
 }
 
 /// A node's setting a page node takes while it runs, at once.
@@ -94,8 +94,18 @@ fn seed_target(name: &str, default: Value, doc: &str) -> Definition {
     Definition { seen_by: SeenBy::Backup, ..live_node(name, default, doc) }
 }
 
+/// The settings of a follower's own (RULES.md D3743).
+fn followers() -> [Definition; 1] {
+    [node(
+        STANDBY,
+        Kind::Choice(SWITCHES),
+        Value::Char(OFF.into()),
+        "Whether a follower takes its range's writes once the log nodes have not heard the writer for twice their view timeout, ON, fencing that writer and going on from what it replayed, or serves reads alone, OFF.",
+    )]
+}
+
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 9] {
+fn nodes() -> [Definition; 8] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -123,12 +133,6 @@ fn nodes() -> [Definition; 9] {
             text.clone(),
             empty(),
             "The host and port a log or page node takes links at, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part.",
-        ),
-        node(
-            STANDBY,
-            Kind::Choice(SWITCHES),
-            Value::Char(OFF.into()),
-            "Whether a follower takes its range's writes once the log nodes have not heard the writer for twice their view timeout, ON, fencing that writer and going on from what it replayed, or serves reads alone, OFF.",
         ),
         live_node(
             RANGES,

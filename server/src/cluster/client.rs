@@ -271,11 +271,11 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Appended { .. }
         | Answer::Synced(_)
         | Answer::Refused(Refusal::Fenced(_))
-        | Answer::Refused(Refusal::Unsettled(_)) => true,
-        Answer::Status(status) => status.serving,
+        | Answer::Refused(Refusal::Unsettled(_))
         // Only a primary hears a writer, so only one answers how long ago
         // (RULES.md D3742).
-        Answer::Heard(_) => true,
+        | Answer::Heard(_) => true,
+        Answer::Status(status) => status.serving,
         Answer::Done
         | Answer::Records { .. }
         | Answer::Pinned(_)

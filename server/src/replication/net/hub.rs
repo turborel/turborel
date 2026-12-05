@@ -110,6 +110,7 @@ impl Hub {
 
     /// \[EXTENSION\] It, taking a part's links too, each served by the
     /// database `Serve::parted` gives (RULES.md D3741).
+    #[must_use]
     pub fn with_parts(mut self) -> Hub {
         self.parts = Some((Arc::new(Serving::default()), Timing::of(self.tick)));
         self
