@@ -189,7 +189,7 @@ source at the key with the target above it, copies the source's rows
 from the key up to the target a batch at a time, each batch removing
 rows of the same keys first, marks the target SERVING, removes the
 moved rows from the source, and tells the range above the source that
-the target is below it now. A merge of a range into the one below it
+the target is the range below it. A merge of a range into the one below it
 (D3615) marks it MERGING, copies its rows and its records to the range
 below, widens the range below over its keys, marks it FORWARDED, and
 removes its rows and records. Each step sets the bounds only if they are
@@ -286,7 +286,7 @@ archive's last (`Database::restore_kept`). The database recovers from
 that checkpoint through them alone. The group is made with its log
 beginning at a base just before them (service request CREATEAT, D3601),
 each member's consensus, journal and relay begun there as though the
-records before were delivered and let go. The page node claims the
+records before it are delivered and let go. The page node claims the
 group, the claim taking the position after the base, and appends the
 records at their own positions, so the range's log and its checkpoint
 agree. The restore's space is renamed to the range's only then, so a
