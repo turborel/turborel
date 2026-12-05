@@ -65,19 +65,13 @@ fn a_read_is_cut_into_the_pieces_each_range_holds() {
     map.hold(3, interval(b"t", None));
     assert_eq!(
         map.pieces(&Interval::every()),
-        vec![
-            piece(Some(1), b"", Some(b"f")),
-            piece(Some(2), b"f", Some(b"m")),
-            piece(None, b"m", Some(b"t")),
-            piece(Some(3), b"t", None)
-        ]
+        vec![piece(Some(1), b"", Some(b"f")), piece(Some(2), b"f", Some(b"m")), piece(None, b"m", Some(b"t")), piece(Some(3), b"t", None)]
     );
     assert_eq!(map.pieces(&interval(b"g", Some(b"h"))), vec![piece(Some(2), b"g", Some(b"h"))]);
-    assert_eq!(map.pieces(&interval(b"c", Some(b"p"))), vec![
-        piece(Some(1), b"c", Some(b"f")),
-        piece(Some(2), b"f", Some(b"m")),
-        piece(None, b"m", Some(b"p"))
-    ]);
+    assert_eq!(
+        map.pieces(&interval(b"c", Some(b"p"))),
+        vec![piece(Some(1), b"c", Some(b"f")), piece(Some(2), b"f", Some(b"m")), piece(None, b"m", Some(b"p"))]
+    );
     assert_eq!(map.pieces(&interval(b"x", Some(b"x"))), Vec::new());
     assert_eq!(RangeMap::default().pieces(&interval(b"a", None)), vec![piece(None, b"a", None)]);
 }
