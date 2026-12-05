@@ -1228,6 +1228,7 @@ as the core of its verification approach (§8).
 | D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
 | D2939 | A change naming exactly the members of the group's epoch is done and changes nothing, so a client asks again safely after an outcome unknown |
 | D2940 | A database held, following or deposed, refuses a session's change as it begins, before it touches storage, so a replay never meets a version of a transaction that cannot commit |
+| D2941 | A primary whose database stopped taking changes as its change of members waits is not halted, as the epoch the change begins opens the database again |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -39523,7 +39524,11 @@ change once its journal holds it durably, as a database alone commits
 once its log does, so it serves writes as one would. It keeps its
 journal, so members are added to it again by the same statement, its
 directory unchanged, and started again it serves alone, whatever its
-settings name.
+settings name. Its primary, as the primary at any change of members, is
+deposed as it enters the epoch the change begins and opened again in
+place (D57), so its sessions are refused (SQLSTATE 08006) and a login
+meanwhile too (08T02), and their clients connect again to the same
+address.
 
 #### D2935. A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time
 
@@ -39682,7 +39687,28 @@ follows. The export a member installs is not at fault. It holds the
 clean image of its last checkpoint alone, and the member follows from
 there.
 
-#### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
+#### D2941. A primary whose database stopped taking changes as its change of members waits is not halted, as the epoch the change begins opens the database again
+
+A primary that appended a change of members takes no record after it
+until the epoch it begins is entered (D1451). A writer's commit is then
+refused as a connection lost, and so is the abort record of a
+transaction whose records reached the log, which stops the database's
+changes (D1618). The driver's job halted such a primary, as one whose
+hand-over failed, and started it again in place. Its database was
+opened again by the start, and its backups, hearing it no more, changed
+the view. The change, committed in the next view, opened it no more, as
+it served then as no primary. A group shrunk to its primary alone was so
+left without a writer for a view timeout, its primary opened again twice.
+
+The stop needs no halt. The change's mark is the last record of its
+epoch, so the service ends either as the epoch is entered or by a view
+change, and either deposes the database and opens it again in place
+(D57), as a hand-over waiting does. So the driver keeps whether it
+appended a reconfiguration in its service, cleared as a service begins
+and as it is started again, and `halt_stopped` halts no primary that
+did. Its database is opened again once, as it enters the epoch.
+
+ is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
 Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
 (D43, D57, D1490). An operator who runs a group for its owner, or whose

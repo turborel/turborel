@@ -503,6 +503,15 @@ statement is refused as a change pending, so ask once more after. INFORMATION_SC
 the group has. The statement never fails as if the change was not made
 once the group was asked it.
 
+Whatever the change, a group grown, shrunk or with a member replaced,
+the primary's database is opened again in place as it enters the epoch
+the change begins, as at any change of primary. Every session of it
+ends, and its client fails its next request with SQLSTATE 08006 and
+connects again to the same address. A login meanwhile is refused with
+SQLSTATE 08T02 until the database is open, and the client library and
+`turborel` connect again on their own within their connect timeout
+([Several servers](../client/04-library-connections.md#several-servers)).
+
 A member that leaves stops serving as soon as it learns it is no longer
 in the group, told as a `removed` event. It learns this from the epoch
 it enters, whose members do not name it, or from the members it can
@@ -656,8 +665,13 @@ there as of a database kept by no group.
 
 A group is shrunk to one member by ALTER DATABASE REPLICATION MEMBERS
 naming that member alone, on the primary. Name the primary itself, so
-its sessions go on. The member kept is the next epoch's primary, as the
-first of its members, and goes on taking changes. Every other member is
+no other member takes over. The member kept is the next epoch's
+primary, as the first of its members, and goes on taking changes. As
+at any change of members, its database is opened again in place as it
+enters the epoch, so its sessions end with SQLSTATE 08006, a login
+meanwhile is refused with SQLSTATE 08T02, and clients connect again to
+the same address
+([Several servers](../client/04-library-connections.md#several-servers)). Every other member is
 told `removed`, serves nothing from then on, and is stopped. Its
 directory is of no further use.
 

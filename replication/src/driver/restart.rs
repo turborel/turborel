@@ -83,7 +83,8 @@ impl Driver {
 impl Driver {
     /// \[DESIGN\] Halts it of `stopped`, the failure that stopped its
     /// database's changes, if one did while it serves, promoted, with no
-    /// hand-over asked and no opening again owed (RULES.md D1618). Its job
+    /// hand-over asked, no reconfiguration appended and no opening again
+    /// owed (RULES.md D1618, D2941). Its job
     /// then starts it again (`start_again`), or, on a node of host
     /// plug-ins, its node is stopped as it halts (`on_halt`, D270). It
     /// tells whether it halted.
@@ -91,7 +92,9 @@ impl Driver {
         let Some(cause) = stopped else { return false };
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let reopening = core.pending.iter().any(|e| matches!(e, Effect::Stop | Effect::Restart));
-        let waiting = matches!(core.handed, super::Handed::Waiting);
+        // A hand-over waiting, or a reconfiguration whose epoch ends the
+        // service, opens the database again (RULES.md D2941).
+        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some();
         let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !waiting && !reopening;
         drop(core);
         if stuck {
@@ -135,6 +138,7 @@ impl Core {
         self.source = None;
         self.failed = None;
         self.handed = super::Handed::Idle;
+        self.reconfigured = None;
         self.gate.caught_up();
         self.gate_reads();
         self.count_held();

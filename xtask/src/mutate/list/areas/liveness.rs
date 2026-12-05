@@ -2,13 +2,14 @@
 //! D1425, D1429). A driver steps each frame after the ticks due before it
 //! arrived, its database's work runs on a job apart from its inputs, and
 //! one whose journal failed is started again from its files, as is a
-//! primary whose database stopped taking changes (D1618).
+//! primary whose database stopped taking changes (D1618), unless a change
+//! of members it appended will open its database again (D2941).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 7] = [
+pub const LIVENESS: [Mutation; 8] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -77,6 +78,16 @@ pub const LIVENESS: [Mutation; 7] = [
         original: "        self.driver.halt_stopped(db.log_failure());",
         replacement: "        self.driver.halt_stopped(db.log_failure().filter(|_| self.remake.is_some()));",
         integration: &["stuck::a_primary_of_host_plugins_whose_changes_stopped_stops_its_node"],
+        unit: &[],
+    },
+    Mutation {
+        name: "reconfiguring-primary-halted",
+        package: Package::Replication,
+        breaks: "a primary whose database stopped taking changes as its change of members waits is halted, opened again twice and its view changed (RULES.md D2941)",
+        file: "replication/src/driver/restart.rs",
+        original: "        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some();",
+        replacement: "        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some_and(|_| false);",
+        integration: &["stuck::a_primary_whose_changes_stopped_as_it_reconfigures_is_not_halted"],
         unit: &[],
     },
 ];
