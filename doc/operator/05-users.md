@@ -497,7 +497,8 @@ USER_ADMIN.
 
 MONITOR and BACKUP are roles of every database too, made with it as
 USER_ADMIN is, which no one creates or drops. A user granted MONITOR
-sees what every session runs ([Monitoring](11-monitoring.md)), and one
+sees what every session runs and every user in USERS
+([Monitoring](11-monitoring.md#who-sees-what)), and one
 granted BACKUP takes the backups ([Backups](10-backups.md)). The owner
 grants and revokes each, and so does a holder of USER_ADMIN for the users
 it manages. So a program that keeps the users gives a monitoring tool and
@@ -824,6 +825,23 @@ turborel: SQLCODE -104 (SQLSTATE 42T04): the node's USERS.PINNED pins the user E
 turborel: SQLCODE -104 (SQLSTATE 42T05): the node's USERS.PINNED pins the user ERIN, so it is not dropped (at character 10)
 ```
 
+INFORMATION_SCHEMA.USERS shows whom the node pins in PINNED, YES of a
+user the list names and NO of every other, read as the row is, so a
+change of the list shows at once.
+
+```sql
+SELECT USER_NAME, PINNED FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'ERIN';
+COMMIT;
+```
+
+```
+ USER_NAME                                                    | PINNED
+--------------------------------------------------------------+--------
+ ERIN                                                         | YES
+(1 row)
+OK
+```
+
 ## A user's log of statements
 
 The owner, or a holder of USER_ADMIN of a user it manages, turns on a
@@ -960,9 +978,9 @@ the owner, is told in the event log, as `user_changed` and
 MONITOR, to watch the database ([Monitoring](11-monitoring.md#who-sees-what)),
 and BACKUP, to take its backups
 ([Backups and Recovery](10-backups.md#the-role-backup)). Each runs as
-the owner would in SQL. The owner creates the role first if it has none
-of that name, then grants it, so it is given and taken back as any role
-is. The database needs an owner first, and no other role is granted so.
+the owner would in SQL. Each role is every database's, so there is
+always one to grant, and it is given and taken back as any role is. The
+database needs an owner first, and no other role is granted so.
 
 ```
 $ turboreld --dir /var/lib/turborel/main user add carol --monitor

@@ -39,6 +39,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod layout_seen;
 mod memory_limit;
 mod mended_lookups;
 mod node_settings;

@@ -15,7 +15,10 @@ what values it takes, and when a change takes effect.
 
 The database's value is set as the server starts, by `--set NAME=VALUE`
 or a [configuration file](02-turboreld.md#configuration-files). On a
-running server its owner sets it in SQL. A node's hold is the exception.
+running server its owner sets it in SQL, and a holder of OPERATOR sets
+the operator's settings, those that bound the node's disk, memory,
+files, threads and connections, what it tells and the TLS its clients
+meet, DATABASE.READ_ONLY among them. A node's hold is the exception.
 SQL never sets DATABASE.HOLD or DATABASE.HOLD_MESSAGE, and the program
 sets the message before the hold, as it starts and on SIGHUP, so no
 client is refused without it. A program that embeds the database and
@@ -56,8 +59,10 @@ OK
 ```
 
 DEFAULT gives a setting its default again. A session sets its own value
-with [SET](../sql/statements/set-setting.md). Only the owner sets the
-database's ([SET DATABASE](../sql/statements/set-database.md)).
+with [SET](../sql/statements/set-setting.md). The owner sets the
+database's ([SET DATABASE](../sql/statements/set-database.md)), and a
+holder of OPERATOR sets the operator's settings so
+([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
 
 ## When a change takes effect
 
@@ -222,6 +227,17 @@ SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTING
  SERVER.MAX_STATEMENTS                                        | 1024                                                         | DEFAULT
 (5 rows)
 ```
+
+Every user reads every setting, but a setting that names an address, a
+path or a target tells how the node is laid out or how it is reached.
+Its SETTING_VALUE, DEFAULT_VALUE and STARTED_VALUE are NULL to all but
+the owner and the role that acts on what it names, a holder of
+REPLICATION_ADMIN for the group's members and a cluster's nodes, of
+OPERATOR for the server's TLS files, of BACKUP for the targets of
+backups and the archive. SERVER.HOST, SERVER.PORT and SERVER.SOCKET are
+the owner's alone ([Who sees what](11-monitoring.md#who-sees-what)).
+Each setting says at its declaration which it is, and a plug-in's
+setting of the node's is the owner's.
 
 A change of the database's value is told in the event log,
 `setting_changed`. Each `--set` is told once as the server starts, and

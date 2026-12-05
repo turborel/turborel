@@ -2,7 +2,7 @@
 //! planning, the catalog's name, memory, the planner's guesses, spilling, durability, storage, limits, the executor, background
 //! work (RULES.md D55), and the log's pace of syncs and durability. A default its subsystem names by a constant is that constant.
 
-use super::{Definition, Effect, Key, Kind};
+use super::{Definition, Effect, Key, Kind, SeenBy};
 use crate::value::{Decimal, Value};
 
 /// The built-in settings, each at its key's place (`builtin`).
@@ -166,7 +166,7 @@ const FRACTION: Kind = Kind::Number { min: 0.0, max: 1.0 };
 
 /// One built-in setting.
 pub(super) fn defined((name, kind, default): (&str, Kind, Value), (per_session, effect): (bool, Effect), doc: &str) -> Definition {
-    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned() }
+    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned(), seen_by: SeenBy::Everyone }
 }
 
 /// A database's setting, taking effect for the statements that begin after

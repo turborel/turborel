@@ -1398,6 +1398,12 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3520 | INFORMATION_SCHEMA.SETTINGS shows the value of a setting that names an address, a path or a target to the owner and the role that acts on it alone |
+| D3521 | Each setting's declaration chooses who sees its value, and a plug-in's setting of the node's is the owner's |
+| D3522 | SERVER.BACKUP_TARGETS shows the list to the owner and a holder of BACKUP alone |
+| D3523 | USERS shows whom the node pins in PINNED |
+| D3524 | A holder of MONITOR sees every row of USERS |
+| D3525 | SERVER shows the digest, the count and the time of the client authorities taken, and tls_reloaded tells the digest |
 
 ### The project
 
@@ -42709,6 +42715,88 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3520. INFORMATION_SCHEMA.SETTINGS shows the value of a setting that names an address, a path or a target to the owner and the role that acts on it alone
+
+Every user read INFORMATION_SCHEMA.SETTINGS whole, so a plain user saw
+where the node listens, the members of its group and their addresses,
+the files of its certificates and keys, its store and the targets its
+backups go to. That is how the node is laid out and how it is reached,
+which no user needs to run its statements. SETTINGS still lists every
+setting to every user, its name, source, kind, effect and description,
+but of a setting that names an address, a path or a target its
+SETTING_VALUE, DEFAULT_VALUE and STARTED_VALUE are NULL to all but the
+owner and the role that acts on what it names. A holder of
+REPLICATION_ADMIN sees the settings of the group's members and of a
+cluster's nodes, REPLICATION.MEMBERS, LISTEN, CA, TLS_CERTIFICATE,
+TLS_KEY, SEED_BACKUP and SEED_ARCHIVE and CLUSTER.LOG_NODES, PAGE_NODES,
+LISTEN, ADDRESS and STORE. A holder of OPERATOR sees SERVER.TLS_CERTIFICATE,
+SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, the operator's settings it sets
+(D3003). A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET, where
+its backups and the archive go. SERVER.HOST, PORT, SOCKET and DATABASES,
+STORAGE.STORE and PLUGINS.DIRECTORIES, TRUSTED_KEYS and HOST are the
+owner's alone. MONITOR is no exception, as a monitor watches the work and
+never acts on the layout, which keeps FILES.PATH and REPLICAS.ADDRESS
+from it already. Every other setting stays readable, USERS.PINNED,
+DATABASE.READ_ONLY, DATABASE.HOLD, DATABASE.HOLD_MESSAGE,
+STORAGE.MAX_BYTES and CLUSTER.ROLE among them, as a client needs them to
+know why it is refused. VALUE_KIND still shows the kind. The test signs
+in as the owner, a monitor, an operator, a holder of REPLICATION_ADMIN,
+one of BACKUP and a plain user and reads each setting that names the
+layout and each kept readable, the owner's query of SERVER.WORKERS among
+them (`server/test/settings.rs`). Regression test (R-TEST-7).
+
+#### D3521. Each setting's declaration chooses who sees its value, and a plug-in's setting of the node's is the owner's
+
+`Definition::seen_by`, a `SeenBy` of Everyone, Owner, Replication,
+Operator or Backup, has no default, so every setting chooses as it is
+declared and a new one cannot be left showing its value to every user by
+oversight. A test lists every setting of text kind seen by every user,
+so a new one is reviewed there too, and every setting seen by holders of
+OPERATOR is one of the operator's (`server/test/settings.rs`). A
+plug-in's manifest declares no visibility. Its setting of the node's is
+the owner's, as the node's settings name what the node runs on, and one
+of the database or the session is every user's
+(`src/plugin/manifest/settings.rs`).
+
+#### D3522. SERVER.BACKUP_TARGETS shows the list to the owner and a holder of BACKUP alone
+
+D3055 showed the node's BACKUP.TARGETS in INFORMATION_SCHEMA.SERVER,
+which a holder of MONITOR reads, so a monitor saw the targets SETTINGS
+now keeps from it (D3520). SERVER's column follows the setting's rule.
+It is NULL to a reader who neither owns the database nor holds BACKUP,
+and the list to the owner and a holder of BACKUP, who needs it to know
+where it may back up (`server/test/shown.rs`).
+
+#### D3523. USERS shows whom the node pins in PINNED
+
+USERS.PINNED (D3380) was read only in SETTINGS, so to know whether a user
+was pinned one read the list and matched its names by hand. USERS has a
+column PINNED, YES of a user the node's list names by the rule of
+`src/db/users/pinned.rs`, as a name written as SQL writes it, and NO of
+every other. It is read as the row is, so a change of the list shows at
+once (`test/integration/users/pinned.rs`).
+
+#### D3524. A holder of MONITOR sees every row of USERS
+
+A monitor read every session and connection but only its own row of
+USERS, so a monitoring tool could not tell the users' limits, sign-in or
+protection beside what they ran. A holder of MONITOR sees every row of
+USERS as the owner does. It changes nothing by it (`test/integration/users.rs`).
+
+#### D3525. SERVER shows the digest, the count and the time of the client authorities taken, and tls_reloaded tells the digest
+
+An operator who replaced the file of SERVER.TLS_CLIENT_CA could not tell
+whether the server had taken it, or which file it held. The file is read
+once as it is taken, and its SHA-256 over the octets read, in lowercase
+hexadecimal as `sha256sum` prints it, the certificates it holds and the
+time it was taken are kept with the TLS. SERVER shows them as
+CLIENT_CA_DIGEST, CLIENT_CA_AUTHORITIES and CLIENT_CA_TAKEN, each NULL
+while no client is asked for a certificate, and `tls_reloaded` tells the
+digest as `ca_digest`, empty if none, of the members' authorities for a
+replica's links. The server keeps its TLS weakly (D2766), so SERVER
+holds no listener alive. An event field added is compatible, as the
+event log's records are text (`server/test/certificates.rs`).
 
 ## 2. Project layout
 

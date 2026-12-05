@@ -160,7 +160,9 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "index_unfollowed"), ("index", index)]);
             json.number("at", *at);
         }
-        Event::TlsReloaded { certificate } => json.texts(&[("event", "tls_reloaded"), ("certificate", certificate)]),
+        Event::TlsReloaded { certificate, ca_digest } => {
+            json.texts(&[("event", "tls_reloaded"), ("certificate", certificate), ("ca_digest", ca_digest)]);
+        }
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => {
             json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);

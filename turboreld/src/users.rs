@@ -184,9 +184,9 @@ pub enum UserCommand {
     /// primary to log (`member.rs`, RULES.md D2910).
     Recover,
     /// \[DESIGN\] `grant NAME ROLE`, the role MONITOR or BACKUP granted the
-    /// user, the role created as the owner first if it is not there
-    /// (RULES.md D2484). `add NAME --monitor` is this with MONITOR, the
-    /// user added first, its password read.
+    /// user, each a role of every database (RULES.md D2484, D3000). `add
+    /// NAME --monitor` is this with MONITOR, the user added first, its
+    /// password read.
     Grant {
         /// The user, as written.
         name: String,

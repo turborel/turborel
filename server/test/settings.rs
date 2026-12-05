@@ -242,3 +242,99 @@ fn appendix_g_says_each_table_option_as_declared() {
     let listed = page.lines().filter(|l| names.iter().any(|n| l.starts_with(&format!("{n}. ")))).count();
     assert_eq!(listed, said.len(), "each option said once");
 }
+
+/// The settings that name an address, a path or a target, each seen by
+/// the owner and the role that acts on it alone (RULES.md D3520), with
+/// that role's user of `seen_by`: none of the owner's alone.
+const LAYOUT: [(&str, Option<&str>); 16] = [
+    ("ARCHIVE.TARGET", Some("BAK")),
+    ("BACKUP.TARGETS", Some("BAK")),
+    ("CLUSTER.LOG_NODES", Some("REP")),
+    ("CLUSTER.STORE", Some("REP")),
+    ("PLUGINS.DIRECTORIES", None),
+    ("PLUGINS.HOST", None),
+    ("REPLICATION.CA", Some("REP")),
+    ("REPLICATION.MEMBERS", Some("REP")),
+    ("SERVER.DATABASES", None),
+    ("SERVER.HOST", None),
+    ("SERVER.PORT", None),
+    ("SERVER.SOCKET", None),
+    ("SERVER.TLS_CERTIFICATE", Some("OP")),
+    ("SERVER.TLS_CLIENT_CA", Some("OP")),
+    ("SERVER.TLS_KEY", Some("OP")),
+    ("STORAGE.STORE", None),
+];
+
+/// The settings every user sees, though their neighbours are hidden.
+const READABLE: [&str; 7] =
+    ["CLUSTER.ROLE", "DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "DATABASE.READ_ONLY", "SERVER.WORKERS", "STORAGE.MAX_BYTES", "USERS.PINNED"];
+
+/// Verifies: [EXTENSION] RULES.md D3520, D3522. INFORMATION_SCHEMA.SETTINGS
+/// shows the value, the default and the value it started with of a
+/// setting that names an address, a path or a target to the owner, a
+/// member's to a holder of REPLICATION_ADMIN, an operator's file to a
+/// holder of OPERATOR and a backup's target to a holder of BACKUP, and
+/// each as NULL to every other user, a holder of MONITOR and a user of no
+/// role among them. USERS.PINNED, DATABASE.READ_ONLY, DATABASE.HOLD and
+/// its message, STORAGE.MAX_BYTES, CLUSTER.ROLE and SERVER.WORKERS stay
+/// every user's. The owner SYSTEM reads SERVER.WORKERS as a benchmark's
+/// adapter does. Regression test (R-TEST-7). A user of no role read every
+/// setting's value.
+#[test]
+fn a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it() {
+    use turborel::db::Database;
+    use turborel_server::server::Server;
+    use turborel_test_support::database::rows;
+    let db = Database::new();
+    drop(Server::new(db.clone()).unwrap());
+    for user in ["SYSTEM", "MON", "OP", "REP", "BAK", "DAN"] {
+        db.create_user(user, b"").unwrap();
+    }
+    let owner = db.session("SYSTEM");
+    for grant in ["GRANT MONITOR TO mon", "GRANT OPERATOR TO op", "GRANT REPLICATION_ADMIN TO rep", "GRANT BACKUP TO bak"] {
+        owner.run(grant).unwrap();
+    }
+    owner.commit().unwrap();
+    turborel_server::settings::mark_started(&db).unwrap();
+    let named: Vec<String> = LAYOUT.iter().map(|(n, _)| format!("'{n}'")).chain(READABLE.iter().map(|n| format!("'{n}'"))).collect();
+    let sql = format!(
+        "SELECT TRIM(SETTING_NAME) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME IN ({}) \
+         AND SETTING_VALUE IS NOT NULL AND DEFAULT_VALUE IS NOT NULL ORDER BY 1",
+        named.join(", ")
+    );
+    let shown = |user: &str| rows(&db.session(user), &sql).unwrap();
+    for user in ["SYSTEM", "MON", "OP", "REP", "BAK", "DAN"] {
+        let sees = |by: &Option<&str>| user == "SYSTEM" || by.is_some_and(|role| role == user);
+        let mut expected: Vec<String> = LAYOUT.iter().filter(|(_, by)| sees(by)).map(|(n, _)| (*n).to_owned()).collect();
+        expected.extend(READABLE.iter().map(|n| (*n).to_owned()));
+        expected.sort();
+        assert_eq!(shown(user), expected, "{user}");
+    }
+    let started = "SELECT COALESCE(STARTED_VALUE, '-') FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.HOST'";
+    assert_eq!(rows(&db.session("SYSTEM"), started).unwrap(), ["127.0.0.1"]);
+    assert_eq!(rows(&db.session("MON"), started).unwrap(), ["-"]);
+    let workers = "SELECT SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.WORKERS'";
+    assert_eq!(rows(&db.session("SYSTEM"), workers).unwrap(), [db.setting("SERVER.WORKERS").unwrap().to_string()]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3521. Every setting of free text, which
+/// may name an address, a path or a target, that is declared as seen by
+/// every user is one reviewed here, so a new one says who sees it. Each
+/// setting a holder of OPERATOR sees for its role is one of the operator's.
+#[test]
+fn every_text_setting_seen_by_everyone_was_chosen_so() {
+    use turborel::settings::{Kind, SeenBy};
+    use turborel_server::server::Server;
+    let db = turborel::db::Database::new();
+    drop(Server::new(db.clone()).unwrap());
+    let listed = db.settings().unwrap();
+    let mut open: Vec<&str> = listed
+        .iter()
+        .filter(|l| matches!(l.definition.kind, Kind::Text { .. }) && l.definition.seen_by == SeenBy::Everyone)
+        .map(|l| l.definition.name.as_str())
+        .collect();
+    open.sort_unstable();
+    assert_eq!(open, ["CLUSTER.RANGES", "DATABASE.HOLD_MESSAGE", "USERS.PINNED"]);
+    let operated = listed.iter().filter(|l| l.definition.seen_by == SeenBy::Operator);
+    assert!(operated.clone().count() == 3 && operated.clone().all(|l| turborel::db::operator_setting(&l.definition.name)));
+}

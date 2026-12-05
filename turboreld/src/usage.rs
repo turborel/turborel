@@ -7,9 +7,9 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
        turboreld --dir PATH tls init [--name NAME]...
-       turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
-                 [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
-       turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
+       turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
+                 [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
+       turboreld [--keys DIR] [--config FILE] [--set NAME=VALUE]... --verify-backup TARGET [--backup ID]
 
   --dir PATH             serve the database kept in PATH, created if there is none
   --memory               serve a database kept nowhere, lost when the server stops
@@ -67,7 +67,8 @@ Either takes the backup --backup names. Otherwise --verify-backup takes the newe
 which and why. A point before the backup's end, or that the archive does not reach, is
 refused with SQLSTATE TBB02 and nothing is restored. Restores at once through one archive
 each begin a timeline of their own. One with no --archive claims its timeline as it first
-archives, and archives nothing where another database holds it (SQLSTATE TBB03).
+archives, and archives nothing where another database holds it (SQLSTATE TBB03). Of the
+settings --set and --config give, either reads PLUGINS.HOST alone, for a target's host plug-in.
 
 The server's settings, beside the database's:
   SERVER.HOST            hosts or addresses, by commas, to take TCP connections at

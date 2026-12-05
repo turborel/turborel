@@ -353,3 +353,27 @@ fn a_session_refuses_the_connection_statements() {
         assert_eq!(exec(&s, wrong), Err(Code::Syntax), "{wrong}");
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D3524. A holder of MONITOR sees every
+/// user in INFORMATION_SCHEMA.USERS, the owner and itself among them, as
+/// it sees every session. A user of no role sees only itself, and so does
+/// the holder once the role is revoked. MC/DC pair: MONITOR held or not,
+/// of a user neither the owner nor a holder of USER_ADMIN.
+#[test]
+fn a_monitor_sees_every_user() {
+    let db = Database::new();
+    for user in ["OWNER", "MON", "DAN"] {
+        db.create_user(user, b"x").unwrap();
+    }
+    crate::roles::committed(&db, "OWNER", &["GRANT MONITOR TO mon"]);
+    let names = |user: &str| {
+        let s = db.session(user);
+        let found = rows(&s, "SELECT TRIM(USER_NAME) FROM INFORMATION_SCHEMA.USERS ORDER BY 1").unwrap();
+        s.commit().unwrap();
+        found
+    };
+    assert_eq!(names("MON"), ["DAN", "MON", "OWNER"]);
+    assert_eq!(names("DAN"), ["DAN"]);
+    crate::roles::committed(&db, "OWNER", &["REVOKE MONITOR FROM mon RESTRICT"]);
+    assert_eq!(names("MON"), ["MON"], "revoked");
+}

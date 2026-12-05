@@ -4,7 +4,7 @@
 //! is kept for a copy to branch from or a read as of a log position.
 
 use super::builtin::{at_least, count, defined, text, whole};
-use super::{Definition, Effect, Key, Kind};
+use super::{Definition, Effect, Key, Kind, SeenBy};
 
 /// STORAGE.STORE, at its key's place after the limits' settings.
 pub const STORAGE_STORE: Key = Key(100);
@@ -32,11 +32,15 @@ const DATABASE: (bool, Effect) = (false, Effect::Statement);
 /// The settings of the store, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 3] {
     [
-        defined(
-            ("STORAGE.STORE", Kind::Text { max: MAX_LOCATION }, text("")),
-            AT_START,
-            "The backup target whose location keeps the database's files as immutable objects, its log, catalog and data file among them, with only a cache of them and the files never synced kept locally; empty, the default, keeps them in the database's directory.",
-        ),
+        // [EXTENSION] It names where the database's files are (RULES.md D3520).
+        Definition {
+            seen_by: SeenBy::Owner,
+            ..defined(
+                ("STORAGE.STORE", Kind::Text { max: MAX_LOCATION }, text("")),
+                AT_START,
+                "The backup target whose location keeps the database's files as immutable objects, its log, catalog and data file among them, with only a cache of them and the files never synced kept locally; empty, the default, keeps them in the database's directory.",
+            )
+        },
         defined(
             ("STORAGE.CACHE_BYTES", at_least(LEAST_CACHE), count(crate::db::POOL_BYTES)),
             DATABASE,

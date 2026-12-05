@@ -6,7 +6,7 @@ use turborel::db::{Database, OpenOptions, Opened};
 use turborel::diagnostics::{Event, Extension, Level};
 use turborel::error::Code;
 use turborel::index::BTreeMethod;
-use turborel::settings::{Definition, Effect, Kind};
+use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Kept, RunLength, Scramble, Scratch, arm, gated, locked, os};
@@ -28,6 +28,7 @@ fn a_setting_given_before_opening_is_told_once() {
         node: true,
         effect: Effect::Start,
         doc: "Where a listener listens.".into(),
+        seen_by: SeenBy::Everyone,
     };
     db.declare_setting(host).unwrap();
     db.set_setting("LISTENER.HOST", &Value::Char("0.0.0.0".into())).unwrap();
