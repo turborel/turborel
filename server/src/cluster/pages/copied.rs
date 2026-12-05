@@ -29,8 +29,8 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use turborel::backup::seed::RecoveryTarget;
-use turborel::db::Database;
 use turborel::db::backup::{CopyOptions, CopyReport};
+use turborel::db::{Database, DirectoryKind, STANDALONE, record_member_file, recorded_kind};
 use turborel::disk::io::FileSystem;
 use turborel::disk::store::space_name;
 use turborel::error::{Code, Result, SqlError};
@@ -178,6 +178,12 @@ impl Ranges {
         let made = open.db.create_copy(&CopyOptions { dir: path.clone(), target: target.clone() })?;
         #[cfg(test)]
         cut::point(to, cut::Step::Branched)?;
+        // The parent's files record it a member, as a database following a
+        // group, and the copy is first opened alone, as a restore into a
+        // store records its database (RULES.md D3670).
+        if recorded_kind(&**fs, &path)? == Some(DirectoryKind::Member) {
+            record_member_file(&**fs, &path, STANDALONE)?;
+        }
         let db = Database::new();
         if self.manual {
             db.set_job_policy(JobPolicy::Manual)?;
