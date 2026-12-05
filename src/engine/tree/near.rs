@@ -128,10 +128,11 @@ impl BLinkTree {
     }
 
     /// \[DESIGN\] What the reader makes of `key`'s value, none if it is not
-    /// in the tree, found through the thread's copies of the inner nodes
-    /// (`inner.rs`, RULES.md D955). The copies must lead to `key`'s leaf, and
-    /// the leaf, read with no node made of it (`node/lean.rs`), must be one
-    /// of the tree, in it, whose range ends at or after `key`. The copies
+    /// in the tree, found through the thread's copies of the inner nodes,
+    /// and the nodes it reads in place where it keeps none (`inner.rs`,
+    /// RULES.md D955, D3707). They must lead to `key`'s leaf, and the leaf,
+    /// read with no node made of it (`node/lean.rs`), must be one of the
+    /// tree, in it, whose range ends at or after `key`. The nodes above it
     /// say its range begins before `key`, so a key it does not hold is not
     /// in the tree. If any of that fails it returns `Elsewhere`, and the
     /// caller descends. `near` is left as a descent leaves it, and the
