@@ -90,9 +90,10 @@ fn range_commands_run_as_a_process() {
         assert!(err.starts_with("turborel: ") && err.contains(why), "{wrong:?}: {err}");
     }
     // Refused as the command runs.
-    for (wrong, why) in
-        [(vec!["range", "-p", &port, "-U", "X", "bounds", "1"], "no certificate authority is trusted"), (words(&["--schema", "S", "bounds", "1"]), "08004")]
-    {
+    for (wrong, why) in [
+        (vec!["range", "-p", &port, "-U", "X", "bounds", "1"], "no certificate authority is trusted"),
+        (words(&["--schema", "S", "bounds", "1"]), "08004"),
+    ] {
         let ran = program(&wrong);
         assert_eq!(ran.status.code(), Some(1), "{wrong:?}: {:?}", said(&ran));
         let (_, err) = said(&ran);
