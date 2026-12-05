@@ -150,7 +150,7 @@ The budget follows the memory limit its program gives it (D2960). A
 `LimitSource` gives the limit, and the job `turborel-memory` reads it
 again each second while one is followed. The server gives the
 machine's, the least of its container's limit and its physical memory,
-and a source of several bounds tells which one bounds it now, so one
+and a source of several bounds tells which one bounds it at each read, so one
 program fits a small virtual machine and a large host alike (D3700). The
 node setting MEMORY.LIMIT_BYTES stands over it. Under a limit the defaults
 of the budget, the buffer pool, a store's cache, an operator's work area

@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
-01-system	tree	server/src	bb59c9d7939a368e	
+01-system	tree	server/src	b2430dc6a88cdfe9	server/src gains descriptors.rs, the bound on descriptors 11-server tells, and the outline stands
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	104b9e28b9bb2e34	
@@ -623,7 +623,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	ff7f05b045127a80	a file added to hold eviction and the order it tries files in, which leaves the account of the bound true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	1d91b048a41c8dce	
+10-runtime	chapter	-	7b5057a4c3d750f8	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -660,8 +660,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3326	ff3f7a875afc1ea3	
 10-runtime	decision	D3460	ab35af88747dccfe	
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
-10-runtime	decision	D3700		
-10-runtime	decision	D3701		
+10-runtime	decision	D3700	b33376c1408026d5	
+10-runtime	decision	D3701	5b754378074c214c	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
@@ -689,7 +689,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	b1a03125eea788c2	
+11-server	chapter	-	e5f82dc6f369fc59	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -754,9 +754,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
-11-server	decision	D3702		
-11-server	decision	D3703		
-11-server	decision	D3704		
+11-server	decision	D3702	772d36a0d79958cf	
+11-server	decision	D3703	38e8f07fa3b6e366	
+11-server	decision	D3704	af591b0ccff02b76	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
@@ -776,7 +776,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	b64ef4d2dae26c02	
-11-server	tree	server/src	bb59c9d7939a368e	
+11-server	tree	server/src	b2430dc6a88cdfe9	
 11-server	tree	server/src/native	826207bc08e09f41	
 12-replication	chapter	-	6a0874659def992e	
 12-replication	decision	D1146	84d1268ade12aa87	
