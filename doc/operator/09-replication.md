@@ -85,11 +85,26 @@ over an empty directory would make a database of its own, as a new group
 of one. A node started over its files is made from them, whatever it is
 given. A database already running alone, with its data, is made a group
 in place instead ([Making a running database a
-group](#making-a-running-database-a-group)). Its directory, as one
-`turboreld tls init` or a user command made, started with
-REPLICATION.REPLICA set, is refused as the node starts, SQLCODE -910,
-saying its log is no replica's journal and how such a database becomes
-a member, and is left as it was.
+group](#making-a-running-database-a-group)).
+
+Each directory says what it holds in its file `member`, written before
+anything else as the directory is made ([A database's
+directory](03-databases.md#a-databases-directory)). It reads
+`standalone` for a database kept by no group, as `turboreld tls init`, a
+user command, a restore or a server not replicated makes one, and
+`member` for a member, as a node's first start with REPLICATION.REPLICA
+set makes one. A node started with REPLICATION.REPLICA set over a
+directory that records a database kept alone is refused as it starts,
+SQLCODE -910, before anything there is read, saying how such a database
+becomes a member, and the directory is left as it was. A member's
+directory opened alone, as by a server or command whose settings name no
+replica, is refused the same way, saying to start it as its member, to
+take it out as a group of one, or to restore a backup of its group into
+a new directory to keep its data alone. A directory holding a database
+but no `member` was made by a build before the file was kept. It is
+opened as it is asked to be, and its file is written then. Started as a
+member, its log is read first, and a log that is no replica's journal is
+refused, saying so.
 
 A node starting over an empty `log/`, because it is new to the group or
 its log is lost, learns the group's state from the others before it
@@ -680,7 +695,8 @@ because a new member recovers from the answers of a majority of the
 members it is told of, less one, and a member still recovering answers
 none ([Changing the members](#changing-the-members)).
 
-The node's directory names the member it took, in its file `member`, so
+The node's directory names the member it took, in its file `member`,
+written by one rename over the record of a database kept alone, so
 the node started again is that member though its settings name no
 replica. REPLICATION.REPLICA, if given, is taken over the file. A crash
 while the statement runs leaves the database alone as it was, or a group
@@ -944,8 +960,9 @@ is not there yet, so a node started again is not seeded again, and are
 refused for a node started with `--owner`.
 
 The newest backup's files are made in a staging directory beside the
-node's, its log's records then the archive's past it are written to the
-node's `log/`, and the directory is renamed into place. A crash
+node's, which first records a member in its file `member`, its log's
+records then the archive's past it are written to the node's `log/`,
+and the directory is renamed into place. A crash
 meanwhile leaves the staging directory, which the next start removes.
 This is told as a `seeded` event, with the backup and the last log
 position the database holds. The archive is read until its first gap.

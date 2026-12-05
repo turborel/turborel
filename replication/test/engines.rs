@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Standby};
+use turborel::db::{Database, MEMBER, OpenOptions, Standby, record_member_file};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Lsn, MemoryLog};
@@ -80,6 +80,9 @@ fn a_table_kept_elsewhere_is_neither_exported_nor_followed() {
     db.close().unwrap();
     drop(db);
 
+    // The directory taken as a member's, as its member file then records
+    // (RULES.md D3670).
+    record_member_file(&*fs, &dir, MEMBER).unwrap();
     let follower = allowed(&root);
     kept_elsewhere(&follower.open_following(&fs, &dir, &OpenOptions::default()).unwrap_err());
     let s = follower.session("U");
