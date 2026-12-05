@@ -97,9 +97,14 @@ impl Copies {
     /// Whether one more copy of `bytes` bytes may be kept. If so it is
     /// counted, and charged to the reservation if there is one.
     fn admit(&self, bytes: usize) -> bool {
-        let counted = self.kept.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < self.most).then(|| n.saturating_add(1)));
-        if counted.is_err() {
-            return false;
+        let next = |n: usize| (n < self.most).then(|| n.saturating_add(1));
+        let mut seen = self.kept.load(Ordering::Acquire);
+        loop {
+            let Some(more) = next(seen) else { return false };
+            match self.kept.compare_exchange_weak(seen, more, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => break,
+                Err(now) => seen = now,
+            }
         }
         if let Some(held) = lock_builtin(&self.charge).as_mut() {
             let now = held.bytes().saturating_add(bytes);
