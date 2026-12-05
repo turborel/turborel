@@ -1432,6 +1432,7 @@ as the core of its verification approach (§8).
 | D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
+| D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 
 ### The project
 
@@ -43551,6 +43552,42 @@ refusals (`db/catalog_file/tests.rs`). A database stopped without
 closing beside an empty other catalog file opens with every committed
 row, and an empty catalog file alone is refused
 (`test/integration/reopen.rs`).
+
+#### D3680. A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew
+
+A transaction's end closes every cursor opened in it [X3.135-1986 §8.9
+GR2], and the session drops their rows as it ends. The native protocol's
+worker keeps a connection's open cursors in a table of its own (D45),
+and an entry left it only by Close, by a Fetch that read the last row,
+or as the session was renewed. A cursor left with rows to come, read
+forward or scrollable (D3533), stayed in the table after COMMIT or
+ROLLBACK. Its Fetch failed as a cursor closed with its transaction,
+while an Execute of its statement failed as the cursor open, until the
+client sent Close, which then succeeded. A scrollable cursor was even
+put back after a Fetch that failed so.
+
+So before each request the worker takes out of the table every cursor
+whose transaction ended (`Cursor::ended`), and notes each as closed so
+(`native/requests/transaction_ends.rs`). Whatever ended the transaction is met
+alike, COMMIT, ROLLBACK, a request that ends it, an autocommit's end or
+a cursor's under `fetch-ends` (D199), as each drops the rows. A Fetch of
+a cursor so noted fails with SQLSTATE 24000, saying the cursor was
+closed when its transaction ended, as a Fetch of it did before. A Close
+of it fails as a Close of a cursor not open does \[§13.4 GR1\], as it
+is not open, and forgets the note. An Execute opens it anew with no
+Close, and a Deallocate forgets its statement's notes. A scrollable
+cursor put back after a failed Fetch is so no more, as the look comes
+before the Fetch and takes it out first. The protocol has no cursor held past a commit, so none is spared.
+Taking them out at the end itself would mean each way a transaction
+ends told the worker, and a way missed would leave the fault. Looking
+before each request costs a look at each open cursor, of which a
+connection holds few. The wire and every format stay at version 1, and
+a client that closed its cursors after a commit, as drivers did to work
+around the fault, sees its Close fail with 24000 where it succeeded.
+The test speaks the protocol frame by frame, a scrollable cursor and
+one read forward, each ended by COMMIT, ROLLBACK and a request that ends
+its transaction, each followed by Fetch, Execute and Close
+(`server/test/ended_cursors.rs`).
 
 ## 2. Project layout
 
