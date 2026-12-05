@@ -10,10 +10,12 @@
 //! This module holds what that rests on and needs no network. A row's key
 //! in the keyspace the ranges divide (`span/keys.rs`, RULES.md D3771),
 //! what a node has learned of which range holds which keys
-//! (`span/map.rs`, RULES.md D3772), and the hybrid clock that orders the
-//! commits of transactions over ranges (`span/clock.rs`, RULES.md D3779).
-//! As for parts of a query (`parts.rs`), the core knows no network, and
-//! the server carries what the ranges say to each other.
+//! (`span/map.rs`, RULES.md D3772), the hybrid clock that orders the
+//! commits of transactions over ranges (`span/clock.rs`, RULES.md D3779),
+//! and the messages of a branch (`span/wire.rs`, RULES.md D3788). As for
+//! parts of a query (`parts.rs`), the core knows no network. The server
+//! registers a `Ranger` and carries what the ranges say to each other over
+//! a `BranchLink` (`span/link.rs`).
 
 pub mod clock;
 pub mod keys;

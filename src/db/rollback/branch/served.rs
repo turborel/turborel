@@ -21,6 +21,7 @@ use crate::db::{Database, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::span::wire::{Message, Open};
 use crate::span::{BranchLink, Ranger};
+use crate::value::types::TypeRegistry;
 
 /// \[DESIGN\] How long a branch waits for its next message between two
 /// looks at whether its database is closing. A link lost is told by the
@@ -67,16 +68,27 @@ impl Database {
             Ok(session) => session,
             Err(e) => return link.send(Message::Failed(e).encode()),
         };
-        link.send(Message::Opened.encode())?;
+        let served = link.send(Message::Opened.encode()).and_then(|()| self.served(&session, (&open, ranger), link, &types));
+        match served {
+            Ok(Next::Prepared) => self.decided(&open.name, link, &types),
+            Ok(Next::Ended) => Ok(()),
+            // The link closed or failed before the branch prepared, so it
+            // ends rolled back, never as a session dropped may end.
+            Ok(Next::On) | Err(_) => {
+                let rolled = session.rollback();
+                served.and(rolled)
+            }
+        }
+    }
+
+    /// Answers the messages of the branch `open` began in `session` until
+    /// it prepares or ends, or its link closes, which is told as going on.
+    fn served(&self, session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
         loop {
-            let Some(message) = next(link, &types).inspect_err(|_| drop(session.rollback()))? else {
-                // The link closed before the branch prepared, so it ends.
-                return session.rollback();
-            };
-            match self.answered(&session, (&open, ranger), message, link) {
+            let Some(message) = next(link, types)? else { return Ok(Next::On) };
+            match self.answered(session, (open, ranger), message, link) {
                 Ok(Next::On) => {}
-                Ok(Next::Ended) => return Ok(()),
-                Ok(Next::Prepared) => return self.decided(&open.name, link, &types),
+                Ok(done) => return Ok(done),
                 Err(e) => link.send(Message::Failed(e).encode())?,
             }
         }
@@ -119,7 +131,7 @@ impl Database {
     /// Waits on `link` for the decision of the branch `name`, prepared,
     /// and applies it. A link lost leaves the branch prepared, for its
     /// transaction's record to decide.
-    fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &crate::value::types::TypeRegistry) -> Result<()> {
+    fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &TypeRegistry) -> Result<()> {
         loop {
             let Ok(heard) = next(link, types) else { return Ok(()) };
             let ended = match heard {
@@ -153,7 +165,7 @@ fn begun(db: &Database, open: &Open) -> Result<Session> {
 /// # Errors
 ///
 /// SQLCODE -919 if the link is lost or a message is malformed.
-fn next(link: &dyn BranchLink, types: &crate::value::types::TypeRegistry) -> Result<Option<Message>> {
+fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> {
     loop {
         match link.recv(LOOK) {
             Ok(None) => {}
