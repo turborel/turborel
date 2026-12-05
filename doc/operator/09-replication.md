@@ -304,6 +304,11 @@ SELECT MEMBER, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED
 (3 rows)
 ```
 
+EPOCH and VIEW_NUMBER name the view this node knows. A view's number
+starts again at 0 in each epoch, so views are ordered by EPOCH, then
+VIEW_NUMBER, and a view of a later epoch is the newer whatever its
+number.
+
 REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
 null of the node itself. A holder of MONITOR or OPERATOR sees every row
@@ -717,7 +722,9 @@ recover` gives the owner a new password through the group's log, so
 every member agrees and no row is lost.
 
 1. Stop the group, or at least the member to run the command on. The
-   primary is best, as it holds every change committed.
+   primary is best, as it holds every change committed. A member stopped
+   before the owner's password last changed holds an older one, and its
+   recovery is superseded.
 2. Run `user recover` on that member's directory, with the settings it
    is started with, the new password typed or read from standard input
    or `--password-file`. It is refused while a server holds the
@@ -737,9 +744,12 @@ every member agrees and no row is lost.
    `owner_recovered` and removes the request, and the owner signs in by
    the new password at every member.
 
-The member notes, as it first runs, the password its own database held
-for the owner, the one lost. The primary takes the new one only in its
-place. So a request asked again, as after a crash of the member, never
+The member notes, as it starts and before it catches up from the
+group's log, the password its own database held for the owner as it
+stopped, the one lost. The primary takes the new one only in its place,
+so a password the owner was given while the member was stopped
+supersedes the recovery, and so does any given before it stopped that
+the member had not yet applied. So a request asked again, as after a crash of the member, never
 undoes a password the owner set since. If the member finds the owner's
 password changed past the one it noted, it drops the request, telling
 `owner_recovery_superseded`, and the command is run again.

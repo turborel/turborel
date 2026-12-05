@@ -13,7 +13,9 @@
 //! unkept, its position dropped, its file not read as the node starts nor
 //! written by the command, any flag read as set, and its row shown to
 //! every user. Of a look at the request, one a reopen in place ran
-//! during taken as of a database with no owner (RULES.md D3451).
+//! during taken as of a database with no owner (RULES.md D3451). Of the
+//! note made as the node starts (RULES.md D3560), it made again over one
+//! made before, and never made.
 
 use super::super::{Mutation, Package};
 
@@ -29,6 +31,8 @@ const REPLACES: &str = "replication::owner::tests::a_recovery_replaces_only_the_
 const SUPERSEDED: &str = "replication::owner::tests::a_request_superseded_is_dropped_and_kept_so";
 /// The test of a node's steps.
 const STEPS: &str = "replication::owner::tests::a_node_notes_asks_and_removes_its_request";
+/// The test of the note made as the node starts.
+const NOTES: &str = "replication::owner::tests::a_node_notes_as_it_starts_so_a_later_password_supersedes";
 /// The test of the state taken out.
 const ALONE: &str = "vr::recovery::tests::a_member_taken_out_enters_the_next_epoch_alone";
 /// The test of a member alone already.
@@ -49,7 +53,7 @@ const REOPENED: &str = "replication::owner::tests::a_look_during_a_reopen_decide
 const GROWS: &str = "taken_out::a_member_taken_out_grows_back_to_three";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OWNER_RECOVERY: [Mutation; 21] = [
+pub const OWNER_RECOVERY: [Mutation; 23] = [
     Mutation {
         name: "owner-recovery-replaces-any",
         package: Package::Server,
@@ -75,10 +79,30 @@ pub const OWNER_RECOVERY: [Mutation; 21] = [
         package: Package::Server,
         breaks: "the verifier the member held is not noted beside the request, so a crash forgets it",
         file: OWNER,
-        original: "staged::restage_owner_recovery(fs, dir, &staged)?;",
-        replacement: "",
+        original: "staged::restage_owner_recovery(fs, dir, &Staged { expected: Some(held), ..staged })",
+        replacement: "Ok(())",
         integration: &[],
-        unit: &[STEPS],
+        unit: &[STEPS, NOTES],
+    },
+    Mutation {
+        name: "owner-recovery-noted-again",
+        package: Package::Server,
+        breaks: "a verifier noted already is noted again at the next start, so a password set since is taken for the lost one",
+        file: OWNER,
+        original: "if staged.expected.is_some() {",
+        replacement: "if false {",
+        integration: &[],
+        unit: &[NOTES],
+    },
+    Mutation {
+        name: "owner-recovery-noted-never",
+        package: Package::Turboreld,
+        breaks: "the node never notes the owner's verifier as it starts, so every recovery is dropped as superseded",
+        file: "server/src/replication.rs",
+        original: "owner::note(db, (&db.file_system()?, &self.dir.0))?;",
+        replacement: "",
+        integration: &[RECOVERS],
+        unit: &[],
     },
     Mutation {
         name: "owner-recovery-kept",

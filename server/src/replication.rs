@@ -368,6 +368,9 @@ impl Prepared {
         let budget = db.memory_budget()?;
         driver.count_in(&budget)?;
         inbox.count_in(budget)?;
+        // An owner recovery staged notes the owner's verifier the member
+        // held as it stopped, before it catches up (RULES.md D3560).
+        owner::note(db, (&db.file_system()?, &self.dir.0))?;
         driver.join(holds)?;
         // A driver whose journal failed, as of a full disk, is started
         // again from its files (RULES.md D1429); one of host plug-ins
