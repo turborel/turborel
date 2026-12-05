@@ -41293,10 +41293,13 @@ range from its backup and archive. A group's log cannot hold the
 backup's and the archive's records, as a group numbers its records one
 by one and a file log's positions are not so (D3601 gives the rest). So
 a page node making a range new while CLUSTER.SEED_BACKUP names a target
-restores that target's newest backup into its store, through the
-archive CLUSTER.SEED_ARCHIVE names to its end, at the range's seeding
-path, from a database of nothing, so with the built-in encodings and
-targets alone. The records the restore writes of its own, its
+restores that target's newest backup, through the archive
+CLUSTER.SEED_ARCHIVE names to its end, from a database of nothing, so
+with the built-in encodings and targets alone. A store takes a file only
+in a space a database holds open, and a restore writes its files before
+it opens one, so the restore is made in memory and the database closed
+is copied into the store at the range's seeding path, its space held as
+a database holds it and committed once. The records the restore writes of its own, its
 recovery's and its last checkpoint's, are kept in memory numbered one by
 one past the archive's last (`Database::restore_kept`), and the database
 recovers from that checkpoint through them alone. The page node makes
