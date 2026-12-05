@@ -48,7 +48,9 @@ const ARRAY: u8 = 16;
 /// A row type, its degree and then each field's name and type. A row value
 /// is its fields' count and then each field's value.
 const ROW: u8 = 17;
-/// CHARACTER LARGE OBJECT, as a type.
+/// CHARACTER LARGE OBJECT, as a type. No value has this tag, nor
+/// `BLOB`'s, as a large object's value goes by `LOB_INLINE` or
+/// `LOB_LOCATOR` (RULES.md D3531).
 const CLOB: u8 = 18;
 /// BINARY LARGE OBJECT, as a type.
 const BLOB: u8 = 19;
@@ -408,6 +410,10 @@ pub(crate) fn value(r: &mut Reader<'_>) -> Result<Value> {
             let of = types::UdtName { schema: r.str()?, name: r.str()? };
             Ok(Value::Structured(std::sync::Arc::new(types::Structured::new(std::sync::Arc::new(of), counted(r, value)?.into()))))
         }),
+        // [DESIGN] RULES.md D3531. A type's tag of a large object is no
+        // value's, so the stored form its kind reads, which may name a
+        // large object a table keeps, is never taken from the wire.
+        CLOB | BLOB => Err(r.corrupt("no value has this tag")),
         tag => kind_of(tag).ok_or_else(|| r.corrupt("no value has this tag"))?.value(r),
     }
 }

@@ -1,6 +1,7 @@
 //! The sample frames of every request, each tail of one, and a request
 //! compressed.
 
+use turborel::db::Orientation::{Absolute, Next, Prior};
 use turborel::storage::lanes::{Lane, Lanes};
 use turborel::value::Value;
 use turborel::value::lob::LobKind;
@@ -8,7 +9,7 @@ use turborel::value::lob::LobKind;
 use super::{Sample, Side, client, raw};
 use crate::capability::{
     CHANGE_USER, COLUMNS, COMPRESSION, CONNECTION_ATTRIBUTES, COPY, CURSORS, DATABASE, DECLARED_TYPES, DESCRIBE, MULTI_STATEMENT, PING,
-    QUERY_ATTRIBUTES, RESET, ROLE, STATUS,
+    QUERY_ATTRIBUTES, RESET, ROLE, SCROLL, STATUS,
 };
 use crate::compress::compress_frames;
 use crate::{CancelKey, Described, KEY_BYTES, LobRequest, MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES, Request, VERSION};
@@ -155,6 +156,7 @@ fn statements() -> Vec<Sample> {
     ]
     .into_iter()
     .chain(executions())
+    .chain(scrolled())
     .collect()
 }
 
@@ -165,7 +167,7 @@ fn executions() -> Vec<Sample> {
         client(
             "execute",
             &[],
-            &Request::Execute { statement: 1, cursor: 0, values, rows: 2, ends: false, attributes: Vec::new() },
+            &Request::Execute { statement: 1, cursor: 0, values, rows: 2, ends: false, attributes: Vec::new(), scroll: false },
             "Execute statement 1, values null, the empty string and true, rows 2, ends 0, cursor 0, no tail",
         ),
         client(
@@ -178,14 +180,20 @@ fn executions() -> Vec<Sample> {
                 rows: 0,
                 ends: true,
                 attributes: vec![("a".into(), "b".into())],
+                scroll: false,
             },
             "Execute statement 1, no values, rows 0 for all, ends 1, tail 1 attribute a=b, tail 3 cursor 7",
         ),
-        client("fetch", &[], &Request::Fetch { statement: 1, cursor: 0, rows: 100 }, "Fetch statement 1, rows 100, no tail"),
+        client(
+            "fetch",
+            &[],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 100, orientation: Next },
+            "Fetch statement 1, rows 100, no tail",
+        ),
         client(
             "fetch-cursor",
             &[CURSORS],
-            &Request::Fetch { statement: 1, cursor: 7, rows: u32::MAX },
+            &Request::Fetch { statement: 1, cursor: 7, rows: u32::MAX, orientation: Next },
             "Fetch statement 1, rows 4294967295, tail 3 cursor 7",
         ),
         client("close", &[], &Request::Close { statement: 1, cursor: 0 }, "Close statement 1, cursor 0, no tail"),
@@ -299,4 +307,28 @@ pub(super) fn samples() -> Vec<Sample> {
     all.extend(session());
     all.push(compressed());
     all
+}
+
+/// The samples of a scrollable cursor's Execute and Fetch (RULES.md D3533).
+fn scrolled() -> Vec<Sample> {
+    vec![
+        client(
+            "execute-scroll",
+            &[SCROLL],
+            &Request::Execute { statement: 1, cursor: 0, values: Vec::new(), rows: 10, ends: false, attributes: Vec::new(), scroll: true },
+            "Execute statement 1, no values, rows 10, ends 0, tail 23 scroll",
+        ),
+        client(
+            "fetch-prior",
+            &[SCROLL],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Prior },
+            "Fetch statement 1, rows 1, tail 24 orientation 1 PRIOR",
+        ),
+        client(
+            "fetch-absolute",
+            &[SCROLL],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Absolute(-2) },
+            "Fetch statement 1, rows 1, tail 24 orientation 4 ABSOLUTE -2, the second row from the last",
+        ),
+    ]
 }

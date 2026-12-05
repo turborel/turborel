@@ -31,6 +31,9 @@ client	close	-	430400000001000000	Close statement 1, cursor 0, no tail
 client	close-cursor	cursors	4309000000010000000307000000	Close statement 1, tail 3 cursor 7
 client	deallocate	-	4404000000FFFFFFFF	Deallocate statement 4294967295
 client	terminate	-	5800000000	Terminate, a header alone
+client	execute-scroll	scroll	450E00000001000000000000000A0000000017	Execute statement 1, no values, rows 10, ends 0, tail 23 scroll
+client	fetch-prior	scroll	460A00000001000000010000001801	Fetch statement 1, rows 1, tail 24 orientation 1 PRIOR
+client	fetch-absolute	scroll	461200000001000000010000001804FEFFFFFFFFFFFFFF	Fetch statement 1, rows 1, tail 24 orientation 4 ABSOLUTE -2, the second row from the last
 client	lob-read	-	4C1600000000030000000000000000000000000001000000000001	Lob read, locator 3, from 0, count 65536, in characters
 client	lob-create	-	4C020000000101	Lob create, binary
 client	lob-append	-	4C0A000000020400000001000000C3	Lob append to locator 4, the octet C3, half a character

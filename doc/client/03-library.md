@@ -169,6 +169,15 @@ server commits it as the statement succeeds, or rolls it back as it
 fails, within the same request, so no COMMIT is sent. A cursor
 `open_cursor` opens is read within its transaction either way.
 
+A commit that fails with SQLCODE -922, SQLSTATE 08007, is in doubt. It
+may have committed, and whether it did is known only once the database
+is opened again from its log. The connection is lost, as after any
+failure of class 08, but the library never runs the COMMIT again, nor
+the statement that ended its transaction under autocommit, and neither
+does a pool or a connection made again to another host. The program
+decides, once it has looked whether the transaction's changes stand
+([The Native Protocol](05-protocol.md#a-refusal-not-to-be-retried)).
+
 ## Prepared statements
 
 `prepare` prepares a statement once, its dynamic parameters written `?`.
@@ -184,6 +193,22 @@ let by_id = conn.prepare("SELECT NAME FROM STAFF WHERE ID = ?")?;
 if let Outcome::Rows { rows, .. } = conn.execute(&by_id, &[Value::Exact(Decimal::new(2, 0))])? {
     // rows: [["Grace"]]
 }
+```
+
+Granted `scroll`, which `connect` asks for, `open_scrollable` opens a
+prepared query's cursor scrollable *(extension)*, and `fetch_scrolled`
+moves it by an `Orientation`, `Next`, `Prior`, `First`, `Last`,
+`Absolute(j)` or `Relative(j)`. The row it moves to is the first it
+gives, and each after it the next. A move before the first row or after
+the last gives none, `more` false, and the cursor stays open, past its
+last row too, until `close_numbered` closes it.
+
+```rust
+let all = conn.prepare("SELECT ID FROM STAFF ORDER BY ID")?;
+let first = conn.open_scrollable((&all, 0), &[], 10)?;
+let last = conn.fetch_scrolled((&all, 0), Orientation::Last, 1)?;
+let back = conn.fetch_scrolled((&all, 0), Orientation::Relative(-2), 1)?;
+conn.close_numbered((&all, 0))?;
 ```
 
 `parameters` gives every `?`, each a `DynamicParameter` of its type, its
@@ -367,7 +392,11 @@ server grants those it serves ([The Native Protocol](05-protocol.md)).
 asks for none, and `compressed()` adds compression. `attribute(name,
 value)` adds a connection attribute, which the server shows in
 INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES, and the one named
-`application` in CONNECTIONS too. `granted` gives what was granted. A
+`application` in CONNECTIONS too. Attributes past the protocol's
+bounds, more than 32, a name empty or longer than 64 bytes, or a value
+longer than 1024, refuse the connection with SQLSTATE 08001 before
+anything is sent, and `set_query_attributes` refuses them with nothing
+sent, the connection kept. `granted` gives what was granted. A
 method that needs a capability not granted fails before it sends
 anything.
 

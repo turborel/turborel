@@ -210,7 +210,8 @@ committed, and is told so. The Client Reference has the calls.
 
 A compute node whose commit could not be confirmed refuses changes for
 a moment, claims its range again and serves on. Its client is told the
-commit is in doubt, SQLSTATE 08006, and may find it committed or not.
+commit is in doubt, SQLSTATE 08007, and may find it committed or not,
+so it never runs the commit again on its own.
 A change refused meanwhile fails with SQLSTATE 08006, a connection
 lost, or 25000 while the node follows its log again, and the client
 runs it again a moment later. A compute node that
