@@ -36,14 +36,14 @@ fn a_commit_in_doubt_is_never_sent_again() {
     assert_eq!(c.query("COMMIT").unwrap_err(), failure, "the next is told the loss");
     assert_eq!(*sent.borrow(), [HELLO, QUERY], "one COMMIT, never sent again");
     let prepared = encoded(&[Reply::Prepared { statement: 0, parameters: Vec::new(), columns: Vec::new(), called: None }]);
-    let stream = Scripted::new(vec![ready(&[]), prepared, in_doubt(), no_data()], true);
-    let sent = Rc::clone(&stream.sent);
-    let mut c = Connection::open(stream, "X", &mut Trust).unwrap();
-    c.set_autocommit(true);
-    let insert = c.prepare("INSERT INTO T VALUES (1)").unwrap();
-    assert_eq!(c.execute(&insert, &[]).unwrap_err().sqlstate, "08007");
-    assert!(c.execute(&insert, &[]).is_err());
-    assert_eq!(*sent.borrow(), [HELLO, PREPARE, EXECUTE], "one Execute that ends the transaction");
+    let autocommitted = Scripted::new(vec![ready(&[]), prepared, in_doubt(), no_data()], true);
+    let executed = Rc::clone(&autocommitted.sent);
+    let mut d = Connection::open(autocommitted, "X", &mut Trust).unwrap();
+    d.set_autocommit(true);
+    let insert = d.prepare("INSERT INTO T VALUES (1)").unwrap();
+    assert_eq!(d.execute(&insert, &[]).unwrap_err().sqlstate, "08007");
+    assert!(d.execute(&insert, &[]).is_err());
+    assert_eq!(*executed.borrow(), [HELLO, PREPARE, EXECUTE], "one Execute that ends the transaction");
 }
 
 /// Verifies: [DESIGN] RULES.md D3532, D191. Connection attributes past
@@ -57,7 +57,7 @@ fn a_commit_in_doubt_is_never_sent_again() {
 fn attributes_past_their_bounds_are_never_sent() {
     use turborel_protocol::{MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES};
     let at_bounds = || {
-        let named = |i: usize| format!("{i:0>width$}", width = MAX_ATTRIBUTE_NAME);
+        let named = |i: usize| format!("{i:0>MAX_ATTRIBUTE_NAME$}");
         (0..MAX_ATTRIBUTES).map(|i| (named(i), "v".repeat(MAX_ATTRIBUTE_VALUE))).collect::<Vec<_>>()
     };
     let mut more = at_bounds();

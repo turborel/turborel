@@ -156,6 +156,7 @@ fn statements() -> Vec<Sample> {
     ]
     .into_iter()
     .chain(executions())
+    .chain(scrolled())
     .collect()
 }
 
@@ -183,30 +184,17 @@ fn executions() -> Vec<Sample> {
             },
             "Execute statement 1, no values, rows 0 for all, ends 1, tail 1 attribute a=b, tail 3 cursor 7",
         ),
-        client("fetch", &[], &Request::Fetch { statement: 1, cursor: 0, rows: 100, orientation: Next }, "Fetch statement 1, rows 100, no tail"),
+        client(
+            "fetch",
+            &[],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 100, orientation: Next },
+            "Fetch statement 1, rows 100, no tail",
+        ),
         client(
             "fetch-cursor",
             &[CURSORS],
             &Request::Fetch { statement: 1, cursor: 7, rows: u32::MAX, orientation: Next },
             "Fetch statement 1, rows 4294967295, tail 3 cursor 7",
-        ),
-        client(
-            "execute-scroll",
-            &[SCROLL],
-            &Request::Execute { statement: 1, cursor: 0, values: Vec::new(), rows: 10, ends: false, attributes: Vec::new(), scroll: true },
-            "Execute statement 1, no values, rows 10, ends 0, tail 23 scroll",
-        ),
-        client(
-            "fetch-prior",
-            &[SCROLL],
-            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Prior },
-            "Fetch statement 1, rows 1, tail 24 orientation 1 PRIOR",
-        ),
-        client(
-            "fetch-absolute",
-            &[SCROLL],
-            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Absolute(-2) },
-            "Fetch statement 1, rows 1, tail 24 orientation 4 ABSOLUTE -2, the second row from the last",
         ),
         client("close", &[], &Request::Close { statement: 1, cursor: 0 }, "Close statement 1, cursor 0, no tail"),
         client("close-cursor", &[CURSORS], &Request::Close { statement: 1, cursor: 7 }, "Close statement 1, tail 3 cursor 7"),
@@ -319,4 +307,28 @@ pub(super) fn samples() -> Vec<Sample> {
     all.extend(session());
     all.push(compressed());
     all
+}
+
+/// The samples of a scrollable cursor's Execute and Fetch (RULES.md D3533).
+fn scrolled() -> Vec<Sample> {
+    vec![
+        client(
+            "execute-scroll",
+            &[SCROLL],
+            &Request::Execute { statement: 1, cursor: 0, values: Vec::new(), rows: 10, ends: false, attributes: Vec::new(), scroll: true },
+            "Execute statement 1, no values, rows 10, ends 0, tail 23 scroll",
+        ),
+        client(
+            "fetch-prior",
+            &[SCROLL],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Prior },
+            "Fetch statement 1, rows 1, tail 24 orientation 1 PRIOR",
+        ),
+        client(
+            "fetch-absolute",
+            &[SCROLL],
+            &Request::Fetch { statement: 1, cursor: 0, rows: 1, orientation: Absolute(-2) },
+            "Fetch statement 1, rows 1, tail 24 orientation 4 ABSOLUTE -2, the second row from the last",
+        ),
+    ]
 }
