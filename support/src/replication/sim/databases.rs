@@ -438,7 +438,12 @@ impl Replicas {
             Action::Update => vec![format!("UPDATE T SET V = V + 1 WHERE K = {some}")],
             Action::Delete => vec![format!("DELETE FROM T WHERE K = {some}")],
             Action::Undone => vec![format!("INSERT INTO T VALUES ({some}, 0)")],
-            Action::Table => vec![format!("CREATE TABLE U{key} (K INTEGER)"), format!("INSERT INTO U{key} VALUES ({key})")],
+            // [EXTENSION] With remarks, one on T's column changed (RULES.md D3580).
+            Action::Table => {
+                let v = if some.is_multiple_of(3) { "NULL".to_owned() } else { format!("'v {some}'") };
+                let (made, put) = (format!("CREATE TABLE U{key} (K INTEGER)"), format!("INSERT INTO U{key} VALUES ({key})"));
+                vec![made, put, format!("COMMENT ON TABLE U{key} IS 'table {key}'"), format!("COMMENT ON COLUMN T.V IS {v}")]
+            }
             Action::Commit | Action::Rollback | Action::Index | Action::Setting | Action::Limits => Vec::new(),
         }
     }
