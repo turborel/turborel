@@ -383,7 +383,7 @@ impl Ranges {
                 if range.open.get().is_none() {
                     *range.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(e.to_string());
                 }
-                db.tell(&turborel::diagnostics::Event::Failed(e));
+                db.tell(&Event::Failed(e));
                 self.config.tick.saturating_mul(10)
             }
         }
