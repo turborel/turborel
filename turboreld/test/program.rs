@@ -168,10 +168,19 @@ fn sighup_opens_the_log_again() {
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();
     let rotated = std::fs::read_to_string(scratch.path("log.1")).unwrap();
-    assert!(rotated.contains(&format!(r#""event":"listening","addresses":["{}"]"#, at[0])), "{rotated}");
-    assert!(!rotated.contains(r#""event":"stopping""#), "{rotated}");
     let after = std::fs::read_to_string(&log).unwrap();
-    assert!(after.contains(r#""event":"stopping","connections":0"#) && !after.contains(r#""event":"listening""#), "{after}");
+    // Told short, so a gate's log keeps the whole message.
+    let told = || format!("the file moved ends {:?}; the new one {:?}", last_lines(&rotated), last_lines(&after));
+    assert!(rotated.contains(&format!(r#""event":"listening","addresses":["{}"]"#, at[0])), "{}", told());
+    assert!(!rotated.contains(r#""event":"stopping""#), "{}", told());
+    assert!(after.contains(r#""event":"stopping","connections":0"#) && !after.contains(r#""event":"listening""#), "{}", told());
+}
+
+/// The last three lines of `text`, each cut to its first 120 characters.
+#[cfg(unix)]
+fn last_lines(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines.iter().skip(lines.len().saturating_sub(3)).map(|line| line.chars().take(120).collect()).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D42. On Unix, SIGHUP takes the
