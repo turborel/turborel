@@ -121,7 +121,9 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
     done(&cluster, "range 1 holds every key", || first.bound(1));
     done(&cluster, "the accounts are opened", || {
         let mut txn = first.begin();
-        ACCOUNTS.iter().for_each(|account| txn.put(account, "100"));
+        for account in ACCOUNTS {
+            txn.put(account, "100");
+        }
         txn.commit()
     });
     let stop = AtomicBool::new(false);
