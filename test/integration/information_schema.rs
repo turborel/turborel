@@ -254,7 +254,7 @@ fn the_information_schema_is_the_databases_21_1() {
     assert_eq!(exec(&s, "DELETE FROM INFORMATION_SCHEMA.TABLES"), Err(Code::Privilege));
     assert_eq!(exec(&s, "UPDATE INFORMATION_SCHEMA.COLUMNS SET COLUMN_NAME = 'X'"), Err(Code::Privilege));
     db.set_setting("CATALOG.NAME", &Value::Char("SHOP".into())).unwrap();
-    assert_eq!(seen(&s, "SELECT * FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
+    assert_eq!(seen(&s, "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
     assert_eq!(seen(&s, "SELECT TABLE_CATALOG FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'P'"), ["SHOP"]);
     assert_eq!(
         seen(

@@ -4,9 +4,9 @@
 //! DOMAIN \[§11.21, §11.22\] (`db/domains.rs`), CREATE ASSERTION \[§11.34\]
 //! (`db/assertions.rs`), GRANT \[§11.36\] and REVOKE \[§11.37\]
 //! (`db/revoke.rs`). From ISO/IEC 9075-2:2023 they are CREATE COLLATION
-//! (`db/collations.rs`) and CREATE and ALTER SEQUENCE (`db/sequences.rs`).
-//! They also include CREATE XML SCHEMA (`definitions/xml_schemas.rs`) and
-//! CREATE and ALTER XQUERY MODULE (`definitions/xquery_modules.rs`).
+//! (`db/collations.rs`), CREATE and ALTER SEQUENCE (`db/sequences.rs`).
+//! Also CREATE XML SCHEMA, CREATE and ALTER XQUERY MODULE and COMMENT ON
+//! (`definitions/xml_schemas.rs`, `xquery_modules.rs`, `db/comments.rs`).
 //!
 //! An object is defined by the owner of its schema. Its own name, and the
 //! names in it written without a schema, are qualified by the session's
@@ -61,11 +61,9 @@ pub(super) struct Defined {
     /// The locks it needs beside its object's, on the names it reads or
     /// changes the definitions of.
     pub(super) locks: Vec<(QualifiedName, LockMode)>,
-    /// The tables whose rows must satisfy a constraint it added to them
-    /// (`db/domains.rs`).
+    /// The tables whose rows must satisfy a constraint it added (`db/domains.rs`).
     pub(super) validate: Vec<QualifiedName>,
-    /// The assertion it created, to be checked as it ends
-    /// (`db/assertions.rs`).
+    /// The assertion it created, checked as it ends (`db/assertions.rs`).
     pub(super) asserted: Option<QualifiedName>,
 }
 
@@ -234,6 +232,7 @@ impl Session {
                 self.own_object(st, v.name(), (schema, "EXTENSION"))
             }
             SchemaStatement::Extension(e) => Ok(super::extensions::extension_lock(&e.definition().name)),
+            SchemaStatement::Comment(c) => self.comment_access(st, c, schema),
             SchemaStatement::GraphType(t) => self.own_object(st, &t.name, (schema, "EXTENSION")),
             SchemaStatement::GqlGraph(g) => self.own_object(st, &g.name, (schema, "EXTENSION")),
             // [EXTENSION] Owned as CREATE COLLATION's is [ISO/IEC 9075-2:2023 §11.43 SR1].
@@ -314,7 +313,7 @@ impl State {
     ) -> Result<Defined> {
         self.stamp = now;
         let zone = now.zone;
-        match statement {
+        let defined = match statement {
             SchemaStatement::Table(t) => self.table_statement((schema, zone), t, (placed, made, epochs)),
             SchemaStatement::View(v) => {
                 let defined = self.create_view(schema, v)?;
@@ -362,7 +361,10 @@ impl State {
             SchemaStatement::XQueryModule(m) => self.create_xquery_module(schema, m),
             SchemaStatement::AlterXQueryModule(m) => self.alter_xquery_module(schema, m),
             SchemaStatement::SchemaPrivileges(s) => self.schema_privileges((auth, role), s),
-        }
+            SchemaStatement::Comment(c) => self.comment((auth, schema), c),
+        }?;
+        self.prune_comments();
+        Ok(defined)
     }
 
     /// [ISO/IEC 9075:1992 §11.3] CREATE TABLE `t`, its names in schema

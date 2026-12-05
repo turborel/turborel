@@ -24,6 +24,7 @@ pub const PAGES: [(&str, &str); 145] = [
     ("case-statement.md", include_str!("../../../doc/sql/statements/case-statement.md")),
     ("close-database.md", include_str!("../../../doc/sql/statements/close-database.md")),
     ("close.md", include_str!("../../../doc/sql/statements/close.md")),
+    ("comment.md", include_str!("../../../doc/sql/statements/comment.md")),
     ("commit.md", include_str!("../../../doc/sql/statements/commit.md")),
     ("connect.md", include_str!("../../../doc/sql/statements/connect.md")),
     ("copy-descriptor.md", include_str!("../../../doc/sql/statements/copy-descriptor.md")),

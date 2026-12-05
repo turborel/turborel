@@ -4575,6 +4575,25 @@ DROP DATABASE COPY 'directory'
 
 DATABASE and COPY are no key words here.
 
+### Remarks
+
+These are RULES.md D3580 to D3589. No standard has them. COMMENT ON keeps
+a remark on a named object, and NULL or an empty text takes it away
+(`parser/comment.rs`, `db/comments.rs`). The remarks are a part of the
+catalog (`catalog/comments.rs`), kept by the log, a checkpoint's image,
+backups and replicas, and each goes with its object. The view of the
+Information Schema that lists an object shows its remark in REMARKS
+(`system/definition/remarks.rs`). [The manual](doc/sql/statements/comment.md)
+gives every kind of object.
+
+```
+COMMENT ON TABLE name IS 'text'
+COMMENT ON COLUMN table.column IS NULL
+COMMENT ON CONSTRAINT name ON [DOMAIN] name IS 'text'
+COMMENT ON { SCHEMA | VIEW | DOMAIN | SEQUENCE | TYPE | TRIGGER | INDEX | ROLE | USER | DATABASE | ... } name IS ...
+COMMENT ON [SPECIFIC] { FUNCTION | PROCEDURE | ROUTINE | METHOD } name ... IS ...
+```
+
 ### Settings
 
 These are RULES.md D36. INFORMATION_SCHEMA.SETTINGS lists every setting.

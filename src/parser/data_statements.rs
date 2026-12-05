@@ -162,7 +162,7 @@ impl Parser {
     /// The statement a word, not a key word, begins, if one does, read to
     /// its end. The words are those of GQL (`parser/gql.rs`), backups
     /// (`parser/backup.rs`), copies (`parser/copies.rs`), \[EXTENSION\] CANCEL CONNECTION
-    /// (`parser/served.rs`), TRUNCATE TABLE, MERGE (`parser/merge.rs`),
+    /// (`parser/served.rs`), TRUNCATE TABLE, COMMENT ON (`parser/comment.rs`), MERGE (`parser/merge.rs`),
     /// CALL, INTO PROPERTY (`parser/graph_algo.rs`), RETURN, COPY and PIPE
     /// ROW of a descriptor (`parser/ptf.rs`), locators
     /// (`parser/locators.rs`), and savepoints (`parser/savepoints.rs`).
@@ -178,6 +178,9 @@ impl Parser {
             self.served_statement()?
         } else if self.at_truncate() {
             self.truncate_statement()?
+        } else if self.at_comment() {
+            // [EXTENSION] COMMENT ON (RULES.md D3580).
+            self.comment_statement()?
         } else if self.at_merge() {
             self.merge_statement()?
         } else if self.at_call() {

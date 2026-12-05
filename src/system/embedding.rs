@@ -5,7 +5,8 @@
 //! * EMBEDDING_MODELS shows each model the current user owns or holds
 //!   EXECUTE on. A row gives its plug-in, shape, version, file, and whether
 //!   its plug-in is registered. Its options are not shown, as one may hold
-//!   a secret.
+//!   a secret. Its REMARKS, and VECTOR_PIPELINES's, is the remark COMMENT
+//!   ON set (RULES.md D3585).
 //! * EMBEDDING_MODEL_PRIVILEGES shows each grant of EXECUTE on a model that
 //!   the current user made or holds, or PUBLIC holds, or on a model of a
 //!   schema the user owns, as ROUTINE_PRIVILEGES shows a routine's.
@@ -19,7 +20,7 @@
 use std::sync::Arc;
 
 use super::{PUBLIC, Seen, SystemTable, cardinal, catalog_name, cut_at, holders, identifier, number, text, text_column, yes};
-use crate::catalog::{ColumnDesc, ModelDesc, QualifiedName, owner_of, sole};
+use crate::catalog::{ColumnDesc, CommentKey, CommentKind, ModelDesc, QualifiedName, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::Value;
@@ -70,7 +71,7 @@ impl SystemTable for Models {
         let mut all = named("MODEL");
         all.extend([identifier("MODEL_TYPE", true), cardinal("DIMENSIONS", true), identifier("ELEMENT_FORMAT", true)]);
         all.extend([identifier("LAYOUT", true), cardinal("MODEL_VERSION", false), text_column(("MODEL_FILE", TEXT_LENGTH), false)]);
-        all.extend([identifier("IS_REGISTERED", true), identifier("MODEL_OWNER", true)]);
+        all.extend([identifier("IS_REGISTERED", true), identifier("MODEL_OWNER", true), super::remarks_column()]);
         all
     }
 
@@ -86,6 +87,7 @@ impl SystemTable for Models {
                 m.file.as_deref().map_or(Value::Null, text),
                 yes(plugin.is_some()),
                 text(owner_of(&*seen.state.catalog, &m.name.auth)),
+                super::remark(seen, &CommentKey::of(CommentKind::Model, m.name.clone())),
             ]);
             rows.push(row);
         }
@@ -134,6 +136,7 @@ impl SystemTable for Pipelines {
         all.extend([identifier("SOURCE_SCHEMA", true), identifier("SOURCE_NAME", true), identifier("TEXT_COLUMN", true)]);
         all.extend([text_column(("CHUNKING", TEXT_LENGTH), true), identifier("MODEL_SCHEMA", true), identifier("MODEL_NAME", true)]);
         all.extend([identifier("TARGET_SCHEMA", true), identifier("TARGET_NAME", true), identifier("MODE", true)]);
+        all.push(super::remarks_column());
         all
     }
 
@@ -144,6 +147,7 @@ impl SystemTable for Pipelines {
             row.extend([text(&p.source.auth), text(&p.source.ident), text(&p.text), text(&p.chunk)]);
             row.extend([text(&p.model.auth), text(&p.model.ident), text(&p.target.auth), text(&p.target.ident)]);
             row.push(text(if p.asynchronous { "ASYNC" } else { "SYNC" }));
+            row.push(super::remark(seen, &CommentKey::of(CommentKind::Pipeline, p.name.clone())));
             rows.push(row);
         }
         Ok(rows)

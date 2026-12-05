@@ -44,7 +44,8 @@
 //!   ISO/IEC 9075-14, `xml_schemas.rs` has the registered XML Schemas.
 //! * \[EXTENSION\] `graphs.rs`, `graph_statistics.rs`, `native.rs` and
 //!   `graph_types.rs` have the property graphs, their statistics, the node
-//!   and edge tables, and the graph types.
+//!   and edge tables, and the graph types. `remarks.rs` has the remarks
+//!   COMMENT ON sets.
 
 mod characters;
 mod conformance;
@@ -61,6 +62,7 @@ mod options;
 mod partitions;
 mod periods;
 mod privileges;
+mod remarks;
 mod roles;
 mod routines;
 mod sequences;
@@ -117,6 +119,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     tables.extend(constraints::tables());
     tables.extend(privileges::tables());
     tables.extend(future::tables());
+    tables.extend(remarks::tables());
     tables.extend(options::tables());
     tables.extend(sequences::tables());
     tables.extend(periods::tables());

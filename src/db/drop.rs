@@ -45,8 +45,9 @@ impl State {
     pub(super) fn drop_object(&mut self, object: &DropTarget, cascade: bool) -> Result<Dropped> {
         let dropped = self.drop_one(object, cascade)?;
         // [EXTENSION] (RULES.md D143) The implicit graph is made again of what is
-        // left.
+        // left. (RULES.md D3583) The remarks on what went go too.
         self.refresh_sys_graphs()?;
+        self.prune_comments();
         Ok(dropped)
     }
 

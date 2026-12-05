@@ -14,10 +14,11 @@
 //! were issued that sign it in no more, in UTC, null where it keeps none
 //! (RULES.md D3024). PROTECTED tells whether the owner protects it from
 //! every holder of USER_ADMIN (RULES.md D3064), and STATEMENT_LOG whether
-//! the log of its statements is on (RULES.md D2987).
+//! the log of its statements is on (RULES.md D2987). REMARKS is the remark
+//! COMMENT ON USER set (RULES.md D3585).
 
-use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
-use crate::catalog::ColumnDesc;
+use super::{Seen, SystemTable, count, counted, identifier, remark, remarks_column, text, text_column, yes};
+use crate::catalog::{ColumnDesc, CommentKey, CommentKind};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::datetime::{Moment, utc_of_unix};
@@ -38,8 +39,8 @@ fn instant(micros: i64) -> Value {
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
 /// create a role, its limits, how it signs in, its default role, its
-/// certificate cutoff, whether the owner protects it and whether its log
-/// of statements is on.
+/// certificate cutoff, whether the owner protects it, whether its log of
+/// statements is on, and its remark.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -60,6 +61,7 @@ impl SystemTable for Users {
             ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted(CUTOFF, false) },
             text_column(("PROTECTED", 3), true),
             text_column(("STATEMENT_LOG", 3), true),
+            remarks_column(),
         ]
     }
 
@@ -85,6 +87,7 @@ impl SystemTable for Users {
                     users.cutoff_of(name).map_or(Value::Null, instant),
                     yes(users.protected(name)),
                     yes(users.logs_statements(name)),
+                    remark(seen, &CommentKey::unqualified(CommentKind::User, name)),
                 ]
             })
             .collect())

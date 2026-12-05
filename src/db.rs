@@ -78,6 +78,7 @@ mod character_sets;
 mod checkpoint;
 mod clock;
 mod collations;
+mod comments;
 mod compiled;
 mod completion;
 mod configured;

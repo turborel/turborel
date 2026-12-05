@@ -47,6 +47,7 @@ impl Snapshot {
             self.future.len(),
             self.cutoffs.len(),
             self.protected.len(),
+            self.comments.len(),
             self.modules.len(),
             self.structured_types.len(),
             self.casts.len(),
