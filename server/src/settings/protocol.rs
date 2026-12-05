@@ -4,7 +4,7 @@
 //! each statement, a session's own to set.
 
 use turborel::db::Session;
-use turborel::settings::{Definition, Effect, Kind};
+use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
 use turborel_protocol::MAX_BODY;
 use turborel_protocol::compress::DEFAULT_THRESHOLD;
@@ -31,6 +31,7 @@ pub(super) fn definitions() -> [Definition; 2] {
         node: false,
         effect: Effect::Statement,
         doc: "The log position, as a commit's Complete gave it, that a session's statements wait for the database to have applied before they run, within STATEMENT.TIMEOUT_MS. Zero means none.".into(),
+        seen_by: SeenBy::Everyone,
     };
     [
         connected(

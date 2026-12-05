@@ -1,6 +1,6 @@
 //! Certificates. A client proves who it is by the certificate it presents
 //! over TLS. The server's certificate, key and client authorities are
-//! taken again without a restart.
+//! taken again without a restart, and SERVER shows the authorities taken.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use turborel_server::listening;
 use turborel_server::settings::{TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use turborel_server::tls::{Files, Tls};
 
-use crate::common::{Kept, Pki, Running, client_certificate, over_tls, pki, secured, start_with, state};
+use crate::common::{Kept, Pki, Running, client_certificate, over_tls, pki, rows, secured, start_with, state};
 
 /// Sets `db`'s text setting `name` to `value`.
 fn text(db: &Database, name: &str, value: &str) {
@@ -142,4 +142,43 @@ fn a_tls_takes_its_files_again_when_asked() {
     assert!(!Tls::from_files(&files, false).unwrap().reload(), "of no settings");
     let unreadable = Files { authorities: old.scratch.path("none.pem").display().to_string(), ..files };
     assert!(Tls::from_files(&unreadable, false).is_err(), "authorities not there");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3525. INFORMATION_SCHEMA.SERVER shows
+/// the SHA-256 of the file SERVER.TLS_CLIENT_CA named as the server's TLS
+/// took it, as `sha256sum` prints it, the authorities it holds and when it
+/// was taken. A file of two authorities named instead is taken as the next
+/// connection is secured, which a certificate of either proves, SERVER
+/// shows its digest and count, and `tls_reloaded` tells its digest. With
+/// none named, the three are NULL.
+#[test]
+fn the_server_shows_the_client_authorities_it_took() {
+    use turborel::plugin::package::crypto::PackageCrypto;
+    use turborel::plugin::package::hex;
+    use turborel_server::packages::Crypto;
+    let (pki, other) = (pki("authorities-taken"), pki("authorities-taken-other"));
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    secured(&db, &pki, "ON");
+    text(&db, TLS_CLIENT_CA, &pki.authority.display().to_string());
+    db.create_user("OWNER", b"x").unwrap();
+    db.create_user("BOB", b"").unwrap();
+    let server = start_with(&db, &[], vec![Arc::new(Certified::new(db.clone()))]);
+    let digest = |path: &std::path::Path| hex(&Crypto.sha256(&std::fs::read(path).unwrap()));
+    let shown = "SELECT COALESCE(CLIENT_CA_DIGEST, '-') || ' ' || COALESCE(CAST(CLIENT_CA_AUTHORITIES AS VARCHAR(20)), '-') || ' ' \
+                 || TRIM(CASE WHEN CLIENT_CA_TAKEN IS NULL THEN '-' ELSE 'TAKEN' END) FROM INFORMATION_SCHEMA.SERVER";
+    let mut owner = server.connect("OWNER");
+    assert_eq!(rows(&owner.query(shown).unwrap()), [format!("{} 1 TAKEN", digest(&pki.authority))], "as it started");
+    let both = pki.scratch.path("both.pem");
+    let pem = [std::fs::read(&pki.authority).unwrap(), std::fs::read(&other.authority).unwrap()].concat();
+    std::fs::write(&both, pem).unwrap();
+    text(&db, TLS_CLIENT_CA, &both.display().to_string());
+    assert_eq!(presenting(&server, (&pki, &other), ("bob", "bob")).unwrap(), "BOB", "the other authority's");
+    assert_eq!(rows(&owner.query(shown).unwrap()), [format!("{} 2 TAKEN", digest(&both))]);
+    let told = kept.of("TlsReloaded");
+    assert!(told.len() == 1 && told[0].contains(&digest(&both)), "{told:?}");
+    text(&db, TLS_CLIENT_CA, "");
+    over_tls(&server, &pki, "localhost").unwrap().terminate().unwrap();
+    assert_eq!(rows(&owner.query(shown).unwrap()), ["- - -"], "none asked for");
 }

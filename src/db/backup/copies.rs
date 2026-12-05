@@ -187,12 +187,15 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if the database is not kept on a store, or something
-    /// is at the copy's directory; SQLCODE -910 (SQLSTATE TBB02) if no
-    /// kept checkpoint and the log reach the point; else as the store
-    /// fails.
+    /// is at the copy's directory; SQLCODE -900 (SQLSTATE 0A000) if the
+    /// store keeps no copy, as a cluster's compute node's does not
+    /// (RULES.md D3550); SQLCODE -910 (SQLSTATE TBB02) if no kept
+    /// checkpoint and the log reach the point; else as the store fails.
     pub fn create_copy(&self, options: &CopyOptions) -> Result<CopyReport> {
         let files = self.exported_files()?;
-        files.dir.0.versions().ok_or_else(no_store)?;
+        // Refused before the checkpoint and before anything is written, so
+        // a copy that would be lost leaves no trace of itself.
+        files.dir.0.versions().ok_or_else(no_store)?.store().admits_copy()?;
         if matches!(options.target, RecoveryTarget::End) {
             self.checkpoint()?;
         }
