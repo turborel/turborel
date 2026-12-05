@@ -322,6 +322,14 @@ pub(super) fn data_header(body: &[u8]) -> Option<DataHeader> {
     Some(DataHeader { length, extents, directory, start: DATA_HEADER.checked_add(count.checked_mul(ENTRY)?)?, ids })
 }
 
+/// Where within a body of `len` bytes the content `header` describes lies,
+/// if the body holds all of it and lists no overflow page, as most pages
+/// do (RULES.md D3841).
+pub(super) fn inline_whole(header: &DataHeader, len: usize) -> Option<std::ops::Range<usize>> {
+    let end = header.start.checked_add(usize::try_from(header.length).ok()?)?;
+    (header.extents.is_empty() && end <= len).then_some(header.start..end)
+}
+
 /// `count` entries of `body` from `at`.
 fn entries_at(body: &[u8], at: usize, count: usize) -> Option<Vec<Extent>> {
     let mut entries = Vec::with_capacity(count.min(body.len()));

@@ -101,6 +101,30 @@ impl Pager {
         Ok(Some(page))
     }
 
+    /// Reads the body of page `id` into `body`, in place of what it held,
+    /// and says whether the page was ever written, `body` left empty if
+    /// not. It is refused if its version is before `floor` (`version.rs`).
+    /// The page is read over the bytes `body` holds, reusing its buffer,
+    /// and cut to its body after its checksum is checked (RULES.md D474,
+    /// D3841).
+    pub(super) fn read_body_into(&self, id: u64, floor: PageVersion, body: &mut Vec<u8>) -> Result<bool> {
+        if id >= self.on_file.load(Ordering::Acquire) {
+            body.clear();
+            return Ok(false);
+        }
+        // Only the bytes past what it held are zeroed before the read
+        // overwrites them all.
+        body.resize(self.page_size, 0);
+        self.file.read_exact_at(body.as_mut_slice(), self.offset(id)?)?;
+        let Some((len, version)) = self.unsealed(id, body)?.map(|(b, v)| (b.len(), v)) else {
+            body.clear();
+            return Ok(false);
+        };
+        self.check_version(id, version, floor)?;
+        body.truncate(len);
+        Ok(true)
+    }
+
     /// The bytes of `count` pages from `start`, in one read.
     pub(super) fn read_run(&self, start: u64, count: u64) -> Result<Vec<u8>> {
         let len =
