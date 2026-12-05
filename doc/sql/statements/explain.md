@@ -314,11 +314,14 @@ OK
  -- physical:
  Project PARTS.ID
    IndexScan ANN.PARTS using PARTS_NAME [btree]: PARTS.NAME = 'part 7'  (est. rows=1, cost=20.6)
-(12 rows)
+ -- plan id: 195fe1a2d13dc8a8
+(13 rows)
 ```
 
 The same query with a dynamic parameter in place of its literal, as
-STATEMENT_STATISTICS writes its text *(extension)*:
+STATEMENT_STATISTICS writes its text *(extension)*. With no value to
+estimate the equality by, the planner expects more rows of it, and here
+reads the table whole. Its plan is another, with another identifier:
 
 ```sql
 EXPLAIN SELECT ID FROM PARTS WHERE NAME = ?;
@@ -326,7 +329,7 @@ EXPLAIN SELECT ID FROM PARTS WHERE NAME = ?;
 
 ```
  PLAN
---------------------------------------------------------------
+-------------------------------------------------
  -- bound:
  Project PARTS.ID
    Filter PARTS.NAME = ?
@@ -338,8 +341,10 @@ EXPLAIN SELECT ID FROM PARTS WHERE NAME = ?;
      Scan ANN.PARTS
  -- physical:
  Project PARTS.ID
-   IndexScan ANN.PARTS using PARTS_NAME [btree]: PARTS.NAME = ?  (est. rows=1, cost=20.6)
-(12 rows)
+   Filter PARTS.NAME = ?  (est. rows=10)
+     SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
+ -- plan id: f810218608a7dea6
+(14 rows)
 ```
 
 A count of the rows of PARTS, a table of the row store, which its
@@ -366,7 +371,8 @@ EXPLAIN SELECT COUNT(*) FROM PARTS;
    Aggregate group by [] computing [COUNT(*)]
      SeqScan ANN.PARTS  (rows=1000, cost=800.0)
  -- counted by storage: ANN.PARTS
-(14 rows)
+ -- plan id: 935b079b3926ee9a
+(15 rows)
 ```
 
 The parts' names grouped, the first three of them. Each name is its own
@@ -401,7 +407,8 @@ EXPLAIN SELECT NAME, COUNT(*) FROM PARTS GROUP BY NAME ORDER BY NAME FETCH FIRST
      Aggregate streamed group by [PARTS.NAME] computing [COUNT(*)]
        Sort PARTS.NAME
          SeqScan ANN.PARTS  (rows=1000, cost=900.0)
-(19 rows)
+ -- plan id: a66170d4506085ec
+(20 rows)
 ```
 
 Three tables joined, their joins ordered by enumeration. The note on
@@ -470,7 +477,8 @@ OK
            SeqScan ANN.OFFERS  (rows=5000, cost=5000.0)
            Filter SUPPLIERS.CITY = 'Oslo'  (est. rows=2)
              SeqScan ANN.SUPPLIERS  (rows=10, cost=10.0)
-(29 rows)
+ -- plan id: 5205b3e40c1780ca
+(30 rows)
 ```
 
 A condition two joins away from the largest table makes a filter of
@@ -541,7 +549,8 @@ OK
            SeqScan ANN.DEALS  (rows=2000, cost=2000.0)
            Filter BUYERS.CITY = 'Oslo'  (est. rows=20)
              SeqScan ANN.BUYERS  (rows=100, cost=100.0)
-(29 rows)
+ -- plan id: c48c10cb7b07f9cf
+(30 rows)
 ```
 
 A correlated subquery unnested ([Query Expressions](../06-queries.md#correlated-subqueries)),
@@ -603,7 +612,8 @@ OK
            Aggregate group by [T.DEPT] computing [AVG(T.SALARY)]
              Project T.ID, T.NAME, T.DEPT, T.SALARY, T.DEPT
                SeqScan ANN.STAFF  (rows=4, cost=3.6)
-(35 rows)
+ -- plan id: da2063a6dc08cf8a
+(36 rows)
 ```
 
 Set functions of all the table's rows, read in morsels of 256 rows
@@ -636,7 +646,8 @@ OK
    Parallel  (degree=2)
      Aggregate group by [] computing [SUM(PARTS.ID), MAX(PARTS.NAME)]
        SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
-(14 rows)
+ -- plan id: f5f01cf29c2b2c49
+(15 rows)
 ```
 
 A query of a DISTINCT set function, which the rule distinct_aggregates
@@ -675,7 +686,8 @@ OK
      Aggregate group by [SALES.REGION, SALES.CUSTOMER] computing [PARTIAL SUM(SALES.AMOUNT)]
        Project SALES.REGION, SALES.AMOUNT, SALES.CUSTOMER
          SeqScan ANN.SALES  (rows=4, cost=4.0)
-(17 rows)
+ -- plan id: dbd9d34e87a74328
+(18 rows)
 ```
 
 Sums of one column, each with a constant added or subtracted, which
@@ -704,7 +716,8 @@ EXPLAIN SELECT SUM(CUSTOMER + 1), SUM(CUSTOMER + 2), SUM(10 - CUSTOMER) FROM SAL
    Project (SUM(SALES.CUSTOMER) + (1 * COUNT(SALES.CUSTOMER))), (SUM(SALES.CUSTOMER) + (2 * COUNT(SALES.CUSTOMER))), ((10 * COUNT(SALES.CUSTOMER)) - SUM(SALES.CUSTOMER))
      Aggregate group by [] computing [SUM(SALES.CUSTOMER), COUNT(SALES.CUSTOMER)]
        SeqScan ANN.SALES  (rows=4, cost=3.5)
-(15 rows)
+ -- plan id: 257d057a0d779d98
+(16 rows)
 ```
 
 A query that reads only the employees, of a LEFT join to their
@@ -741,7 +754,8 @@ OK
  -- physical:
  Project E.ID, E.PAY
    SeqScan ANN.EMP  (rows=3, cost=3.0)
-(12 rows)
+ -- plan id: 8eaa27b41484c137
+(13 rows)
 ```
 
 Each department's pay, grouped by the department's key and its name.
@@ -789,7 +803,8 @@ OK
        HashJoin E.DEPT = D.ID
          SeqScan ANN.HAND  (rows=3, cost=2.8)
          SeqScan ANN.OFFICE  (rows=2, cost=2.0)
-(23 rows)
+ -- plan id: 03abef5a75da346a
+(24 rows)
 ```
 
 The department of the greatest pay, of the same tables. The rule
@@ -843,7 +858,8 @@ EXPLAIN SELECT D.ID, D.NAME, SUM(E.PAY) AS PAID FROM OFFICE D JOIN HAND E ON E.D
                  HashJoin E.DEPT = D.ID
                    SeqScan ANN.HAND  (rows=3, cost=2.8)
                    SeqScan ANN.OFFICE  (rows=2, cost=1.8)
-(38 rows)
+ -- plan id: e1cc0157ce64571d
+(39 rows)
 ```
 
 The hands of each department counted, grouped by the department and by
@@ -874,7 +890,8 @@ EXPLAIN SELECT DEPT, ROOM, COUNT(*) FROM (SELECT DEPT, DEPT + 100 AS ROOM FROM H
  Project HAND.DEPT, (HAND.DEPT + 100), COUNT(*)
    Aggregate group by [HAND.DEPT] computing [COUNT(*)]
      SeqScan ANN.HAND  (rows=3, cost=2.6)
-(14 rows)
+ -- plan id: 4470bcc7407f67bf
+(15 rows)
 ```
 
 The department of the most hands, of the same query. The rule
@@ -912,7 +929,8 @@ EXPLAIN SELECT DEPT, ROOM, COUNT(*) AS N FROM (SELECT DEPT, DEPT + 100 AS ROOM F
        Project HAND.DEPT, COUNT(*)
          Aggregate group by [HAND.DEPT] computing [COUNT(*)]
            SeqScan ANN.HAND  (rows=3, cost=2.6)
-(22 rows)
+ -- plan id: d2e5f304a4c1cdfa
+(23 rows)
 ```
 
 A join of SALES and PARTS, run on one thread. Each row of SALES probes
@@ -1058,7 +1076,8 @@ EXPLAIN SELECT S.REGION, P.NAME FROM PARTS P, SALES S
    RangeJoin S.CUSTOMER >= (P.ID - 2) AND S.CUSTOMER <= (P.ID + 2)  (sorted on S.CUSTOMER)
      SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
      SeqScan ANN.SALES  (rows=4, cost=3.7)
-(18 rows)
+ -- plan id: 985e98bce59da18b
+(19 rows)
 ```
 
 An INSERT of a row of values, shown without running it. Its values are

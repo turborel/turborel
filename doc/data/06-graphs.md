@@ -238,7 +238,8 @@ OK
      Aggregate group by [] computing [COUNT(*)]
        Filter HOPS.ID > 1000  (est. rows=49)
          IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=59, cost=521.7)
-(17 rows)
+ -- plan id: 7e2e6b4afdc7ff5c
+(18 rows)
 OK
 OK
 ```

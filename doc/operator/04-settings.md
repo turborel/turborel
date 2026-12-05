@@ -88,6 +88,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  SERVER.KEEPALIVE_IDLE_MS                                     | CONNECTION
  SERVER.KEEPALIVE_INTERVAL_MS                                 | CONNECTION
  SERVER.KEEPALIVE_PROBES                                      | CONNECTION
+ SERVER.LOGIN_EVENTS                                          | CONNECTION
  SERVER.MAX_MESSAGE_BYTES                                     | CONNECTION
  SERVER.SCRAM_WITHOUT_TLS                                     | CONNECTION
  SERVER.TLS_CERTIFICATE                                       | CONNECTION
@@ -127,7 +128,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(46 rows)
+(47 rows)
 ```
 
 A setting fixed when the database is made is refused after.

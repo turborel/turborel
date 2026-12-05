@@ -765,7 +765,8 @@ OK
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
        Filter READINGS.READING < 50  (est. rows=100)
          IndexScan ANN.READINGS using READINGS_SENSOR [hash]: READINGS.SENSOR = 3  (est. rows=200, cost=1726.0)
-(17 rows)
+ -- plan id: d17dd7d777b63ff4
+(18 rows)
 OK
 OK
 ```

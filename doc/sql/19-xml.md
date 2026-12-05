@@ -732,7 +732,8 @@ OK
  Project PARCELS.ID
    Filter XMLEXISTS(PARCELS.LABEL)  (est. rows=0)
      IndexScan ANN.PARCELS using PARCEL_PATHS [xml_path]: PARCELS.LABEL has /parcel/to = '7'  (est. rows=1, cost=60.5)
-(13 rows)
+ -- plan id: f2c2886a523afea1
+(14 rows)
  PLAN
 --------------------------------------------------------------
  -- bound:
@@ -748,7 +749,8 @@ OK
  Project P.ID
    Unnest of 1 collections
      IndexScan ANN.PARCELS using PARCEL_PATHS [xml_path]: P.LABEL has //fragile  (est. rows=10, cost=137.9)
-(13 rows)
+ -- plan id: 64314b825852ac60
+(14 rows)
 ```
 
 ```sql
@@ -781,7 +783,8 @@ OK
  -- physical:
  Project PARCELS.ID
    IndexScan ANN.PARCELS using PARCEL_NODES [xml_primary]: PARCELS.LABEL has /parcel[to = '398']/fragile, answered by the index  (est. rows=6, cost=103.5)
-(12 rows)
+ -- plan id: c79e9710aef4f759
+(13 rows)
 ```
 
 A parent step is a predicate of the step before it, which the primary
@@ -813,7 +816,8 @@ SELECT COUNT(*) FROM PARCELS WHERE XMLEXISTS('/parcel[to > 398][fragile]' PASSIN
  -- physical:
  Project PARCELS.ID
    IndexScan ANN.PARCELS using PARCEL_NODES [xml_primary]: PARCELS.LABEL has /parcel[fragile]/to = '397', answered by the index  (est. rows=2, cost=69.1)
-(12 rows)
+ -- plan id: c79e9710aef4f759
+(13 rows)
 
 ----------------------
                     2
