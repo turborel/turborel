@@ -61,6 +61,15 @@ thread, so a sync that waits holds no I/O thread. A group is made only
 when every log node answers that it holds none, so two nodes that
 disagree never make it twice.
 
+A group's files lie in the directory the log node's own database opens
+from, and are kept through that database's file system made only to
+count, so its STORAGE.MAX_BYTES bounds them (D3425). A journal write is
+never refused, as a member holds what its group commits. The serving
+member's node admits a client's append against its limit first and
+refuses one with no room as FULL, before the group takes any of it. A
+group's transfer stages through the staging file system and waits for
+room as a replica's does.
+
 ## 14.3 Writers, syncs and doubt
 
 A compute node's database writes to a log over the service

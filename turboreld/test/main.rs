@@ -40,6 +40,7 @@ mod config_file;
 #[cfg(target_os = "linux")]
 mod contained;
 mod databases;
+mod first_member;
 mod geometry;
 mod grouped;
 mod held;

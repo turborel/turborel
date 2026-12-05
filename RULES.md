@@ -1389,8 +1389,11 @@ as the core of its verification approach (§8).
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
+| D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
+| D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
+| D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
+| D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
-| D3461 | `turboreld` follows the container's memory limit before the work it begins once a replica serves |
 
 ### The project
 
@@ -35755,7 +35758,8 @@ member started first never served at all.
 So the program begins no such work as it opens a database
 (`databases::Opener::open`). The server tells it once it serves the
 database, its share made (`Opener::served`), and the work begins there,
-on the runtime, as the default's begins once the server is made. The
+on the runtime, as the default's begins once the server follows the
+memory limit (D3450). The
 work still waits for its group to commit, as any change on a primary
 does, and a close of the database ends it, as stopping the node halts
 the driver its commit waits on. A database closed before the server
@@ -35774,9 +35778,8 @@ open again or install, but the database refuses logged changes while it
 follows, and a primary's change waiting for its commit ends with an
 error as the replica stops serving, before the database is deposed. An
 export for a state transfer holds the checkpoint's turn, not this one.
-The default's work begins after `Server::new`, and nothing the program
-does on the default between then and taking connections changes its
-definitions. So the members' programs were the one way round, a member
+The default's work begins after the last change of its definitions the
+server makes before it takes connections (D3450). So the members' programs were the one way round, a member
 not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
@@ -41395,6 +41398,15 @@ alone. Handing each member the listener the test holds would need a way
 into the server that only tests use, and a retry would hide the race,
 so neither is taken.
 
+A cluster's log, page and compute nodes are named the same way, each
+node's address fixed before it starts, and so are the members of a
+group made in place. Their tests still chose ports the old way, and one
+started three log nodes in one process and failed with "Address already
+in use" as it did. A compute node or a log node killed and started again
+on its port could lose it so too, free in the system's range while it
+was down and clients of the cluster connected. They now take their ports
+from the same place, each let go as its node is about to listen there.
+
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 
 A member stopped and started again listens on the port its group knows
@@ -42430,8 +42442,9 @@ the install copies the export into place before the staging goes
 returned, so the fetch lets its staging go and waits
 `ROOM_WAIT_TICKS`, twice the ticks the serving replica keeps an idle
 export, before it begins again from the manifest. A transfer's staging
-is also let go as the fetch is dropped. A plug-in's transfer stages as
-its plug-in writes it, so the manual names it as outside this bound. The
+is also let go as the fetch is dropped. A plug-in's transfer stages
+through the same file system (D3426), and a log node's groups too
+(D3425). The
 tests stage under a limit and refuse a fetch room until it is lifted
 (`test/integration/storage_bounds.rs`, `turborel-replication`'s
 `test/storage_bounds.rs`).
@@ -42449,6 +42462,94 @@ itself, as the file manager's lock is not yet held. An opening in place
 (D3321) leaves `transfer/` alone, as the fetch that ends it may still be
 installing. The test leaves files in both and opens again
 (`test/integration/storage_bounds.rs`).
+
+#### D3425. A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it
+
+A cluster log node keeps each group's journal, relay and transfer
+staging in `cluster/g<N>` of its directory, the directory its own
+database opens from, but wrote them through the operating system's file
+system, outside the count. Two designs were weighed. A room of its own
+for `logs.rs` would split the node's limit in two, and so leave either
+part idle while the other filled, and it would need a second meter
+beside the one the database keeps. The groups instead keep their files
+through the database's file system made only to count
+(`Database::counted_file_system`, `Staging::counting`), so every byte is
+in the one count the limit bounds. A journal write is not refused there,
+as a member must hold what its group commits, and a refusal on a backup
+would halt its driver and cost the group a member. The bound is kept
+where records come in. The primary admits a client's append against the
+limit with the reserve, as a spill file's growth is admitted
+(`Database::admit_outside`), and refuses one with no room before the
+group takes any of it, with the refusal FULL of the service link, which
+the client gives as SQLSTATE 53100. FULL is a refusal kind the service
+link's version 1 had no use for, added as compatible growth, as no
+version 1 peer sends it and one reading it gives an error rather than a
+wrong answer. A group's transfer stages through the staging file system,
+admitted and waiting as a replica's does (D3423), what a fetch left is
+removed as the group opens, and the bytes a journal retains are held to
+`RETAINED_SHARE` of the limit (D3421). The test opens a log node's
+database from its directory, sees the journal counted, and has an
+append past the limit refused while smaller ones go on
+(`server/src/cluster/tests/storage.rs`).
+
+#### D3426. A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room
+
+A plug-in's transfer staged what it copied out of its program through
+the database's plain file system, so its bytes counted only once the
+database opened again, and the manual named it as outside the bound. It
+stages through `Database::staging_file_system` as the built-in transfers
+do. The copy, made at `fetched` before, is made as the program says the
+fetch is done, so a refusal meets the fetch while it can still wait,
+rather than the install, which would halt the driver. A copy refused
+room lets what it copied go and waits `ROOM_WAIT_TICKS`, then asks its
+last request again, and the answer has it copy the export out again,
+as the program keeps it until the fetch ends. The test caps a node
+whose program serves a transfer, sees the copy refused and the fetch
+wait, and with the limit lifted sees the staging counted until it is let
+go (`turborel-replication`'s `test/processes.rs`).
+
+#### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
+
+D1619 begins the program's work on a replica's database, its settings
+given at start and the owner `--owner` names, only once the server
+serves the database, as the work holds the definitions' turn until the
+group commits it. For the default database it began as the server was
+made, as nothing the program did on it from then until it took
+connections changed its definitions. Following the memory limit (D2960)
+broke that. The server follows it after it binds its addresses and
+before it is ready, and following sets the defaults the limit gives,
+a change of the definitions. The first member of a new group serves at
+once, alone, so its work could take the turn first and wait for a
+commit that needs a member not yet started. The server then waited
+behind it and never became ready, and an operator, or a test, that
+starts the next member once the first is ready waited for ever. Five
+groups' first members of the program's tests hung so in one run.
+
+So `settled` returns the work for the default instead of beginning it,
+and the server begins it once it follows the memory limit, the last
+change it makes before it takes connections. A database served beside
+the default follows its share before the server tells the program it
+serves it (D1619), so its work already began after. Holding the turn
+for a shorter time, or following the limit without it, would leave a
+change of the definitions racing the commit, so neither is taken.
+
+#### D3451. A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again
+
+A member holding a staged owner recovery looks each tick at the owner's
+verifier its database holds (D2913). A database opened again in place,
+as a view change opens a backup's, shows meanwhile the state it was in
+before its files were first opened, which has no users (D1413). A look
+then found no owner and took the request as nothing to do, so the task
+ended. The member never asked again, nor saw that the owner's password
+was changed past the one it noted, and its outcome stayed ASKED (D3271)
+though its database held the change. A member restarted while its group
+changed views, deposed and opened again at once, did so.
+
+So a look takes the database's service before it reads, as a login's
+exchange does (D1427), and is refused as one to make again if the
+database was or is being opened again since. The task makes it again at
+the next tick, as it does a look that failed. A look that reads a
+database with no owner outside a reopen is done still, as before.
 
 #### D3460. A database opened again in place keeps the shares of the memory limit its budget follows
 
@@ -42469,24 +42570,6 @@ still derived from MEMORY.BUDGET_BYTES. The test follows a limit of
 16 GiB, is deposed and opened again in place, and finds the same budget
 and pool, nothing reserved past the budget
 (`test/integration/memory_limit.rs`).
-
-#### D3461. `turboreld` follows the container's memory limit before the work it begins once a replica serves
-
-The program had its databases follow the container's limit as it began
-to serve, after it settled their settings, and so after it began the
-work a replica does once it serves as primary, the settings of its file
-and its owner (D1619). That work is logged, and holds the turn of the
-definitions until the group commits it. A limit read that differs from
-the one followed sets the defaults it gives, a change of the definitions
-too, which then waited behind a commit that waited for members not yet
-started. The first member of a new group never said it was ready, so
-its operator, or a test, never started the next. Only a machine whose
-container gives a limit reads one that differs, so a hosted runner never
-met it and the build server did. The program now follows the limit as
-it makes its server, before it settles the settings, as D1619 has a
-database served beside the default begin its work only once the server
-serves it. The tests of a group grown from one member started alone
-(`turboreld/test/taken_out.rs`) start its members one by one.
 
 ## 2. Project layout
 

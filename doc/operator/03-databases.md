@@ -486,19 +486,20 @@ The files the database grows on its own stay within the limit too.
   until the limit is raised or the files freed. A `storage_refused` event
   names the file ([Diagnostics](08-diagnostics.md)).
 - A state transfer's staged files count as they are written, with room
-  for the install's copy of every byte staged. A fetch refused room lets
-  what it staged go, waits, and begins again, so a member waits for room
-  rather than stopping ([Replication](09-replication.md)).
+  for the install's copy of every byte staged, a plug-in's transfer as
+  much as a built-in one. A fetch refused room lets what it staged go,
+  waits, and begins again, so a member waits for room rather than
+  stopping ([Replication](09-replication.md)).
+- On a cluster's log node, each range's journal and staging in
+  `cluster/` count as written, and an append the limit leaves no room
+  for is refused with SQLSTATE 53100, none of it taken
+  ([The cluster](14-cluster.md)).
 - On a replica, REPLICATION.RETAIN_BYTES is held to an eighth of the
   limit, and a `storage_retained` event says so as it begins to hold.
 
-Two files lie outside this, each bounded by a setting of its own. The
-log's current segment may grow past LOG.SEGMENT_BYTES while a new one
-cannot be begun, by at most as much again, as above. A state transfer
-of a plug-in stages what it fetches as its plug-in writes it, counted
-only once the database opens again. It holds at most a copy of the
-primary's files, which the primary's own STORAGE.MAX_BYTES bounds, so a
-member keeps room for it by a limit at least twice the primary's.
+One file lies outside this, bounded by a setting of its own. The log's
+current segment may grow past LOG.SEGMENT_BYTES while a new one cannot
+be begun, by at most as much again, as above.
 
 In a group of replicas each member tells the others the room its own
 limit leaves, and the primary refuses with the same SQLSTATE 53100 a

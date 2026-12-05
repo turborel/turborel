@@ -125,11 +125,22 @@ fn answered<T>(ran: &Result<T>) -> bool {
 }
 
 /// The epoch all of `db`'s REPLICAS shows its members at, once they are
-/// at one.
+/// at one. A read refused, as one is while the database is opened again in
+/// place as the primary moves, shows no epoch, so it is read again and
+/// never taken for epoch 0. A read that answers shows the epoch's members,
+/// which a member's REPLICAS keeps from its first epoch on, so an answer of
+/// none fails.
 fn epoch(db: &Database) -> u64 {
-    let seen = || rows(&db.session("OWNER"), "SELECT EPOCH FROM INFORMATION_SCHEMA.REPLICAS").unwrap_or_default();
-    assert!(eventually(|| seen().windows(2).all(|w| w[0] == w[1])), "{:?}", seen());
-    seen().first().map_or(0, |e| e.parse().unwrap())
+    let seen = || rows(&db.session("OWNER"), "SELECT EPOCH FROM INFORMATION_SCHEMA.REPLICAS");
+    let (mut found, mut none) = (None, false);
+    let at_one = eventually(|| {
+        let read = seen();
+        none |= read.as_ref().is_ok_and(Vec::is_empty);
+        found = read.ok().filter(|r| r.windows(2).all(|w| w[0] == w[1])).and_then(|r| r.first().cloned());
+        found.is_some()
+    });
+    assert!(at_one && !none, "at one {at_one}, an answer of none {none}, now {:?}", seen());
+    found.map_or(0, |e| e.parse().unwrap())
 }
 
 /// The members `db`'s REPLICAS shows, by number.

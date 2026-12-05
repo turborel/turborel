@@ -42,6 +42,7 @@ fn answers() -> Vec<Answer> {
         Answer::Refused(Refusal::Unsettled(12)),
         Answer::Refused(Refusal::NoGroup),
         Answer::Refused(Refusal::Failed("the disk is full".into())),
+        Answer::Refused(Refusal::Full("past STORAGE.MAX_BYTES".into())),
     ]
 }
 

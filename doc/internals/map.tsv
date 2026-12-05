@@ -542,7 +542,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	18d0519860dde404	
+09-storage	chapter	-	01b608e80f4a08f0	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -587,8 +587,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D3420	a548a2aea353454e	D3420 reworded to state its finding without a tracker number, the decision unchanged
 09-storage	decision	D3422	575b0ddbc6192d31	
-09-storage	decision	D3423	7134da737dbb17f6	
+09-storage	decision	D3423	947c03c638e28dce	
 09-storage	decision	D3424	28b67fdf76b2ea32	
+09-storage	decision	D3425	aeaf28310536e069	
+09-storage	decision	D3426	0c91c80f303d6792	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	d4aa66a97721f42b	
@@ -675,7 +677,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	596052ccdba19e33	
+11-server	chapter	-	b1a03125eea788c2	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -689,7 +691,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1550	b31008321c8e36b4	
 11-server	decision	D1551	8200dc6887d10a6f	
 11-server	decision	D1552	9191bb9a2bc7454c	
-11-server	decision	D1619	7b78fd20fbe5e455	
+11-server	decision	D1619	334dd5d093455616	
 11-server	decision	D1623	671a612760cd35d6	
 11-server	decision	D1625	fcd4d95d657be3dc	
 11-server	decision	D1626	14b1945f1eb5f51e	
@@ -738,6 +740,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D3215	20e5101c7a4ca83d	
 11-server	decision	D335	f4b4ae963a31380d	
+11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
@@ -760,7 +763,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	538233605e8b366b	
+12-replication	chapter	-	10b1f4067b8a5785	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -869,8 +872,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3401	41cfcfad777a8ab1	
 12-replication	decision	D3402	e4a87da8d85dd3c5	
 12-replication	decision	D3421	645fb39b9e739d31	
-12-replication	decision	D3423	7134da737dbb17f6	
+12-replication	decision	D3423	947c03c638e28dce	
 12-replication	decision	D3424	28b67fdf76b2ea32	
+12-replication	decision	D3426	0c91c80f303d6792	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -953,7 +957,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	be3e5c6aed8f15ed	
+14-cluster	chapter	-	079a4bb35065fefa	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -970,6 +974,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3114	9f9518099dc1ee86	
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
+14-cluster	decision	D3425	aeaf28310536e069	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	

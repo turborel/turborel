@@ -9,6 +9,12 @@
 //! `transfer/` before the database takes any of it. A program that ends
 //! mid-chunk stops the replica, which, started again, clears `transfer/`
 //! and fetches anew, so nothing half fetched is installed.
+//!
+//! The copy is made as the fetch is done, through the database's staging
+//! file system, so each chunk counts against STORAGE.MAX_BYTES as it is
+//! written (RULES.md D3426). A chunk the limit refuses lets what was copied
+//! go, and the fetch waits as the built-in transfers do, then asks its last
+//! request again, whose answer has it copy the export out again.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,7 +31,7 @@ use turborel::plugin::payload::replication::{
 
 use super::{Pipe, Stopping};
 use crate::ReplicaId;
-use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, clear};
+use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, ROOM_WAIT_TICKS, Staged, StateTransfer, clear, refused_for_room};
 
 /// \[DESIGN\] The pieces SERVE may ask for one answer at most. A program
 /// asking more is taken as looping, and breaks the protocol.
@@ -88,7 +94,8 @@ impl StateTransfer for PluginTransfer {
         let (fetch, first) = self.pipe.ask(TRANSFER_BEGIN, payload, |r| Ok((r.u64()?, optional(r)?)))?;
         let first = first.map(|f| self.framed(f, REQUEST)).transpose()?;
         let (fs, dir, pipe) = (Arc::clone(&self.fs), self.dir.clone(), Arc::clone(&self.pipe));
-        Ok(Box::new(PluginFetch { pipe, fs, dir, fetch, last: first.clone(), due: first, waited: 0, done: false }))
+        let waited = (0, ASK_AGAIN_TICKS);
+        Ok(Box::new(PluginFetch { pipe, fs, dir, fetch, last: first.clone(), due: first, waited, done: false, staged: None }))
     }
 
     fn serve(&self, source: &mut dyn StateSource, (to, export): (ReplicaId, u64), request: &[u8]) -> Result<Option<Vec<u8>>> {
@@ -136,8 +143,13 @@ struct PluginFetch {
     last: Option<Vec<u8>>,
     /// The request due to be sent.
     due: Option<Vec<u8>>,
-    waited: u64,
+    /// The ticks waited since the last request, and those to wait before
+    /// it is asked again.
+    waited: (u64, u64),
+    /// Whether the program has fetched the whole export.
     done: bool,
+    /// The export's image and its files, once copied out and staged.
+    staged: Option<(Vec<u8>, Vec<ExportedFile>)>,
 }
 
 impl Fetching for PluginFetch {
@@ -146,20 +158,38 @@ impl Fetching for PluginFetch {
     }
 
     fn waited(&mut self) {
-        if self.done {
+        if self.staged.is_some() {
             return;
         }
-        self.waited = self.waited.saturating_add(1);
-        if self.waited >= ASK_AGAIN_TICKS {
-            self.waited = 0;
+        self.waited.0 = self.waited.0.saturating_add(1);
+        if self.waited.0 >= self.waited.1 {
+            self.waited = (0, ASK_AGAIN_TICKS);
             self.due.clone_from(&self.last);
         }
     }
 
     fn take(&mut self, frame: &[u8]) -> Result<bool> {
-        if frame.first() != Some(&ANSWER) || self.done {
-            return Ok(self.done);
+        if frame.first() != Some(&ANSWER) || self.staged.is_some() {
+            return Ok(self.staged.is_some());
         }
+        if !self.done && !self.taken(frame)? {
+            return Ok(false);
+        }
+        self.staged_or_waiting()
+    }
+
+    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
+        let Some((image, files)) = self.staged.clone() else {
+            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
+        };
+        Ok(Box::new(Staged::new(Arc::clone(&self.fs), image, files)))
+    }
+}
+
+impl PluginFetch {
+    /// `frame` taken by the program, whether it has fetched the whole
+    /// export, its next request kept to send.
+    fn taken(&mut self, frame: &[u8]) -> Result<bool> {
         let mut payload = Vec::new();
         payload.put_u64(self.fetch);
         payload.put_bytes(frame);
@@ -170,16 +200,36 @@ impl Fetching for PluginFetch {
             }
             self.last = Some(next.clone());
             self.due = Some(next);
-            self.waited = 0;
+            self.waited = (0, ASK_AGAIN_TICKS);
         }
         self.done = done;
         Ok(done)
     }
 
-    fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        if !self.done {
-            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
+    /// The export copied out and staged, or, a chunk refused at
+    /// STORAGE.MAX_BYTES, what was copied let go and `ROOM_WAIT_TICKS`
+    /// waited before the last request is asked again (RULES.md D3426).
+    fn staged_or_waiting(&mut self) -> Result<bool> {
+        let copied = self.copied();
+        match copied {
+            Ok(staged) => {
+                self.staged = Some(staged);
+                Ok(true)
+            }
+            Err(e) => {
+                if !refused_for_room(&e) {
+                    return Err(e);
+                }
+                clear(self.fs.as_ref(), &self.dir)?;
+                self.waited = (0, ROOM_WAIT_TICKS);
+                Ok(false)
+            }
         }
+    }
+
+    /// The export's image and its files, copied out of the program and
+    /// staged.
+    fn copied(&self) -> Result<(Vec<u8>, Vec<ExportedFile>)> {
         let mut payload = Vec::new();
         payload.put_u64(self.fetch);
         let got = self.pipe.ask(TRANSFER_FETCHED, payload, manifest)?;
@@ -189,11 +239,9 @@ impl Fetching for PluginFetch {
             self.stage(index, &path, length)?;
             files.push(ExportedFile { path, within: PathBuf::from(within), length, owner: file_owner_of(&owner)? });
         }
-        Ok(Box::new(Staged::new(Arc::clone(&self.fs), got.image, files)))
+        Ok((got.image, files))
     }
-}
 
-impl PluginFetch {
     /// The export's file `index`, `length` bytes, copied out of the
     /// program chunk by chunk to `path`, each checked by its digest, and
     /// made durable.

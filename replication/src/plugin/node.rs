@@ -68,9 +68,11 @@ pub fn plugged(db: &Database, dir: &Path, (configuration, me): (&[Member], Repli
         None => None,
     };
     let transfer = match one(db, HostKind::StateTransfer)? {
-        Some(link) => {
-            Some(Arc::new(PluginTransfer::new(Box::new(Hosted::new(link, STATE_TRANSFER)?), db.file_system()?, staging_dir(dir))))
-        }
+        Some(link) => Some(Arc::new(PluginTransfer::new(
+            Box::new(Hosted::new(link, STATE_TRANSFER)?),
+            db.staging_file_system(db.file_system()?)?,
+            staging_dir(dir),
+        ))),
         None => None,
     };
     let journal = one(db, HostKind::Journal)?.map(|link| {

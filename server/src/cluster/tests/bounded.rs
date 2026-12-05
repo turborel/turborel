@@ -7,7 +7,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Request};
 use turborel_test_support::Scratch;
 
-use super::{addresses, eventually, free_ports, log_node};
+use super::{addresses, eventually, log_node, node_ports};
 use crate::cluster::client::LogClient;
 
 /// Verifies: [EXTENSION] RULES.md D3102. With two of three log nodes
@@ -23,7 +23,7 @@ fn a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed()
     // and the work of a node shows here first, as a link that opened a
     // group before its creation did (RULES.md D3103).
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
-    let nodes = addresses(&free_ports(3));
+    let nodes = addresses(&node_ports(3));
     let mut running: Vec<_> = (1..=3_u32).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();
     let wait = Duration::from_secs(3);
     let client = LogClient::new(1, &nodes, None, (wait, Duration::from_millis(20)));

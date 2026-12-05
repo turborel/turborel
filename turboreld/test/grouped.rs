@@ -9,8 +9,6 @@
 //! place is taken out by `alone` though its command line names no replica,
 //! and grows back from there (RULES.md D2937).
 
-use std::net::TcpListener;
-
 use turborel_test_support::Scratch;
 use turborel_test_support::tls::pki;
 use turboreld::Command;
@@ -69,9 +67,7 @@ fn owned(running: &Running, sql: &str) -> bool {
 fn a_program_grows_to_three_and_its_clients_connect_again() {
     let scratch = Scratch::new("turboreld-grouped");
     let pki = pki("turboreld-grouped-pki");
-    let held: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(3);
     let first_line = alone(&line(&scratch, (1, &ports), &pki));
     let mut first = config(&first_line);
     first.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
@@ -127,9 +123,7 @@ fn taken_out(line: &[String]) -> Result<(), String> {
 fn a_program_made_a_group_in_place_is_taken_out_and_grows_back() {
     let scratch = Scratch::new("turboreld-grouped-out");
     let pki = pki("turboreld-grouped-out-pki");
-    let held: Vec<TcpListener> = (0..4).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(4);
     let first_line = alone(&line(&scratch, (1, &ports[..2]), &pki));
     let mut first = config(&first_line);
     first.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
