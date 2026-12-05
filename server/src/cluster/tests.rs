@@ -51,19 +51,11 @@ pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D3104, D3600, D3603, D3606. CLUSTER.ROLE
-/// gives the node its role, NONE by default, FOLLOWER among them.
-/// CLUSTER.RANGES names ranges from 1, a range named twice once, and one
-/// not a number from 1 is refused. A page node's configuration takes a
-/// seed only with a backup named, and refuses a range both kept and
-/// dropped. A log node must be one of CLUSTER.LOG_NODES, and listens at
-/// its own address there.
+/// Verifies: [EXTENSION] RULES.md D3600, D3603, D3606. FOLLOWER is a
+/// role. A page node's configuration takes a seed only with a backup
+/// named, and refuses a range both kept and dropped.
 #[test]
-fn a_node_is_what_its_settings_say() {
-    assert_eq!(role(&configured(&[])), Role::None);
-    assert_eq!(role(&configured(&[(ROLE, "LOG")])), Role::Log);
-    assert_eq!(role(&configured(&[(ROLE, "PAGES")])), Role::Pages);
-    assert_eq!(role(&configured(&[(ROLE, "COMPUTE")])), Role::Compute);
+fn a_follower_seed_and_drop_are_what_the_settings_say() {
     assert_eq!(role(&configured(&[(ROLE, "FOLLOWER")])), Role::Follower);
     assert_eq!(super::seed_of(&configured(&[(SEED_ARCHIVE, "dir:/a")])), None);
     let seed = super::seed_of(&configured(&[(SEED_BACKUP, "dir:/b"), (SEED_ARCHIVE, "dir:/a")])).unwrap();
@@ -71,6 +63,18 @@ fn a_node_is_what_its_settings_say() {
     let both = configured(&[(RANGES, "1,2"), (DROP_RANGES, "2")]);
     assert_eq!(super::pages_config(&both).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(super::dropped_ranges(&both).unwrap(), [2]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its
+/// role, NONE by default. CLUSTER.RANGES names ranges from 1, a range
+/// named twice once, and one not a number from 1 is refused. A log node
+/// must be one of CLUSTER.LOG_NODES, and listens at its own address there.
+#[test]
+fn a_node_is_what_its_settings_say() {
+    assert_eq!(role(&configured(&[])), Role::None);
+    assert_eq!(role(&configured(&[(ROLE, "LOG")])), Role::Log);
+    assert_eq!(role(&configured(&[(ROLE, "PAGES")])), Role::Pages);
+    assert_eq!(role(&configured(&[(ROLE, "COMPUTE")])), Role::Compute);
     assert_eq!(ranges(&configured(&[(RANGES, " 2, 1 ,2")])).unwrap(), [2, 1]);
     for wrong in ["0", "x", " , "] {
         assert_eq!(ranges(&configured(&[(RANGES, wrong)])).unwrap_err().code, Code::Api, "{wrong}");
