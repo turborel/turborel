@@ -272,7 +272,7 @@ mod tests {
         assert!(next_of(query(true), Capabilities::NONE).is_err(), "multi not granted");
         assert!(matches!(next_of(query(true), Capabilities::of(&[MULTI_STATEMENT])), Ok(Some(Next::Work(_)))));
         assert!(matches!(next_of(query(false), Capabilities::NONE), Ok(Some(Next::Work(_)))));
-        let fetch = Request::Fetch { statement: 1, cursor: 2, rows: 0, orientation: turborel::db::Orientation::Next };
+        let fetch = Request::Fetch { statement: 1, cursor: 2, rows: 0, orientation: Orientation::Next };
         assert!(next_of(fetch, Capabilities::NONE).is_err(), "a numbered cursor not granted");
         assert!(matches!(next_of(Request::Ping, Capabilities::of(&[PING])), Ok(None)));
         assert!(next_of(Request::Ping, Capabilities::NONE).is_err());

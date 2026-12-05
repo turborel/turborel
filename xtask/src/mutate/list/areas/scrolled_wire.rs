@@ -17,6 +17,8 @@ const BOUNDED: &str = "frames::tests::sent::attributes_past_their_bounds_are_nev
 const NEEDS: &str = "native::next::tests::scrolling_needs_scroll_granted";
 /// A scrollable cursor in the session's worker.
 const MOVED: &str = "native::requests::tests::a_scrollable_cursor_moves_and_stays_open_until_closed";
+/// A cursor not scrollable in the session's worker.
+const FORWARD: &str = "native::requests::tests::a_cursor_not_scrollable_fetches_next_alone";
 /// A scrollable cursor of the library as its transaction ends.
 const ENDED: &str = "db::stream::scrolled::tests::a_scrollable_cursor_ends_with_its_transaction";
 
@@ -80,7 +82,7 @@ pub const SCROLLED_WIRE: [Mutation; 8] = [
         original: "            if to != Orientation::Next {",
         replacement: "            if false {",
         integration: &[],
-        unit: &[MOVED],
+        unit: &[FORWARD],
     },
     Mutation {
         name: "scrolled-no-data",

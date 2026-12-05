@@ -136,13 +136,12 @@ fn a_statement_failed_before_its_rows_sends_no_description() {
 /// from the last, and sends each next row after. A move that finds no row
 /// completes with no data, and the cursor stays open past its last row.
 /// The transaction its Execute would end, `fetch-ends` granted, ends at its
-/// Close alone. A cursor not scrollable fetches NEXT alone (SQLSTATE
-/// 42000), and stays open as it was.
+/// Close alone.
 #[test]
 fn a_scrollable_cursor_moves_and_stays_open_until_closed() {
     let mut held = granted(Capabilities::of(&[turborel_protocol::capability::FETCH_ENDS]));
     run(&mut held, Work::Prepare(1, "SELECT K FROM T ORDER BY K".into()));
-    for k in 1..=3_i32 {
+    for k in 1_i32..=3 {
         run(&mut held, insert(k, false));
     }
     let opened = run(&mut held, Work::Execute { at: (1, 0), values: Vec::new(), rows: 2, ends: true, attributes: None, scroll: true });
@@ -158,7 +157,18 @@ fn a_scrollable_cursor_moves_and_stays_open_until_closed() {
     assert!(matches!(back.last(), Some(Reply::Complete(Completed { sqlcode: 0_i32, active: true, .. }))), "{back:?}");
     assert!(held.session.transaction().is_some(), "open past its last row, the transaction too");
     assert!(completed(&run(&mut held, Work::Close((1, 0))), false), "ended at its Close");
+}
+
+/// Verifies: [ISO/IEC 9075:1992 §13.3 SR3] RULES.md D3533. A Fetch of an
+/// orientation other than NEXT, of a cursor not opened scrollable, fails
+/// with SQLSTATE 42000, and the cursor stays open as it was.
+#[test]
+fn a_cursor_not_scrollable_fetches_next_alone() {
+    let mut held = held();
     run(&mut held, Work::Prepare(2, "SELECT K FROM T ORDER BY K".into()));
+    for k in 1_i32..=3 {
+        run(&mut held, insert(k, false));
+    }
     run(&mut held, Work::Execute { at: (2, 0), values: Vec::new(), rows: 1, ends: false, attributes: None, scroll: false });
     let refused = run(&mut held, fetch(2, 1, Orientation::Prior));
     let [Reply::Error(failure)] = refused.as_slice() else { panic!("refused: {refused:?}") };

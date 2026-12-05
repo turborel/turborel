@@ -31,21 +31,25 @@ fn a_scrollable_cursor_moves_by_every_orientation() {
     let cursor = s.open_cursor("SELECT K FROM T ORDER BY K").unwrap();
     let mut c = s.scrollable(cursor).unwrap();
     assert_eq!(c.columns().len(), 1);
-    let one = |n: &str| Some(n.to_owned());
-    assert_eq!(moved(&mut c, Orientation::Next), one("1"));
-    assert_eq!(moved(&mut c, Orientation::Last), one("5"));
-    assert_eq!(moved(&mut c, Orientation::Prior), one("4"));
-    assert_eq!(moved(&mut c, Orientation::First), one("1"));
-    assert_eq!(moved(&mut c, Orientation::Absolute(-2)), one("4"));
-    assert_eq!(moved(&mut c, Orientation::Relative(-2)), one("2"));
-    assert_eq!(moved(&mut c, Orientation::Relative(0)), one("2"), "the row it is on");
-    assert_eq!(moved(&mut c, Orientation::Absolute(0)), None, "before the first");
-    assert_eq!(moved(&mut c, Orientation::Next), one("1"));
-    assert_eq!(moved(&mut c, Orientation::Absolute(9)), None, "after the last");
-    assert_eq!(moved(&mut c, Orientation::Next), None, "after the last still");
-    assert_eq!(moved(&mut c, Orientation::Prior), one("5"));
-    assert_eq!(moved(&mut c, Orientation::Relative(3)), None);
-    assert_eq!(moved(&mut c, Orientation::Absolute(3)), one("3"), "open past its last row");
+    let steps = [
+        (Orientation::Next, Some("1"), "NEXT from before the first"),
+        (Orientation::Last, Some("5"), "LAST"),
+        (Orientation::Prior, Some("4"), "PRIOR"),
+        (Orientation::First, Some("1"), "FIRST"),
+        (Orientation::Absolute(-2), Some("4"), "ABSOLUTE from the last"),
+        (Orientation::Relative(-2), Some("2"), "RELATIVE back"),
+        (Orientation::Relative(0), Some("2"), "the row it is on"),
+        (Orientation::Absolute(0), None, "before the first"),
+        (Orientation::Next, Some("1"), "NEXT from before the first again"),
+        (Orientation::Absolute(9), None, "after the last"),
+        (Orientation::Next, None, "after the last still"),
+        (Orientation::Prior, Some("5"), "PRIOR from after the last"),
+        (Orientation::Relative(3), None, "RELATIVE past the last"),
+        (Orientation::Absolute(3), Some("3"), "open past its last row"),
+    ];
+    for (to, row, what) in steps {
+        assert_eq!(moved(&mut c, to).as_deref(), row, "{what}");
+    }
 }
 
 /// Verifies: [X3.135-1986 §8.2 GR2] [EXTENSION] RULES.md D3533. A
