@@ -38,13 +38,14 @@ const PIECE: usize = 1 << 20;
 /// running. The log's and the lock stay. \[EXTENSION\] The directory is
 /// marked made again first (RULES.md D3620), so whatever stops it before
 /// a catalog is written there again leaves one the next opening makes
-/// anew, never one refused for good.
+/// anew, never one refused for good. The mark names the database `id`,
+/// if it is known, which the database made anew takes.
 ///
 /// # Errors
 ///
 /// SQLCODE -915 if the mark cannot be written or a file removed.
-pub(in crate::db) fn clear_state_files(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
-    mark_remade(fs, dir)?;
+pub(in crate::db) fn clear_state_files(fs: &dyn FileSystem, dir: &Path, id: Option<&[u8; DATABASE_ID_BYTES]>) -> Result<()> {
+    mark_remade(fs, dir, id)?;
     for path in walk(fs, dir)? {
         let within = path.strip_prefix(dir).unwrap_or(&path);
         let kind = FileKind::of(within);
@@ -114,7 +115,7 @@ impl Database {
         let image = owned(source.image(), own, &opening.state.types)?;
         self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
-        clear_state_files(&**fs, dir)?;
+        clear_state_files(&**fs, dir, own.as_ref())?;
         write_files(&**fs, dir, &mut *source)?;
         let formats = opening.state.layout(&opening.state.settings)?.formats;
         let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;

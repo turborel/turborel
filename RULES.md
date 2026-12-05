@@ -42802,10 +42802,12 @@ too. A directory may still be made anew on purpose, where its state files
 were given up. Clearing them (`clear_state_files`), as an install and a
 start whose journal no longer holds what its files need both do, first
 writes the file `remade`, synced with its directory, a kind of its own
-(`FileKind::Remade`) no export copies. An opening that finds the mark and
-no catalog makes the database anew, opening the log there rather than
-making one, and takes the mark out once its catalog holds its first
-images. An opening that finds a catalog takes a stale mark out. The
+(`FileKind::Remade`) no export copies. The mark holds the id of the
+database whose files go, where it is known. An opening that finds the
+mark and no catalog makes the database anew, of that id, so the
+segments of the log it keeps still name it (D1641), opening the log
+there rather than making one, and takes the mark out once its catalog
+holds its first images. An opening that finds a catalog takes a stale mark out. The
 database made so holds nothing, so its replica, told it holds through 0,
 fetches the group's state, as one whose journal begins past what its
 database holds does (D57). The tests remove the catalog of a running

@@ -252,9 +252,8 @@ fn an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes() {
 /// and users its own database held.
 #[test]
 fn an_empty_state_is_never_installed_over_a_journal_that_let_records_go() {
-    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let empty = Database::new();
-    empty.open_files(&fs, Path::new("/empty"), &OpenOptions::default()).unwrap();
+    // A replica's database made new, as one made anew over its log is.
+    let empty = Fetcher::new(Lsn(0)).db;
     let behind = Fetcher::new(Lsn(5));
     behind.fetch(&mut *empty.export().unwrap());
     behind.driver.carry_out(&behind.db).unwrap();

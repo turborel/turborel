@@ -260,6 +260,12 @@ impl<'a> Place<'a> {
         Place { database: image.map_or(self.database, |image| image.database), ..self }
     }
 
+    /// It, of the database `id` whose files its directory gave up, if its
+    /// mark names one, so the log it keeps names it still (RULES.md D3620).
+    fn remade(self, id: Option<[u8; DATABASE_ID_BYTES]>) -> Place<'a> {
+        Place { database: id.unwrap_or(self.database), ..self }
+    }
+
     /// It as its stores see it, its log its database's.
     fn store(&self) -> StorePlace<'_> {
         StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events).owned_by(Owner::log_of(self.database))
@@ -396,7 +402,7 @@ impl Database {
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
             let place = Place::new(fs, dir, snapshot.layout(&snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
-            return self.create_files(&place, &started, mode);
+            return self.create_files(place, &started, mode);
         };
         let image = running::as_left(fs, dir, found.last().map(|record| Image::decode(&record, &snapshot.types)).transpose()?)?;
         let recorded = |name: &str| image.as_ref().and_then(|i| i.snapshot.setting(name)).cloned();
