@@ -42765,7 +42765,15 @@ SQLSTATE TBS01, a state of Turborel's class beside a removed member's
 TBR04 (D3331), so a client tells it apart and connects to the newer
 opener. Reads are refused because the cache may hold any page the newer
 opener has since changed, and no read can tell which. The database
-serves nothing until it is stopped. A lock of a directory keeps its
+serves nothing until it is stopped, its Information Schema views
+included, as a removed member serves none of its own either. So a
+fenced database is seen by its `fenced` event, the server's log, and,
+when it is served beside a server's default, by the default's
+INFORMATION_SCHEMA.DATABASES, whose STORE_STATE asks the same test as
+SERVER's (D1551). The server's test serves a database on a store beside
+the default, fences it, and reads FENCED there while the fenced
+database's own SERVER read is refused with TBS01
+(`server/test/databases.rs`). A lock of a directory keeps its
 meaning, as a crashed test process's lock taken over leaves the old
 handle's reads to the tests that use them. The integration tests open
 one store twice, commit on the first after the second claimed it, read
@@ -42787,7 +42795,8 @@ once its upload is finished, an abandoned one not, and the bytes put are
 those written to uploads. The counts begin as the file system is made
 and are not kept. STORE_STATE asks the lock's test as it is read, so a
 row read as the claim is lost shows FENCED, though no statement runs on
-such a database after (D3541). `Database::counted` gives the same as
+such a database after, and the default's DATABASES shows it from then
+on (D3541). `Database::counted` gives the same as
 `DatabaseCounts::store` and `store_state`. The unit tests count a
 store's calls and the cache's finds, and the server's test reads the
 columns of a database on a store and of one off it

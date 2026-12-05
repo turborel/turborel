@@ -185,11 +185,15 @@ impl Database {
             bytes_on_disk: st.as_ref().and_then(|st| st.files.counted_on_disk()),
             since: st.as_ref().map(|st| st.ran.counts_since.get()),
             store: self.background().backups.store_counts(),
-            store_state: st
-                .as_ref()
-                .filter(|st| st.files.holds_claim())
-                .map(|st| if st.files.confirm_held() { StoreState::Holding } else { StoreState::Fenced }),
+            store_state: st.as_deref().and_then(store_state_of),
         }
+    }
+
+    /// \[EXTENSION\] Whether it holds its claim of its store's space, none
+    /// off a store or once closed, as SERVER and the default's DATABASES
+    /// show it (RULES.md D3541).
+    pub fn store_state(&self) -> Option<StoreState> {
+        self.snapshot().ok().as_deref().and_then(store_state_of)
     }
 
     /// \[DESIGN\] Its sessions read the CPU clock once in each `every`, on
@@ -221,4 +225,9 @@ impl Counting {
     pub fn now(&self) -> Option<DatabaseCounts> {
         self.0.upgrade().map(|db| db.counted())
     }
+}
+
+/// Whether `st` holds its claim of its store's space, none off a store.
+fn store_state_of(st: &super::State) -> Option<StoreState> {
+    st.files.holds_claim().then(|| if st.files.confirm_held() { StoreState::Holding } else { StoreState::Fenced })
 }

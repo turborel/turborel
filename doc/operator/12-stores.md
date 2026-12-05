@@ -36,9 +36,12 @@ From the moment it learns, by either way, it tells the `fenced` event
 once ([Diagnostics](08-diagnostics.md)) and refuses every statement,
 reads too, with SQLCODE -917 and SQLSTATE TBS01, as its cache may hold
 what the newer opener has changed since. It serves nothing more until
-it is stopped. SERVER's STORE_STATE is HOLDING while the database holds
-its directory, and FENCED in a row read as the claim was found lost,
-after which no statement runs to read it.
+it is stopped. Its SERVER view is refused with the rest, as a removed
+member's is. SERVER's STORE_STATE is HOLDING while the database holds
+its directory. A fenced database is seen by its `fenced` event and the
+server's log, and, when it is served beside a server's default, by the
+default's owner in INFORMATION_SCHEMA.DATABASES, whose STORE_STATE reads
+FENCED ([Several databases in one server](03-databases.md#several-databases-in-one-server)).
 
 | Setting | Takes effect | What it says |
 |---|---|---|
@@ -160,6 +163,9 @@ INFORMATION_SCHEMA.SERVER shows, of a database kept in a store, whether
 it holds its directory, the bytes its cache holds with its hits and
 misses, and the objects it read, put, listed and removed with the bytes
 put ([The server's counts](11-monitoring.md#the-servers-counts)).
+INFORMATION_SCHEMA.DATABASES on a server's default shows the same claim
+of each database served beside it, HOLDING or FENCED, so a database
+fenced, which reads nothing of its own, is seen from the default.
 
 INFORMATION_SCHEMA.RETAINED_HISTORY shows the bytes the store keeps of
 the database's history, the checkpoints kept but the newest in

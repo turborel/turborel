@@ -5,7 +5,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 18] = [
+pub const STORES: [Mutation; 19] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -188,5 +188,15 @@ pub const STORES: [Mutation; 18] = [
         replacement: "",
         integration: &[],
         unit: &["disk::store::cache::tests::the_cache_counts_its_hits_and_misses"],
+    },
+    Mutation {
+        name: "databases-store-state-unshown",
+        package: Package::Server,
+        breaks: "the default's DATABASES shows no claim of a database on a store, so one fenced is seen nowhere (D3541)",
+        file: "server/src/databases/table.rs",
+        original: "None, served.db.store_state()),",
+        replacement: "None, None),",
+        integration: &["databases::the_default_shows_a_database_fenced_that_refuses_its_own_reads"],
+        unit: &[],
     },
 ];
