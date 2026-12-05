@@ -133,9 +133,7 @@ fn a_range_is_copied_as_a_range_as_of_each_kind_of_point() {
     committed(&one.1, false, &[3]);
     let points = ["", &format!("AS OF POSITION {}", at.0), "AS OF RESTORE POINT TWO", &format!("AS OF TIMESTAMP '{}'", created[0])];
     for (range, point) in (7_u64..).zip(points) {
-        as_owner(&one.1, &format!("CREATE DATABASE COPY 'range{range}' {point}")).unwrap();
-        assert!(eventually(|| c.pages.replayed(range).is_some()), "range {range} is kept: {:?}", c.pages.failure(range));
-        assert!(c.logs.iter().all(|(node, _)| node.groups().contains(&range)), "range {range} has its own group");
+        copied(&c, &one.1, range, point);
     }
     let named = crate::settings::text(&c.page_db, crate::settings::cluster::RANGES);
     assert_eq!(named, "1,7,8,9,10", "the page node names each copy");
@@ -154,7 +152,22 @@ fn a_range_is_copied_as_a_range_as_of_each_kind_of_point() {
     let eleven = c.writer(11);
     assert_eq!(held(&eleven.1).unwrap(), ["1", "2", "3", "70"], "a copy of a copy");
     stopped(eleven);
+    refused_then_dropped(&c, one, seven);
+    c.stop();
+}
 
+/// Range `range` made a copy of `db`'s range as of `point`, kept by the
+/// page node with a group of its own on every log node.
+fn copied(c: &Cluster, db: &Database, range: u64, point: &str) {
+    as_owner(db, &format!("CREATE DATABASE COPY 'range{range}' {point}")).unwrap();
+    assert!(eventually(|| c.pages.replayed(range).is_some()), "range {range} is kept: {:?}", c.pages.failure(range));
+    assert!(c.logs.iter().all(|(node, _)| node.groups().contains(&range)), "range {range} has its own group");
+}
+
+/// Of range 1's writer `one` and its copy range 7's `seven`, a copy as a
+/// range kept already and one named by no range refused, range 1 not
+/// dropped while ranges 7 to 11 are its copies, and dropped after them.
+fn refused_then_dropped(c: &Cluster, one: (ComputeNode, Database), seven: (ComputeNode, Database)) {
     let again = as_owner(&one.1, "CREATE DATABASE COPY 'range7'").unwrap_err();
     assert!(again.msg.contains("kept by this page node already"), "{again}");
     let local = as_owner(&one.1, "CREATE DATABASE COPY 'copies/monday'").unwrap_err();
@@ -172,7 +185,6 @@ fn a_range_is_copied_as_a_range_as_of_each_kind_of_point() {
     assert_eq!(kept_copies(1), Some(0), "every pin is let go");
     assert!(c.pages.drop_range(1).unwrap(), "range 1 is dropped after its copies");
     stopped(one);
-    c.stop();
 }
 
 /// Verifies: [EXTENSION] RULES.md D3731. A copy of range 1 cut short at
@@ -200,15 +212,15 @@ fn a_copy_cut_short_is_undone_and_made_again() {
     c.pages.let_go(23);
     c.page_db.set_setting(crate::settings::cluster::RANGES, &Value::Char("1".into())).unwrap();
     assert!(eventually(|| c.pages.replayed(1).is_some()), "range 1 is opened again: {:?}", c.pages.failure(1));
-    let one = c.writer(1);
+    let writer = c.writer(1);
     for range in [21_u64, 22, 23] {
-        as_owner(&one.1, &format!("CREATE DATABASE COPY 'range{range}'")).unwrap();
+        as_owner(&writer.1, &format!("CREATE DATABASE COPY 'range{range}'")).unwrap();
         let copy = c.writer(range);
         assert_eq!(held(&copy.1).unwrap(), ["1", "2"], "range {range} made again whole");
         stopped(copy);
     }
     assert_eq!(c.pages.database(1).unwrap().copies().unwrap().len(), 3, "one pin each, none left of the copies cut short");
-    stopped(one);
+    stopped(writer);
     c.stop();
 }
 

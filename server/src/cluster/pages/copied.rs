@@ -248,7 +248,7 @@ pub(crate) mod cut {
     /// Fails as a crash at `step` of the copy as range `range` would, once,
     /// if it is to be cut there.
     pub(super) fn point(range: u64, step: Step) -> Result<()> {
-        let mut cuts = CUTS.lock().unwrap();
+        let mut cuts = CUTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if cuts.get(&range) == Some(&step) {
             cuts.remove(&range);
             return Err(SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3731: the copy as range {range} was {CUT}")));

@@ -194,14 +194,9 @@ mod tests {
         fn admits_copy(&self) -> Result<()> {
             Err(crate::error::SqlError::new(crate::error::Code::Unsupported, "keeps no copy"))
         }
-        fn copy_elsewhere(
-            &self,
-            _dir: &std::path::Path,
-            copy: &std::path::Path,
-            _target: &crate::backup::seed::RecoveryTarget,
-        ) -> Option<Result<crate::db::backup::CopyReport>> {
+        fn copy_elsewhere(&self, _dir: &Path, copy: &Path, _target: &RecoveryTarget) -> Option<Result<crate::db::backup::CopyReport>> {
             let made = crate::db::backup::CopyReport { checkpoint: Lsn(1), branch: Lsn(2), records: 3, timeline: 4 };
-            (copy == std::path::Path::new("/elsewhere")).then_some(Ok(made))
+            (copy == Path::new("/elsewhere")).then_some(Ok(made))
         }
         fn keeps_history(&self) -> bool {
             false
