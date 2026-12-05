@@ -88,7 +88,10 @@ to the file system's cache. A record whose position is written again
 while its sync flies waits for the next sync, since the record written
 again may not be durable yet (D1636). A retention is made durable by the
 next sync, which then cuts the log, so no sync waits under the lock for
-it (D1637).
+it (D1637). The cut never takes the journal's last state, which is
+written again past it when it would, nor the mark of the first record
+kept, so a member made again after its whole group stopped at once
+knows its view without asking the others (D3500).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
