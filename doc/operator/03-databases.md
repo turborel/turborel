@@ -196,6 +196,17 @@ of them never written, are cut with what follows them, as the system
 may write a file's last pages in any order before the database syncs
 it.
 
+The catalog is kept in `catalog.0` or `catalog.1`. Once the one in use
+holds CATALOG.COMPACT_AFTER_IMAGES images, the next goes alone to the
+other, made anew, and the first is removed once the new one is synced.
+A crash during that switch may leave the new file empty, or shorter
+than a block file's header. Such a file holds nothing yet, and the
+other still holds the whole catalog, so opening removes it and goes on.
+A catalog file found alone that is too short to be a block file, or a
+catalog file longer than that which is not one, is damage, not a switch
+cut short. Opening then fails with SQLCODE -916 naming the file, and
+nothing is removed.
+
 If a sync of the log fails as the database runs, the system may have
 lost what the log held, and a sync tried again may succeed without it.
 So the log syncs nothing more, and the database takes no change until it
