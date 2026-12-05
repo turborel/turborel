@@ -112,8 +112,11 @@ impl Settings {
     /// saying why each was not kept, of the last one's SQLSTATE where
     /// that was a refusal of the user (class 28). SQLSTATE 28000 before
     /// any connection, for a channel binding required by a mechanism that
-    /// binds none.
+    /// binds none. SQLSTATE 08001 before any connection, for an
+    /// `application_name` past a connection attribute's bounds (RULES.md
+    /// D3532).
     pub fn connect(&self) -> Result<Connected> {
+        self.offer().bounded()?;
         let began = Instant::now();
         let mut wait = Duration::ZERO;
         loop {
