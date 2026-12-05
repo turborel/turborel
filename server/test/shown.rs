@@ -1,8 +1,15 @@
 //! What a server shows of itself (RULES.md D42, D520). It shows its
 //! connections in INFORMATION_SCHEMA.CONNECTIONS, and its counts in
-//! INFORMATION_SCHEMA.SERVER, to the database's owner.
+//! INFORMATION_SCHEMA.SERVER, to the database's owner, with a store's
+//! claim and counts of a database kept on one (RULES.md D3542).
 
-use turborel::db::Database;
+use std::sync::Arc;
+
+use turborel::backup::{BackupTarget, MemoryTarget};
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::value::Value;
 use turborel_client::connection::{self, Trust};
 use turborel_server::settings::{MAX_CONNECTIONS, SOCKET};
@@ -170,4 +177,33 @@ fn a_server_shows_the_targets_of_backups() {
     db.set_setting("BACKUP.TARGETS", &Value::Char("/srv/backups; memory:kept".into())).unwrap();
     assert_eq!(rows(&owner.query(shown).unwrap()), ["[/srv/backups; memory:kept]"], "as it holds now");
     assert_eq!(rows(&other.query(shown).unwrap()), Vec::<String>::new(), "not the owner");
+}
+
+/// Verifies: [DESIGN] RULES.md D3541, D3542. INFORMATION_SCHEMA.SERVER
+/// shows the owner of a database kept on a store that it holds its claim,
+/// HOLDING, and what the store counted, the objects put and listed and the
+/// bytes put among them. Off a store each of those columns is NULL.
+#[test]
+fn a_server_shows_its_stores_claim_and_counts() {
+    let owned = |db: &Database| {
+        db.create_user("OWNER", b"x").unwrap();
+        db.set_owner("OWNER").unwrap();
+    };
+    let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:shown"));
+    let options = StoreOptions { cache_bytes: 1 << 20, local: Arc::new(MemoryFileSystem::new()), budget: None };
+    let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(store, options).unwrap());
+    let db = Database::new();
+    db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
+    owned(&db);
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    let server = start(&db, &[]);
+    let shown = "SELECT COALESCE(STORE_STATE, 'NONE'), \
+                 CASE WHEN STORE_PUTS > 0 AND STORE_BYTES_PUT > 0 AND STORE_LISTS > 0 AND STORE_CACHE_BYTES >= 0 \
+                      AND STORE_GETS >= 0 AND STORE_DELETES >= 0 AND STORE_CACHE_HITS >= 0 AND STORE_CACHE_MISSES >= 0 \
+                      THEN 'COUNTED' ELSE 'NULL' END FROM INFORMATION_SCHEMA.SERVER";
+    assert_eq!(rows(&server.connect("OWNER").query(shown).unwrap()), ["HOLDING,COUNTED"]);
+    let plain = Database::new();
+    owned(&plain);
+    let off = start(&plain, &[]);
+    assert_eq!(rows(&off.connect("OWNER").query(shown).unwrap()), ["NONE,NULL"], "off a store");
 }

@@ -1,11 +1,11 @@
 //! Mutations of a database's files in a store and of its copies
-//! (RULES.md R-TEST-9, D1530 to D1546, D2720, D2721), each breaking one mechanism.
+//! (RULES.md R-TEST-9, D1530 to D1546, D2720, D2721, D3540 to D3542), each breaking one mechanism.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 12] = [
+pub const STORES: [Mutation; 18] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -125,5 +125,68 @@ pub const STORES: [Mutation; 12] = [
         replacement: "            && false",
         integration: &[],
         unit: &["engine::rows::undo::tests::a_new_life_of_the_undo_store_is_never_read_for_an_earlier_one"],
+    },
+    Mutation {
+        name: "store-look-takes-newer-as-own",
+        package: Package::Core,
+        breaks: "a claimant's look takes a newer claimant's manifest for its own commit, and is never fenced by it (D3540)",
+        file: "src/disk/store/space.rs",
+        original: "        if Manifest::decode(name, &get(shared, name)?)?.epoch == self.epoch {",
+        replacement: "        if true {",
+        integration: &[],
+        unit: &["disk::store::space::tests::a_look_at_the_manifests_finds_a_newer_claimant"],
+    },
+    Mutation {
+        name: "store-look-fences-nothing",
+        package: Package::Core,
+        breaks: "a claimant's look that finds a newer claimant leaves its space unfenced (D3540)",
+        file: "src/disk/store/space.rs",
+        original: "        self.fenced.store(true, Ordering::Release);\n        Ok(false)",
+        replacement: "        Ok(false)",
+        integration: &[],
+        unit: &["disk::store::space::tests::a_look_at_the_manifests_finds_a_newer_claimant"],
+    },
+    Mutation {
+        name: "claim-lost-serves-on",
+        package: Package::Core,
+        breaks: "a database whose store claim was found lost goes on serving reads from its cache (D3541)",
+        file: "src/files/fence.rs",
+        original: "        if !self.claim_lost() {",
+        replacement: "        if true {",
+        integration: &[
+            "store::claims::a_fenced_opener_refuses_reads_and_writes_after_its_commit",
+            "store::claims::an_idle_opener_learns_it_is_fenced_by_its_look",
+        ],
+        unit: &[],
+    },
+    Mutation {
+        name: "claim-lost-told-each-time",
+        package: Package::Core,
+        breaks: "the `fenced` event is told at each finding of the claim lost, not once (D3541)",
+        file: "src/files/fence.rs",
+        original: " && !self.lock.lost.swap(true, Ordering::AcqRel) {",
+        replacement: " && { self.lock.lost.store(true, Ordering::Release); true } {",
+        integration: &["store::claims::a_fenced_opener_refuses_reads_and_writes_after_its_commit"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-put-uncounted",
+        package: Package::Core,
+        breaks: "an object put whole is not counted in STORE_PUTS (D3542)",
+        file: "src/disk/store/counts.rs",
+        original: "        self.inner.finish(upload)?;\n        add(&self.calls.puts, 1);",
+        replacement: "        self.inner.finish(upload)?;",
+        integration: &[],
+        unit: &["disk::store::counts::tests::a_stores_calls_are_counted"],
+    },
+    Mutation {
+        name: "store-cache-hit-uncounted",
+        package: Package::Core,
+        breaks: "a find the store's cache holds is not counted in STORE_CACHE_HITS (D3542)",
+        file: "src/disk/store/cache.rs",
+        original: "            slots.hits = slots.hits.saturating_add(1);",
+        replacement: "",
+        integration: &[],
+        unit: &["disk::store::cache::tests::the_cache_counts_its_hits_and_misses"],
     },
 ];

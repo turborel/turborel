@@ -1398,6 +1398,9 @@ as the core of its verification approach (§8).
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
+| D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
+| D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
 
 ### The project
 
@@ -42709,6 +42712,86 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3540. A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there
+
+A claimant learned it was fenced only as its next commit found the
+manifest's number taken (D1534). One that committed nothing never
+learned it, and served reads from its cache of a state the newer opener
+had moved past. Now the job `turborel-fence`, asked for as a database
+on a store opens, lists the space's manifests each STORAGE.FENCE_CHECK_MS
+(`Space::confirm`, `Versions::confirm_claim`). A manifest numbered past
+its last commit's is read, and if its epoch is another's the space is
+fenced. One of its own epoch is its own commit, put and not yet taken as
+durable, so the look takes no turn of the commits. The job then asks the
+file manager whether the lock is held, which notes the claim lost
+(D3541), and asks to run no more. While the claim holds it asks again a
+period later, by the setting as it is then.
+
+The period is derived, not measured, as nothing about the database
+moves its best value. It bounds how long an idle claimant may serve a
+read after another claimed its space, and costs one listing a period,
+with a read only when a manifest is past its own. At a second that is
+86,400 listings a day of one prefix, far within what an object store
+serves, and a client moving to the newer opener spends about that long
+connecting and logging in, so few stale reads come past it. Each halving
+of the period doubles the listings for a window that the client's own
+move already spans. The setting takes from a millisecond, for a test or
+an operator who pays for listings to shorten the window, and is the
+database's, read at each look. A compute node of a cluster lists only
+its own manifests past the one it pinned, so its look always holds
+(D3107). The test of the space claims it twice and looks
+(`disk/store/space.rs`), and the integration test opens one store twice
+and waits for the idle first opener to refuse a read
+(`test/integration/store/claims.rs`).
+
+#### D3541. A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt
+
+A fenced claimant refused its writes (D56, D1534) but went on serving
+reads from its cache, so a client that never wrote read a state another
+opener had changed. Its next commit found the manifest's number taken,
+and since a failed sync of the log leaves every commit after it in doubt
+(D441), it was answered SQLCODE -922, SQLSTATE 08007, with the store's
+-915 beneath, though the manual said -915. That answer stays, as a
+failed sync is in doubt whatever its cause, and the manual now says so.
+
+The file manager notes a lock of a file system that keeps versions as a
+store's claim. The claim is found lost by a change the fence refuses, by
+a sync that fails, which then asks the lock's test, or by the fence job
+(D3540). The first finding tells `Event::Fenced`, a warning, once. From
+then on every call of every session is refused as it enters, by one
+flag read on the registry the snapshot holds, with SQLCODE -917 and
+SQLSTATE TBS01, a state of Turborel's class beside a removed member's
+TBR04 (D3331), so a client tells it apart and connects to the newer
+opener. Reads are refused because the cache may hold any page the newer
+opener has since changed, and no read can tell which. The database
+serves nothing until it is stopped. A lock of a directory keeps its
+meaning, as a crashed test process's lock taken over leaves the old
+handle's reads to the tests that use them. The integration tests open
+one store twice, commit on the first after the second claimed it, read
+08007, then TBS01 for a read and a write of any session, and the event
+once (`test/integration/store/claims.rs`).
+
+#### D3542. INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed
+
+An operator of a database on a store had no count of what the store
+did, nor of whether the database still held it. SERVER now shows
+STORE_STATE, HOLDING or FENCED, and STORE_CACHE_BYTES,
+STORE_CACHE_HITS, STORE_CACHE_MISSES, STORE_GETS, STORE_PUTS,
+STORE_BYTES_PUT, STORE_LISTS and STORE_DELETES, each NULL off a store.
+The file system wraps its store in `Counted`, each of whose calls adds
+to an atomic of its own with no lock, a cost lost beside the call of the
+store it counts (`disk/store/counts.rs`). The cache counts its hits and
+misses under the lock its find takes already. A put counts
+once its upload is finished, an abandoned one not, and the bytes put are
+those written to uploads. The counts begin as the file system is made
+and are not kept. STORE_STATE asks the lock's test as it is read, so a
+row read as the claim is lost shows FENCED, though no statement runs on
+such a database after (D3541). `Database::counted` gives the same as
+`DatabaseCounts::store` and `store_state`. The unit tests count a
+store's calls and the cache's finds, and the server's test reads the
+columns of a database on a store and of one off it
+(`server/test/shown.rs`).
 
 ## 2. Project layout
 

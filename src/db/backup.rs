@@ -139,6 +139,52 @@ impl Backups {
         let (fs, dir) = (&files.dir.0, &files.dir.1);
         fs.versions().map_or(Ok(()), |versions| versions.count_history(dir))
     }
+
+    /// \[EXTENSION\] What the store the database open is kept on counted
+    /// of its work, none if it is closed or not on a store (RULES.md D3542).
+    pub(crate) fn store_counts(&self) -> Option<crate::disk::store::StoreCounts> {
+        let files = lock_builtin(&self.files).upgrade()?;
+        files.dir.0.versions().map(crate::disk::store::Versions::counts)
+    }
+
+    /// \[DESIGN\] Whether the database open still holds the claim of its
+    /// store's space, by a look at the newest manifest (RULES.md D3540). A
+    /// database closed or not on a store loses none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read; -916 if the manifest read
+    /// is damaged.
+    pub(crate) fn confirm_claim(&self) -> Result<bool> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(true) };
+        let (fs, dir) = (&files.dir.0, &files.dir.1);
+        fs.versions().map_or(Ok(true), |versions| versions.confirm_claim(dir))
+    }
+}
+
+impl super::Database {
+    /// \[DESIGN\] The fence job's look (RULES.md D3540). It looks at the
+    /// store whether the database still holds its claim, and once it does
+    /// not, the file manager notes the claim lost, so every statement is
+    /// refused and `fenced` told, and the job asks to look no more. While
+    /// it holds the claim, the job asks to look again STORAGE.FENCE_CHECK_MS
+    /// later, as the setting is then.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; else as `confirm_claim`.
+    pub(in crate::db) fn check_fence(&self) -> Result<Option<std::time::Duration>> {
+        let st = self.snapshot()?;
+        // The store's look fences its space, and the lock's test then says
+        // so to the file manager, which notes the claim lost.
+        let claimed = self.background().backups.confirm_claim()?;
+        let held = st.files.confirm_held();
+        if !claimed || !held {
+            return Ok(None);
+        }
+        let period = u64::try_from(st.settings.integer(crate::settings::STORAGE_FENCE_CHECK_MS)).unwrap_or(1);
+        Ok(Some(std::time::Duration::from_millis(period)))
+    }
 }
 
 /// \[EXTENSION\] The first position of the log a checkpoint keeps, as the

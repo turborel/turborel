@@ -199,7 +199,7 @@ pub(crate) use users::{logged, put_logged, statement_log_change};
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
-pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
+pub use database::{Counting, Database, DatabaseCounts, EndedCounts, StoreState, TransactionsEnded};
 pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
@@ -473,13 +473,14 @@ impl Session {
 
     /// Starts a call. It marks the session busy and takes the current
     /// snapshot. A retired database, its replica removed from its group,
-    /// serves no call (RULES.md D57).
+    /// serves no call (RULES.md D57), nor one whose store claim was found
+    /// lost (RULES.md D3541).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if a call on this session is already running (a plug-in
     /// called back into it), or a lock is poisoned; -917 if the database
-    /// is retired.
+    /// is retired or fenced.
     fn enter(&self) -> Result<Call<'_>> {
         let already_busy = self.busy.replace(true);
         if already_busy {

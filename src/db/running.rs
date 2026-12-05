@@ -40,12 +40,13 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 if the database is retired; a definition its
-    /// transaction changed no longer applies.
+    /// SQLCODE -917 if the database is retired, or its store claim was
+    /// found lost (RULES.md D3541); a definition its transaction changed no
+    /// longer applies.
     pub(super) fn current_state(&self) -> Result<Arc<State>> {
         let retired = |st: Arc<State>| match st.tx.held() {
             Some(crate::txn::Held::Retired) => Err(crate::txn::Held::Retired.refusal()),
-            Some(crate::txn::Held::Following | crate::txn::Held::Deposed) | None => Ok(st),
+            Some(crate::txn::Held::Following | crate::txn::Held::Deposed) | None => st.files.refuse_if_claim_lost().map(|()| st),
         };
         let published = self.db.refuse_earlier(self.service).and_then(|()| self.own_snapshot()).and_then(retired)?;
         Ok(self.with_injected(self.with_own(self.with_temporaries(self.definitions(published)?))))
