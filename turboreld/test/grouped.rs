@@ -90,7 +90,8 @@ fn a_program_grows_to_three_and_its_clients_connect_again() {
     others.push(running(config(&line(&scratch, (3, &ports), &pki))));
     assert!(done_at(&first, "INSERT INTO T VALUES (3)") && done_at(&first, "COMMIT WORK"));
     for other in &others {
-        assert!(eventually(|| rows_at(other, "X", read) == ["1", "2", "3"]));
+        let joined = eventually(|| rows_now(other, read) == ["1", "2", "3"]);
+        assert!(joined, "each joined; the nodes told:\n{}", told_by(&scratch, &[1, 2, 3]));
     }
     let shown = "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER";
     assert!(eventually(|| rows_at(&first, "OWNER", shown) == ["1", "2", "3"]));
@@ -137,36 +138,43 @@ fn a_program_made_a_group_in_place_is_taken_out_and_grows_back() {
     drop(owner.terminate());
     let second = running(config(&line(&scratch, (2, &ports[..2]), &pki)));
     let read = "SELECT K FROM T ORDER BY K";
-    assert!(eventually(|| rows_at(&second, "X", read) == ["1", "2"]), "member 2 joined");
+    let joined = eventually(|| rows_now(&second, read) == ["1", "2"]);
+    assert!(joined, "member 2 joined; the nodes told:\n{}", told_by(&scratch, &[1, 2]));
     stop(second);
     stop(first);
 
     taken_out(&first_line).unwrap();
     let again = running(config(&first_line));
-    assert!(eventually(|| rows_at(&again, "X", read) == ["1", "2"]), "the group of one holds every row");
+    let held = eventually(|| rows_now(&again, read) == ["1", "2"]);
+    assert!(held, "the group of one holds every row; it told:\n{}", told_by(&scratch, &[1]));
     assert!(done_at(&again, "INSERT INTO X.T VALUES (3)") && done_at(&again, "COMMIT WORK"));
     let three = [(1, ports[0]), (3, ports[2]), (4, ports[3])];
     assert!(!owned_once(&again, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", named(&three))), "two may not join at once");
     let back = [(1, ports[0]), (3, ports[2])];
     assert!(owned(&again, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", named(&back))));
     let third = running(config(&member_line(&scratch, (3, &back), &pki)));
-    let joined = eventually(|| rows_unless_refused(&third, "X", read) == ["1", "2", "3"]);
-    assert!(joined, "member 3 joined:\n{}", told_by(&scratch, &[1, 3]));
+    let joined = eventually(|| rows_now(&third, read) == ["1", "2", "3"]);
+    assert!(joined, "member 3 joined; the nodes told:\n{}", told_by(&scratch, &[1, 3]));
     stop(third);
     stop(again);
 }
 
-/// The rows of `sql` at `running` as `user`, none while a login is refused.
-fn rows_unless_refused(running: &Running, user: &str, sql: &str) -> Vec<String> {
+/// The rows of `sql` at `running` as X, tried once, none if the login or
+/// the query is refused. A member joining refuses logins while it installs
+/// its group's state, as its database is opened again (SQLSTATE 08T02), and
+/// holds no rows before. So a test waits on these alone, within one bound,
+/// and a member that never joins fails the test with what the nodes told,
+/// not the panic of a login refused past a bound of its own.
+fn rows_now(running: &Running, sql: &str) -> Vec<String> {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
-    let Ok(mut c) = turborel_client::connection::connect(at, user, &mut turborel_client::connection::Trust) else { return Vec::new() };
+    let Ok(mut c) = turborel_client::connection::connect(at, "X", &mut turborel_client::connection::Trust) else { return Vec::new() };
     let found = c.query(sql).map(|o| turborel_test_support::client::rows(&o)).unwrap_or_default();
     drop(c.terminate());
     found
 }
 
-/// What the diagnostics logs of the nodes `nodes` told, for a test that
-/// fails to say why.
+/// Every line the diagnostics logs of the nodes `nodes` hold, for a test
+/// that fails to say why.
 fn told_by(scratch: &Scratch, nodes: &[usize]) -> String {
     let mut lines = Vec::new();
     for n in nodes {
