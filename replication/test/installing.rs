@@ -13,12 +13,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, ExportedFile, OpenOptions, RECORDS_FILE, Standby, StateSource, decode_records};
+use turborel::db::{Database, ExportedFile, LogStorage, OpenOptions, OpenedLog, RECORDS_FILE, Standby, StateSource, StorePlace, decode_records};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::files::REMADE;
-use turborel::log::{Log, Lsn};
+use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel_replication::driver::{Inbox, StateRefusal, Watch};
 use turborel_replication::{
@@ -446,11 +446,40 @@ fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
     assert!(has_catalog() && !fs.exists(&mark).unwrap(), "made anew, the mark taken out");
 }
 
-/// A database of `fs` at `dir` whose checkpoint was taken while a
-/// transaction was open, so its export carries the records from that
-/// transaction's first. It holds 150 rows committed by then.
+/// A log storage giving one log in memory, whose positions follow each
+/// other as a group's do.
+struct Given(Arc<MemoryLog>);
+
+impl LogStorage for Given {
+    fn name(&self) -> &'static str {
+        "given"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        Ok(Arc::clone(&self.0) as Arc<dyn Log>)
+    }
+}
+
+/// A database of `fs` at `dir`, its log's positions following each other
+/// as a group's do, whose checkpoint was taken while a transaction was
+/// open, so its export carries the records from that transaction's first.
+/// It holds 150 rows committed by then.
 fn open_at_checkpoint(fs: &Arc<dyn FileSystem>, dir: &str) -> Database {
-    let db = filled(fs, dir, 100_i32);
+    let db = Database::new();
+    db.set_log_storage(Box::new(Given(Arc::new(MemoryLog::new())))).unwrap();
+    db.open_files(fs, Path::new(dir), &OpenOptions::default()).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, S CHAR(200))").unwrap();
+    let filling = db.session("APP");
+    for k in 0_i32..100_i32 {
+        filling.run(&format!("INSERT INTO T VALUES ({k}, 'row {k}')")).unwrap();
+    }
+    filling.commit().unwrap();
+    drop(filling);
     let open = db.session("APP");
     for k in 1000_i32..1050_i32 {
         open.run(&format!("INSERT INTO T VALUES ({k}, 'open {k}')")).unwrap();
@@ -496,7 +525,7 @@ fn a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_beg
     let source = open_at_checkpoint(&fs, "/source");
     let (holds, through) = carried(&mut *source.export().unwrap());
     assert!(through.0 > holds.0 + 2, "the export carries records: {holds:?} to {through:?}");
-    let first = Lsn(holds.0 + (through.0 - holds.0) / 2);
+    let first = Lsn(holds.0.midpoint(through.0));
     let f = Fetcher::new(first);
     f.fetch(&mut *source.export().unwrap());
     f.driver.carry_out(&f.db).unwrap();
