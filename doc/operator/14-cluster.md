@@ -58,6 +58,30 @@ ticks every REPLICATION.TICK_MS, which sets how soon a log node that
 stopped is given up. Each setting is in
 [Appendix C](../appendix/c-settings.md).
 
+## Certificates bound to ranges
+
+A node's certificate may bind it to ranges. Each subject alternative
+name that is a uniform resource identifier `turborel:range:N` binds its
+holder to range N, and a certificate may list several. One that lists
+none serves every range, as a log node's does, so a cluster whose
+certificates name no range works as before.
+
+```text
+subjectAltName = DNS:compute1, URI:turborel:range:1
+```
+
+A log or page node takes a request of a range only if the certificate
+of the node asking and its own both bind it. So a compute node issued
+for range 1 cannot claim, write or read range 2, and a page node issued
+for ranges 1 and 2 keeps no other. A request refused so fails with
+SQLSTATE 28T02, saying whether the asker's certificate or the node's
+own does not bind the range. A page or compute node whose own
+certificate does not bind each range of its CLUSTER.RANGES refuses to
+start with the same SQLSTATE, naming the range. A name of the scheme
+that is no range number binds to nothing, so a mistake in a
+certificate refuses rather than widens what its holder may do. With
+REPLICATION.TLS OFF no certificate is presented and nothing is bound.
+
 ## Starting a cluster
 
 The log nodes start first, then the page node, then the compute nodes.
@@ -137,15 +161,12 @@ with what that target's newest backup holds, recovered through
 CLUSTER.SEED_ARCHIVE's records past it to their end, as a restore by
 `turboreld --restore` is ([Backups](10-backups.md)). So a database of
 its own is moved into a cluster as one of its ranges, its archive
-bringing the range to its last commit. The page node restores it in its
-memory, copies it into its store, writes the restore's own records to
-the range's log, and only then opens the range, which shows SEEDING meanwhile. A compute
+bringing the range to its last commit. The page node restores it into
+its store, writes the restore's own records to the range's log, and
+only then opens the range, which shows SEEDING meanwhile. A compute
 node waits for the range to be open before it claims it.
 
-The page node's memory holds the restored database while it is
-copied, so a database larger than that memory is seeded on a page node
-given more memory, and the range is then moved to another page node,
-let go by the first and taken on by the other. A seed reads its backup and archive with Turborel's built-in encodings
+A seed reads its backup and archive with Turborel's built-in encodings
 and targets, as a restore from a database of nothing does, so a backup
 written through a plug-in's target or under a plug-in's encryption is
 restored first and backed up again plainly. The restore claims a new
@@ -278,6 +299,130 @@ node that cannot open a range keeps trying, logs each failure, and tells
 a compute node asking for the range why, so the compute node's own
 failure to start names the cause.
 
+## What a node shows
+
+Each node of a cluster shows what it knows of the cluster in three views
+of the Information Schema, kept as it works, so reading one asks no
+other node. A database of no cluster has none of them, as one of no
+replica group has no REPLICAS.
+
+CLUSTER_NODES has a row for each node this node knows, itself among
+them. A log node knows the log nodes, a page node the log nodes and
+itself, and a compute node the log nodes, the page nodes and itself.
+NODE_KIND is LOG, PAGES or COMPUTE. NODE_NUMBER is a log node's number
+in CLUSTER.LOG_NODES, and NULL of the others, which have none. ADDRESS
+is its host and port. IS_SELF says whether it is this node, and
+IS_CONNECTED whether this node's link to it is up, as its last request
+or frame went through. LAST_HEARD_MS is how long ago an answer or a
+frame came from it, NULL of this node and of a node never heard. RANGES
+names, by commas, the ranges it holds as far as this node knows, every
+range of a log node's on a log node, a page node's own ranges on a page
+node, and on a compute node the range it writes.
+
+CLUSTER_RANGES has a row for each range this node logs, keeps or writes.
+WRITER_ADDRESS is where the writer of the claim in force takes clients,
+and CLAIM_EPOCH that claim. LOG_PRIMARY is the log node last seen
+serving as primary of the range's group, and LOG_VIEW_NUMBER that
+group's view. PAGE_NODE is the page node keeping the range, or on a
+compute node the one it last read a page from. CHECKPOINT_POSITION is
+the position the checkpoint a compute node opened from holds the log
+through, or of the newest its page node keeps. LOG_POSITION is through
+where the range's log is known committed, or on a page node replayed.
+A column a node cannot know is NULL. A log node knows no page node or
+checkpoint, a page node no writer, claim or view, and a page node reads
+the log from whichever log node answers, so it shows no primary.
+
+STATE is SERVING when the range takes writes. On a log node a writer's
+claim of it is committed in its group, and on a page node it is
+open and followed. It is CLAIMING while a compute node claims its range
+and follows the log to its claim, before it writes. It is WAITING while
+a compute node waits to try again after its log failed, while a page
+node has not yet opened the range, and while a log node knows no claim
+of it. It is SEEDING while a page node seeds the range from a backup
+([A range seeded from a backup](#a-range-seeded-from-a-backup)). It is FENCED when a compute node finds another
+writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
+writer's. A compute node so fenced stops.
+
+On a log node CLUSTER_LOG_GROUPS has a row for each member of each
+range's group, as REPLICAS has for a replica group
+([Replication](09-replication.md#serving)). RANGE_ID and MEMBER name
+it. ROLE is PRIMARY, BACKUP or UNKNOWN in the view this node knows,
+EPOCH the group's epoch of members and VIEW_NUMBER that view, or NULL.
+LAG_LSN is, on the group's primary, the positions of the log the member
+lacks, 0 of the primary itself, and NULL on another node.
+
+They are shown as REPLICAS is. The owner of a node's database and a
+holder of REPLICATION_ADMIN see every row and column. A holder of
+MONITOR or OPERATOR sees every row with ADDRESS, WRITER_ADDRESS and
+PAGE_NODE NULL, as how the cluster is reached is the owner's to know.
+Any other user sees no row ([Monitoring](11-monitoring.md#who-sees-what)).
+
+Run by the owner on the compute node writing range 1, which takes
+clients at `compute1:7422`, its log nodes 1, 2 and 3 and one page node.
+
+```sql
+SELECT NODE_KIND, NODE_NUMBER, IS_SELF, RANGES
+    FROM INFORMATION_SCHEMA.CLUSTER_NODES ORDER BY NODE_KIND, NODE_NUMBER;
+```
+
+```
+ NODE_KIND |          NODE_NUMBER | IS_SELF | RANGES
+-----------+----------------------+---------+--------------------------------------------------------------
+ COMPUTE   |                 NULL | YES     | 1
+ LOG       |                    1 | NO      | 1
+ LOG       |                    2 | NO      | 1
+ LOG       |                    3 | NO      | 1
+ PAGES     |                 NULL | NO      | 1
+(5 rows)
+```
+
+Its range serves at its own address.
+
+```sql
+SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
+```
+
+```
+             RANGE_ID | WRITER_ADDRESS                                               | STATE
+----------------------+--------------------------------------------------------------+----------
+                    1 | compute1:7422                                                | SERVING
+(1 row)
+```
+
+A compute node keeps what it writes in memory, over the page node's
+pages, so a copy of its range made there would be lost as it stops.
+It refuses CREATE DATABASE COPY with SQLSTATE 0A000, as a range has no
+copies ([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
+
+```sql
+CREATE DATABASE COPY 'copies/monday';
+```
+
+```
+turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies (at character 21)
+```
+
+Run by the owner of log node 1's own database, it shows the same range
+and its group.
+
+```sql
+SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
+SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER BY MEMBER;
+```
+
+```
+             RANGE_ID | WRITER_ADDRESS                                               | STATE
+----------------------+--------------------------------------------------------------+----------
+                    1 | compute1:7422                                                | SERVING
+(1 row)
+             RANGE_ID |               MEMBER |                EPOCH
+----------------------+----------------------+----------------------
+                    1 |                    1 |                    0
+                    1 |                    2 |                    0
+                    1 |                    3 |                    0
+(3 rows)
+```
+
 ## A log node's storage
 
 A log node keeps each range's journal in `cluster/` of its directory,
@@ -291,6 +436,13 @@ node writing the range was making fails with it. A log node catching up stages w
 fetches within the limit too, waiting for room rather than stopping,
 and keeps at most an eighth of the limit of each range's journal behind
 its floor.
+
+A range's member on a log node that stops on a failed write of its
+journal, as a full disk or the limit makes it, is started again in place
+from its files, as a replica is
+([Replication](09-replication.md#serving)). It tries
+again, waiting twice as long each time, and rejoins its range's group
+once the disk or the limit leaves room, with no restart of the node.
 
 ## See also
 

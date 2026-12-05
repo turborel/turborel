@@ -384,7 +384,11 @@ of several hosts. 08004 and 08006 a client may retry or pass for the next
 host. 08T02 refuses a login while the database is opened again in place,
 and passes once it is open, so a client connects again on its own within
 its connect timeout, each wait twice the one before, at least as long as
-its round of the hosts took (RULES.md D2918). The server sends 08T01 while the node's operator holds the
+its round of the hosts took (RULES.md D2918). A login refused with
+53100 while the database waits for room under its STORAGE.MAX_BYTES to
+be opened again is no such moment's wait, as it lasts until an operator
+raises the limit or frees files, so a client passes to its next host and
+does not make the round again for it (RULES.md D3641). The server sends 08T01 while the node's operator holds the
 database REFUSED, once the credentials are proved, in place of Ready,
 and to a session already open in reply to its next request. The message
 is DATABASE.HOLD_MESSAGE as the operator wrote it

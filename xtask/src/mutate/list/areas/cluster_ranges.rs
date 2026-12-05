@@ -1,7 +1,8 @@
 //! The mutations of a cluster's ranges changed while it runs (RULES.md
 //! R-TEST-9, D3600 to D3606). A seed's base and rename, a group begun at a
 //! base, a drop at a log node, the settings taken and checked, a writer
-//! stopping on a range dropped and a follower's watch, each broken.
+//! pinning before it claims, a writer stopping on a range dropped and a
+//! follower's watch, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -12,7 +13,7 @@ const SEEDED: &str = "cluster::tests::seeded::a_range_is_seeded_from_a_backup_an
 
 /// Each mechanism of ranges changed live taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RANGES: [Mutation; 9] = [
+pub const CLUSTER_RANGES: [Mutation; 10] = [
     Mutation {
         name: "ranges-seed-base",
         package: Package::Server,
@@ -102,5 +103,23 @@ pub const CLUSTER_RANGES: [Mutation; 9] = [
         replacement: "            if self.watch_once() || true {",
         integration: &[],
         unit: &["cluster::tests::ranges::a_follower_serves_a_ranges_reads"],
+    },
+    Mutation {
+        name: "ranges-claim-before-pin",
+        package: Package::Server,
+        breaks: "a writer claims its range before it pins a checkpoint, so it fences a seed under way",
+        file: "server/src/cluster/compute.rs",
+        original: concat!(
+            "        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;\n",
+            "        // Asked again until a primary takes it, as the log nodes may be\n",
+            "        // choosing one; a claim taken twice is the node's own both times.\n",
+            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;\n",
+        ),
+        replacement: concat!(
+            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;\n",
+            "        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;\n",
+        ),
+        integration: &[],
+        unit: &["cluster::tests::seeded::a_writer_claims_no_range_while_it_is_seeded"],
     },
 ];

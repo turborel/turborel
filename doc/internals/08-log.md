@@ -512,7 +512,10 @@ restore with no backup named takes the newest that ended before its
 target, by the positions and times the backups and their history
 record (D1590). A backup's manifest is a stream of blocks in its
 object, a head, then each file's block and the runs of its chunks, so
-its length and counts are bounded by no block (D1629).
+its length and counts are bounded by no block (D1629). A restore
+stages the database beside its directory and renames it once whole,
+but one into a store, which renames nothing, makes it in place in the
+directory's space, marked until it is whole (9.9, D3591).
 
 The archive is the log's durable records, read through the `Log`
 contract and written out in segments (D163). A recovery to a point in
@@ -572,7 +575,7 @@ too (D1545).
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410 and D3412 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412 and D3591 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

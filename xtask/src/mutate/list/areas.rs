@@ -7,6 +7,7 @@ mod altered_tables;
 mod analyze;
 mod analyze_more;
 mod batches;
+mod bound_restores;
 mod btree;
 mod budget;
 mod bulk;
@@ -17,6 +18,7 @@ mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
 mod cluster_ranges;
+mod cluster_views;
 mod coded_hashes;
 mod commit_path;
 mod commit_stamps;
@@ -40,6 +42,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod layout_seen;
 mod memory_limit;
 mod mended_lookups;
 mod node_settings;
@@ -361,7 +364,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 44] {
+fn grouping() -> [&'static [Mutation]; 45] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -406,6 +409,7 @@ fn grouping() -> [&'static [Mutation]; 44] {
         &histories::HISTORIES,
         &histories::CLUSTER,
         &cluster_ranges::CLUSTER_RANGES,
+        &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
     ]
 }

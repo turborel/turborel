@@ -30,11 +30,19 @@
 //! client naming a range to the range's writer (`cluster/routing.rs`,
 //! RULES.md D3610).
 //!
+//! Each node shows what it knows of the cluster in INFORMATION_SCHEMA's
+//! views CLUSTER_NODES and CLUSTER_RANGES, and a log node in
+//! CLUSTER_LOG_GROUPS too (`cluster/shown.rs`, RULES.md D3551 to D3553).
+//!
 //! A node's links, to a log node or a page node, are its hub's
 //! (`replication/net/hub.rs`) and are secured by the member TLS of
 //! REPLICATION.TLS. A client's requests are the log service's messages
-//! (`turborel_replication::service`), protocol version 1.
+//! (`turborel_replication::service`), protocol version 1. A node's
+//! certificate may bind it to ranges, and a link's requests are then taken
+//! only of a range both ends' certificates bind (`cluster/bound.rs`,
+//! RULES.md D3590).
 
+pub mod bound;
 pub mod client;
 pub mod clock;
 pub mod compute;
@@ -45,6 +53,7 @@ pub mod pages;
 pub mod pages_target;
 pub mod routing;
 pub mod service_log;
+pub mod shown;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -260,17 +269,26 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; as the node fails to start.
+/// SQLCODE -910 if the settings are wrong; SQLCODE -919, SQLSTATE 28T02,
+/// if a page or compute node's or a follower's certificate does not bind
+/// its ranges (RULES.md D3590); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
     match role(db) {
         Role::None => Ok(None),
         Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
         Role::Pages => {
+            bound::own_binds(db, &kept_ranges(db)?)?;
             let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
         }
-        Role::Compute => Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?))),
-        Role::Follower => Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?))),
+        Role::Compute => {
+            bound::own_binds(db, &ranges(db)?)?;
+            Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?)))
+        }
+        Role::Follower => {
+            bound::own_binds(db, &ranges(db)?)?;
+            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?)))
+        }
     }
 }
 

@@ -6,11 +6,13 @@
 //! A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed of a
 //! range made new while it runs, so a change of any holds within a tick
 //! (RULES.md D3600, D3602, D3603).
+//! Those that name a node's address or a target are seen as a replica's
+//! members are, and CLUSTER.ROLE by everyone (RULES.md D3520).
 
 use turborel::settings::{Definition, Effect, Kind};
 use turborel::value::Value;
 
-use super::{MAX_TEXT, node, whole};
+use super::{MAX_TEXT, addressed, node, whole};
 
 /// \[EXTENSION\] What the node is of the cluster.
 pub const ROLE: &str = "CLUSTER.ROLE";
@@ -91,20 +93,20 @@ fn nodes() -> [Definition; 8] {
             Value::Char(NONE.into()),
             "What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.",
         ),
-        node(
+        addressed(
             LOG_NODES,
             text.clone(),
             empty(),
             "The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.",
         ),
-        node(
+        addressed(
             PAGE_NODES,
             text.clone(),
             empty(),
             "The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.",
         ),
         node(NODE, Kind::Integer { min: 0, max: i128::from(u32::MAX) }, whole(0), "A log node's number among CLUSTER.LOG_NODES."),
-        node(
+        addressed(
             LISTEN,
             text.clone(),
             empty(),
@@ -115,7 +117,7 @@ fn nodes() -> [Definition; 8] {
             Value::Char("1".into()),
             "The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.",
         ),
-        node(
+        addressed(
             ADDRESS,
             text,
             empty(),
@@ -163,7 +165,7 @@ fn pages() -> [Definition; 2] {
             whole(DEFAULT_KEEP_SECONDS),
             "The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.",
         ),
-        node(
+        addressed(
             STORE,
             Kind::Text { max: MAX_TEXT },
             empty(),

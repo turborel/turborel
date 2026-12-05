@@ -16,6 +16,9 @@
 //! which no record is needed. The files the database never syncs, its
 //! spill and older versions, are in memory, as a crash loses them anyway.
 //!
+//! The node shows its log nodes and its ranges in INFORMATION_SCHEMA's
+//! cluster views (`pages/shown.rs`, RULES.md D3551).
+//!
 //! A range is kept by one page node. Its store and the log together hold
 //! it, so a page node lost with its disk is replaced by one over the same
 //! store, which claims the range's space (RULES.md D1534).
@@ -48,14 +51,17 @@ use turborel_replication::{Lsn, ReplicaId};
 
 use super::client::LogClient;
 use super::service_log::{ServiceLog, ServiceLogs};
+use super::shown as cluster_shown;
 use crate::replication::{Hub, Serve, client_tls};
 
-mod copied;
 mod live;
 mod seeded;
 mod serve;
+mod shown;
 
 pub use live::{Clients, RangeState};
+#[cfg(test)]
+pub(crate) use seeded::held as seed_held;
 pub use seeded::{RangeSeed, seeding_path};
 
 /// \[DESIGN\] The bytes of records a page node replays at once.
@@ -94,6 +100,9 @@ struct Open {
     fs: Arc<dyn FileSystem>,
     replayed: AtomicU64,
     floor: AtomicU64,
+    /// The position the newest checkpoint its store keeps holds the log
+    /// through, 0 before one is kept.
+    checkpoint: AtomicU64,
 }
 
 /// A range as the node keeps it.
@@ -186,7 +195,7 @@ impl PageNode {
     ///
     /// # Errors
     ///
-    /// As a thread cannot be made.
+    /// As a thread cannot be made, or the cluster's views registered.
     pub fn start_over(
         db: &Database,
         store: Arc<dyn BackupTarget>,
@@ -194,6 +203,7 @@ impl PageNode {
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
         let node = PageNode { ranges: Ranges::of(store, config, clients, false), hub: None };
+        cluster_shown::register(db, &node.ranges, false)?;
         for range in node.ranges.all() {
             node.thread_for(db, &range)?;
         }
@@ -405,7 +415,8 @@ impl Ranges {
         db.set_log_storage(Box::new(ServiceLogs(log)))?;
         let fs = self.store_fs()?;
         let holds = db.open_following(&fs, &range_path(range.number), &OpenOptions::default())?;
-        Ok(Open { db, store: Arc::clone(&self.store), fs, replayed: AtomicU64::new(holds.0), floor: AtomicU64::new(0) })
+        let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
+        Ok(Open { db, store: Arc::clone(&self.store), fs, replayed, floor, checkpoint })
     }
 }
 
@@ -425,6 +436,7 @@ fn follow(range: &Range, open: &Open) -> Result<bool> {
         // compute node may pin it. One refused now is taken later.
         let _later = open.db.checkpoint();
     }
+    open.checkpoint.fetch_max(held.iter().map(|k| k.through).max().unwrap_or(0), Ordering::AcqRel);
     let floor = held.iter().map(|k| k.start).min().unwrap_or(0);
     if floor > open.floor.load(Ordering::Acquire) {
         range.client.floor(Lsn(floor))?;

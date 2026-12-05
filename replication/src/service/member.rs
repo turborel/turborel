@@ -12,6 +12,13 @@
 //! before anything else, and its relay as given the log through it, so
 //! opened again it begins there too.
 //!
+//! \[DESIGN\] A member whose driver halted of I/O or of a limit on
+//! resources, as a full disk or STORAGE.MAX_BYTES fails its journal or
+//! its relay's file, is started again in place from its files by its job,
+//! as a replica of a database is (`LogMember::remaking`, RULES.md D1429,
+//! D3642). Its relay holds what it was last given, so it opens again as
+//! it is, and its consensus recovers from the group.
+//!
 //! A request is answered at once, or, if `wait` says, a sync waits until
 //! its position is committed. A simulator asks with no wait and asks again.
 //! A member serving as no primary refuses what only a primary does, naming
@@ -28,7 +35,7 @@ use turborel::log::{FileLog, FileLogOptions, Log};
 
 use super::relay::{Relay, Taken, Wrapped, not_serving, unwrap};
 use super::wire::{Answer, Refusal, Request, Status};
-use crate::driver::{Joined, Watch};
+use crate::driver::{Joined, Remake, Watch};
 use crate::{
     Configuration, Consensus, Driver, Journal, LogJournal, Lsn, Parts, Record, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions, misuse,
 };
@@ -182,6 +189,30 @@ impl LogMember {
         let driver = Driver::new(parts);
         driver.join(relay.state().through)?;
         Ok(LogMember { group, driver, relay, primary, sync_wait: SYNC_WAIT })
+    }
+
+    /// \[DESIGN\] What makes the consensus and journal of the member kept
+    /// as `files` say again from its files, as its node would open it, for
+    /// its job to start its driver again once it halts of I/O or of a
+    /// limit on resources (RULES.md D1429, D3642). The journal is opened
+    /// as a crash would leave it, and the consensus recovers from the
+    /// group, whether or not the group was new.
+    pub fn remaking(files: &MemberFiles) -> Remake {
+        let files = MemberFiles {
+            fs: Arc::clone(&files.fs),
+            dir: files.dir.clone(),
+            members: files.members.clone(),
+            new: false,
+            retain_bytes: files.retain_bytes,
+        };
+        Arc::new(move || {
+            let (journal, recovered) = journal(&files)?;
+            let (configuration, me) = (&files.members.0, files.members.1);
+            let consensus: Box<dyn Consensus> =
+                Box::new(Vr::restart(configuration, me, VrOptions::default(), recovered.clone(), crate::nonce())?);
+            let journal: Box<dyn crate::Journal> = Box::new(journal);
+            Ok((consensus, journal, recovered))
+        })
     }
 
     /// \[EXTENSION\] It, holding a sync `most` at the longest before it
