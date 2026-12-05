@@ -99,6 +99,8 @@ impl State {
         if self.users.owner() == Some(name) {
             self.pass_future(before.as_deref(), name);
         }
+        // [EXTENSION] RULES.md D3583 A user dropped takes its remark along.
+        self.prune_comments();
     }
 
     /// `name` made the owner as a log record says, with the privileges on

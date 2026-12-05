@@ -1,7 +1,7 @@
 //! The examples of the statements of a schema's objects, its sequence
 //! generators, domains, assertions, collations, modules and temporary
-//! tables, run as printed. Each page runs in a database of its own, as
-//! ANN, of the schema its prose tells of.
+//! tables, and of the remarks on objects, run as printed. Each page runs in
+//! a database of its own, as ANN, of the schema its prose tells of.
 
 use turborel::db::Database;
 
@@ -60,6 +60,13 @@ fn the_collation_examples_run_as_printed() {
     for page in ["sql/statements/create-collation.md", "sql/statements/drop-collation.md", "sql/statements/set-collation.md"] {
         alone(page, PLAIN, None);
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3580, D3585; RULES.md R-DOC-8. The
+/// examples of COMMENT ON run as printed.
+#[test]
+fn the_comment_examples_run_as_printed() {
+    alone("sql/statements/comment.md", PLAIN, None);
 }
 
 /// Verifies: [ISO/IEC 9075-4:2006 draft §9.1, §9.22] RULES.md R-DOC-8.
