@@ -60,8 +60,8 @@ pub enum DirectoryKind {
 }
 
 impl DirectoryKind {
-    /// The kind a first opening of `mode` expects: alone to serve, a
-    /// member to follow a group's log.
+    /// The kind a first opening of `mode` expects, a database kept alone
+    /// to serve and a member to follow a group's log.
     pub(in crate::db) fn of(mode: Mode) -> DirectoryKind {
         match mode {
             Mode::Serve => DirectoryKind::Standalone,
