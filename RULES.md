@@ -1436,6 +1436,9 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3705 | A thread copies an inner node only at its second latched read that finds it at the stamp the first left, and reads it in place till then |
+| D3706 | A pool keeps each page's copy at a stamp once for every thread that copies it, and a thread holds it by a count of its own |
+| D3707 | A read by key walks to its leaf through the copies, and reads in place each node below the root it keeps no current copy of |
 
 ### The project
 
@@ -16880,9 +16883,9 @@ the frame's latch exclusively moves the version on, as soon as it holds
 the latch and before it changes a byte or gives the frame another page
 (`disk/buffer/versions.rs`). A page read under its latch can be stamped
 with its frame and the version then. Each thread keeps copies of the
-inner nodes it read (D807 says how many), each with its stamp. A descent
-reads an inner node from its copy while the frame holds the page at that
-version (`engine/tree/inner.rs`).
+inner nodes it read twice unchanged (D3705, and D807 says how many),
+each with its stamp. A descent reads an inner node from its copy while
+the frame holds the page at that version (`engine/tree/inner.rs`).
 
 This follows Leis et al., "The ART of Practical Synchronization", DaMoN
 2016, section 3, and Leis et al., "LeanStore", ICDE 2018, section 4,
@@ -17881,10 +17884,10 @@ their latches again. So a thread keeps 256 (`KEPT`,
 `engine/tree/inner.rs`), found by page in a map. Each has a clock bit,
 set when a descent reads it (Corbató, 1968). The copy to give way is
 the first the hand finds with its bit clear, clearing the bits it
-passes. At the default page of 8 KiB that is at most 2 MiB a thread. A
-copy taken again of a page whose bytes no descent still holds is
-written into the old copy's bytes, so re-reading a changed node
-allocates nothing.
+passes. At the default page of 8 KiB that is at most 2 MiB a thread,
+and less as the bytes of a copy are the pool's, shared by every thread
+that copies the node at one stamp (D3706). A node is copied only at its
+second read unchanged (D3705).
 
 #### D808. A leaf's copy is parsed once, and a read of it steps to the slot after the last found
 
@@ -18927,9 +18930,10 @@ the reads in a row then needed. So a leaf written as often as it is
 read is never copied, and one written now and then costs a copy only
 after reads that would each have used it. A thread tracks at most 128
 leaves (`KEPT`), each in the place its page's hash gives, found with one
-hash and no map, at most 1 MiB of copies of the default 8 KiB pages. A
-leaf new to a place takes it, but a copy read since the place was last
-asked for is spared once.
+hash and no map, at most 1 MiB of copies of the default 8 KiB pages,
+their bytes shared with the other threads that copy the leaf at one
+stamp (D3706). A leaf new to a place takes it, but a copy read since the
+place was last asked for is spared once.
 
 The copies serve a descent's read of its leaf and a read from the leaf
 noted for a row (D500). A scan's reads of the leaves after its first,
@@ -20652,7 +20656,9 @@ at the level its parent says. The child is found in the copy's bytes as
 D950 finds an entry. The leaf reached is the one a descent that latched
 each node at that moment would reach, so its range begins before the
 key. A key it does not hold, within its high key, is not in the tree.
-Where a copy is missing or changed, as past a split not yet posted, the
+Below the root, a node with no copy current is read in place under its
+latch the same way (D3707). Where the root has no copy current, or a
+node does not hold the key's range, as past a split not yet posted, the
 walk gives up and the read descends by the latched path. The walk goes
 down at most 16 levels (`LEVELS`), more than a tree of 4 KiB pages has.
 
@@ -43684,6 +43690,98 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3705. A thread copies an inner node only at its second latched read that finds it at the stamp the first left, and reads it in place till then
+
+A descent copied every inner node it read under the latch into the
+thread's copies (D502, D807). A table of tens of millions of rows has
+thousands of nodes on the level above its leaves, and a mix over several
+such tables has tens of thousands, against 256 copies a thread. So
+nearly every such node was copied whole and given way before it was read
+again. Each copy read one page and wrote another. A profile of many
+sessions reading rows by key found the copying among the largest costs
+of a read and the largest source of loads that missed the last level of
+cache. As the copies are a thread's, those misses grew with the
+sessions, and each read's cost with them.
+
+Now a node read latched is copied only when the thread read it latched
+before at the same stamp, with no write of it between
+(`engine/tree/inner/admitted.rs`). Until then the thread keeps only the
+node's page and stamp, a ghost, in one of 256 places its page's hash
+gives (`GHOSTS`), as many as its copies. This is the admission of 2Q,
+whose A1out queue keeps the identifiers of pages and not their contents
+(Johnson and Shasha, "2Q: A Low Overhead High Performance Buffer
+Management Replacement Algorithm", VLDB 1994). The root and the few
+nodes below it, which every descent of the tree reads, are copied at
+their second read. A node of a level too wide for the copies comes back
+only after many other reads, by which time its ghost has given way, and
+it is read in place under its latch each time. That read is the atomic
+get of Lehman and Yao (1981, §2), as every read was before copies were
+kept, and the latch of a node few threads read at once is a word no
+other core is writing.
+
+A node written between two reads is not copied at the second, and is at
+the next read that finds it unchanged. Which nodes are copied is a rule
+of counts, and no count makes a read wrong, as a copy is read only while
+its stamp holds (D502). Leaves keep the rule of D858, which copies only a
+leaf read unchanged three times in a row.
+
+The latch stays the standard library's. A reader-writer lock that keeps
+its readers' counts apart, per core as in Liu et al., "Scalable
+Read-mostly Synchronization Using Passive Reader-Writer Locks" (USENIX
+ATC 2014), or BRAVO (Dice and Kogan, USENIX ATC 2019), would spare the
+word a hot node's readers share. The nodes every reader shares are read
+from copies, which write no shared word, and those designs need code
+the rule against unsafe does not allow (R-SAFE-1, D30).
+
+#### D3706. A pool keeps each page's copy at a stamp once for every thread that copies it, and a thread holds it by a count of its own
+
+Each thread kept its own copies of the nodes it read most, up to 2 MiB
+of inner nodes and 1 MiB of leaves at the default page (D807, D858).
+Every thread of a mix copies the same roots and the nodes below them, so
+many sessions held as many copies of each node, the cache held as many,
+and each connection cost the memory of its copies.
+
+Two copies of a page taken at one stamp are the same bytes, as the
+frame's version moves on before any byte changes (D502). So the pool
+keeps the copies (`disk/buffer/copies.rs`, `BufferPool::shared_copy`).
+A thread that copies a node, inner or leaf, asks the pool, which gives
+it the copy it keeps of that page at that stamp, or makes one and keeps
+it. The thread holds the copy through a count of its own, an `Rc` over
+the pool's `Arc`, so a read of a copy moves no count another thread
+reads. Only taking a copy or giving one up moves the shared count.
+
+The pool keeps at most 1,024 copies, in 256 sets of four ways chosen by
+the page's hash (`SETS`, `WAYS`). Each set has a lock of its own, taken
+only to keep a copy, never to read one. That is four times the copies
+one thread keeps (D807), so the hot nodes of threads whose mixes differ
+still meet, and at the default page 8 MiB a pool. A new copy of a page
+takes the way of the page's older copy, else of a copy no longer
+current, else a way not yet used, else the way the set's hand points at.
+A copy given way in the pool lives on in the threads that hold it, until
+each lets it go. So a thread still holds at most 256 inner copies and
+128 leaf copies (D807, D858), and threads that read the same nodes hold
+one set of bytes between them.
+
+#### D3707. A read by key walks to its leaf through the copies, and reads in place each node below the root it keeps no current copy of
+
+A read by key and a probe walked the thread's copies alone down to the
+leaf (D955), and fell back to the descent of D31 at the first node with
+no current copy. With nodes copied only at their second read (D3705),
+most nodes above the leaves of a large table have no copy, so most reads
+would take that fallback and parse and search each node by the general
+path.
+
+Now the walk reads such a node in place, under its latch held shared
+only while the child is found in the page's bytes as D950 finds an entry,
+and goes on down (`BLinkTree::leaf_by_copies`). The read counts toward
+the node's copy as a descent's does. The node so read is its content at
+that moment, an inner node whose range holds the key, at the level its
+parent says, so the leaf reached is still the one a descent latching
+each node then would reach. The root with no current copy is still
+given to the caller to read for itself, as it may be a leaf. A node that
+does not hold the key's range, as past a split not yet posted, still
+sends the read to the descent.
 
 ## 2. Project layout
 

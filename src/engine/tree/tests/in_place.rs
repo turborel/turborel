@@ -48,7 +48,7 @@ fn value_of(k: u64) -> Vec<u8> {
 /// Writer `w`'s keys: those of `SPAN` neither stable nor never written,
 /// one in `WRITERS` of them.
 fn writes(w: u64) -> impl Iterator<Item = u64> {
-    (0..SPAN).filter(move |k| k % STRIDE > 1 && (k / STRIDE) % WRITERS == w)
+    (0..SPAN).filter(move |k| k.checked_rem(STRIDE).unwrap() > 1 && k.checked_div(STRIDE).unwrap().checked_rem(WRITERS).unwrap() == w)
 }
 
 /// Reader `r`'s checks, until `done`: each stable key by `get`, by a
@@ -56,7 +56,7 @@ fn writes(w: u64) -> impl Iterator<Item = u64> {
 fn read(tree: &BLinkTree, r: u64, done: &AtomicBool) -> u64 {
     let mut rounds = 0_u64;
     while !done.load(Ordering::Acquire) {
-        for k in (r.saturating_mul(STRIDE)..SPAN).step_by(usize::try_from(STRIDE * 7).unwrap()) {
+        for k in (r.saturating_mul(STRIDE)..SPAN).step_by(usize::try_from(STRIDE.checked_mul(7).unwrap()).unwrap()) {
             assert_eq!(tree.get(&key(k)).unwrap(), Some(value_of(k)), "reader {r}: key {k}");
             let mut near = Near::default();
             assert!(tree.get_near(&key(k), &mut near).unwrap(), "reader {r}: key {k} near");
@@ -68,7 +68,8 @@ fn read(tree: &BLinkTree, r: u64, done: &AtomicBool) -> u64 {
             })
             .unwrap();
             assert_eq!(first, Some(key(k).to_vec()), "reader {r}: a probe from {k}");
-            assert_eq!(tree.get(&key(k + 1)).unwrap(), None, "reader {r}: key {} never written", k + 1);
+            let never = k.checked_add(1).unwrap();
+            assert_eq!(tree.get(&key(never)).unwrap(), None, "reader {r}: key {never} never written");
         }
         rounds = rounds.saturating_add(1);
     }
@@ -89,7 +90,7 @@ fn readers_in_place_beside_splits_merges_and_evictions_find_every_key() {
     for k in (0..SPAN).step_by(usize::try_from(STRIDE).unwrap()) {
         assert!(tree.insert(&key(k), &value_of(k)).unwrap());
     }
-    let (done, start) = (AtomicBool::new(false), Barrier::new(usize::try_from(READERS + WRITERS).unwrap()));
+    let (done, start) = (AtomicBool::new(false), Barrier::new(usize::try_from(READERS.checked_add(WRITERS).unwrap()).unwrap()));
     let rounds: Vec<u64> = std::thread::scope(|s| {
         let readers: Vec<_> = (0..READERS)
             .map(|r| {
@@ -112,7 +113,9 @@ fn readers_in_place_beside_splits_merges_and_evictions_find_every_key() {
                 })
             })
             .collect();
-        writers.into_iter().for_each(|w| w.join().unwrap());
+        for writer in writers {
+            writer.join().unwrap();
+        }
         done.store(true, Ordering::Release);
         readers.into_iter().map(|r| r.join().unwrap()).collect()
     });

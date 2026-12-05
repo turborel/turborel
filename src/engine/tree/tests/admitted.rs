@@ -73,7 +73,7 @@ fn an_inner_node_is_copied_at_its_second_read_unchanged() {
 fn a_walk_reads_the_nodes_it_has_no_copy_of_in_place() {
     let (tree, _scratch) = three_levels("admitted-walk");
     let root = tree.root.load(Ordering::Acquire);
-    let wanted = [1, KEYS / 2, KEYS];
+    let wanted = [1, 10_000, KEYS];
     let leaves: Vec<u64> = wanted.iter().map(|&k| leaf_of(&tree, k).0).collect();
     let parents: Vec<u64> = wanted.iter().map(|&k| above_leaf(&tree, k)).collect();
     assert!(parents.windows(2).all(|w| w[0] != w[1]), "three nodes above the leaves");

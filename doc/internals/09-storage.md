@@ -327,6 +327,15 @@ reviewed exception to the rule against unsafe code (D30, R-SAFE-1). No
 lock is held during I/O, nor during a call into the eviction policy
 (R-ERR-4).
 
+Each frame keeps a version, moved on whenever its latch is taken
+exclusively, before a byte of its page changes or the frame takes
+another page (D502). A copy of a page made under the latch is the page's
+content while the version holds, so a reader may read it with no latch.
+The pool keeps such copies for the trees above it, each page's copy at a
+version once, in a bounded number of sets, and hands the same copy to
+every thread that asks for it at that version (D3706). A set is locked
+only to keep a copy, never to read one.
+
 Which frame gives up its page is a contract, `Eviction` (D30). The pool
 tells the policy which frames are used and asks it for a victim, and
 checks each proposal again, since it may be stale. CLOCK, after Corbató

@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn a_stale_copy_gives_way_first_and_the_copies_are_bounded() {
         let (pool, file) = pool(2_048);
-        let ids: Vec<PageId> = (0..1_600).map(|_| pool.new_page(file).unwrap().0).collect();
+        let ids: Vec<PageId> = (0..1_600_u32).map(|_| pool.new_page(file).unwrap().0).collect();
         let set_of = |id: &PageId| BufferPool::page_hash(file, id.0).checked_shr(SHIFT).unwrap();
         let first = ids.first().map(set_of).unwrap();
         let mates: Vec<u64> = ids.iter().filter(|&id| set_of(id) == first).map(|id| id.0).take(WAYS + 2).collect();

@@ -124,6 +124,7 @@ mod order_entry_allocs;
 mod orders;
 mod outer_steps;
 mod own_copies;
+mod page_copies;
 mod pair_top;
 mod parallel;
 mod parallel_builds;
@@ -488,5 +489,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &page_copies::PAGE_COPIES,
     ]
 }
