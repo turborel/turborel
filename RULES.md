@@ -43352,7 +43352,8 @@ TLS_KEY, SEED_BACKUP and SEED_ARCHIVE and CLUSTER.LOG_NODES, PAGE_NODES,
 LISTEN, ADDRESS and STORE. A holder of OPERATOR sees SERVER.TLS_CERTIFICATE,
 SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, the operator's settings it sets
 (D3003). A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET, where
-its backups and the archive go. SERVER.HOST, PORT, SOCKET and DATABASES,
+its backups and the archive go, and CLUSTER.SEED_BACKUP and SEED_ARCHIVE,
+where a range's seed comes from. SERVER.HOST, PORT, SOCKET and DATABASES,
 STORAGE.STORE and PLUGINS.DIRECTORIES, TRUSTED_KEYS and HOST are the
 owner's alone. MONITOR is no exception, as a monitor watches the work and
 never acts on the layout, which keeps FILES.PATH and REPLICAS.ADDRESS

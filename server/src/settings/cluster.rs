@@ -7,9 +7,11 @@
 //! range made new while it runs, so a change of any holds within a tick
 //! (RULES.md D3600, D3602, D3603).
 //! Those that name a node's address or a target are seen as a replica's
-//! members are, and CLUSTER.ROLE by everyone (RULES.md D3520).
+//! members are, the seed's backup and archive as ARCHIVE.TARGET is, and
+//! CLUSTER.ROLE, CLUSTER.RANGES and CLUSTER.DROP_RANGES by everyone
+//! (RULES.md D3520).
 
-use turborel::settings::{Definition, Effect, Kind};
+use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
 
 use super::{MAX_TEXT, addressed, node, whole};
@@ -82,6 +84,13 @@ fn live_node(name: &str, default: Value, doc: &str) -> Definition {
     Definition { effect: Effect::Statement, ..node(name, Kind::Text { max: MAX_TEXT }, default, doc) }
 }
 
+/// A live setting that names where a range's seed is restored from, so
+/// its value is seen by the owner and a holder of BACKUP alone, as
+/// ARCHIVE.TARGET's is (RULES.md D3520).
+fn seed_target(name: &str, default: Value, doc: &str) -> Definition {
+    Definition { seen_by: SeenBy::Backup, ..live_node(name, default, doc) }
+}
+
 /// The settings of every node of a cluster.
 fn nodes() -> [Definition; 8] {
     let text = Kind::Text { max: MAX_TEXT };
@@ -142,12 +151,12 @@ fn live() -> [Definition; 3] {
             empty(),
             "The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.",
         ),
-        live_node(
+        seed_target(
             SEED_BACKUP,
             empty(),
             "The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.",
         ),
-        live_node(
+        seed_target(
             SEED_ARCHIVE,
             empty(),
             "The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.",
