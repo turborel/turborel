@@ -292,7 +292,7 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; SQLCODE -919, SQLSTATE 28T02,
+/// SQLCODE -910 if the settings are wrong; SQLCODE -104, SQLSTATE 28T02,
 /// if a page or compute node's or a follower's certificate does not bind
 /// its ranges (RULES.md D3590); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {

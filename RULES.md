@@ -1335,6 +1335,7 @@ as the core of its verification approach (§8).
 | D3736 | A store that keeps none of a database's history shows none counted |
 | D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
 | D3738 | A restore point no kept checkpoint names is found in the log |
+| D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41363,9 +41364,11 @@ bind is answered by a new refusal, UNBOUND, saying which end, and a
 member's link of such a group is refused once with a line in the log.
 The refusal is code 7 of the service's refusals, added as FULL was, and
 a client built before it reports an answer of no refusal it knows, as
-the request is refused either way, so the protocol grows compatibly. The asking client reports it with SQLCODE
--919 and SQLSTATE 28T02, of class 28, as a certificate refused for its
-user is. A page or compute node whose own certificate does not bind
+the request is refused either way, so the protocol grows compatibly.
+The asking client reports it with SQLSTATE 28T02, of class 28, as a
+certificate refused for its user is, and SQLCODE -104, the statement's
+refusal, which leaves its session and connection (D3720). A page or
+compute node whose own certificate does not bind
 each range of its CLUSTER.RANGES refuses to start with the same
 SQLSTATE, naming the first, rather than be refused at each request.
 With REPLICATION.TLS OFF no certificate is presented and nothing is
@@ -41641,6 +41644,36 @@ be refused. When no kept checkpoint names the point, the log is read
 from the oldest kept checkpoint's start for a restore point of that
 name, its position the copy's point. The test
 `a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
+
+An error of SQLSTATE class 28 with SQLCODE -919 is the connection's.
+The server closes the connection after it, both as it refuses
+credentials as the connection is made and as it refuses the next
+request of a session whose user was dropped (28000, D43). The client
+library takes the connection as lost after it, and its diagnostics'
+severity is FATAL. SQLSTATE 28T02, a range a certificate does not bind
+(D3590), carried SQLCODE -919 too, though a statement of a compute
+node's client refused so fails alone and the server goes on serving its
+session. So the client library dropped a connection the server kept,
+and reported the failure FATAL.
+
+28T02 now carries SQLCODE -104, an authorization refusal of the
+statement, as 28000 of SET SESSION AUTHORIZATION [ISO/IEC 9075:1992
+§16.4 GR5] does. The rule that class 28 with SQLCODE -919 ends the
+connection then holds with no exception, so the client library keeps
+deciding by it, and the protocol's Error says so of both cases. A page
+or compute node that refuses to start for a range its certificate does
+not bind gives the same SQLSTATE and SQLCODE.
+
+A database whose changes an abort record refused so had stopped (D1258)
+refused each later change with SQLCODE -919 and 28T02 as well, which
+ended its client's connection. It now refuses them with SQLCODE -915,
+as after any other append that failed. An abort record refused so, of a
+transaction with no record in the log, now stops the database's changes
+too, as one refused for room does, since a log that refuses the range
+takes no change of it anyway. Only the SQLCODE a server sends changes,
+so the protocol stays version 1.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
