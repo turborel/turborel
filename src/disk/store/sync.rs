@@ -9,6 +9,11 @@
 //!
 //! Every object a sync puts is held from the sweep from the moment its
 //! version is given until a manifest names it (`Space::allocate`).
+//!
+//! While a journal acknowledges the space's commits, a sync appends to it
+//! instead (`space/journaled.rs`), and a flush of the space settles each
+//! file changed, as here, and puts one manifest for them all (RULES.md
+//! D3592).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -121,6 +126,31 @@ impl StoredFile {
     /// they went (`put_dirty`).
     pub(crate) fn sync(&self, shared: &Shared, space: &Space) -> Result<usize> {
         let _turn = lock(&self.syncing)?;
+        {
+            // No journal acknowledges this space's commits, so nothing of
+            // what it would hold is kept (RULES.md D3592).
+            let mut st = self.state()?;
+            st.unjournaled.clear();
+            st.cut_since = None;
+        }
+        let (cleaned, versions) = self.settle_turned(shared, space)?;
+        space.commit(shared)?;
+        space.release(&versions)?;
+        Ok(cleaned)
+    }
+
+    /// Whether it holds a change its synced tree does not, so a flush of
+    /// its space settles it.
+    pub(crate) fn changed(&self) -> Result<bool> {
+        let st = self.state()?;
+        Ok(!st.dirty.is_empty() || !st.written.is_empty() || st.cut.is_some() || st.size != st.synced_size)
+    }
+
+    /// Puts what was written and the tree naming it, all but the manifest,
+    /// by one who holds its syncing turn. The bytes it let go of what is
+    /// held unsynced, and the versions a manifest naming its tree lets the
+    /// sweep have once it is put.
+    pub(crate) fn settle_turned(&self, shared: &Shared, space: &Space) -> Result<(usize, Vec<u64>)> {
         let cleaned = self.put_dirty(shared, space)?;
         let (size, cut, written, leaves, nodes, synced_size) = {
             let st = self.state()?;
@@ -151,11 +181,9 @@ impl StoredFile {
                 }
             }
         }
-        space.commit(shared)?;
         let mut versions = rebuilt.versions;
         versions.extend(written.values().map(|r| r.ver));
-        space.release(&versions)?;
-        Ok(cleaned)
+        Ok((cleaned, versions))
     }
 
     /// The tree of a file of `size` bytes, cut at `cut`, resized since its

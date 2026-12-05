@@ -23,13 +23,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::file::StoredFile;
+use super::journal::Journal;
 use super::keys::{self, Origin, version};
-use super::manifest::{Kept, Manifest, Pin};
+use super::manifest::{Kept, Manifest, Mark, Pin};
 use super::nodes::tree_of;
 use super::{Shared, get, get_if, list, put_new};
 use crate::disk::io::{Holding, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
+
+mod journaled;
 
 /// The versions given out and those not yet named by a manifest.
 #[derive(Default)]
@@ -53,6 +56,9 @@ pub(crate) struct Live {
     pub(crate) pins: Vec<Pin>,
     /// The checkpoints it keeps.
     pub(crate) kept: Vec<Kept>,
+    /// The journal its next manifest names, if one acknowledges its
+    /// commits (RULES.md D3592).
+    pub(crate) mark: Option<Mark>,
 }
 
 /// \[DESIGN\] A space, as the module says.
@@ -67,6 +73,8 @@ pub(crate) struct Space {
     live: Mutex<Live>,
     fenced: Arc<AtomicBool>,
     committing: Mutex<()>,
+    /// The journal acknowledging its commits, if one does (RULES.md D3592).
+    journal: Mutex<Option<Arc<Journal>>>,
     /// The bytes of its history, counted by each checkpoint's sweep and by
     /// a walk after opening (`history.rs`).
     pub(crate) history: Mutex<super::history::Counted>,
@@ -105,7 +113,10 @@ impl Space {
         let found = newest(shared, &name)?.unwrap_or_default();
         let next = found.epoch.checked_add(1).filter(|e| *e <= keys::LAST_EPOCH);
         let epoch = next.ok_or_else(|| failed("claim", dir, "RULES.md D1630: its epochs are spent"))?;
-        let claim = Manifest { seq: found.seq.saturating_add(1), epoch, ..found };
+        // Its journal is locked before the claim, so an opener refused it
+        // fences no other (RULES.md D3593).
+        let taken = super::journal::take(shared.journal.as_ref(), (&name, dir), found.journal.as_ref())?;
+        let claim = Manifest { seq: found.seq.saturating_add(1), epoch, journal: taken.mark.clone(), ..found };
         if !put_new(shared, &keys::manifest(&name, claim.seq), &claim.encode())? {
             return Err(crate::disk::io::locked(dir));
         }
@@ -120,9 +131,10 @@ impl Space {
             next_file: claim.next_file,
             pins: claim.pins.clone(),
             kept: claim.kept.clone(),
+            mark: claim.journal.clone(),
             durable: Arc::new(claim),
         };
-        Ok(Space {
+        let space = Space {
             dir: dir.to_path_buf(),
             name,
             epoch,
@@ -130,8 +142,14 @@ impl Space {
             live: Mutex::new(live),
             fenced: Arc::new(AtomicBool::new(false)),
             committing: Mutex::new(()),
+            journal: Mutex::new(taken.journal),
             history: Mutex::default(),
-        })
+        };
+        space.replayed(shared, taken.replay)?;
+        if let Some(id) = taken.discarded {
+            lock(&shared.discarded)?.insert(dir.to_path_buf(), id);
+        }
+        Ok(space)
     }
 
     /// What it holds now, locked.
@@ -235,14 +253,26 @@ impl Space {
     ///
     /// As `commit`.
     fn commit_with(&self, shared: &Shared, change: impl FnOnce(&mut Live, u64)) -> Result<u64> {
+        let journal = lock(&self.journal)?.clone();
+        self.commit_flushing(shared, journal.as_deref(), change)
+    }
+
+    /// `commit_with`, a flush of `journal` too if one is given: each file
+    /// changed is settled first and the manifest covers the journal up to
+    /// where it ended before (RULES.md D3592).
+    fn commit_flushing(&self, shared: &Shared, journal: Option<&Journal>, change: impl FnOnce(&mut Live, u64)) -> Result<u64> {
         let _turn = lock(&self.committing)?;
         if self.is_fenced() {
             return Err(self.fenced_error());
         }
+        let flushed = journal.map(|j| self.settle_all(shared, j)).transpose()?;
         {
             let mut live = self.live()?;
             let seq = live.durable.seq.saturating_add(1);
             change(&mut live, seq);
+            if let (Some((covered, _)), Some(mark)) = (&flushed, live.mark.as_mut()) {
+                mark.covered = *covered;
+            }
         }
         let next = self.next_manifest()?;
         if !put_new(shared, &keys::manifest(&self.name, next.seq), &next.encode())? {
@@ -251,6 +281,10 @@ impl Space {
         }
         let seq = next.seq;
         self.live()?.durable = Arc::new(next);
+        if let (Some((covered, versions)), Some(journal)) = (flushed, journal) {
+            self.release(&versions)?;
+            journal.covered(covered)?;
+        }
         Ok(seq)
     }
 
@@ -294,16 +328,17 @@ impl Space {
 
     /// The manifest the next commit puts.
     fn next_manifest(&self) -> Result<Manifest> {
-        let (files, durable, dirs, next_file, pins, kept) = {
+        let (files, durable, dirs, next_file, (pins, kept, journal)) = {
             let live = self.live()?;
             let files: Vec<(PathBuf, Arc<StoredFile>)> = live.files.iter().map(|(p, f)| (p.clone(), Arc::clone(f))).collect();
-            (files, Arc::clone(&live.durable), live.dirs.clone(), live.next_file, live.pins.clone(), live.kept.clone())
+            let kept = (live.pins.clone(), live.kept.clone(), live.mark.clone());
+            (files, Arc::clone(&live.durable), live.dirs.clone(), live.next_file, kept)
         };
         let mut entries = BTreeMap::new();
         for (path, file) in files {
             entries.insert(path, file.entry()?);
         }
-        Ok(Manifest { seq: durable.seq.saturating_add(1), epoch: self.epoch, next_file, dirs, files: entries, pins, kept })
+        Ok(Manifest { seq: durable.seq.saturating_add(1), epoch: self.epoch, next_file, dirs, files: entries, pins, kept, journal })
     }
 
     /// Whether `rel` is a directory of it, its own directory included.

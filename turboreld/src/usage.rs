@@ -7,6 +7,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
        turboreld --dir PATH tls init [--name NAME]...
+       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... --discard-journal ID
        turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
                  [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
        turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
@@ -63,6 +64,12 @@ The database's files written again, at once, in the formats STORAGE.ENCODINGS an
 STORAGE.CHECKSUM_KEY name now, on a database no server holds (a server does it in its
 own time, at STORAGE.REKEY_BYTES_PER_SECOND): then the keys named before may be retired:
   rekey
+
+A database on STORAGE.STORE whose newest manifest names a journal it has not, refused
+with SQLSTATE TBS02, opened as that manifest holds it, the commits the journal ID
+acknowledged since given up and the event journal_discarded logged; nothing else gives
+a journal up:
+  --discard-journal ID
 
 A backup of TARGET, a directory or scheme:rest, restored into a new PATH, or only checked.
 Either takes the backup --backup names. Otherwise --verify-backup takes the newest, and

@@ -63,6 +63,10 @@ const MEMORY: &str = "turborel-memory";
 /// claimed its store's space, each STORAGE.FENCE_CHECK_MS while it holds
 /// the claim (RULES.md D3540).
 const FENCE: &str = "turborel-fence";
+/// The label of a database's job and thread bringing its store up to the
+/// journal that acknowledges its commits, each STORAGE.JOURNAL_FLUSH_MS
+/// and once the journal is full (RULES.md D3592).
+const JOURNAL: &str = "turborel-journal";
 /// \[DESIGN\] How long after a failure, or a round that did no work while
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
@@ -88,6 +92,7 @@ pub(super) struct Background {
     history: JobId,
     memory: JobId,
     fence: JobId,
+    journal: JobId,
     pub(super) maintenance_turn: Turn,
     /// Its backups, archive and history (`db/backup.rs`).
     pub(super) backups: Arc<Backups>,
@@ -98,7 +103,7 @@ pub(super) struct Background {
 impl Background {
     /// The background work of a database whose snapshots share `jobs`, with
     /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
-    /// embedding, archive, history, memory and fence jobs added.
+    /// embedding, archive, history, memory, fence and journal jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -111,6 +116,7 @@ impl Background {
         let history = jobs.add(HISTORY, Work::Own(history_counted), Some(AGAIN));
         let memory = jobs.add(MEMORY, Work::Own(memory_watched), Some(WATCH));
         let fence = jobs.add(FENCE, Work::Own(fence_checked), Some(AGAIN));
+        let journal = jobs.add(JOURNAL, Work::Own(journal_flushed), Some(AGAIN));
         let turn = Turn::default();
         Background {
             jobs,
@@ -125,6 +131,7 @@ impl Background {
             history,
             memory,
             fence,
+            journal,
             maintenance_turn: turn,
             backups,
             follow: Follow::default(),
@@ -150,6 +157,13 @@ fn memory_watched(db: &Database) -> Result<Option<Duration>> {
 /// (RULES.md D3540).
 fn fence_checked(db: &Database) -> Result<Option<Duration>> {
     db.check_fence()
+}
+
+/// The journal job's work. It brings the store up to the journal, and asks
+/// to again a period later while a journal acknowledges the database's
+/// commits (RULES.md D3592).
+fn journal_flushed(db: &Database) -> Result<Option<Duration>> {
+    db.flush_journal()
 }
 
 /// The history job's work. It walks the store the database is kept on
@@ -285,8 +299,9 @@ impl Database {
     /// have due, as of rows to freeze, and their zones' once one is asked
     /// for (`engine/rows/zones/cold.rs`, RULES.md D1212). It is also the
     /// queue of embeddings after commit, if a column waits for it, the count
-    /// of the history a store keeps (RULES.md D2533), and the look at its
-    /// claim (RULES.md D3540).
+    /// of the history a store keeps (RULES.md D2533), the look at its
+    /// claim (RULES.md D3540), and the flushes of its journal (RULES.md
+    /// D3592).
     ///
     /// # Errors
     ///
@@ -302,8 +317,14 @@ impl Database {
         if self.background().backups.on_store() {
             self.background().jobs.request(self.background().history, self, self.job_policy());
             self.background().jobs.request(self.background().fence, self, self.job_policy());
+            self.journal_at_open();
         }
         Ok(())
+    }
+
+    /// Asks for a flush of the journal of its store (RULES.md D3592).
+    pub(super) fn request_journal_flush(&self) {
+        self.background().jobs.request(self.background().journal, self, self.job_policy());
     }
 
     /// What a commit that wrote the tables `tables`, its record at `at`

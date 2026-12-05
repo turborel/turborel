@@ -200,6 +200,7 @@ impl Database {
             return self.close_held(&files, &current);
         }
         self.checkpoint_closing(&files, &current)?;
+        super::backup::end_journal(&files)?;
         self.mark_closed();
         self.close_every_file(&current);
         // Another may open it now.

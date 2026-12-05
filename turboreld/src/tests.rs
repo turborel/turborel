@@ -19,6 +19,7 @@ fn config(line: &str) -> Config {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::DiscardJournal(..)
         | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {
@@ -42,6 +43,9 @@ fn the_command_line_names_the_database_and_its_settings() {
     assert_eq!(given, ["SERVER.WORKERS=3", "x=1.5", "SESSION.COMMIT_AT_END=off", "SERVER.HOST="]);
     assert!(matches!(parse(&args("--memory --help")), Ok(Command::Help)));
     assert!(matches!(parse(&args("--dir /var/db --keys k rekey")), Ok(Command::Rekey(_))));
+    assert!(matches!(parse(&args("--dir /var/db --discard-journal 0a1b")), Ok(Command::DiscardJournal(_, id)) if id == "0a1b"));
+    assert!(parse(&args("--dir /var/db --discard-journal")).is_err());
+    assert!(parse(&args("--dir /var/db --discard-journal 0a1b more")).is_err());
     assert!(parse(&args("--dir /var/db rekey now")).unwrap_err().contains("rekey takes nothing"));
     assert!(parse(&args("--memory --owner ann rekey")).unwrap_err().contains("--owner"));
     assert!(matches!(parse(&args("--version")), Ok(Command::Version)));

@@ -18,7 +18,7 @@
 //! file's size under the same lock as it changes the chunk, so a put sees
 //! both or neither (RULES.md D2720).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::keys::Origin;
@@ -51,6 +51,13 @@ pub(crate) struct FileState {
     pub(crate) flying: BTreeMap<u64, Arc<Vec<u8>>>,
     /// Chunks put and not yet named by the synced tree.
     pub(crate) written: BTreeMap<u64, Ref>,
+    /// Chunks written since the file's last record in its space's journal
+    /// (RULES.md D3592).
+    pub(crate) unjournaled: BTreeSet<u64>,
+    /// The least size it was cut to since that record, if it was.
+    pub(crate) cut_since: Option<u64>,
+    /// Its size as of that record.
+    pub(crate) journaled_size: u64,
 }
 
 /// \[DESIGN\] A file of a space, shared by every handle open on it.
@@ -148,6 +155,9 @@ impl StoredFile {
             dirty: BTreeMap::new(),
             flying: BTreeMap::new(),
             written: BTreeMap::new(),
+            unjournaled: BTreeSet::new(),
+            cut_since: None,
+            journaled_size: entry.size,
         };
         StoredFile { id: entry.id, origin, state: Mutex::new(state), syncing: Mutex::new(()) }
     }
@@ -191,6 +201,14 @@ impl StoredFile {
                 turn = Some(lock(&self.syncing)?);
             }
         }
+    }
+
+    /// Chunk `chunk`'s present bytes, as `chunk` gives them, by one who
+    /// holds the file's syncing turn, so no put moves the chunk meanwhile
+    /// and one fetch finds it.
+    pub(crate) fn chunk_turned(&self, shared: &Shared, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
+        let source = source_in(&*self.state()?, chunk);
+        fetch(shared, source, chunk)
     }
 
     /// Whether chunk `chunk` is no longer at `source`.
@@ -267,6 +285,7 @@ impl StoredFile {
             if let Some(held) = st.dirty.get_mut(&chunk) {
                 Arc::make_mut(held).get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
                 st.size = st.size.max(end);
+                st.unjournaled.insert(chunk);
                 drop(st);
                 #[cfg(feature = "test-hooks")]
                 super::hooks::paused(super::hooks::Pause::Written);
@@ -289,6 +308,7 @@ impl StoredFile {
         bytes.get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
         st.dirty.insert(chunk, Arc::new(bytes));
         st.size = st.size.max(end);
+        st.unjournaled.insert(chunk);
         let past = shared.cache.dirtied(CHUNK_BYTES);
         drop(st);
         #[cfg(feature = "test-hooks")]
@@ -314,6 +334,10 @@ impl StoredFile {
         let before = st.dirty.len();
         st.dirty.retain(|c, _| *c < keep);
         st.written.retain(|c, _| *c < keep);
+        st.unjournaled.retain(|c| *c < keep);
+        if shrinks {
+            st.cut_since = Some(st.cut_since.map_or(size, |least| least.min(size)));
+        }
         let synced_chunks = st.synced_size.div_ceil(chunk_size());
         if keep < synced_chunks || st.cut.is_some() {
             st.cut = Some(st.cut.map_or(keep, |cut| cut.min(keep)));
