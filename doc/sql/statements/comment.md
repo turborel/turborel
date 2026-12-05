@@ -100,7 +100,9 @@ database's owner, or by any user of a database that has none.
 |---|---|---|
 | 42000 | -102 | The statement is not one |
 | 42000 | -103 | A rule above is broken |
+| 42000 | -103 | The object named is not there, as DROP and ALTER refuse it |
 | 3F000 | -103 | The schema named is not there, or is of another catalog |
+| 22001 | -301 | The text is longer than 32767 characters |
 | 42000 | -104 | Its user lacks the right to set the remark |
 | 42T01 | -104 | A holder of USER_ADMIN named a user it does not manage |
 | 25000 | -917 | The transaction is READ ONLY |

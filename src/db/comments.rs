@@ -115,13 +115,16 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its object is not there, or the text is longer than
-    /// a REMARKS column holds (RULES.md D3585).
+    /// SQLCODE -103 if its object is not there, as for each statement that
+    /// names an object not there. SQLCODE -301 and SQLSTATE 22001 if the
+    /// text is longer than a REMARKS column holds, as for a string stored
+    /// in a column too short for it (RULES.md D3585).
     pub(super) fn comment(&mut self, (auth, schema): (&str, &str), c: &CommentStatement) -> Result<Defined> {
         let found = self.commented((auth, schema), &c.object).or_at(c.object.at())?;
         let longest = usize::try_from(crate::value::MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
         if c.text.as_deref().is_some_and(|t| t.chars().count() > longest) {
-            return Err(rule(format!("[EXTENSION] RULES.md D3585: a remark is of at most {longest} characters")));
+            let msg = format!("[EXTENSION] RULES.md D3585: a remark is of at most {longest} characters");
+            return Err(SqlError::new(Code::Data, msg).with_state(crate::error::SqlState::STRING_DATA_RIGHT_TRUNCATION));
         }
         let mut comments = self.catalog.comments().clone();
         comments.set(found.key, c.text.as_deref());

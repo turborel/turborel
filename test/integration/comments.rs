@@ -125,9 +125,9 @@ fn every_kind_takes_a_remark_its_view_shows() {
 /// Verifies: [EXTENSION] RULES.md D3581, D3585. COMMENT ON is refused
 /// SQLCODE -103 for an object not there, a view named as one that is not,
 /// a column or constraint its table lacks, a routine of no such
-/// signature, another catalog's schema (3F000) or database, and a remark
-/// longer than REMARKS holds. COMMENT not followed by ON leaves a column
-/// of that name usable.
+/// signature, and another catalog's schema (3F000) or database. A remark
+/// longer than REMARKS holds is refused SQLCODE -301 and SQLSTATE 22001.
+/// COMMENT not followed by ON leaves a column of that name usable.
 #[test]
 fn a_remark_on_what_is_not_there_is_refused() {
     let db = shop();
@@ -150,9 +150,33 @@ fn a_remark_on_what_is_not_there_is_refused() {
     assert_eq!(refusal(&db, "ANN", "COMMENT ON SCHEMA ELSEWHERE.ANN IS 'x'"), (Code::SyntaxRule, "3F000".to_owned()));
     assert_eq!(refusal(&db, "ANN", "COMMENT ON SCHEMA NOPE IS 'x'"), (Code::SyntaxRule, "3F000".to_owned()));
     let long = format!("COMMENT ON TABLE T IS '{}'", "x".repeat(32_768));
-    assert_eq!(refusal(&db, "ANN", &long), rule, "a remark too long");
+    assert_eq!(refusal(&db, "ANN", &long), (Code::Data, "22001".to_owned()), "a remark too long");
     committed(&db, "ANN", &[&format!("COMMENT ON TABLE T IS '{}'", "x".repeat(32_767))]);
     committed(&db, "ANN", &["CREATE TABLE COMMENT (COMMENT INTEGER)", "INSERT INTO COMMENT VALUES (1)"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3585. A remark on an object not there
+/// is refused with the SQLCODE and SQLSTATE that DROP, ALTER or GRANT
+/// give for that object, kind by kind, so a client handles each alike.
+#[test]
+fn a_missing_object_is_refused_as_drop_and_alter_refuse_it() {
+    let db = shop();
+    for (remarked, other) in [
+        ("COMMENT ON TABLE NOPE IS 'x'", "DROP TABLE NOPE CASCADE"),
+        ("COMMENT ON TABLE NOPE IS 'x'", "GRANT SELECT ON NOPE TO BOB"),
+        ("COMMENT ON VIEW NOPE IS 'x'", "DROP VIEW NOPE CASCADE"),
+        ("COMMENT ON COLUMN T.NOPE IS 'x'", "ALTER TABLE T DROP COLUMN NOPE RESTRICT"),
+        ("COMMENT ON CONSTRAINT NOPE ON T IS 'x'", "ALTER TABLE T DROP CONSTRAINT NOPE RESTRICT"),
+        ("COMMENT ON SEQUENCE NOPE IS 'x'", "DROP SEQUENCE NOPE RESTRICT"),
+        ("COMMENT ON DOMAIN NOPE IS 'x'", "DROP DOMAIN NOPE RESTRICT"),
+        ("COMMENT ON FUNCTION NOPE (INTEGER) IS 'x'", "DROP FUNCTION NOPE (INTEGER) RESTRICT"),
+        ("COMMENT ON INDEX NOPE IS 'x'", "DROP INDEX NOPE"),
+        ("COMMENT ON ROLE NOPE IS 'x'", "DROP ROLE NOPE RESTRICT"),
+        ("COMMENT ON SCHEMA NOPE IS 'x'", "DROP SCHEMA NOPE CASCADE"),
+    ] {
+        assert_eq!(refusal(&db, "ANN", remarked), refusal(&db, "ANN", other), "{remarked} as {other}");
+    }
+    assert_eq!(refusal(&db, "ANN", "COMMENT ON USER NOPE IS 'x'"), failure(db.drop_user("NOPE")), "a user");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3584. BOB, who owns no schema of ANN's

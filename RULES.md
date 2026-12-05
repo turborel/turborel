@@ -43232,8 +43232,12 @@ made in code, USERS, EXTENSIONS, EMBEDDING_MODELS, VECTOR_PIPELINES and
 INFORMATION_SCHEMA_CATALOG_NAME, give the column of their own, the last
 the database's remark. The short name views keep the columns their
 standard gives. REMARKS is CHARACTER_DATA, so a remark is of at most
-32767 characters, and a longer one is refused as the statement runs
-(SQLCODE -103), never cut.
+32767 characters, and a longer one is refused as the statement runs,
+never cut. It is refused as a string stored in a column too short for it
+is, SQLCODE -301 and SQLSTATE 22001. A remark on an object that is not
+there is refused as every statement naming such an object is, as DROP,
+ALTER and GRANT refuse it. That is SQLCODE -103 and SQLSTATE 42000, or
+3F000 for a schema.
 
 #### D3586. COMMENT ON locks its object's name, or that of the table or domain its part is of
 
