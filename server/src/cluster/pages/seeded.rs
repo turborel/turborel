@@ -16,7 +16,7 @@
 //! appends them, each at its own position, and syncs them. The seed's path
 //! is then renamed to the range's, and the range is opened as any is,
 //! following its log from its checkpoint. A restore whose records are
-//! kept so records its directory a member's, as the range follows its
+//! kept records its directory a member's, as the range follows its
 //! group's log (RULES.md D3670).
 //!
 //! A failure before the rename drops the group and removes the seed's

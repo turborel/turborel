@@ -41489,9 +41489,9 @@ removes the seeding path. A group held with a seeding path and no
 range's path is a seed cut short, undone the same way and seeded anew.
 A restore records its directory standalone (D3670), and a following
 database refuses such a directory, so a restore whose records are kept
-for the range's log records the seeding path a member's instead. Pages in the store with no
-group are never seeded over. The seed
-settings are node settings taken at once, and apply to every range made
+for the range's log records the seeding path a member's once its own
+recovery is done. Pages in the store with no group are never seeded
+over. The seed settings are node settings taken at once, and apply to every range made
 new while they are set.
 
 #### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go

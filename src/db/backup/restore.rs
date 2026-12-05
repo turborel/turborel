@@ -246,10 +246,8 @@ impl Database {
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
         // [EXTENSION] RULES.md D3670. A restored database is kept by no
-        // group, and its directory says so before it holds anything. One
-        // whose records are kept for a log elsewhere is a cluster range's,
-        // which follows its group's log, so it is a member's (D3600).
-        record_member_file(&**fs, staged, if keep { MEMBER } else { STANDALONE })?;
+        // group, and its directory says so before it holds anything.
+        record_member_file(&**fs, staged, STANDALONE)?;
         for file in &newest.files {
             assemble(&target, (&chain, file), (&**fs, &place_of(staged, &file.within)), &reading)?;
         }
@@ -284,6 +282,11 @@ impl Database {
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
         self.begin_timeline(timeline, lineage)?;
         self.checkpoint()?;
+        // [EXTENSION] RULES.md D3670. One whose records are kept for a log
+        // elsewhere is a cluster range's, which follows its group's log, so
+        // it is recorded a member's once its own opening, alone, is done
+        // and while the store still holds it (D3600).
+        keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;
         self.close()?;
         Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))
     }
