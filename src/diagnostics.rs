@@ -255,6 +255,10 @@ pub enum Event {
         /// Where, and by how much.
         bound: StorageBound,
     },
+    /// \[EXTENSION\] The database's claim of its store's space was found
+    /// taken by another opener, so it serves nothing from now on, not even
+    /// a read (RULES.md D3540, D3541). Told once.
+    Fenced,
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -473,6 +477,7 @@ impl Event {
             | Event::FilesReopened { .. }
             | Event::CheckpointOverdue { .. }
             | Event::StorageBound { .. }
+            | Event::Fenced
             | Event::StopHurried { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }

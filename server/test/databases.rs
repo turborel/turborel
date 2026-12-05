@@ -11,7 +11,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use turborel::db::Database;
+use turborel::backup::{BackupTarget, MemoryTarget};
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::value::{Decimal, Value};
 use turborel_client::connection::{self, Connection, Mechanism, Trust};
 use turborel_client::scram::Scram;
@@ -332,4 +336,51 @@ fn a_database_whose_node_stops_fails_alone() {
     for name in [Some("HR"), None] {
         assert_eq!(rows(&to(&server, name, "X").unwrap().query("VALUES 2").unwrap()), ["2"], "{name:?} served on");
     }
+}
+
+/// A database in /db of `store`, opened by an opener of its own, with
+/// OWNER its owner once `owned`.
+fn on_store(store: &Arc<dyn BackupTarget>, owned: bool) -> Database {
+    let options = StoreOptions { cache_bytes: 1 << 20, local: Arc::new(MemoryFileSystem::new()), budget: None };
+    let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::clone(store), options).unwrap());
+    let db = Database::new();
+    db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
+    if owned {
+        db.create_user("OWNER", b"x").unwrap();
+        db.set_owner("OWNER").unwrap();
+        db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    }
+    db
+}
+
+/// Verifies: [DESIGN] RULES.md D3541, D1551. A database kept on a store and
+/// served beside the default is fenced as a second opener claims its space.
+/// Its own sessions are refused every statement then, SERVER's read too,
+/// with SQLSTATE TBS01, as a removed member refuses every statement with
+/// TBR04 and serves no view (RULES.md D3331). So the default's owner reads
+/// its claim in INFORMATION_SCHEMA.DATABASES, HOLDING and then FENCED, and
+/// a database off a store shows NULL there. The wait is bounded only to
+/// turn a hang into a failure.
+#[test]
+fn the_default_shows_a_database_fenced_that_refuses_its_own_reads() {
+    let (_home_db, _, server) = home();
+    let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:fenced"));
+    let kept = on_store(&store, true);
+    kept.set_setting("STORAGE.FENCE_CHECK_MS", &Value::Exact(Decimal::new(10, 0))).unwrap();
+    serve(&server, "KEPT", &kept);
+    serve(&server, "PLAIN", &own(&Kept::default()));
+    let mut owner = to(&server, None, "OWNER").unwrap();
+    let shown = "SELECT NAME, COALESCE(STORE_STATE, 'NONE') FROM INFORMATION_SCHEMA.DATABASES ORDER BY NAME";
+    assert_eq!(rows(&owner.query(shown).unwrap()), ["KEPT,HOLDING", "PLAIN,NONE"], "the claim held, none off a store");
+    let mut its_own = to(&server, Some("KEPT"), "OWNER").unwrap();
+    assert_eq!(rows(&its_own.query("SELECT STORE_STATE FROM INFORMATION_SCHEMA.SERVER").unwrap()), ["HOLDING"]);
+    let _second = on_store(&store, false);
+    let began = Instant::now();
+    let fenced = "SELECT STORE_STATE FROM INFORMATION_SCHEMA.DATABASES WHERE NAME = 'KEPT'";
+    while rows(&owner.query(fenced).unwrap()) != ["FENCED"] {
+        assert!(began.elapsed() < COMES, "the look found no fence");
+        thread::sleep(Duration::from_millis(5));
+    }
+    let refused = its_own.query("SELECT STORE_STATE FROM INFORMATION_SCHEMA.SERVER").unwrap_err();
+    assert_eq!(state(&refused), ("TBS01", -917), "SERVER's read refused as every statement is");
 }

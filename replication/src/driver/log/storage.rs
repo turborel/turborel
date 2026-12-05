@@ -6,13 +6,40 @@
 use std::sync::{Arc, PoisonError};
 
 use turborel::db::{LogStorage, OpenedLog, StorePlace};
-use turborel::error::Result;
+use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log};
 
 use super::super::misuse;
 use super::{GROUP_LOGS, GroupLogs};
 use crate::storage::{journal_dir, told};
-use crate::{Lsn, Recovered};
+use crate::{LogJournal, Lsn, Recovered};
+
+/// \[EXTENSION\] The journal kept in `log`, the file log of a member's
+/// `log/`, and what it holds (RULES.md D3511). A file log checks each block
+/// by its checksum as it reads it, so an entry no journal's entry is was
+/// written there by something other than a journal. That is the log of a
+/// database kept by no group, as `turboreld tls init` or a user command
+/// makes over a directory not there, and a node started as a member over
+/// such a directory is refused, saying how such a database becomes a
+/// member.
+///
+/// # Errors
+///
+/// SQLCODE -910 if an entry is of no journal, and the log's errors reading.
+pub(in crate::driver) fn opened_journal(log: Arc<dyn Log>) -> Result<(LogJournal, Recovered)> {
+    LogJournal::open(log).map_err(|e| {
+        if e.code != Code::Corrupt {
+            return e;
+        }
+        SqlError::new(
+            Code::Api,
+            format!(
+                "[EXTENSION] RULES.md D3511: the log in the directory's log/ is no replica's journal, as the log of a database kept by no group is ({}), so the directory is not started as a member. A database kept alone becomes a member by ALTER DATABASE REPLICATION MEMBERS, and a new member starts over an empty directory",
+                e.msg
+            ),
+        )
+    })
+}
 
 /// Whether a journal recovered holds anything, a state, a record, or
 /// records let go.

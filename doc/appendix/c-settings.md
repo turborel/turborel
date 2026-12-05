@@ -185,6 +185,7 @@ SERVER.LOGIN_EVENTS, which logins the node tells of
 | STORAGE.CHECKSUM | XXH3_64 | A HASH FUNCTION | when the database is made |  |
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
 | STORAGE.ENCODINGS | (empty) | ENCODINGS, BY COMMAS | at once |  |
+| STORAGE.FENCE_CHECK_MS | 1000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | STORAGE.MAX_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | STORAGE.PAGE_BYTES | 8192 | INTEGER FROM 4096 TO 65536 | when the database is made |  |
 | STORAGE.POOL_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
@@ -303,6 +304,7 @@ Each is described in a sentence.
 - STORAGE.CHECKSUM. The hash function every file is checksummed with.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
+- STORAGE.FENCE_CHECK_MS. The milliseconds between two looks of a database on STORAGE.STORE at its space's newest manifest, by which an opener that commits nothing learns that a newer opener claimed the space, and from then on refuses every statement with SQLSTATE TBS01. A change holds from the next look.
 - STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, every file in its directory, past which a change or a write growing a spill or staged file is refused with SQLSTATE 53100. Its checkpoints' room is kept within it, and one comes due once the log and side files take a quarter. Each member of a group of replicas tells the others its room, and the primary refuses a change any member lacks room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.
 - STORAGE.PAGE_BYTES. The bytes of a page of the data file, a power of two.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES, or of a database kept in memory the pool its engine and index methods share, made with its first table; a change grows or shrinks the pool at once.

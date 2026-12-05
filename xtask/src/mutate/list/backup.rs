@@ -12,7 +12,7 @@ pub const BACKUP: [Mutation; 36] = [
         package: Package::Core,
         breaks: "a database whose lock another opener took still writes its files",
         file: "src/files/fence.rs",
-        original: "let lost = self.holding.read().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|held| !held());",
+        original: "let lost = self.taken();",
         replacement: "let lost = false;",
         integration: &["fenced::a_stale_session_ends_without_touching_the_files"],
         unit: &["files::tests::the_fence_refuses_changes_once_the_lock_is_taken_or_closed"],

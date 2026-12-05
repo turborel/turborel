@@ -17,6 +17,9 @@
 //!   log that numbers its records, as a replica's does, loses no more than
 //!   the bytes of records it let go between two reads.
 //! * Of its archive, the bytes not yet archived (`backup/archive.rs`).
+//! * Of its store, if it is kept on one, the cache's bytes, hits and misses
+//!   and the calls made of the store (`disk/store/counts.rs`, RULES.md
+//!   D3542), and whether it still holds its claim (RULES.md D3541).
 //!
 //! Every count but the log's and the archive's begins at 0 as the database
 //! is made, and counts on as it is opened again in place, as its counts of
@@ -27,6 +30,7 @@ use std::sync::{Arc, Mutex};
 
 use super::Database;
 use super::handles::WeakDatabase;
+use crate::disk::store::StoreCounts;
 use crate::log::{Log, Lsn};
 use crate::sync::lock_builtin;
 use crate::txn::{Counted, SessionCounts};
@@ -124,6 +128,32 @@ pub struct DatabaseCounts {
     /// \[EXTENSION\] When these counts began, in microseconds from 1970,
     /// none of a database closed (RULES.md D2550).
     pub since: Option<i64>,
+    /// \[EXTENSION\] What its store counted, none off a store (RULES.md
+    /// D3542).
+    pub store: Option<StoreCounts>,
+    /// \[EXTENSION\] Whether it holds its store's claim, none off a store
+    /// (RULES.md D3541).
+    pub store_state: Option<StoreState>,
+}
+
+/// \[EXTENSION\] Whether a database kept on a store still holds the claim
+/// of its space, as SERVER's STORE_STATE shows it (RULES.md D3541).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreState {
+    /// It holds the claim, and serves.
+    Holding,
+    /// Another opener claimed the space since, so it serves nothing.
+    Fenced,
+}
+
+impl StoreState {
+    /// The word SERVER shows it by.
+    pub fn word(self) -> &'static str {
+        match self {
+            StoreState::Holding => "HOLDING",
+            StoreState::Fenced => "FENCED",
+        }
+    }
 }
 
 impl Database {
@@ -154,7 +184,16 @@ impl Database {
             archive_pending_bytes: log.as_deref().and_then(|log| self.archive_pending(log)),
             bytes_on_disk: st.as_ref().and_then(|st| st.files.counted_on_disk()),
             since: st.as_ref().map(|st| st.ran.counts_since.get()),
+            store: self.background().backups.store_counts(),
+            store_state: st.as_deref().and_then(store_state_of),
         }
+    }
+
+    /// \[EXTENSION\] Whether it holds its claim of its store's space, none
+    /// off a store or once closed, as SERVER and the default's DATABASES
+    /// show it (RULES.md D3541).
+    pub fn store_state(&self) -> Option<StoreState> {
+        self.snapshot().ok().as_deref().and_then(store_state_of)
     }
 
     /// \[DESIGN\] Its sessions read the CPU clock once in each `every`, on
@@ -192,4 +231,9 @@ impl Counting {
     pub fn cpu_micros(&self) -> Option<u64> {
         self.0.upgrade().and_then(|db| db.cpu_micros())
     }
+}
+
+/// Whether `st` holds its claim of its store's space, none off a store.
+fn store_state_of(st: &super::State) -> Option<StoreState> {
+    st.files.holds_claim().then(|| if st.files.confirm_held() { StoreState::Holding } else { StoreState::Fenced })
 }

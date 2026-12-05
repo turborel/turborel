@@ -80,6 +80,7 @@ fn events_are_lines_of_json() {
             RECOVERED.to_owned(),
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
+        (Event::Fenced, r#""level":"warning","event":"fenced"}"#.to_owned()),
         (
             Event::CheckpointTaken {
                 taken: 7,

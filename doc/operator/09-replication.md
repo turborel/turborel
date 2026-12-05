@@ -85,7 +85,11 @@ over an empty directory would make a database of its own, as a new group
 of one. A node started over its files is made from them, whatever it is
 given. A database already running alone, with its data, is made a group
 in place instead ([Making a running database a
-group](#making-a-running-database-a-group)).
+group](#making-a-running-database-a-group)). Its directory, as one
+`turboreld tls init` or a user command made, started with
+REPLICATION.REPLICA set, is refused as the node starts, SQLCODE -910,
+saying its log is no replica's journal and how such a database becomes
+a member, and is left as it was.
 
 A node starting over an empty `log/`, because it is new to the group or
 its log is lost, learns the group's state from the others before it
