@@ -1,0 +1,426 @@
+//! \[EXTENSION\] Keys moved between ranges while transactions run (RULES.md
+//! D3614 to D3617). A split gives the keys of a range from a key up to an
+//! empty range. A merge gives every key and record of a range to the range
+//! below it. Each is a run of steps, each one SERIALIZABLE transaction of
+//! one range, ordered so that a key is held by one range at every moment
+//! and no step runs on a key while it is copied.
+//!
+//! A split of range A at key k into range B:
+//!
+//! 1. B, holding no bounds and no row, becomes INCOMING from A, to hold k
+//!    up to A's end. It holds every step back.
+//! 2. A ends at k, B above it. A step on A of a key from k up is sent to
+//!    B, and held back there. A step on A that read A's bounds before is
+//!    refused at its commit, as it read what this step changed.
+//! 3. A's rows from k up are copied to B in batches, each batch written
+//!    whole or not at all and so copied again whole if a try failed.
+//! 4. B serves.
+//! 5. A's rows from k up are removed, as A holds them no more.
+//! 6. The range that was above A is told B is below it.
+//!
+//! A merge of range B into range A, the range below it:
+//!
+//! 1. B becomes MERGING into A and holds every step back.
+//! 2. B's rows and transaction records are copied to A in batches. A
+//!    serves none of them yet, as its bounds end where B's begin.
+//! 3. A takes B's end, and the range above B.
+//! 4. B is FORWARDED to A, its rows and records removed. Every step on B
+//!    is sent to A from then on, a record's too, as an intent may name B
+//!    as its anchor. So B's number is never used again for other keys.
+//! 5. The range that was above B is told A is below it.
+//!
+//! Each run looks at both ranges' bounds first and goes on from the step
+//! they show it reached, so a split or a merge cut off by a failure is
+//! finished by running it again.
+
+use std::net::TcpStream;
+
+use super::bounds::{self, Bounds, State, wrong};
+use super::steps::{number, quoted, rows, run, within};
+use super::{RangeError, Ranges, Result};
+use crate::connection::Connection;
+
+/// \[DESIGN\] The most bytes of rows a batch of a move copies in one
+/// statement, well within a message the server takes by default.
+const BATCH_BYTES: usize = 256 * 1024;
+/// \[DESIGN\] The most rows a batch of a move reads at once.
+const BATCH_ROWS: u32 = 500;
+
+/// The columns of KV a move copies, NULL kept apart from text.
+const KV_COLUMNS: &str = "K, V, WTS, RTS, COALESCE(ITX, ''), COALESCE(IV, ''), COALESCE(ITS, 0), COALESCE(IANCHOR, 0)";
+/// The columns of TXNS a move copies.
+const TXNS_COLUMNS: &str = "TX, STATUS, TS, DEADLINE";
+
+/// A row of KV or TXNS as a move reads it, its key first.
+type Row = Vec<String>;
+
+/// A row of KV, read with `KV_COLUMNS`, as SQL writes it in VALUES. An
+/// empty ITX is a row with no intent, as an intent always names its
+/// transaction.
+fn kv_values(row: &Row) -> String {
+    let text = |at: usize| quoted(row.get(at).map_or("", String::as_str));
+    let whole = |at: usize| number(row.get(at));
+    let intent = row.get(4).is_some_and(|tx| !tx.is_empty());
+    if intent {
+        return format!("({}, {}, {}, {}, {}, {}, {}, {})", text(0), text(1), whole(2), whole(3), text(4), text(5), whole(6), whole(7));
+    }
+    format!("({}, {}, {}, {}, NULL, NULL, NULL, NULL)", text(0), text(1), whole(2), whole(3))
+}
+
+/// A row of TXNS, read with `TXNS_COLUMNS`, as SQL writes it in VALUES.
+fn txns_values(row: &Row) -> String {
+    let text = |at: usize| quoted(row.get(at).map_or("", |t| t.trim()));
+    format!("({}, {}, {}, {})", text(0), text(1), number(row.get(2)), number(row.get(3)))
+}
+
+/// A table a move copies: its name, the columns it reads and those its
+/// rows are written to, how a row is written back, and its key's column.
+struct Table {
+    name: &'static str,
+    columns: &'static str,
+    into: &'static str,
+    values: fn(&Row) -> String,
+    key: &'static str,
+}
+
+/// The keys and values.
+const KV: Table = Table { name: "KV", columns: KV_COLUMNS, into: "K, V, WTS, RTS, ITX, IV, ITS, IANCHOR", values: kv_values, key: "K" };
+/// The records of transactions.
+const TXNS: Table = Table { name: "TXNS", columns: TXNS_COLUMNS, into: TXNS_COLUMNS, values: txns_values, key: "TX" };
+
+/// The rows of `table` after the key `after`, or from the first, at most
+/// `BATCH_ROWS`, in the order of their keys, read in their own
+/// transaction.
+fn batch(c: &mut Connection<TcpStream>, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
+    let past = after.map_or_else(String::new, |key| format!(" WHERE {} > {}", table.key, quoted(key)));
+    let sql =
+        format!("SELECT {} FROM {schema}.{}{past} ORDER BY {} FETCH FIRST {BATCH_ROWS} ROWS ONLY", table.columns, table.name, table.key);
+    within(c, |_| false, |c| rows(c, &sql))
+}
+
+/// The keys of `rows`, each as an SQL literal.
+fn keys_of(rows: &[&Row]) -> Vec<String> {
+    rows.iter().map(|row| quoted(row.first().map_or("", String::as_str))).collect()
+}
+
+/// Writes `rows` of `table` to the range `c` is connected to in one
+/// transaction, each row there of the same key removed first, so a batch
+/// copied again is copied once.
+fn write(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let values: Vec<String> = rows.iter().map(|row| (table.values)(row)).collect();
+    let removed = format!("DELETE FROM {schema}.{} WHERE {} IN ({})", table.name, table.key, keys_of(rows).join(", "));
+    let inserted = format!("INSERT INTO {schema}.{} ({}) VALUES {}", table.name, table.into, values.join(", "));
+    within(
+        c,
+        |()| true,
+        |c| {
+            run(c, &removed)?;
+            run(c, &inserted)
+        },
+    )
+}
+
+/// Removes the rows of `table` of the range `c` is connected to whose
+/// keys are those of `rows`, in one transaction.
+fn remove(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let sql = format!("DELETE FROM {schema}.{} WHERE {} IN ({})", table.name, table.key, keys_of(rows).join(", "));
+    within(c, |()| true, |c| run(c, &sql))
+}
+
+/// The bounds of range `range`, or none.
+fn bounds_of(ranges: &Ranges, range: u64) -> Result<Option<Bounds>> {
+    ranges.on(range, |c| within(c, |_| false, |c| bounds::of(c, &ranges.schema)))
+}
+
+/// Sets range `range`'s bounds to `to` if they are `from`, none for a
+/// range with none, in one transaction. Whether they were.
+fn set_bounds(ranges: &Ranges, range: u64, (from, to): (Option<&Bounds>, &Bounds)) -> Result<bool> {
+    let schema = &ranges.schema;
+    ranges.on(range, |c| {
+        within(
+            c,
+            |set| *set,
+            |c| {
+                let now = bounds::of(c, schema)?;
+                if now.as_ref() != from {
+                    return Ok(false);
+                }
+                run(c, &format!("DELETE FROM {schema}.BOUNDS"))?;
+                run(c, &format!("INSERT INTO {schema}.BOUNDS VALUES {}", to.row()))?;
+                Ok(true)
+            },
+        )
+    })
+}
+
+/// Sets range `range`'s bounds as `set_bounds` does, failing with `why` if
+/// they were not `from`.
+fn change_bounds(ranges: &Ranges, range: u64, (from, to): (Option<&Bounds>, &Bounds), why: &str) -> Result<()> {
+    let set = set_bounds(ranges, range, (from, to))?;
+    if set { Ok(()) } else { Err(wrong(why)) }
+}
+
+/// The refusal of a split into `target`, which is no empty range.
+fn not_a_target(target: u64) -> RangeError {
+    wrong(&format!("range {target} is not empty, or keeps bounds of another move"))
+}
+
+/// Whether the range `c` is connected to holds no row and no record.
+fn empty(c: &mut Connection<TcpStream>, schema: &str) -> Result<bool> {
+    let count = |c: &mut Connection<TcpStream>, table: &str| -> Result<u64> {
+        Ok(rows(c, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
+    };
+    let (keys, records) = (count(c, "KV")?, count(c, "TXNS")?);
+    Ok(keys == 0 && records == 0)
+}
+
+/// `rows` in runs of at most `BATCH_BYTES` each, a run at least one row.
+fn parts<'a>(rows: &'a [&'a Row]) -> Vec<&'a [&'a Row]> {
+    let mut runs = Vec::new();
+    let (mut start, mut bytes) = (0_usize, 0_usize);
+    for (at, row) in rows.iter().enumerate() {
+        let size: usize = row.iter().map(String::len).sum();
+        if at > start && bytes.saturating_add(size) > BATCH_BYTES {
+            runs.push(rows.get(start..at).unwrap_or_default());
+            (start, bytes) = (at, 0);
+        }
+        bytes = bytes.saturating_add(size);
+    }
+    if start < rows.len() {
+        runs.push(rows.get(start..).unwrap_or_default());
+    }
+    runs
+}
+
+impl Ranges {
+    /// \[EXTENSION\] The bounds range `range` keeps, none if it keeps none
+    /// (RULES.md D3612).
+    ///
+    /// # Errors
+    ///
+    /// As the range's node fails the read.
+    pub fn bounds(&self, range: u64) -> Result<Option<Bounds>> {
+        bounds_of(self, range)
+    }
+
+    /// \[EXTENSION\] Gives range `range`, keeping no bounds, every key, so
+    /// later splits divide them (RULES.md D3612). Every client of the
+    /// ranges then routes by their bounds.
+    ///
+    /// # Errors
+    ///
+    /// As the range's node fails it; SQLCODE -910 if the range keeps
+    /// other bounds already.
+    pub fn bound(&self, range: u64) -> Result<()> {
+        let whole = Bounds { state: State::Serving, low: String::new(), high: None, below: 0, above: 0, peer: 0 };
+        let kept = bounds_of(self, range)?;
+        if kept.as_ref() == Some(&whole) {
+            return Ok(());
+        }
+        change_bounds(self, range, (None, &whole), &format!("range {range} keeps bounds already"))
+    }
+
+    /// \[EXTENSION\] Splits range `source` at `at`: the keys it holds from
+    /// `at` up go to range `target`, which holds nothing and keeps no
+    /// bounds, as the module's documentation tells (RULES.md D3614). Run
+    /// again after a failure, it finishes the split.
+    ///
+    /// # Errors
+    ///
+    /// As a range's node fails a step; SQLCODE -910 if `source` does not
+    /// serve keys on both sides of `at`, or `target` is not empty or keeps
+    /// bounds of another move.
+    pub fn split(&self, source: u64, at: &str, target: u64) -> Result<()> {
+        let to = self.split_begun(source, at, target)?;
+        let moved = |key: &str| key >= at;
+        if to.state == State::Incoming {
+            self.copy((source, target), &moved, &KV)?;
+            let serving = Bounds { state: State::Serving, ..to.clone() };
+            change_bounds(self, target, (Some(&to), &serving), &format!("range {target} changed as it was split into"))?;
+        }
+        self.drop_moved(source, &moved)?;
+        self.tell_below(to.above, (source, target))
+    }
+
+    /// The bounds of `target` once a split of `source` at `at` into
+    /// `target` has taken its first two steps.
+    fn split_begun(&self, source: u64, at: &str, target: u64) -> Result<Bounds> {
+        let from = bounds_of(self, source)?.ok_or_else(|| wrong(&format!("range {source} keeps no bounds")))?;
+        let to = match bounds_of(self, target)? {
+            Some(to) => to,
+            None => self.split_into((source, &from), at, target)?,
+        };
+        if to.peer != source || to.low.as_str() != at {
+            return Err(not_a_target(target));
+        }
+        let narrowed = from.high.as_deref() == Some(at) && from.above == target;
+        match to.state {
+            // Copied already: only what the source still holds of the
+            // target's keys is left to remove.
+            State::Serving => {
+                if narrowed {
+                    Ok(to)
+                } else {
+                    Err(wrong(&format!("range {source} changed as it was split")))
+                }
+            }
+            State::Incoming => {
+                if !narrowed {
+                    self.split_ends((source, &from), (at, target), &to)?;
+                }
+                Ok(to)
+            }
+            // A range merged away is never given keys again, as an intent
+            // may name it as its anchor (RULES.md D3617).
+            State::Merging | State::Forwarded => Err(not_a_target(target)),
+        }
+    }
+
+    /// The first step of a split of `source`, of bounds `from`, at `at`
+    /// into `target`, which keeps no bounds: `target`, if empty, becomes
+    /// INCOMING. Its bounds then.
+    fn split_into(&self, (source, from): (u64, &Bounds), at: &str, target: u64) -> Result<Bounds> {
+        if from.state != State::Serving || !from.takes(at) || from.low.as_str() == at {
+            return Err(wrong(&format!("range {source} does not serve keys on both sides of {at}")));
+        }
+        let empty = self.on(target, |c| within(c, |_| false, |c| empty(c, &self.schema)))?;
+        if !empty {
+            return Err(not_a_target(target));
+        }
+        let (high, above) = (from.high.clone(), from.above);
+        let to = Bounds { state: State::Incoming, low: at.to_owned(), high, below: source, above, peer: source };
+        change_bounds(self, target, (None, &to), &format!("range {target} changed as it was split into"))?;
+        Ok(to)
+    }
+
+    /// The second step of a split of `source`, of bounds `from`, at `at`
+    /// into `target`, of bounds `to`: `source` ends at `at`, `target` above
+    /// it.
+    fn split_ends(&self, (source, from): (u64, &Bounds), (at, target): (&str, u64), to: &Bounds) -> Result<()> {
+        let why = format!("range {source} changed as it was split");
+        if from.state != State::Serving || from.high != to.high {
+            return Err(wrong(&why));
+        }
+        let ends = Bounds { high: Some(at.to_owned()), above: target, ..from.clone() };
+        change_bounds(self, source, (Some(from), &ends), &why)
+    }
+
+    /// \[EXTENSION\] Merges range `right` into range `left`, the range below
+    /// it: every key and record `right` holds goes to `left`, and `right`
+    /// sends every step to `left` from then on, as the module's
+    /// documentation tells (RULES.md D3615). Run again after a failure, it
+    /// finishes the merge.
+    ///
+    /// # Errors
+    ///
+    /// As a range's node fails a step; SQLCODE -910 if the two do not serve
+    /// keys next to each other, `left` below.
+    pub fn merge(&self, left: u64, right: u64) -> Result<()> {
+        let missing = |range: u64| wrong(&format!("range {range} keeps no bounds"));
+        let low = bounds_of(self, left)?.ok_or_else(|| missing(left))?;
+        let high = bounds_of(self, right)?.ok_or_else(|| missing(right))?;
+        let forwarded = match high.state {
+            State::Forwarded => {
+                if high.peer != left {
+                    return Err(wrong(&format!("range {right} was merged into range {}", high.peer)));
+                }
+                high
+            }
+            State::Serving | State::Merging | State::Incoming => {
+                let given = self.merge_given((left, &low), (right, high))?;
+                let forwarded = Bounds { state: State::Forwarded, ..given.clone() };
+                change_bounds(self, right, (Some(&given), &forwarded), &format!("range {right} changed as it was merged"))?;
+                forwarded
+            }
+        };
+        self.drop_moved(right, &|_: &str| true)?;
+        self.drop_records(right)?;
+        self.tell_below(forwarded.above, (right, left))
+    }
+
+    /// The bounds of `right`, MERGING into `left`, once a merge's first
+    /// three steps are taken: `left`, of bounds `low`, holds every key and
+    /// record of `right`, of bounds `high`.
+    fn merge_given(&self, (left, low): (u64, &Bounds), (right, high): (u64, Bounds)) -> Result<Bounds> {
+        let taken = high.state == State::Merging && high.high == low.high;
+        if taken {
+            return Ok(high);
+        }
+        if low.state != State::Serving || low.high.as_deref() != Some(high.low.as_str()) || low.above != right {
+            return Err(wrong(&format!("ranges {left} and {right} do not serve keys next to each other, {left} below")));
+        }
+        let merging = Bounds { state: State::Merging, peer: left, ..high.clone() };
+        match high.state {
+            State::Serving => {
+                change_bounds(self, right, (Some(&high), &merging), &format!("range {right} changed as it was merged"))?;
+            }
+            State::Merging => {
+                if high.peer != left {
+                    return Err(wrong(&format!("range {right} is merging into range {}", high.peer)));
+                }
+            }
+            State::Incoming | State::Forwarded => return Err(wrong(&format!("range {right} is in another move"))),
+        }
+        self.copy((right, left), &|_: &str| true, &KV)?;
+        self.copy((right, left), &|_: &str| true, &TXNS)?;
+        let widened = Bounds { high: merging.high.clone(), above: merging.above, ..low.clone() };
+        change_bounds(self, left, (Some(low), &widened), &format!("range {left} changed as it was merged"))?;
+        Ok(merging)
+    }
+
+    /// Copies the rows of `table` of range `from` whose keys `moved` takes
+    /// to range `to`, a batch at a time.
+    fn copy(&self, (from, to): (u64, u64), moved: &dyn Fn(&str) -> bool, table: &Table) -> Result<()> {
+        let schema = &self.schema;
+        let mut after: Option<String> = None;
+        loop {
+            let read = self.on(from, |c| batch(c, schema, table, after.as_deref()))?;
+            let Some(last) = read.last().and_then(|row| row.first()).cloned() else { return Ok(()) };
+            let taken: Vec<&Row> = read.iter().filter(|row| row.first().is_some_and(|key| moved(key.as_str()))).collect();
+            for part in parts(&taken) {
+                self.on(to, |c| write(c, schema, table, part))?;
+            }
+            after = Some(last);
+        }
+    }
+
+    /// Removes the rows of range `range` whose keys `moved` takes, a batch
+    /// at a time.
+    fn drop_moved(&self, range: u64, moved: &dyn Fn(&str) -> bool) -> Result<()> {
+        let schema = &self.schema;
+        let mut after: Option<String> = None;
+        loop {
+            let read = self.on(range, |c| batch(c, schema, &KV, after.as_deref()))?;
+            let Some(last) = read.last().and_then(|row| row.first()).cloned() else { return Ok(()) };
+            let gone: Vec<&Row> = read.iter().filter(|row| row.first().is_some_and(|key| moved(key.as_str()))).collect();
+            self.on(range, |c| remove(c, schema, &KV, &gone))?;
+            after = Some(last);
+        }
+    }
+
+    /// Removes every record of range `range`, which a merge copied.
+    fn drop_records(&self, range: u64) -> Result<()> {
+        let schema = &self.schema;
+        self.on(range, |c| within(c, |()| true, |c| run(c, &format!("DELETE FROM {schema}.TXNS"))))
+    }
+
+    /// Tells range `range`, if one, that `now` is below it in place of
+    /// `was`, if it still names `was`.
+    fn tell_below(&self, range: u64, (was, now): (u64, u64)) -> Result<()> {
+        if range == 0 {
+            return Ok(());
+        }
+        let Some(above) = bounds_of(self, range)? else { return Ok(()) };
+        if above.below != was {
+            return Ok(());
+        }
+        set_bounds(self, range, (Some(&above), &Bounds { below: now, ..above.clone() }))?;
+        Ok(())
+    }
+}

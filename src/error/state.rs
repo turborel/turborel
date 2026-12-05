@@ -87,6 +87,9 @@ impl SqlState {
     /// \[EXTENSION\] Connection exception: refused while the database is opened again in place, to be made again once it is
     /// open (RULES.md D1413, D1427, D2918). A client knows it by this alone, as other refusals are 08004.
     pub const REOPENING: SqlState = SqlState(*b"08T02");
+    /// \[EXTENSION\] Connection exception: the range of a cluster the connection names is written by another node, whose
+    /// address the detail gives, or no range holds a key after as many hops as a client takes (RULES.md D3610, D3613).
+    pub const RANGE_ELSEWHERE: SqlState = SqlState(*b"08T03");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
     /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role specification.

@@ -19,7 +19,9 @@
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. A transaction over ranges is coordinated by its
-//! client (`turborel_client::ranges`, RULES.md D3108).
+//! client (`turborel_client::ranges`, RULES.md D3108). Any node sends a
+//! client naming a range to the range's writer (`cluster/routing.rs`,
+//! RULES.md D3610).
 //!
 //! A node's links, to a log node or a page node, are its hub's
 //! (`replication/net/hub.rs`) and are secured by the member TLS of
@@ -33,6 +35,7 @@ pub mod follow;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+pub mod routing;
 pub mod service_log;
 
 use std::collections::BTreeMap;

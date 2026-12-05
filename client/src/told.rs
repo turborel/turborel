@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use turborel_protocol::capability::{ALL, COMPRESSION};
+use turborel_protocol::capability::{ALL, COMPRESSION, RANGE};
 use turborel_protocol::compress::DEFAULT_THRESHOLD;
 use turborel_protocol::{Attributes, Capabilities, Notice};
 
@@ -44,9 +44,10 @@ pub struct Offer {
 
 impl Default for Offer {
     /// Every capability but compression, which costs time where the
-    /// network is fast, and no attributes.
+    /// network is fast, and `range`, asked only where a range is named
+    /// (RULES.md D3610), and no attributes.
     fn default() -> Offer {
-        let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
+        let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION && name != RANGE).map(|&name| name.to_owned()).collect();
         Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None, role: None }
     }
 }
@@ -81,6 +82,18 @@ impl Offer {
     pub fn role(mut self, name: &str) -> Offer {
         self.role = Some(name.to_owned());
         self
+    }
+
+    /// \[EXTENSION\] As it is, naming the range `range` of a cluster, so a
+    /// node that does not write it refuses the connection with SQLSTATE
+    /// 08T03 and names the node that does (RULES.md D3610).
+    #[must_use]
+    pub fn range(mut self, range: u64) -> Offer {
+        if !self.capabilities.iter().any(|name| name == RANGE) {
+            self.capabilities.push(RANGE.to_owned());
+        }
+        self.attributes.retain(|(name, _)| name != turborel_protocol::capability::RANGE_ATTRIBUTE);
+        self.attribute(turborel_protocol::capability::RANGE_ATTRIBUTE, &range.to_string())
     }
 
     /// As it is, with the attribute `name` of `value`.
@@ -148,14 +161,18 @@ impl Told {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D185, D187, D396. A connection asks for
-    /// every capability but compression unless told, `declared-types`
-    /// among them. A notice with no handler is kept, the oldest dropped
+    /// Verifies: [DESIGN] RULES.md D185, D187, D396, D3610. A connection
+    /// asks for every capability but compression and `range` unless told,
+    /// `declared-types` among them, and a range named asks `range` and
+    /// names it once in its attribute. A notice with no handler is kept, the oldest dropped
     /// past `KEPT_NOTICES`. With a handler, it is handed to it.
     #[test]
     fn an_offer_asks_and_notices_are_kept_or_handed() {
         let offer = Offer::default();
-        assert_eq!(offer.capabilities.len(), ALL.len() - 1);
+        assert_eq!(offer.capabilities.len(), ALL.len() - 2);
+        let ranged = offer.clone().range(4).range(3);
+        assert_eq!(ranged.capabilities.iter().filter(|c| *c == RANGE).count(), 1);
+        assert_eq!(ranged.attributes, [(turborel_protocol::capability::RANGE_ATTRIBUTE.to_owned(), "3".to_owned())]);
         assert!(offer.capabilities.iter().any(|c| c == turborel_protocol::capability::DECLARED_TYPES), "declared types asked");
         assert!(offer.clone().compressed().capabilities.iter().any(|c| c == COMPRESSION));
         assert_eq!(Offer::none().capabilities.len(), 0);

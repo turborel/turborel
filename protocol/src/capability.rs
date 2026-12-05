@@ -10,7 +10,9 @@
 //! and the client asks for `CONNECTION_ATTRIBUTES` only to say so. The
 //! database a Hello names is one too, and the client asks for `DATABASE`
 //! to say so (RULES.md D1550). So is the role a Hello names, and the
-//! client asks for `ROLE` to say so (RULES.md D2605).
+//! client asks for `ROLE` to say so (RULES.md D2605). The range of a
+//! cluster a Hello names is an attribute, `RANGE_ATTRIBUTE`, taken only
+//! where the client asks for `RANGE` (RULES.md D3610).
 
 /// The server sends a Notice for each completion condition of class 01 a
 /// statement raises, and for its own notices, before the statement's
@@ -89,8 +91,20 @@ pub const DATABASE: &str = "database";
 /// fails the login (RULES.md D2605).
 pub const ROLE: &str = "role";
 
+/// \[EXTENSION\] Hello names the range of a cluster the session is of, in
+/// its attribute `RANGE_ATTRIBUTE`. A node of the cluster that does not
+/// write that range refuses the connection with SQLSTATE 08T03, the
+/// address of the range's writer the Error's detail (RULES.md D3610).
+/// A client asks for it only where it names a range, so it is not among
+/// what a client asks by default.
+pub const RANGE: &str = "range";
+
+/// \[EXTENSION\] The connection attribute that names the range, a whole
+/// number from 1, taken where Hello asks for `RANGE` (RULES.md D3610).
+pub const RANGE_ATTRIBUTE: &str = "range";
+
 /// Every capability of version 1, in the order of their bits.
-pub const ALL: [&str; 24] = [
+pub const ALL: [&str; 25] = [
     NOTICES,
     STATUS,
     DIAGNOSTICS,
@@ -115,6 +129,7 @@ pub const ALL: [&str; 24] = [
     COLUMNS,
     DATABASE,
     ROLE,
+    RANGE,
 ];
 
 /// \[DESIGN\] A set of capabilities, one bit for each of `ALL`.

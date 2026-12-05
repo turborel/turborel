@@ -8,9 +8,15 @@
 //! retried, SQLSTATE 08T01, ends the connecting at once (RULES.md D2486).
 //! A round that kept none, a host refusing as its database is opened
 //! again, SQLSTATE 08T02, is made again within the connect timeout
-//! (`failover/again.rs`, RULES.md D2918).
+//! (`failover/again.rs`, RULES.md D2918). A node of a cluster that does
+//! not write the range the settings name sends the connection on to the
+//! node that does, SQLSTATE 08T03, which is tried next
+//! (`failover/sent.rs`, RULES.md D3610).
 
 mod again;
+mod sent;
+
+pub(crate) use sent::sent_on;
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -39,6 +45,9 @@ const INCREMENT: u64 = 1_442_695_040_888_963_407;
 /// \[DESIGN\] The high bits of its state taken for each draw, the low
 /// bits of a linear congruential generator being the weakest.
 const DRAW_SHIFT: u32 = 33;
+/// \[DESIGN\] The most times one host's connection is sent on to another
+/// node, as a node sends a client to the writer its range's claim names.
+const SENDS: u32 = 3;
 
 /// A seed of the system's randomness, by the standard library alone. It
 /// is a hasher of random keys, finished over nothing.
@@ -145,11 +154,12 @@ impl Settings {
         }
         // A local socket uses no TLS, so settings of local hosts alone
         // need no authority trusted, whatever the mode (RULES.md D3210).
-        let tls = if hosts.iter().any(|host| matches!(host, Host::Tcp(..))) { self.tls_config()? } else { None };
+        let tls = if hosts.iter().any(|host| matches!(host, Host::Tcp(..))) || self.range.is_some() { self.tls_config()? } else { None };
+        let targets = |host: &Host| Settings::targets(host, self.tls.server_name.as_ref(), tls.as_ref());
         let mut tried: Vec<(String, Failure)> = Vec::new();
         for host in &hosts {
-            for (at, target) in Settings::targets(host, self.tls.server_name.as_ref(), tls.as_ref()) {
-                match target.and_then(|t| self.attempt(host, &t)) {
+            for (at, target) in targets(host) {
+                match target.and_then(|t| self.attempt(host, &t)).or_else(|failure| self.sent(failure, &targets)) {
                     Ok(connection) => return Ok(Ok(connection)),
                     // [EXTENSION] Not to be retried, here or at the next host (RULES.md D2486).
                     Err(failure) if not_retried(&failure) => return Err(failure),
@@ -158,6 +168,24 @@ impl Settings {
             }
         }
         Ok(Err(tried))
+    }
+
+    /// \[EXTENSION\] A connection to the node `failure` sends it on to, if
+    /// it is a refusal of SQLSTATE 08T03 naming one, sent on again as far
+    /// as `SENDS` times; else `failure` (RULES.md D3610). The node is
+    /// reached over its `targets`, as a host of the settings is.
+    fn sent(&self, failure: Failure, targets: &dyn Fn(&Host) -> Vec<(String, Result<Target>)>) -> Result<Connected> {
+        let mut failure = failure;
+        for _ in 0..SENDS {
+            let Some(host) = sent_on(&failure).and_then(|address| sent::host_of(&address)) else { return Err(failure) };
+            for (_, target) in targets(&host) {
+                match target.and_then(|t| self.attempt(&host, &t)) {
+                    Ok(connection) => return Ok(connection),
+                    Err(next) => failure = next,
+                }
+            }
+        }
+        Err(failure)
     }
 
     /// The TLS the settings' mode makes, if any.
@@ -261,10 +289,16 @@ impl Settings {
     /// What a connection of the settings asks for as it opens. That is every
     /// capability but compression, and the program's name, if given, as
     /// the connection attribute APPLICATION (RULES.md D191, D202). It names
-    /// the database, if the settings name one (RULES.md D1550), and the
-    /// role, if they name one (RULES.md D2605).
+    /// the database, if the settings name one (RULES.md D1550), the role,
+    /// if they name one (RULES.md D2605), and the range of a cluster, if
+    /// they name one (RULES.md D3610).
     fn offer(&self) -> Offer {
-        let offer = Offer { database: self.database.clone(), role: self.role.clone(), ..Offer::default() };
+        let mut offer = Offer { database: self.database.clone(), role: self.role.clone(), ..Offer::default() };
+        // [EXTENSION] A range named, a node that does not write it sends
+        // the connection on (RULES.md D3610).
+        if let Some(range) = self.range {
+            offer = offer.range(range);
+        }
         match &self.application_name {
             Some(name) => offer.attribute(APPLICATION, name),
             None => offer,

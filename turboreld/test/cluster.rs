@@ -6,9 +6,12 @@
 //! new directory replaces with no data moved, a log node, and the page
 //! node; and while range 1's compute node is cut off from every log and
 //! page node and joined again. The history checker finds nothing
-//! SERIALIZABLE excludes, and the bank's total holds.
+//! SERIALIZABLE excludes, and the bank's total holds. A client sent to its
+//! range's writer by any node, and ranges split and merged as clients
+//! write, are in `cluster/routed.rs`.
 
 mod links;
+mod routed;
 
 use std::fmt::Write as _;
 use std::process::{Child, Command, Stdio};

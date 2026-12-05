@@ -1,7 +1,10 @@
 //! Transactions over ranges, each range served by a server of its own,
 //! coordinated by their clients (RULES.md D3108, D3109). Histories of
 //! interleaved sessions are checked by the history checker, and a bank's
-//! transfers between ranges on threads of their own keep its total.
+//! transfers between ranges on threads of their own keep its total. Keys
+//! moved between ranges as transactions run are in `ranges/moves.rs`.
+
+mod moves;
 
 use std::sync::Arc;
 use std::time::Duration;
