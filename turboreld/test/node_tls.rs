@@ -131,7 +131,7 @@ fn stop(node: Running) {
 /// certificate authority of its own is served, made a group of two in
 /// place, and member 2, started over an empty directory, joins by fetching
 /// the primary's database, told as `state_installed`. It holds every row,
-/// and no `tls/` of the primary's.
+/// its owner signs in there, and it holds no `tls/` of the primary's.
 /// Regression test (R-TEST-7): the export the state transfer serves
 /// refused `tls/ca.pem`, so no member could be seeded from such a primary.
 #[test]
@@ -157,6 +157,11 @@ fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     assert!(eventually(|| rows_at(&second, "X", read) == ["1", "2"]), "member 2 joined");
     let log = std::fs::read_to_string(scratch.path("node2.log")).unwrap();
     assert!(log.contains(r#""change":"state_installed""#), "{log}");
+    // The owner fetched with the database signs in at member 2, where it
+    // was refused, SQLSTATE 28000, while no state was installed.
+    let mut signed_in = connect(&second, "OWNER");
+    assert!(signed_in.query("COMMIT WORK").is_ok());
+    signed_in.terminate().unwrap();
     assert!(!scratch.path("node2").join("tls").exists(), "the primary's own files stay its own");
     stop(second);
     stop(first);
@@ -174,7 +179,7 @@ fn started(line: &[String]) -> Result<(), String> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3511, D2930. A directory `tls init`
-/// made a database in, kept by no group, started as member 1 of a group of
+/// made a database in, kept by no group, started as member 3 of a group of
 /// three, is refused as it starts, saying how a database kept alone
 /// becomes a member, and is left as it was: started as itself, it serves.
 /// Regression test (R-TEST-7): the node failed with "a stored replication
@@ -184,12 +189,12 @@ fn a_database_kept_alone_is_not_started_as_a_member() {
     let scratch = Scratch::new("turboreld-node-tls-alone");
     let pki = pki("turboreld-node-tls-alone-pki");
     let ports = turborel_test_support::ports::ports(3);
-    let member = line(&scratch, (1, &ports), &pki);
+    let member = line(&scratch, (3, &ports), &pki);
     tls_init(&alone(&member)).unwrap();
     let refused = started(&member).unwrap_err();
     assert!(refused.contains("is no replica's journal"), "{refused}");
     assert!(refused.contains("ALTER DATABASE REPLICATION MEMBERS"), "{refused}");
     let itself = running(config(&alone(&member)));
     stop(itself);
-    assert!(Path::new(&scratch.path("node1")).join("tls").join("key.pem").exists());
+    assert!(Path::new(&scratch.path("node3")).join("tls").join("key.pem").exists());
 }
