@@ -40,10 +40,10 @@ fn plan_of(s: &Session, text: &str) -> String {
 }
 
 /// The user and text STATEMENT_PLANS shows `s` of the plan `id`, the text
-/// as `SHOWN` or `NULL`, or none if it has no row of it.
+/// as `SHOW` or, if null, `HIDE`, or none if it has no row of it.
 fn listed(s: &Session, id: &str) -> Option<String> {
     let sql = format!(
-        "SELECT USER_NAME, CASE WHEN PLAN_TEXT IS NULL THEN 'NULL' ELSE 'SHOWN' END FROM INFORMATION_SCHEMA.STATEMENT_PLANS WHERE PLAN_ID = '{id}'"
+        "SELECT USER_NAME, CASE WHEN PLAN_TEXT IS NULL THEN 'HIDE' ELSE 'SHOW' END FROM INFORMATION_SCHEMA.STATEMENT_PLANS WHERE PLAN_ID = '{id}'"
     );
     rows(s, &sql).unwrap().into_iter().next()
 }
@@ -68,9 +68,9 @@ fn a_plan_is_listed_by_its_identifier_and_its_text_shown_as_statistics_are() {
     let shown = rows(&app, &format!("{text}'{id}'")).unwrap().remove(0);
     assert!(shown.contains("T.V = ?") && !shown.contains("T.V = 3"), "{shown}");
     for user in ["APP", "OWN", "MO"] {
-        assert_eq!(listed(&db.session(user), &id), Some("APP,SHOWN".to_owned()), "{user}");
+        assert_eq!(listed(&db.session(user), &id), Some("APP,SHOW".to_owned()), "{user}");
     }
-    assert_eq!(listed(&db.session("BOB"), &id), Some("APP,NULL".to_owned()), "another's");
+    assert_eq!(listed(&db.session("BOB"), &id), Some("APP,HIDE".to_owned()), "another's");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3573. A prepared point read's kept plan
@@ -87,12 +87,12 @@ fn a_kept_plan_is_listed_again_once_the_plans_are_forgotten() {
     bob.open_prepared(&point, &[number(3)]).unwrap().fetch().unwrap();
     bob.open_prepared(&point, &[number(4)]).unwrap().fetch().unwrap();
     let id = plan_of(&bob, "SELECT V FROM APP.T WHERE K");
-    assert_eq!(listed(&bob, &id), Some("BOB,SHOWN".to_owned()));
+    assert_eq!(listed(&bob, &id), Some("BOB,SHOW".to_owned()));
     let count = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATEMENT_PLANS";
     db.set_setting("STATEMENTS.KEPT", &number(0)).unwrap();
     assert_eq!(rows(&bob, count).unwrap(), ["0"], "forgotten, none kept");
     db.set_setting("STATEMENTS.KEPT", &number(100)).unwrap();
     assert_eq!(listed(&bob, &id), None);
     bob.open_prepared(&point, &[number(5)]).unwrap().fetch().unwrap();
-    assert_eq!(listed(&bob, &id), Some("BOB,SHOWN".to_owned()), "listed again");
+    assert_eq!(listed(&bob, &id), Some("BOB,SHOW".to_owned()), "listed again");
 }
