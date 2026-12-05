@@ -11,19 +11,22 @@ const PAGE: usize = 2 * GRANULE;
 /// The pages of the file the tests write.
 const PAGES: usize = 64;
 
+/// Half the pages of the file, the least size a cut leaves it.
+const HALF: usize = 32;
+
 /// The pages the pager zeroes in one write as it frees an extent.
 const ZEROED: usize = 16;
 
 /// Where page `page` starts.
 fn at(page: usize) -> u64 {
-    u64::try_from(page * PAGE).unwrap()
+    u64::try_from(page.checked_mul(PAGE).unwrap()).unwrap()
 }
 
 /// The most bytes a side file of a file of `size` bytes may take. That is
 /// its header and a block for each granule, framed.
 fn bound(size: usize) -> u64 {
     let block = framed_len(&*hash(), side::GRANULE_PAYLOAD);
-    HEADER_LEN + u64::try_from(size.div_ceil(GRANULE) * block).unwrap()
+    HEADER_LEN.checked_add(u64::try_from(size.div_ceil(GRANULE).checked_mul(block).unwrap()).unwrap()).unwrap()
 }
 
 /// The bytes side file `which` of the file at `PATH` takes on `disk`.
@@ -41,10 +44,11 @@ impl Written {
     /// Writes `data` at `offset`, to the file and the copy.
     fn write(&mut self, data: &[u8], offset: usize) {
         self.file.write_all_at(data, u64::try_from(offset).unwrap()).unwrap();
-        if self.model.len() < offset + data.len() {
-            self.model.resize(offset + data.len(), 0);
+        let end = offset.checked_add(data.len()).unwrap();
+        if self.model.len() < end {
+            self.model.resize(end, 0);
         }
-        self.model[offset..offset + data.len()].copy_from_slice(data);
+        self.model[offset..end].copy_from_slice(data);
     }
 
     /// Sets the size to `size`, of the file and the copy.
@@ -84,15 +88,15 @@ fn a_side_file_holds_each_granule_once_whatever_writes_cover_it() {
             written.write(&[byte; PAGE], page * PAGE);
         }
         for first in (round % 3..PAGES - ZEROED).step_by(ZEROED) {
-            written.write(&[0_u8; ZEROED * PAGE], first * PAGE);
+            written.write(&vec![0_u8; ZEROED * PAGE], first * PAGE);
         }
-        written.write(&[byte.wrapping_add(100); 5 * PAGE], (round + 7) * PAGE);
+        written.write(&vec![byte.wrapping_add(100); 5 * PAGE], (round + 7) * PAGE);
         for page in (round..PAGES).step_by(5) {
             written.write(&[byte.wrapping_add(50); 100], page * PAGE + 3_000 + round);
         }
-        written.set_size((PAGES / 2 + round) * PAGE + 1_000);
+        written.set_size((HALF + round) * PAGE + 1_000);
         written.set_size(PAGES * PAGE);
-        written.write(&[byte.wrapping_add(200); 3 * PAGE], (PAGES - 3) * PAGE);
+        written.write(&vec![byte.wrapping_add(200); 3 * PAGE], (PAGES - 3) * PAGE);
         written.reads_as_written();
         assert!(side_bytes(&disk, 0) <= bound(PAGES * PAGE), "round {round}: {} bytes", side_bytes(&disk, 0));
     }
@@ -115,7 +119,7 @@ fn captures_go_over_the_blocks_of_their_granules() {
     let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
     file.write_all_at(&vec![9_u8; PAGES * PAGE], 0).unwrap();
     shadows.commit().unwrap();
-    for page in 0..PAGES / 2 {
+    for page in 0..HALF {
         file.write_all_at(&[1_u8; PAGE], at(page)).unwrap();
     }
     shadows.seal_capturing().unwrap();
