@@ -15,10 +15,11 @@
 //! (RULES.md D3024). PROTECTED tells whether the owner protects it from
 //! every holder of USER_ADMIN (RULES.md D3064), STATEMENT_LOG whether
 //! the log of its statements is on (RULES.md D2987), and PINNED whether the
-//! node's USERS.PINNED pins it (RULES.md D3523).
+//! node's USERS.PINNED pins it (RULES.md D3523). REMARKS is the remark
+//! COMMENT ON USER set (RULES.md D3585).
 
-use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
-use crate::catalog::ColumnDesc;
+use super::{Seen, SystemTable, count, counted, identifier, remark, remarks_column, text, text_column, yes};
+use crate::catalog::{ColumnDesc, CommentKey, CommentKind};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::datetime::{Moment, utc_of_unix};
@@ -40,7 +41,7 @@ fn instant(micros: i64) -> Value {
 /// identifier may see, whether it owns the database, whether it may
 /// create a role, its limits, how it signs in, its default role, its
 /// certificate cutoff, whether the owner protects it, whether its log of
-/// statements is on and whether the node pins it.
+/// statements is on, whether the node pins it, and its remark.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -62,6 +63,7 @@ impl SystemTable for Users {
             text_column(("PROTECTED", 3), true),
             text_column(("STATEMENT_LOG", 3), true),
             text_column(("PINNED", 3), true),
+            remarks_column(),
         ]
     }
 
@@ -91,6 +93,7 @@ impl SystemTable for Users {
                     yes(users.protected(name)),
                     yes(users.logs_statements(name)),
                     yes(seen.state.pinned(name)),
+                    remark(seen, &CommentKey::unqualified(CommentKind::User, name)),
                 ]
             })
             .collect())

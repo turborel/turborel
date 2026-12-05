@@ -81,7 +81,7 @@ fn the_graph_table_examples_run_as_printed() {
 fn the_graph_statistics_examples_run_as_printed() {
     let page = "sql/07-information-schema.md";
     let text = super::text_of(page);
-    let section = text.split("## Graph statistics").nth(1).and_then(|s| s.split("The standard:").next()).unwrap();
+    let section = text.split("\n## Graph statistics\n").nth(1).and_then(|s| s.split("\n## ").next()).unwrap();
     let examples = super::examples_in(section);
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
