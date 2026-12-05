@@ -327,12 +327,13 @@ fn the_primary_follows_the_room_of_a_failed_member_once_its_limit_is_raised() {
     until("applied", &|| short.counted().is_some_and(|n| n == "100"));
 
     short.limit(short.room_of(1));
-    let mut refused = None;
+    let refused = Mutex::new(None);
     until("the primary refuses", &|| {
-        refused = inserted(primary, 100..101, 16_000).err();
-        refused.is_some()
+        let mut kept = refused.lock().unwrap();
+        *kept = inserted(primary, 100..101, 16_000).err();
+        kept.is_some()
     });
-    let refused = refused.unwrap();
+    let refused = refused.into_inner().unwrap().unwrap();
     assert_eq!(refused.sqlstate(), SqlState::DISK_FULL, "{refused}");
     assert!(refused.msg.contains("a member of the group"), "{refused}");
 

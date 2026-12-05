@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use turborel::db::{RECORDS_FILE, Standby, StateSource, decode_records};
 use turborel::error::Result;
+use turborel::files::Space;
 use turborel::log::Lsn;
 
 use super::{Core, Driver, Effect, misuse};
@@ -189,6 +190,16 @@ impl Driver {
     }
 }
 
+/// \[DESIGN\] The STORAGE.MAX_BYTES that admits a fetch of an export of
+/// `bytes` into a database whose room is `own`: its files with their
+/// reserve, and the export twice, staged and copied into place, as each
+/// staged write is admitted (RULES.md D3423, D3661). With no room known,
+/// the export twice.
+fn needs(own: Option<Space>, bytes: u64) -> u64 {
+    let files = own.map_or(0, |own| own.used.saturating_add(own.reserve));
+    files.saturating_add(bytes.saturating_mul(INSTALL_COPIES))
+}
+
 /// \[DESIGN\] The bytes of an export's records read at a time, 64 KiB.
 /// That is enough that a read's cost is shared by many records, and few
 /// enough that the buffer is small beside the records it reads.
@@ -271,9 +282,7 @@ impl Core {
             return;
         }
         self.refusal_told = Some(now);
-        let files = self.rooms.own().map_or(0, |own| own.used.saturating_add(own.reserve));
-        let needs = files.saturating_add(bytes.saturating_mul(INSTALL_COPIES));
-        self.watch.transfer_refused(from, bytes, needs);
+        self.watch.transfer_refused(from, bytes, needs(self.rooms.own(), bytes));
     }
 
     /// \[EXTENSION\] A tick of a state transfer. A request waited on is asked
@@ -296,3 +305,7 @@ impl Core {
         Ok(())
     }
 }
+
+// Unit tests of the limit a refused fetch tells (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

@@ -1395,6 +1395,9 @@ as the core of its verification approach (§8).
 | D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
 | D3640 | A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised |
+| D3660 | A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again |
+| D3661 | A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it |
+| D3662 | A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
@@ -42684,6 +42687,83 @@ again in place, sees each refused and kept from logins while its limit
 stands, and once the limits are lifted sees each backup serve, hold every row
 and follow what the primary commits next (`turborel-replication`'s
 `test/disk_full.rs`).
+
+#### D3660. A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again
+
+A fetch whose staged write STORAGE.MAX_BYTES refuses lets its staging go
+and waits `ROOM_WAIT_TICKS` before it begins again (D3423). Raising the
+limit did not shorten the wait, and the wait counts the replica's own
+ticks, so a member whose ticks lag waited longer still. The operator
+who raised a limit saw nothing happen, and in a group whose members all
+fetched at once no member became primary meanwhile. The replica's job
+already looks at its database's limit each run, to start a driver
+failed of the limit again at once as it is raised (D3640). That look is
+now made each run whatever the driver's state (`DriverJob`), and a limit
+raised or lifted, the driver serving, has it tell the fetch under way
+(`Driver::room_given`). A built-in fetch waiting for room makes its
+next request due and the driver sends it at once, the manifest asked
+again. A plug-in's fetch makes its last request due again, whose answer
+has it copy the export out again. A fetch waiting for an answer lost
+waits on, as the limit has nothing to do with it. `Fetching::room_given`
+is a provided method of the extension trait, a no-op by default, so a
+transfer of another crate keeps its own wait. The periodic try stays, as
+room comes back too as files are freed, which no look at the limit
+sees. The tests hold a member's ticks so no wait of its own can end, have
+its transfer refused, raise its limit and see it install with no restart
+and follow the group (`turborel-replication`'s `test/transfer_room.rs`),
+and see a refused fetch ask for the manifest at once when given room and
+wait on when given room while waiting for an answer
+(`test/storage_bounds.rs`).
+
+#### D3661. A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it
+
+A refused staged write was told only as `storage_refused`, naming the
+staged file, the bytes counted and the limit, at most once a minute for
+the database (D3422). That says neither how large the transfer is nor
+how far to raise the limit, and a member under a limit whose files and a
+transfer fit cannot tell that apart from one the transfer can never fit.
+Counting the transfer differently was weighed. The install removes the
+state files it replaces before it copies the staging into place, so the
+peak is the staging and its copy, not the old files beside both, and
+crediting the replaced files would admit more. But the replaced files
+are the live database, which serves reads and checkpoints while the
+fetch runs, so what they free at the install is not known as the staging
+is admitted, and the install's writes are not admitted again. A credit
+could let the install pass the limit unseen. The admission keeps its
+margin, and the refusal is told so the operator can act. A fetch now gives the bytes of the export it was
+refused for once (`Fetching::refused`, a provided method, none by
+default), and the driver tells its watch the member it fetches from, the
+bytes, and `needs`, its database's files with their reserve as last
+looked at and the export twice, staged and copied into place, the limit
+that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
+is first refused and at most once a minute after, as a fetch waiting for
+room is refused again at each try. A node tells it as the replica event
+`transfer_refused`, a warning, with `from`, `bytes`, `needs` and SQLSTATE
+53100. The test raises the refused member's limit to the `needs` told
+and sees the transfer installed (`turborel-replication`'s
+`test/transfer_room.rs`), and the server's test renders the line
+(`server/src/log/json/tests.rs`).
+
+#### D3662. A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands
+
+Each member tells the others its room at its ticks (D1483), and the
+primary refuses a change any member lacks room for. A driver failed takes
+no inputs and no ticks, and its job returned before it looked at its
+room while it waited to start again. So a member stopped by a failure
+told nothing more, and the primary judged it by the room it told before,
+a limit raised since unseen. A group whose backups had met their limits
+had its primary refuse every change with SQLSTATE 53100 after the
+operator raised the limits on every node. The job now looks at its
+database's room first in each run, failed or not (`DriverJob`), and a
+failed driver tells it when due, as each run stands for a tick
+(`Driver::share_room`). A report that fails to send is lost as a frame
+is and told again later, the driver's failure being what is told. A
+member that is down still tells nothing and is judged by its last room,
+as before. The test sets a backup's limit to leave it no room, sees the
+primary refuse a large row naming a member of the group, fails the
+backup's driver so that it cannot start again, lifts the limit, and sees
+the primary commit while the backup stays failed
+(`turborel-replication`'s `test/transfer_room.rs`).
 
 #### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
 
