@@ -203,6 +203,19 @@ fn the_files_settled_are_a_line_of_json() {
     );
 }
 
+/// Verifies: [EXTENSION] RULES.md D40, D3609. A range a page node seeded
+/// is a line of JSON at the info level, the event `restored`, with the
+/// range, the backup, why it was chosen, the records replayed, the last
+/// and the timeline begun.
+#[test]
+fn a_range_restored_is_a_line_of_json() {
+    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3 };
+    assert_eq!(
+        line(at(0, 0), &Event::Restored(done)),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D1526. An index built is a line of
 /// JSON at the info level, with the threads it took, its parts, its
 /// entries and its name.

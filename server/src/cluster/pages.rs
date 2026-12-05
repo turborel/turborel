@@ -39,7 +39,9 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 use turborel::backup::{BackupTarget, DirectoryTarget};
+use turborel::db::backup::RestoreReport;
 use turborel::db::{Database, OpenOptions, Standby};
+use turborel::diagnostics::{Event, Restored};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions};
@@ -367,7 +369,7 @@ impl Ranges {
     fn keep_once(&self, range: &Range, db: &Database) -> Duration {
         let kept = match range.open.get() {
             Some(open) => follow(range, open),
-            None => self.open(range).map(|open| {
+            None => self.open(range, db).map(|open| {
                 // A range is kept by one thread or step at a time, so it
                 // is never set before.
                 let _first = range.open.set(open);
@@ -395,10 +397,15 @@ impl Ranges {
     }
 
     /// `range`'s database, made in the group if new, seeded if its seed
-    /// says, opened to follow.
-    fn open(&self, range: &Range) -> Result<Open> {
+    /// says, which is told through the node's `db` as a restore is
+    /// (RULES.md D3609), opened to follow.
+    fn open(&self, range: &Range, node: &Database) -> Result<Open> {
         match &range.seed {
-            Some(seed) => self.seeded(range, seed)?,
+            Some(seed) => {
+                if let Some(done) = self.seeded(range, seed)? {
+                    node.tell(&Event::Restored(restored(range.number, &done)));
+                }
+            }
             None => {
                 if !range.client.create()? {
                     return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.number)));
@@ -417,6 +424,19 @@ impl Ranges {
         let holds = db.open_following(&fs, &range_path(range.number), &OpenOptions::default())?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
         Ok(Open { db, store: Arc::clone(&self.store), fs, replayed, floor, checkpoint })
+    }
+}
+
+/// What the restore that seeded range `range` did, `done`, as an event
+/// tells it (RULES.md D3609).
+fn restored(range: u64, done: &RestoreReport) -> Restored {
+    Restored {
+        range,
+        backup: done.backup.clone(),
+        chosen: done.chosen.why().to_owned(),
+        records: done.records,
+        last: done.last.0,
+        timeline: done.timeline,
     }
 }
 
