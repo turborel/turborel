@@ -109,6 +109,17 @@ pub enum ReplicaChange {
         /// Why, `behind` or `not whole` first.
         why: String,
     },
+    /// \[DESIGN\] The database, to serve `view` as its primary, holds the
+    /// log through `holds` of the `op` it took over, so it serves once it
+    /// is given the rest (RULES.md D3804).
+    ServeWaits {
+        /// The view.
+        view: u64,
+        /// Through where the database holds the log.
+        holds: u64,
+        /// The last position of the log taken over.
+        op: u64,
+    },
     /// \[EXTENSION\] The node's directory was seeded from `backup` and the
     /// archive before its replica joined, its database holding the log
     /// through `position` (RULES.md D1492).
@@ -157,6 +168,7 @@ impl ReplicaChange {
             | ReplicaChange::TakenOut { .. } => Level::Info,
             ReplicaChange::FrameRefused { .. }
             | ReplicaChange::StateRefused { .. }
+            | ReplicaChange::ServeWaits { .. }
             | ReplicaChange::Recovering
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused

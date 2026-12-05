@@ -169,7 +169,11 @@ impl Driver {
     /// (`Journal::flush`) before the database takes the export, so it
     /// recovers from them whatever a crash keeps. A journal behind the files
     /// has the replica fetch again, and files behind the journal never
-    /// happen. An export carrying none, a modelled database's, is taken
+    /// happen. \[DESIGN\] Those before where the journal begins, which it
+    /// let go, are given the database once it took the export, and the
+    /// consensus is told the state from there, so no record of its log
+    /// goes. An export whose records end before then is refused, told, and
+    /// fetched again (RULES.md D3802). An export carrying none, a modelled database's, is taken
     /// first, and the position it then holds the log through is told after.
     ///
     /// A database serving, which took the log over meanwhile, takes none,
@@ -207,12 +211,24 @@ impl Driver {
         let checked = check_whole(&mut *fetched).and_then(|()| records_of(&mut *fetched));
         let carried = match checked {
             Ok(carried) => carried,
-            Err(refused) => return self.fetch_again(from, fetched, &refused),
+            Err(refused) => return self.fetch_again(from, fetched, StateRefusal::NotWhole { why: refused.msg }),
         };
-        if let Some((holds, records)) = carried {
+        if let Some((holds, mut records)) = carried {
+            // [DESIGN] RULES.md D3802. The records the journal let go, which
+            // the export carries, are given the database as it takes the
+            // export, and the log takes up those after. An export whose
+            // records end before the journal begins would leave a gap.
+            let first = self.core()?.first;
+            let early = usize::try_from(first.0.saturating_sub(holds.0)).unwrap_or(usize::MAX);
+            let through = Lsn(holds.0.saturating_add(u64::try_from(records.len()).unwrap_or(u64::MAX)));
+            if early > records.len() {
+                return self.fetch_again(from, fetched, StateRefusal::Before { through, first });
+            }
+            let taken: Vec<Record> = records.drain(..early).collect();
+            let after = Lsn(holds.0.max(first.0));
             {
                 let mut core = self.core()?;
-                core.step(Input::Installed { holds, records })?;
+                core.step(Input::Installed { holds: after, records })?;
                 let durable = core.journal.flush()?;
                 for at in durable {
                     core.step(Input::Persisted(at))?;
@@ -225,26 +241,33 @@ impl Driver {
                     held.0, holds.0
                 )));
             }
+            if !taken.is_empty() {
+                let mut replayed = taken.into_iter().zip(holds.0.saturating_add(1)..).map(|(record, at)| Ok((Lsn(at), record.to_vec())));
+                db.replay(&mut replayed).map_err(|e| failed_install(&e))?;
+            }
             let mut core = self.core()?;
-            core.holds = holds;
-            core.watch.installed(holds);
+            core.holds = after;
+            core.watch.installed(after);
+            core.serve_owed();
             return Ok(());
         }
         let holds = db.import(fetched).map_err(|e| failed_install(&e))?;
         let mut core = self.core()?;
         core.holds = holds;
         core.watch.installed(holds);
-        core.step(Input::Installed { holds, records: Vec::new() })
+        core.step(Input::Installed { holds, records: Vec::new() })?;
+        core.serve_owed();
+        Ok(())
     }
 
     /// `fetched`, from `from`, let go with its staging, and fetched again
     /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
-    /// drop the export it keeps and take a fresh one (RULES.md D3622). The
-    /// refusal is told with its error, `refused` (RULES.md D3624).
-    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &SqlError) -> Result<()> {
+    /// drop the export it keeps and take a fresh one (RULES.md D3622,
+    /// D3802). The refusal is told, `refused` (RULES.md D3624).
+    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: StateRefusal) -> Result<()> {
         drop(fetched);
         let mut core = self.core()?;
-        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });
+        core.watch.refused(from, &refused);
         core.installs.again = Some((from, ROOM_WAIT_TICKS));
         Ok(())
     }

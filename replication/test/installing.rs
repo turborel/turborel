@@ -3,16 +3,17 @@
 //! begins while an install runs. An export not whole is fetched again, and
 //! nothing of the database goes meanwhile. An export whose records end
 //! before the journal begins is never served, and one of a group holding
-//! nothing is installed at once. Each refusal is told, with its reason. A
-//! database opened again in
-//! place that finds no catalog is refused, unless its directory is marked
-//! made again. Each fetcher is a driver whose consensus gives what the test
+//! nothing is installed at once. One whose records begin before the
+//! journal is installed from where the journal begins, and one whose
+//! records end before it is refused. Each refusal is told, with its
+//! reason. A database opened again in place that finds no catalog is
+//! refused, unless its directory is marked made again. Each fetcher is a driver whose consensus gives what the test
 //! asks of it, over a transport that keeps what it sends.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
+use turborel::db::{Database, ExportedFile, OpenOptions, RECORDS_FILE, Standby, StateSource, decode_records};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
@@ -432,4 +433,72 @@ fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
     Standby::depose(&db).unwrap();
     assert_eq!(Standby::reopen(&db).unwrap(), Lsn(0));
     assert!(has_catalog() && !fs.exists(&mark).unwrap(), "made anew, the mark taken out");
+}
+
+/// A database of `fs` at `dir` whose checkpoint was taken while a
+/// transaction was open, so its export carries the records from that
+/// transaction's first. It holds 150 rows committed by then.
+fn open_at_checkpoint(fs: &Arc<dyn FileSystem>, dir: &str) -> Database {
+    let db = filled(fs, dir, 100_i32);
+    let open = db.session("APP");
+    for k in 1000_i32..1050_i32 {
+        open.run(&format!("INSERT INTO T VALUES ({k}, 'open {k}')")).unwrap();
+    }
+    let other = db.session("APP");
+    for k in 2000_i32..2050_i32 {
+        other.run(&format!("INSERT INTO T VALUES ({k}, 'other {k}')")).unwrap();
+        other.commit().unwrap();
+    }
+    drop(other);
+    db.checkpoint().unwrap();
+    open.commit().unwrap();
+    db
+}
+
+/// The position before the first record `export` carries, and where its
+/// records end.
+fn carried(export: &mut dyn StateSource) -> (Lsn, Lsn) {
+    let index = export.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)).unwrap();
+    let length = usize::try_from(export.files()[index].length).unwrap();
+    let mut bytes = vec![0_u8; length];
+    let mut at = 0_usize;
+    while at < length {
+        at += export.read(index, u64::try_from(at).unwrap(), &mut bytes[at..]).unwrap();
+    }
+    let (holds, records) = decode_records(&bytes).unwrap();
+    (holds, Lsn(holds.0 + u64::try_from(records.len()).unwrap()))
+}
+
+/// Verifies: [DESIGN] RULES.md D3802, D57. A replica whose journal begins
+/// after a position its database lacks, as an elected primary's whose
+/// database is behind does, installs a state whose records begin before
+/// the journal. Its database takes the records the journal let go, so the
+/// consensus is told it holds the log through where the journal begins,
+/// and takes up the rest of the records after it. Its database holds every
+/// row committed. A state whose records end before the journal begins is
+/// refused, told as before, and fetched again. Regression test (R-TEST-7):
+/// the consensus was told the export's position, before its window, and
+/// let its whole log go, acknowledged records with it.
+#[test]
+fn a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_begins() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = open_at_checkpoint(&fs, "/source");
+    let (holds, through) = carried(&mut *source.export().unwrap());
+    assert!(through.0 > holds.0 + 2, "the export carries records: {holds:?} to {through:?}");
+    let first = Lsn(holds.0 + (through.0 - holds.0) / 2);
+    let f = Fetcher::new(first);
+    f.fetch(&mut *source.export().unwrap());
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(*f.asked.installed.lock().unwrap(), [first]);
+    assert_eq!(f.driver.holds(), first);
+    assert!(f.refused.lock().unwrap().is_empty());
+    assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["150".to_owned()]));
+    let after = Lsn(through.0 + 1);
+    let g = Fetcher::new(after);
+    g.fetch(&mut *source.export().unwrap());
+    g.driver.carry_out(&g.db).unwrap();
+    assert!(g.asked.installed.lock().unwrap().is_empty());
+    assert_eq!(*g.refused.lock().unwrap(), [(SERVING, StateRefusal::Before { through, first: after })]);
+    assert!(g.fetches_again());
 }

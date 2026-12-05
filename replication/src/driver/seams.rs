@@ -175,6 +175,11 @@ pub trait Watch: Send + Sync {
     /// refused, as `refusal` tells (RULES.md D3624). By default it does
     /// nothing.
     fn refused(&self, _member: ReplicaId, _refusal: &StateRefusal) {}
+    /// \[DESIGN\] The database, promoted to serve `view`, holds the log
+    /// through `holds` of the `op` its primary took over, so it is
+    /// promoted once it is given the rest (RULES.md D3804). By default it
+    /// does nothing.
+    fn serve_waits(&self, _view: u64, _holds: Lsn, _op: Lsn) {}
 }
 
 /// \[EXTENSION\] Why a state transfer was refused (RULES.md D3623,
@@ -196,6 +201,16 @@ pub enum StateRefusal {
     NotWhole {
         /// The refusal's message.
         why: String,
+    },
+    /// \[DESIGN\] Told by the replica fetching (RULES.md D3802). The
+    /// export's records end at `through`, before its journal begins after
+    /// `first`, so its database would lack the records between. It is let
+    /// go and fetched again, of a later checkpoint.
+    Before {
+        /// Where the export's records end.
+        through: Lsn,
+        /// The position before the first record its journal holds.
+        first: Lsn,
     },
 }
 

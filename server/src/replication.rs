@@ -155,6 +155,10 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
     }
 
+    fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::ServeWaits { view, holds: holds.0, op: op.0 } });
+    }
+
     fn refused(&self, member: ReplicaId, refusal: &StateRefusal) {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateRefused { member: member.0, why: refusal_text(refusal) } });
     }
@@ -194,6 +198,9 @@ fn refusal_text(refusal: &StateRefusal) -> String {
             format!("behind: its export's records end at {}, before its log begins after {}", through.0, first.0)
         }
         StateRefusal::NotWhole { why } => format!("not whole: {why}"),
+        StateRefusal::Before { through, first } => {
+            format!("before: the export's records end at {}, before this log begins after {}", through.0, first.0)
+        }
     }
 }
 

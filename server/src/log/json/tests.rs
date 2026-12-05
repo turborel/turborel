@@ -178,6 +178,10 @@ fn a_replicas_events_are_lines_of_json() {
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
         (
+            ReplicaChange::ServeWaits { view: 2, holds: 9, op: 12 },
+            r#""level":"warning","event":"replica","change":"serve_waits","view":2,"holds":9,"op":12}"#,
+        ),
+        (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),

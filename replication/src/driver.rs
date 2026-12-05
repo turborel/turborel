@@ -177,6 +177,9 @@ struct Core {
     service_start: Lsn,
     /// Whether the database serves, promoted in this service.
     promoted: bool,
+    /// \[DESIGN\] The view whose promotion waits for the database to hold
+    /// the log the primary took over (RULES.md D3804).
+    owed: Option<u64>,
     /// The records it appended in its service, not yet committed.
     own: BTreeMap<u64, Record>,
     /// Those of a service ended, in doubt until an outcome.
@@ -457,6 +460,7 @@ impl Core {
             members: Vec::new(),
             service_start: Lsn(0),
             promoted: false,
+            owed: None,
             own: BTreeMap::new(),
             doubted: BTreeMap::new(),
             pending: VecDeque::new(),

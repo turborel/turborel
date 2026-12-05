@@ -310,6 +310,11 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
+        ReplicaChange::ServeWaits { view, holds, op } => {
+            numbered(json, "serve_waits", ("view", *view));
+            json.number("holds", *holds);
+            json.number("op", *op);
+        }
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);

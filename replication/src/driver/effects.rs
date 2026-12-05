@@ -184,23 +184,29 @@ impl Driver {
         // [DESIGN] What the database recovers through, opened again (RULES.md D1413).
         core.delivered = core.delivered.max(last);
         core.journal.delivered(last)?;
-        core.step(Input::Applied(last))
+        core.step(Input::Applied(last))?;
+        core.serve_owed();
+        Ok(())
     }
 
     /// The database promoted, serving `view`, once it holds the whole log. A
     /// promotion that fails as the service ends meanwhile is let go.
+    /// \[DESIGN\] One whose database holds less waits, told, and is asked
+    /// again once a delivery or an install gives it the rest (RULES.md
+    /// D3804).
     fn serve(self: &Arc<Self>, db: &dyn Standby, view: u64) -> Result<()> {
         let service = {
-            let core = self.core()?;
+            let mut core = self.core()?;
             if core.serving != Some(view) {
                 return Ok(());
             }
             if core.holds != core.op() {
-                let (holds, op) = (core.holds.0, core.op().0);
-                return Err(misuse(&format!(
-                    "a primary serves once its database holds the log it took over: it holds through {holds} of {op}"
-                )));
+                let (holds, op) = (core.holds, core.op());
+                core.watch.serve_waits(view, holds, op);
+                core.owed = Some(view);
+                return Ok(());
             }
+            core.owed = None;
             core.services.last()
         };
         // Of this service alone, so a commit of it in flight as it ends is
