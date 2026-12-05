@@ -71,7 +71,10 @@ which and why. A point before the backup's end, or that the archive does not rea
 refused with SQLSTATE TBB02 and nothing is restored. Restores at once through one archive
 each begin a timeline of their own. One with no --archive claims its timeline as it first
 archives, and archives nothing where another database holds it (SQLSTATE TBB03). Of the
-settings --set and --config give, either reads PLUGINS.HOST alone, for a target's host plug-in.
+settings --set and --config give, --verify-backup reads PLUGINS.HOST alone, for a target's
+host plug-in. --restore reads PLUGINS.HOST too, and with STORAGE.STORE set it restores
+into PATH's space of that store, takes STORAGE.CACHE_BYTES, and leaves nothing of PATH in
+the store if it fails.
 
 The server's settings, beside the database's:
   SERVER.HOST            hosts or addresses, by commas, to take TCP connections at

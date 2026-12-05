@@ -183,8 +183,17 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if it was never opened from its files, or serves; as
-    /// `open_following`.
+    /// `open_following`, but SQLCODE -918 (SQLSTATE 53100) as RULES.md
+    /// D3641 words it, naming the limit and what an operator does, if
+    /// STORAGE.MAX_BYTES refused what it wrote.
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
+        // [DESIGN] RULES.md D3641. A try STORAGE.MAX_BYTES refused is told
+        // to logins until a try opens it.
+        self.reopened_in_place().map_err(|refused| self.note_reopen_refused(refused))
+    }
+
+    /// `reopen_in_place`'s work.
+    fn reopened_in_place(&self) -> Result<Lsn> {
         let opening = self.first_opening("is opened again")?;
         self.end_service(&opening, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;

@@ -509,7 +509,9 @@ The files the database grows on its own stay within the limit too.
   the log, is admitted as a change is. One that would pass the limit is
   refused with SQLSTATE 53100. The statement fails, and an opening fails
   until the limit is raised or the files freed. A `storage_refused` event
-  names the file ([Diagnostics](08-diagnostics.md)).
+  names the file ([Diagnostics](08-diagnostics.md)). A replica refused so
+  as it applies or is opened again tries again, and at once as the limit
+  is raised ([Replication](09-replication.md)).
 - A state transfer's staged files count as they are written, with room
   for the install's copy of every byte staged, a plug-in's transfer as
   much as a built-in one. A fetch refused room lets what it staged go,

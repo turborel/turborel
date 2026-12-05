@@ -48,6 +48,7 @@
 //! reload tells the digest (RULES.md D3525). An operator compares it with
 //! the file's SHA-256 to know the server took the file now in place.
 
+mod alt_names;
 mod direct;
 mod offer;
 mod usage;
@@ -76,6 +77,7 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL, end_point};
 use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
+pub use alt_names::uri_names;
 pub use offer::Offer;
 /// The one common name of a certificate's subject, as the protocol's DER
 /// reading finds it (RULES.md D43).

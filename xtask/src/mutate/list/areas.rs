@@ -7,6 +7,7 @@ mod altered_tables;
 mod analyze;
 mod analyze_more;
 mod batches;
+mod bound_restores;
 mod btree;
 mod budget;
 mod bulk;
@@ -60,6 +61,7 @@ mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
 mod durable;
+mod ended_cursors;
 mod exact_waits;
 mod exports;
 mod expr;
@@ -362,7 +364,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 43] {
+fn grouping() -> [&'static [Mutation]; 44] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -406,6 +408,7 @@ fn grouping() -> [&'static [Mutation]; 43] {
         &xml_runs::XML_RUNS,
         &histories::HISTORIES,
         &histories::CLUSTER,
+        &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
     ]
 }

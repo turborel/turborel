@@ -107,7 +107,9 @@ running, by `turboreld --dir PATH --restore TARGET`, or by
 ([The Embedded Library](../client/06-embedding.md#backups)). The files are put together in `PATH.restoring`,
 the database is recovered there, and the directory is renamed to PATH
 once it is whole. So a restore cut short leaves no database at PATH, and
-the next restore removes what it left.
+the next restore removes what it left. A restore given STORAGE.STORE
+makes the database in that store instead
+([Restoring into a store](12-stores.md#restoring-into-a-store)).
 
 ```
 $ turboreld --dir /var/lib/turborel/main --keys /etc/turborel/keys --restore /var/backups/main

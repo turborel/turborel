@@ -14,6 +14,7 @@
 //! <space>/-p                       what a copy branched from
 //! <space>/-s                       the mark of a copy settled
 //! <space>/-d                       the mark of a space being removed
+//! <space>/-r                       the mark of a restore into the space
 //! <space>/-b                       the parent's records a copy holds
 //! ```
 //!
@@ -38,6 +39,8 @@ pub(super) const DESCRIPTOR: &str = "-p";
 pub(super) const SETTLED: &str = "-s";
 /// The object marking a space being removed.
 pub(super) const DROPPING: &str = "-d";
+/// The object marking a space a restore is making (RULES.md D3591).
+pub(super) const RESTORING: &str = "-r";
 /// The object of the parent's records a copy is recovered with.
 pub(super) const BRANCH_LOG: &str = "-b";
 /// The part a space at the root of the paths is named by.

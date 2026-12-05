@@ -11,6 +11,15 @@
 //! with no restart of its node. Its jobs start it again (`DriverJob`),
 //! waiting longer after each try while its journal still fails.
 //!
+//! \[DESIGN\] A driver whose database's replay or opening again was
+//! refused a spill file by STORAGE.MAX_BYTES (SQLCODE -918, SQLSTATE
+//! 53100, D3422) is started again the same way (RULES.md D3640). Were it
+//! left halted, a backup that met its limit as it applied or opened again
+//! would never move on, even once the limit was raised, and a group that
+//! lost a majority so would lose its quorum for good. Its jobs try again
+//! as they try after a full disk, and at once as the limit is raised
+//! (`DriverJob`).
+//!
 //! \[DESIGN\] A primary whose database stopped taking changes is started
 //! again the same way (RULES.md D1618). An abort record its log refused,
 //! as a hand-over pending refuses every record, stops the database's
@@ -39,17 +48,20 @@ pub type Remake = Arc<dyn Fn() -> Result<(Box<dyn Consensus>, Box<dyn Journal>, 
 
 impl Driver {
     /// \[DESIGN\] Starts it again with what `remake` makes (RULES.md
-    /// D1429, D1618), if it failed of an I/O error (SQLCODE -915), as its
-    /// journal fails or as its database stopped taking changes while it
-    /// served, and no turn carries out what its database is asked. Its
+    /// D1429, D1618, D3640), if it failed of an I/O error (SQLCODE -915),
+    /// as its journal fails or as its database stopped taking changes
+    /// while it served, or of a limit on resources (SQLCODE -918), as
+    /// STORAGE.MAX_BYTES refuses a spill file its database's replay or
+    /// opening again writes, and no turn carries out what its database is
+    /// asked. Its
     /// journal is let go first, then opened again, its consensus made from
     /// what that holds, and its database is to be deposed and opened again.
     /// It tells whether it was started.
     ///
     /// # Errors
     ///
-    /// Its failure, if that was not of I/O, and `remake`'s, after which it
-    /// stays failed.
+    /// Its failure, if that was neither of I/O nor of a limit on
+    /// resources, and `remake`'s, after which it stays failed.
     pub fn start_again(&self, remake: &Remake) -> Result<bool> {
         let applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
         if applying.is_some() {
@@ -60,7 +72,7 @@ impl Driver {
         let syncing = self.syncing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(failed) = core.failed.clone() else { return Ok(false) };
-        if failed.code != Code::Io {
+        if !restarts(&failed) {
             return Err(failed);
         }
         // Its files are let go before they are opened again.
@@ -145,6 +157,16 @@ impl Core {
     }
 }
 
+/// \[DESIGN\] Whether a driver that failed of `failed` is started again
+/// in place (RULES.md D1429, D3640). A failure of I/O is, as a full disk
+/// makes it, and so is one of a limit on resources, SQLCODE -918, as
+/// STORAGE.MAX_BYTES refusing a spill file makes it. Either passes once
+/// the disk or the limit leaves room, which the database's opening again
+/// on the next try finds. Any other failure is a defect, and stays a halt.
+fn restarts(failed: &SqlError) -> bool {
+    matches!(failed.code, Code::Io | Code::Resources)
+}
+
 /// A journal let go, which holds nothing and takes nothing.
 struct Gone;
 
@@ -179,3 +201,7 @@ impl Journal for Gone {
         Err(gone())
     }
 }
+
+// Unit tests of which failures start a driver again (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

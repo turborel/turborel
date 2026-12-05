@@ -62,8 +62,11 @@ The commands do these things.
   an `--until` option recover it to a point in time, and the line
   printed names the backup and why it was taken
   ([Backups and Recovery](10-backups.md)). Of the settings `--set` and
-  `--config` give, either reads PLUGINS.HOST alone, for the host
-  plug-in that serves a target's scheme.
+  `--config` give, `--verify-backup` reads PLUGINS.HOST alone, for the
+  host plug-in that serves a target's scheme. `--restore` reads
+  PLUGINS.HOST too, and with STORAGE.STORE given it restores into PATH's
+  space of that store, taking STORAGE.CACHE_BYTES too
+  ([Restoring into a store](12-stores.md#restoring-into-a-store)).
 
 The settings `--set` sets, and those of a `--config` file, are those of
 [Appendix C](../appendix/c-settings.md), set as
