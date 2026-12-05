@@ -3,7 +3,9 @@
 //! PLAN_ID STATEMENT_STATISTICS and STATEMENT_PROGRESS show. A row is a
 //! plan, its text the physical plan EXPLAIN shows, each literal written
 //! `?` as a monitor's EXPLAIN writes it, so it holds no value a statement
-//! was run with. It names the user whose statement noted it first and
+//! was run with. A kept plan's text is its operators with their tables,
+//! indexes and estimates, without their expressions
+//! (`db/plans_listed.rs`). It names the user whose statement noted it first and
 //! when, by the database's clock.
 //!
 //! A plan is listed as a statement notes its identifier (RULES.md D2545).
@@ -100,6 +102,11 @@ impl Plans {
         }
         kept.by_id.insert(id, make());
         kept.order.push_back(id);
+    }
+
+    /// Whether the plan `id` is listed.
+    pub(crate) fn holds(&self, id: u64) -> bool {
+        lock_builtin(&self.kept).by_id.contains_key(&id)
     }
 
     /// Each plan listed, with its identifier, in the order they were listed.

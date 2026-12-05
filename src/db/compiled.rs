@@ -127,6 +127,16 @@ pub(super) fn plan_slotted((st, seen): (&State, &Seen), logical: LogicalPlan, va
     planned((st, seen), logical, PhysicalPlanner::slotted(st, values), None).2
 }
 
+/// \[EXTENSION\] The physical plan of `optimized`, a statement's
+/// optimized plan, each operator described as EXPLAIN shows it, which a
+/// plan made to run is not. It is planned again only as STATEMENT_PLANS
+/// lists a plan it lists for the first time (RULES.md D3573).
+pub(super) fn described_physical(st: &State, optimized: &LogicalPlan) -> Plan {
+    let seen = Seen::default();
+    let physical = PhysicalPlanner::describing(st).plan_seeing(optimized, Some(&seen));
+    crate::physical::transferred(st, &seen, crate::physical::parallel(st, &seen, physical))
+}
+
 /// As `plan`, to show. Each operator of the physical plan is described, as
 /// EXPLAIN shows it (`physical/shown.rs`).
 fn described(st: &State, logical: LogicalPlan) -> (LogicalPlan, Vec<&'static str>, Plan) {

@@ -193,10 +193,15 @@ impl Statements {
     /// unless it is listed, while tallies are kept, listed now by the
     /// database's clock (RULES.md D3573).
     pub(crate) fn list_plan(&self, id: u64, make: impl FnOnce() -> (Option<Arc<str>>, String)) {
-        self.plans.list(id, self.kept(), || {
-            let (user, text) = make();
-            ListedPlan { user, text, at: utc_of_unix(read_builtin(&self.clock).now()) }
-        });
+        let bound = self.kept();
+        // Its text is made outside the lock, and only if it is not listed,
+        // as making it may plan the statement again.
+        if bound == 0 || self.plans.holds(id) {
+            return;
+        }
+        let (user, text) = make();
+        let listed = ListedPlan { user, text, at: utc_of_unix(read_builtin(&self.clock).now()) };
+        self.plans.list(id, bound, || listed);
     }
 
     /// Forgets every tally, and every plan listed.

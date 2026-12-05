@@ -15,7 +15,7 @@ const KEPT: &str = "statement_plans::a_kept_plan_is_listed_again_once_the_plans_
 const BOUND: &str = "system::statements::plans::tests::a_plan_is_listed_once_within_its_bound";
 
 /// The statistics views' mutations, in the order they run.
-pub const STATISTICS_VIEWS: [Mutation; 13] = [
+pub const STATISTICS_VIEWS: [Mutation; 14] = [
     Mutation {
         name: "plans-listed-again",
         package: Package::Core,
@@ -53,6 +53,16 @@ pub const STATISTICS_VIEWS: [Mutation; 13] = [
         file: "src/system/statements/plans.rs",
         original: "let shown = every || l.user.as_deref() == Some(seen.auth);",
         replacement: "let shown = true || every || l.user.as_deref() == Some(seen.auth);",
+        integration: &[LISTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "plan-listed-undescribed",
+        package: Package::Core,
+        breaks: "a plan is listed as it was made to run, none of its operators described",
+        file: "src/db/plans_listed.rs",
+        original: "            Some(optimized) => super::compiled::described_physical(st, optimized).explain(),",
+        replacement: "            Some(_) => physical.explain(),",
         integration: &[LISTED],
         unit: &[],
     },

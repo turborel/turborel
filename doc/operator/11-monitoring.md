@@ -307,8 +307,10 @@ OK
 STATEMENT_PLANS gives the text of each plan a statement noted, by the
 PLAN_ID that STATEMENT_STATISTICS and STATEMENT_PROGRESS show. Its text
 is the physical plan [EXPLAIN](../sql/statements/explain.md) shows, each
-literal written `?`, so it holds no value a statement ran with. EXPLAIN of
-a query ends with a line giving that plan's identifier too.
+literal written `?`, so it holds no value a statement ran with. The plan
+a prepared statement keeps shows its operators with their tables,
+indexes and estimates, without their expressions. EXPLAIN of a query ends
+with a line giving that plan's identifier too.
 
 | Column | |
 |---|---|

@@ -42801,7 +42801,13 @@ plan a statement noted, by PLAN_ID, with the user whose statement noted
 it first and when, by the database's clock. Its text is the physical
 plan EXPLAIN shows, each literal written `?` as a monitor's EXPLAIN
 writes it (D2483), so it holds no value a statement was run with, cut at
-16384 characters.
+16384 characters. A plan made to run describes none of its operators, so
+it pays nothing for EXPLAIN's text. A plan listed for the first time is
+planned again from the statement's optimized plan, to be shown, its
+identifier the same as the plan is the same. That costs a planning only
+as a plan is first listed, outside the lock. A kept plan holds no
+optimized plan, so its text is its operators with their tables, indexes
+and estimates, without their expressions.
 
 Listing costs no statement of a busy session more than about one a
 second. A plan not kept is hashed only by a statement that reads the CPU
