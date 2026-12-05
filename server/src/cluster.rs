@@ -16,6 +16,13 @@
 //!   after it (`cluster/service_log.rs`), and then writes, its log the
 //!   log service's. So a compute node is added, removed or replaced with
 //!   no data moved.
+//! - A follower serves one range's reads (`cluster/follower.rs`). It opens
+//!   the range as a compute node does, claims nothing, and follows the
+//!   log as it commits, refusing every change.
+//!
+//! A page node's ranges are taken on, let go and dropped while it runs
+//! (`cluster/pages/live.rs`), and a range made new may be seeded from a
+//! backup and the archive (`cluster/pages/seeded.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. A transaction over ranges is coordinated by its
@@ -30,6 +37,7 @@ pub mod client;
 pub mod clock;
 pub mod compute;
 pub mod follow;
+pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
@@ -44,7 +52,8 @@ use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
 use crate::settings::cluster::{
-    ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE,
+    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE,
+    SEED_ARCHIVE, SEED_BACKUP, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
@@ -59,6 +68,8 @@ pub enum Role {
     Pages,
     /// A compute node.
     Compute,
+    /// A follower, serving one range's reads (RULES.md D3606).
+    Follower,
 }
 
 /// An error of a node's settings.
@@ -72,6 +83,7 @@ pub fn role(db: &Database) -> Role {
         LOG => Role::Log,
         PAGES => Role::Pages,
         COMPUTE => Role::Compute,
+        FOLLOWER => Role::Follower,
         _ => Role::None,
     }
 }
@@ -114,19 +126,51 @@ pub fn page_nodes(db: &Database) -> Result<Vec<String>> {
 ///
 /// SQLCODE -910 if one is not such a number, or none is named.
 pub fn ranges(db: &Database) -> Result<Vec<u64>> {
-    let text = settings::text(db, RANGES);
-    let mut ranges = Vec::new();
-    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let range =
-            part.parse::<u64>().ok().filter(|r| *r > 0).ok_or_else(|| refused(&format!("CLUSTER.RANGES names {part}, not a range")))?;
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
+    let ranges = kept_ranges(db)?;
     if ranges.is_empty() {
         return Err(refused("CLUSTER.RANGES names no range"));
     }
     Ok(ranges)
+}
+
+/// \[EXTENSION\] The ranges CLUSTER.RANGES names, as `ranges` gives them,
+/// none among them, as a page node may keep none (RULES.md D3602).
+///
+/// # Errors
+///
+/// SQLCODE -910 if one is not a number from 1.
+pub fn kept_ranges(db: &Database) -> Result<Vec<u64>> {
+    named_ranges(db, RANGES)
+}
+
+/// \[EXTENSION\] The ranges CLUSTER.DROP_RANGES names (RULES.md D3603).
+///
+/// # Errors
+///
+/// SQLCODE -910 if one is not a number from 1.
+pub fn dropped_ranges(db: &Database) -> Result<Vec<u64>> {
+    named_ranges(db, DROP_RANGES)
+}
+
+/// The ranges the setting `name` names by commas, each once, in order.
+fn named_ranges(db: &Database, name: &str) -> Result<Vec<u64>> {
+    let text = settings::text(db, name);
+    let mut ranges = Vec::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let range = part.parse::<u64>().ok().filter(|r| *r > 0).ok_or_else(|| refused(&format!("{name} names {part}, not a range")))?;
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    Ok(ranges)
+}
+
+/// \[EXTENSION\] The seed CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE
+/// give a range made new, if a backup is named (RULES.md D3600).
+pub fn seed_of(db: &Database) -> Option<pages::RangeSeed> {
+    let backup = Some(settings::text(db, SEED_BACKUP)).filter(|b| !b.is_empty())?;
+    let archive = Some(settings::text(db, SEED_ARCHIVE)).filter(|a| !a.is_empty());
+    Some(pages::RangeSeed { backup, archive })
 }
 
 /// \[EXTENSION\] The time between the ticks of `db`'s node
@@ -186,6 +230,8 @@ pub enum Node {
     Pages(pages::PageNode),
     /// A compute node.
     Compute(compute::ComputeNode),
+    /// A follower.
+    Follower(follower::FollowerNode),
 }
 
 impl Node {
@@ -199,6 +245,7 @@ impl Node {
             Node::Log(node) => node.stop(),
             Node::Pages(node) => node.stop(),
             Node::Compute(node) => node.stop(),
+            Node::Follower(node) => node.stop(),
         }
         Ok(())
     }
@@ -220,6 +267,7 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
         }
         Role::Compute => Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?))),
+        Role::Follower => Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?))),
     }
 }
 
@@ -229,17 +277,22 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
 ///
 /// SQLCODE -910 if the settings are wrong.
 pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
+    let (kept, dropped) = (kept_ranges(db)?, dropped_ranges(db)?);
+    if let Some(both) = kept.iter().find(|r| dropped.contains(r)) {
+        return Err(refused(&format!("range {both} is named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both")));
+    }
     Ok(pages::PagesConfig {
         listen: listen(db)?,
-        ranges: ranges(db)?,
+        ranges: kept,
         log_nodes: log_nodes(db)?,
         tick: tick(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         cache_bytes: CACHE_BYTES,
+        seed: seed_of(db),
     })
 }
 
-/// \[EXTENSION\] How `db`'s settings make a compute node.
+/// \[EXTENSION\] How `db`'s settings make a compute node, or a follower.
 ///
 /// # Errors
 ///

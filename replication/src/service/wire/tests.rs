@@ -19,6 +19,8 @@ fn requests() -> Vec<Request> {
         Request::Get { group: 10, name: "-m/0000000000000001".into(), offset: 64, most: 4096 },
         Request::List { group: 11, prefix: "-k/".into() },
         Request::Size { group: 12, name: "-c/1/0.1".into() },
+        Request::CreateAt { group: 13, base: Lsn(1 << 40) },
+        Request::Drop { group: 14 },
     ]
 }
 
@@ -46,9 +48,10 @@ fn answers() -> Vec<Answer> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102. Every request and answer is read
-/// back as it was written, its group kept, and each kind's first byte is
-/// one the registry names.
+/// Verifies: [EXTENSION] RULES.md D3102, D3601, D3603. Every request and
+/// answer is read back as it was written, its group kept, a creation at a
+/// base and a drop among them, and each kind's first byte is one the
+/// registry names.
 #[test]
 fn every_message_is_read_back_as_written() {
     for request in requests() {
@@ -62,6 +65,8 @@ fn every_message_is_read_back_as_written() {
         assert_eq!(Answer::decode(&frame).unwrap(), answer);
     }
     assert_eq!(Request::Append { group: 4, epoch: 1, nonce: 2, records: Vec::new() }.group(), 4);
+    assert_eq!(Request::CreateAt { group: 13, base: Lsn(9) }.group(), 13);
+    assert_eq!(Request::Drop { group: 14 }.group(), 14);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102. A message cut short at any byte,
