@@ -140,7 +140,7 @@ impl BLinkTree {
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        let Some(leaf) = self.leaf_by_copies(within, key) else { return Ok(Tried::Elsewhere) };
+        let Some(leaf) = self.leaf_by_copies(within, key)? else { return Ok(Tried::Elsewhere) };
         let page = leaves::read(&self.pool, (self.file, leaf), Some(&self.tally))?;
         let found = match node::held(&page, self.meta.0, key, None) {
             Held::At(slot, value) => {

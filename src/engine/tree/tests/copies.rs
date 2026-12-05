@@ -37,7 +37,7 @@ fn copies_read_since_the_hand_passed_are_kept() {
                 {
                     let got = read(i);
                     let parsed = got.node().unwrap().parsed();
-                    inner::keep(&got, page(i), parsed);
+                    inner::keep(&tree.pool, &got, page(i), parsed);
                 }
             }
             assert_eq!(inner::kept().len(), inner::KEPT, "all kept");
@@ -45,7 +45,7 @@ fn copies_read_since_the_hand_passed_are_kept() {
             {
                 let got = read(inner::KEPT);
                 let parsed = got.node().unwrap().parsed();
-                inner::keep(&got, page(inner::KEPT), parsed);
+                inner::keep(&tree.pool, &got, page(inner::KEPT), parsed);
             }
             assert!(!inner::kept().contains(&page(0)), "the first gave way");
             // The copy that took its place keeps its own header parsed, not
@@ -59,7 +59,7 @@ fn copies_read_since_the_hand_passed_are_kept() {
             {
                 let got = read(next);
                 let parsed = got.node().unwrap().parsed();
-                inner::keep(&got, page(next), parsed);
+                inner::keep(&tree.pool, &got, page(next), parsed);
             }
             let kept = inner::kept();
             assert!((1..10).all(|i| kept.contains(&page(i))), "the copies read are kept");
@@ -70,7 +70,7 @@ fn copies_read_since_the_hand_passed_are_kept() {
             {
                 let got = inner::read(&tree.pool, page(5), None, false).unwrap();
                 let parsed = got.node().unwrap().parsed();
-                inner::keep(&got, page(5), parsed);
+                inner::keep(&tree.pool, &got, page(5), parsed);
             }
             assert_eq!(inner::kept(), kept, "kept in place");
         });

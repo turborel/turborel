@@ -132,7 +132,7 @@ fn descents_read_inner_nodes_from_current_copies() {
     {
         let got = read_root();
         let parsed = got.node().unwrap().parsed();
-        inner::keep(&got, (tree.file, root), parsed);
+        inner::keep(&tree.pool, &got, (tree.file, root), parsed);
     }
     assert!(matches!(read_root(), inner::Read::Copied(..)), "kept, and current");
     let before = tree.pool.read_stamped(tree.file, root, None).unwrap().1;

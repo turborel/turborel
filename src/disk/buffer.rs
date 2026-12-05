@@ -26,6 +26,7 @@
 //! and threads wanting its page wait for it on a condition variable.
 
 mod ahead;
+mod copies;
 mod eviction;
 mod grown;
 mod hits;
@@ -305,6 +306,9 @@ pub struct BufferPool {
     read_ahead_pages: AtomicUsize,
     /// Its number, its own among the process's pools (`versions.rs`).
     number: u64,
+    /// Copies of its pages at a version, kept once for every thread that
+    /// keeps one (`copies.rs`).
+    copies: copies::Copies,
     /// The pages its scans asked to be read ahead, not yet read, and what
     /// reads them (`ahead.rs`).
     queued: pool::Queued,

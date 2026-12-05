@@ -110,7 +110,7 @@ impl BLinkTree {
         shown: &mut Shown,
         f: &mut impl FnMut(&[u8], &[u8]) -> Result<Visit>,
     ) -> Result<ByCopies> {
-        let Some(leaf) = self.leaf_by_copies(within, key) else { return Ok(ByCopies::Descend) };
+        let Some(leaf) = self.leaf_by_copies(within, key)? else { return Ok(ByCopies::Descend) };
         let page = leaves::read(&self.pool, (self.file, leaf), Some(&self.tally))?;
         let node = page.node()?;
         if node.level != 0 || node.deleted || node.tree != self.meta.0 || !node.covers(key) {

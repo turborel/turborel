@@ -580,3 +580,10 @@ mod ranges;
 
 // A value read where it lies in its leaf (RULES.md D2906).
 mod read_in_place;
+
+// Inner nodes copied at their second read unchanged, read in place till
+// then, their copies' bytes shared (RULES.md D3705 to D3707).
+mod admitted;
+
+// Reads in place beside splits, merges and evictions (RULES.md D3707).
+mod in_place;

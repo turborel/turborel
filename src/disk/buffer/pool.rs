@@ -116,6 +116,7 @@ impl BufferPool {
             hints: super::hits::Hints::new(frames),
             read_ahead_pages: AtomicUsize::new(READ_AHEAD_PAGES),
             number: super::versions::next_pool(),
+            copies: super::copies::Copies::default(),
             queued: Queued::default(),
             dirtied: Dirtied::default(),
             owed: Owed::default(),
