@@ -28,9 +28,7 @@ use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
 use crate::storage::journal_dir;
-use crate::{
-    Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Record, Recovered, ReplicaId, StateTransfer, Transport,
-};
+use crate::{Configuration, Consensus, HandOver, Input, Journal, Lsn, Member, Record, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
 /// documentation describes.
@@ -468,7 +466,7 @@ impl GroupLogs {
                 Some(events) => file.telling(Arc::clone(events)),
                 None => file,
             });
-            let (opened, recovered) = LogJournal::open(log)?;
+            let (opened, recovered) = storage::opened_journal(log)?;
             let consensus = make(&members, me, Some(recovered.clone()))?;
             let journal: Box<dyn Journal> = Box::new(opened);
             Ok((consensus, journal, recovered))
@@ -480,7 +478,7 @@ impl GroupLogs {
     /// kept. Its consensus is new if the journal was `created` of a new
     /// group. A log storage of a driver given gives that driver.
     fn made(&self, journal: Arc<dyn Log>, created: bool) -> Result<Arc<Driver>> {
-        let (journal, recovered) = LogJournal::open(journal)?;
+        let (journal, recovered) = storage::opened_journal(journal)?;
         self.made_of((Box::new(journal), recovered), created)
     }
 

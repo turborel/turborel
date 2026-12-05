@@ -70,7 +70,7 @@ refuses one with no room as FULL, before the group takes any of it. A
 group's transfer stages through the staging file system and waits for
 room as a replica's does. A member whose journal write fails all the
 same, of a full disk, halts, and its node's job starts it again in place
-from its files as a replica's does, its relay opening again as it was
+from its files as a replica's does, its relay opening again as it stands
 (D3642).
 
 ## 14.3 Writers, syncs and doubt

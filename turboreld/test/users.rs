@@ -72,7 +72,7 @@ fn an_operator_manages_users() {
 /// an operator adds a user granted MONITOR, and grants BACKUP and MONITOR
 /// to another, as the owner, each a role of every database. Each user then holds its role as the owner gives
 /// it, BACKUP's holder taking a restore point and MONITOR's not. A role
-/// other than the two and a database with no owner are refused, saying
+/// of no database's and a database with no owner are refused, saying
 /// why.
 #[test]
 fn an_operator_grants_monitor_and_backup_offline() {
@@ -86,7 +86,7 @@ fn an_operator_grants_monitor_and_backup_offline() {
     user(&dir, &UserCommand::Add { name: "bob".into(), owner: false }, "bob's").unwrap();
     assert_eq!(user(&dir, &grant("bob", "backup", false), "").unwrap(), "user BOB granted BACKUP\n");
     assert_eq!(user(&dir, &grant("bob", "monitor", false), "").unwrap(), "user BOB granted MONITOR\n");
-    assert!(user(&dir, &grant("bob", "ADMIN", false), "").unwrap_err().contains("MONITOR or BACKUP"));
+    assert!(user(&dir, &grant("bob", "ADMIN", false), "").unwrap_err().contains("a role of every database"));
     let db = turborel::db::Database::new();
     let fs: std::sync::Arc<dyn turborel::disk::io::FileSystem> = std::sync::Arc::new(turborel::disk::io::OsFileSystem);
     db.open_files(&fs, &dir, &turborel::db::OpenOptions::default()).unwrap();
@@ -99,6 +99,46 @@ fn an_operator_grants_monitor_and_backup_offline() {
     let restore_point = |s: &turborel::db::Session| s.execute("CREATE RESTORE POINT P", &mut turborel::params::Params::new()).map(drop);
     restore_point(&bob).unwrap();
     assert!(restore_point(&ann).is_err(), "MONITOR takes no restore point");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3514, D3515, D3516, D2734, D3062,
+/// R-DOC-8. With no session, as the Operator's Guide shows, an operator
+/// adds a user that signs in by certificate alone, reading no password,
+/// grants it USER_ADMIN, REPLICATION_ADMIN and OPERATOR as the owner, and
+/// protects it, each saying so as printed. The database then holds the
+/// user signing in by certificate, protected and granted each role. A
+/// user added twice, and one not there to protect, are refused, saying
+/// why.
+#[test]
+fn an_operator_sets_up_a_service_s_user_offline() {
+    let scratch = Scratch::new("turboreld-service-user");
+    let dir = scratch.path("db");
+    user(&dir, &UserCommand::Add { name: "own".into(), owner: true }, "own's").unwrap();
+    let svc = turboreld::parse_user(&["add", "svc", "--certificate"].map(str::to_owned)).unwrap();
+    assert_eq!(svc, UserCommand::Certificate { name: "svc".into() });
+    assert!(!svc.takes_password());
+    assert_eq!(user(&dir, &svc, "").unwrap(), "user SVC added, signing in by certificate\n");
+    for role in ["user_admin", "replication_admin", "operator"] {
+        let grant = UserCommand::Grant { name: "svc".into(), role: role.into(), added: false };
+        assert_eq!(user(&dir, &grant, "").unwrap(), format!("user SVC granted {}\n", role.to_uppercase()));
+    }
+    let protect = turboreld::parse_user(&["protect", "svc"].map(str::to_owned)).unwrap();
+    assert_eq!(protect, UserCommand::Protect { name: "svc".into() });
+    assert_eq!(user(&dir, &protect, "").unwrap(), "user SVC protected\n");
+    assert!(user(&dir, &svc, "").unwrap_err().contains("exists already"));
+    assert!(user(&dir, &UserCommand::Protect { name: "nobody".into() }, "").unwrap_err().contains("no user NOBODY"));
+    let db = turborel::db::Database::new();
+    let fs: std::sync::Arc<dyn turborel::disk::io::FileSystem> = std::sync::Arc::new(turborel::disk::io::OsFileSystem);
+    db.open_files(&fs, &dir, &turborel::db::OpenOptions::default()).unwrap();
+    assert_eq!(db.sign_in("SVC").unwrap(), Some(turborel::db::SignIn::Certificate));
+    assert!(db.is_protected("SVC").unwrap());
+    let session = db.session("SVC");
+    let mut cursor = session.open_cursor("SELECT ROLE_NAME FROM INFORMATION_SCHEMA.APPLICABLE_ROLES ORDER BY ROLE_NAME").unwrap();
+    let mut roles = Vec::new();
+    while let Some(row) = cursor.fetch().unwrap() {
+        roles.push(row[0].to_string().trim_end().to_owned());
+    }
+    assert_eq!(roles, ["OPERATOR", "REPLICATION_ADMIN", "USER_ADMIN"]);
 }
 
 /// Verifies: [DESIGN] RULES.md D43. The verifiers a server makes, of the

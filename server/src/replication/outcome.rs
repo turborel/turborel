@@ -30,8 +30,9 @@ use turborel::value::datetime::utc_of_unix;
 use super::staged;
 use crate::shown::{count, text, time, time_column};
 
-/// \[DESIGN\] The outcome's file, in a member's directory.
-pub const OUTCOME_FILE: &str = "owner-recovery-outcome";
+/// \[DESIGN\] The outcome's file, in a member's directory. It is the
+/// node's own, so an export leaves it behind (RULES.md D3510).
+pub use turborel::db::export::OUTCOME_FILE;
 /// \[DESIGN\] Its format, its first byte. It stays 1, changed in place.
 const FORMAT: u8 = 1;
 /// What its fields are called in errors.

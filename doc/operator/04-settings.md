@@ -26,8 +26,11 @@ A value `--set` or the file gives in digits is a whole number, and a
 text setting given one takes its digits as its text, so
 `--set CLUSTER.RANGES=1` names range 1 and `--set REPLICATION.LISTEN=7423`
 is the text 7423. A number's setting keeps the number, and a choice takes
-the digits only if they are one of its words. In SQL a text setting takes
-a character literal.
+the digits only if they are one of its words. A value `--set` gives in
+digits, a period and digits is an exact number of that text, so a text
+setting or a choice takes the text as written, and
+`--set SERVER.TLS_LEAST_VERSION=1.2` is the word 1.2. In SQL a text
+setting takes a character literal.
 
 BACKUP.TARGETS, the locations BACKUP DATABASE and RESCAN BACKUP TARGET
 may name, is the node operator's too. It is given by `--set` or the
