@@ -192,7 +192,7 @@ alone are one statement too.
 | LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
 | IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
 | WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
-| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
+| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by a session's first call of it and the calls that read the CPU clock |
 | COUNTING_SINCE | when the statistics began, as the database was opened or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
@@ -210,11 +210,11 @@ spell does not change which. CPU_MICROS scales the time read to every
 call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
-last call read, and of a prepared statement that of its plan. A new
-session begins at the rate the database's sessions last learnt, so its
-first statements are read as seldom as theirs, and a statement run once
-in a new session shows PLAN_ID NULL unless its plan is kept or that call
-was read. A changed PLAN_ID
+first call in a session or its last call read, and of a prepared
+statement that of its plan. A new session begins at the rate the
+database's sessions last learnt, so its first statements are read as
+seldom as theirs, but each statement's first call in it notes its plan
+all the same. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.

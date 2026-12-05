@@ -48,7 +48,7 @@ pub(in crate::db) fn noted_kept(st: &State, activity: &Activity, kept: &Kept) {
 pub(in crate::db) fn query(st: &State, logical: &LogicalPlan, values: Option<&[Value]>) -> Option<Described> {
     kept(st).then(|| {
         let (logical, values) = (logical.clone(), values.map(<[Value]>::to_vec));
-        Described::new(move |st| super::described_query(st, logical.clone(), values.as_deref()))
+        Described::new(move |now| super::described_query(now, logical.clone(), values.as_deref()))
     })
 }
 
@@ -56,7 +56,7 @@ pub(in crate::db) fn query(st: &State, logical: &LogicalPlan, values: Option<&[V
 pub(in crate::db) fn written(st: &State, logical: &LogicalPlan, values: Option<&[Value]>) -> Option<Described> {
     kept(st).then(|| {
         let (logical, values) = (logical.clone(), values.map(<[Value]>::to_vec));
-        Described::new(move |st| super::described_written(st, logical.clone(), values.as_deref()))
+        Described::new(move |now| super::described_written(now, logical.clone(), values.as_deref()))
     })
 }
 
@@ -64,13 +64,13 @@ pub(in crate::db) fn written(st: &State, logical: &LogicalPlan, values: Option<&
 /// planned with its values as it learns, again to be listed. None while no
 /// plan is kept.
 pub(in crate::db) fn rows(st: &State, optimized: LogicalPlan) -> Option<Described> {
-    kept(st).then(|| Described::new(move |st| super::described_rows(st, &optimized)))
+    kept(st).then(|| Described::new(move |now| super::described_rows(now, &optimized)))
 }
 
 /// What plans `optimized`, the optimized plan of a query planned with its
 /// values as it learns, again to be listed. None while no plan is kept.
 pub(in crate::db) fn optimized(st: &State, optimized: LogicalPlan) -> Option<Described> {
-    kept(st).then(|| Described::new(move |st| super::described_physical(st, &optimized)))
+    kept(st).then(|| Described::new(move |now| super::described_physical(now, &optimized)))
 }
 
 /// Whether plans are kept to be listed now.
