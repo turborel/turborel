@@ -703,9 +703,9 @@ group set meanwhile is applied only as it catches up, after the note.
 Then it asks the primary of the view it knows, in a frame of
 its own that never reaches the consensus, as a follower asks for a whole
 run, and asks again as a frame may be lost (D2913). The primary replaces
-the owner's verifier only while it is the noted one, so an ask made
-again after a crash, or a password set while the member was stopped,
-is never undone (D2912). The change is
+the owner's verifier only while it is the noted one, so neither an ask
+made again after a crash nor a stale note undoes a later password
+(D2912). The change is
 logged as any change of a user is, so every member applies it, and the
 node removes its request once its own database holds the new verifier,
 or another.
