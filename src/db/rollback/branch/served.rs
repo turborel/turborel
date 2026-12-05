@@ -74,7 +74,7 @@ impl Database {
             Ok(session) => session,
             Err(e) => return link.send(Message::Failed(e).encode()),
         };
-        let served = link.send(Message::Opened.encode()).and_then(|()| self.served(&session, (&open, ranger), link, &types));
+        let served = link.send(Message::Opened.encode()).and_then(|()| served(&session, (&open, ranger), link, &types));
         match served {
             Ok(Next::Prepared) => self.decided(&open.name, link, &types),
             Ok(Next::Ended) => Ok(()),
@@ -83,19 +83,6 @@ impl Database {
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
                 served.and(rolled)
-            }
-        }
-    }
-
-    /// Answers the messages of the branch `open` began in `session` until
-    /// it prepares or ends, or its link closes, which is told as going on.
-    fn served(&self, session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
-        loop {
-            let Some(message) = next(link, types)? else { return Ok(Next::On) };
-            match answered(session, (open, ranger), message, link) {
-                Ok(Next::On) => {}
-                Ok(done) => return Ok(done),
-                Err(e) => link.send(Message::Failed(e).encode())?,
             }
         }
     }
@@ -117,6 +104,19 @@ impl Database {
             if ended.is_ok() {
                 return Ok(());
             }
+        }
+    }
+}
+
+/// Answers the messages of the branch `open` began in `session` until
+/// it prepares or ends, or its link closes, which is told as going on.
+fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
+    loop {
+        let Some(message) = next(link, types)? else { return Ok(Next::On) };
+        match answered(session, (open, ranger), message, link) {
+            Ok(Next::On) => {}
+            Ok(done) => return Ok(done),
+            Err(e) => link.send(Message::Failed(e).encode())?,
         }
     }
 }

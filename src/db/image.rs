@@ -138,7 +138,7 @@ pub(super) struct Image {
     /// Each index's locator.
     pub(super) indexes: Vec<(String, u32, Vec<u8>)>,
     /// \[EXTENSION\] The greatest global timestamp a commit had named
-    /// (RULES.md D3777).
+    /// (RULES.md D3777), 0 for an image that ends before it.
     pub(super) global: Timestamp,
 }
 
@@ -279,7 +279,7 @@ impl Image {
         snapshot.protected = crate::db::users::protected_users(&mut r)?;
         snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
-        let global = r.u64()?;
+        let global = if r.at_end() { 0 } else { r.u64()? };
         r.finish()?;
         Ok(Image {
             features,
@@ -407,18 +407,23 @@ mod tests {
     /// user's certificate cutoff, the users the owner protects, whose log
     /// of statements is on with the log's entries, and the privileges on
     /// many schemas' future objects, are kept at an image's end in that
-    /// order and read back. An image that ends before any of them,
-    /// as one of each earlier shape does, reads whole, with those it holds
-    /// as written and none of the rest, so its users sign in as their
-    /// verifiers say, have no default role, no future privileges, refuse no
-    /// certificate by its time, have no protection and no log.
+    /// order, followed by the greatest global timestamp (D3777), and read
+    /// back. An image that ends before that timestamp reads it as 0, and
+    /// one that ends before any of the sections, as one of each earlier
+    /// shape does, reads whole, with those it holds as written and none of
+    /// the rest, so its users sign in as their verifiers say, have no
+    /// default role, no future privileges, refuse no certificate by its
+    /// time, have no protection and no log.
     #[test]
     fn an_image_keeps_its_tail_and_reads_each_earlier_shape() {
         let kept = tail();
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", kept.snapshot));
-        let mut cut = 0;
+        let mut cut = 8;
+        let before = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
+        assert_eq!((read.global, before.global), (13, 0));
+        assert_eq!(format!("{:?}", before.snapshot), format!("{:?}", kept.snapshot));
         for (missing, length) in tail_lengths(&kept).into_iter().enumerate().rev() {
             cut += length;
             let old = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
