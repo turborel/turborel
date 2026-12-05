@@ -260,7 +260,7 @@ pub fn copied_range(copy: &Path) -> Option<u64> {
 fn point_of(target: &RecoveryTarget) -> CopyPoint {
     match target {
         RecoveryTarget::End => CopyPoint::End,
-        RecoveryTarget::Position(at) => CopyPoint::Position(turborel_replication::Lsn(at.0)),
+        RecoveryTarget::Position(at) => CopyPoint::Position(Lsn(at.0)),
         RecoveryTarget::Time(micros) => CopyPoint::Time(*micros),
         RecoveryTarget::Point(name) => CopyPoint::Point(name.clone()),
     }
@@ -273,21 +273,21 @@ impl PagesTarget {
     /// D3730).
     fn copy_range(&self, to: u64, target: &RecoveryTarget) -> Result<CopyReport> {
         let answer = self.ask_once(&Request::Copy { group: self.range, to, point: point_of(target) })?;
-        match answer {
-            Answer::Copied(made) => Ok(CopyReport {
+        if let Answer::Copied(made) = answer {
+            return Ok(CopyReport {
                 checkpoint: Lsn(made.checkpoint.0),
                 branch: Lsn(made.branch.0),
                 records: made.records,
                 timeline: made.timeline,
-            }),
-            Answer::Refused(Refusal::Failed(why)) => {
-                let refused =
-                    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3730: the copy of range {} was refused: {why}", self.range));
-                // A point the page node's checkpoints and log do not reach is
-                // told as a store's copy tells it.
-                Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused })
-            }
-            other => Err(refusal("a copy", &other)),
+            });
         }
+        if let Answer::Refused(Refusal::Failed(why)) = &answer {
+            let refused =
+                SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3730: the copy of range {} was refused: {why}", self.range));
+            // A point the page node's checkpoints and log do not reach is
+            // told as a store's copy tells it.
+            return Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused });
+        }
+        Err(refusal("a copy", &answer))
     }
 }

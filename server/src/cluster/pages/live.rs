@@ -190,7 +190,7 @@ impl PageNode {
         let parent = space_name(&of.descriptor.parent);
         let open =
             self.ranges.all().iter().filter_map(|r| r.open.get()).find(|o| o.spaces.first() == Some(&parent)).map(|o| Arc::clone(&o.fs));
-        Ok(open.map(|fs| (of.descriptor.parent, fs)))
+        Ok(open.map(|parent_fs| (of.descriptor.parent, parent_fs)))
     }
 
     /// \[EXTENSION\] Each range kept, by number, and what the node is doing

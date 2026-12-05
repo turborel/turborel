@@ -294,7 +294,7 @@ is made, a descriptor and a first manifest that share the range's
 checkpoint, pinned by the range's manifest (`cluster/pages/copied.rs`).
 It first learns the range's commit from the log nodes, so the log the
 copy reads through reaches it, and a copy as of the end holds every
-commit answered before it was asked.
+commit answered before the copy is asked.
 
 The copy's log is a group of its own, as a seed's is. The page node
 settles the copy, recovering it through the parent's records kept

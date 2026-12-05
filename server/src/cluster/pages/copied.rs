@@ -58,7 +58,7 @@ fn refused(why: &str) -> SqlError {
 fn target_of(point: &CopyPoint) -> RecoveryTarget {
     match point {
         CopyPoint::End => RecoveryTarget::End,
-        CopyPoint::Position(at) => RecoveryTarget::Position(turborel::log::Lsn(at.0)),
+        CopyPoint::Position(at) => RecoveryTarget::Position(Lsn(at.0)),
         CopyPoint::Time(micros) => RecoveryTarget::Time(*micros),
         CopyPoint::Point(name) => RecoveryTarget::Point(name.clone()),
     }
