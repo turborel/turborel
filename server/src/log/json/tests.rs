@@ -232,7 +232,7 @@ fn checkpoints_overdue_are_lines_of_json() {
     assert_eq!(shown(Overdue::NotTaken(policy)), format!(r#"{head}"cause":"not_taken","policy":"PAUSED"}}"#));
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42, D43, D3571. A server's own events are
+/// Verifies: [DESIGN] RULES.md D40, D42, D43. A server's own events are
 /// lines of JSON with their fields. They tell where it listens, as an
 /// array, its stopping, and stopping hurried. They tell accepts that
 /// failed, TLS and logins that failed, with no password, and connections
@@ -270,10 +270,6 @@ fn a_servers_events_are_lines_of_json() {
             r#""level":"warning","event":"login_failed","user":"ANN","peer":"local","mechanism":"password","message":"refused"}"#,
         ),
         (
-            Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() },
-            r#""level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#,
-        ),
-        (
             Event::ConnectionsRefused { refused: 9, limit: 256 },
             r#""level":"warning","event":"connections_refused","refused":9,"limit":256}"#,
         ),
@@ -294,6 +290,16 @@ fn a_servers_events_are_lines_of_json() {
         not_reopened(at(0, 0), "/var/log/t", "denied"),
         format!(r#"{head}"level":"error","event":"log_not_reopened","path":"/var/log/t","message":"denied"}}"#)
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3571. A login that succeeds is a line
+/// of JSON, information, with its user, peer and mechanism, and no
+/// password.
+#[test]
+fn a_login_is_a_line_of_json() {
+    let event = Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() };
+    let told = r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#;
+    assert_eq!(line(at(0, 0), &event), told);
 }
 
 /// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit
