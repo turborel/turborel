@@ -6,8 +6,9 @@
 //! directory, and the node takes it up once it runs.
 //!
 //! * `owner-recovery` holds the owner's new verifier, and once the node
-//!   first ran the verifier its database held for the owner then. The
-//!   node has the group's primary log the change (`replication/owner.rs`).
+//!   started the verifier its database held for the owner then, before
+//!   it caught up. The node has the group's primary log the change
+//!   (`replication/owner.rs`).
 //! * `alone` asks the node to start as a new group of one (`Vr::taken_out`).
 //!
 //! A request is written whole beside its name, synced, then renamed into
@@ -41,8 +42,9 @@ pub struct Staged {
     /// The owner's new verifier.
     pub verifier: Vec<u8>,
     /// The verifier the member's database held for the owner as its node
-    /// first ran after the request was written, none before. The new one
-    /// replaces only that one.
+    /// started after the request was written, before it caught up from
+    /// its group's log, none before (RULES.md D3560). The new one replaces
+    /// only that one.
     pub expected: Option<Vec<u8>>,
 }
 
@@ -154,7 +156,7 @@ pub fn staged_owner_recovery(fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<Opt
 }
 
 /// \[DESIGN\] Writes `staged` again in `dir`, as its expected verifier
-/// became known (RULES.md D2912).
+/// became known (RULES.md D2912, D3560).
 ///
 /// # Errors
 ///
