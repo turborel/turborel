@@ -114,12 +114,12 @@ impl Branches {
         branch.global = Some(global);
         let tx = Arc::clone(&branch.tx);
         self.moved.notify_all();
-        let ahead = |held: &BTreeMap<Vec<u8>, Branch>| {
-            held.iter().any(|(other, b)| {
+        let ahead = |kept: &BTreeMap<Vec<u8>, Branch>| {
+            kept.iter().any(|(other, b)| {
                 other.as_slice() != name && b.time < global && b.global.is_none_or(|g| (g, other.as_slice()) < (global, name))
             })
         };
-        while ahead(&*held) {
+        while ahead(&held) {
             held = self.moved.wait(held).map_err(crate::sync::poisoned)?;
         }
         Ok(tx)

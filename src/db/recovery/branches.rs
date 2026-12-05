@@ -65,9 +65,12 @@ impl Database {
         let st = self.snapshot()?;
         let mut left: Vec<Left> = open
             .into_iter()
-            .filter_map(|(tx, _, change)| match change {
-                Change::Prepared { name, time, joined } => Some(Left { tx, name, time, joined, changes: Vec::new() }),
-                _ => None,
+            .filter_map(|(tx, _, change)| {
+                if let Change::Prepared { name, time, joined } = change {
+                    Some(Left { tx, name, time, joined, changes: Vec::new() })
+                } else {
+                    None
+                }
             })
             .collect();
         let decode = |record: &[u8]| decode_change(record, &st.types);

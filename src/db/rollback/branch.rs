@@ -52,11 +52,11 @@ impl Session {
             return Err(e);
         }
         let ending = self.end_transaction();
-        let Some(tx) = ending else { return Ok(()) };
-        tx.set_sync_commit(st.settings.is_on(COMMIT_SYNC));
-        let prepared = st.prepare(&tx, name, time);
+        let Some(ended) = ending else { return Ok(()) };
+        ended.set_sync_commit(st.settings.is_on(COMMIT_SYNC));
+        let prepared = st.prepare(&ended, name, time);
         self.locators_ended(false);
-        self.temporaries_ended(st, Some(tx.id));
+        self.temporaries_ended(st, Some(ended.id));
         prepared
     }
 }
