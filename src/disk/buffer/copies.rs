@@ -248,14 +248,22 @@ mod tests {
         let pool = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "pool").unwrap();
         let file = pool.add_pager(Arc::new(pager()));
         let reserved = budget.reserved();
-        let ids: Vec<u64> = (0..40_u32).map(|_| pool.new_page(file).unwrap().0.0).collect();
+        // A page new to the pool holds no bytes till written, and a copy
+        // is charged the bytes it holds, so each is written with 1 KiB.
+        let ids: Vec<u64> = (0..40_u32)
+            .map(|_| {
+                let (id, mut page) = pool.new_page(file).unwrap();
+                *page = vec![1; 1_024];
+                id.0
+            })
+            .collect();
         copy(&pool, file, ids[0]);
-        assert_eq!(budget.reserved(), reserved + 4_096, "one copy charged");
+        assert_eq!(budget.reserved(), reserved + 1_024, "one copy charged");
         for &id in &ids {
             copy(&pool, file, id);
         }
         assert_eq!(pool.shared_copies(), 4, "a sixteenth of 64 frames");
-        assert_eq!(budget.reserved(), reserved + 4_096 * 4, "charged up to the most, no more");
+        assert_eq!(budget.reserved(), reserved + 1_024 * 4, "charged up to the most, no more");
         drop(pool);
         assert_eq!(budget.reserved(), 0, "given back with the pool");
     }

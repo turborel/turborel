@@ -40,13 +40,16 @@ fn read(value: Value, first: usize) -> NearestRead {
     }
 }
 
-/// Verifies: [DESIGN] D15, D38, D85. Requests that cannot be certified
+/// Verifies: [DESIGN] D15, D38, D85, D3706. Requests that cannot be certified
 /// do not manufacture a distance error on no rows. An unaffordable
 /// threshold falls back before opening the candidate stream.
 #[test]
 fn nearest_geometry_fallbacks_preserve_empty_input_and_memory() {
     let state = state();
-    let before = state.memory.reserved();
+    // What the reads hold beside the standing reservations, as the pool's
+    // shared copies grow with the reads (RULES.md D3706).
+    let held = || state.memory.reserved().saturating_sub(state.memory.standing());
+    let before = held();
     for value in [
         Value::Null,
         Value::Char("invalid geometry".into()),
@@ -55,12 +58,12 @@ fn nearest_geometry_fallbacks_preserve_empty_input_and_memory() {
     ] {
         let found = open(read(value, 1), &Db::of(&state), NO_TRANSACTION).unwrap().collect::<Result<Vec<_>>>().unwrap();
         assert_eq!(found.len(), 0);
-        assert_eq!(state.memory.reserved(), before);
+        assert_eq!(held(), before);
     }
     let point = Geometry::point(0.0, 0.0, 0).unwrap().to_value();
     let found = open(read(point, usize::MAX), &Db::of(&state), NO_TRANSACTION).unwrap().collect::<Result<Vec<_>>>().unwrap();
     assert_eq!(found.len(), 0);
-    assert_eq!(state.memory.reserved(), before);
+    assert_eq!(held(), before);
 }
 
 /// Verifies: [DESIGN] R-ERR-1. A malformed physical nearest node reports
