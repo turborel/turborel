@@ -372,7 +372,11 @@ fn a_member_refused_its_transfer_installs_it_once_its_limit_is_raised() {
 /// member of the group. The backup's driver then fails, and each try to
 /// start it again fails too, so it takes no part. Its limit is lifted
 /// while it stays failed. The primary hears its room as it now stands and
-/// commits the row. The backup's driver started again, it catches up. Regression test (R-TEST-7). A failed driver told the
+/// commits the row. The backup's driver started again, it catches up and
+/// holds every row the primary holds. The primary hears the backup's room
+/// only as the backup next tells it, so a try or two before the refusal may
+/// commit the row, and the rows the backup must reach are counted on the
+/// primary, not fixed. Regression test (R-TEST-7). A failed driver told the
 /// group nothing, so the primary judged the member by the room it told
 /// before its limit was raised, and refused every change.
 #[test]
@@ -405,6 +409,8 @@ fn the_primary_follows_the_room_of_a_failed_member_once_its_limit_is_raised() {
     assert!(short.driver.failed().is_some(), "failed still");
     short.refuse.store(false, Ordering::SeqCst);
     traced(&group, &net, "started again", &|| short.driver.failed().is_none());
-    traced(&group, &net, "caught up", &|| short.counted().is_some_and(|n| n == "101"));
+    let held = primary.counted().unwrap();
+    assert!(held.parse::<u32>().is_ok_and(|n| n > 100), "{held} rows on the primary");
+    traced(&group, &net, "caught up", &|| short.counted().as_ref() == Some(&held));
     settle(&group);
 }
