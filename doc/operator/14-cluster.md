@@ -208,14 +208,10 @@ SELECT NODE_KIND, NODE_NUMBER, IS_SELF, RANGES
 (5 rows)
 ```
 
-A compute node keeps what it writes in memory, over the page node's
-pages, so a copy of its range made there would be lost as it stops.
-It refuses CREATE DATABASE COPY with SQLSTATE 0A000, as a range has no
-copies ([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
+Its range serves at its own address.
 
 ```sql
 SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
-CREATE DATABASE COPY 'copies/monday';
 ```
 
 ```
@@ -223,6 +219,18 @@ CREATE DATABASE COPY 'copies/monday';
 ----------------------+--------------------------------------------------------------+----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
+```
+
+A compute node keeps what it writes in memory, over the page node's
+pages, so a copy of its range made there would be lost as it stops.
+It refuses CREATE DATABASE COPY with SQLSTATE 0A000, as a range has no
+copies ([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
+
+```sql
+CREATE DATABASE COPY 'copies/monday';
+```
+
+```
 turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies (at character 21)
 ```
 

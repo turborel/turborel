@@ -140,16 +140,15 @@ fn the_cluster_examples_run_as_printed() {
 
     let page = "operator/14-cluster.md";
     let all = examples(page);
-    let (mut on_compute, mut on_log) = (Client::of(&compute.db, "OWNER"), Client::of(log_db, "OWNER"));
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: printed } = example else { continue };
-        let client = if sql.contains("CLUSTER_LOG_GROUPS") { &mut on_log } else { &mut on_compute };
+        // A client of its own for each, as CREATE DATABASE COPY runs
+        // outside a transaction a query before it would have begun.
+        let mut client = Client::of(if sql.contains("CLUSTER_LOG_GROUPS") { log_db } else { &compute.db }, "OWNER");
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 3, "it shows its examples' output");
-    drop(on_compute);
-    drop(on_log);
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 4, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());
