@@ -85,7 +85,7 @@ impl Members {
                         inputs.push_back(Input::Applied(through));
                     }
                     Output::Committed(through) => {
-                        node.applied = node.applied.max(Some(through).filter(|_| node.serving).unwrap_or_default());
+                        node.applied = node.applied.max(node.serving.then_some(through).unwrap_or_default());
                     }
                     Output::Role(Role::Primary { view }) => {
                         node.served.push(view);
