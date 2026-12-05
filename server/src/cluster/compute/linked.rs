@@ -54,7 +54,7 @@ impl Links {
         let hub = Arc::new(Hub::new(db, (config.link.clone(), config.tick), Arc::new(NoGroups))?);
         hub.take_spans(Arc::clone(&spanning));
         hub.serve(runtime, db)?;
-        let ranger: Arc<dyn turborel::span::Ranger> = Arc::clone(&spanning);
+        let ranger: Arc<dyn turborel::span::Ranger> = Arc::<Spanning>::clone(&spanning);
         db.set_ranger(Some(ranger))?;
         Ok(Some(Links { hub, spanning }))
     }
