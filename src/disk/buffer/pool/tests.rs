@@ -84,15 +84,15 @@ fn a_page_read_over_a_frame_s_buffer_is_its_content_alone() {
     let pool = BufferPool::new(1, Box::new(Clock::new(1))).unwrap();
     let file = pool.add_pager(Arc::new(pager));
     let long: Vec<u8> = (0..10_000_u32).map(|n| u8::try_from(n.checked_rem(251).unwrap()).unwrap()).collect();
-    let pages = [long.clone(), vec![7_u8; 100], long.iter().rev().copied().collect::<Vec<u8>>()];
+    let contents = [long.clone(), vec![7_u8; 100], long.iter().rev().copied().collect::<Vec<u8>>()];
     let mut ids = Vec::new();
-    for content in &pages {
+    for content in &contents {
         let (id, mut page) = pool.new_page(file).unwrap();
         page.extend_from_slice(content);
         ids.push(id);
     }
-    for _ in 0..2 {
-        for (id, content) in ids.iter().zip(&pages) {
+    for _ in 0..2_u8 {
+        for (id, content) in ids.iter().zip(&contents) {
             assert_eq!(&*pool.read(file, id.0).unwrap(), content.as_slice(), "page {}", id.0);
         }
     }
