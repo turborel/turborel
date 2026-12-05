@@ -306,3 +306,34 @@ fn a_server_of_no_cluster_refuses_a_connection_naming_a_range() {
     let mut served = Connection::open_offering(stream, ("X", &mut Trust), Offer::default().attribute("range", "1")).unwrap();
     served.query("VALUES 1").unwrap();
 }
+
+/// Verifies: [EXTENSION] RULES.md D3613, D3614, D3615. A split of range 1
+/// into range 2, below range 3 that an earlier split made, tells range 3
+/// that range 2 is below it, and a merge of range 2 back into range 1
+/// tells range 3 that range 1 is. A client that learned nothing reaches
+/// every key from range 3 down.
+#[test]
+fn a_move_tells_the_range_above_it() {
+    let servers = servers(3);
+    let accounts = accounts(6);
+    let first = seeded(&servers, &accounts);
+    first.split(1, "a04", 3).unwrap();
+    first.split(1, "a02", 2).unwrap();
+    assert_eq!(first.bounds(3).unwrap().map(|b| (b.below, b.above)), Some((2, 0)));
+    assert_eq!(first.bounds(2).unwrap().map(|b| (b.below, b.above)), Some((1, 3)));
+    let fresh = client(&servers, 9);
+    let mut txn = fresh.begin();
+    assert_eq!(txn.get("a00").unwrap().as_deref(), Some("100"), "reached from range 1");
+    txn.commit().unwrap();
+    first.merge(1, 2).unwrap();
+    assert_eq!(first.bounds(3).unwrap().map(|b| (b.below, b.above)), Some((1, 0)));
+    assert_eq!(first.bounds(1).unwrap().map(|b| (b.high, b.above)), Some((Some("a04".to_owned()), 3)));
+    let addresses: Vec<_> = servers.iter().map(|(s, _)| s.address).collect();
+    let connect: Connect = Arc::new(move |range| connection::connect(addresses[usize::try_from(range - 1).unwrap()], "X", &mut Trust));
+    let from_above = Arc::new(Ranges::new(connect, Arc::new(|_: &str| 3), SCHEMA_DEFAULT, (10, Duration::from_secs(30))));
+    let mut txn = from_above.begin();
+    let read: Vec<_> = accounts.iter().map(|a| txn.get(a).unwrap()).collect();
+    assert!(read.iter().all(|v| v.as_deref() == Some("100")), "{read:?}");
+    txn.commit().unwrap();
+    each_once(&first, &servers, &accounts);
+}

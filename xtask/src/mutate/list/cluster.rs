@@ -14,15 +14,15 @@
 //! node serving a range it does not write, a range attribute read
 //! without its capability, a refusal not followed to the writer, a range
 //! serving keys past its bounds or while they move, a split copying
-//! before it narrows the source, a batch copied twice, and a range merged
-//! away left unforwarded (RULES.md R-TEST-9, D3101, D3102, D3103, D3106,
-//! D3109, D3110, D3114, D3115, D3116, D3610, D3611, D3612, D3613, D3614,
-//! D3615, D3616).
+//! before it narrows the source, a batch copied twice, a range merged
+//! away left unforwarded, and the range above a move left untold
+//! (RULES.md R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114,
+//! D3115, D3116, D3610, D3611, D3612, D3613, D3614, D3615, D3616).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 29] = [
+pub const CLUSTER: [Mutation; 30] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -317,6 +317,16 @@ pub const CLUSTER: [Mutation; 29] = [
         original: "                let forwarded = Bounds { state: State::Forwarded, ..given.clone() };",
         replacement: "                let forwarded = Bounds { state: State::Merging, ..given.clone() };",
         integration: &["ranges::moves::ranges_split_and_merge_under_transfers_losing_and_doubling_no_row"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-above-untold",
+        package: Package::Server,
+        breaks: "a move leaves the range above naming the range below it before",
+        file: "client/src/ranges/moves.rs",
+        original: "        if above.below != was {",
+        replacement: "        if true {",
+        integration: &["ranges::moves::a_move_tells_the_range_above_it"],
         unit: &[],
     },
 ];
