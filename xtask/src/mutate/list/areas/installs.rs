@@ -47,7 +47,7 @@ pub const INSTALLS: [Mutation; 11] = [
         package: Package::Replication,
         breaks: "an install's state files go with no mark, so its failure leaves a directory refused for good",
         file: IMPORT,
-        original: "    mark_remade(fs, dir)?;\n",
+        original: "    mark_remade(fs, dir, id)?;\n",
         replacement: "",
         integration: &["installing::an_install_that_fails_once_begun_leaves_a_directory_made_anew"],
         unit: &[],
