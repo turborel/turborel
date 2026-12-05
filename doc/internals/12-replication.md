@@ -137,7 +137,7 @@ record survives into the new view in its order.
 
 A group's op-numbers begin at one, or past a base it is made at
 (`Vr::new_at`), its log, commit and delivery then standing at the base
-as though every record through it were delivered and let go. A
+as though every record through it is delivered and let go. A
 cluster's range seeded from a backup begins so, its log taking the
 restore's own records at their positions (14.9, D3601).
 
