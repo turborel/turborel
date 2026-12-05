@@ -69,7 +69,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
     assert_eq!(bad_change[kind_at], 3, "the change's kind");
     bad_change[kind_at] = 4;
     for bad in [vec![10_u8], bad_level, bad_change] {
-        let refused = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
-        assert_eq!(refused.code, Code::Connection, "{bad:?}: {refused}");
+        let malformed = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
+        assert_eq!(malformed.code, Code::Connection, "{bad:?}: {malformed}");
     }
 }
