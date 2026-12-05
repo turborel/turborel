@@ -685,7 +685,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	359bc2f1d1aa749e	
+11-server	chapter	-	15dab8fcdc62d815	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -751,8 +751,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D3610	dece7d068135ee39	
-11-server	decision	D3611	2594620f26e53ce0	
-11-server	decision	D3619	0000000000000000	
+11-server	decision	D3611	fe5bce247b69f6a6	
+11-server	decision	D3619	be2c301259a71853	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
@@ -975,7 +975,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	a8b3d6ade26fce40	
+14-cluster	chapter	-	b2683f0e73e06f89	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1005,14 +1005,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3606	feb4b73ed65f73ce	
 14-cluster	decision	D3607	41a501279b2730d3	
 14-cluster	decision	D3610	dece7d068135ee39	
-14-cluster	decision	D3611	2594620f26e53ce0	
+14-cluster	decision	D3611	fe5bce247b69f6a6	
 14-cluster	decision	D3612	5a4e58c9f279f94b	
-14-cluster	decision	D3613	277a5169e841b967	
+14-cluster	decision	D3613	50811d3574746e61	
 14-cluster	decision	D3614	acb12e3f3862e14f	
 14-cluster	decision	D3615	f8010bc9bbc959b6	
 14-cluster	decision	D3616	bfa76dfdc56bba4e	
 14-cluster	decision	D3617	205a5c654c6bb6a7	
-14-cluster	decision	D3619	0000000000000000	
+14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	

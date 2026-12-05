@@ -53,7 +53,7 @@ pub enum Move {
 }
 
 /// A command of `turborel range`, with the connection that runs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Invocation {
     /// The connection's options.
     pub options: Options,

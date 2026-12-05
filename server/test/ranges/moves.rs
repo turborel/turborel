@@ -305,7 +305,7 @@ fn a_server_of_no_cluster_refuses_a_connection_naming_a_range() {
     let refused = Connection::open_offering(stream, ("X", &mut Trust), Offer::default().range(1)).unwrap_err();
     assert_eq!(refused.sqlstate, "08004", "{refused}");
     let stream = TcpStream::connect(servers[0].0.address).unwrap();
-    let mut served = Connection::open_offering(stream, ("X", &mut Trust), Offer::default().attribute("range", "1")).unwrap();
+    let mut served = Connection::open_offering(stream, ("X", &mut Trust), Offer::none().attribute("range", "1")).unwrap();
     served.query("VALUES 1").unwrap();
 }
 
