@@ -65,9 +65,21 @@ pub(crate) fn start(
     start_with(scratch, (me, ports), (pki, runtime), (new_group, &[]))
 }
 
+/// A node as `start` starts one, its text node settings `set` set
+/// besides.
+pub(crate) fn start_with(
+    scratch: &Scratch,
+    (me, ports): (u32, &[u16]),
+    (pki, runtime): (Option<&Pki>, &tokio::runtime::Runtime),
+    (new_group, set): (bool, &[(&str, &str)]),
+) -> Node {
+    let set: Vec<(&str, Value)> = set.iter().map(|&(name, value)| (name, Value::Char(value.into()))).collect();
+    start_with_values(scratch, (me, ports), (pki, runtime), (new_group, &set))
+}
+
 /// A node as `start` starts one, its node settings `set` set besides,
 /// after its own, so one of them may be set again.
-pub(crate) fn start_with(
+pub(crate) fn start_with_values(
     scratch: &Scratch,
     (me, ports): (u32, &[u16]),
     (pki, runtime): (Option<&Pki>, &tokio::runtime::Runtime),

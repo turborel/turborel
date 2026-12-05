@@ -12,7 +12,7 @@ use turborel_server::replication::staged;
 use turborel_server::settings::TICK_MS;
 
 use crate::common::Scratch;
-use crate::replication::{Node, eventually, on_primary, ports, start, start_with};
+use crate::replication::{Node, eventually, on_primary, ports, start, start_with_values};
 
 /// The verifier `db` holds for the owner OWNER, if it has one.
 fn owners(db: &Database) -> Option<Vec<u8>> {
@@ -56,7 +56,7 @@ fn a_password_set_while_a_member_was_stopped_supersedes_its_recovery() {
 
     // Its first look waits a tick, so it catches up first.
     let slow = Value::Exact(Decimal::new(3000, 0));
-    let again = start_with(&scratch, (me, &ports), (None, &runtime), (false, &[(TICK_MS, slow)]));
+    let again = start_with_values(&scratch, (me, &ports), (None, &runtime), (false, &[(TICK_MS, slow)]));
     let ended = |kind: &str| !again.kept.of(&format!("Replica {{ change: {kind} }}")).is_empty();
     assert!(eventually(|| ended("OwnerRecoverySuperseded") || ended("OwnerRecovered")), "{:?}", again.kept.all());
     assert!(ended("OwnerRecoverySuperseded") && !ended("OwnerRecovered"), "superseded: {:?}", again.kept.all());

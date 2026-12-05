@@ -421,7 +421,7 @@ mod tests {
         db.set_setting("JOBS.POLICY", &turborel::value::Value::Char("MANUAL".into())).unwrap();
         db.set_log_storage(Box::new(holding)).unwrap();
         let files: Arc<dyn FileSystem> = Arc::new(turborel::disk::memory::MemoryFileSystem::new());
-        let holds = db.open_following(&files, std::path::Path::new("/db"), &turborel::db::OpenOptions::default()).unwrap();
+        let holds = db.open_following(&files, Path::new("/db"), &turborel::db::OpenOptions::default()).unwrap();
         let records: Vec<_> = log.read_from(turborel::log::Lsn(holds.0 + 1_u64)).collect();
         Standby::replay(&db, &mut records.into_iter()).unwrap();
         db.checkpoint().unwrap();
