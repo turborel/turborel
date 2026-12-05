@@ -120,8 +120,7 @@ pub enum SchemaStatement {
     Transform(super::TransformDefinition),
     /// An `<alter transform statement>` [ISO/IEC 9075-2:2023 §11.68].
     AlterTransform(super::AlterTransform),
-    /// \[EXTENSION\] A `<create property graph statement>` (RULES.md
-    /// D140).
+    /// \[EXTENSION\] A `<create property graph statement>` (RULES.md D140).
     Graph(Box<super::GraphDefinition>),
     /// \[EXTENSION\] An `<alter property graph statement>`.
     AlterGraph(super::AlterGraph),

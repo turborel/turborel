@@ -40,6 +40,12 @@ catalog knows engines and methods only by name. The engines and methods
 themselves are registered with the database and kept beside the catalog
 (5.2), so the catalog has no code of theirs to load.
 
+A remark that COMMENT ON sets on an object is a description too. It is
+keyed by the object's kind and name, and by a part such as a column.
+It is logged as its statement's text, kept in the image's last section,
+moved by a rename and dropped with its object, by the same code live
+and on replay (D3582, D3583).
+
 ## 5.2 Snapshots of the definitions
 
 A statement reads the definitions from a snapshot (D27). The snapshot is
@@ -256,7 +262,8 @@ changing what a file means, and keeps a tunable from hiding in code.
 ## See also
 
 - Decisions D25, D27, D33, D34, D36, D37, D39, D41, D47, D48, D57,
-  D62, D64, D88, D780, D3410 and D3411 in RULES.md, and rule R-ERR-4.
+  D62, D64, D88, D780, D3410, D3411, D3582 and D3583 in RULES.md, and
+  rule R-ERR-4.
 - The contracts `Catalog`, `CatalogStorage`, `CatalogStore`,
   `SystemTable` and `Configurable`.
 - The modules `src/catalog`, `src/db/state.rs`,
