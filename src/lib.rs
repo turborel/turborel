@@ -68,6 +68,7 @@ pub mod physical;
 pub mod plugin;
 pub mod regex;
 pub mod settings;
+pub mod span;
 pub mod spatial;
 pub mod spill;
 pub mod spread;

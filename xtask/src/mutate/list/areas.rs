@@ -49,6 +49,7 @@ mod node_settings;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
+mod spanning;
 mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
@@ -365,7 +366,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 45] {
+fn grouping() -> [&'static [Mutation]; 46] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -412,6 +413,7 @@ fn grouping() -> [&'static [Mutation]; 45] {
         &cluster_ranges::CLUSTER_RANGES,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
+        &spanning::SPANNING,
     ]
 }
 

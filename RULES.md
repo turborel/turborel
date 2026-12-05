@@ -1336,6 +1336,9 @@ as the core of its verification approach (§8).
 | D3617 | A range merged away is never given keys again |
 | D3618 | Splits and merges are calls of the ranges client, not SQL statements |
 | D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
+| D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
+| D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
+| D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41635,6 +41638,53 @@ catalog, so no format changes and the client's schema need not be known.
 A range that keeps none, and a server of no cluster, serve such a client
 as before. A client of this release that writes the ranges' tables by
 plain SQL is the user's own doing, as for any table.
+
+#### D3771. A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range
+
+The ranges of a spanning database divide one keyspace of bytes, compared
+as unsigned bytes from the first, as a range's bounds are (D3612). A row's
+key there is its table's span tag, eight bytes big-endian, then its
+primary key as the B-link tree encodes it (D31), whose bytes order keys as
+SQL compares their values. So the rows of one table are one run of the
+keyspace in the order of their primary keys, a range of primary keys is
+one interval, and a split point is a table and a key. The tag is the
+table's own number, given as the table is made and the same in every
+range, so renaming the table moves no row. A table with no primary key
+has no key part, every row's key is its tag, and the table lies whole in
+the range holding that key. A hidden row id was ruled out, as it would
+be one range's number and mean nothing to another. `src/span/keys.rs`.
+
+#### D3772. A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds
+
+A node running a statement over a spanning database sends each step to
+the range it has learned holds the step's keys, as the ranges client did
+(D3613). What it learned may be out of date while keys move, so each
+range checks a step against its own bounds and answers one on keys it
+does not hold with the range toward them and the bounds it holds, which
+the node learns. A stale map costs a hop and never a wrong row. A read is
+cut into pieces, each the part of its keys one range is known to hold,
+and a part no range is known to hold is asked of a range first. A range
+merged away is forwarded to the range that took its keys (D3617), and a
+chain of forwards longer than a bound, or one that comes round, says the
+map is wrong and the range is asked. `src/span/map.rs`.
+
+#### D3779. A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told
+
+Transactions over ranges commit on every range in the order of a global
+timestamp, the greatest of the readings their branches took as they
+prepared. Each range's writer keeps a hybrid logical clock for those
+readings, after Kulkarni, Demirbas, Madappa, Avva and Leone, "Logical
+Physical Clocks" (OPODIS 2014). A reading is the wall clock's time since
+2026-01-01 in counts of a few microseconds, shifted past bits naming the
+range, and it is past every reading the clock took or was told. So two
+readings never tie, and a branch preparing on a range after another
+transaction applied there, its clock told that one's timestamp, reads
+past it. The bits naming the range bound a spanning database's range
+numbers, and a range past them has no clock. The count's length keeps a
+reading within 64 bits for well over a century, and readings within one
+count are told apart by the clock's logical step. A wall clock in
+microseconds with fewer range bits was ruled out, as it would bound
+either the ranges or the years too tightly. `src/span/clock.rs`.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
