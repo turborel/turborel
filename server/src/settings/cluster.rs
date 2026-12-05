@@ -9,9 +9,9 @@
 //! A seed recovers to the end of the archive, or to the point the
 //! CLUSTER.SEED_UNTIL settings name (RULES.md D3608).
 //! Those that name a node's address or a target are seen as a replica's
-//! members are, the seed's backup and archive as ARCHIVE.TARGET is, and
-//! CLUSTER.ROLE, CLUSTER.RANGES and CLUSTER.DROP_RANGES by everyone
-//! (RULES.md D3520).
+//! members are, the seed's backup, archive, time and point as
+//! ARCHIVE.TARGET is, and CLUSTER.ROLE, CLUSTER.RANGES and
+//! CLUSTER.DROP_RANGES by everyone (RULES.md D3520).
 
 use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
@@ -176,11 +176,12 @@ fn live() -> [Definition; 3] {
 }
 
 /// The settings that stop a seed short of the archive's end, as
-/// `turboreld --restore` stops (RULES.md D3608).
+/// `turboreld --restore` stops (RULES.md D3608). A time and a point are
+/// seen as the seed's target is, by those who may back up.
 fn until() -> [Definition; 3] {
     let empty = || Value::Char(String::new().into());
     [
-        live_node(
+        seed_target(
             SEED_UNTIL_TIME,
             empty(),
             "The instant, YYYY-MM-DD HH:MM:SS of UTC unless it writes its zone, a range a page node seeds is recovered to, as turboreld --restore --until-time; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
@@ -194,7 +195,7 @@ fn until() -> [Definition; 3] {
                 "The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.",
             )
         },
-        live_node(
+        seed_target(
             SEED_UNTIL_POINT,
             empty(),
             "The restore point a range a page node seeds is recovered to, as turboreld --restore --until-point; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
