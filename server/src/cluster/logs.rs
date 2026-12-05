@@ -239,7 +239,6 @@ impl Groups {
     }
 }
 
-
 /// The answer of a node to `request` of a group it does not hold and does
 /// not make: a status of none, else a refusal of no such group.
 fn unheld(request: &Request) -> Answer {

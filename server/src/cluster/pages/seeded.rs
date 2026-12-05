@@ -82,7 +82,9 @@ impl Ranges {
             if held {
                 return Ok(());
             }
-            return Err(refused(&format!("range {n}'s pages are in the store while no log node holds its log, so it is not seeded over them")));
+            return Err(refused(&format!(
+                "range {n}'s pages are in the store while no log node holds its log, so it is not seeded over them"
+            )));
         }
         if held && fs.exists(&staged)? {
             range.client.drop_group()?;

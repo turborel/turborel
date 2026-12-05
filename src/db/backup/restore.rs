@@ -182,7 +182,11 @@ impl Database {
 
     /// The work of `restore` and `restore_kept`, into `options.dir` of the
     /// database's file system, or of `onto` with its records kept.
-    fn restore_into(&self, options: &RestoreOptions, onto: Option<&Arc<dyn FileSystem>>) -> Result<(RestoreReport, Option<Arc<MemoryLog>>)> {
+    fn restore_into(
+        &self,
+        options: &RestoreOptions,
+        onto: Option<&Arc<dyn FileSystem>>,
+    ) -> Result<(RestoreReport, Option<Arc<MemoryLog>>)> {
         if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set()?.is_some())) {
             return Err(api("[EXTENSION] RULES.md D162: a restore opens a database of nothing yet, with no log storage of its own"));
         }
