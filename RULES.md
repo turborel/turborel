@@ -43741,7 +43741,10 @@ to read itself, or whose done message never came, is counted on the
 member alone. The tests read a done message with the time back whole, an
 older node taking its step's count alone, and the asker adding the time
 told and none of a message without it
-(`exec/parallel/remote/progressed.rs`).
+(`exec/parallel/remote/progressed.rs`), and work run apart for a
+database, as a request with no home and a login's check run, growing its
+CPU time by at least the CPU the work's own thread spent
+(`server/src/runtime.rs`).
 
 #### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
 

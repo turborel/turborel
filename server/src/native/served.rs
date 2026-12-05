@@ -41,10 +41,7 @@ impl Served {
     /// is clocked as `db`'s while it runs, as it serves that database alone
     /// meanwhile (RULES.md D3570).
     fn apart(self, db: Database) {
-        drop(tokio::task::spawn_blocking(move || {
-            let _clocked = db.cpu_clocked();
-            self.run_on(false);
-        }));
+        drop(crate::runtime::apart(db, move || self.run_on(false)));
     }
 }
 

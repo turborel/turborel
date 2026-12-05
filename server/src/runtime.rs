@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::runtime::{Builder, Runtime};
+use turborel::db::Database;
 
 use crate::settings::{MAX_WORKERS, MOST_LOGINS};
 
@@ -42,6 +43,18 @@ const LABEL: &str = "turborel-server";
 /// The system's error if the thread cannot be made.
 pub(crate) fn writer(work: impl FnOnce() + Send + 'static) -> std::io::Result<std::thread::JoinHandle<()>> {
     turborel::threads::builder(format!("{LABEL}-log")).spawn(work)
+}
+
+/// \[EXTENSION\] `work`, done for `db` on a free thread of the blocking
+/// pool, that thread clocked as the database's while it does
+/// (RULES.md D3579). A request run apart from a connection's home and a
+/// login's check run so, as each serves the one database while it runs.
+/// The clock is read as the work begins and as it ends.
+pub(crate) fn apart<T: Send + 'static>(db: Database, work: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
+    tokio::task::spawn_blocking(move || {
+        let _clocked = db.cpu_clocked();
+        work()
+    })
 }
 
 /// The server's runtime. It has as many I/O threads as `io_threads` says,
@@ -93,5 +106,34 @@ mod tests {
         for name in [io, blocking] {
             assert!(name.as_deref().is_some_and(|n| n.starts_with("turborel-server-")), "{name:?}");
         }
+    }
+
+    /// The nanoseconds of CPU this thread ran, as its scheduler tells.
+    fn thread_nanos() -> u64 {
+        let line = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+        line.split_whitespace().next().unwrap().parse().unwrap()
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3579, D3570. Work done apart on the
+    /// blocking pool for a database, as a request that found no home or a
+    /// login's check, counts in the database's CPU time, which grows by at
+    /// least the CPU the work spent, where the system tells it. MC/DC of
+    /// the growth is the work's thread clocked (counted) against not
+    /// (the database's idle threads alone, far less).
+    #[test]
+    fn work_apart_counts_in_the_databases_cpu() {
+        let runtime = runtime(Some(1)).unwrap();
+        let db = Database::new();
+        let Some(before) = db.cpu_micros() else { return };
+        let spin = || {
+            let (began, mut n) = (thread_nanos(), 0_u64);
+            while thread_nanos().saturating_sub(began) < 40_000_000 {
+                n = std::hint::black_box(n.wrapping_add(1));
+            }
+            thread_nanos().saturating_sub(began) / 1_000
+        };
+        let spent = runtime.block_on(async { apart(db.clone(), spin).await }).unwrap();
+        let grown = db.cpu_micros().unwrap().saturating_sub(before);
+        assert!(grown >= spent, "it grew {grown} microseconds of {spent} spent");
     }
 }

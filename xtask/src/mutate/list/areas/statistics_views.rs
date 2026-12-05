@@ -20,7 +20,7 @@ const KEPT_TEXT: &str = "statement_plans::a_kept_plan_has_the_identifier_and_tex
 const FIRST: &str = "statement_plans::every_plan_statistics_show_is_listed_from_a_statements_first_call";
 
 /// The statistics views' mutations, in the order they run.
-pub const STATISTICS_VIEWS: [Mutation; 19] = [
+pub const STATISTICS_VIEWS: [Mutation; 20] = [
     Mutation {
         name: "plans-listed-again",
         package: Package::Core,
@@ -160,6 +160,16 @@ pub const STATISTICS_VIEWS: [Mutation; 19] = [
         replacement: "            kept.ended = kept.ended.max(thread.spent().min(0));",
         integration: &[],
         unit: &["threads::clocks::tests::the_time_of_threads_clocked_never_falls"],
+    },
+    Mutation {
+        name: "cpu-apart-unclocked",
+        package: Package::Server,
+        breaks: "a request run apart from a home, or a login's check, spends CPU the database's time never counts",
+        file: "server/src/runtime.rs",
+        original: "        let _clocked = db.cpu_clocked();\n        work()",
+        replacement: "        work()",
+        integration: &[],
+        unit: &["runtime::tests::work_apart_counts_in_the_databases_cpu"],
     },
     Mutation {
         name: "member-cpu-untold",
