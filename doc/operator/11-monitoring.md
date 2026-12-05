@@ -19,6 +19,7 @@ Each view an operator reads is told in a chapter of its own.
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
 | STATEMENT_PROGRESS | how far each running statement has gone, node by node | [How far a statement has gone](#how-far-a-statement-has-gone) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | the statements run since the database was opened, and their calls by latency | [Statement statistics](#statement-statistics) |
+| STATEMENT_PLANS | the text of each plan a statement noted, by its PLAN_ID | [Plans by their identifier](#plans-by-their-identifier) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | TABLE_ACTIVITY | the scans of each table, the rows they read and the rows written | [Table activity](#table-activity) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
@@ -54,6 +55,8 @@ manages ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)). Any other user
 sees their own connections in CONNECTIONS and STATEMENT_PROGRESS, and in
 STATEMENT_STATISTICS every statement, other users' texts shown as NULL.
+In STATEMENT_PLANS they see every plan, the text of one another user's
+statement noted first shown as NULL.
 In TABLE_STATISTICS, TABLE_ACTIVITY and INDEX_STATISTICS they see the
 tables on which they hold a privilege, and those tables' indexes.
 
@@ -77,6 +80,9 @@ on. The plan is made as if it held them, and every literal in it is
 shown as `?`, the statement's and those of a view's text or a column's
 default, so it tells no value the monitor could not read. EXPLAIN
 ANALYZE runs its statement, so it needs the privileges as for any user.
+A normalized text of STATEMENT_STATISTICS, its literals written `?`, is
+explained as it is shown, by any user and by a monitor, each `?` shown
+in the plan as a value not known.
 
 ## What each session does
 
@@ -127,13 +133,18 @@ a holder of MONITOR sees every connection's.
 | MEMBER_ID | the member of the replica group whose part did these rows, or NULL for the node's own |
 | ROWS_DONE | the rows the step has done so far, or NULL for a member whose build tells no count |
 | ROWS_ESTIMATED | the rows the planner expects it to do, or NULL where it made no estimate |
+| ELAPSED_MICROS | of a member's row, the microseconds from the start of the node's feed of it to the last message the member sent, or NULL for the node's own |
+| BYTES_MOVED | of a member's row, the bytes of the messages the member sent so far, or NULL for the node's own |
 
 A sort counts the rows it takes in, and its estimate is its input's. An
 index's build counts the rows it reads across all its threads, and its
 estimate is the rows of its table. A load counts the rows it writes
 against those it holds. A part of a query spread over the members of a
 replica group ([Spreading Queries](13-spreading.md)) has a row for each
-member that read some of it, beside the node's own. Each count is told
+member that read some of it, beside the node's own. A member's
+ELAPSED_MICROS and BYTES_MOVED stop at its last message, so once its
+share is done its row still tells how long it took and what it sent,
+while the node reads on. Each count is told
 once a batch of rows, so ROWS_DONE moves in steps of about 2,048 rows.
 Reading the view takes no lock a statement takes, and never slows one.
 A statement that has ended shows no row. Read on its own, as here, the
@@ -291,6 +302,42 @@ OK
 OK
 ```
 
+## Plans by their identifier
+
+STATEMENT_PLANS gives the text of each plan a statement noted, by the
+PLAN_ID that STATEMENT_STATISTICS and STATEMENT_PROGRESS show. Its text
+is the physical plan [EXPLAIN](../sql/statements/explain.md) shows, each
+literal written `?`, so it holds no value a statement ran with. EXPLAIN of
+a query ends with a line giving that plan's identifier too.
+
+| Column | |
+|---|---|
+| PLAN_ID | the plan's identifier, 16 hexadecimal digits |
+| USER_NAME | the user whose statement noted it first |
+| PLAN_TEXT | the plan's text, a line for each operator, or NULL if another user's statement noted it first and not shown |
+| FIRST_NOTED | when it was noted first, by the database's clock |
+
+A plan is listed as a statement notes it, a plan kept for a prepared
+statement at its first run, another by a call that reads the CPU clock,
+so a plan run seldom may show in STATEMENT_STATISTICS before it shows
+here. Listing takes no statement of a busy session more time than about
+one a second. STATEMENTS.KEPT bounds the plans kept as it bounds the
+statements, past it the plan listed first is forgotten, and setting it to
+0 forgets them all. They are kept in memory alone, as the statistics are.
+The owner and a holder of MONITOR see every text, and another user the
+text of the plans its own statements noted first.
+
+```sql
+SELECT COUNT(*) FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME > 'A';
+SELECT P.USER_NAME, P.PLAN_TEXT
+    FROM INFORMATION_SCHEMA.STATEMENT_PLANS P, INFORMATION_SCHEMA.STATEMENT_STATISTICS S
+    WHERE S.STATEMENT_TEXT LIKE 'SELECT COUNT(*) FROM INFORMATION_SCHEMA.USERS%' AND P.PLAN_ID = S.PLAN_ID;
+```
+
+```
+?
+```
+
 ## The server's counts
 
 SERVER has one row of the server's counts, which the database's owner
@@ -319,6 +366,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
 | MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
 | POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
+| CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
@@ -348,6 +396,17 @@ OK
 
 CONNECTIONS shows each connection's own BYTES_RECEIVED and BYTES_SENT,
 counted from its first message.
+
+CPU_MICROS is the CPU time of the threads that serve the database
+alone, its executor's workers, its background jobs, and each
+connection's home, the thread that runs the connection's requests while
+it keeps it busy. So a server serving several databases tells which
+one spends the processors. Each thread reads its clock as it begins and
+as it ends, and a reader of SERVER reads each live one, so no statement
+pays for it. A request that found no home free and ran on any free
+thread of the server is not counted, nor the work of a part spread to
+other members, which counts on theirs. It is told on Linux alone, and
+is NULL elsewhere.
 
 ## Table and index statistics
 

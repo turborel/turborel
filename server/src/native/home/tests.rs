@@ -138,7 +138,7 @@ fn a_home_that_failed_takes_no_job() {
     let (kept, at) = place();
     let shared = Arc::new(Shared { state: Mutex::new(State { job: None, retired: false, closed: false }), told: Condvar::new() });
     let home = Home { shared: Arc::clone(&shared) };
-    let thread = Thread { shared, kept: KEPT, _place: at };
+    let thread = Thread { shared, kept: KEPT, _place: at, clocked: None };
     assert!(home.send(Dropped(tell)).is_ok());
     drop(thread);
     assert!(told.recv().is_ok(), "dropped unrun");

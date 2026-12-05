@@ -99,6 +99,16 @@ as `?`. So any user, and a monitor, sees the plan of a statement as
 STATEMENT_STATISTICS shows it. EXPLAIN ANALYZE runs its statement, and
 has no values to run it with, so its text writes no `?`.
 
+*(extension)* EXPLAIN of a query ends with a line `-- plan id:` and the
+identifier of its physical plan, 16 hexadecimal digits. A statement run
+with the same text notes the same identifier as its PLAN_ID in
+STATEMENT_STATISTICS, and STATEMENT_PLANS gives the plan's text by it
+([Monitoring](../../operator/11-monitoring.md#plans-by-their-identifier)).
+The identifier is of the plan's shape, its operators, tables and
+indexes, not its literals, so the same query of other values has the
+same one. EXPLAIN of a data change, and EXPLAIN ANALYZE, have no such
+line.
+
 EXPLAIN is a [non-reserved word](../../appendix/b-key-words.md). A
 table may be named EXPLAIN, and EXPLAIN is
 read as this statement only before SELECT, VALUES, TABLE, WITH or a

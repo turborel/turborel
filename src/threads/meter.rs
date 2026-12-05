@@ -317,9 +317,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_cpu_clock_reads_the_first_number() {
-        assert_eq!(cpu::first_number(b"123456 789 3\n"), Some(123_456));
-        assert_eq!(cpu::first_number(b" 1"), None);
-        assert_eq!(cpu::first_number(b"99999999999999999999999 1"), None, "past a count");
+        assert_eq!(first_number(b"123456 789 3\n"), Some(123_456));
+        assert_eq!(first_number(b" 1"), None);
+        assert_eq!(first_number(b"99999999999999999999999 1"), None, "past a count");
         let first = cpu_nanos().unwrap();
         assert!(cpu_nanos().unwrap() >= first);
     }
