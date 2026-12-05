@@ -93,8 +93,8 @@ fn each_once(ranges: &Ranges, servers: &[(Running, Database)], accounts: &[Strin
             assert!(keys.is_empty(), "range {} keeps no bounds and holds {keys:?}", at + 1);
             continue;
         };
-        let serves = bounds.state == State::Serving;
-        assert!(keys.iter().all(|k| serves && bounds.takes(k)), "range {} of {bounds:?} holds {keys:?}", at + 1);
+        let serving = bounds.state == State::Serving;
+        assert!(keys.iter().all(|k| serving && bounds.takes(k)), "range {} of {bounds:?} holds {keys:?}", at + 1);
     }
 }
 

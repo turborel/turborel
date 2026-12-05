@@ -110,14 +110,13 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
     assert_eq!(refused.diagnostics.as_ref().and_then(|told| told.detail.clone()), Some(format!("localhost:{two}")));
     let stream = TcpStream::connect(("127.0.0.1", one)).unwrap();
     Connection::open_offering(stream, ("X", &mut Trust), Offer::default().range(1)).unwrap().query("VALUES 1").unwrap();
-    let mut marked = connection::connect(("127.0.0.1", two), "X", &mut Trust).unwrap();
-    marked.query("CREATE TABLE RANGE_TWO (N INTEGER)").unwrap();
-    marked.query("COMMIT").unwrap();
-    let settings = Settings::from_uri(&format!("turborel://X@127.0.0.1:{one}/?range=2&tls_mode=disable")).unwrap();
-    settings.connect().unwrap().query("SELECT COUNT(*) FROM RANGE_TWO").unwrap();
-
     let first = routed(&cluster, 0);
     cluster.prepares(&first);
+    let mut marked = connection::connect(("127.0.0.1", two), "X", &mut Trust).unwrap();
+    marked.query("CREATE TABLE RANGES.RANGE_TWO (N INTEGER)").unwrap();
+    marked.query("COMMIT").unwrap();
+    let settings = Settings::from_uri(&format!("turborel://X@127.0.0.1:{one}/?range=2&tls_mode=disable")).unwrap();
+    settings.connect().unwrap().query("SELECT COUNT(*) FROM RANGES.RANGE_TWO").unwrap();
     done(&cluster, "range 1 holds every key", || first.bound(1));
     done(&cluster, "the accounts are opened", || {
         let mut txn = first.begin();
