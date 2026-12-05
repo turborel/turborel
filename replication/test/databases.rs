@@ -25,6 +25,8 @@ use crate::common::make_vr;
 const SEEDS: Range<u64> = 0..40;
 /// The seeds of the plan spreading reads over the members.
 const SPREAD_SEEDS: Range<u64> = 0..20;
+/// The seeds of the plan crashing the whole group at once.
+const WHOLE_SEEDS: Range<u64> = 0..20;
 
 /// A run with no fault at all, long enough never to end in a test.
 pub(crate) fn calm_plan() -> Plan {
@@ -50,6 +52,7 @@ pub(crate) fn calm_plan() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan {
         replicas: 3,
@@ -99,6 +102,33 @@ fn backups_hold_what_the_primary_holds() {
     let (lost, transferred, read) =
         (met(|r| r.replication.journals_lost > 0), met(|r| r.replication.transfers > 0), met(|r| r.backup_reads > 0));
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
+}
+
+/// Verifies: [DESIGN] RULES.md D3800, D3801, D3802, D57 [VRR §4.2];
+/// R-TEST-11. Groups of three real databases keeping little of the log
+/// are crashed whole, every replica at once, each losing the writes its
+/// disk had not made durable, through the faults of `databases`. Each
+/// time the group serves again, and after the calm its primary holds the
+/// committed log and every backup what the primary holds. Replicas
+/// started again fetch the states of others. Regression test (R-TEST-7).
+/// A replica installing a state whose records began before its own log
+/// let the whole log go, records committed among it, and an elected
+/// primary that installed one never served.
+#[test]
+fn a_group_crashed_whole_serves_again_with_what_it_committed() {
+    let make: Make = Arc::new(make_vr);
+    let mut reports: Vec<DatabaseReport> = Vec::new();
+    let mut failures = Vec::new();
+    for seed in WHOLE_SEEDS {
+        match simulate_databases(seed, &plans::whole(), &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert!(failures.is_empty(), "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    let met = |f: fn(&DatabaseReport) -> bool| reports.iter().filter(|&r| f(r)).count();
+    let (wholes, transferred) = (met(|r| r.replication.wholes > 0), met(|r| r.replication.transfers > 0));
+    assert!(wholes > 0 && transferred > 0, "whole crashes and transfers hardly met: {wholes} {transferred}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1511, D1512, D1514, D1519; R-TEST-11.

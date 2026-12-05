@@ -16,7 +16,8 @@
 //! disks slow for several view timeouts, each sync waiting as long, one
 //! with nothing else and one through the faults of `three`.
 //! One reads spread over the members beside the writers, through the faults
-//! of real databases.
+//! of real databases. One crashes the whole group at once, real databases
+//! keeping little of the log.
 
 use super::{Faults, Plan, Weather};
 
@@ -24,7 +25,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 15] = [
+pub const PLANS: [Named; 16] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -40,6 +41,7 @@ pub const PLANS: [Named; 15] = [
     ("stalling", stalling),
     ("slowing", slowing),
     ("slowing-storm", slowing_storm),
+    ("whole", whole),
 ];
 
 /// The plan named `name`, if one is.
@@ -77,6 +79,7 @@ fn of(replicas: u32) -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan {
         replicas,
@@ -128,6 +131,7 @@ pub fn storm() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     storm
 }
@@ -158,6 +162,7 @@ pub fn retaining() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
@@ -187,6 +192,7 @@ pub fn losing() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
@@ -218,6 +224,7 @@ pub fn databases() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0, plain: 0 }
 }
@@ -267,6 +274,7 @@ pub fn filling() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan {
         replicas: 5,
@@ -302,6 +310,20 @@ pub fn seeding() -> Plan {
     let mut plan = losing();
     plan.faults.seed = 500;
     plan.faults.hand_over = 3;
+    plan
+}
+
+/// \[DESIGN\] The faults of `databases`, but no journal lost, the whole
+/// group crashed at once at 2 moments in a thousand, each replica losing
+/// the writes its disk had not made durable, and the log keeping 2048
+/// bytes, so replicas started again fetch the state of others whose
+/// checkpoints differ from theirs (RULES.md D3800). The group must serve
+/// again after each, holding every record it committed.
+pub fn whole() -> Plan {
+    let mut plan = databases();
+    plan.faults.lose_journal = 0;
+    plan.faults.whole = 2;
+    plan.retain_bytes = 2048;
     plan
 }
 
