@@ -16,21 +16,28 @@
 //! switch leaves either the old file or the new one standing, and removes
 //! the other.
 //!
+//! A crash may also leave the new file half made, empty or shorter than a
+//! block file's header, or a header never synced (RULES.md D3630). The new
+//! file's header is synced before any record goes into it, so such a file
+//! holds none, and the old file still holds every record. Opening removes
+//! it beside a block file. Alone, it is refused, as any file that is not a
+//! block file is, since nothing shows it the remains of a switch.
+//!
 //! ```text
 //! record:     sequence u64, then the record given (`db/image.rs`)
 //! ```
 
 use std::mem;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::formats::FileFormats;
 use super::stores::{CatalogStorage, CatalogStore, StorePlace};
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{BlockFile, BlockOptions};
+use crate::disk::block::{BlockFile, BlockOptions, HEADER_LEN};
 use crate::disk::encoding::Pipeline;
-use crate::disk::io::{Durability, FileSystem};
+use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
@@ -145,32 +152,69 @@ impl CatalogFile {
     /// Opens the catalog in `dir`. Of its two files it takes the one whose
     /// last record is the later, and removes the other. Records a crash cut
     /// short are cut off. Each file is read with the hash function and
-    /// encodings it names, of `formats`'.
+    /// encodings it names, of `formats`'. A file a switch left half made
+    /// (`half_made`) is removed too, if the other is a block file (RULES.md
+    /// D3630).
     ///
     /// # Errors
     ///
-    /// As the block file fails. SQLCODE -916 if one is not a block file or
-    /// holds a malformed record, -915 if one cannot be read or removed.
+    /// As the block file fails. SQLCODE -916 if one is not a block file, and
+    /// not one half made beside a block file, or holds a malformed record,
+    /// -915 if one cannot be read or removed.
     fn open(fs: Arc<dyn FileSystem>, dir: PathBuf, formats: &FileFormats) -> Result<CatalogFile> {
-        let mut found = Vec::new();
+        let (mut found, mut half) = (Vec::new(), None);
         for which in 0..2 {
             let path = dir.join(name(which));
-            if fs.exists(&path)? {
-                let (blocks, _) = BlockFile::open(&*fs, &path, &formats.hashes, &formats.encodings, BlockOptions::default())?;
-                let (last, records) = last_record(&blocks)?;
-                found.push((Active { blocks, which, records, broken: false }, last));
+            if !fs.exists(&path)? {
+                continue;
+            }
+            match BlockFile::open(&*fs, &path, &formats.hashes, &formats.encodings, BlockOptions::default()) {
+                Ok((blocks, _)) => {
+                    let (last, records) = last_record(&blocks)?;
+                    found.push((Active { blocks, which, records, broken: false }, last));
+                }
+                Err(e) => {
+                    if !half_made(&*fs, &path, &e)? {
+                        return Err(e);
+                    }
+                    half = Some((which, e));
+                }
             }
         }
         let newest = found.iter().enumerate().max_by_key(|(_, (_, last))| last.as_ref().map(|(sequence, _)| *sequence)).map(|(at, _)| at);
         let active = newest.and_then(|at| (at < found.len()).then(|| found.swap_remove(at)));
-        let (active, last) = active.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] {} holds no catalog", dir.display())))?;
+        let Some((active, last)) = active else {
+            // A file half made alone is no catalog to take, nor proof that
+            // none was ever written, so it is refused as it stands.
+            return Err(half.map_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] {} holds no catalog", dir.display())), |(_, e)| e));
+        };
+        let mut removed = half.map(|(which, _)| which).into_iter().collect::<Vec<_>>();
         for (other, _) in found {
             drop(other.blocks);
-            fs.remove(&dir.join(name(other.which)))?;
+            removed.push(other.which);
+        }
+        for which in &removed {
+            fs.remove(&dir.join(name(*which)))?;
+        }
+        if !removed.is_empty() {
+            fs.sync_dir(&dir)?;
         }
         let own = Mutex::new((Arc::clone(active.blocks.hash()), active.blocks.pipeline().clone()));
         Ok(CatalogFile { fs, dir, formats: own, switch: AtomicBool::new(false), active: Mutex::new(Some(active)), last: Mutex::new(last) })
     }
+}
+
+/// \[DESIGN\] RULES.md D3630. Whether the catalog file at `path`, which
+/// failed to open with `error`, is one a switch left half made. Such a file
+/// is not a block file and is no longer than a block file's header. A
+/// switch makes its new file whole with its header synced before it
+/// appends a record (`BlockFile::create`), so a file that short holds no
+/// record, and the record it was made for still stands in the other file.
+fn half_made(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
+    if error.code != Code::Corrupt {
+        return Ok(false);
+    }
+    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)
 }
 
 impl CatalogStore for CatalogFile {

@@ -141,6 +141,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::FilesReopened { reopened, limit } => counts(json, "files_reopened", &[("reopened", *reopened), ("limit", *limit)]),
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::StorageBound { bound } => storage_bound(json, bound),
+        Event::Fenced => json.text("event", "fenced"),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }

@@ -203,15 +203,33 @@ fn one_file(named: bool, path: &str) -> Result<Option<PathBuf>, String> {
 }
 
 /// The setting `NAME=VALUE` names, and its value. The value is a whole
-/// number, any other number, or else a word.
+/// number, a number of digits and a period (`decimal`), any other number,
+/// or else a word.
 fn setting(text: &str) -> Result<(String, Value), String> {
     let (name, given) = text.split_once('=').ok_or_else(|| format!("--set takes NAME=VALUE, not {text}"))?;
-    let value = match (given.parse::<i128>(), given.parse::<f64>()) {
-        (Ok(n), _) => Value::Exact(Decimal::new(n, 0)),
-        (Err(_), Ok(x)) => Value::Approx(x),
-        (Err(_), Err(_)) => Value::Char(given.into()),
+    let value = match (given.parse::<i128>(), decimal(given), given.parse::<f64>()) {
+        (Ok(n), _, _) => Value::Exact(Decimal::new(n, 0)),
+        (Err(_), Some(exact), _) => Value::Exact(exact),
+        (Err(_), None, Ok(x)) => Value::Approx(x),
+        (Err(_), None, Err(_)) => Value::Char(given.into()),
     };
     Ok((name.trim().to_owned(), value))
+}
+
+/// \[EXTENSION\] The exact number `text` writes in digits, a period and
+/// digits, a sign before them if any, of the scale its fraction's digits
+/// are (RULES.md D3513). So its text, `1.2` or `1.50`, is the number's
+/// as written, and a text or choice setting refusing the number takes that
+/// text (`config_file::Given::set`), as SERVER.TLS_LEAST_VERSION=1.2 is the
+/// word 1.2. A number of more digits than an exact number holds is none.
+fn decimal(text: &str) -> Option<Decimal> {
+    let (whole, fraction) = text.split_once('.')?;
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole.strip_prefix(['+', '-']).unwrap_or(whole)) || !digits(fraction) {
+        return None;
+    }
+    let units = format!("{whole}{fraction}").parse::<i128>().ok()?;
+    Decimal::new(units, u32::try_from(fraction.len()).ok()?).checked().ok()
 }
 
 /// Serves `config` until `stop` is done, hurried once `hurry` is

@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use turborel::db::{Completion, Database, OpenOptions, Opened};
+use turborel::disk::io::OpenMode;
 use turborel::error::Code;
 use turborel::log::record::{Change, Record};
 use turborel::log::{FileLog, FileLogOptions, Log};
@@ -76,6 +77,48 @@ fn a_torn_catalog_record_is_cut_off() {
     let (db, opened) = open(&dir);
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(answers(&db), expected);
+}
+
+/// The catalog file of the database in `dir` in use, and the other one,
+/// by path.
+fn catalog_in_use(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let (fs, _held) = files_at(dir);
+    let (first, second) = (dir.join("catalog.0"), dir.join("catalog.1"));
+    if fs.exists(&first).unwrap() { (first, second) } else { (second, first) }
+}
+
+/// Verifies: [DESIGN] RULES.md D3630, D25 (the catalog file). A database
+/// stopped without closing, as a kill during a switch of its catalog files
+/// leaves it with the new file made empty, opens again with every row
+/// committed, and the empty file is removed. A catalog file alone too short
+/// to be a block file is still refused, as SQLCODE -916.
+///
+/// Regression test (R-TEST-7). The empty file refused the open, as SQLCODE
+/// -916, "catalog.0 is too short to be a block file", start after start.
+#[test]
+fn a_catalog_switch_killed_early_leaves_the_database_whole() {
+    let scratch = Scratch::new("reopen-half-made");
+    let dir = scratch.path("db");
+    let (db, _) = open(&dir);
+    define_kept(&db);
+    fill_kept(&db);
+    let expected = answers(&db);
+    drop(db);
+    let (kept, other) = catalog_in_use(&dir);
+    let (fs, held) = files_at(&dir);
+    drop(fs.open(&other, OpenMode::CreateNew).unwrap());
+    drop((fs, held));
+    let (db, opened) = open(&dir);
+    assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
+    assert_eq!(answers(&db), expected);
+    db.close().unwrap();
+    drop(db);
+    let (fs, held) = files_at(&dir);
+    assert!(!fs.exists(&other).unwrap(), "the empty file is removed");
+    drop((fs, held));
+    write_file(&dir, &kept, &[]);
+    let refused = Database::new().open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap_err();
+    assert_eq!(refused.code, Code::Corrupt, "{}", refused.msg);
 }
 
 /// Verifies: [DESIGN] RULES.md D25 (refusals). A database is not closed with
