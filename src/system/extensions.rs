@@ -5,7 +5,7 @@
 //! * EXTENSIONS shows each extension created. A row gives its version,
 //!   directory and signer. It also gives, since the database opened, its
 //!   processes running and started, the processes stopped after a failure,
-//!   and the calls made and failed.
+//!   and the calls made and failed, and its remark (RULES.md D3585).
 //! * EXTENSION_OBJECTS shows each object an extension declares, with its
 //!   kind, name, determinism and batch, and its declaration as written. It
 //!   also shows each setting the extension declares, of type SETTING, and
@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use super::{Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
-use crate::catalog::ColumnDesc;
+use crate::catalog::{ColumnDesc, CommentKey, CommentKind};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::Value;
@@ -65,6 +65,7 @@ impl SystemTable for Extensions {
         let mut all = vec![identifier("EXTENSION_NAME", true), identifier("VERSION", true), text_column(("DIRECTORY", TEXT_LENGTH), true)];
         all.extend([identifier("SIGNER", false), cardinal("PROCESSES_RUNNING", true), cardinal("PROCESSES_STARTED", true)]);
         all.extend([cardinal("PROCESSES_FAILED", true), cardinal("CALLS", true), cardinal("CALLS_FAILED", true)]);
+        all.push(super::remarks_column());
         all
     }
 
@@ -75,6 +76,7 @@ impl SystemTable for Extensions {
             let mut row = vec![text(&e.manifest.name), text(&e.manifest.version), text(&e.directory.display().to_string())];
             row.extend([optional(e.signer.as_deref()), count(info.running), count(info.started), count(info.stopped)]);
             row.extend([count(info.calls), count(info.failed)]);
+            row.push(super::remark(seen, &CommentKey::unqualified(CommentKind::Extension, &e.manifest.name)));
             rows.push(row);
         }
         Ok(rows)

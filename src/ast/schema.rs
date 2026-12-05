@@ -120,8 +120,7 @@ pub enum SchemaStatement {
     Transform(super::TransformDefinition),
     /// An `<alter transform statement>` [ISO/IEC 9075-2:2023 §11.68].
     AlterTransform(super::AlterTransform),
-    /// \[EXTENSION\] A `<create property graph statement>` (RULES.md
-    /// D140).
+    /// \[EXTENSION\] A `<create property graph statement>` (RULES.md D140).
     Graph(Box<super::GraphDefinition>),
     /// \[EXTENSION\] An `<alter property graph statement>`.
     AlterGraph(super::AlterGraph),
@@ -145,6 +144,8 @@ pub enum SchemaStatement {
     AlterXQueryModule(Box<super::XQueryModuleDefinition>),
     /// \[EXTENSION\] GRANT or REVOKE on all or future objects of a schema (RULES.md D3030).
     SchemaPrivileges(Box<super::SchemaPrivileges>),
+    /// \[EXTENSION\] COMMENT ON, setting or taking away a remark (RULES.md D3580).
+    Comment(Box<super::CommentStatement>),
 }
 
 /// [ISO/IEC 9075-2:2023 §11.43] `<collation definition>` ::= CREATE COLLATION

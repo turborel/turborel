@@ -36,13 +36,13 @@ use crate::lexer::{Tok, delim, kw};
 use crate::vector::chunk::Spec;
 
 /// The word before MODEL.
-const EMBEDDING: &str = "EMBEDDING";
+pub(super) const EMBEDDING: &str = "EMBEDDING";
 /// The word of a model.
-const MODEL: &str = "MODEL";
+pub(super) const MODEL: &str = "MODEL";
 /// The word before PIPELINE.
-const VECTOR: &str = "VECTOR";
+pub(super) const VECTOR: &str = "VECTOR";
 /// The word of a pipeline.
-const PIPELINE: &str = "PIPELINE";
+pub(super) const PIPELINE: &str = "PIPELINE";
 /// The word of FROM FILE.
 const FILE: &str = "FILE";
 /// The word after FROM of a model's octets.

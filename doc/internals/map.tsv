@@ -36,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	bb59c9d7939a368e	
-01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
+01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -169,14 +169,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 03-statements	rule	R-CF-6	4607803e1e0d371f	
 03-statements	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-03-statements	tree	src/ast	ee690fd5c4b8ad2e	
+03-statements	tree	src/ast	ec3db6cf97ddc146	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/binder	7acd3e9e44284f94	
 03-statements	tree	src/db/prepared	d28f480b67625495	
 03-statements	tree	src/lexer	4dbfa4f21dcbf937	
 03-statements	tree	src/logical	a5933f5da0f1ee4e	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/optimizer	b0f24cc59e6087cc	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
-03-statements	tree	src/parser	7b2fe6f9d20c0934	src/parser reads GRANT and REVOKE on a schema object set as one more schema statement, parsed and logged as the others are
+03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	a97682b63c625a10	
@@ -265,7 +265,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
-05-catalog	chapter	-	a68d24b6180f0d9a	
+05-catalog	chapter	-	dafd89c2ba8a0d2e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -273,6 +273,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D34	e90ba851fb2d7c6b	The catalog chapter cites D15 and D34 for what a scan reads, which the inessential rule leaves as written
 05-catalog	decision	D3410	7909964b1ddb7894	
 05-catalog	decision	D3411	703b4552cc3f0003	
+05-catalog	decision	D3582	578f55e0b5b32e5e	Its remarks paragraph was written citing D3582 and D3583, whose rows are new
+05-catalog	decision	D3583	3c26baf84c26f108	Its remarks paragraph was written citing D3582 and D3583, whose rows are new
 05-catalog	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D3630	fc86976b0b73e812	
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
@@ -294,7 +296,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	item	src/settings/configurable.rs#Configurable	abc2ee202c341e10	
 05-catalog	item	src/system.rs#SystemTable	19cf8399b4d4807d	
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
+05-catalog	tree	src/catalog	14eed9eeb6c464f0	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
@@ -771,7 +773,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	c84b5f0e119396d3	
+12-replication	chapter	-	6a0874659def992e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -885,10 +887,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3424	28b67fdf76b2ea32	
 12-replication	decision	D3426	0c91c80f303d6792	
 12-replication	decision	D3500	d8a0c748e983586c	
+12-replication	decision	D3511	8fc51614194b34c2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3560	05c1b2c35c791943	
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
 12-replication	decision	D3641	d69917fedce1b883	
 12-replication	decision	D3642	8fbd30b3310e8821	
+12-replication	decision	D3660	657b9f72ab1de7ae	
+12-replication	decision	D3661	8842aeb78071134e	
+12-replication	decision	D3662	5bbbed27e2f4dba6	
+12-replication	decision	D3670	ef0c86a734489694	The chapter states the member file as D3511 and D3670 to D3672 decide it
+12-replication	decision	D3671	b255955acafb91d2	The chapter states the member file as D3511 and D3670 to D3672 decide it
+12-replication	decision	D3672	6717eb8a2fca60f1	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -903,7 +912,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	a9b98da1f9cf7e4d	
+12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
