@@ -5,9 +5,10 @@
 //! (`tls`, with the feature `tls`) all carry it.
 //!
 //! Every failure is a `Failure`, as the server would report it. It is the
-//! server's own, or one of the connection (SQLCODE -919, SQLSTATE class
-//! 08), after which the connection takes no more. Its `Timeouts` say how
-//! long it waits on its server (`timeouts.rs`).
+//! server's own, or one of the connection (SQLSTATE class 08, or class 28
+//! with SQLCODE -919, `Failure::ends_connection`), after which the
+//! connection takes no more. Its `Timeouts` say how long it waits on its
+//! server (`timeouts.rs`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};

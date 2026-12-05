@@ -1134,8 +1134,12 @@ Error 'E'
 
 A statement's failure, or the connection's. Its tail, tags 7 to 15, is
 written only with `diagnostics` granted. An Error of SQLSTATE class 08
-but 08003, or of class 28 as the connection is made, is the
-connection's, and the server closes the connection after it.
+but 08003 is the connection's. So is one of class 28 with SQLCODE -919,
+as the connection is made and when the session's user was dropped
+(28000), its next request but a Ping refused so. The server closes the connection
+after any of them. A statement's class 28 has another SQLCODE and
+leaves the connection, as 28000 of SET SESSION AUTHORIZATION and 28T02
+of a cluster's range a certificate does not bind do.
 
 ### Lob 'L'
 
