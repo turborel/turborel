@@ -7,10 +7,15 @@ use super::*;
 
 /// A session of user X, of a database whose table X.T is empty.
 fn held() -> Held {
+    granted(Capabilities::NONE)
+}
+
+/// As `held`, its client granted `granted`.
+fn granted(granted: Capabilities) -> Held {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL)").unwrap();
     let serves = Serves { db: db.clone(), requests: Arc::default(), present: None };
-    Held::new(db.session("X"), serves, Capabilities::NONE)
+    Held::new(db.session("X"), serves, granted)
 }
 
 /// The replies `work` gathers in `held`, with batches too large for
@@ -37,7 +42,21 @@ fn query(sql: &str, ends: bool) -> Work {
 /// The work that executes statement 1, at most `rows` rows sent, the
 /// transaction ended with it if `ends`.
 fn execute(rows: u32, ends: bool) -> Work {
-    Work::Execute { at: (1, 0), values: Vec::new(), rows, ends, attributes: None }
+    Work::Execute { at: (1, 0), values: Vec::new(), rows, ends, attributes: None, scroll: false }
+}
+
+/// The work that fetches at most `rows` rows of the cursor of statement
+/// `n`, the first where `to` moves it.
+fn fetch(n: u32, rows: u32, to: Orientation) -> Work {
+    Work::Fetch((n, 0), (rows, to))
+}
+
+/// The values of the rows `replies` hold, each as SQL shows it, in order.
+fn values(replies: &[Reply]) -> Vec<String> {
+    let of = |reply: &Reply| -> Vec<String> {
+        if let Reply::Rows(rows) = reply { rows.iter().map(|row| row[0].to_string()).collect() } else { Vec::new() }
+    };
+    replies.iter().flat_map(of).collect()
 }
 
 /// The work that inserts `k`, the transaction ended with it if `ends`.
@@ -79,7 +98,7 @@ fn a_cursor_left_open_keeps_the_transaction_its_request_would_end() {
     let opened = run(&mut held, execute(1, true));
     assert!(matches!(opened.as_slice(), [Reply::Rows(_), Reply::Suspended]), "no Description: {opened:?}");
     assert!(held.session.transaction().is_some(), "its cursor open");
-    let rest = run(&mut held, Work::Fetch((1, 0), 0));
+    let rest = run(&mut held, fetch(1, 0, Orientation::Next));
     assert!(matches!(rest.as_slice(), [Reply::Rows(_), Reply::Complete(Completed { active: true, .. })]), "{rest:?}");
     assert!(completed(&run(&mut held, execute(0, true))[1..], false));
 }
@@ -109,4 +128,40 @@ fn a_statement_failed_before_its_rows_sends_no_description() {
     out.rows(&mut vec![Vec::new()]);
     out.unanswered(sent_ahead);
     assert!(matches!(out.gathered.as_slice(), [Reply::Rows(_)]), "its Description sent ahead, its rows go after");
+}
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3] RULES.md D3533. A
+/// cursor an Execute opens scrollable sends its rows from before the
+/// first. A Fetch moves it first as its orientation says, LAST or ABSOLUTE
+/// from the last, and sends each next row after. A move that finds no row
+/// completes with no data, and the cursor stays open past its last row.
+/// The transaction its Execute would end, `fetch-ends` granted, ends at its
+/// Close alone. A cursor not scrollable fetches NEXT alone (SQLSTATE
+/// 42000), and stays open as it was.
+#[test]
+fn a_scrollable_cursor_moves_and_stays_open_until_closed() {
+    let mut held = granted(Capabilities::of(&[turborel_protocol::capability::FETCH_ENDS]));
+    run(&mut held, Work::Prepare(1, "SELECT K FROM T ORDER BY K".into()));
+    for k in 1..=3_i32 {
+        run(&mut held, insert(k, false));
+    }
+    let opened = run(&mut held, Work::Execute { at: (1, 0), values: Vec::new(), rows: 2, ends: true, attributes: None, scroll: true });
+    assert!(matches!(opened.last(), Some(Reply::Suspended)), "{opened:?}");
+    assert_eq!(values(&opened), ["1", "2"]);
+    let last = run(&mut held, fetch(1, 1, Orientation::Last));
+    assert_eq!(values(&last), ["3"]);
+    assert!(matches!(last.last(), Some(Reply::Suspended)), "on a row: {last:?}");
+    let past = run(&mut held, fetch(1, 0, Orientation::Next));
+    assert!(matches!(past.as_slice(), [Reply::Complete(Completed { sqlcode: 100_i32, .. })]), "no data: {past:?}");
+    let back = run(&mut held, fetch(1, 0, Orientation::Absolute(-2)));
+    assert_eq!(values(&back), ["2", "3"]);
+    assert!(matches!(back.last(), Some(Reply::Complete(Completed { sqlcode: 0_i32, active: true, .. }))), "{back:?}");
+    assert!(held.session.transaction().is_some(), "open past its last row, the transaction too");
+    assert!(completed(&run(&mut held, Work::Close((1, 0))), false), "ended at its Close");
+    run(&mut held, Work::Prepare(2, "SELECT K FROM T ORDER BY K".into()));
+    run(&mut held, Work::Execute { at: (2, 0), values: Vec::new(), rows: 1, ends: false, attributes: None, scroll: false });
+    let refused = run(&mut held, fetch(2, 1, Orientation::Prior));
+    let [Reply::Error(failure)] = refused.as_slice() else { panic!("refused: {refused:?}") };
+    assert_eq!(failure.sqlstate, "42000");
+    assert_eq!(values(&run(&mut held, fetch(2, 1, Orientation::Next))), ["2"], "kept open as it was");
 }

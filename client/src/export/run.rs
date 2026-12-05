@@ -133,7 +133,7 @@ impl<S: Read + Write> Connection<S> {
             if !more {
                 return Ok(count);
             }
-            self.send(&Request::Fetch { statement: statement.number, cursor: 0, rows: EXPORT_ROWS })?;
+            self.send(&Request::Fetch { statement: statement.number, cursor: 0, rows: EXPORT_ROWS, orientation: turborel::db::Orientation::Next })?;
         }
     }
 

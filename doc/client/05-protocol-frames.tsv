@@ -27,6 +27,9 @@ client	execute	-	451500000001000000030000000001000000000E010200000000	Execute st
 client	execute-cursor	cursors,query-attributes	4521000000010000000000000000000000010101000000010000006101000000620307000000	Execute statement 1, no values, rows 0 for all, ends 1, tail 1 attribute a=b, tail 3 cursor 7
 client	fetch	-	46080000000100000064000000	Fetch statement 1, rows 100, no tail
 client	fetch-cursor	cursors	460D00000001000000FFFFFFFF0307000000	Fetch statement 1, rows 4294967295, tail 3 cursor 7
+client	execute-scroll	scroll	450E00000001000000000000000A0000000017	Execute statement 1, no values, rows 10, ends 0, tail 23 scroll
+client	fetch-prior	scroll	460A00000001000000010000001801	Fetch statement 1, rows 1, tail 24 orientation 1 PRIOR
+client	fetch-absolute	scroll	461200000001000000010000001804FEFFFFFFFFFFFFFF	Fetch statement 1, rows 1, tail 24 orientation 4 ABSOLUTE -2, the second row from the last
 client	close	-	430400000001000000	Close statement 1, cursor 0, no tail
 client	close-cursor	cursors	4309000000010000000307000000	Close statement 1, tail 3 cursor 7
 client	deallocate	-	4404000000FFFFFFFF	Deallocate statement 4294967295

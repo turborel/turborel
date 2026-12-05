@@ -29,7 +29,7 @@ fn requests_are_framed_from_the_bytes_that_arrive() {
         let (mut wire, mut far) = piped(1024, 1024);
         let mut bytes = encoded(&Request::Query { sql: "SELECT 1".into(), ends: false, attributes: Vec::new(), multi: false });
         bytes.extend(encoded(&Request::Terminate));
-        bytes.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
+        bytes.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2, orientation: turborel::db::Orientation::Next }));
         let rest = bytes.split_off(3);
         far.write_all(&bytes).await.unwrap();
         let far = tokio::spawn(async move {
@@ -45,7 +45,7 @@ fn requests_are_framed_from_the_bytes_that_arrive() {
         assert!(matches!(wire.arrived(|_| None::<()>), Arrived::Left), "whole, not taken");
         let terminate = wire.arrived(|request| matches!(request, Request::Terminate).then_some(()));
         assert!(matches!(terminate, Arrived::Taken(())));
-        assert!(matches!(wire.receive().await.unwrap(), Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
+        assert!(matches!(wire.receive().await.unwrap(), Request::Fetch { statement: 1, cursor: 0, rows: 2, .. }));
         assert!(matches!(wire.arrived(|_| Some(())), Arrived::Awaited), "nothing there");
         wire.queue(&[Reply::Suspended]);
         assert!(!wire.sent_now().unwrap(), "not written apart from the runtime");
@@ -88,7 +88,7 @@ fn replies_queue_into_one_write_and_requests_are_seen_whole() {
         assert!(!wire.has_whole());
         let mut many = Vec::new();
         for _ in 0..2_000_u32 {
-            many.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2 }));
+            many.extend(encoded(&Request::Fetch { statement: 1, cursor: 0, rows: 2, orientation: turborel::db::Orientation::Next }));
         }
         far.write_all(&many).await.unwrap();
         assert!(matches!(wire.receive().await.unwrap(), Request::Fetch { .. }));

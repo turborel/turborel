@@ -94,9 +94,10 @@ fn requests_read_back_as_written() {
             values: vec![Value::Null, Value::Char("é".into()), Value::Exact(Decimal::new(-5, 1))],
             rows: 10,
             ends: false,
+            scroll: false,
         },
-        Request::Execute { statement: 1, cursor: 0, values: vec![], rows: 0, ends: true, attributes: Vec::new() },
-        Request::Fetch { statement: 2, cursor: 0, rows: u32::MAX },
+        Request::Execute { statement: 1, cursor: 0, values: vec![], rows: 0, ends: true, attributes: Vec::new(), scroll: false },
+        Request::Fetch { statement: 2, cursor: 0, rows: u32::MAX, orientation: turborel::db::Orientation::Next },
         Request::Close { statement: 3, cursor: 0 },
         Request::Deallocate { statement: 4 },
         Request::Cancel(key),
@@ -384,4 +385,26 @@ fn malformed_later_kinds_are_connection_failures() {
     assert_eq!(Reply::decode(b'D', &described(&[16, 0, 0, 0, 0, 14])).map_err(failed).err(), Some(FAILED), "cardinality 0");
     assert!(Reply::decode(b'D', &described(&[16, 1, 0, 0, 0, 14])).is_ok(), "cardinality 1");
     assert_eq!(Reply::decode(b'D', &described(&[17, 0, 0, 0, 0])).map_err(failed).err(), Some(FAILED), "no fields");
+}
+
+/// Verifies: [DESIGN] RULES.md D3531. A value tagged 18 or 19, the tags of
+/// the large object types, is refused as a connection failure, in a reply's
+/// row and in an Execute's values, whether its bytes are a large object held
+/// whole or one a table keeps by its id; a large object's value goes by tag
+/// 20 or 21 alone. Regression test (R-TEST-7). Both tags were read as the
+/// stored form of their kind, so a client could name a large object a table
+/// keeps by its id.
+#[test]
+fn a_value_tagged_as_a_large_object_type_is_refused() {
+    let failed = |e: SqlError| kind_of(&e);
+    let whole = |tag: u8| vec![tag, 0, 1, 0, 0, 0, b'a'];
+    let kept = |tag: u8| [&[tag, 1][..], &[0; 24][..]].concat();
+    for value in [whole(18), whole(19), kept(18), kept(19)] {
+        let row = [&[1, 0, 0, 0, 1, 0, 0, 0][..], &value].concat();
+        assert_eq!(Reply::decode(b'B', &row).map_err(failed).err(), Some(FAILED), "a reply's row of {value:?}");
+        let execute = [&[1, 0, 0, 0, 1, 0, 0, 0][..], &value, &[0, 0, 0, 0, 0]].concat();
+        assert_eq!(Request::decode(b'E', &execute).map_err(failed).err(), Some(FAILED), "an Execute of {value:?}");
+    }
+    let inline = [&[1, 0, 0, 0, 1, 0, 0, 0][..], &[20, 0, 1, 0, 0, 0, b'a']].concat();
+    assert!(Reply::decode(b'B', &inline).is_ok(), "tag 20 is a large object held whole");
 }

@@ -160,6 +160,7 @@ mod sub_part_order;
 mod subquery_plans;
 mod table_activity;
 mod text_lanes;
+mod scrolled_wire;
 mod tls_default;
 mod tls_offer;
 mod trained_builds;

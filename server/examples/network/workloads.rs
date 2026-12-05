@@ -127,7 +127,7 @@ pub fn inserts(bench: &Bench, served: &Served) {
         raw.queue(&Request::Prepare { statement: 1, sql: "INSERT INTO B VALUES (?, ?)".into() });
         raw.flush();
         assert_eq!(raw.answered(), Ended::Prepared);
-        let execute = |n: usize| Request::Execute { statement: 1, values: row(n), cursor: 0, rows: 0, ends: false, attributes: Vec::new() };
+        let execute = |n: usize| Request::Execute { statement: 1, values: row(n), cursor: 0, rows: 0, ends: false, attributes: Vec::new(), scroll: false };
         bench.measure_fresh(Case::new(format!("insert prepared pipelined {}", kind.name()), "row"), emptied, |_| {
             pipelined(&mut raw, INSERTS, DEPTH, &execute);
             pipelined(&mut raw, 1, 1, &|_| Request::Query { sql: "COMMIT".into(), ends: false, attributes: Vec::new(), multi: false });
