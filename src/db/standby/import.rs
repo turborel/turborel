@@ -1,20 +1,24 @@
 //! \[EXTENSION\] A replica's database installing an export of the
 //! primary's (RULES.md D57, `Standby::import`). The database, deposed or
 //! following, ends its service as it is opened again in place
-//! (`standby/reopen.rs`). Its state files are removed (`clear_state_files`),
-//! the export's files are written where its manifest says and synced, and
-//! the export's image is recorded in a new catalog file. The journal in
-//! `log/` is its replica's, and is kept. Opened again to follow, it
-//! recovers from the image alone, and holds the log through the record
-//! before the image's start. A crash meanwhile leaves a directory no
-//! checkpoint holds whole, which the replica's next start fetches the
-//! state again into. Nothing of it is read before the catalog is, and the
+//! (`standby/reopen.rs`). \[EXTENSION\] Nothing of its own goes before
+//! every file the export lists is found whole and its image is read
+//! (RULES.md D3622). Then its state files are removed
+//! (`clear_state_files`), the directory marked made again first (RULES.md
+//! D3620), the export's files are written where its manifest says and
+//! synced, and the export's image is recorded in a new catalog file. The
+//! journal in `log/` is its replica's, and is kept. Opened again to
+//! follow, it recovers from the image alone, holds the log through the
+//! record before the image's start, and the mark is taken out. A crash or
+//! a failure meanwhile leaves the mark and no catalog, so the next opening
+//! makes the database anew, holding no record, and its replica fetches
+//! the state again. Nothing of it is read before the catalog is, and the
 //! catalog is the last written.
 
 use std::path::Path;
 
-use super::super::export::StateSource;
-use super::super::files::{LOCK, Mode};
+use super::super::export::{StateSource, check_whole};
+use super::super::files::{LOCK, Mode, mark_remade};
 use super::super::image::Image;
 use super::super::stores::StorePlace;
 use super::super::{Database, api};
@@ -31,12 +35,16 @@ const PIECE: usize = 1 << 20;
 /// Removes the files of `dir` that hold the database's state, which the
 /// export's replace. These are the data file and its side files, the
 /// plug-ins', the catalog's, the loads' group segments and the mark of
-/// running. The log's and the lock stay.
+/// running. The log's and the lock stay. \[EXTENSION\] The directory is
+/// marked made again first (RULES.md D3620), so whatever stops it before
+/// a catalog is written there again leaves one the next opening makes
+/// anew, never one refused for good.
 ///
 /// # Errors
 ///
-/// SQLCODE -915 if a file cannot be removed.
+/// SQLCODE -915 if the mark cannot be written or a file removed.
 pub(in crate::db) fn clear_state_files(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
+    mark_remade(fs, dir)?;
     for path in walk(fs, dir)? {
         let within = path.strip_prefix(dir).unwrap_or(&path);
         let kind = FileKind::of(within);
@@ -82,29 +90,35 @@ fn write_files(fs: &dyn FileSystem, dir: &Path, source: &mut dyn StateSource) ->
 /// \[DESIGN\] RULES.md D1641. The export's `image` as this database
 /// records it, naming its `own` id, if it has one, not the exporter's. The
 /// journal in `log/` is this replica's and is kept, and its segments name
-/// this database, so the image does too.
+/// this database, so the image does too. It is read either way, so an
+/// image that cannot be is refused before anything is replaced (RULES.md
+/// D3622).
 ///
 /// # Errors
 ///
 /// The image's decoding and encoding errors.
 fn owned(image: &[u8], own: Option<[u8; DATABASE_ID_BYTES]>, types: &TypeRegistry) -> Result<Vec<u8>> {
+    let read = Image::decode(image, types)?;
     let Some(own) = own else { return Ok(image.to_vec()) };
-    Image { database: own, ..Image::decode(image, types)? }.encode()
+    Image { database: own, ..read }.encode()
 }
 
 impl Database {
     /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.first_opening("takes an export")?;
+        // [EXTENSION] RULES.md D3622. Whole and read before its own goes.
+        check_whole(&mut *source)?;
         // Its own id, which its log's segments name, before its files go.
         let own = self.files()?.map(|files| files.database);
+        let image = owned(source.image(), own, &opening.state.types)?;
         self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;
         let formats = opening.state.layout(&opening.state.settings)?.formats;
         let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
-        catalog.record(&owned(source.image(), own, &opening.state.types)?, opening.state.compact_after())?;
+        catalog.record(&image, opening.state.compact_after())?;
         drop(catalog);
         fs.sync_dir(dir)?;
         self.open_managed(fs, dir, &opening.options, Mode::Follow)?;

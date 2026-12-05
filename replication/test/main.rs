@@ -31,6 +31,7 @@ mod engines;
 mod frames;
 mod grouped;
 mod hand_over;
+mod installing;
 mod lease;
 mod leaving;
 mod limits;

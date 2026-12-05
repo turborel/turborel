@@ -90,6 +90,63 @@ pub fn decode_records(bytes: &[u8]) -> Result<(Lsn, Vec<Vec<u8>>)> {
     Ok((holds, records))
 }
 
+/// \[DESIGN\] The bytes of the head of `RECORDS_FILE`, the position
+/// before the first record and the count of records, a `u64` and a `u32`.
+const RECORDS_HEAD: usize = 12;
+
+/// \[EXTENSION\] The last position the records `source` carries reach
+/// (`RECORDS_FILE`), if it carries any. That is the position before the
+/// first and as many after it as there are, where a replica installing it
+/// holds the log through (RULES.md D3623). Only the file's head is read.
+///
+/// # Errors
+///
+/// SQLCODE -916 if the head is malformed; the source's errors reading.
+pub fn records_through(source: &mut dyn StateSource) -> Result<Option<Lsn>> {
+    let Some(index) = source.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)) else { return Ok(None) };
+    let mut head = [0_u8; RECORDS_HEAD];
+    let mut at = 0_usize;
+    while at < RECORDS_HEAD {
+        let read = source.read(index, u64::try_from(at).unwrap_or(u64::MAX), head.get_mut(at..).unwrap_or_default())?;
+        if read == 0 {
+            break;
+        }
+        at = at.saturating_add(read);
+    }
+    let mut r = Reader::new(head.get(..at).unwrap_or_default(), "an export's records");
+    let (holds, count) = (r.u64()?, r.u32()?);
+    Ok(Some(Lsn(holds.saturating_add(u64::from(count)))))
+}
+
+/// \[EXTENSION\] Checks that every file `source` lists holds its length's
+/// bytes where it is, no fewer and no more, so an install that replaces a
+/// database's state never begins from a staged file cut short, removed or
+/// replaced by another fetch (RULES.md D3622). Its last byte is read, and
+/// nothing is found past its length.
+///
+/// # Errors
+///
+/// SQLCODE -910 if a file is not whole; the source's errors reading, as
+/// -915 of a file not there.
+pub fn check_whole(source: &mut dyn StateSource) -> Result<()> {
+    let mut byte = [0_u8; 1];
+    for index in 0..source.files().len() {
+        let (within, length) = source.files().get(index).map(|f| (f.within.clone(), f.length)).unwrap_or_default();
+        let last = match length.checked_sub(1) {
+            Some(at) => source.read(index, at, &mut byte)?,
+            None => 1,
+        };
+        let past = source.read(index, length, &mut byte)?;
+        if last != 1 || past != 0 {
+            return Err(api(format!(
+                "[EXTENSION] RULES.md D3622: the export's file {} does not hold its {length} bytes, so it is not installed",
+                within.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// \[DESIGN\] A durable file of a database, as its manifest lists it
 /// (RULES.md D57).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -251,8 +308,9 @@ fn manifest(files: &DatabaseFiles) -> Result<Vec<ExportedFile>> {
             )));
         };
         // The log's records and the catalog's image carry these. The image
-        // recorded not clean carries the mark of running.
-        let carried = matches!(kind, FileKind::Log | FileKind::Catalog | FileKind::Opened);
+        // recorded not clean carries the mark of running. The mark of a
+        // directory made again is this directory's alone (RULES.md D3620).
+        let carried = matches!(kind, FileKind::Log | FileKind::Catalog | FileKind::Opened | FileKind::Remade);
         if class == FileClass::Durable && !carried {
             let length = fs.open(&path, OpenMode::ReadOnly)?.size()?;
             listed.push(ExportedFile { length, owner: kind.owner(within), within: within.to_path_buf(), path });

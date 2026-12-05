@@ -135,6 +135,7 @@ impl Core {
         self.pending.push_back(Effect::Restart);
         self.assigned = None;
         self.fetching = None;
+        self.installs = super::Installs::default();
         self.source = None;
         self.failed = None;
         self.handed = super::Handed::Idle;

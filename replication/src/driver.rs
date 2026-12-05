@@ -80,7 +80,7 @@ pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 pub(crate) use self::transfer::SOURCE_IDLE_TICKS;
-use self::transfer::Served;
+use self::transfer::{Installs, Served};
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};
 
@@ -194,6 +194,9 @@ struct Core {
     transfer: Arc<dyn StateTransfer>,
     /// The state transfer being fetched, from which replica.
     fetching: Option<(ReplicaId, Box<dyn Fetching>)>,
+    /// \[EXTENSION\] What it keeps of a state transfer's install
+    /// (`driver/transfer.rs`, RULES.md D3621, D3622).
+    installs: Installs,
     /// The export served to the replicas fetching the state, numbered,
     /// with the ticks since it was last asked of.
     source: Option<Served>,
@@ -460,6 +463,7 @@ impl Core {
             assigned: None,
             transfer: parts.transfer,
             fetching: None,
+            installs: Installs::default(),
             source: None,
             exports: 0,
             failed: None,

@@ -32,6 +32,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::super::files::{Mode, OpenOptions};
 use super::super::formats::FileFormats;
@@ -55,6 +56,24 @@ pub(in crate::db) struct Opening {
     pub(in crate::db) dir: PathBuf,
     pub(in crate::db) options: OpenOptions,
     pub(in crate::db) state: Arc<State>,
+    /// \[EXTENSION\] Whether that first opening ended opened, so every
+    /// opening of `dir` after it is one in place, which never makes the
+    /// database anew unless the directory is marked so (RULES.md D3620).
+    pub(in crate::db) opened: AtomicBool,
+}
+
+impl Opening {
+    /// How a database is first opened from `dir` of `fs` with `options`,
+    /// from `state`, not yet ended opened.
+    pub(in crate::db) fn first(fs: Arc<dyn FileSystem>, dir: PathBuf, options: OpenOptions, state: Arc<State>) -> Opening {
+        Opening { fs, dir, options, state, opened: AtomicBool::new(false) }
+    }
+
+    /// Whether an opening of `dir` is one in place, after the first ended
+    /// opened.
+    pub(in crate::db) fn in_place(&self, dir: &Path) -> bool {
+        self.opened.load(Ordering::Acquire) && self.dir == dir
+    }
 }
 
 impl Database {

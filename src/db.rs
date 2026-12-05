@@ -200,7 +200,7 @@ pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
 pub use database::{Counting, Database, DatabaseCounts, EndedCounts, TransactionsEnded};
-pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
+pub use export::{ExportedFile, RECORDS_FILE, StateSource, check_whole, decode_records, records_through};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
