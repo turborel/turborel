@@ -341,7 +341,20 @@ SELECT P.USER_NAME, P.PLAN_TEXT
 ```
 
 ```
-?
+OK
+OK
+OK
+OK
+            K
+--------------
+            1
+(1 row)
+ USER_NAME                                                    | PLAN_TEXT
+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | Project P.K
+  Filter P.V = ?  (est. rows=1)
+    SeqScan PLANNED.P  (rows=2, cost=2.0)
+(1 row)
 ```
 
 ## The server's counts
@@ -383,7 +396,7 @@ lower than before, or one that has not moved, tells a restart from a
 quiet spell by these two. They are read by those who read SERVER. None is kept in the database's files, and none is
 reset otherwise. A database kept in memory has no data file and no log,
 and counts none of their pages and bytes. The statements above inserted
-two rows, and the clock stands at noon.
+four rows, and the clock stands at noon.
 
 ```sql
 SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,
@@ -395,7 +408,7 @@ COMMIT;
 ```
          ROWS_WRITTEN | LAST_STATEMENT_ENDED             | COUNTED
 ----------------------+----------------------------------+---------
-                    2 | 2026-11-20 12:00:00.000000+00:00 | YES
+                    4 | 2026-11-20 12:00:00.000000+00:00 | YES
 (1 row)
 OK
 ```
