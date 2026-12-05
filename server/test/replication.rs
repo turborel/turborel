@@ -223,7 +223,9 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let caught = || {
         let at = applied(first);
         let Some((held, committed)) = at.split_once(',') else { return false };
-        held.parse::<u64>().is_ok_and(|h| h > 0) && held == committed && nodes.iter().all(|n| applied(n).split_once(',').is_some_and(|(h, _)| h == held))
+        held.parse::<u64>().is_ok_and(|h| h > 0)
+            && held == committed
+            && nodes.iter().all(|n| applied(n).split_once(',').is_some_and(|(h, _)| h == held))
     };
     assert!(eventually(caught), "{:?}", nodes.iter().map(applied).collect::<Vec<_>>());
     let events = first.kept.all();

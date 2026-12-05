@@ -41,20 +41,11 @@ fn each_key_part_is_a_row_and_a_constraints_index_names_it() {
     let db = indexed();
     assert_eq!(
         parts(&db, "S"),
-        [
-            "S.T.UNIQUE1,1,ID,NULL",
-            "S.T.UNIQUE2,1,A,B,NULL",
-            "S.T.UNIQUE2,2,C,NULL",
-            "T_EXPR,1,C,NULL",
-            "T_EXPR,2,NULL,ID + C",
-        ]
+        ["S.T.UNIQUE1,1,ID,NULL", "S.T.UNIQUE2,1,A,B,NULL", "S.T.UNIQUE2,2,C,NULL", "T_EXPR,1,C,NULL", "T_EXPR,2,NULL,ID + C",]
     );
     let named = "SELECT INDEX_NAME, COLUMN_NAMES, CONSTRAINT_NAME FROM INFORMATION_SCHEMA.INDEXES \
                  WHERE TABLE_SCHEMA = 'S' AND TABLE_NAME = 'T' ORDER BY INDEX_NAME";
-    assert_eq!(
-        rows(&db.session("S"), named).unwrap(),
-        ["S.T.UNIQUE1,ID,T_PRIMARY1", "S.T.UNIQUE2,A,B, C,AB_C", "T_EXPR,C, (ID + C),NULL"]
-    );
+    assert_eq!(rows(&db.session("S"), named).unwrap(), ["S.T.UNIQUE1,ID,T_PRIMARY1", "S.T.UNIQUE2,A,B, C,AB_C", "T_EXPR,C, (ID + C),NULL"]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3576. A user sees the parts of the

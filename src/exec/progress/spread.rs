@@ -116,9 +116,6 @@ mod tests {
         members.moved(4, (25, 300));
         members.noted(4, Some(9));
         let told = members.told();
-        assert_eq!(told, [
-            Told { member: 4, rows: Some(9), moved: Some((25, 300)) },
-            Told { member: 1, rows: Some(7), moved: None }
-        ]);
+        assert_eq!(told, [Told { member: 4, rows: Some(9), moved: Some((25, 300)) }, Told { member: 1, rows: Some(7), moved: None }]);
     }
 }

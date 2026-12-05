@@ -33,8 +33,8 @@ mod plans;
 mod text;
 
 pub(super) use latency::StatementLatency;
-pub use plans::{Listed as ListedPlan, PLAN_LENGTH, Plans};
 pub(super) use plans::StatementPlans;
+pub use plans::{Listed as ListedPlan, PLAN_LENGTH, Plans};
 pub use text::Text;
 
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};

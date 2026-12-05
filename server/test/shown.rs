@@ -187,7 +187,8 @@ fn a_server_shows_the_cpu_its_database_spent() {
     let mut owner = server.connect("OWNER");
     let mut other = server.connect("X");
     let cpu = "SELECT COALESCE(CPU_MICROS, -1) FROM INFORMATION_SCHEMA.SERVER";
-    let read = |c: &mut connection::Connection<std::net::TcpStream>| rows(&c.query(cpu).unwrap()).first().map(|n| n.parse::<i64>().unwrap());
+    let read =
+        |c: &mut connection::Connection<std::net::TcpStream>| rows(&c.query(cpu).unwrap()).first().map(|n| n.parse::<i64>().unwrap());
     let before = read(&mut owner).unwrap();
     other.query("INSERT INTO T SELECT A.K FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8)) AS A (K)").unwrap();
     other.query("SELECT COUNT(*) FROM T A, T B, T C, T D, T E").unwrap();
