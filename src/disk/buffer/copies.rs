@@ -236,7 +236,7 @@ mod tests {
         for id in &ids {
             copy(&pool, file, id.0);
         }
-        assert_eq!(pool.shared_copies(), 2_048 / FRAMES_A_COPY, "as many as the frames allow, no more");
+        assert_eq!(pool.shared_copies(), 128, "as many as the frames allow, no more");
     }
 
     /// Verifies: [DESIGN] RULES.md D3706, D38. A pool made in a memory
@@ -254,8 +254,8 @@ mod tests {
         for &id in &ids {
             copy(&pool, file, id);
         }
-        assert_eq!(pool.shared_copies(), 64 / FRAMES_A_COPY);
-        assert_eq!(budget.reserved(), reserved + 4_096 * (64 / FRAMES_A_COPY), "charged up to the most, no more");
+        assert_eq!(pool.shared_copies(), 4, "a sixteenth of 64 frames");
+        assert_eq!(budget.reserved(), reserved + 4_096 * 4, "charged up to the most, no more");
         drop(pool);
         assert_eq!(budget.reserved(), 0, "given back with the pool");
     }
