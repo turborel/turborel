@@ -281,23 +281,29 @@ fn an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes() {
     assert!(f.fetches_again(), "the state is fetched again");
 }
 
-/// Verifies: [EXTENSION] RULES.md D3623. An export of a group's database
-/// holding nothing, served by a replica whose journal let nothing go, is
-/// installed at once, whatever the journal of the replica fetching let go,
-/// as the replica serving holds every record after it. Nothing is refused.
-/// Regression test (R-TEST-7): a fetcher whose journal let records go
-/// refused it and fetched again until the replica serving took a
-/// checkpoint, as it could not tell it from a state made anew.
+/// Verifies: [EXTENSION] RULES.md D3623, D3802. An export of a group's
+/// database holding nothing, served by a replica whose journal let
+/// nothing go, is installed at once by a replica whose journal let
+/// nothing go either. One whose journal let records go is refused it,
+/// told as before, as its database would lack the records between, and
+/// it fetches again, as its log is never let go to take a state behind it.
 #[test]
-fn an_empty_state_of_a_current_group_is_installed_at_once() {
+fn an_empty_state_is_installed_unless_it_ends_before_the_journal() {
     // A replica's database made new, whose journal let nothing go.
     let empty = Fetcher::new(Lsn(0)).db;
+    let current = Fetcher::new(Lsn(0));
+    current.fetch(&mut *empty.export().unwrap());
+    current.driver.carry_out(&current.db).unwrap();
+    assert!(current.driver.failed().is_none());
+    assert_eq!(*current.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed at once");
+    assert!(current.refused.lock().unwrap().is_empty());
     let behind = Fetcher::new(Lsn(5));
     behind.fetch(&mut *empty.export().unwrap());
     behind.driver.carry_out(&behind.db).unwrap();
     assert!(behind.driver.failed().is_none());
-    assert_eq!(*behind.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed at once");
-    assert!(behind.refused.lock().unwrap().is_empty());
+    assert!(behind.asked.installed.lock().unwrap().is_empty());
+    assert_eq!(*behind.refused.lock().unwrap(), [(SERVING, StateRefusal::Before { through: Lsn(0), first: Lsn(5) })]);
+    assert!(behind.fetches_again());
 }
 
 /// Verifies: [EXTENSION] RULES.md D3622. A replica whose database holds

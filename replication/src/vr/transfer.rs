@@ -145,46 +145,37 @@ impl Vr {
     }
 
     /// \[EXTENSION\] `Input::Installed`. The database took a state transfer
-    /// whose database holds the log through `at`, so it holds the log
-    /// through it in place of what it held. It holds the exporter's
+    /// whose database holds the log through `at`, so the log through it
+    /// goes, and the log after it is kept. It holds the exporter's
     /// `records` after it, all committed, which the database is given
     /// again, and the journal follows. A record in doubt through `at` has
     /// an outcome no log can tell.
     ///
     /// Fetching still, the log after the records is fetched next.
     /// Recovering, the recovery goes on from what is held now
-    /// (`vr/recovery.rs`). Moved on meanwhile, to a view change or a view,
-    /// the log after them is kept, as it may be acknowledged. A primary of
-    /// its view not yet serving, which took the state its database lacked,
-    /// then has its database given the log it took over, and serves.
+    /// (`vr/recovery.rs`). A primary of its view not yet serving, which
+    /// took the state its database lacked, then has its database given the
+    /// log it took over, and serves.
     ///
-    /// \[DESIGN\] No record of the log is let go or cut by an install
-    /// but one that differs from the exporter's records, which are
-    /// committed, so it never was (RULES.md D3801). The records through
-    /// `at` stay until a checkpoint's retention lets them go, so a crash
-    /// before the database took the state leaves it every record its own
-    /// files need, but where the state reaches past the log's end, as a
-    /// replica new or far behind takes one. Its log then begins after it,
-    /// and a crash before the database took the state has it made anew
-    /// and fetch again (RULES.md D3622). The driver gives the database
-    /// the records before this log's window itself, and tells the state
-    /// from where the window begins (RULES.md D3802). A state behind the
-    /// window all the same, of a database whose export carries no records,
-    /// leaves the log as it is, and the state is fetched again.
+    /// \[DESIGN\] A replica made again from its journal knows not which of
+    /// its records after `at` are committed, so none is cut, as a view
+    /// change may count on it [VRR §4.2]. The exporter's records, committed,
+    /// replace what differs from them. The rest stays until a NEWSTATE or a
+    /// view change replaces it. A state behind the window would leave the
+    /// records between in neither, and the window cannot begin again before
+    /// where the journal let it go without letting the log after go too
+    /// (RULES.md D3801). The driver gives the database the records before
+    /// the window itself, and tells the state from where the window begins
+    /// (RULES.md D3802). One behind all the same, of a database whose export
+    /// carries no records, leaves the log as it is, and the state is
+    /// fetched again.
     pub(super) fn installed(&mut self, at: u64, records: Vec<Record>, out: &mut Vec<Output>) {
         let fetching = self.status == Status::Transfer;
-        self.delivered = at;
-        self.applied = at;
         if at < self.log.first() {
             return self.fetch_behind_window(out);
         }
-        if at >= self.op() {
-            // The state reaches past this log's end, so every record held
-            // is one the database now holds or one superseded, and the log
-            // begins after it.
-            self.log.retain_after(at);
-            out.push(Output::Retain { through: Lsn(at) });
-        }
+        self.log.retain_after(at);
+        out.push(Output::Retain { through: Lsn(at) });
         let agree = self.log.agreeing(at, &records);
         let kept = at.saturating_add(u64::try_from(agree).unwrap_or(u64::MAX));
         if records.len() > agree && self.op() > kept {
@@ -195,21 +186,22 @@ impl Vr {
         let mut through = kept;
         for record in records.into_iter().skip(agree) {
             through = through.saturating_add(1);
-            if through > self.op() {
-                self.log.push(record.clone());
-                self.persist(through, record, out);
-            }
+            self.log.push(record.clone());
+            self.persist(through, record, out);
         }
-        // A record in doubt at a position the state holds has an outcome
-        // no log can tell now.
+        // A record in doubt at a position let go has an outcome no log can
+        // tell now.
         while let Some(entry) = self.in_doubt.first_entry() {
             if *entry.key() > at {
                 break;
             }
             out.push(Output::Outcome { at: Lsn(entry.remove_entry().0), kept: None });
         }
-        // What the exporter's records reach is committed.
+        // After a transfer behind what was known committed, the log is cut
+        // to it and followed from it, and the commit-number learned again.
         self.commit = self.commit.max(through).min(self.op());
+        self.delivered = at;
+        self.applied = at;
         if self.status == Status::Recovering {
             // Recovering, with the state fetched first, it recovers again, by
             // a RECOVERY of a new nonce, from where the database holds now.

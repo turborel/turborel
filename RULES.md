@@ -1452,7 +1452,7 @@ as the core of its verification approach (§8).
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 | D3800 | A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing |
-| D3801 | An install lets no record of the log go and cuts none but one differing from the exporter's committed records |
+| D3801 | An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window |
 | D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
 | D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
 | D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
@@ -43791,8 +43791,8 @@ one made anew, so it refused a current group's state and fetched again
 until the replica serving took a checkpoint, and it was taken out. The
 tests serve a database made anew against journals that let records go
 and that let none go, and install an empty group's state at once over a
-journal that let records go (`turborel-replication`'s
-`test/installing.rs`).
+journal that let none go, refusing it over one that let records go
+(D3802, `turborel-replication`'s `test/installing.rs`).
 
 #### D3624. A refused state transfer is told as a `state_refused` event, with the member and why
 
@@ -44036,21 +44036,22 @@ before where it was let go (D3801). The test cuts a journal on files at
 a retention written after another and opens it again holding every
 record the last kept (`turborel-replication`'s `test/retention.rs`).
 
-#### D3801. An install lets no record of the log go and cuts none but one differing from the exporter's committed records
+#### D3801. An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window
 
 An install whose state was behind the replica's window began the window
 again at the state's position, and let the journal go with it. The
-records after the exporter's were let go too, though they may have been
+records after the state were let go too, though they may have been
 acknowledged, and an elected primary whose database took such a state no
-longer held the log it took over, so it never served. Now an install
-keeps the log. The exporter's records are committed, so a record that
-differs from them is one never committed, and only it, and those after,
-are cut. A state reaching past the log's end lets the log begin after
-it, as before. A state behind the window can no longer come of an export
-carrying records (D3802). One of a database whose export carries none,
-a modelled one's, leaves the log as it is, and the state is fetched
-again from the member it came from. The tests are D3802's, the
-simulator's (D3803) and VR's own of installs.
+longer held the log it took over, so it never served. A journal begun
+again so was also what a stale retention was read as (D3800). Now an
+install lets the log go only through the state's position, which its
+database then holds, and keeps the log after it, the exporter's
+records, committed, replacing what differs from them, as for a state
+within the window before. A state behind the window can no longer come
+of an export carrying records (D3802). One of a database whose export
+carries none, a modelled one's, leaves the log as it is, and the state
+is fetched again from the member it came from. The tests are D3802's,
+the simulator's (D3803) and VR's own of installs.
 
 #### D3802. A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused
 
@@ -44068,8 +44069,10 @@ export whose records end before the journal begins would leave a gap,
 so it is refused, told on the fetcher as `before` with where the
 records end and where the journal begins (D3624), and fetched again
 after `ROOM_WAIT_TICKS`. That replaces D3623's note that a fetcher
-installing an export behind its journal begins its window again. The
-test installs an export of a checkpoint taken with a transaction open
+installing an export behind its journal begins its window again, so an
+empty group's state is refused by a replica whose journal let records
+go, where it was installed at once, and the replica waits for a later
+checkpoint of the member serving. The test installs an export of a checkpoint taken with a transaction open
 on a replica whose journal begins in the midst of its records, and one
 whose journal begins past them (`turborel-replication`'s
 `test/installing.rs`).
