@@ -50,6 +50,7 @@ mod debugging;
 mod declared;
 mod default_roles;
 mod diagnostics;
+mod ended_cursors;
 mod ending;
 mod exports;
 mod future_privileges_replicated;

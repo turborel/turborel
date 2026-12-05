@@ -154,6 +154,7 @@ impl State {
                     doc: format!(
                         "Whether the optimizer's rule {rule} rewrites plans, ON, or not, OFF, as to compare plans made without it."
                     ),
+                    seen_by: settings::SeenBy::Everyone,
                 })?,
             };
             if self.settings.definition(key).is_none_or(|d| d.kind != Kind::Choice(settings::SWITCHES)) {

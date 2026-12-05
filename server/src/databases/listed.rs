@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, Result, SqlError};
-use turborel::settings::{Definition, Effect, Kind};
+use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
 
 use super::{Databases, Entry, State};
@@ -48,6 +48,7 @@ pub fn declare(db: &Database) -> Result<()> {
         node: false,
         effect: Effect::Statement,
         doc: "The databases the server serves beside this one, as NAME=DIRECTORY by commas; a change opens those added and closes those taken out.".into(),
+        seen_by: SeenBy::Owner,
     })
 }
 

@@ -345,6 +345,10 @@ pub enum Event {
     TlsReloaded {
         /// The certificate chain's file.
         certificate: String,
+        /// \[EXTENSION\] The SHA-256 of the file of authorities it took, in
+        /// lower-case hexadecimal, or empty if it took none (RULES.md
+        /// D3525).
+        ca_digest: String,
     },
     /// \[DESIGN\] A server, or a replica's links, could not take the TLS
     /// files again. It keeps those it had.

@@ -14,7 +14,11 @@
 //! checkpoint lets the seed go, and the database is closed and its
 //! directory renamed to the one asked for. A crash meanwhile leaves the
 //! staging directory alone, which no database opens, and which a restore
-//! run again removes.
+//! run again removes. A restore into a store makes the database in place
+//! instead, its space marked until it is whole (`restore/into_store.rs`,
+//! RULES.md D3591).
+
+mod into_store;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -150,7 +154,8 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if this database holds files or a log already, the
-    /// directory is there, or there is no such backup. SQLCODE -910
+    /// directory is there, a database of the store STORAGE.STORE names
+    /// among them, or there is no such backup. SQLCODE -910
     /// (SQLSTATE TBB02) if the target is not met, or lies before the
     /// backup's own records. SQLCODE -916 (SQLSTATE
     /// TBB01) if an object is damaged. Else as the target or recovery
@@ -163,6 +168,9 @@ impl Database {
         // database opens.
         self.start_host_plugins()?;
         let fs = self.file_system()?;
+        if let Some(versions) = fs.versions() {
+            return self.restore_into_store(options, (&fs, versions));
+        }
         if fs.exists(&options.dir)? {
             return Err(api(format!(
                 "[EXTENSION] RULES.md D162: {} is there already, and a restore makes a directory anew",
