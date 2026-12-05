@@ -235,12 +235,60 @@ names its seed, and a sweep of seeds covers what one run misses. Every
 row whose commit is answered must be held by the compute node, by the
 page node that follows it, and by a compute node started in its place.
 
+## 14.9 Ranges changed, seeded and followed
+
+A page node keeps a map of its ranges, each with a thread of its own,
+and changes it while it runs (`cluster/pages/live.rs`, D3602). A range
+taken on is made and opened as one named at the start is. A range let
+go has its thread joined and its database closed, and keeps its pages
+and log, so letting go and taking on again is how a range moves between
+page nodes. A drop lets go, removes the range's space from the store,
+and asks every log node to drop the group (service request DROP, D3603),
+each member stopped and its journal removed. A drop not answered by
+every log node is asked again, and every step of it is harmless twice.
+The node's watch reconciles the map with CLUSTER.RANGES and
+CLUSTER.DROP_RANGES when either changes. A compute node and a follower
+ask every log node, every few seconds and whenever their log fails,
+whether one holds their range, and stop once each answers that none
+does (D3605).
+
+A range made new may be seeded from a backup and an archive
+(`cluster/pages/seeded.rs`, D3600). The records of a backup and its
+archive cannot become the range's log, as a log's positions are its
+group's and a file log's are not one by one. So the page node restores
+the backup through the archive into the store, as a restore into a store
+does, its space marked until it is whole (D3591),
+keeping in memory the records the restore writes of its own, those its
+recovery and its last checkpoint log, numbered one by one past the
+archive's last (`Database::restore_kept`). The database recovers from
+that checkpoint through them alone. The group is made with its log
+beginning at a base just before them (service request CREATEAT, D3601),
+each member's consensus, journal and relay begun there as though the
+records before are delivered and let go. The page node claims the
+group, the claim taking the position after the base, and appends the
+records at their own positions, so the range's log and its checkpoint
+agree. The restore's space is renamed to the range's only then, so a
+seed cut short leaves no range to open, and is undone and seeded anew.
+A compute node pins a checkpoint before it claims (D3604), so no writer
+claims a range while it is seeded.
+
+A follower opens its range as a compute node does, from a pinned
+checkpoint over the page nodes, its log the service's, and never claims
+(`cluster/follower.rs`, D3606). Its database stays following, so the
+core refuses every change on it. It replays through the group's commit
+before it serves and then each tick, by the same read a compute node
+catches up with. A page node reports each range it keeps as OPENING,
+SEEDING or KEPT, and CLUSTER_RANGES shows SEEDING beside the states
+D3552 gives it (D3607).
+
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590 and D3642 in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607 and D3642
+  in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
-  its wire, `server/src/cluster` for the nodes, `client/src/ranges` for
+  its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
+  for the restore a seed runs, `client/src/ranges` for
   transactions over ranges, and `support/` for the simulator.
 - The Cluster in the Operator's Guide, for the topology, the settings
   and the failures as an operator meets them.

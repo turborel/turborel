@@ -15,6 +15,8 @@
 //! BACKUP.TARGETS, the node's bound on where backups go, is taken again
 //! alike, a line taken out allowing every target again (RULES.md D3054),
 //! and so is USERS.PINNED, a line taken out pinning no user (D3381).
+//! So are a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
+//! of a range made new, which its watch takes within a tick (D3602).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -29,10 +31,21 @@ use turborel::value::Value;
 use crate::config_file;
 
 /// The settings SIGHUP takes again, the hold's, those an operator
-/// changes with no session, the targets backups may name and the users
-/// pinned (RULES.md D2488, D3007, D3054, D3381).
-const RETAKEN: [&str; 6] =
-    ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS", "USERS.PINNED"];
+/// changes with no session, the targets backups may name, the users
+/// pinned, and the ranges a page node keeps, drops and seeds (RULES.md
+/// D2488, D3007, D3054, D3381, D3602).
+const RETAKEN: [&str; 10] = [
+    "DATABASE.HOLD",
+    "DATABASE.HOLD_MESSAGE",
+    "STORAGE.MAX_BYTES",
+    "SERVER.TLS_CLIENT_CA",
+    "BACKUP.TARGETS",
+    "USERS.PINNED",
+    "CLUSTER.RANGES",
+    "CLUSTER.DROP_RANGES",
+    "CLUSTER.SEED_BACKUP",
+    "CLUSTER.SEED_ARCHIVE",
+];
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.

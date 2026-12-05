@@ -19,6 +19,7 @@ use crate::db::Database;
 use crate::disk::io::FileSystem;
 use crate::disk::store::Versions;
 use crate::error::Result;
+use crate::log::MemoryLog;
 
 /// \[DESIGN\] The lock, within the directory restored into, by which the
 /// restore claims the directory's space to make the database's files
@@ -28,7 +29,8 @@ const CLAIM: &str = "restore";
 
 impl Database {
     /// \[EXTENSION\] Restores into `options.dir` of the store `fs`, whose
-    /// copies and checkpoints `versions` keeps, as the module says.
+    /// copies and checkpoints `versions` keeps, as the module says, its own
+    /// records kept in memory if `keep` says (RULES.md D3600).
     ///
     /// # Errors
     ///
@@ -37,10 +39,11 @@ impl Database {
         &self,
         options: &RestoreOptions,
         (fs, versions): (&Arc<dyn FileSystem>, &dyn Versions),
-    ) -> Result<RestoreReport> {
+        keep: bool,
+    ) -> Result<(RestoreReport, Option<Arc<MemoryLog>>)> {
         versions.begin_restore(&options.dir)?;
         let claim = fs.lock(&options.dir.join(CLAIM))?;
-        let restored = self.restore_staged(options, fs, &options.dir);
+        let restored = self.restore_staged(options, fs, &options.dir, keep);
         // The database's own opening claimed the space after this claim,
         // which it took over, so letting it go lets go of nothing more.
         drop(claim);
@@ -49,8 +52,8 @@ impl Database {
             let _ = self.close();
             let _ = fs.remove_tree(&options.dir);
         }
-        let report = restored?;
+        let done = restored?;
         versions.end_restore(&options.dir)?;
-        Ok(report)
+        Ok(done)
     }
 }

@@ -87,7 +87,8 @@ members and a cluster's nodes, REPLICATION.MEMBERS, REPLICATION.LISTEN,
 REPLICATION.CA and the members' certificate files, the seeding targets
 and the addresses and store of CLUSTER. A holder of OPERATOR sees
 SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, which it
-sets. A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET. The
+sets. A holder of BACKUP sees BACKUP.TARGETS, ARCHIVE.TARGET and the
+seed of a cluster's range, CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE. The
 owner alone sees SERVER.HOST, SERVER.PORT, SERVER.SOCKET,
 SERVER.DATABASES, STORAGE.STORE, PLUGINS.DIRECTORIES,
 PLUGINS.TRUSTED_KEYS, PLUGINS.HOST and a plug-in's settings of the node.
