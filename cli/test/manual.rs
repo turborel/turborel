@@ -27,6 +27,7 @@ mod monitoring;
 mod objects;
 mod operating;
 mod partitioning;
+mod ranges;
 mod privileges;
 mod queries;
 mod replication;

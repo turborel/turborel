@@ -20,13 +20,11 @@
 //!   ABOVE BIGINT NOT NULL, PEER BIGINT NOT NULL)
 //! ```
 
-use std::net::TcpStream;
-
 use turborel::error::{Code, SqlError};
 
 use super::steps::{number, quoted, rows, run};
 use super::{RangeError, Result};
-use crate::connection::Connection;
+use crate::agent::Connected;
 
 /// \[EXTENSION\] What a range with bounds is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +130,7 @@ pub(super) fn wrong(why: &str) -> RangeError {
 /// # Errors
 ///
 /// As the definition fails.
-pub(super) fn define(c: &mut Connection<TcpStream>, schema: &str) -> Result<()> {
+pub(super) fn define(c: &mut Connected, schema: &str) -> Result<()> {
     let made = run(c, &format!("SELECT COUNT(*) FROM {schema}.BOUNDS")).is_ok();
     if made {
         return run(c, "COMMIT");
@@ -154,7 +152,7 @@ pub(super) fn define(c: &mut Connection<TcpStream>, schema: &str) -> Result<()> 
 /// # Errors
 ///
 /// As the range's node fails the read; bounds of no state known.
-pub(super) fn of(c: &mut Connection<TcpStream>, schema: &str) -> Result<Option<Bounds>> {
+pub(super) fn of(c: &mut Connected, schema: &str) -> Result<Option<Bounds>> {
     let sql =
         format!("SELECT STATE, LO, COALESCE(HI, ''), CASE WHEN HI IS NULL THEN 1 ELSE 0 END, BELOW, ABOVE, PEER FROM {schema}.BOUNDS");
     let Some(row) = rows(c, &sql)?.into_iter().next() else { return Ok(None) };

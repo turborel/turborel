@@ -22,14 +22,14 @@ use crate::common::Scratch;
 const COMPUTE_ADDRESS: &str = "compute1:7422";
 
 /// A node of the cluster, started, and its database.
-struct Started {
-    node: Node,
-    db: Database,
+pub(super) struct Started {
+    pub(super) node: Node,
+    pub(super) db: Database,
 }
 
 /// A node's database, its settings declared, the links in the clear, and
 /// `given` set, each a whole number or text.
-fn configured(given: &[(&str, &str)]) -> Database {
+pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
@@ -48,7 +48,7 @@ fn configured(given: &[(&str, &str)]) -> Database {
 /// The node `db`'s settings make, on `runtime`, its own database opened
 /// first from `dir` if it keeps one, as `turboreld` starts a log or page
 /// node; a compute node keeps none.
-fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
+pub(super) fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
     if let Some(dir) = dir {
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
@@ -58,14 +58,14 @@ fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) 
 }
 
 /// Makes OWNER, of the verifier `x`, the owner of `db`.
-fn owned(db: &Database) {
+pub(super) fn owned(db: &Database) {
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
 }
 
 /// The rows the query `sql` gives as OWNER on `db`, each its values
 /// apart by commas, or the error it fails with.
-fn table(db: &Database, sql: &str) -> Vec<String> {
+pub(super) fn table(db: &Database, sql: &str) -> Vec<String> {
     let mut found = Vec::new();
     let session = db.session("OWNER");
     let mut cursor = match session.open_cursor(sql) {
@@ -85,7 +85,7 @@ fn table(db: &Database, sql: &str) -> Vec<String> {
 }
 
 /// Whether `done` comes true within thirty seconds.
-fn eventually(done: impl Fn() -> bool) -> bool {
+pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(30) {
         if done() {

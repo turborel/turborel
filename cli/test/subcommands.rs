@@ -61,10 +61,10 @@ fn admin_commands_run_as_a_process() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3610, D3618. `turborel range` alone
-/// prints its usage and succeeds. A command written wrong, a connection
-/// over TLS, and a server of no cluster, which refuses a connection
-/// naming a range with SQLSTATE 08004, each fail with status 1, saying
-/// why after the program's command.
+/// prints its usage and succeeds. A command written wrong, TLS that
+/// verifies with no authority trusted, and a server of no cluster, which
+/// refuses a connection naming a range with SQLSTATE 08004, each fail
+/// with status 1, saying why after the program's command.
 #[test]
 fn range_commands_run_as_a_process() {
     let usage = program(&["range"]);
@@ -91,7 +91,7 @@ fn range_commands_run_as_a_process() {
     }
     // Refused as the command runs.
     for (wrong, why) in
-        [(vec!["range", "-p", &port, "-U", "X", "bounds", "1"], "TCP in the clear"), (words(&["--schema", "S", "bounds", "1"]), "08004")]
+        [(vec!["range", "-p", &port, "-U", "X", "bounds", "1"], "no certificate authority is trusted"), (words(&["--schema", "S", "bounds", "1"]), "08004")]
     {
         let ran = program(&wrong);
         assert_eq!(ran.status.code(), Some(1), "{wrong:?}: {:?}", said(&ran));
@@ -111,12 +111,13 @@ fn range_commands_move_keys_and_tell_bounds() {
     use std::sync::Arc;
     use std::time::Duration;
     use turborel_cli::range::{Move, client, run};
-    use turborel_client::connection::{self, Trust};
+    use turborel_client::connection::Trust;
     use turborel_client::ranges::{Connect, SCHEMA_DEFAULT};
+    use turborel_client::target::{Target, connect_to};
     let servers: Vec<_> = (0..2).map(|_| start(&Database::new(), &[])).collect();
     let addresses: Vec<_> = servers.iter().map(|s| s.address).collect();
     let connect: Connect = Arc::new(move |range| {
-        let mut connection = connection::connect(addresses[usize::try_from(range - 1).unwrap()], "X", &mut Trust)?;
+        let mut connection = connect_to(&Target::Tcp(addresses[usize::try_from(range - 1).unwrap()]), "X", &mut Trust)?;
         connection.set_read_timeout(Some(Duration::from_secs(20)))?;
         Ok(connection)
     });

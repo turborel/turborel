@@ -122,7 +122,7 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
 /// Runs the command of a cluster's ranges `invocation` names (RULES.md
 /// D3618), and returns its exit status, telling a failure.
 fn moved(invocation: &turborel_cli::range::Invocation) -> ExitCode {
-    let ran = turborel_cli::range::connect(&invocation.options).and_then(|connect| {
+    let ran = turborel_cli::range::connect(&invocation.options, || secret(PROMPT)).and_then(|connect| {
         let ranges = turborel_cli::range::client(connect, &invocation.schema);
         turborel_cli::range::run(&ranges, &invocation.command, &mut std::io::stdout().lock())
     });

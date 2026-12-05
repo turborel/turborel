@@ -20,12 +20,11 @@
 //!   TS BIGINT NOT NULL, DEADLINE BIGINT NOT NULL)
 //! ```
 
-use std::net::TcpStream;
-
 use super::bounds::{self, Placed};
 use super::{RangeError, Result};
 use crate::Failure;
-use crate::connection::{Connection, Outcome};
+use crate::agent::Connected;
+use crate::connection::Outcome;
 
 /// \[EXTENSION\] The schema of a cluster's ranges' spaces, unless named.
 pub const SCHEMA_DEFAULT: &str = "RANGES";
@@ -90,7 +89,7 @@ pub(super) fn quoted(text: &str) -> String {
 }
 
 /// The rows `sql` gives, each its values as text.
-pub(super) fn rows(c: &mut Connection<TcpStream>, sql: &str) -> Result<Vec<Vec<String>>> {
+pub(super) fn rows(c: &mut Connected, sql: &str) -> Result<Vec<Vec<String>>> {
     match c.query(sql).map_err(of)? {
         Outcome::Rows { rows, .. } => Ok(rows.iter().map(|r| r.iter().map(ToString::to_string).collect()).collect()),
         Outcome::Done(_) => Ok(Vec::new()),
@@ -98,17 +97,13 @@ pub(super) fn rows(c: &mut Connection<TcpStream>, sql: &str) -> Result<Vec<Vec<S
 }
 
 /// Runs `sql`, giving nothing back.
-pub(super) fn run(c: &mut Connection<TcpStream>, sql: &str) -> Result<()> {
+pub(super) fn run(c: &mut Connected, sql: &str) -> Result<()> {
     c.query(sql).map(drop).map_err(of)
 }
 
 /// Runs `step` as one transaction, committed if it gives its outcome and
 /// `keep` says so of it, else rolled back.
-pub(super) fn within<T>(
-    c: &mut Connection<TcpStream>,
-    keep: impl Fn(&T) -> bool,
-    step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>,
-) -> Result<T> {
+pub(super) fn within<T>(c: &mut Connected, keep: impl Fn(&T) -> bool, step: impl FnOnce(&mut Connected) -> Result<T>) -> Result<T> {
     // A session's transactions are READ COMMITTED unless told, and a
     // step's read and its write must be one serializable act.
     run(c, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")?;
@@ -129,10 +124,10 @@ pub(super) fn within<T>(
 /// each of `keys`, or the records of transactions if none are given; else
 /// does nothing and says where to go (RULES.md D3612, D3613).
 fn placed<T>(
-    c: &mut Connection<TcpStream>,
+    c: &mut Connected,
     (schema, keys): (&str, Option<&[&str]>),
     keep: impl Fn(&T) -> bool,
-    step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>,
+    step: impl FnOnce(&mut Connected) -> Result<T>,
 ) -> Result<Placed<T>> {
     let kept = |placed: &Placed<T>| match placed {
         Placed::Here(done, _) => keep(done),
@@ -166,7 +161,7 @@ fn value(text: Option<&String>) -> Option<String> {
 /// # Errors
 ///
 /// As the definitions fail.
-pub(super) fn define(c: &mut Connection<TcpStream>, schema: &str) -> Result<()> {
+pub(super) fn define(c: &mut Connected, schema: &str) -> Result<()> {
     let made = run(c, &format!("SELECT COUNT(*) FROM {schema}.TXNS")).is_ok();
     if made {
         run(c, "COMMIT")?;
@@ -187,7 +182,7 @@ pub(super) fn define(c: &mut Connection<TcpStream>, schema: &str) -> Result<()> 
 
 /// The row of `key`: its value, write and read timestamps, intent's
 /// transaction, timestamp and anchor.
-fn key_row(c: &mut Connection<TcpStream>, schema: &str, key: &str) -> Result<Option<Vec<String>>> {
+fn key_row(c: &mut Connected, schema: &str, key: &str) -> Result<Option<Vec<String>>> {
     let sql =
         format!("SELECT V, WTS, RTS, COALESCE(ITX, ''), COALESCE(ITS, 0), COALESCE(IANCHOR, 0) FROM {schema}.KV WHERE K = {}", quoted(key));
     Ok(rows(c, &sql)?.into_iter().next())
@@ -195,7 +190,7 @@ fn key_row(c: &mut Connection<TcpStream>, schema: &str, key: &str) -> Result<Opt
 
 /// Reads `key` at `at` for transaction `me`, as the module's
 /// documentation tells. Its own intent is let be.
-pub(super) fn read(c: &mut Connection<TcpStream>, schema: &str, key: &str, (me, at): (&str, u64)) -> Result<Placed<Read>> {
+pub(super) fn read(c: &mut Connected, schema: &str, key: &str, (me, at): (&str, u64)) -> Result<Placed<Read>> {
     placed(
         c,
         (schema, Some(std::slice::from_ref(&key))),
@@ -224,7 +219,7 @@ pub(super) fn read(c: &mut Connection<TcpStream>, schema: &str, key: &str, (me, 
 /// Prepares `writes` as transaction `tx` at `at` anchored on `anchor`, as
 /// the module's documentation tells.
 pub(super) fn prepare(
-    c: &mut Connection<TcpStream>,
+    c: &mut Connected,
     schema: &str,
     writes: &[(&str, &str)],
     (tx, at, anchor): (&str, u64, u64),
@@ -264,12 +259,12 @@ pub(super) fn prepare(
 }
 
 /// Records transaction `tx` PENDING at `at` until `deadline`.
-pub(super) fn record(c: &mut Connection<TcpStream>, schema: &str, tx: &str, (at, deadline): (u64, u64)) -> Result<Placed<()>> {
+pub(super) fn record(c: &mut Connected, schema: &str, tx: &str, (at, deadline): (u64, u64)) -> Result<Placed<()>> {
     placed(c, (schema, None), |()| true, |c| run(c, &format!("INSERT INTO {schema}.TXNS VALUES ({}, 'P', {at}, {deadline})", quoted(tx))))
 }
 
 /// The status of `tx`'s record, and its deadline.
-fn record_of(c: &mut Connection<TcpStream>, schema: &str, tx: &str) -> Result<Option<(Status, u64)>> {
+fn record_of(c: &mut Connected, schema: &str, tx: &str) -> Result<Option<(Status, u64)>> {
     let found = rows(c, &format!("SELECT STATUS, DEADLINE FROM {schema}.TXNS WHERE TX = {}", quoted(tx)))?;
     Ok(found.first().map(|row| {
         let status = match row.first().map(|s| s.trim()) {
@@ -282,7 +277,7 @@ fn record_of(c: &mut Connection<TcpStream>, schema: &str, tx: &str) -> Result<Op
 }
 
 /// Commits `tx` at `at` if it is PENDING, and gives its status then.
-pub(super) fn decide(c: &mut Connection<TcpStream>, schema: &str, tx: &str, at: u64) -> Result<Placed<Status>> {
+pub(super) fn decide(c: &mut Connected, schema: &str, tx: &str, at: u64) -> Result<Placed<Status>> {
     placed(
         c,
         (schema, None),
@@ -299,13 +294,13 @@ pub(super) fn decide(c: &mut Connection<TcpStream>, schema: &str, tx: &str, at: 
 }
 
 /// The status of `tx`, changing nothing.
-pub(super) fn status(c: &mut Connection<TcpStream>, schema: &str, tx: &str) -> Result<Placed<Status>> {
+pub(super) fn status(c: &mut Connected, schema: &str, tx: &str) -> Result<Placed<Status>> {
     placed(c, (schema, None), |_| true, |c| Ok(record_of(c, schema, tx)?.map_or(Status::Aborted, |(status, _)| status)))
 }
 
 /// The status of `tx`, aborted first if PENDING past its deadline at
 /// `now`, or recorded ABORTED if it has no record, so none is made after.
-pub(super) fn expire(c: &mut Connection<TcpStream>, schema: &str, tx: &str, now: u64) -> Result<Placed<Status>> {
+pub(super) fn expire(c: &mut Connected, schema: &str, tx: &str, now: u64) -> Result<Placed<Status>> {
     placed(
         c,
         (schema, None),
@@ -329,7 +324,7 @@ pub(super) fn expire(c: &mut Connection<TcpStream>, schema: &str, tx: &str, now:
 }
 
 /// Aborts `tx` if it is PENDING.
-pub(super) fn abort(c: &mut Connection<TcpStream>, schema: &str, tx: &str) -> Result<Placed<()>> {
+pub(super) fn abort(c: &mut Connected, schema: &str, tx: &str) -> Result<Placed<()>> {
     placed(
         c,
         (schema, None),
@@ -339,7 +334,7 @@ pub(super) fn abort(c: &mut Connection<TcpStream>, schema: &str, tx: &str) -> Re
 }
 
 /// Resolves `tx`'s intent on `key`: applied if `committed`, else cleared.
-pub(super) fn settle(c: &mut Connection<TcpStream>, schema: &str, key: &str, (tx, committed): (&str, bool)) -> Result<Placed<()>> {
+pub(super) fn settle(c: &mut Connected, schema: &str, key: &str, (tx, committed): (&str, bool)) -> Result<Placed<()>> {
     let applied = if committed { "V = IV, WTS = ITS, " } else { "" };
     let sql = format!(
         "UPDATE {schema}.KV SET {applied}ITX = NULL, IV = NULL, ITS = NULL, IANCHOR = NULL WHERE K = {} AND ITX = {}",
@@ -350,6 +345,6 @@ pub(super) fn settle(c: &mut Connection<TcpStream>, schema: &str, key: &str, (tx
 }
 
 /// Finds whether the range holds `key`, changing nothing.
-pub(super) fn locate(c: &mut Connection<TcpStream>, schema: &str, key: &str) -> Result<Placed<()>> {
+pub(super) fn locate(c: &mut Connected, schema: &str, key: &str) -> Result<Placed<()>> {
     placed(c, (schema, Some(std::slice::from_ref(&key))), |()| false, |_| Ok(()))
 }

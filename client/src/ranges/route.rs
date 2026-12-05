@@ -10,7 +10,6 @@
 //! goes to its anchor, or to the range a merge forwarded the anchor to.
 
 use std::collections::BTreeMap;
-use std::net::TcpStream;
 use std::ops::Bound;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
@@ -19,7 +18,7 @@ use turborel::error::{Code, SqlError, SqlState};
 
 use super::bounds::{Away, Held, Placed};
 use super::{RangeError, Ranges, Result};
-use crate::connection::Connection;
+use crate::agent::Connected;
 
 /// \[DESIGN\] The most ranges a step is sent on to before it fails. A step
 /// goes from a range toward its key at each hop, so it reaches the key's
@@ -135,7 +134,7 @@ impl Ranges {
     ///
     /// As `step`'s; SQLSTATE 08T03 past `HOPS`; a conflict held back past
     /// `MOVING_WAIT`.
-    pub(super) fn on_key<T>(&self, key: &str, mut step: impl FnMut(&mut Connection<TcpStream>) -> Result<Placed<T>>) -> Result<(u64, T)> {
+    pub(super) fn on_key<T>(&self, key: &str, mut step: impl FnMut(&mut Connected) -> Result<Placed<T>>) -> Result<(u64, T)> {
         let (mut range, mut patience) = (self.route_of(key), Patience(None));
         let mut hops = 0_u32;
         loop {
@@ -164,11 +163,7 @@ impl Ranges {
     /// # Errors
     ///
     /// As `on_key`'s.
-    pub(super) fn on_record<T>(
-        &self,
-        anchor: u64,
-        mut step: impl FnMut(&mut Connection<TcpStream>) -> Result<Placed<T>>,
-    ) -> Result<(u64, T)> {
+    pub(super) fn on_record<T>(&self, anchor: u64, mut step: impl FnMut(&mut Connected) -> Result<Placed<T>>) -> Result<(u64, T)> {
         let (mut range, mut patience) = (self.anchor_of(anchor), Patience(None));
         let mut hops = 0_u32;
         loop {

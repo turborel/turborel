@@ -16,7 +16,7 @@
 mod again;
 mod sent;
 
-pub(crate) use sent::sent_on;
+pub(crate) use sent::{host_of, sent_on};
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -183,7 +183,7 @@ impl Settings {
     fn sent(&self, failure: Failure, targets: &Targets<'_>) -> Result<Connected> {
         let mut failure = failure;
         for _ in 0..SENDS {
-            let Some(host) = sent_on(&failure).and_then(|address| sent::host_of(&address)) else { return Err(failure) };
+            let Some(host) = sent_on(&failure).and_then(|address| host_of(&address)) else { return Err(failure) };
             for (_, target) in targets(&host) {
                 match target.and_then(|t| self.attempt(&host, &t)) {
                     Ok(connection) => return Ok(connection),

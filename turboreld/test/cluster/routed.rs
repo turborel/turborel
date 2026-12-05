@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use turborel_client::connection::{self, Connection, Mechanism, Outcome, Trust};
-use turborel_client::ranges::{Proof, RangeError, Ranges, Route, SCHEMA_DEFAULT, State, through};
+use turborel_client::ranges::{Proof, RangeError, Ranges, Route, SCHEMA_DEFAULT, State, in_the_clear, through};
 use turborel_client::settings::Settings;
 use turborel_client::told::Offer;
 
@@ -21,7 +21,7 @@ const ACCOUNTS: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
 /// 1's address alone, every key sent to range 1 first.
 fn routed(cluster: &Cluster, me: u64) -> Arc<Ranges> {
     let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) });
-    let connect = through(vec![format!("127.0.0.1:{}", cluster.nodes.ports.compute[0])], "X", proof);
+    let connect = through(vec![format!("127.0.0.1:{}", cluster.nodes.ports.compute[0])], "X", (in_the_clear(), proof));
     let route: Route = Arc::new(|_: &str| 1);
     Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, Duration::from_secs(2))))
 }

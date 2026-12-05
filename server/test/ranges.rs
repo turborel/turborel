@@ -10,8 +10,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use turborel::db::Database;
-use turborel_client::connection::{self, Trust};
+use turborel_client::connection::Trust;
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::target::{Target, connect_to};
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
 use turborel_test_support::ranges::RangesStore;
@@ -33,7 +34,7 @@ fn client(servers: &[(Running, Database)], me: u64, deadline: Duration) -> Arc<R
     let addresses: Vec<_> = servers.iter().map(|(s, _)| s.address).collect();
     let connect: Connect = Arc::new(move |range| {
         let index = usize::try_from(range - 1).unwrap();
-        let mut connection = connection::connect(addresses[index], "X", &mut Trust)?;
+        let mut connection = connect_to(&Target::Tcp(addresses[index]), "X", &mut Trust)?;
         // A step that hangs fails the test instead of holding it.
         connection.set_read_timeout(Some(Duration::from_secs(20)))?;
         Ok(connection)

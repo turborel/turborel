@@ -41619,7 +41619,10 @@ and `bounds`, beside those that run its transactions. An SQL statement
 for them would need syntax of its own while the tables they move are
 the client's. An operator runs them by `turborel range`, a command of the
 client program that makes those calls, as `turborel admin` runs the
-server's administration. A range a split moves keys to is made first by
+server's administration. It takes the connection options of any
+session, so each range is reached over TLS of the mode given, every node
+verified for its own host, and the user proved by password or
+certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
 its page node, as any range is.
 
 #### D3619. A range that keeps bounds refuses a client that does not ask for `range`

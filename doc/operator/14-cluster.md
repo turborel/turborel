@@ -267,19 +267,28 @@ range is first named in CLUSTER.RANGES and then split into.
 Splits and merges are calls of the ranges client, `split`, `merge` and
 `bound`, which the Client Reference has, and an operator runs them with
 `turborel range`
-([Ranges](../client/02-turborel-commands.md#ranges)), naming any node.
-Each command writes the bounds of the ranges it names. Here range 1 is
-given every key, split at `m` into range 2, which its page node made,
-and range 2 is merged back. A range merged away is forwarded to the
-range it merged into.
+([Ranges](../client/02-turborel-commands.md#ranges)), naming any node
+with the connection options of any `turborel` session, over TLS and
+with the user's password or certificate. Each command writes the bounds
+of the ranges it names. Here OPS, its password in TURBOREL_PASSWORD,
+gives range 1 every key, at compute node 1.
 
 ```
-$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable bound 1
+$ turborel range -h compute1 -p 7422 -U ops --tls ca.pem bound 1
 range 1 serving low "" high none below 0 above 0 peer 0
-$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable split 1 m 2
+```
+
+Once clients have written keys on both sides of `m`, range 1 is split
+at `m` into range 2, which its page node made, and range 2 is merged
+back. The commands are given at compute node 2, which sends each
+connection for range 1 on to compute node 1. A range merged away is
+forwarded to the range it merged into.
+
+```
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem split 1 m 2
 range 1 serving low "" high "m" below 0 above 2 peer 0
 range 2 serving low "m" high none below 1 above 0 peer 1
-$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable merge 1 2
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 1 2
 range 1 serving low "" high none below 0 above 0 peer 0
 range 2 forwarded low "m" high none below 1 above 0 peer 1
 ```

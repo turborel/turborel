@@ -2,17 +2,22 @@
 //! of a cluster's ranges from the command line. Each command is a call of
 //! the ranges client, `bounds`, `bound`, `split` or `merge`, made over the
 //! connection options' node, which sends each connection on to the node
-//! that writes its range (RULES.md D3610). The ranges client reaches the
-//! nodes over TCP in the clear, as the cluster's links go, so the command
-//! takes `--tls-mode disable` and a user the nodes trust. After a move the
-//! bounds of the ranges it moved keys between are written.
+//! that writes its range (RULES.md D3610). Every node is reached as the
+//! connection options say of the one they name, over TLS of the mode
+//! given, `verify-full` by default, each node verified for its own host,
+//! and the user proved by the password or certificate given, as any
+//! session of `turborel` is. After a move the bounds of the ranges it moved
+//! keys between are written.
 
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use turborel_client::connection::{Mechanism, Trust};
-use turborel_client::ranges::{Bounds, Connect, Proof, Ranges, Route, SCHEMA_DEFAULT, State, through};
+use turborel_client::connection::{Certificate, Mechanism, Trust};
+use turborel_client::ranges::{Bounds, Connect, Proof, Ranges, Reach, Route, SCHEMA_DEFAULT, State, in_the_clear, secured, through};
+use turborel_client::scram::Scram;
+use turborel_client::settings::TlsMode;
+use turborel_client::target::Target;
 
 use crate::args::{Credentials, Options, Server};
 
@@ -30,10 +35,10 @@ pub const RANGE_USAGE: &str = "usage: turborel range [connection options] [--sch
 Each RANGE is a whole number from 1. The ranges' tables are in the schema
 NAME, RANGES unless --schema names another. The connection options are
 turborel's: turborel --help tells them. The node they name may be any node
-of the cluster. The ranges are reached over TCP in the clear, as the
-cluster's links are, so --tls-mode disable is given and the nodes trust the
-user. A split or merge cut off is finished by running it again. The program
-exits with 0 if the command succeeded and 1 if it failed.";
+of the cluster. Each range is reached at the node that writes it, over TLS
+and proved as the options say, each node verified for its own host. A split
+or merge cut off is finished by running it again. The program exits with 0
+if the command succeeded and 1 if it failed.";
 
 /// How long a transaction's record left pending by the command is kept
 /// before another client may end it.
@@ -122,25 +127,55 @@ impl Invocation {
     }
 }
 
+/// How every node is reached, as `options` say of the node at `node`:
+/// over TLS of the configuration its target holds, each node verified for
+/// its own host, the server name given for `node` alone, and tried again
+/// in the clear if `--tls-mode prefer` asks; or over plain TCP.
+fn reach(options: &Options, node: &str) -> Result<Reach, String> {
+    let tls = options.server.tls();
+    let preferring = tls.is_some_and(|tls| tls.mode == TlsMode::Prefer);
+    let named = tls.and_then(|tls| tls.name.clone()).map(|name| (node.to_owned(), name));
+    let config = crate::targets(&options.server)?.into_iter().find_map(|target| match target {
+        Target::Tls(_, _, config) => Some(config),
+        _ => None,
+    });
+    let Some(config) = config else { return Ok(in_the_clear()) };
+    let inner = secured(config, named);
+    Ok(Arc::new(move |address: &str| inner(address).map(|(target, _)| (target, preferring))))
+}
+
+/// What makes the mechanism of each connection, of `options`' credentials,
+/// a password typed read by `typed` once.
+fn proof(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Proof, String> {
+    let binding = options.server.channel_binding();
+    let password = match &options.credentials {
+        Credentials::Trust => return Ok(Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) })),
+        Credentials::Certificate => return Ok(Arc::new(|| -> Box<dyn Mechanism> { Box::new(Certificate) })),
+        Credentials::Ask => typed().map_err(|e| format!("cannot read the password: {e}"))?,
+        Credentials::Given(password) => password.0.clone(),
+    };
+    Ok(Arc::new(move || -> Box<dyn Mechanism> { Box::new(Scram::new(&password).channel_binding(binding)) }))
+}
+
 /// \[EXTENSION\] The `Connect` that reaches each range through the node
-/// `options` name, signing the user in trusted, as the module's
-/// documentation tells.
+/// `options` name, as the module's documentation tells, a password asked
+/// for read by `typed`.
 ///
 /// # Errors
 ///
-/// The options name a socket, TLS, or a password or certificate.
-pub fn connect(options: &Options) -> Result<Connect, String> {
-    let Server::Tcp { host, port, tls: None } = &options.server else {
-        return Err(
-            "the ranges are reached over TCP in the clear, as the cluster's links are: give -h, -p and --tls-mode disable".to_owned()
-        );
+/// The options name a socket, which reaches one node; a password to be
+/// proved in the clear, or channel binding required with none; a file of
+/// TLS cannot be read, or TLS that verifies trusts no authority; the
+/// password cannot be read.
+pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Connect, String> {
+    let Server::Tcp { host, port, .. } = &options.server else {
+        return Err("a socket reaches one node, and the ranges are reached at each node that writes one: give -h and -p".to_owned());
     };
-    if !matches!(options.credentials, Credentials::Trust) {
-        return Err("the ranges are reached in the clear, so no password or certificate is proved: the nodes trust the user".to_owned());
-    }
+    crate::in_the_clear(options)?;
+    crate::unbindable(options)?;
     let node = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-    let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) });
-    Ok(through(vec![node], &options.user, proof))
+    let reach = reach(options, &node)?;
+    Ok(through(vec![node], &options.user, (reach, proof(options, typed)?)))
 }
 
 /// \[EXTENSION\] The ranges client whose tables are in `schema`, reaching

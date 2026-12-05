@@ -12,6 +12,7 @@ use std::time::Duration;
 use turborel::db::Database;
 use turborel_client::connection::{self, Connection, Outcome, Trust};
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT, State};
+use turborel_client::target::{Target, connect_to};
 use turborel_client::told::Offer;
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
@@ -41,7 +42,7 @@ fn connected(servers: &[(Running, Database)], range: u64) -> Connection<TcpStrea
 fn client(servers: &[(Running, Database)], me: u64) -> Arc<Ranges> {
     let addresses: Vec<_> = servers.iter().map(|(s, _)| s.address).collect();
     let connect: Connect = Arc::new(move |range| {
-        let mut connection = connection::connect(addresses[usize::try_from(range - 1).unwrap()], "X", &mut Trust)?;
+        let mut connection = connect_to(&Target::Tcp(addresses[usize::try_from(range - 1).unwrap()]), "X", &mut Trust)?;
         connection.set_read_timeout(Some(Duration::from_secs(20)))?;
         Ok(connection)
     });
@@ -331,7 +332,7 @@ fn a_move_tells_the_range_above_it() {
     assert_eq!(first.bounds(3).unwrap().map(|b| (b.below, b.above)), Some((1, 0)));
     assert_eq!(first.bounds(1).unwrap().map(|b| (b.high, b.above)), Some((Some("a04".to_owned()), 3)));
     let addresses: Vec<_> = servers.iter().map(|(s, _)| s.address).collect();
-    let connect: Connect = Arc::new(move |range| connection::connect(addresses[usize::try_from(range - 1).unwrap()], "X", &mut Trust));
+    let connect: Connect = Arc::new(move |range| connect_to(&Target::Tcp(addresses[usize::try_from(range - 1).unwrap()]), "X", &mut Trust));
     let from_above = Arc::new(Ranges::new(connect, Arc::new(|_: &str| 3), SCHEMA_DEFAULT, (10, Duration::from_secs(30))));
     let mut txn = from_above.begin();
     let read: Vec<_> = accounts.iter().map(|a| txn.get(a).unwrap()).collect();

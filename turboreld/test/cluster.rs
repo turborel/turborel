@@ -19,8 +19,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use turborel_client::connection::{self, Trust};
+use turborel_client::connection::Trust;
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::target::{Target, connect_to};
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
@@ -113,7 +114,7 @@ impl Cluster {
         let ports = self.nodes.ports.compute;
         let connect: Connect = Arc::new(move |range| {
             let port = ports[usize::try_from(range - 1).unwrap()];
-            let mut connection = connection::connect(("127.0.0.1", port), "X", &mut Trust)?;
+            let mut connection = connect_to(&Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))), "X", &mut Trust)?;
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });

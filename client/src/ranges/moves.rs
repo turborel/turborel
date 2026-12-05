@@ -33,12 +33,10 @@
 //! they show it reached, so a split or a merge cut off by a failure is
 //! finished by running it again.
 
-use std::net::TcpStream;
-
 use super::bounds::{self, Bounds, State, wrong};
 use super::steps::{number, quoted, rows, run, within};
 use super::{RangeError, Ranges, Result};
-use crate::connection::Connection;
+use crate::agent::Connected;
 
 /// \[DESIGN\] The most bytes of rows a batch of a move copies in one
 /// statement, well within a message the server takes by default.
@@ -91,7 +89,7 @@ const TXNS: Table = Table { name: "TXNS", columns: TXNS_COLUMNS, into: TXNS_COLU
 /// The rows of `table` after the key `after`, or from the first, at most
 /// `BATCH_ROWS`, in the order of their keys, read in their own
 /// transaction.
-fn batch(c: &mut Connection<TcpStream>, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
+fn batch(c: &mut Connected, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
     let past = after.map_or_else(String::new, |key| format!(" WHERE {} > {}", table.key, quoted(key)));
     let sql =
         format!("SELECT {} FROM {schema}.{}{past} ORDER BY {} FETCH FIRST {BATCH_ROWS} ROWS ONLY", table.columns, table.name, table.key);
@@ -106,7 +104,7 @@ fn keys_of(rows: &[&Row]) -> Vec<String> {
 /// Writes `rows` of `table` to the range `c` is connected to in one
 /// transaction, each row there of the same key removed first, so a batch
 /// copied again is copied once.
-fn write(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+fn write(c: &mut Connected, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -125,7 +123,7 @@ fn write(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Ro
 
 /// Removes the rows of `table` of the range `c` is connected to whose
 /// keys are those of `rows`, in one transaction.
-fn remove(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+fn remove(c: &mut Connected, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -172,8 +170,8 @@ fn not_a_target(target: u64) -> RangeError {
 }
 
 /// Whether the range `c` is connected to holds no row and no record.
-fn empty(c: &mut Connection<TcpStream>, schema: &str) -> Result<bool> {
-    let count = |on: &mut Connection<TcpStream>, table: &str| -> Result<u64> {
+fn empty(c: &mut Connected, schema: &str) -> Result<bool> {
+    let count = |on: &mut Connected, table: &str| -> Result<u64> {
         Ok(rows(on, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
     };
     let (keys, records) = (count(c, "KV")?, count(c, "TXNS")?);
