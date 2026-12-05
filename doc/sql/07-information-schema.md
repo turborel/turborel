@@ -1068,6 +1068,17 @@ SELECT CONSTRAINT_NAME, REMARKS FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE 
 
 ```
 OK
+OK
+OK
+OK
+ TABLE_NAME                                                   | REMARKS
+--------------------------------------------------------------+--------------------------------------------------------------
+ TASKS                                                        | Work still to do
+(1 row)
+ CONSTRAINT_NAME                                              | REMARKS
+--------------------------------------------------------------+--------------------------------------------------------------
+ TASKS_PK                                                     | One row of each task
+(1 row)
 ```
 
 ## Standard

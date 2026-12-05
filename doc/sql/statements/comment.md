@@ -120,6 +120,20 @@ COMMENT ON TABLE INVOICES IS 'Not there';
 
 ```
 OK
+OK
+OK
+OK
+ COLUMN_NAME                                                  | REMARKS
+--------------------------------------------------------------+--------------------------------------------------------------
+ ID                                                           | NULL
+ TOTAL                                                        | The amount due
+(2 rows)
+OK
+
+----------------------
+                    0
+(1 row, with a warning: SQLSTATE 01003)
+turborel: SQLCODE -103 (SQLSTATE 42000): there is no table ANN.INVOICES (at character 17)
 ```
 
 ## STANDARD

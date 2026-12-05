@@ -213,7 +213,7 @@ impl Parser {
 
     /// Whether the token `n` ahead is the word `word`, no `<key word>`.
     fn peek_word(&self, n: usize, word: &str) -> bool {
-        matches!(self.peek_at(n), crate::lexer::Tok::Identifier(w) if w == word)
+        matches!(self.peek_at(n), Tok::Identifier(w) if w == word)
     }
 }
 

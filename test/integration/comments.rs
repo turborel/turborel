@@ -192,7 +192,7 @@ fn a_remark_goes_with_its_object_and_follows_a_rename() {
     ];
     committed(&db, "ANN", &remarked);
     committed(&db, "ANN", &["COMMENT ON INDEX IX IS 'ix'"]);
-    committed(&db, "ANN", &["DROP TABLE LOOSE RESTRICT", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK", "CREATE ROLE CLERK"]);
+    committed(&db, "ANN", &["DROP TABLE LOOSE RESTRICT", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK RESTRICT", "CREATE ROLE CLERK"]);
     assert_eq!(remark(&db, "ANN", "TABLES WHERE TABLE_NAME = 'LOOSE'"), ["-"], "LOOSE made again");
     assert_eq!(remark(&db, "ANN", "APPLICABLE_ROLES WHERE ROLE_NAME = 'CLERK'"), ["-"], "CLERK made again");
     db.session("ANN").run("DROP INDEX IX").unwrap();
