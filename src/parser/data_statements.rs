@@ -85,8 +85,8 @@ pub(crate) const MERGE: &str = "MERGE";
 /// followed by one in a `<joined table>`. The others are CALL then a name,
 /// or RETURN [ISO/IEC 9075-2:2023 §16.1, §16.2], as a statement is read
 /// (`at_call`, `at_return`); SIGNAL, RESIGNAL or a label; a locator's
-/// statement; a savepoint's statement [§17.5, §17.6]; and a statement of
-/// backups.
+/// statement; a savepoint's statement [§17.5, §17.6]; a statement of
+/// backups; and \[EXTENSION\] COMMENT then ON (`parser/comment.rs`).
 pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let merge = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::INTO | kw::WITH))) if w == MERGE);
     let call = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::Identifier(_) | Tok::KeyWord(_))) if w == CALL);
@@ -105,6 +105,7 @@ pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -
         || super::locators::begins_locator_statement(first, second)
         || super::savepoints::begins_savepoint_statement(first, second)
         || super::backup::begins_backup_statement(first, second)
+        || super::comment::begins_comment(first, second)
 }
 
 impl Parser {
@@ -162,7 +163,7 @@ impl Parser {
     /// The statement a word, not a key word, begins, if one does, read to
     /// its end. The words are those of GQL (`parser/gql.rs`), backups
     /// (`parser/backup.rs`), copies (`parser/copies.rs`), \[EXTENSION\] CANCEL CONNECTION
-    /// (`parser/served.rs`), TRUNCATE TABLE, MERGE (`parser/merge.rs`),
+    /// (`parser/served.rs`), TRUNCATE TABLE, COMMENT ON (`parser/comment.rs`), MERGE (`parser/merge.rs`),
     /// CALL, INTO PROPERTY (`parser/graph_algo.rs`), RETURN, COPY and PIPE
     /// ROW of a descriptor (`parser/ptf.rs`), locators
     /// (`parser/locators.rs`), and savepoints (`parser/savepoints.rs`).
@@ -178,6 +179,9 @@ impl Parser {
             self.served_statement()?
         } else if self.at_truncate() {
             self.truncate_statement()?
+        } else if self.at_comment() {
+            // [EXTENSION] COMMENT ON (RULES.md D3580).
+            self.comment_statement()?
         } else if self.at_merge() {
             self.merge_statement()?
         } else if self.at_call() {

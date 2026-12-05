@@ -25,7 +25,7 @@ use crate::error::Result;
 use crate::lexer::{Tok, kw};
 
 /// The word after CREATE, ALTER or DROP.
-const EXTENSION: &str = "EXTENSION";
+pub(super) const EXTENSION: &str = "EXTENSION";
 /// The words of the statements, in the order of the grammar.
 const WORDS: [&str; 6] = ["VERSION", "FROM", "UPDATE", "TO", "MANIFEST", "DIRECTORY"];
 /// The words of what the database read.

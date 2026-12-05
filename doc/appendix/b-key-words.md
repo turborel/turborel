@@ -76,7 +76,7 @@ statements.
 
 | Word | Reserved by | Read only |
 |---|---|---|
-| INDEX | none | in CREATE, ALTER and DROP INDEX |
+| INDEX | none | in CREATE, ALTER and DROP INDEX, and in COMMENT ON |
 | PASSWORD | none | in CREATE and ALTER USER |
 | STATEMENT | none | in CREATE and ALTER USER, before LIMIT |
 | WORKER | none | in CREATE and ALTER USER, before LIMIT |
@@ -86,7 +86,7 @@ statements.
 | REFUSE | none | in ALTER USER, after the user's name |
 | CERTIFICATES | none | in ALTER USER, after REFUSE or REFUSE NO |
 | ISSUED | none | in ALTER USER, after REFUSE CERTIFICATES |
-| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, and in CREATE and DROP DATABASE COPY |
+| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, in CREATE and DROP DATABASE COPY, and in COMMENT ON |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |
 | RESEAL | none | in ALTER TABLE |
@@ -101,6 +101,7 @@ statements.
 | TARGET | none | in BACKUP DATABASE and the statements of backups |
 | EXPLAIN | none | at the start of a statement |
 | DEBUG | none | as an action of GRANT and REVOKE |
+| COMMENT | none | at the start of a statement, where ON follows it |
 
 In `SET DATABASE = 1`, DATABASE is the name of the setting SET sets.
 
@@ -246,7 +247,7 @@ or a window's name is a window row pattern measure.
 
 | Word | Reserved by | Read only |
 |---|---|---|
-| TRIGGER | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
+| TRIGGER | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, GRANT and REVOKE of TRIGGER, and COMMENT ON |
 | BEFORE | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER, and in ALTER USER after ISSUED |
 | AFTER | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
 | INSTEAD | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
@@ -257,12 +258,12 @@ or a window's name is a window row pattern measure.
 | EACH | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
 | STATEMENT | none | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
 | ATOMIC | SQL:2023 | in CREATE TRIGGER, DROP TRIGGER, and GRANT and REVOKE of TRIGGER |
-| ROLE | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
+| ROLE | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, GRANTED BY, and COMMENT ON |
 | ADMIN | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
 | GRANTED | none | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
 | NONE | SQL:2023 | in CREATE ROLE, DROP ROLE, SET ROLE, GRANT and REVOKE of roles, and GRANTED BY |
 | CURRENT_ROLE | SQL:2023 | standing alone, as the value function |
-| SEQUENCE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
+| SEQUENCE | none | in CREATE, ALTER and DROP SEQUENCE, in GRANT and REVOKE ON SEQUENCE, and in COMMENT ON |
 | INCREMENT | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
 | MAXVALUE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
 | MINVALUE | none | in CREATE, ALTER and DROP SEQUENCE, and in GRANT and REVOKE ON SEQUENCE |
@@ -339,7 +340,7 @@ be named TRUNCATE, MERGE, SAVEPOINT or RELEASE, and
 | FUSION | SQL:2023 | before a parenthesis, as a function |
 | INTERSECTION | SQL:2023 | before a parenthesis, as a function |
 | A | none | in IS A SET |
-| TYPE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
+| TYPE | none | in CREATE TYPE, DROP TYPE, GRANT, REVOKE and COMMENT ON |
 | FINAL | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
 | INSTANTIABLE | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
 | UNDER | none | in CREATE TYPE, DROP TYPE, GRANT and REVOKE |
@@ -457,10 +458,10 @@ language's. None is reserved, and they are case-sensitive.
 | VECTOR | none | where a data type is written, and after CREATE or DROP in the statements of vectors |
 | INDEX | none | after CREATE, in CREATE VECTOR INDEX and CREATE HYBRID VECTOR INDEX |
 | HYBRID | none | after CREATE, in CREATE VECTOR INDEX and CREATE HYBRID VECTOR INDEX |
-| PIPELINE | none | after VECTOR, in CREATE and DROP VECTOR PIPELINE and VECTOR DISTANCE FUNCTION |
+| PIPELINE | none | after VECTOR, in CREATE and DROP VECTOR PIPELINE, VECTOR DISTANCE FUNCTION and COMMENT ON |
 | DISTANCE | none | after VECTOR, in CREATE and DROP VECTOR PIPELINE and VECTOR DISTANCE FUNCTION |
-| EMBEDDING | none | after CREATE, ALTER or DROP, in the statements of embedding models |
-| MODEL | none | after CREATE, ALTER or DROP, in the statements of embedding models |
+| EMBEDDING | none | after CREATE, ALTER or DROP, in the statements of embedding models, and in COMMENT ON |
+| MODEL | none | after CREATE, ALTER or DROP, in the statements of embedding models, and in COMMENT ON |
 | APPROX | none | after FETCH |
 | APPROXIMATE | none | after FETCH |
 | EXACT | none | after FETCH |

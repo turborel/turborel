@@ -471,6 +471,17 @@ pub(crate) fn text(s: &str) -> Value {
     Value::Char(s.into())
 }
 
+/// \[EXTENSION\] RULES.md D3585 The column REMARKS of a table of objects,
+/// each row's remark that COMMENT ON set, null where it has none.
+pub(crate) fn remarks_column() -> ColumnDesc {
+    text_column(("REMARKS", crate::value::MAX_CHARACTER_LENGTH), false)
+}
+
+/// The remark kept under `key`, or the null value.
+pub(crate) fn remark(seen: &Seen<'_>, key: &crate::catalog::CommentKey) -> Value {
+    seen.state.catalog.comments().get(key).map_or(Value::Null, text)
+}
+
 /// The text `s`, cut at `length` characters, the length of its column.
 pub(crate) fn cut_at(s: &str, length: u32) -> Value {
     text(&s.chars().take(usize::try_from(length).unwrap_or(usize::MAX)).collect::<String>())

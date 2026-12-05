@@ -10,26 +10,29 @@
 //!
 //! \[DESIGN\] The journal is written in a directory of its own, then
 //! takes the place of the database's log. The member file, `member` in the
-//! directory, written last, names the member its node takes, so the node
-//! started again is that member though its settings name none. Each step
-//! is one rename or one file, so a crash leaves the directory as one of
-//! two. With no member file it is the database alone, its log moved aside
-//! put back (`settle`). With one it is the group of one, the old log
-//! removed.
+//! directory, which recorded a database kept alone (RULES.md D3670), is
+//! rewritten last to name the member its node takes, so the node started
+//! again is that member though its settings name none. Each step is one
+//! rename, and the member file takes its new text by a rename, so a crash
+//! leaves the directory as one of two. With a member file naming no
+//! member it is the database alone, its log moved aside put back
+//! (`settle`). With one naming its member it is the group of one, the old
+//! log removed.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use turborel::db::StorePlace;
-use turborel::disk::io::{Durability, FileSystem, OpenMode};
+use turborel::db::{MEMBER, STANDALONE, StorePlace, member_file_text, record_member_file};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log};
 
 use crate::vr::frame::ViewState;
 use crate::{Journal, LogJournal, Lsn, Member, ReplicaId};
 
-/// \[EXTENSION\] The file naming the member a directory made a group of
-/// one in place is, as `number=host:port` on one line.
+/// \[EXTENSION\] The file recording what a directory holds, and naming
+/// the member a directory made a group of one in place is, as
+/// `number=host:port` on one line (RULES.md D3670).
 pub use turborel::db::MEMBER_FILE;
 
 /// \[DESIGN\] Where the new journal is written before it takes the log's
@@ -123,17 +126,10 @@ pub fn group_directory(place: &StorePlace<'_>, through: Lsn, me: &Member) -> Res
     fs.remove_tree(&aside)
 }
 
-/// Writes the member file naming `me` in `dir`, durably.
+/// Writes the member file naming `me` in `dir`, durably, in place of the
+/// record of a database kept alone, by one rename (RULES.md D3670).
 fn write_member(fs: &dyn FileSystem, dir: &Path, me: &Member) -> Result<()> {
-    let path = dir.join(MEMBER_FILE);
-    if fs.exists(&path)? {
-        fs.remove(&path)?;
-    }
-    let file = fs.open(&path, OpenMode::CreateNew)?;
-    file.write_all_at(format!("{}={}\n", me.id.0, me.address).as_bytes(), 0)?;
-    file.sync(Durability::Full)?;
-    drop(file);
-    fs.sync_dir(dir)
+    record_member_file(fs, dir, &format!("{}={}", me.id.0, me.address))
 }
 
 /// Removes the directory `path`, if it is there.
@@ -157,7 +153,7 @@ fn remove_if_there(fs: &dyn FileSystem, path: &Path) -> Result<()> {
 /// member file is not `number=host:port`.
 pub fn settle(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
     let (staged, log, aside) = (dir.join(STAGED), dir.join(LOG), dir.join(SET_ASIDE));
-    let member = read_member(fs, &dir.join(MEMBER_FILE))?;
+    let member = read_member(fs, dir)?;
     if member.is_none() && fs.exists(&aside)? {
         remove_if_there(fs, &log)?;
         fs.rename(&aside, &log)?;
@@ -175,19 +171,18 @@ pub fn settle(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
 ///
 /// As `settle`.
 pub fn named(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
-    read_member(fs, &dir.join(MEMBER_FILE))
+    read_member(fs, dir)
 }
 
-/// The member the file at `path` names, if it is there.
-fn read_member(fs: &dyn FileSystem, path: &Path) -> Result<Option<Member>> {
-    if !fs.exists(path)? {
+/// The member the member file of `dir` names, if it is there and names
+/// one. One that records a database kept alone, or a member its node's
+/// settings name, names none (RULES.md D3670).
+fn read_member(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
+    let Some(text) = member_file_text(fs, dir)? else { return Ok(None) };
+    if text == STANDALONE || text == MEMBER {
         return Ok(None);
     }
-    let file = fs.open(path, OpenMode::ReadOnly)?;
-    let mut bytes = vec![0; usize::try_from(file.size()?).map_err(|_| refused("the member file is too long"))?];
-    file.read_exact_at(&mut bytes, 0)?;
-    let text = String::from_utf8(bytes).map_err(|_| refused("the member file is not text"))?;
-    let (number, address) = text.trim().split_once('=').ok_or_else(|| refused("the member file is not number=host:port"))?;
+    let (number, address) = text.split_once('=').ok_or_else(|| refused("the member file is not number=host:port"))?;
     let id = number.trim().parse().map_err(|_| refused("the member file names no member number"))?;
     Ok(Some(Member { id: ReplicaId(id), address: address.trim().to_owned() }))
 }
