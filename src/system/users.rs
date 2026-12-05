@@ -1,9 +1,9 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.USERS shows
 //! the users (RULES.md D43). It is an object "associated with
-//! INFORMATION_SCHEMA" this implementation adds. The database's owner sees
-//! every user, a holder of USER_ADMIN itself and the users it manages
-//! (RULES.md D2747), and any other user sees only itself. No verifier is
-//! shown.
+//! INFORMATION_SCHEMA" this implementation adds. The database's owner and
+//! a holder of MONITOR see every user (RULES.md D3524), a holder of
+//! USER_ADMIN itself and the users it manages (RULES.md D2747), and any
+//! other user sees only itself. No verifier is shown.
 //! CREATE_ROLE tells whether the user may create a role
 //! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141]. CONNECTION_LIMIT,
 //! STATEMENT_LIMIT and WORKER_LIMIT are its limits, each null where it has
@@ -13,8 +13,9 @@
 //! D2604). CERTIFICATE_CUTOFF is the instant before which its certificates
 //! were issued that sign it in no more, in UTC, null where it keeps none
 //! (RULES.md D3024). PROTECTED tells whether the owner protects it from
-//! every holder of USER_ADMIN (RULES.md D3064), and STATEMENT_LOG whether
-//! the log of its statements is on (RULES.md D2987).
+//! every holder of USER_ADMIN (RULES.md D3064), STATEMENT_LOG whether
+//! the log of its statements is on (RULES.md D2987), and PINNED whether the
+//! node's USERS.PINNED pins it (RULES.md D3523).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -38,8 +39,8 @@ fn instant(micros: i64) -> Value {
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
 /// create a role, its limits, how it signs in, its default role, its
-/// certificate cutoff, whether the owner protects it and whether its log
-/// of statements is on.
+/// certificate cutoff, whether the owner protects it, whether its log of
+/// statements is on and whether the node pins it.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -60,14 +61,18 @@ impl SystemTable for Users {
             ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted(CUTOFF, false) },
             text_column(("PROTECTED", 3), true),
             text_column(("STATEMENT_LOG", 3), true),
+            text_column(("PINNED", 3), true),
         ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let owner = seen.state.users.owner();
         // The owner sees every user, and [EXTENSION] a holder of USER_ADMIN
-        // the users it manages and reaches (RULES.md D2747, D3065).
-        let seen_users = seen.state.users.entries().filter(|(name, _)| name.as_str() == seen.auth || seen.manages(name));
+        // the users it manages and reaches (RULES.md D2747, D3065). A
+        // holder of MONITOR sees every user too, as it sees every session
+        // (RULES.md D3524).
+        let monitors = seen.may_monitor();
+        let seen_users = seen.state.users.entries().filter(|(name, _)| name.as_str() == seen.auth || seen.manages(name) || monitors);
         let users = &seen.state.users;
         let limit = |most: Option<u32>| most.map_or(Value::Null, count);
         Ok(seen_users
@@ -85,6 +90,7 @@ impl SystemTable for Users {
                     users.cutoff_of(name).map_or(Value::Null, instant),
                     yes(users.protected(name)),
                     yes(users.logs_statements(name)),
+                    yes(seen.state.pinned(name)),
                 ]
             })
             .collect())

@@ -9,7 +9,7 @@
 //! not set them, so no session widens what the operator allows (D173).
 
 use super::builtin::{text, whole};
-use super::{Definition, Effect, Key, Kind, OFF, SWITCHES};
+use super::{Definition, Effect, Key, Kind, OFF, SWITCHES, SeenBy};
 use crate::plugin::limits::{
     DEFAULT_CALL_TIMEOUT_MS, DEFAULT_CANCEL_GRACE_MS, DEFAULT_MAX_CALL_BYTES, DEFAULT_MAX_MESSAGE_BYTES, DEFAULT_MEMORY_BYTES,
     DEFAULT_PROCESSES,
@@ -59,12 +59,27 @@ const LIST: Kind = Kind::Text { max: 65_536 };
 
 /// A setting of the database's, taking effect from the next call.
 fn database((name, kind, default): (&str, Kind, crate::value::Value), doc: &str) -> Definition {
-    Definition { name: name.to_owned(), kind, default, per_session: false, node: false, effect: Effect::Statement, doc: doc.to_owned() }
+    Definition {
+        name: name.to_owned(),
+        kind,
+        default,
+        per_session: false,
+        node: false,
+        effect: Effect::Statement,
+        doc: doc.to_owned(),
+        seen_by: SeenBy::Everyone,
+    }
 }
 
 /// A setting of the node's, which the host gives.
 fn node((name, kind, default): (&str, Kind, crate::value::Value), doc: &str) -> Definition {
     Definition { node: true, ..database((name, kind, default), doc) }
+}
+
+/// \[EXTENSION\] A setting of the node's that names its directories or
+/// files, its value the owner's alone to see (RULES.md D3520).
+fn located((name, kind, default): (&str, Kind, crate::value::Value), doc: &str) -> Definition {
+    Definition { seen_by: SeenBy::Owner, ..node((name, kind, default), doc) }
 }
 
 /// A count, as a whole number of a setting.
@@ -75,7 +90,7 @@ fn count(n: u64) -> crate::value::Value {
 /// The settings of extensions, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 9] {
     [
-        node(
+        located(
             ("PLUGINS.DIRECTORIES", LIST, text("")),
             "The directories an extension's plug-in may be in, separated by ';', each holding any directory below it. Empty, as it is until the host sets it, means none. The host sets it as the database opens; SQL may not.",
         ),
@@ -103,7 +118,7 @@ pub(super) fn definitions() -> [Definition; 9] {
             ("PLUGINS.MEMORY_BYTES", COUNT, count(DEFAULT_MEMORY_BYTES)),
             "The memory a plug-in is told it may use, in its HELLO; a program that uses more is the operator's to stop, as the database makes no calls of the operating system to cap it.",
         ),
-        node(
+        located(
             ("PLUGINS.TRUSTED_KEYS", LIST, text("")),
             "The Ed25519 public keys whose signatures on a package are trusted, each 64 hexadecimal digits, separated by ';', or '@' and a file of one a line. The host sets it; SQL may not.",
         ),

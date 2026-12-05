@@ -47,7 +47,7 @@ use crate::catalog::ColumnDesc;
 use crate::clock::{Clock, SystemClock};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
-use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
+use crate::settings::{Configurable, Definition, Effect, Kind, SeenBy, Settings};
 use crate::storage::Row;
 use crate::sync::{lock_builtin, read_builtin, write_builtin};
 use crate::txn::{CPU_EVERY, Tallies, Tally};
@@ -239,6 +239,7 @@ impl Configurable for Statements {
             node: false,
             effect: Effect::Statement,
             doc: "The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all, their COUNTING_SINCE beginning again as it is set to 0 and back.".to_owned(),
+            seen_by: SeenBy::Everyone,
         }]
     }
 

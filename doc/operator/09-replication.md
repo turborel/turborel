@@ -203,6 +203,14 @@ it at the first probe unanswered, should the heartbeats stop with a
 stopped node. REPLICAS shows each link as IS_CONNECTED and LAST_HEARD_MS
 ([Serving](#serving)).
 
+The protocol has a heartbeat of its own beside the links'. Every two
+ticks the primary sends each backup replica how far the group's log is
+committed, with the records that backup has not yet acknowledged, so a
+backup hears its primary several times within a view timeout though no
+client writes. A backup replica counts its view timeout from the last
+message of its primary it heard, one of these or a new change's records,
+and a link's own heartbeats do not count.
+
 Each link begins with a hello and an offer in which its node says what
 its release can carry, such as asked view changes and heartbeats, names
 its group, and says how many threads it gives a query's part, its
@@ -415,6 +423,28 @@ member steps down, and whether the commit holds is known from the
 group's log once another member serves or this one serves again. A
 client that sees 08007 reads on the primary of the view after whether
 the transaction's changes are there before it runs it again.
+
+A replica whose STORAGE.MAX_BYTES refuses a spill file as its database
+applies what the group committed, or as it is opened again, stops
+taking part in the same way. The refusal, SQLSTATE 53100, is told as a
+`storage_refused` event and as the job's failure. The replica is started
+again in place as after a full disk, each try waiting twice as long, up
+to 64 ticks, and at once as its STORAGE.MAX_BYTES is raised, which it
+looks at every tick while it waits. Once its database's opening again
+has been refused so, a login there is refused with
+SQLSTATE 53100, not 08T02, as the wait lasts until an operator acts. The
+message says the database could not be opened again for want of room
+under STORAGE.MAX_BYTES, and to raise the limit or free files, and the
+job's failure says the same, so the operator sees that the opening
+waits and not only that a spill was refused. A client passes to its
+next host on 53100 and does not wait for this one. Once a try opens the
+database, logins are taken as before. So a group whose backups met their limits loses its
+quorum only until enough of them are given room, with no restart of a
+server. A backup spills as it applies only what passes
+MEMORY.WORK_BYTES, the records of a transaction its group has not yet
+ended and the row changes it replays at once, or reads again from the
+log since its last checkpoint as it is opened again. The checkpoints
+keep that log within a quarter of the limit.
 
 ## Commands on a replicated database
 

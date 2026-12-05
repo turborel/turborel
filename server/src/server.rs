@@ -232,6 +232,12 @@ impl Server {
         let databases = self.databases.clone();
         let shared = Arc::new(Shared { hot: Arc::default(), stop: heard, cancels: Arc::default(), throttles, databases });
         let home = Served::default_of(self.db, self.authenticators, (self.shown, self.logins));
+        // [EXTENSION] SERVER shows the client authorities of its listeners'
+        // TLS, each endpoint's the same (RULES.md D3525). A server serves
+        // once, so it is set once.
+        if let Some(tls) = endpoints.iter().find_map(|e| e.tls.as_ref()) {
+            drop(home.shown.tls.set(Arc::downgrade(tls)));
+        }
         let services = Services::of(shared, home);
         let followed = services.databases().follow().await;
         let addresses = endpoints.iter().map(|e| e.listener.address()).collect();

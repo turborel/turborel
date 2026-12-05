@@ -13,9 +13,9 @@ turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
 turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
 turboreld --dir PATH [--keys DIR] rekey
 turboreld --dir PATH tls init [--name NAME]...
-turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
-          [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
-turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
+turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
+          [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
+turboreld [--keys DIR] [--config FILE] [--set NAME=VALUE]... --verify-backup TARGET [--backup ID]
 ```
 
 | Option | Meaning |
@@ -61,7 +61,12 @@ The commands do these things.
   its `--until` option's point, or the newest for none. `--archive` and
   an `--until` option recover it to a point in time, and the line
   printed names the backup and why it was taken
-  ([Backups and Recovery](10-backups.md)).
+  ([Backups and Recovery](10-backups.md)). Of the settings `--set` and
+  `--config` give, `--verify-backup` reads PLUGINS.HOST alone, for the
+  host plug-in that serves a target's scheme. `--restore` reads
+  PLUGINS.HOST too, and with STORAGE.STORE given it restores into PATH's
+  space of that store, taking STORAGE.CACHE_BYTES too
+  ([Restoring into a store](12-stores.md#restoring-into-a-store)).
 
 The settings `--set` sets, and those of a `--config` file, are those of
 [Appendix C](../appendix/c-settings.md), set as

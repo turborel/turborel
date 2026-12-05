@@ -5,7 +5,7 @@
 //! (`Configurable::configure`).
 
 use super::builtin::{OFF, ON, SWITCHES, text, whole};
-use super::{Definition, Effect, Key, Kind};
+use super::{Definition, Effect, Key, Kind, SeenBy};
 
 /// VECTOR.SEARCH_LIST, the candidates a search keeps, 0 for the index's own.
 pub const VECTOR_SEARCH_LIST: Key = Key(47);
@@ -37,7 +37,7 @@ const SESSION: (bool, Effect) = (true, Effect::Statement);
 
 /// One setting.
 fn defined((name, kind, default): (&str, Kind, super::Value), (per_session, effect): (bool, Effect), doc: &str) -> Definition {
-    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned() }
+    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned(), seen_by: SeenBy::Everyone }
 }
 
 /// The settings, in the order of their keys.

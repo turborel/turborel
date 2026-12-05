@@ -41,7 +41,14 @@
 //! connections after are secured by the new ones, and those secured go on
 //! as they are. A reload that fails keeps the files it had, and is told
 //! (`Event::TlsReloadFailed`).
+//!
+//! What it took of SERVER.TLS_CLIENT_CA is kept beside the configuration
+//! (`Authorities`), so INFORMATION_SCHEMA.SERVER shows the digest of the
+//! file as read, the authorities it holds and when it was taken, and a
+//! reload tells the digest (RULES.md D3525). An operator compares it with
+//! the file's SHA-256 to know the server took the file now in place.
 
+mod alt_names;
 mod direct;
 mod offer;
 mod usage;
@@ -52,6 +59,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::task::{Context, Poll};
 
+use aws_lc_rs::digest::{SHA256, digest};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
@@ -59,14 +67,17 @@ use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio_rustls::TlsAcceptor;
 
+use turborel::clock::{Clock, SystemClock};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::files::Noted;
+use turborel::plugin::package::hex;
 use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL, end_point};
 
 use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
+pub use alt_names::uri_names;
 pub use offer::Offer;
 /// The one common name of a certificate's subject, as the protocol's DER
 /// reading finds it (RULES.md D43).
@@ -163,18 +174,36 @@ struct Source {
     tried: Mutex<Files>,
 }
 
-/// A configuration, and the channel binding of the certificate it
-/// presents. They are taken together, so a connection has the one its
-/// handshake presented, though a reload replaces them.
+/// \[EXTENSION\] A file of authorities as it was taken, as
+/// INFORMATION_SCHEMA.SERVER shows SERVER.TLS_CLIENT_CA's and a reload
+/// tells it (RULES.md D3525).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authorities {
+    /// The SHA-256 of the file's octets as read, in lower-case hexadecimal,
+    /// as `sha256sum` prints it.
+    pub digest: String,
+    /// The certificates it holds, each an authority.
+    pub count: u64,
+    /// When it was taken, in microseconds from the Unix epoch, by the
+    /// system's clock.
+    pub taken: i64,
+}
+
+/// A configuration, the channel binding of the certificate it presents,
+/// and the client authorities it took. They are taken together, so a
+/// connection has the one its handshake presented, though a reload
+/// replaces them.
 struct Offered {
     config: Arc<ServerConfig>,
     end_point: Option<Vec<u8>>,
+    authorities: Option<Authorities>,
 }
 
 impl Offered {
-    /// `config`, presenting `certificate`.
-    fn of(config: Arc<ServerConfig>, certificate: &CertificateDer<'_>) -> Arc<Offered> {
-        Arc::new(Offered { config, end_point: end_point(certificate) })
+    /// `config`, presenting `certificate`, asking for certificates of
+    /// `authorities`, if any.
+    fn of(config: Arc<ServerConfig>, certificate: &CertificateDer<'_>, authorities: Option<Authorities>) -> Arc<Offered> {
+        Arc::new(Offered { config, end_point: end_point(certificate), authorities })
     }
 }
 
@@ -283,6 +312,16 @@ pub fn identity(chain: &str, key: &str) -> io::Result<(Vec<CertificateDer<'stati
 /// `InvalidData` if it is not named, cannot be read, or holds no
 /// certificate.
 pub fn roots(path: &str) -> io::Result<RootCertStore> {
+    taken_roots(path).map(|(roots, _)| roots)
+}
+
+/// \[EXTENSION\] The authorities of the PEM file `path`, as `roots` takes
+/// them, and what was taken (RULES.md D3525).
+///
+/// # Errors
+///
+/// As `roots`.
+pub fn taken_roots(path: &str) -> io::Result<(RootCertStore, Authorities)> {
     authorities(path)?.ok_or_else(|| invalid("TLS", "no authorities are named"))
 }
 
@@ -300,16 +339,25 @@ fn certificates(path: &str) -> io::Result<Vec<CertificateDer<'static>>> {
     Ok(found)
 }
 
-/// The authorities of the PEM file `path`, if it is named.
-fn authorities(path: &str) -> io::Result<Option<RootCertStore>> {
+/// The authorities of the PEM file `path`, if it is named, and what was
+/// taken. The file is read once, so its digest is of the octets the
+/// authorities were made of (RULES.md D3525).
+fn authorities(path: &str) -> io::Result<Option<(RootCertStore, Authorities)>> {
     if path.is_empty() {
         return Ok(None);
     }
+    let octets = std::fs::read(path).map_err(|e| invalid(path, e))?;
+    let found = CertificateDer::pem_slice_iter(&octets).collect::<Result<Vec<_>, _>>().map_err(|e| invalid(path, e))?;
+    if found.is_empty() {
+        return Err(invalid(path, "no certificate"));
+    }
     let mut roots = RootCertStore::empty();
-    for certificate in certificates(path)? {
+    for certificate in found {
         roots.add(certificate).map_err(|e| invalid(path, e))?;
     }
-    Ok(Some(roots))
+    let count = u64::try_from(roots.len()).unwrap_or(u64::MAX);
+    let taken = Authorities { digest: hex(digest(&SHA256, &octets).as_ref()), count, taken: SystemClock.now() };
+    Ok(Some((roots, taken)))
 }
 
 /// The configuration `files` make.
@@ -325,8 +373,9 @@ fn load(files: &Files) -> io::Result<Arc<Offered>> {
     let chain = certificates(&files.chain)?;
     let own = chain.first().cloned().ok_or_else(|| invalid(&files.chain, "no certificate"))?;
     let private = PrivateKeyDer::from_pem_file(Path::new(&files.key)).map_err(|e| invalid(&files.key, e))?;
-    let config = server_config((chain, private), authorities(&files.authorities)?, &files.offer).map_err(|e| invalid(&files.chain, e))?;
-    Ok(Offered::of(config, &own))
+    let (roots, taken) = authorities(&files.authorities)?.unzip();
+    let config = server_config((chain, private), roots, &files.offer).map_err(|e| invalid(&files.chain, e))?;
+    Ok(Offered::of(config, &own, taken))
 }
 
 /// `files`, shown among `db`'s files (RULES.md D56), each read once.
@@ -347,7 +396,7 @@ impl Tls {
     /// in the clear is refused. The certificate's channel binding is
     /// offered to SCRAM-SHA-256-PLUS.
     pub fn new(config: Arc<ServerConfig>, certificate: &CertificateDer<'_>, required: bool) -> Tls {
-        Tls::offering(Offered::of(config, certificate), required)
+        Tls::offering(Offered::of(config, certificate, None), required)
     }
 
     /// TLS by `offered`.
@@ -389,9 +438,10 @@ impl Tls {
         whole(source.tried.lock()).clone_from(&files);
         match load(&files).and_then(|offered| Ok((offered, noted(&source.db, &files)?))) {
             Ok((offered, notes)) => {
+                let ca_digest = offered.authorities.as_ref().map(|a| a.digest.clone()).unwrap_or_default();
                 *whole(self.offered.write()) = offered;
                 *whole(self.notes.lock()) = notes;
-                source.db.tell(&Event::TlsReloaded { certificate: files.chain });
+                source.db.tell(&Event::TlsReloaded { certificate: files.chain, ca_digest });
                 true
             }
             Err(e) => {
@@ -414,6 +464,13 @@ impl Tls {
     /// Whether a client in the clear is refused.
     pub fn required(&self) -> bool {
         self.required
+    }
+
+    /// \[EXTENSION\] The client authorities it took last, of
+    /// SERVER.TLS_CLIENT_CA, none if it asks clients for no certificate
+    /// (RULES.md D3525).
+    pub fn authorities(&self) -> Option<Authorities> {
+        whole(self.offered.read()).authorities.clone()
     }
 
     /// `transport`, secured by TLS if its client begins a handshake, else as

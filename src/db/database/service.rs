@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use super::super::standby::Opening;
 use super::{Database, State};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::sync::lock;
+use crate::sync::{lock, lock_builtin};
 
 impl Database {
     /// The service it is in, 0 until it is first opened again in place.
@@ -36,14 +36,21 @@ impl Database {
 
     /// \[DESIGN\] Refuses a login while the database is being opened again
     /// in place (RULES.md D57, D1413), as until then its users and rows are
-    /// those of its last checkpoint, or none, not those it held.
+    /// those of its last checkpoint, or none, not those it held. One whose
+    /// opening again STORAGE.MAX_BYTES refused, and which waits for room to
+    /// be tried again, is refused as that refusal says, not as a moment's
+    /// wait (RULES.md D3641).
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again.
+    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again;
+    /// SQLCODE -918 (SQLSTATE 53100) while that waits for room.
     pub fn refuse_while_reopening(&self) -> Result<()> {
         if !self.0.reopening.load(Ordering::Acquire) {
             return Ok(());
+        }
+        if let Some(waiting) = lock_builtin(&self.0.waiting_room).clone() {
+            return Err(waiting);
         }
         let msg = "[DESIGN] RULES.md D57, D1413: the database is being opened again, so connect again once it is open";
         Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING))
@@ -82,7 +89,30 @@ impl Database {
     /// The service begun by `restart_service` opened, so logins are taken
     /// again.
     pub(in crate::db) fn service_opened(&self) {
+        lock_builtin(&self.0.waiting_room).take();
         self.0.reopening.store(false, Ordering::Release);
+    }
+
+    /// \[DESIGN\] Notes `refused`, the failure of a try to open it again in
+    /// place, which logins then meet while it is still being opened again,
+    /// if STORAGE.MAX_BYTES refused it (RULES.md D3641). It is given as
+    /// the refusal of the opening, which says what refused it and what an
+    /// operator does, and the replica tries again as the room allows. Any
+    /// other failure leaves logins refused as being opened again.
+    pub(in crate::db) fn note_reopen_refused(&self, refused: SqlError) -> SqlError {
+        if refused.sqlstate() != SqlState::DISK_FULL {
+            lock_builtin(&self.0.waiting_room).take();
+            return refused;
+        }
+        let why = format!(
+            "[DESIGN] RULES.md D3641: the database could not be opened again in place, as STORAGE.MAX_BYTES leaves its files no room for \
+             what opening writes, so raise STORAGE.MAX_BYTES or free files. It is tried again meanwhile, and at once as the limit is \
+             raised ({})",
+            refused.described()
+        );
+        let waiting = SqlError::new(Code::Resources, why).with_state(SqlState::DISK_FULL);
+        *lock_builtin(&self.0.waiting_room) = Some(waiting.clone());
+        waiting
     }
 
     /// \[DESIGN\] Retires it, as its replica was removed from its group

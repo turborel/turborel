@@ -260,7 +260,10 @@ fn a_servers_events_are_lines_of_json() {
             r#""level":"warning","event":"tls_failed","peer":"10.0.0.1:5000","message":"bad record"}"#,
         ),
         (Event::IndexUnfollowed { index: "T_V".into(), at: 42 }, r#""level":"warning","event":"index_unfollowed","index":"T_V","at":42}"#),
-        (Event::TlsReloaded { certificate: "/etc/c.pem".into() }, r#""level":"info","event":"tls_reloaded","certificate":"/etc/c.pem"}"#),
+        (
+            Event::TlsReloaded { certificate: "/etc/c.pem".into(), ca_digest: "ab12".into() },
+            r#""level":"info","event":"tls_reloaded","certificate":"/etc/c.pem","ca_digest":"ab12"}"#,
+        ),
         (Event::TlsReloadFailed { message: "no key".into() }, r#""level":"warning","event":"tls_reload_failed","message":"no key"}"#),
         (
             Event::LoginFailed { user: "ANN".into(), peer: "local".into(), mechanism: "password".into(), message: "refused".into() },

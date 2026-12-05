@@ -121,6 +121,12 @@ fn user_changed(json: &mut Json, name: &str, dropped: bool) {
     json.raw("dropped", if dropped { "true" } else { "false" });
 }
 
+/// \[EXTENSION\] The TLS files taken again, the chain's file and the
+/// digest of the authorities taken (RULES.md D3525), written to `json`.
+fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
+    json.texts(&[("event", "tls_reloaded"), ("certificate", certificate), ("ca_digest", ca_digest)]);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -161,7 +167,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "index_unfollowed"), ("index", index)]);
             json.number("at", *at);
         }
-        Event::TlsReloaded { certificate } => json.texts(&[("event", "tls_reloaded"), ("certificate", certificate)]),
+        Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
         Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
