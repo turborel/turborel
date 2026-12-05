@@ -9,7 +9,7 @@ use turborel::disk::io::Durability;
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
 use turborel_replication::driver::Unwatched;
 use turborel_replication::vr::Status;
-use turborel_replication::{Consensus, Driver, Input, Journal, LogJournal, Output, Recovered, ReplicaId, Role, Vr};
+use turborel_replication::{Consensus, Driver, Input, Journal, LogJournal, Mark, Member, Output, Recovered, ReplicaId, Role, Vr};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::{crc32c, os};
 
@@ -241,6 +241,70 @@ fn a_journal_lets_records_go_with_its_segments() {
     let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((kept.first, kept.records.len()), (Lsn(30), 10_usize));
     assert_eq!(kept.records[0].to_vec(), vec![31_u8; 1000_usize]);
+}
+
+/// Verifies: [DESIGN] RULES.md D3500, D57 (log retention). A journal kept
+/// in a log holds its last state and the mark of its first record kept,
+/// whatever a retention lets go. Opened again and told to let the records
+/// through a position go, made durable by a sync, it cuts the log at the
+/// mark of the first record kept, written just before it, and writes the
+/// state, written before that, again first. So opened once more it holds
+/// the state, and the mark. A journal that wrote the state and the mark
+/// itself does the same, and one whose state is past the cut writes it
+/// not again. Regression test (R-TEST-7). The cut took the journal's last
+/// state, so a replica group whose members all stopped at once found
+/// every member recovering and none serving again, and it took the mark
+/// of a reconfiguration kept first.
+#[test]
+fn a_retention_keeps_the_last_state_and_the_first_marks() {
+    let mark = |epoch: u64| Mark { epoch, configuration: vec![Member { id: ReplicaId(1), address: "a:1".into() }] };
+    let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&log)).unwrap();
+    journal.persist(Lsn(1), &record("r1")).unwrap();
+    journal.persist_state(b"view").unwrap();
+    journal.persist(Lsn(2), &record("r2")).unwrap();
+    journal.mark(Lsn(3), &mark(1)).unwrap();
+    journal.persist(Lsn(3), &record("r3")).unwrap();
+    journal.persist(Lsn(4), &record("r4")).unwrap();
+    journal.sync().unwrap();
+    // Opened again, it finds where the state and the mark were written.
+    let (mut opened, _) = LogJournal::open(Arc::clone(&log)).unwrap();
+    opened.retain(Lsn(2)).unwrap();
+    opened.sync().unwrap();
+    let first_tag = || log.read_from(Lsn(0)).next().unwrap().unwrap().1[0];
+    assert_eq!(first_tag(), 5_u8, "the log cut at the mark of the first record kept");
+    let (mut again, recovered) = LogJournal::open(Arc::clone(&log)).unwrap();
+    assert_eq!(
+        recovered,
+        Recovered {
+            state: Some(b"view".to_vec()),
+            first: Lsn(2),
+            records: vec![record("r3"), record("r4")],
+            marks: std::collections::BTreeMap::from([(Lsn(3), mark(1))]),
+            delivered: Lsn(0)
+        }
+    );
+    // The journal that wrote them keeps them too.
+    again.persist_state(b"next view").unwrap();
+    again.mark(Lsn(5), &mark(2)).unwrap();
+    again.persist(Lsn(5), &record("r5")).unwrap();
+    again.retain(Lsn(4)).unwrap();
+    again.sync().unwrap();
+    assert_eq!(first_tag(), 5_u8, "cut at the mark again");
+    let (mut third, kept) = LogJournal::open(Arc::clone(&log)).unwrap();
+    assert_eq!(
+        (kept.state, kept.first, kept.marks.keys().copied().collect::<Vec<_>>()),
+        (Some(b"next view".to_vec()), Lsn(4), vec![Lsn(5)])
+    );
+    // A state past the cut is not written again.
+    third.persist_state(b"last view").unwrap();
+    let entries = || log.read_from(Lsn(0)).count();
+    let held = entries();
+    third.persist(Lsn(6), &record("r6")).unwrap();
+    third.retain(Lsn(4)).unwrap();
+    third.sync().unwrap();
+    assert_eq!(entries(), held + 2, "the record and the retention alone written");
+    assert_eq!(LogJournal::open(log).unwrap().1.state, Some(b"last view".to_vec()));
 }
 
 /// A consensus that keeps the positions each `Retain` names.

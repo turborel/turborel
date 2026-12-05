@@ -1092,6 +1092,7 @@ as the core of its verification approach (§8).
 | D1635 | A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync |
 | D1636 | A record whose position is truncated or let go while its sync flies is told durable only by the next sync |
 | D1637 | A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock |
+| D3500 | A journal's retention never cuts its last state or the mark of the first record kept, writing the state again past the cut |
 | D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
 | D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
 | D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
@@ -36300,6 +36301,41 @@ the retention durable and then cuts the log, apart from the lock if it
 syncs apart. The log is still never cut before a journal that says so.
 A crash before that sync keeps records the retention let go, which the
 journal holds again, and a window larger than retained is harmless.
+#### D3500. A journal's retention never cuts its last state or the mark of the first record kept, writing the state again past the cut
+
+The protocol's state, its view, configuration and commit, is written to
+the journal only as it changes, at a view change, a recovery or a state
+transfer. A group that serves long in one view writes it once, early in
+the journal. Retention cut the log at the first record kept (D57,
+D1637), and a file log drops whole segments before it, so after enough
+writes the cut took the last state entry and nothing wrote it again. A
+member made again from such a journal had no state, so it was
+recovering, and a recovering member is answered only by members that
+are normal or changing their view [VRR §4.3]. When every member stopped
+at once, as a power cut stops them, each came back recovering, none
+answered another, and the group never served again, though no data was
+lost.
+
+The built-in journal (`LogJournal`) now keeps where in the log it wrote
+its last state, read back as it opens. A retention whose cut is past
+that entry writes the same state again after the retention entry,
+before it sets the cut, so the next sync makes both durable before it
+lets the log before the cut go. The state written again is the same
+bytes, so a replica made from it stands where it stood, and its commit
+number is no further than the records it held, as before. The other
+choice, never cutting before the state, would let one early entry pin
+every segment after it and defeat retention, so it was not taken. A
+state entry is an existing kind, so the journal's format stays version
+1.
+
+The same cut took the mark of the first record kept when the record
+was marked as it was written, as the mark is written just before its
+record. A record marked so now begins, for the cut, at its mark, and a
+journal whose log begins at such a mark takes it for the record that
+follows. The journal's contract says it, so a journal plug-in keeps the
+same promise. Whatever it lets go, opened again it holds the last state
+and the mark of each record it holds.
+
 #### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
 
 The formats stay at version 1 (VERSIONING.md), so a later release that
