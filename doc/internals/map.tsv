@@ -771,7 +771,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	53e79ceed1209d75	
+12-replication	chapter	-	e526819605724c9f	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -976,7 +976,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	117d410068688805	
+14-cluster	chapter	-	37e93271e0719eed	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -997,7 +997,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	a80ede99185117c5	
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
-14-cluster	decision	D3600	03c5a82e3ccafc14	
+14-cluster	decision	D3600	4df6ed501474eae6	
 14-cluster	decision	D3601	baf797fc7bb2681b	
 14-cluster	decision	D3602	c4adc7ee02d529d3	
 14-cluster	decision	D3603	110bc8d3a5a77c99	
@@ -1006,13 +1006,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3606	feb4b73ed65f73ce	
 14-cluster	decision	D3607	41a501279b2730d3	
 14-cluster	decision	D3642	8fbd30b3310e8821	
-14-cluster	decision	D3670	0000000000000000	
-14-cluster	decision	D3740	0000000000000000	
-14-cluster	decision	D3741	0000000000000000	
-14-cluster	decision	D3742	0000000000000000	
-14-cluster	decision	D3743	0000000000000000	
-14-cluster	decision	D3744	0000000000000000	
-14-cluster	decision	D3745	0000000000000000	
+14-cluster	decision	D3670	ef0c86a734489694	
+14-cluster	decision	D3740	7ff7cccd2685c7f5	
+14-cluster	decision	D3741	a10060903c98db19	
+14-cluster	decision	D3742	3023b794c3864290	
+14-cluster	decision	D3743	f1b5d615c3a12d28	
+14-cluster	decision	D3744	444e59e5019859ae	
+14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	

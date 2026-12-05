@@ -10,22 +10,25 @@ use turborel_test_support::database::rows;
 use super::nodes::{compute, page_node_dropping, page_node_of};
 use super::{addresses, eventually, listening_at, log_node, node_ports};
 
-/// Every file under `dir`, at any depth, named with `part`.
+/// Every object under `dir`, at any depth, whose path has `part`. A
+/// directory target keeps the directories an object was put in, so only
+/// files count.
 fn named(dir: &Path, part: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     entries
         .flatten()
         .flat_map(|entry| {
             let path = entry.path();
-            let own = path.to_string_lossy().contains(part).then(|| path.display().to_string());
-            let under = if path.is_dir() { named(&path, part) } else { Vec::new() };
-            own.into_iter().chain(under)
+            if path.is_dir() {
+                return named(&path, part);
+            }
+            path.to_string_lossy().contains(part).then(|| path.display().to_string()).into_iter().collect()
         })
         .collect()
 }
 
-/// Whether some file under `dir`, at any depth, is named with `part`.
-fn named_under(dir: &Path, part: &str) -> bool {
+/// Whether some object under `dir`, at any depth, has `part` in its path.
+pub(super) fn named_under(dir: &Path, part: &str) -> bool {
     !named(dir, part).is_empty()
 }
 

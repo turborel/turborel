@@ -15,6 +15,7 @@ use super::super::client::LogClient;
 use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::pages::RangeState;
 use super::nodes::{TICK, compute, compute_config, page_node_of};
+use super::restarted::named_under;
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
 use crate::settings::cluster::{DROP_RANGES, RANGES};
@@ -46,7 +47,7 @@ fn stops(db: &Database) -> Arc<Mutex<Vec<String>>> {
 
 /// Three log nodes and a page node keeping range 1, at small scale.
 struct Cluster {
-    _scratch: Scratch,
+    scratch: Scratch,
     _runtime: tokio::runtime::Runtime,
     log_nodes: super::nodes::LogNodes,
     logs: Vec<(super::super::logs::LogNode, Database)>,
@@ -65,7 +66,7 @@ impl Cluster {
         let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], None));
-        Cluster { _scratch: scratch, _runtime: runtime, log_nodes, logs, listen, pages, page_db }
+        Cluster { scratch, _runtime: runtime, log_nodes, logs, listen, pages, page_db }
     }
 
     /// Whether every log node holds `range`'s group, or none does.
@@ -86,9 +87,9 @@ impl Cluster {
 /// page node keeping range 1 takes on range 2 while it runs, which is made
 /// and opened, showing OPENING until it is KEPT, and a compute node writes
 /// it. Let go, it is closed with its log and pages kept, and taken on again
-/// it holds every row. Dropped, its group is gone from every log node, and
-/// its writer stops, told the range was dropped. A drop asked again is
-/// whole already.
+/// it holds every row. Dropped, its group is gone from every log node,
+/// its objects from the store, and its writer stops, told the range was
+/// dropped. A drop asked again is whole already.
 #[test]
 fn ranges_are_taken_on_let_go_and_dropped_live() {
     let c = Cluster::new("ranges_live");
@@ -111,6 +112,7 @@ fn ranges_are_taken_on_let_go_and_dropped_live() {
     let told = stops(&two_db);
     assert!(pages.drop_range(2).unwrap(), "dropped whole");
     assert!(c.held_everywhere(2, false), "its group is gone");
+    assert!(!named_under(&c.scratch.path("store"), "range2"), "its objects are gone from the store");
     assert!(pages.drop_range(2).unwrap(), "asked again");
     let client = LogClient::new(2, &c.log_nodes, None, (TICK.saturating_mul(100), TICK));
     assert!(client.held_by_none());
