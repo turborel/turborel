@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use turborel::clock::FixedClock;
 use turborel::db::backup::{BackupOptions, SeedJournal, SeedOptions, SeedReport};
-use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, StorePlace};
+use turborel::db::{Database, LogStorage, MEMBER_FILE, OpenOptions, OpenedLog, StorePlace};
 use turborel::error::{Code, Result};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
@@ -107,6 +107,9 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 /// unbroken from the backup's first through the last archived, past the
 /// backup's stop, and the report names the backup and the last record. The
 /// files are made in the member's directory, the staging directory gone.
+/// The directory records itself a member's (RULES.md D3670), though the
+/// backup's database recorded itself kept alone, as a backup carries no
+/// member file.
 #[test]
 fn a_member_is_seeded_from_a_backup_and_the_archive() {
     let scratch = Scratch::new("seed-member");
@@ -123,6 +126,8 @@ fn a_member_is_seeded_from_a_backup_and_the_archive() {
     assert!(report.backup.starts_with('B'), "{report:?}");
     assert!(place.is_some_and(|p| p.ends_with("member.restoring")), "written while staged");
     assert!(!walk(&member).is_empty() && !scratch.path("member.restoring").exists());
+    assert_eq!(std::fs::read_to_string(scratch.path("src").join(MEMBER_FILE)).unwrap(), "standalone\n");
+    assert_eq!(std::fs::read_to_string(member.join(MEMBER_FILE)).unwrap(), "member\n");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1492. An archive missing the segment

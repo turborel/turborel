@@ -24,7 +24,7 @@ use super::restore::{place_of, seed_parts, staging};
 use crate::backup::object::ObjectIn;
 use crate::backup::seed::{RecoveryTarget, Seed, SeedRecords};
 use crate::backup::{IMAGE, backup_prefix, damaged};
-use crate::db::{Database, StorePlace, api};
+use crate::db::{Database, MEMBER, StorePlace, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::error::Result;
 use crate::log::Lsn;
@@ -143,6 +143,9 @@ impl Database {
         let chain = chain_of(&target, "", &reading)?;
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
+        // [EXTENSION] RULES.md D3670. The directory is a member's before it
+        // holds anything.
+        record_member_file(&**fs, staged, MEMBER)?;
         for file in &newest.files {
             assemble(&target, (&chain, file), (&**fs, &place_of(staged, &file.within)), &reading)?;
         }

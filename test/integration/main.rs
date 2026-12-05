@@ -130,6 +130,7 @@ mod descriptor_types;
 mod descriptors;
 mod diagnostics;
 mod direct;
+mod directory_kind;
 mod disk;
 mod distinct_aggregates;
 mod distinct_methods;

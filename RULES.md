@@ -1439,7 +1439,11 @@ as the core of its verification approach (§8).
 | D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
+| D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
+| D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
+| D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
+| D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 
 ### The project
 
@@ -41750,8 +41754,10 @@ database kept alone becomes a member by ALTER DATABASE REPLICATION
 MEMBERS and that a new member starts over an empty directory
 (`replication/src/driver/log/storage.rs`). Nothing is written before the
 refusal, so the directory is left as it was and serves started as
-itself. No mark is added to tell a member's directory from one alone,
-as members made before it would lack the mark.
+itself. D3670 later records in each directory what it holds, so a
+member's start over a database kept alone is refused before its log is
+read, and this check stays for a directory made before that record
+(D3671).
 
 #### D3512. The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers
 
@@ -43642,6 +43648,99 @@ closing beside an empty other catalog file opens with every committed
 row, and an empty catalog file alone is refused
 (`test/integration/reopen.rs`).
 
+#### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
+
+A database's directory holds a database kept by no group, whose `log/`
+is its own log, or a member of a replica group, whose `log/` is its
+replica's journal. Nothing stored told the two apart. D3511 refused a
+member's start over a database kept alone only when that log failed to
+read as a journal, so a log holding no record, or records that happened
+to read as entries, passed. The member's start then found a checkpoint
+its journal did not reach, took the files for a member's that lost its
+journal (D57), and cleared them to fetch the group's state, so the
+database kept alone was lost. The other way, a member's directory opened
+alone read the group's journal as the database's own log.
+
+So the directory says what it holds, in the member file `member` that
+D2932 kept for a database made a group in place, which is the node's own
+and no export carries (D3510). It holds one line, `standalone` for a
+database kept alone, `member` for a member its node's settings name, or
+`number=host:port` for a member made in place, which its node takes
+though its settings name none. One file serves, rather than a second
+beside it, because a database made a group in place changes from the
+one to the other at the member file's commit point (D2932), so the
+record and that change are one rename. Each write goes to `member.staged`,
+synced, renamed over the member file, and the directory synced, so a
+crash leaves the record before or the record after, never part of one.
+A staged file a crash left is removed as the directory is next opened
+(`db/stores/member.rs`).
+
+A database's first opening from a directory keeps the kind it expects,
+alone to serve (`open_files`, a restore, a copy) and a member to follow
+(`open_following`). It checks the record before anything there is read
+or changed, before a member's start looks at its catalog and journal to
+learn whether its journal was lost, and again once the directory is
+locked. A record of the other kind refuses it, SQLCODE -910, naming the
+remedy. A member's start over a database kept alone is told that such a
+database becomes a member by ALTER DATABASE REPLICATION MEMBERS and that
+a new member starts over an empty directory. A member's directory opened
+alone is told to start it as its member, take it out as a group of one
+by `turboreld alone`, or restore a backup of its group to keep its data
+alone. A directory that holds no catalog is recorded before its
+catalog, data or log are made, so a directory holding a database always
+holds its record, but for one made before D3671. An opening in place,
+of the same handle, finds no kind kept and checks nothing, as its first
+opening did and only ALTER DATABASE REPLICATION MEMBERS changes the
+record meanwhile. Every path that makes a directory goes through one of
+these openings, `turboreld tls init` and the offline commands and each
+database SERVER.DATABASES lists among them, or writes the record itself
+(D3672). No path makes a member's directory one kept alone, as
+`turboreld alone` leaves a member a member of a new group. The tests
+refuse each opening of the other kind, show every way of making a
+directory writing its record, and open a directory a kill left with a
+staged record or a record and nothing else (`test/integration/directory_kind.rs`,
+`turboreld`'s `test/node_tls.rs` and `test/databases.rs`). One refuses a
+member's start over a database kept alone whose log holds no record, so
+reads as a journal holding none, and keeps its catalog and data.
+
+#### D3671. A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it
+
+No release made a directory before D3670, but builds before it did, and
+their directories hold no member file. Refusing them would strand every
+such database, and guessing from their files is what D3670 replaced. So
+a directory holding a database and no member file is taken as made
+before the record. Its first opening goes on as it is asked to, and once
+it has opened, the record of that kind is written, so every opening
+after is certain. The guess stays only for that first opening. A
+member's start over such a directory meets D3511's check, which refuses
+a log no journal could have written, so D3511 is kept as a second line
+for these directories, and is not reached by one that holds its record.
+A member file of none of the three forms is refused, SQLCODE -916. The
+test removes the record of a database kept alone, opens it alone and
+finds it recorded again, and a member's opening refused after
+(`test/integration/directory_kind.rs`). Another removes the record of a
+directory `tls init` made a database in and starts it as a member,
+refused by D3511 (`turboreld`'s `test/node_tls.rs`).
+
+#### D3672. No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own
+
+The member file says what its own directory holds, not what the
+database's state is, so it is one of the node's own files that an
+export, a backup and a state transfer leave behind (D3510), with its
+staged write. A restore makes a database kept by no group, whatever
+directory the backup was taken in, so it records `standalone` in its
+staging directory before it writes anything there, and a seed (D1492)
+makes a member's directory, so it records `member` first. A member
+installing a state transfer keeps its member file, as an install
+removes only the database's state files and writes the export's. A copy
+on a store (D1539) is first opened alone, so it holds the record its
+parent's checkpoint kept, if any, and is recorded at that opening if it
+holds none. The tests restore a backup and find the directory recorded
+alone, seed a member and find it recorded a member though its source
+was kept alone, and install a primary's state into a member and find
+its record kept (`turboreld`'s `test/node_tls.rs`,
+`test/integration/seeding.rs`).
+
 #### D3680. A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew
 
 A transaction's end closes every cursor opened in it [X3.135-1986 §8.9
@@ -43677,6 +43776,36 @@ The test speaks the protocol frame by frame, a scrollable cursor and
 one read forward, each ended by COMMIT, ROLLBACK and a request that ends
 its transaction, each followed by Fetch, Execute and Close
 (`server/test/ended_cursors.rs`).
+
+#### D3690. The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them
+
+Past FILES.MAX_OPEN, the file manager closes an idle file to open
+another, those without writes not yet synced first, each kind by its last
+use, ties by id (D56, D591). It sorted the open files with a key that
+read each file's last use and its unsynced mark from their atomics, and
+the standard library's `sort_by_key` reads the key again at every
+comparison. Other sessions stamp a file's use on each read and write, and
+mark it on each write, while the sort runs. So a file could compare as
+older than another and then as newer than the same one, which is no total
+order, and since Rust 1.81 the standard library's sort panics when it
+finds that. A long load past the bound, sixteen sessions loading a large
+schema at once, hit it in a session's thread. Its open transaction was
+dropped while the panic unwound, which cannot be rolled back then, so its
+tables were marked damaged and the database took no more changes (D1259).
+Below the bound no file is closed and nothing is sorted.
+
+Now each file's key is read once, before the sort compares any
+(`sort_by_cached_key`), and the order is that of the keys so read, each
+file's use as it stood a moment before. The order is otherwise
+unchanged. A use that lands during the sort can leave a file closed that
+was just used, which is opened again on its next use, as any file closed
+for the bound is. A unit test sorts files with a key that changes at each
+read and shows each read once and the order the reads gave, and another
+has sixteen threads read sixty-four files past a bound of four, each
+read stamping a file while another thread's eviction sorts, and all
+finish (`files/tests.rs`). The comparators of the other sorts were read
+for the same fault, a key read from state other threads change while
+the sort runs, and no other was found.
 
 ## 2. Project layout
 
