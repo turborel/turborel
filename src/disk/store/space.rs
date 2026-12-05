@@ -115,8 +115,7 @@ impl Space {
         let epoch = next.ok_or_else(|| failed("claim", dir, "RULES.md D1630: its epochs are spent"))?;
         // Its journal is locked before the claim, so an opener refused it
         // fences no other (RULES.md D3593).
-        let held = Space::held_journal(shared, &name, found.journal.as_ref())?;
-        let taken = super::journal::take(shared.journal.as_ref(), (&name, dir), found.journal.as_ref(), held)?;
+        let taken = super::journal::take(shared.journal.as_ref(), (&name, dir), found.journal.as_ref())?;
         let claim = Manifest { seq: found.seq.saturating_add(1), epoch, journal: taken.mark.clone(), ..found };
         if !put_new(shared, &keys::manifest(&name, claim.seq), &claim.encode())? {
             return Err(crate::disk::io::locked(dir));
@@ -147,8 +146,7 @@ impl Space {
             history: Mutex::default(),
         };
         if let Some(journal) = lock(&space.journal)?.as_ref() {
-            let fence = (Arc::downgrade(journal), Arc::clone(&space.fenced));
-            lock(&shared.journals)?.insert(space.name.clone(), fence);
+            super::journal::hold(journal, &space.fenced)?;
         }
         space.replayed(shared, taken.replay)?;
         if let Some(id) = taken.discarded {

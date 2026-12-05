@@ -99,8 +99,8 @@ replays the journal from that point. An opener without the journal, its
 STORAGE.JOURNAL empty or another machine's, is refused with SQLCODE
 -915 and SQLSTATE TBS02, which names the journal, and changes nothing,
 rather than open the database without the commits the journal holds.
-The journal's directory is locked, so a second opener with the same one
-is refused as well, and an opener with another is refused for want of
+The journal's directory is locked, so a second server with the same one
+is refused as well, and a server with another is refused for want of
 the journal. Neither takes the directory, so neither fences the first.
 A release that does not know the journal refuses the store as written
 by a newer release.

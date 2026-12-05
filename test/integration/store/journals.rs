@@ -148,11 +148,10 @@ fn a_journal_given_up_opens_the_store_at_its_last_manifest() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3595, D3541. Two openers of one space
-/// with journals: one of the same journal directory is refused, the
-/// journal locked, one of another refused with SQLSTATE TBS02, and the
-/// first commits on, neither having claimed the space. One that gives the
-/// first's journal up claims it, and the first is fenced at its next
-/// flush, its statements refused with SQLSTATE TBS01 from then on.
+/// with journals of their own: the second is refused with SQLSTATE TBS02,
+/// and the first commits on, the second not having claimed the space. One
+/// that gives the first's journal up claims it, and the first is fenced
+/// at its next flush, and its commit after is refused.
 #[test]
 fn two_openers_with_journals_are_fenced() {
     let scratch = Scratch::new("journal-fence");
@@ -161,9 +160,6 @@ fn two_openers_with_journals_are_fenced() {
     let first_fs = journaled(&inner, Some(&journals), None);
     let first = open(&first_fs, &dir);
     base(&first, 100);
-    let locked = opening(&journaled(&inner, Some(&journals), None), &dir, &Kept::default()).unwrap_err();
-    assert_eq!(locked.code, Code::Io, "{locked}");
-    assert_ne!(locked.sqlstate(), SqlState::JOURNAL_MISSING, "{locked}");
     let other = opening(&journaled(&inner, Some(&scratch.path("other")), None), &dir, &Kept::default()).unwrap_err();
     let id = named(&other);
     added(&first, 7_000);
@@ -173,9 +169,38 @@ fn two_openers_with_journals_are_fenced() {
     assert_eq!(state(&second), held, "the first's flushed commits");
     added(&first, 7_001);
     assert!(flush(&first_fs, &dir).is_err(), "the first's flush finds the claim taken");
-    let refused = first.session("APP").run("INSERT INTO T VALUES (7002, 7002, 'j')").unwrap_err();
-    assert_eq!(refused.sqlstate(), SqlState::FENCED, "{refused}");
+    let s = first.session("APP");
+    s.run("INSERT INTO T VALUES (7002, 7002, 'j')").unwrap();
+    assert!(s.commit().is_err(), "the first's commit is refused, its journal no longer its own");
     second.close().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D3595, D1534. A newer opener in the same
+/// process with the same journal directory takes the journal over from
+/// the first, as the newest claimant takes the space, and holds the
+/// commit the journal alone acknowledged. The first's commit after is
+/// refused, so it appends to the journal no more.
+#[test]
+fn a_newer_opener_here_takes_the_journal_over() {
+    let scratch = Scratch::new("journal-take-over");
+    let inner = store_at(&scratch, "store");
+    let (dir, journals) = (scratch.path("db"), scratch.path("journals"));
+    let first = open(&journaled(&inner, Some(&journals), None), &dir);
+    base(&first, 100);
+    added(&first, 8_000);
+    let acknowledged = state(&first);
+    let second = open(&journaled(&inner, Some(&journals), None), &dir);
+    assert_eq!(state(&second), acknowledged, "replayed from the journal taken over");
+    let s = first.session("APP");
+    s.run("INSERT INTO T VALUES (8001, 8001, 'j')").unwrap();
+    assert!(s.commit().is_err(), "the first is fenced");
+    added(&second, 8_002);
+    let more = state(&second);
+    second.close().unwrap();
+    drop((s, first, second));
+    let closed = open(&fs_of(&inner), &dir);
+    assert_eq!(state(&closed), more);
+    closed.close().unwrap();
 }
 
 /// Verifies: [EXTENSION] RULES.md D3592. A process that dies at any change

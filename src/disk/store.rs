@@ -127,11 +127,6 @@ pub(crate) struct Shared {
     pub(crate) wake: Mutex<Option<Wake>>,
     /// STORAGE.JOURNAL_BYTES, as it is now.
     pub(crate) journal_bound: std::sync::atomic::AtomicU64,
-    /// The journals its spaces hold, by the space's name, each with the
-    /// fence of the space holding it, so a claim of a space again by this
-    /// file system takes the journal over from the older claim (RULES.md
-    /// D3595).
-    pub(crate) journals: Mutex<BTreeMap<String, journal::Held>>,
     /// The journals a claim gave up, by the directory of their space, told
     /// once (RULES.md D3594).
     pub(crate) discarded: Mutex<BTreeMap<PathBuf, String>>,
@@ -185,7 +180,6 @@ impl StoreFileSystem {
             journal_bound: std::sync::atomic::AtomicU64::new(journal.as_ref().map_or(u64::MAX, |j| j.bytes)),
             journal,
             wake: Mutex::new(None),
-            journals: Mutex::new(BTreeMap::new()),
             discarded: Mutex::new(BTreeMap::new()),
             held: Mutex::new(held),
         };

@@ -41424,9 +41424,13 @@ and `the_program_gives_a_journal_up_by_its_id` hold it.
 A commit acknowledged by the journal puts nothing, so it no longer finds
 a newer opener's claim as a commit did (D3541). The claims stay safe
 for three reasons. The journal's directory is locked by its opener, so
-a second opener with the same directory is refused, and one with
-another is refused for want of the journal (D3593). Neither puts a
-manifest, so neither fences the first, which serves on. An opener that
+a second opener in another process with the same directory is refused,
+and one with another directory is refused for want of the journal
+(D3593). Neither puts a manifest, so neither fences the first, which
+serves on. A lock of the system is the process's own, so an opener in
+the same process with the same directory takes the journal over from
+the first, fencing it, as the newest claimant of a space takes it
+(D1534), and replays what the first acknowledged. An opener that
 gives the journal up claims the space, and the first finds the claim
 taken at its next flush, whose manifest's put fails, or at its look
 each STORAGE.FENCE_CHECK_MS (D3540), and from then on refuses every
@@ -41434,8 +41438,9 @@ statement with TBS01, and a sync is refused once the space is fenced.
 What it acknowledged meanwhile is lost with the journal given up, which
 is why a journal is given up only by name. A close settles every file,
 puts a manifest naming no journal and removes the journal, so the space
-then opens anywhere, as without one. The test
-`two_openers_with_journals_are_fenced` holds it.
+then opens anywhere, as without one. The tests
+`two_openers_with_journals_are_fenced` and
+`a_newer_opener_here_takes_the_journal_over` hold it.
 
 #### D3596. STORAGE.JOURNAL_FLUSH_MS defaults to a second and STORAGE.JOURNAL_BYTES to a segment of the journal's log, by their derivations
 

@@ -459,7 +459,8 @@ made meanwhile supersedes it (D2533).
 
 A local journal may acknowledge a space's commits instead, a file log
 of the core (8.1) in the directory STORAGE.JOURNAL names, locked by its
-opener (D3592). A sync appends the space's names, when they change, and
+opener's process and taken over by a newer claim within it (D3592,
+D3595). A sync appends the space's names, when they change, and
 the file's chunks written since its last record, under the file's
 syncing turn so no put moves them, and syncs the journal. A flush, on a
 job of its own each period or once the journal holds a bound past the

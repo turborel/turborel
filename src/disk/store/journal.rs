@@ -20,7 +20,9 @@
 //! `turboreld --discard-journal`). A journal no newest manifest names was
 //! given up, or never named, and is cleared as the space is claimed.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::manifest::Mark;
@@ -75,8 +77,37 @@ pub(crate) struct Journal {
     _lock: FileLock,
 }
 
-/// A journal a space of a file system holds, and that space's fence.
-pub(crate) type Held = (std::sync::Weak<Journal>, Arc<std::sync::atomic::AtomicBool>);
+/// A journal a space of this process holds, and that space's fence.
+type Held = (std::sync::Weak<Journal>, Arc<AtomicBool>);
+
+/// \[DESIGN\] The journals the spaces of this process hold, by their
+/// directories (RULES.md D3595). A lock of the system is the process's,
+/// so a newer claim here takes a journal over from the older, fencing it,
+/// as the newest claimant of a store's space takes it (D1534). Another
+/// process is refused by the lock.
+static HELD: Mutex<BTreeMap<PathBuf, Held>> = Mutex::new(BTreeMap::new());
+
+/// Marks `journal` held by the space whose fence is `fenced`.
+///
+/// # Errors
+///
+/// SQLCODE -901 if the list of journals held is poisoned.
+pub(crate) fn hold(journal: &Arc<Journal>, fenced: &Arc<AtomicBool>) -> Result<()> {
+    let mut held = lock(&HELD)?;
+    held.retain(|_, (j, _)| j.strong_count() > 0);
+    held.insert(journal.dir.clone(), (Arc::downgrade(journal), Arc::clone(fenced)));
+    Ok(())
+}
+
+/// The journal `mark` names in `here`, if a space of this process holds
+/// it. That space is fenced, so it appends no more.
+fn taken_over(here: &Path, mark: &Mark) -> Result<Option<Arc<Journal>>> {
+    let held = lock(&HELD)?;
+    let Some((journal, fenced)) = held.get(here) else { return Ok(None) };
+    let Some(journal) = journal.upgrade().filter(|j| j.id == mark.id) else { return Ok(None) };
+    fenced.store(true, Ordering::Release);
+    Ok(Some(journal))
+}
 
 /// What a claim of a space found of its journal.
 #[derive(Default)]
@@ -237,17 +268,9 @@ impl Journal {
 ///
 /// SQLCODE -915, SQLSTATE TBS02, if the manifest names a journal this
 /// opener has not and does not give up; -915 if the journal is locked by
-/// another opener, or cannot be read or made. A journal `held` already,
-/// by an older claim of this file system, is taken over as it is.
-pub(crate) fn take(
-    options: Option<&JournalOptions>,
-    (name, dir): (&str, &Path),
-    found: Option<&Mark>,
-    held: Option<Arc<Journal>>,
-) -> Result<Taken> {
-    if let (Some(journal), Some(mark)) = (held, found) {
-        return Ok(Taken { journal: Some(journal), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
-    }
+/// another opener, or cannot be read or made. A journal a space of this
+/// process holds is taken over from it, fencing it.
+pub(crate) fn take(options: Option<&JournalOptions>, (name, dir): (&str, &Path), found: Option<&Mark>) -> Result<Taken> {
     let given_up = |mark: &Mark| options.and_then(|o| o.discard.as_deref()) == Some(mark.id.as_str());
     let Some((options, journals)) = options.and_then(|o| o.dir.as_deref().map(|d| (o, d))) else {
         return match found {
@@ -257,6 +280,11 @@ pub(crate) fn take(
         };
     };
     let here = journal_dir(journals, name);
+    if let Some(mark) = found
+        && let Some(journal) = taken_over(&here, mark)?
+    {
+        return Ok(Taken { journal: Some(journal), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
+    }
     options.fs.create_dir_durably(&here)?;
     let locked = options.fs.lock(&here.join(LOCK))?;
     let local = read_id(&*options.fs, &here)?;

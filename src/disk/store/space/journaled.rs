@@ -23,7 +23,6 @@ use super::super::Shared;
 use super::super::file::StoredFile;
 use super::super::journal::{Journal, Names, Record, Write};
 use super::super::keys::Origin;
-use super::super::manifest::Mark;
 use super::super::tree::{CHUNK_BYTES, chunk_size};
 use super::Space;
 use crate::error::Result;
@@ -33,22 +32,6 @@ impl Space {
     /// Whether a journal acknowledges its commits.
     pub(crate) fn journaled(&self) -> Result<bool> {
         Ok(lock(&self.journal)?.is_some())
-    }
-
-    /// The journal an older claim of space `name` by this file system
-    /// holds, if it is the journal `found` names. That claim is fenced,
-    /// so it appends no more, and the new claim takes the journal over,
-    /// its lock with it (RULES.md D3595).
-    pub(super) fn held_journal(shared: &Shared, name: &str, found: Option<&Mark>) -> Result<Option<Arc<Journal>>> {
-        let Some(mark) = found else { return Ok(None) };
-        let mut journals = lock(&shared.journals)?;
-        let Some((journal, fenced)) = journals.get(name) else { return Ok(None) };
-        let Some(journal) = journal.upgrade().filter(|j| j.id == mark.id) else {
-            journals.remove(name);
-            return Ok(None);
-        };
-        fenced.store(true, std::sync::atomic::Ordering::Release);
-        Ok(Some(journal))
     }
 
     /// Its directories and files, as a record of names holds them.
