@@ -329,9 +329,7 @@ fn within_begun(
     // Read first, so a file that is wrong touches nothing.
     let entries = config_file::entries(config)?;
     let db = Database::new();
-    if let Some(id) = discard {
-        db.discard_journal(id).map_err(|e| e.to_string())?;
-    }
+    discard.map(|id| db.discard_journal(id)).transpose().map_err(|e| e.to_string())?;
     // Before the database opens, so its opening is told too.
     let sink = match &config.log {
         Some(path) => {

@@ -22,9 +22,8 @@ pub const DISCARD_JOURNAL: &str = "--discard-journal";
 pub fn parse_discard(rest: &[String]) -> Result<String, String> {
     match rest {
         [id] if !id.trim().is_empty() => Ok(id.trim().to_owned()),
-        [] => Err(format!("{DISCARD_JOURNAL} needs the id of the journal it gives up")),
         [_, extra, ..] => Err(format!("{DISCARD_JOURNAL} takes one id, not {extra}")),
-        [_] => Err(format!("{DISCARD_JOURNAL} needs the id of the journal it gives up")),
+        _ => Err(format!("{DISCARD_JOURNAL} needs the id of the journal it gives up")),
     }
 }
 
