@@ -17,12 +17,13 @@
 //! so answered is told in doubt, with no abort record after it (D3401).
 //! The program begins its logged work on its database once its server
 //! follows the memory limit, so the first member of a group becomes
-//! ready alone (D3450).
+//! ready alone (D3450). A file log syncs a position its truncation
+//! removed as one durable (D3470).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 25] = [
+pub const RELEASE_FIXES: [Mutation; 26] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -274,6 +275,16 @@ pub const RELEASE_FIXES: [Mutation; 25] = [
         original: "    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n    if let Some(begin) = begin {\n        begin();\n    }\n",
         replacement: "    if let Some(begin) = begin {\n        begin();\n    }\n    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n",
         integration: &["first_member::the_first_member_alone_becomes_ready"],
+        unit: &[],
+    },
+    Mutation {
+        name: "truncated-position-unsynced",
+        package: Package::Core,
+        breaks: "a sync of a position whose segment a truncation removed fails as a sync of no record, so a commit synced after a checkpoint is in doubt (D3470)",
+        file: "src/log/file.rs",
+        original: "        if kept.is_none() && number < self.truncated.load(Ordering::Acquire) {",
+        replacement: "        if kept.is_none() && number < self.truncated.load(Ordering::Acquire) && false {",
+        integration: &["log::a_position_truncated_away_is_synced_as_durable", "log::the_file_log_keeps_the_contract"],
         unit: &[],
     },
 ];

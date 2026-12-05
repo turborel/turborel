@@ -1393,6 +1393,7 @@ as the core of its verification approach (§8).
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
+| D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 
 ### The project
 
@@ -42549,6 +42550,28 @@ exchange does (D1427), and is refused as one to make again if the
 database was or is being opened again since. The task makes it again at
 the next tick, as it does a look that failed. A look that reads a
 database with no owner outside a reopen is done still, as before.
+
+#### D3470. A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt
+
+A writer appends its commit record and then syncs the log through it
+(D25). A checkpoint taken meanwhile syncs the log through its own
+record, which lies past the writer's, and truncates the log behind it
+(D848). It removes every sealed segment before the position it keeps,
+and the writer's record may lie in one. The writer's sync then found no
+segment of that number and failed as a sync of no record. A failed sync
+stops the database taking changes until it is opened again, so every
+writer's commit was answered in doubt, though each record was durable.
+It happened with writers and checkpoints in threads at once, more often
+over a store in memory, whose checkpoints are quick.
+
+So the file log counts the segments its truncation removed, each before
+it leaves the log's map of segments, and a sync of a position in one of
+them succeeds at once, claiming just past the position. Such a segment
+was sealed, so synced as the log's durability said, and lay behind a
+position its truncater made durable. A position in no segment kept and
+none removed, as one never given, is refused as before. The `Log`
+contract says so for every log, and the memory and replicated logs kept
+it already.
 
 ## 2. Project layout
 

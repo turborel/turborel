@@ -197,6 +197,9 @@ pub struct FileLog {
     /// Whether a segment's file was removed since its directory was last
     /// synced (`truncate_before`, RULES.md D848).
     removals_unsynced: AtomicBool,
+    /// Segments numbered below it were removed by its truncation, so a
+    /// position in one was given and needs no sync (RULES.md D3470).
+    truncated: AtomicU64,
     /// The segment appends go to.
     active: RwLock<Arc<Segment>>,
     /// Every segment not truncated, by number.
@@ -363,6 +366,7 @@ impl FileLog {
             durability: AtomicU8::new(durability_code(options.durability)),
             entries_unsynced: AtomicBool::new(unsynced),
             removals_unsynced: AtomicBool::new(false),
+            truncated: AtomicU64::new(0),
             options,
             active: RwLock::new(active),
             segments: Mutex::new(segments.into_iter().map(|s| (s.number, s)).collect()),
@@ -516,7 +520,15 @@ impl Log for FileLog {
     fn sync_reached(&self, through: Lsn) -> Result<Lsn> {
         self.healthy()?;
         let (number, id) = split(through);
-        let segment = self.segment(number).filter(|s| id < s.blocks.end()).ok_or_else(|| {
+        let kept = self.segment(number);
+        // [DESIGN] RULES.md D3470. A segment truncated away was sealed and
+        // lay behind a position its truncater made durable, so its records
+        // are as durable as the log makes any. A commit's sync may still
+        // come after, from a writer that appended before the truncation.
+        if kept.is_none() && number < self.truncated.load(Ordering::Acquire) {
+            return Ok(Lsn(through.0.saturating_add(1)));
+        }
+        let segment = kept.filter(|s| id < s.blocks.end()).ok_or_else(|| {
             SqlError::new(Code::Api, format!("[DESIGN] the log in {} has no record at position {}", self.dir.display(), through.0))
         })?;
         // Earlier segments are synced when sealed, so this seals any not yet
@@ -557,6 +569,9 @@ impl Log for FileLog {
             // The file goes first. If it cannot be removed, the segment stays
             // readable, rather than its records being lost to readers.
             self.fs.remove(&self.dir.join(segment_name(n)))?;
+            // It is counted truncated before it leaves the map, so a sync
+            // finds it in one or the other.
+            self.truncated.fetch_max(n.saturating_add(1), Ordering::AcqRel);
             lock_builtin(&self.segments).remove(&n);
             self.removals_unsynced.store(true, Ordering::Release);
         }
