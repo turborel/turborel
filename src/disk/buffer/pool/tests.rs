@@ -1,5 +1,7 @@
 //! Unit tests of freeing a page whose frame is held. A latch or a pin
-//! another thread holds for a moment is waited out (RULES.md D2831).
+//! another thread holds for a moment is waited out (RULES.md D2831). And
+//! of a page read over the buffer a frame's last page left (RULES.md
+//! D3841).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -68,4 +70,32 @@ fn a_free_waits_out_a_latch_or_a_pin_another_thread_holds() {
     for id in [a, b] {
         assert_eq!(pool.read(file, id.0).err().map(|e| e.code), Some(Code::Api), "page {} freed in the pager", id.0);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D474, D3841. A pool of one frame reads each
+/// page over the buffer the page before left in it, a long page with
+/// overflow, a short plain one and a long one again, and gives each its
+/// content exactly, none of the bytes left before it. A page allocated in
+/// a frame that held a longer one has no content.
+#[test]
+fn a_page_read_over_a_frame_s_buffer_is_its_content_alone() {
+    let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/f"), hash, Pipeline::none(), 4096).unwrap();
+    let pool = BufferPool::new(1, Box::new(Clock::new(1))).unwrap();
+    let file = pool.add_pager(Arc::new(pager));
+    let long: Vec<u8> = (0..10_000_u32).map(|n| u8::try_from(n.checked_rem(251).unwrap()).unwrap()).collect();
+    let pages = [long.clone(), vec![7_u8; 100], long.iter().rev().copied().collect::<Vec<u8>>()];
+    let mut ids = Vec::new();
+    for content in &pages {
+        let (id, mut page) = pool.new_page(file).unwrap();
+        page.extend_from_slice(content);
+        ids.push(id);
+    }
+    for _ in 0..2 {
+        for (id, content) in ids.iter().zip(&pages) {
+            assert_eq!(&*pool.read(file, id.0).unwrap(), content.as_slice(), "page {}", id.0);
+        }
+    }
+    let (fresh, page) = pool.new_page(file).unwrap();
+    assert!(page.is_empty(), "page {} new, in the frame of a longer one", fresh.0);
 }

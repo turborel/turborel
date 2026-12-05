@@ -601,11 +601,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
 09-storage	decision	D38	2274628ff1bacfe1	
+09-storage	decision	D3840	0000000000000000	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D56	450b654a7fedc868	
+09-storage	decision	D572	0000000000000000	
 09-storage	decision	D590	270b09d7907b30fd	
 09-storage	decision	D683	2e4a04c49c8a1791	
 09-storage	item	src/disk/buffer/eviction.rs#Eviction	db9f40619718a6d3	

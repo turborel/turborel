@@ -301,7 +301,10 @@ Every block and page is checked by a `HashFunction` whose id the
 header names (D30, D460). A digest is bytes in a fixed order, never a
 native integer, so a file checked on one machine verifies on any other.
 Fast checksums are built in, and cryptographic and keyed ones come as
-plug-ins (D26). A keyed function names its key beside each digest, so a
+plug-ins (D26). The built-in ones run their loops on the kernels a
+database registers, the processor's vector or checksum instructions
+where it has them, with every digest unchanged, so a file checked one
+way verifies the other (D572, D3840). A keyed function names its key beside each digest, so a
 file stays readable while the key changes. A keyed digest shows who
 wrote a page, but not that it is the latest one written there (D26).
 

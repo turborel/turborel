@@ -112,6 +112,7 @@ mod logins;
 mod long_values;
 mod mark_joins;
 mod member_tls;
+mod miss_path;
 mod monitoring;
 mod morsel_memory;
 mod narrow_totals;
