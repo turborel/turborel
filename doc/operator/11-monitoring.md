@@ -61,20 +61,40 @@ tables on which they hold a privilege, and those tables' indexes.
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
 MEMORY_RESERVATIONS, REPLICAS, OWNER_RECOVERY and a cluster node's
 CLUSTER_NODES, CLUSTER_RANGES and CLUSTER_LOG_GROUPS, which other users
-see empty, and a holder of OPERATOR those of REPLICAS and the cluster's
-views. OWNER_RECOVERY tells whether a recovery of the owner's password
+see empty, and every user in USERS, where another user sees itself. A
+holder of OPERATOR sees the rows of REPLICAS and the cluster's views.
+OWNER_RECOVERY tells whether a recovery of the owner's password
 was recovered or superseded, which the owner may not sign in to read. What
 would tell how the node is laid out, or how to reach it, stays the
 owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
 and REPLICAS.ADDRESS, CLUSTER_NODES.ADDRESS and CLUSTER_RANGES'
-WRITER_ADDRESS and PAGE_NODE as NULL, as does an operator. `turboreld user add NAME --monitor` adds a
-user granted MONITOR with no session, creating the role as the owner if
-it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
+WRITER_ADDRESS and PAGE_NODE as NULL, as does an operator, and
+SERVER.BACKUP_TARGETS as NULL. `turboreld user add NAME --monitor` adds
+a user granted MONITOR with no session, as the owner would grant it, the
+role being every database's
+([Users](05-users.md#managing-users-from-turboreld)). A
 holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
 too, as it names the members' addresses, OWNER_RECOVERY, and the
 cluster's views with their addresses
 ([Users](05-users.md#managing-replication-without-the-owner)).
+
+SETTINGS shows every user every setting, but of one that names an
+address, a path or a target its SETTING_VALUE, DEFAULT_VALUE and
+STARTED_VALUE are NULL to all but the owner and the role that acts on
+what it names. A holder of REPLICATION_ADMIN sees those of the group's
+members and a cluster's nodes, REPLICATION.MEMBERS, REPLICATION.LISTEN,
+REPLICATION.CA and the members' certificate files, the seeding targets
+and the addresses and store of CLUSTER. A holder of OPERATOR sees
+SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, which it
+sets. A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET. The
+owner alone sees SERVER.HOST, SERVER.PORT, SERVER.SOCKET,
+SERVER.DATABASES, STORAGE.STORE, PLUGINS.DIRECTORIES,
+PLUGINS.TRUSTED_KEYS, PLUGINS.HOST and a plug-in's settings of the node.
+A monitor is no exception. Every user reads the rest, USERS.PINNED,
+DATABASE.READ_ONLY, DATABASE.HOLD, DATABASE.HOLD_MESSAGE,
+STORAGE.MAX_BYTES and CLUSTER.ROLE among them
+([Reading settings](04-settings.md#reading-settings)).
 
 A holder of MONITOR may also see the plan of any statement by
 [EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege
@@ -291,7 +311,7 @@ OK
 ## The server's counts
 
 SERVER has one row of the server's counts, which the database's owner
-alone sees. Beside the workers, the connections and the transactions
+and a holder of MONITOR see ([Who sees what](#who-sees-what)). Beside the workers, the connections and the transactions
 ended ([Connections](06-network.md#ending-a-connection)) it counts what
 the database and the connections did of their work. Each count is kept
 where its work is, by a session, a connection or a file's pool, and
@@ -310,7 +330,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
-| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)) |
+| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)), or NULL to a reader who neither owns the database nor holds BACKUP |
 | MEMORY_LIMIT | the memory limit the database follows, or NULL for none ([Following a memory limit](04-settings.md#following-a-memory-limit)) |
 | MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, PROGRAM, or NONE |
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
@@ -322,6 +342,9 @@ summed as SERVER is read, so no statement waits on another to count.
 | STORE_GETS, STORE_PUTS | the reads of the store's objects, and the objects put whole |
 | STORE_BYTES_PUT | the bytes written to the objects put |
 | STORE_LISTS, STORE_DELETES | the listings of the store's objects, and the objects removed, by a sweep or a copy dropped |
+| CLIENT_CA_DIGEST | the SHA-256 of the file of SERVER.TLS_CLIENT_CA as the server's TLS last took it, in hexadecimal as `sha256sum` prints it, or NULL while no client is asked for a certificate ([TLS](06-network.md#tls)) |
+| CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
+| CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

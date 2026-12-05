@@ -16,9 +16,10 @@
 //! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES has the attributes each
 //!   connection's client gave in Hello (`shown/attributes.rs`, RULES.md
 //!   D191).
-//! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner alone
-//!   (`shown/server.rs`). Its REFUSED counts the connections refused past
-//!   SERVER.MAX_CONNECTIONS or their user's CONNECTION LIMIT.
+//! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner and a
+//!   holder of MONITOR (`shown/server.rs`). Its REFUSED counts the
+//!   connections refused past SERVER.MAX_CONNECTIONS or their user's
+//!   CONNECTION LIMIT.
 //! * CONNECTIONS and SERVER show the bytes each connection's wire received
 //!   and sent (`shown/traffic.rs`, RULES.md D1488).
 //! * INFORMATION_SCHEMA.STATEMENT_PROGRESS has a row for each node of each
@@ -41,7 +42,7 @@ mod traffic;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use tokio::sync::watch;
 
@@ -54,6 +55,7 @@ use turborel::txn::Stop;
 use turborel::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, Spelled, Value};
 
 use crate::auth::Peer;
+use crate::tls::Tls;
 
 pub(crate) use activity::{time, time_column};
 pub(crate) use attributes::ConnectionAttributes;
@@ -110,6 +112,10 @@ pub(crate) struct Shown {
     /// \[EXTENSION\] When its counts began, as it was made, by the system's
     /// clock (RULES.md D2551).
     pub(crate) started: turborel::system::Since,
+    /// \[EXTENSION\] The TLS of the listeners its database's settings name,
+    /// as it serves, whose client authorities SERVER shows (RULES.md D3525).
+    /// It is held weakly, as the TLS holds the database that holds this.
+    pub(crate) tls: OnceLock<Weak<Tls>>,
 }
 
 /// One more of a count of the server's, while it is held.

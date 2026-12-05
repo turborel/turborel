@@ -387,8 +387,10 @@ given. A program that embeds the database and calls `Database::backup`
 itself is the host, and is not held. INFORMATION_SCHEMA.SERVER shows the
 list the node holds now in its column BACKUP_TARGETS
 ([Monitoring](11-monitoring.md#the-servers-counts)), and
-INFORMATION_SCHEMA.SETTINGS shows it as every setting, VALUE_SOURCE NODE
-once given.
+INFORMATION_SCHEMA.SETTINGS shows it with VALUE_SOURCE NODE once given.
+Each shows the list to the owner and a holder of BACKUP alone, and NULL
+to every other user, a holder of MONITOR among them, as it names where
+backups go. ARCHIVE.TARGET is shown alike.
 
 ## Adding a target
 

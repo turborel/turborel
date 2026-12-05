@@ -6,7 +6,7 @@
 //! (`exec/graph_table/limits.rs`).
 
 use super::builtin::{self, text, whole};
-use super::{Definition, Effect, Key, Kind, OFF, SWITCHES};
+use super::{Definition, Effect, Key, Kind, OFF, SWITCHES, SeenBy};
 
 /// GRAPH.MAX_PATH_LENGTH.
 pub const GRAPH_MAX_PATH_LENGTH: Key = Key(54);
@@ -48,7 +48,7 @@ const COUNT: Kind = Kind::Integer { min: 0, max: MOST };
 /// One setting.
 fn defined((name, kind, default): (&str, Kind, crate::value::Value), doc: &str) -> Definition {
     let (per_session, effect) = SESSION;
-    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned() }
+    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned(), seen_by: SeenBy::Everyone }
 }
 
 /// The settings of graph pattern matching, in the order of their keys.

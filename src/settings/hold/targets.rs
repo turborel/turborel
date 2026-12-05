@@ -5,7 +5,7 @@
 //! widen it (`HOST_ONLY`).
 
 use super::super::builtin::{DATABASE, defined, text};
-use super::super::{Definition, Key, Kind};
+use super::super::{Definition, Key, Kind, SeenBy};
 
 /// BACKUP.TARGETS, after the operator's hold.
 pub const BACKUP_TARGETS: Key = Key(108);
@@ -21,8 +21,10 @@ const TARGETS_LENGTH: usize = 65_536;
 
 /// The setting of the targets allowed.
 pub(super) fn definition() -> Definition {
+    // [EXTENSION] It names where backups may go (RULES.md D3520).
     Definition {
         node: true,
+        seen_by: SeenBy::Backup,
         ..defined(
             ("BACKUP.TARGETS", Kind::Text { max: TARGETS_LENGTH }, text("")),
             DATABASE,
