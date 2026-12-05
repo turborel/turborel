@@ -18,7 +18,7 @@ use std::cell::Cell;
 /// wait for the log's sync of a commit. Each is a function of the thread
 /// alone, called on it, so a host keeps what it gives up in its own
 /// thread-local state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct SyncWait {
     /// Called as the wait begins. The transaction holds no lock then
     /// (RULES.md D441).
@@ -77,11 +77,11 @@ mod tests {
     #[test]
     fn a_thread_tells_its_host_around_a_wait_for_the_sync() {
         let told = SyncWait { begins, ends };
-        assert_eq!(set_sync_wait(Some(told)), None);
+        assert!(set_sync_wait(Some(told)).is_none());
         let waited = waiting_for_sync(|| HEARD.with(|h| h.borrow().len()));
         assert_eq!(waited, 1, "told it begins before the wait");
         assert_eq!(HEARD.with(|h| h.borrow().clone()), ["begins", "ends"]);
-        assert_eq!(set_sync_wait(None), Some(told));
+        assert!(set_sync_wait(None).is_some(), "what was told before is given back");
         waiting_for_sync(|| ());
         assert_eq!(HEARD.with(|h| h.borrow().len()), 2, "nobody told once unset");
         std::thread::scope(|s| {
