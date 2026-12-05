@@ -373,8 +373,7 @@ pub struct Session {
     /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of the
     /// statement running, which a PTF describe component procedure reads.
     compile: RefCell<Option<crate::binder::Compile>>,
-    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators
-    /// (`db/lobs.rs`).
+    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators (`db/lobs.rs`).
     locators: RefCell<lobs::Locators>,
     /// The tables of the INSERTs it ran directly, resolved (`db/write/targets.rs`).
     targets: RefCell<write::Targets>,
