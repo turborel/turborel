@@ -58,6 +58,7 @@ mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
 mod durable;
+mod ended_cursors;
 mod exact_waits;
 mod exports;
 mod expr;

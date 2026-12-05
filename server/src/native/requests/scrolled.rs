@@ -43,6 +43,14 @@ impl Reading {
         }
     }
 
+    /// Whether its transaction ended, which closed it (RULES.md D3680).
+    pub(super) fn ended(&self) -> bool {
+        match self {
+            Reading::Forward(cursor) => cursor.ended(),
+            Reading::Scrolled(scrolled) => scrolled.ended(),
+        }
+    }
+
     /// Whether it is scrollable.
     pub(super) fn scrolls(&self) -> bool {
         matches!(self, Reading::Scrolled(_))
