@@ -491,8 +491,8 @@ relay opening again as it is (D3642). Each try deposes the database and opens it
 replica that fails again before it moves on serves nothing meanwhile.
 A failed driver takes no ticks, but its job still looks at its room each
 run and tells it the group when due, before it tries to start again, so
-the primary judges a member that takes no part by its limit as it now
-stands (D3662).
+the primary judges a member that takes no part by the limit it has,
+raised or lowered while it waits (D3662).
 The job halts a primary whose database stopped taking changes, as a
 hand-over that failed leaves it, and starts it the same way, so its
 group has a writer again. A node of host plug-ins is stopped then, as a
