@@ -152,7 +152,7 @@ mod tests {
         let (pool, file) = pool(2_048);
         let ids: Vec<PageId> = (0..1_600_u32).map(|_| pool.new_page(file).unwrap().0).collect();
         let set_of = |id: &PageId| BufferPool::page_hash(file, id.0).checked_shr(SHIFT).unwrap();
-        let first = ids.first().map(set_of).unwrap();
+        let first = ids.iter().map(set_of).max_by_key(|&set| ids.iter().filter(|&id| set_of(id) == set).count()).unwrap();
         let mates: Vec<u64> = ids.iter().filter(|&id| set_of(id) == first).map(|id| id.0).take(WAYS + 2).collect();
         assert_eq!(mates.len(), WAYS + 2, "pages enough in one set");
         let held: Vec<Arc<[u8]>> = mates.iter().take(WAYS).map(|&id| copy(&pool, file, id).0).collect();

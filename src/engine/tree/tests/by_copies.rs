@@ -52,6 +52,8 @@ fn two_levels(test: &str) -> (BLinkTree, Scratch) {
 #[test]
 fn a_read_through_the_copies_finds_what_a_descent_finds() {
     let (tree, _scratch) = two_levels("by-copies");
+    // The root is copied at its second read unchanged (RULES.md D3705).
+    leaf_of(&tree, 0);
     for k in 0..=LAST + 2 {
         let leaf = leaf_of(&tree, k).0;
         assert_eq!(by_copies(&tree, k), Some(leaf), "key {k}");
