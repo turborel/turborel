@@ -252,7 +252,7 @@ archive's last (`Database::restore_kept`). The database recovers from
 that checkpoint through them alone. The group is made with its log
 beginning at a base just before them (service request CREATEAT, D3601),
 each member's consensus, journal and relay begun there as though the
-records before were delivered and let go. The page node claims the
+records before are delivered and let go. The page node claims the
 group, the claim taking the position after the base, and appends the
 records at their own positions, so the range's log and its checkpoint
 agree. The restore's space is renamed to the range's only then, so a

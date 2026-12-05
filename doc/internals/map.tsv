@@ -881,6 +881,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3426	0c91c80f303d6792	
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3560	05c1b2c35c791943	
+12-replication	decision	D3601		
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -981,6 +982,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3600		
+14-cluster	decision	D3601		
+14-cluster	decision	D3602		
+14-cluster	decision	D3603		
+14-cluster	decision	D3604		
+14-cluster	decision	D3605		
+14-cluster	decision	D3606		
+14-cluster	decision	D3607		
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
