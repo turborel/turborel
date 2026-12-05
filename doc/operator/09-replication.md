@@ -418,8 +418,15 @@ taking part in the same way. The refusal, SQLSTATE 53100, is told as a
 `storage_refused` event and as the job's failure. The replica is started
 again in place as after a full disk, each try waiting twice as long, up
 to 64 ticks, and at once as its STORAGE.MAX_BYTES is raised, which it
-looks at every tick while it waits. Meanwhile a login is refused with
-SQLSTATE 08T02. So a group whose backups met their limits loses its
+looks at every tick while it waits. Once its database's opening again
+has been refused so, a login there is refused with
+SQLSTATE 53100, not 08T02, as the wait lasts until an operator acts. The
+message says the database could not be opened again for want of room
+under STORAGE.MAX_BYTES, and to raise the limit or free files, and the
+job's failure says the same, so the operator sees that the opening
+waits and not only that a spill was refused. A client passes to its
+next host on 53100 and does not wait for this one. Once a try opens the
+database, logins are taken as before. So a group whose backups met their limits loses its
 quorum only until enough of them are given room, with no restart of a
 server. A backup spills as it applies only what passes
 MEMORY.WORK_BYTES, the records of a transaction its group has not yet

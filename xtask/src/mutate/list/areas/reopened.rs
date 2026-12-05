@@ -6,11 +6,21 @@
 //! service it was admitted under has ended; a session's end rolls back
 //! a transaction an unrecoverable error failed a statement of; and a held
 //! database refuses a change as it begins and gives no value it reserved.
+//! A catalog file a switch left half made is removed beside the other as
+//! the catalog opens, and any other file not a block file refuses it
+//! (D3630).
 
 use super::super::{Mutation, Package};
 
+/// The unit test of a catalog file half made beside the other.
+const HALF_MADE: &str = "db::catalog_file::tests::a_half_made_other_file_is_removed";
+/// The unit test of catalog files damaged, still refused.
+const DAMAGED: &str = "db::catalog_file::tests::a_damaged_catalog_file_is_still_refused";
+/// The unit test of a catalog switch killed at each step.
+const KILLED: &str = "db::catalog_file::tests::killed::a_switch_killed_at_each_step_opens_again";
+
 /// Each mechanism taken away, which its test must then fail.
-pub const REOPENED: [Mutation; 8] = [
+pub const REOPENED: [Mutation; 11] = [
     Mutation {
         name: "follow-no-committed-at-open",
         package: Package::Core,
@@ -96,5 +106,35 @@ pub const REOPENED: [Mutation; 8] = [
         replacement: "",
         integration: &["held_writes::a_deposed_database_refuses_a_row_change_before_its_row_is_written"],
         unit: &[],
+    },
+    Mutation {
+        name: "catalog-header-long-half-made-refused",
+        package: Package::Core,
+        breaks: "a catalog file of a header's length a switch left unsynced refuses the catalog, though the other file holds every record",
+        file: "src/db/catalog_file.rs",
+        original: "    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)",
+        replacement: "    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? < HEADER_LEN)",
+        integration: &[],
+        unit: &[HALF_MADE],
+    },
+    Mutation {
+        name: "catalog-unknown-hash-taken-as-half-made",
+        package: Package::Core,
+        breaks: "a catalog file whose header names a hash function not given is removed as half made, not refused",
+        file: "src/db/catalog_file.rs",
+        original: "    if error.code != Code::Corrupt {",
+        replacement: "    if error.code == Code::Io {",
+        integration: &[],
+        unit: &[DAMAGED],
+    },
+    Mutation {
+        name: "catalog-half-made-kept",
+        package: Package::Core,
+        breaks: "a catalog file a switch left half made stays beside the one opened",
+        file: "src/db/catalog_file.rs",
+        original: "        let mut removed = half.map(|(which, _)| which).into_iter().collect::<Vec<_>>();",
+        replacement: "        let mut removed = Vec::new();",
+        integration: &["reopen::a_catalog_switch_killed_early_leaves_the_database_whole"],
+        unit: &[HALF_MADE, KILLED],
     },
 ];

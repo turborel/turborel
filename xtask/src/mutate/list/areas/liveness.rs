@@ -5,16 +5,18 @@
 //! primary whose database stopped taking changes (D1618), unless a change
 //! of members it appended will open its database again (D2941). One
 //! whose database's replay or opening again its storage limit refused is
-//! started again too, at once as the limit is raised (D3640). A state
-//! transfer its limit refused fetches again at once as the limit is
-//! raised and says what it needs (D3660, D3661), and a failed driver still
-//! tells its room (D3662).
+//! started again too, at once as the limit is raised (D3640), and a login
+//! there meets the limit's refusal meanwhile (D3641). A log service
+//! member is started again the same way (D3642). A state transfer its
+//! limit refused fetches again at once as the limit is raised and says
+//! what it needs (D3660, D3661), and a failed driver still tells its room
+//! (D3662).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 16] = [
+pub const LIVENESS: [Mutation; 18] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -64,6 +66,26 @@ pub const LIVENESS: [Mutation; 16] = [
         replacement: "    left.is_zero() || (raised && false)",
         integration: &[],
         unit: &["driver::job::tests::a_try_is_due_once_its_wait_ends_or_the_limit_is_raised"],
+    },
+    Mutation {
+        name: "reopen-refusal-told-as-a-moment",
+        package: Package::Replication,
+        breaks: "a login to a replica whose opening again its storage limit refused meets 08T02, a moment's wait, not the limit's refusal (RULES.md D3641)",
+        file: "src/db/database/service.rs",
+        original: "        if let Some(waiting) = lock_builtin(&self.0.waiting_room).clone() {",
+        replacement: "        if let Some(waiting) = lock_builtin(&self.0.waiting_room).clone().filter(|_| false) {",
+        integration: &["disk_full::backups_refused_a_spill_resume_once_their_limit_is_raised"],
+        unit: &[],
+    },
+    Mutation {
+        name: "log-member-never-remade",
+        package: Package::Replication,
+        breaks: "a log service member whose driver halted of I/O or of its storage limit is never started again (RULES.md D3642)",
+        file: "replication/src/driver/job.rs",
+        original: "        DriverJob::added(db, driver, (every, Some(standby)), Some(remake))",
+        replacement: "        DriverJob::added(db, driver, (every, Some(standby)), Some(remake).filter(|_| false))",
+        integration: &["service::a_member_halted_by_its_storage_limit_serves_again_once_it_has_room"],
+        unit: &[],
     },
     Mutation {
         name: "removal-told-before-retired",

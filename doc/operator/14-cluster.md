@@ -147,6 +147,13 @@ fetches within the limit too, waiting for room rather than stopping,
 and keeps at most an eighth of the limit of each range's journal behind
 its floor.
 
+A range's member on a log node that stops on a failed write of its
+journal, as a full disk or the limit makes it, is started again in place
+from its files, as a replica is
+([Replication](09-replication.md#serving)). It tries
+again, waiting twice as long each time, and rejoins its range's group
+once the disk or the limit leaves room, with no restart of the node.
+
 ## See also
 
 - [Replication](09-replication.md), for the replica groups the log

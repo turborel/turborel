@@ -481,7 +481,11 @@ same way, as when STORAGE.MAX_BYTES refuses a spill file the database
 writes to apply what the group committed or to open again. While it
 waits the job looks at the limit each tick and tries at once as it is
 raised, so a backup that met its limit resumes as soon as it has room
-(D3640). Each try deposes the database and opens it again, so a
+(D3640). Meanwhile a login there meets the limit's refusal, which names
+the remedy, rather than the transient refusal of a reopen, as the wait
+lasts until an operator acts (D3641). A member of the log service on a
+cluster's log node is started again the same way from its files, its
+relay opening again as it is (D3642). Each try deposes the database and opens it again, so a
 replica that fails again before it moves on serves nothing meanwhile.
 A failed driver takes no ticks, but its job still looks at its room each
 run and tells it the group when due, before it tries to start again, so
@@ -757,7 +761,7 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  and D3660 to D3662 in RULES.md, and R-ERR-4.
+  to D3642 and D3660 to D3662 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

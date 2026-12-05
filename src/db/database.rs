@@ -17,7 +17,7 @@ mod slots;
 mod turn;
 
 pub(super) use admitted::Admitted;
-pub use counts::{Counting, DatabaseCounts};
+pub use counts::{Counting, DatabaseCounts, StoreState};
 pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
@@ -116,6 +116,8 @@ struct Shared {
     /// Whether its service is being opened again in place, when no login
     /// is taken (`database/service.rs`).
     reopening: AtomicBool,
+    /// The refusal a login meets while an opening again waits for room (D3641).
+    waiting_room: Mutex<Option<SqlError>>,
     /// Whether its replica was removed from its group, so it stays
     /// retired however often it is opened again in place
     /// (`database/service.rs`, RULES.md D57).
@@ -173,6 +175,7 @@ impl Database {
             service: AtomicU64::new(0),
             mended: Mutex::new(Vec::new()),
             reopening: AtomicBool::new(false),
+            waiting_room: Mutex::new(None),
             retired: AtomicBool::new(false),
             ended: Arc::default(),
             counts: counts::Counts::default(),

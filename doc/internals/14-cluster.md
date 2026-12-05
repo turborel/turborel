@@ -68,7 +68,10 @@ never refused, as a member holds what its group commits. The serving
 member's node admits a client's append against its limit first and
 refuses one with no room as FULL, before the group takes any of it. A
 group's transfer stages through the staging file system and waits for
-room as a replica's does.
+room as a replica's does. A member whose journal write fails all the
+same, of a full disk, halts, and its node's job starts it again in place
+from its files as a replica's does, its relay opening again as it was
+(D3642).
 
 ## 14.3 Writers, syncs and doubt
 
@@ -225,7 +228,7 @@ page node that follows it, and by a compute node started in its place.
 
 ## See also
 
-- Decisions D25, D1621 and D3100 to D3116 in RULES.md.
+- Decisions D25, D1621, D3100 to D3116 and D3642 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `client/src/ranges` for

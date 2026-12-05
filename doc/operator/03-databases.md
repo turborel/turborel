@@ -196,6 +196,17 @@ of them never written, are cut with what follows them, as the system
 may write a file's last pages in any order before the database syncs
 it.
 
+The catalog is kept in `catalog.0` or `catalog.1`. Once the one in use
+holds CATALOG.COMPACT_AFTER_IMAGES images, the next goes alone to the
+other, made anew, and the first is removed once the new one is synced.
+A crash during that switch may leave the new file empty, or shorter
+than a block file's header. Such a file holds nothing yet, and the
+other still holds the whole catalog, so opening removes it and goes on.
+A catalog file found alone that is too short to be a block file, or a
+catalog file longer than that which is not one, is damage, not a switch
+cut short. Opening then fails with SQLCODE -916 naming the file, and
+nothing is removed.
+
 If a sync of the log fails as the database runs, the system may have
 lost what the log held, and a sync tried again may succeed without it.
 So the log syncs nothing more, and the database takes no change until it
@@ -428,6 +439,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-replica`, `turborel-replica-apply`, `turborel-replica-sync` | the database's replica ([Replication](09-replication.md)) |
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
 | `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
+| `turborel-fence` | looking whether a newer opener claimed the database's directory in its store, each STORAGE.FENCE_CHECK_MS ([Files in a store](12-stores.md#files-in-a-store)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in
@@ -748,7 +760,10 @@ The default's owner opens and closes one by
 [OPEN DATABASE](../sql/statements/open-database.md) and
 [CLOSE DATABASE](../sql/statements/close-database.md), and sees each in
 INFORMATION_SCHEMA.DATABASES, its state OPEN, CLOSED, FAILED, OPENING
-or CLOSING, its connections, and why it failed. Closing one ends each of
+or CLOSING, its connections, and why it failed. Of one kept in a store
+its STORE_STATE is HOLDING while it holds its claim and FENCED once a
+newer opener took it, after which the database refuses every statement
+of its own ([Stores](12-stores.md#files-in-a-store)). Closing one ends each of
 its connections first, as END CONNECTION does. A database whose recovery
 fails, as the server starts or as it is opened again, is FAILED, its
 failure told as the `database_failed` event and shown, and the server

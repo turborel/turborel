@@ -1395,6 +1395,8 @@ as the core of its verification approach (§8).
 | D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
 | D3640 | A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised |
+| D3641 | A login to a replica whose opening again STORAGE.MAX_BYTES refused is refused with SQLSTATE 53100, naming the limit and the remedy, until a try opens it |
+| D3642 | A log service member whose driver halts of I/O or of a limit on resources is started again in place from its files by its job |
 | D3660 | A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again |
 | D3661 | A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it |
 | D3662 | A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands |
@@ -1408,7 +1410,11 @@ as the core of its verification approach (§8).
 | D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
 | D3533 | The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation |
 | D3534 | A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own |
+| D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
+| D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
+| D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
+| D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 
 ### The project
 
@@ -42688,6 +42694,58 @@ stands, and once the limits are lifted sees each backup serve, hold every row
 and follow what the primary commits next (`turborel-replication`'s
 `test/disk_full.rs`).
 
+#### D3641. A login to a replica whose opening again STORAGE.MAX_BYTES refused is refused with SQLSTATE 53100, naming the limit and the remedy, until a try opens it
+
+A replica whose database's opening again in place the limit refused is
+started again until a try opens it (D3640). Meanwhile its database is
+being opened again, so a login met 08T02, as during any reopen. That
+state says the wait is a moment's, and a client makes its round of the
+hosts again on it within its connect timeout (D2918). Here the wait
+lasts until an operator raises the limit or frees files, so 08T02 told
+the client and the operator nothing true.
+
+The database now keeps the refusal of the last try to open it again in
+place, if the limit refused it (`Database::note_reopen_refused`), and a
+login while it is being opened again meets that refusal, SQLCODE -918,
+SQLSTATE 53100, the condition of the limit. Its message says the
+database could not be opened again for want of room under
+STORAGE.MAX_BYTES, to raise the limit or free files, and that it is
+tried again, at once as the limit is raised, with the refusal that
+stopped the try. The same error is the try's failure, so the replica's
+apply job tells it as its failure and the driver keeps it, and an
+operator sees that the opening waits, beside the `storage_refused`
+event of the spill. A try that opens the database clears it, so logins
+are taken as before. Any other failure of a try leaves 08T02, as before.
+A session begun before the reopen is still refused with 08006, as any
+is once its database is opened again. A client passes to its next host
+on 53100 and makes no round again for it, so a client of a group finds
+the members that serve. A new SQLSTATE was weighed and not taken, as
+53100 already names the limit's refusal and a program that handles it
+for a change handles it here. The test logs in to each backup while its
+limit stands and is refused with 53100 naming the limit, and logs in
+once the limit is lifted (`turborel-replication`'s
+`test/disk_full.rs`).
+
+#### D3642. A log service member whose driver halts of I/O or of a limit on resources is started again in place from its files by its job
+
+A cluster log node's members of the log service are turned by jobs as a
+replica's driver is (D3101), but were added with nothing to make them
+again. A member whose journal write failed, of a full disk or of a
+limit on resources, halted, and stayed halted until its node was started
+again, so its range's group lost a member, as a replica did before
+D1429 and D3640. The member now gives its job what makes its consensus
+and journal again from its files (`LogMember::remaking`), the journal
+opened as a crash would leave it and the consensus recovering from the
+group, as a member opened from its files does, and the job starts it
+again in place on either failure (`DriverJob::restarting_over`). Its
+relay holds what it was last given and opens again as it is. The relay
+has no limit of its own to look at, so the job tries again as its waits
+end, up to 64 ticks, rather than at once as a limit is raised. The test
+turns a member alone by its job over a disk that refuses as the limit
+does, sees it halt as a claim cannot be written and serve nothing while
+the refusal stands, and once there is room sees it serve and take a
+claim and its sync (`turborel-replication`'s `test/service.rs`).
+
 #### D3660. A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again
 
 A fetch whose staged write STORAGE.MAX_BYTES refuses lets its staging go
@@ -43001,6 +43059,95 @@ and the next statement refused as the connection lost, with nothing
 sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
 at version 1.
 
+#### D3540. A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there
+
+A claimant learned it was fenced only as its next commit found the
+manifest's number taken (D1534). One that committed nothing never
+learned it, and served reads from its cache of a state the newer opener
+had moved past. Now the job `turborel-fence`, asked for as a database
+on a store opens, lists the space's manifests each STORAGE.FENCE_CHECK_MS
+(`Space::confirm`, `Versions::confirm_claim`). A manifest numbered past
+its last commit's is read, and if its epoch is another's the space is
+fenced. One of its own epoch is its own commit, put and not yet taken as
+durable, so the look takes no turn of the commits. The job then asks the
+file manager whether the lock is held, which notes the claim lost
+(D3541), and asks to run no more. While the claim holds it asks again a
+period later, by the setting as it is then.
+
+The period is derived, not measured, as nothing about the database
+moves its best value. It bounds how long an idle claimant may serve a
+read after another claimed its space, and costs one listing a period,
+with a read only when a manifest is past its own. At a second that is
+86,400 listings a day of one prefix, far within what an object store
+serves, and a client moving to the newer opener spends about that long
+connecting and logging in, so few stale reads come past it. Each halving
+of the period doubles the listings for a window that the client's own
+move already spans. The setting takes from a millisecond, for a test or
+an operator who pays for listings to shorten the window, and is the
+database's, read at each look. A compute node of a cluster lists only
+its own manifests past the one it pinned, so its look always holds
+(D3107). The test of the space claims it twice and looks
+(`disk/store/space.rs`), and the integration test opens one store twice
+and waits for the idle first opener to refuse a read
+(`test/integration/store/claims.rs`).
+
+#### D3541. A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt
+
+A fenced claimant refused its writes (D56, D1534) but went on serving
+reads from its cache, so a client that never wrote read a state another
+opener had changed. Its next commit found the manifest's number taken,
+and since a failed sync of the log leaves every commit after it in doubt
+(D441), it was answered SQLCODE -922, SQLSTATE 08007, with the store's
+-915 beneath, though the manual said -915. That answer stays, as a
+failed sync is in doubt whatever its cause, and the manual now says so.
+
+The file manager notes a lock of a file system that keeps versions as a
+store's claim. The claim is found lost by a change the fence refuses, by
+a sync that fails, which then asks the lock's test, or by the fence job
+(D3540). The first finding tells `Event::Fenced`, a warning, once. From
+then on every call of every session is refused as it enters, by one
+flag read on the registry the snapshot holds, with SQLCODE -917 and
+SQLSTATE TBS01, a state of Turborel's class beside a removed member's
+TBR04 (D3331), so a client tells it apart and connects to the newer
+opener. Reads are refused because the cache may hold any page the newer
+opener has since changed, and no read can tell which. The database
+serves nothing until it is stopped, its Information Schema views
+included, as a removed member serves none of its own either. So a
+fenced database is seen by its `fenced` event, the server's log, and,
+when it is served beside a server's default, by the default's
+INFORMATION_SCHEMA.DATABASES, whose STORE_STATE asks the same test as
+SERVER's (D1551). The server's test serves a database on a store beside
+the default, fences it, and reads FENCED there while the fenced
+database's own SERVER read is refused with TBS01
+(`server/test/databases.rs`). A lock of a directory keeps its
+meaning, as a crashed test process's lock taken over leaves the old
+handle's reads to the tests that use them. The integration tests open
+one store twice, commit on the first after the second claimed it, read
+08007, then TBS01 for a read and a write of any session, and the event
+once (`test/integration/store/claims.rs`).
+
+#### D3542. INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed
+
+An operator of a database on a store had no count of what the store
+did, nor of whether the database still held it. SERVER now shows
+STORE_STATE, HOLDING or FENCED, and STORE_CACHE_BYTES,
+STORE_CACHE_HITS, STORE_CACHE_MISSES, STORE_GETS, STORE_PUTS,
+STORE_BYTES_PUT, STORE_LISTS and STORE_DELETES, each NULL off a store.
+The file system wraps its store in `Counted`, each of whose calls adds
+to an atomic of its own with no lock, a cost lost beside the call of the
+store it counts (`disk/store/counts.rs`). The cache counts its hits and
+misses under the lock its find takes already. A put counts
+once its upload is finished, an abandoned one not, and the bytes put are
+those written to uploads. The counts begin as the file system is made
+and are not kept. STORE_STATE asks the lock's test as it is read, so a
+row read as the claim is lost shows FENCED, though no statement runs on
+such a database after, and the default's DATABASES shows it from then
+on (D3541). `Database::counted` gives the same as
+`DatabaseCounts::store` and `store_state`. The unit tests count a
+store's calls and the cache's finds, and the server's test reads the
+columns of a database on a store and of one off it
+(`server/test/shown.rs`).
+
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 
 A staged owner recovery replaces only the owner's verifier its member
@@ -43032,6 +43179,49 @@ The test stops a backup, stages a recovery in its directory, has the
 primary set the owner another password, and starts the backup again
 with ticks long enough that it catches up before its first look
 (`server/test/owner_recovery_replicated.rs`).
+
+#### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
+
+The built-in catalog store writes each image to one of two block files
+and, once that one is full, writes the next alone to the other, made
+anew (D25). The switch makes the new file, writes and syncs its header
+and syncs the directory, appends the image and syncs the file, syncs the
+directory, removes the old file and syncs the directory again. Opening
+took the file whose last record is the later and removed the other, but
+required both to be block files. A process killed after the new file was
+made and before its header was written left it empty, and a crash before
+the header was synced could leave it short or holding zeros. Each open
+after was refused, SQLCODE -916, "too short to be a block file", start
+after start, for a lone database and for a member of a group alike.
+
+A file shorter than a header, or no longer than one and not a block
+file, holds no record. The header is synced before any record is
+appended, so a file whose header did not survive was never given its
+record. The old file is removed only once the new one holds its record
+and is synced with its directory, so while the new file is half made the
+old still holds every record, the last included. So opening, as the
+log's open treats a segment a rotation left half made (D25), now removes
+a catalog file it cannot open as a block file, SQLCODE -916, whose
+length is at most a header's, provided the other file opens. Choosing
+the file to keep is otherwise unchanged. The removal is synced with the
+directory. A file of that kind alone is still refused, since nothing
+then shows it to be the remains of a switch rather than the only copy of
+the catalog damaged. A file longer than a header that is not a block
+file, and a header naming a hash function not given (SQLCODE -910), are
+refused as before and nothing is removed, since a completed new file is
+always longer than a header and could be the newer catalog. The switch
+itself is unchanged, with no rename and no new file name, and the
+catalog's format is unchanged. A test stops the switch at each of its
+steps, as a killed process leaves the files, and opens the catalog
+again. The image before the switch stands until the new file holds the
+switch's image whole, which stands at every later step
+(`db/catalog_file/tests/killed.rs`). Unit tests open a catalog beside
+each half made form of the other file, empty, one byte, a header cut
+short, zeros and a torn header, in either direction, and show the
+refusals (`db/catalog_file/tests.rs`). A database stopped without
+closing beside an empty other catalog file opens with every committed
+row, and an empty catalog file alone is refused
+(`test/integration/reopen.rs`).
 
 ## 2. Project layout
 

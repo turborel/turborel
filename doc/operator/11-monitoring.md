@@ -311,6 +311,12 @@ summed as SERVER is read, so no statement waits on another to count.
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
 | MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
 | POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
+| STORE_STATE | of a database kept on STORAGE.STORE, HOLDING while it holds its claim of its directory in the store, or FENCED once it found a newer opener took it; NULL off a store ([Files in a store](12-stores.md#files-in-a-store)) |
+| STORE_CACHE_BYTES | the bytes the store's cache holds now, what was read and what was written and not yet synced, at most STORAGE.CACHE_BYTES |
+| STORE_CACHE_HITS, STORE_CACHE_MISSES | the chunks and leaves of files the cache found held, and those it read from the store |
+| STORE_GETS, STORE_PUTS | the reads of the store's objects, and the objects put whole |
+| STORE_BYTES_PUT | the bytes written to the objects put |
+| STORE_LISTS, STORE_DELETES | the listings of the store's objects, and the objects removed, by a sweep or a copy dropped |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
