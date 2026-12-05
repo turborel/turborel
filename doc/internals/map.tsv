@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
-04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
+04-execution	tree	src/threads	fb4d30e4cf0681ce	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells; the pool and its morsels stand as told
 05-catalog	chapter	-	dafd89c2ba8a0d2e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -661,7 +661,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3460	ab35af88747dccfe	
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
 10-runtime	decision	D3570	1d951ea18a236e6a	
-10-runtime	decision	D3579	28ff59695c0952d7	
+10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
