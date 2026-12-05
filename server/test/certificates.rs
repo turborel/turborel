@@ -156,7 +156,7 @@ fn the_server_shows_the_client_authorities_it_took() {
     use turborel::plugin::package::crypto::PackageCrypto;
     use turborel::plugin::package::hex;
     use turborel_server::packages::Crypto;
-    let (pki, other) = (pki("authorities-taken"), self::pki("authorities-taken-other"));
+    let (pki, other) = (pki("authorities-taken"), pki("authorities-taken-other"));
     let kept = Kept::default();
     let db = Database::new();
     db.set_diagnostics(Box::new(kept.clone())).unwrap();

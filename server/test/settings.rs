@@ -304,8 +304,8 @@ fn a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it() {
     );
     let shown = |user: &str| rows(&db.session(user), &sql).unwrap();
     for user in ["SYSTEM", "MON", "OP", "REP", "BAK", "DAN"] {
-        let sees = |by: &Option<&str>| user == "SYSTEM" || by.is_some_and(|role| role == user);
-        let mut expected: Vec<String> = LAYOUT.iter().filter(|(_, by)| sees(by)).map(|(n, _)| (*n).to_owned()).collect();
+        let sees = |by: Option<&str>| user == "SYSTEM" || by.is_some_and(|role| role == user);
+        let mut expected: Vec<String> = LAYOUT.iter().filter(|(_, by)| sees(*by)).map(|(n, _)| (*n).to_owned()).collect();
         expected.extend(READABLE.iter().map(|n| (*n).to_owned()));
         expected.sort();
         assert_eq!(shown(user), expected, "{user}");
