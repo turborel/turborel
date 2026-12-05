@@ -255,8 +255,9 @@ The process's soft limit of descriptors bounds its files and its
 connections together. Each database's default bound on its open files is
 a share of what the connections and threads leave, and a connection past
 what the files and threads leave room for is refused as one past the
-limit of connections is, so no descriptor runs out as a client arrives
-(D3703). TCP keepalive finds a machine that is gone without
+limit of connections is, so no descriptor runs out as a client arrives.
+A flush of the pool writes each file's pages together, so a bound below
+the files a flush writes opens each of them once (D3703). TCP keepalive finds a machine that is gone without
 closing anything (D42). A client that closes its side after its requests
 still hears every reply (D234). The server ends its own side the same
 way. Every connection it closes is shut down first and then read a

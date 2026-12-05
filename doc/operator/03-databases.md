@@ -328,7 +328,9 @@ limit itself. Raise it before it starts, with `ulimit -n` up to the
 hard limit in the shell that starts it, or `LimitNOFILE=` in its
 service's unit.
 
-Past FILES.MAX_OPEN, the file used
+A checkpoint, and the flush as a database closes, write each file's
+pages together, so each file they write is opened once whatever the
+bound. Past FILES.MAX_OPEN, the file used
 least recently is closed, and opened again as it is next used. While
 every open file is being read or written, the next waits for one. A file
 the system will not open because the process has no descriptor left is

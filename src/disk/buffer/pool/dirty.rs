@@ -18,6 +18,12 @@
 //! being flushed by a flush that copies it under its latch once the writer
 //! lets go. So it is not looked at again, and writing a page over and over
 //! costs no list work.
+//!
+//! A flush writes the pages by file, and by page within each file, not in
+//! the order they were made dirty. A database past FILES.MAX_OPEN closes
+//! one file to open another, syncing it first if it was written (D56), so
+//! a flush that went from one file to another at each page would pay an
+//! open and a sync for each. By file it opens each once (RULES.md D3703).
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -110,7 +116,12 @@ impl BufferPool {
 
     /// `flush`, and the frames it visited, those listed as made dirty.
     pub(in crate::disk::buffer) fn flush_visiting(&self) -> Result<usize> {
-        let listed = self.dirtied.take();
+        let mut listed = self.dirtied.take();
+        // Written by file and by page within it, so each file's pages go
+        // together (RULES.md D3703). Each frame's page is read once, before
+        // the sort compares any, as other threads may change it (D3690).
+        // One changed meanwhile is still written, out of its place.
+        listed.sort_by_cached_key(|&index| self.frames.get(index).and_then(Frame::key).map(|key| (key.file.0, key.id)));
         for (at, frame) in listed.iter().filter_map(|&index| self.frames.get(index)).enumerate() {
             frame.listed.store(false, Ordering::SeqCst);
             if let Err(e) = self.flush_frame(frame) {
@@ -174,3 +185,7 @@ impl BufferPool {
         }
     }
 }
+
+// Unit tests of a flush's order (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

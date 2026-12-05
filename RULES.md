@@ -44022,6 +44022,20 @@ soft limit of the file's text and size the files and the room over
 limits of 1024, 65536 and 1048576, and an integration test refuses the
 connection past a room of one.
 
+A database past FILES.MAX_OPEN closes a file to open another, syncing it
+first if it was written (D56). A flush of the buffer pool wrote its pages
+in the order they were made dirty, so pages of the data file, the
+catalog and the undo, made dirty in turn, closed and synced one file for
+another at each page. With FILES.MAX_OPEN of 1 read-write transactions at
+16 clients ran at half the rate of the default, 31120 against 61489 a
+second, and the server's stop after took 8 minutes 36 seconds against
+under one. A flush now sorts the frames it visits by file and by page
+within it, each frame's page read once before the sort (D3690), so it
+opens each file it writes once whatever the bound, and writes each
+file's pages in order. A unit test makes pages of two files dirty in
+turn under a bound of one and shows the flush sync one file once, where
+it synced one at each page before (`pool/dirty/tests.rs`).
+
 #### D3704. A look for a client gone returns at once where the system allows, made by the connection's task, so idle threads of the blocking pool retire
 
 Each connection whose request runs had its peer looked at every 100 ms

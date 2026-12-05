@@ -38,11 +38,11 @@ const MSG_PEEK: i32 = 0x2;
 /// socket's mode, as Linux's `<bits/socket.h>` defines it (RULES.md
 /// D3704).
 #[cfg(any(target_os = "linux", target_os = "android"))]
-const MSG_DONTWAIT: Option<i32> = Some(0x40);
+const MSG_DONTWAIT: Option<i32> = Some(0x40_i32);
 /// See the definition for Linux. As the BSDs' and macOS's `<sys/socket.h>`
 /// define it.
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
-const MSG_DONTWAIT: Option<i32> = Some(0x80);
+const MSG_DONTWAIT: Option<i32> = Some(0x80_i32);
 /// See the definition for Linux. None elsewhere, as on Windows.
 #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd")))]
 const MSG_DONTWAIT: Option<i32> = None;

@@ -5,7 +5,8 @@
 //! and the system cache's shares of the limit each lost. Of the
 //! descriptors, the files sized as if no connection held one, the room
 //! for connections unchecked and its refusal named as the limit of
-//! connections. Of the watch, a look that waits in the socket's mode.
+//! connections, and a flush that writes pages in the order they were
+//! made dirty. Of the watch, a look that waits in the socket's mode.
 
 use super::super::super::{Mutation, Package};
 
@@ -20,7 +21,7 @@ const ROOM: &str = "connections::connections_past_the_descriptors_room_are_refus
 
 /// Each default sized of the machine broken alone, and the tests that
 /// fail.
-pub const MACHINE_FIT: [Mutation; 10] = [
+pub const MACHINE_FIT: [Mutation; 11] = [
     Mutation {
         name: "machine-bound-turned",
         package: Package::Core,
@@ -116,9 +117,19 @@ pub const MACHINE_FIT: [Mutation; 10] = [
         package: Package::Server,
         breaks: "a look for a client gone returns at once whatever the socket's mode, so it needs no thread of the blocking pool (RULES.md D3704)",
         file: "server/src/transport/watch.rs",
-        original: "const MSG_DONTWAIT: Option<i32> = Some(0x40);\n",
-        replacement: "const MSG_DONTWAIT: Option<i32> = Some(0);\n",
+        original: "const MSG_DONTWAIT: Option<i32> = Some(0x40_i32);\n",
+        replacement: "const MSG_DONTWAIT: Option<i32> = Some(0_i32);\n",
         integration: &[],
         unit: &["transport::watch::tests::a_look_returns_at_once_whatever_the_socket_waits"],
+    },
+    Mutation {
+        name: "flush-unsorted",
+        package: Package::Core,
+        breaks: "a flush writes each file's pages together, so it opens each file once past FILES.MAX_OPEN (RULES.md D3703)",
+        file: "src/disk/buffer/pool/dirty.rs",
+        original: "        listed.sort_by_cached_key(|&index| self.frames.get(index).and_then(Frame::key).map(|key| (key.file.0, key.id)));\n",
+        replacement: "",
+        integration: &[],
+        unit: &["disk::buffer::pool::dirty::tests::a_flush_opens_each_file_once_past_the_limit"],
     },
 ];
