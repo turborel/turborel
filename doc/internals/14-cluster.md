@@ -248,7 +248,7 @@ each member stopped and its journal removed. A drop not answered by
 every log node is asked again, and every step of it is harmless twice.
 The node's watch reconciles the map with CLUSTER.RANGES and
 CLUSTER.DROP_RANGES when either changes, and the same holds across a
-start, so a range a start no longer names is let go and only a drop
+start, so a range a start leaves out is let go and only a drop
 named removes one (D3744). A compute node and a follower
 ask every log node, every few seconds and whenever their log fails,
 whether one holds their range, and stop once each answers that none
