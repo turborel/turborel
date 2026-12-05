@@ -39517,7 +39517,11 @@ change once its journal holds it durably, as a database alone commits
 once its log does, so it serves writes as one would. It keeps its
 journal, so members are added to it again by the same statement, its
 directory unchanged, and started again it serves alone, whatever its
-settings name.
+settings name. Its primary, as the primary at any change of members, is
+deposed as it enters the epoch the change begins and opened again in
+place (D57), so its sessions are refused (SQLSTATE 08006) and a login
+meanwhile too (08T02), and their clients connect again to the same
+address.
 
 #### D2935. A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time
 
