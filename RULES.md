@@ -1435,6 +1435,7 @@ as the core of its verification approach (§8).
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
+| D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 
 ### The project
 
@@ -43641,6 +43642,36 @@ The test speaks the protocol frame by frame, a scrollable cursor and
 one read forward, each ended by COMMIT, ROLLBACK and a request that ends
 its transaction, each followed by Fetch, Execute and Close
 (`server/test/ended_cursors.rs`).
+
+#### D3690. The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them
+
+Past FILES.MAX_OPEN, the file manager closes an idle file to open
+another, those without writes not yet synced first, each kind by its last
+use, ties by id (D56, D591). It sorted the open files with a key that
+read each file's last use and its unsynced mark from their atomics, and
+the standard library's `sort_by_key` reads the key again at every
+comparison. Other sessions stamp a file's use on each read and write, and
+mark it on each write, while the sort runs. So a file could compare as
+older than another and then as newer than the same one, which is no total
+order, and since Rust 1.81 the standard library's sort panics when it
+finds that. A long load past the bound, sixteen sessions loading a large
+schema at once, hit it in a session's thread. Its open transaction was
+dropped while the panic unwound, which cannot be rolled back then, so its
+tables were marked damaged and the database took no more changes (D1259).
+Below the bound no file is closed and nothing is sorted.
+
+Now each file's key is read once, before the sort compares any
+(`sort_by_cached_key`), and the order is that of the keys so read, each
+file's use as it stood a moment before. The order is otherwise
+unchanged. A use that lands during the sort can leave a file closed that
+was just used, which is opened again on its next use, as any file closed
+for the bound is. A unit test sorts files with a key that changes at each
+read and shows each read once and the order the reads gave, and another
+has sixteen threads read sixty-four files past a bound of four, each
+read stamping a file while another thread's eviction sorts, and all
+finish (`files/tests.rs`). The comparators of the other sorts were read
+for the same fault, a key read from state other threads change while
+the sort runs, and no other was found.
 
 ## 2. Project layout
 
