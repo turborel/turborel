@@ -313,17 +313,21 @@ pub fn seeding() -> Plan {
     plan
 }
 
-/// \[DESIGN\] The faults of `databases`, but no journal lost, the whole
+/// \[DESIGN\] The faults of `databases`, but no journal lost, replicas
+/// crashed at 6 moments in a thousand and down up to 300, the whole
 /// group crashed at once at 2 moments in a thousand, each replica losing
-/// the writes its disk had not made durable, and the log keeping 2048
-/// bytes, so replicas started again fetch the state of others whose
-/// checkpoints differ from theirs (RULES.md D3800). The group must serve
-/// again after each, holding every record it committed.
+/// the writes its disk had not made durable, and the log keeping 256
+/// bytes. So replicas behind fetch the state of others, and replicas
+/// started again find checkpoints that differ from each other's (RULES.md
+/// D3800). The group must serve again after each, holding every record it
+/// committed.
 pub fn whole() -> Plan {
     let mut plan = databases();
     plan.faults.lose_journal = 0;
+    plan.faults.crash = 6;
+    plan.faults.down_moments = 300;
     plan.faults.whole = 2;
-    plan.retain_bytes = 2048;
+    plan.retain_bytes = 256;
     plan
 }
 
