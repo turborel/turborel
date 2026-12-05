@@ -108,7 +108,8 @@ fn a_writers_queries_spread_over_its_followers() {
     one_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)").unwrap();
     let s = one_db.session("APP");
     for first in (0_i64..3_000_i64).step_by(500) {
-        let values: Vec<String> = (first..first + 500_i64).map(|k| format!("({k}, {}, {})", k % 11_i64, (k * 37_i64) % 3_000_i64)).collect();
+        let values: Vec<String> =
+            (first..first + 500_i64).map(|k| format!("({k}, {}, {})", k % 11_i64, (k * 37_i64) % 3_000_i64)).collect();
         s.run(&format!("INSERT INTO R VALUES {}", values.join(", "))).unwrap();
     }
     s.commit().unwrap();
@@ -151,7 +152,7 @@ fn accounts(db: &Database) {
 /// Transfer `n` on `db`, from account n mod `ACCOUNTS` to the next, in one
 /// transaction with its ledger row. Whether its commit was answered.
 fn transfer(db: &Database, n: i64) -> bool {
-    let (from, to) = (n % ACCOUNTS, (n + 1) % ACCOUNTS);
+    let (from, to) = (n % ACCOUNTS, n.wrapping_add(1) % ACCOUNTS);
     let s = db.session("APP");
     let done = s
         .run(&format!("UPDATE A SET BAL = BAL - 1 WHERE K = {from}"))
