@@ -88,7 +88,9 @@ impl LogClient {
     /// # Errors
     ///
     /// SQLCODE -919, SQLSTATE 08006, if no primary answered within the
-    /// wait, or the link failed asking what is not asked again.
+    /// wait, or the link failed asking what is not asked again. SQLCODE
+    /// -919, SQLSTATE 28T02, if a certificate does not bind the group
+    /// (RULES.md D3590).
     pub fn ask(&self, request: &Request, again: bool) -> Result<Answer> {
         let began = self.clock.now();
         loop {
@@ -96,7 +98,7 @@ impl LogClient {
             let asking = self.nodes.get(&node).ok_or_else(|| refused("CLUSTER.LOG_NODES names no log node"))?;
             let failed = match asking.ask(request) {
                 Ok(answer) => {
-                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return Ok(self.answered_by(node, answer)) };
+                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return self.taken(self.answered_by(node, answer)) };
                     let next = named.filter(|n| self.nodes.contains_key(n) && *n != node).unwrap_or_else(|| self.after(node));
                     self.primary.store(next, Ordering::Relaxed);
                     format!("log node {node} serves as no primary of range {}", self.group)
@@ -143,6 +145,16 @@ impl LogClient {
     /// number (RULES.md D3551).
     pub fn links(&self) -> BTreeMap<u32, LinkSeen> {
         self.nodes.iter().map(|(&id, asking)| (id, asking.seen())).collect()
+    }
+
+    /// `answer`, a log node's other than that it serves as no primary, as
+    /// the caller takes it. A range a certificate does not bind is taken by
+    /// no log node, so it is an error, asked of none again (RULES.md D3590).
+    fn taken(&self, answer: Answer) -> Result<Answer> {
+        if let Answer::Refused(Refusal::Unbound(why)) = &answer {
+            return Err(super::bound::unbound(&format!("range {}: {why}", self.group)));
+        }
+        Ok(answer)
     }
 
     /// \[EXTENSION\] What each log node answering holds of the group, by its
@@ -351,7 +363,7 @@ fn short(at: Lsn, through: Lsn) -> SqlError {
 
 fn unexpected(what: &str, answer: &Answer) -> SqlError {
     let why = match answer {
-        Answer::Refused(Refusal::Failed(why) | Refusal::Full(why)) => why.clone(),
+        Answer::Refused(Refusal::Failed(why) | Refusal::Full(why) | Refusal::Unbound(why)) => why.clone(),
         Answer::Refused(Refusal::NoGroup) => "no node holds such a range".to_owned(),
         Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_) | Refusal::Unsettled(_))
         | Answer::Done

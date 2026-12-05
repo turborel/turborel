@@ -181,6 +181,10 @@ pub enum Refusal {
     /// The node's STORAGE.MAX_BYTES leaves no room for the records, so the
     /// group took none of them, saying why (RULES.md D3425).
     Full(String),
+    /// The certificate of the node asking, or of the node asked, binds it
+    /// to other ranges than the request's group, saying which (RULES.md
+    /// D3590).
+    Unbound(String),
 }
 
 /// \[EXTENSION\] An answer of a service link.
@@ -481,6 +485,8 @@ const FAILED: u8 = 4;
 const UNSETTLED: u8 = 5;
 /// No room under the node's limit.
 const FULL: u8 = 6;
+/// A group a certificate does not bind (RULES.md D3590).
+const UNBOUND: u8 = 7;
 
 /// Writes `refusal`.
 fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
@@ -506,6 +512,10 @@ fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
             out.put_u8(FULL);
             out.put_str(why);
         }
+        Refusal::Unbound(why) => {
+            out.put_u8(UNBOUND);
+            out.put_str(why);
+        }
     }
 }
 
@@ -518,6 +528,7 @@ fn refusal(r: &mut Reader<'_>) -> Result<Refusal> {
         NO_GROUP => Refusal::NoGroup,
         FAILED => Refusal::Failed(r.str()?),
         FULL => Refusal::Full(r.str()?),
+        UNBOUND => Refusal::Unbound(r.str()?),
         other => return Err(r.corrupt(&format!("no refusal is of kind {other}"))),
     })
 }

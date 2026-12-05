@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair};
+use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, SanType};
 use turborel::db::Database;
 use turborel::value::Value;
 use turborel_server::settings::{self, TLS, TLS_CERTIFICATE, TLS_KEY};
@@ -137,6 +137,18 @@ pub fn issued(pki: &Pki, name: &str, usages: Usages) -> Identity {
         Usages::Client => vec![ExtendedKeyUsagePurpose::ClientAuth],
         Usages::Both => vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth],
     };
+    signed(pki, name, &params)
+}
+
+/// A certificate for "localhost" `pki`'s authority issued a node of a
+/// cluster, allowing serverAuth and clientAuth as a member's must, its
+/// subject alternative names holding each of `uris` beside the host's
+/// name, as a node bound to ranges presents (RULES.md D3590). Its chain
+/// and key are beside `pki`'s files as `name`.pem and `name`.key.
+pub fn node_certificate(pki: &Pki, name: &str, uris: &[String]) -> Identity {
+    let mut params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth];
+    params.subject_alt_names.extend(uris.iter().map(|uri| SanType::URI(uri.as_str().try_into().unwrap())));
     signed(pki, name, &params)
 }
 

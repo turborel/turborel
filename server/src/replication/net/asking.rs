@@ -33,6 +33,17 @@ pub fn client_tls(db: &Database) -> Result<Option<Arc<ClientConfig>>> {
     Ok(Security::of(db)?.map(|security| Arc::clone(security.connector().config())))
 }
 
+/// \[EXTENSION\] The DER of the certificate `db`'s links present, from
+/// which a node of the cluster reads the ranges it is bound to (RULES.md
+/// D3590), or none if REPLICATION.TLS is OFF.
+///
+/// # Errors
+///
+/// As the member TLS's files are taken.
+pub fn own_certificate(db: &Database) -> Result<Option<Vec<u8>>> {
+    Ok(Security::of(db)?.map(|security| security.own_certificate()))
+}
+
 /// A link, secured or not.
 enum Link {
     Plain(TcpStream),
