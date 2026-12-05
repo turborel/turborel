@@ -138,6 +138,7 @@ mod range_reads;
 mod release_fixes;
 mod remarks;
 mod reopened;
+mod reopened_alone;
 mod retained;
 mod review_fixes;
 mod rewrites;
@@ -365,7 +366,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 44] {
+fn grouping() -> [&'static [Mutation]; 45] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -378,6 +379,7 @@ fn grouping() -> [&'static [Mutation]; 44] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &reopened_alone::REOPENED_ALONE,
         &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,

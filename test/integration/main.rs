@@ -57,6 +57,9 @@ mod kernel_contract;
 /// The suites every log passes, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
+/// A disk that fills and is freed, written once in `support/` for the tests of a replica's disk too (RULES.md R-TEST-10).
+#[path = "../../support/src/full.rs"]
+mod full;
 
 mod array_targets;
 mod arrays;
@@ -133,6 +136,7 @@ mod diagnostics;
 mod direct;
 mod directory_kind;
 mod disk;
+mod disk_filled;
 mod distinct_aggregates;
 mod distinct_methods;
 mod distinct_predicate;

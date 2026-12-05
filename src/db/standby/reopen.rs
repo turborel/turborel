@@ -229,12 +229,15 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
-    /// cannot be taken.
+    /// SQLCODE -910 if it serves, deposed by no group and its changes not
+    /// stopped by a failure of its log nor a try to open it again owed
+    /// (RULES.md D3820), or a checkpoint's or maintenance's turn cannot be
+    /// taken.
     pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<()> {
         let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
+        let stopped = current.tx.stopped_by().is_some() || self.reopen_marked();
+        if current.tx.held().is_none() && !stopped {
+            return Err(api(format!("[DESIGN] RULES.md D57, D3820: a database serving is deposed, or its log failed, before {deed}")));
         }
         let files = self.files()?;
         // No checkpoint nor maintenance of the service ending meanwhile.

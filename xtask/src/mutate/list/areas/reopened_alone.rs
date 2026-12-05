@@ -1,0 +1,99 @@
+//! The mutations of a database kept by no group opened again in place once
+//! its log failed (RULES.md R-TEST-9, D3820, D3821, D3823). Its changes
+//! stopped are what owe the opening again, a try waits for room in its
+//! directory, its job's waits double and begin again after a calm, the
+//! handles of the service ended are fenced, and a database whose log
+//! failed closes as a crash leaves it and gives its directory's lock up.
+
+use super::super::{Mutation, Package};
+
+/// The integration test of a database whose disk filled twice, created and
+/// opened again.
+const ROUNDS: &str = "disk_filled::a_database_whose_disk_filled_opens_again_once_it_has_room";
+/// The integration test of the close of a database whose log failed.
+const CLOSED: &str = "disk_filled::a_database_whose_log_failed_closes_and_gives_its_lock_up";
+
+/// Mechanisms of opening a database again in place whose removal must fail
+/// their tests.
+pub const REOPENED_ALONE: [Mutation; 8] = [
+    Mutation {
+        name: "alone-stop-owes-nothing",
+        package: Package::Core,
+        breaks: "a database whose log failed is never opened again, so it takes no change after its disk is freed",
+        file: "src/db/standby/alone.rs",
+        original: "        Ok(stopped(&st) || self.reopen_marked())",
+        replacement: "        Ok(self.reopen_marked())",
+        integration: &[ROUNDS, "disk_filled::its_job_opens_a_database_again_each_time_its_disk_is_freed"],
+        unit: &[],
+    },
+    Mutation {
+        name: "alone-no-room-tried",
+        package: Package::Core,
+        breaks: "a database is opened again on a full disk, its files given up for a try that fails, so it serves no reads",
+        file: "src/db/standby/alone.rs",
+        original: "        self.has_room()?;\n",
+        replacement: "",
+        integration: &[ROUNDS],
+        unit: &[],
+    },
+    Mutation {
+        name: "alone-waits-not-doubled",
+        package: Package::Core,
+        breaks: "the job tries a database each look however often it failed",
+        file: "src/db/standby/alone.rs",
+        original: "wait: wait.saturating_mul(2).min(most) };",
+        replacement: "wait: wait.min(most) };",
+        integration: &[],
+        unit: &["db::standby::alone::tests::tries_wait_twice_as_long_each_time"],
+    },
+    Mutation {
+        name: "alone-calm-kept-waiting",
+        package: Package::Core,
+        breaks: "the job's wait never begins again after a calm, so a later failure waits as long as the last",
+        file: "src/db/standby/alone.rs",
+        original: "                *tries = Tries::new(now);\n",
+        replacement: "",
+        integration: &[],
+        unit: &["db::standby::alone::tests::waits_begin_again_after_a_calm"],
+    },
+    Mutation {
+        name: "fence-open-unmarked",
+        package: Package::Core,
+        breaks: "a handle of a service ended in place still writes, so an old log's held bytes reach the new log",
+        file: "src/files/fence.rs",
+        original: "            handle.ended.store(true, Ordering::Release);",
+        replacement: "            handle.ended.store(false, Ordering::Release);",
+        integration: &[],
+        unit: &["files::fence::tests::files_open_as_a_service_ends_in_place_change_no_more"],
+    },
+    Mutation {
+        name: "close-stopped-checkpoints",
+        package: Package::Core,
+        breaks: "a database whose log failed tries a checkpoint as it closes, fails, and stays open with its lock held",
+        file: "src/db/checkpoint.rs",
+        original: "        if current.tx.stopped_by().is_some() {\n            return self.close_as_left(&files, &current);\n        }\n",
+        replacement: "",
+        integration: &[CLOSED, "durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered"],
+        unit: &[],
+    },
+    Mutation {
+        name: "close-as-left-keeps-lock",
+        package: Package::Core,
+        breaks: "a database closed as a crash leaves it keeps its directory's lock while a handle lives, so no other opens it",
+        file: "src/db/checkpoint/given_up.rs",
+        original: "        lock(&files.held)?.take();\n",
+        replacement: "",
+        integration: &[CLOSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "close-as-left-syncs",
+        package: Package::Core,
+        breaks: "a database whose log's sync failed syncs its files as it closes, so a commit whose record the failed sync lost becomes durable",
+        file: "src/db/checkpoint/given_up.rs",
+        original: "        current.files.forget_unsynced();\n",
+        replacement: "",
+        integration: &["durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered"],
+        unit: &[],
+    },
+];

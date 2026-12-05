@@ -74,6 +74,31 @@ The session that inserted the row was dropped at the end of its
 statement's line, its transaction committed as SESSION.COMMIT_AT_END
 says ([Appendix C](../appendix/c-settings.md)), so the row was kept.
 
+A write or sync of the log that fails, as on a full disk, stops the
+database's changes until it is opened again
+([Opened again after a full disk](../operator/03-databases.md#opened-again-after-a-full-disk)).
+`reopen_if_stopped` opens it again in place then, the same handle, if
+its directory has room, and tells whether it did. Sessions begun before
+are refused from then on. `reopen_when_stopped` has the database's job
+`turborel-reopen` do so each time, as the server does, run as
+JOBS.POLICY says. `close` closes a database whose log failed as a crash
+leaves it, with no checkpoint, and `close_without_checkpoint` closes any
+so. Either gives the directory up.
+
+```rust
+use turborel::db::Database;
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let dir = std::env::temp_dir().join(format!("turborel-manual-reopen-{}", std::process::id()));
+    let db = Database::open(&dir)?;
+    db.reopen_when_stopped()?;
+    assert!(!db.reopen_if_stopped()?, "its changes go on, so it is left as it is");
+    db.close()?;
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+```
+
 ## Sessions
 
 `Database::schema` runs a `<schema definition>` unchecked, as the
