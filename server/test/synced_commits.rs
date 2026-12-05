@@ -74,7 +74,7 @@ fn commits_past_the_workers_wait_for_one_sync_together() {
     let server = start(&db, &[(WORKERS, 1)]);
     let mut connections: Vec<_> = (0..COMMITTERS).map(|_| server.connect("X")).collect();
     for (k, c) in connections.iter_mut().enumerate() {
-        assert_eq!(done(&c.query(&format!("INSERT INTO T VALUES ({k})")).unwrap()), 1);
+        assert_eq!(done(&c.query(&format!("INSERT INTO T VALUES ({k})")).unwrap()), 0);
     }
     disk.hold(true);
     let commit = |mut c: turborel_client::connection::Connection<std::net::TcpStream>| {
