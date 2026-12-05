@@ -95,7 +95,7 @@ pub fn all(log: &dyn Log, from: Lsn) -> Vec<(Lsn, Vec<u8>)> {
 /// from any position given, and `read_at` one record at a position. `sync`
 /// accepts the positions given and refuses others. `truncate_before` never
 /// removes a record at or after its position, and a position it removed
-/// reads as no record, never a later one. Records appended by threads at
+/// reads as no record, never a later one, and is synced as one durable. Records appended by threads at
 /// once are each read once, each thread's in the order it appended them.
 /// The contract of runs of records follows (`run.rs`).
 pub fn contract(log: &dyn Log) {
@@ -120,6 +120,7 @@ pub fn contract(log: &dyn Log) {
     assert_eq!(log.read_at(positions[30]).unwrap(), Some(record(30)), "still read at the position");
     let removed = log.read_at(positions[0]).unwrap();
     assert!(removed.is_none() || removed == Some(record(0)), "a position removed reads as none, never as a later record");
+    log.sync(positions[0]).unwrap();
     let threads: Vec<Vec<Lsn>> = thread::scope(|s| {
         let appending: Vec<_> = (0..4)
             .map(|t| s.spawn(move || (0..25).map(|n| log.append(format!("thread {t} record {n}").as_bytes()).unwrap()).collect()))
