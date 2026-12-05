@@ -76,6 +76,9 @@ struct Slots {
     free: Vec<usize>,
     hand: usize,
     held: usize,
+    /// The finds of an entry there, and of one not.
+    hits: u64,
+    misses: u64,
 }
 
 impl Slots {
@@ -134,12 +137,28 @@ impl Cache {
     }
 
     /// What is at `place`, marked used.
+    /// A find counts a hit and a miss counts a miss, under the lock the
+    /// find takes, as INFORMATION_SCHEMA.SERVER shows them (RULES.md D3542).
     pub(crate) fn get(&self, place: &Place) -> Option<Cached> {
-        let mut slots = lock_builtin(&self.slots);
-        let n = *slots.at.get(place)?;
-        let slot = slots.entries.get_mut(n)?.as_mut()?;
-        slot.used = true;
-        Some(slot.value.clone())
+        let mut guard = lock_builtin(&self.slots);
+        let slots = &mut *guard;
+        let n = slots.at.get(place).copied();
+        let found = n.and_then(|n| slots.entries.get_mut(n)).and_then(Option::as_mut).map(|slot| {
+            slot.used = true;
+            slot.value.clone()
+        });
+        if found.is_some() {
+            slots.hits = slots.hits.saturating_add(1);
+        } else {
+            slots.misses = slots.misses.saturating_add(1);
+        }
+        found
+    }
+
+    /// The finds it had, and those it missed.
+    pub(crate) fn hits_and_misses(&self) -> (u64, u64) {
+        let slots = lock_builtin(&self.slots);
+        (slots.hits, slots.misses)
     }
 
     /// Keeps `value` at `place`, in place of what was there, and lets
@@ -230,6 +249,18 @@ mod tests {
         assert!(cache.held() <= 300);
         let leaf = Place { leaf: true, ..at(0) };
         assert_ne!(leaf, at(0));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3542. Each find of an entry held counts
+    /// a hit, and each of one not held a miss.
+    #[test]
+    fn the_cache_counts_its_hits_and_misses() {
+        let cache = Cache::new(300);
+        cache.put(at(0), chunk(100));
+        assert!(cache.get(&at(0)).is_some());
+        assert!(cache.get(&at(0)).is_some());
+        assert!(cache.get(&at(1)).is_none());
+        assert_eq!(cache.hits_and_misses(), (2, 1));
     }
 
     /// Verifies: [DESIGN] RULES.md D2521. A cache's bound lowered lets go

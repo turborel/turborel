@@ -329,6 +329,12 @@ summed as SERVER is read, so no statement waits on another to count.
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
 | MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
 | POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
+| STORE_STATE | of a database kept on STORAGE.STORE, HOLDING while it holds its claim of its directory in the store, or FENCED once it found a newer opener took it; NULL off a store ([Files in a store](12-stores.md#files-in-a-store)) |
+| STORE_CACHE_BYTES | the bytes the store's cache holds now, what was read and what was written and not yet synced, at most STORAGE.CACHE_BYTES |
+| STORE_CACHE_HITS, STORE_CACHE_MISSES | the chunks and leaves of files the cache found held, and those it read from the store |
+| STORE_GETS, STORE_PUTS | the reads of the store's objects, and the objects put whole |
+| STORE_BYTES_PUT | the bytes written to the objects put |
+| STORE_LISTS, STORE_DELETES | the listings of the store's objects, and the objects removed, by a sweep or a copy dropped |
 | CLIENT_CA_DIGEST | the SHA-256 of the file of SERVER.TLS_CLIENT_CA as the server's TLS last took it, in hexadecimal as `sha256sum` prints it, or NULL while no client is asked for a certificate ([TLS](06-network.md#tls)) |
 | CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
 | CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
