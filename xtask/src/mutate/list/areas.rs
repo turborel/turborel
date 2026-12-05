@@ -29,6 +29,7 @@ mod cost_model;
 mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
+mod journals;
 mod owner_recovery;
 // The count's mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "count.rs"]
@@ -361,7 +362,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 44] {
+fn grouping() -> [&'static [Mutation]; 45] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -407,6 +408,7 @@ fn grouping() -> [&'static [Mutation]; 44] {
         &histories::CLUSTER,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
+        &journals::JOURNALS,
     ]
 }
 

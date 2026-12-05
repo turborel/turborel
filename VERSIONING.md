@@ -162,7 +162,8 @@ earlier release refuses.
 | Backup manifest (a stream of blocks, its counts u64, RULES.md D1629) | 1 | its head block's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
-| Store object (manifest, chunk tree and its nodes, checkpoint, copy descriptor and branch records, each framed with its kind, its feature sets and an XXH3-64 digest; versions an epoch of 24 bits above a count of 40, RULES.md D1630, D1631; a checkpoint naming each log stream's positions and the highest id and timestamp apart) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT`; `disk/store/manifest.rs` |
+| Store object (manifest, chunk tree and its nodes, checkpoint, copy descriptor and branch records, each framed with its kind, its feature sets and an XXH3-64 digest, a manifest naming the journal acknowledging its space's commits behind the bit `STORE_JOURNALED`, RULES.md D3592; versions an epoch of 24 bits above a count of 40, RULES.md D1630, D1631; a checkpoint naming each log stream's positions and the highest id and timestamp apart) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT`; `disk/store/manifest.rs`; `disk/features.rs`, `STORE_JOURNALED` |
+| Store journal, a space's in a directory of STORAGE.JOURNAL named by the XXH3-64 of its name, holding its id, its lock and a block file log of records of the space's names and of a file's writes (RULES.md D3592) | 1, the block file's | the record's first byte | `disk/store/journal.rs`, `ID`, `LOG`; `disk/store/journal/records.rs`, `NAMES`, `WRITE` |
 
 A log position, kept in records, images and messages, is a segment's
 number in its top 32 bits above a block id in its low 32 (RULES.md
@@ -177,7 +178,9 @@ bits beside the version (RULES.md D1640). A reader refuses a file that
 requires a bit it does not know, naming the file and the bit, and
 passes over an optional one. So a later release adds to a format behind
 a bit, and the format's version stays as it is. Turborel 0.1.0 writes
-both sets empty. A database made before these sets, the log's owner and
+both sets empty, but for a store's manifest put while a local journal
+acknowledges its commits, which requires bit 0, `STORE_JOURNALED`, and
+names the journal and the point it covers (RULES.md D3592). A database made before these sets, the log's owner and
 the page versions were added is refused as such, naming its file
 (RULES.md D1645), and is made again, as the formats changed in place.
 

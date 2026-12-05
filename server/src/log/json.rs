@@ -121,6 +121,12 @@ fn user_changed(json: &mut Json, name: &str, dropped: bool) {
     json.raw("dropped", if dropped { "true" } else { "false" });
 }
 
+/// An index no longer followed from log position `at`, written to `json`.
+fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
+    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
+    json.number("at", at);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -158,10 +164,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.text("message", message);
         }
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
-        Event::IndexUnfollowed { index, at } => {
-            json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-            json.number("at", *at);
-        }
+        Event::IndexUnfollowed { index, at } => index_unfollowed(json, index, *at),
         Event::TlsReloaded { certificate } => json.texts(&[("event", "tls_reloaded"), ("certificate", certificate)]),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => {

@@ -131,3 +131,23 @@ pub(super) fn definitions() -> [Definition; 3] {
         ),
     ]
 }
+
+// Unit tests of the store's settings (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D3596. The journal's defaults are
+    /// their derivations: a flush each second, the fence check's period,
+    /// and a flush asked at a segment of the journal's log, so each lets
+    /// go of whole segments.
+    #[test]
+    fn the_journals_defaults_are_derived() {
+        assert_eq!(JOURNAL_FLUSH_MS, FENCE_CHECK_MS);
+        assert_eq!(JOURNAL_BYTES, i128::from(crate::log::DEFAULT_SEGMENT_SIZE));
+        let [journal, flush, bytes] = journal();
+        assert_eq!(journal.default, text(""));
+        assert_eq!(flush.default, whole(JOURNAL_FLUSH_MS));
+        assert_eq!(bytes.default, count(JOURNAL_BYTES));
+    }
+}

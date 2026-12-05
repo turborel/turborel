@@ -339,6 +339,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBR03 | A hand-over of a replica group's primacy, by ALTER DATABASE REPLICATION PRIMARY TO, is refused, its member no member, this node, or not caught up within a view timeout. The primary serves on. SQLCODE -910 |
 | TBR04 | A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000. SQLCODE -917 |
 | TBS01 | A statement on a database kept in a store whose directory a newer opener took, which it learned by a commit or by its look each STORAGE.FENCE_CHECK_MS. Its database serves nothing, not even a read, until it is stopped. SQLCODE -917 |
+| TBS02 | An opening of a database kept in a store whose newest manifest names a journal that acknowledged commits since, which this opener has not, its STORAGE.JOURNAL empty or another directory. Nothing is changed. It opens with STORAGE.JOURNAL naming the journal's directory, or once `turboreld --discard-journal` gives the journal up by its id. SQLCODE -915 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

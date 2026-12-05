@@ -307,8 +307,8 @@ impl StoredFile {
         }
         bytes.get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
         st.dirty.insert(chunk, Arc::new(bytes));
-        st.size = st.size.max(end);
         st.unjournaled.insert(chunk);
+        st.size = st.size.max(end);
         let past = shared.cache.dirtied(CHUNK_BYTES);
         drop(st);
         #[cfg(feature = "test-hooks")]

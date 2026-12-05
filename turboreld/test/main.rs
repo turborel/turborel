@@ -47,6 +47,7 @@ mod held;
 // The icon is linked into the program on Windows alone (RULES.md D1601).
 #[cfg(windows)]
 mod icon;
+mod journal;
 mod keys;
 // SIGHUP is Unix's.
 #[cfg(unix)]
