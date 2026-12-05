@@ -42873,6 +42873,7 @@ transaction under autocommit, with 08007, and finds the one request sent
 and the next statement refused as the connection lost, with nothing
 sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
 at version 1.
+
 #### D3540. A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there
 
 A claimant learned it was fenced only as its next commit found the
