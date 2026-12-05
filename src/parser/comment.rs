@@ -43,11 +43,18 @@
 use super::Parser;
 use crate::ast::{CommentObject, CommentStatement, SchemaStatement, SqlStatement, TableName};
 use crate::error::Result;
-use crate::lexer::{delim, kw};
+use crate::lexer::{Tok, delim, kw};
 
 /// \[EXTENSION\] The `<non-reserved word>` that begins a `<comment
 /// statement>`.
 pub(super) const COMMENT: &str = "COMMENT";
+
+/// Whether the tokens `first` and `second` begin a `<comment statement>`,
+/// not a query. They do if they are COMMENT, then ON. ON is reserved, and
+/// no table's name is followed by it in a `<joined table>`.
+pub(super) fn begins_comment(first: Option<&Tok>, second: Option<&Tok>) -> bool {
+    matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::ON))) if w == COMMENT)
+}
 
 impl Parser {
     /// Whether a `<comment statement>` begins here, at COMMENT and then ON.

@@ -85,8 +85,8 @@ pub(crate) const MERGE: &str = "MERGE";
 /// followed by one in a `<joined table>`. The others are CALL then a name,
 /// or RETURN [ISO/IEC 9075-2:2023 §16.1, §16.2], as a statement is read
 /// (`at_call`, `at_return`); SIGNAL, RESIGNAL or a label; a locator's
-/// statement; a savepoint's statement [§17.5, §17.6]; and a statement of
-/// backups.
+/// statement; a savepoint's statement [§17.5, §17.6]; a statement of
+/// backups; and \[EXTENSION\] COMMENT then ON (`parser/comment.rs`).
 pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let merge = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::KeyWord(kw::INTO | kw::WITH))) if w == MERGE);
     let call = matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::Identifier(_) | Tok::KeyWord(_))) if w == CALL);
@@ -105,6 +105,7 @@ pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -
         || super::locators::begins_locator_statement(first, second)
         || super::savepoints::begins_savepoint_statement(first, second)
         || super::backup::begins_backup_statement(first, second)
+        || super::comment::begins_comment(first, second)
 }
 
 impl Parser {

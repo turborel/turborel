@@ -192,7 +192,7 @@ fn a_remark_goes_with_its_object_and_follows_a_rename() {
     ];
     committed(&db, "ANN", &remarked);
     committed(&db, "ANN", &["COMMENT ON INDEX IX IS 'ix'"]);
-    committed(&db, "ANN", &["DROP TABLE LOOSE", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK", "CREATE ROLE CLERK"]);
+    committed(&db, "ANN", &["DROP TABLE LOOSE RESTRICT", "CREATE TABLE LOOSE (K INTEGER)", "DROP ROLE CLERK", "CREATE ROLE CLERK"]);
     assert_eq!(remark(&db, "ANN", "TABLES WHERE TABLE_NAME = 'LOOSE'"), ["-"], "LOOSE made again");
     assert_eq!(remark(&db, "ANN", "APPLICABLE_ROLES WHERE ROLE_NAME = 'CLERK'"), ["-"], "CLERK made again");
     db.session("ANN").run("DROP INDEX IX").unwrap();
@@ -256,7 +256,7 @@ fn remarks_are_kept_through_a_crash_a_checkpoint_and_a_close() {
     db.checkpoint().unwrap();
     let after = ["COMMENT ON COLUMN T.V IS NULL", "COMMENT ON ROLE CLERK IS 'clerks'", "COMMENT ON DATABASE TURBOREL IS 'shop'"];
     committed(&db, "ANN", &after);
-    committed(&db, "ANN", &["CREATE TABLE GONE (K INTEGER)", "COMMENT ON TABLE GONE IS 'x'", "DROP TABLE GONE"]);
+    committed(&db, "ANN", &["CREATE TABLE GONE (K INTEGER)", "COMMENT ON TABLE GONE IS 'x'", "DROP TABLE GONE RESTRICT"]);
     drop(db);
     let want = ["the table", "-", "clerks", "bob", "shop"];
     let (db, _) = crate::common::reopened_after_crash(&dir);

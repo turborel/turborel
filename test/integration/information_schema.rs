@@ -48,7 +48,8 @@ fn catalog() -> Database {
 /// default, nullability and data type. A character string has its length,
 /// length in octets and character set. An exact numeric is of decimal
 /// precision and an approximate one of binary precision. Each type is
-/// named as written.
+/// named as written. TABLES ends in \[EXTENSION\] REMARKS (RULES.md
+/// D3585).
 #[test]
 fn tables_and_columns_are_described_21_2_7() {
     let db = catalog();
@@ -105,6 +106,7 @@ fn tables_and_columns_are_described_21_2_7() {
             "10|IS_INSERTABLE_INTO|CHARACTER VARYING|32767",
             "11|IS_TYPED|CHARACTER VARYING|32767",
             "12|COMMIT_ACTION|CHARACTER VARYING|32767",
+            "13|REMARKS|CHARACTER VARYING|32767",
         ]
     );
 }

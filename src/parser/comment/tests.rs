@@ -20,14 +20,17 @@ fn object(text: &str) -> CommentObject {
     parsed(text).0.object
 }
 
+/// Whether an object is of one kind.
+type Is = fn(&CommentObject) -> bool;
+
 /// The schema and name `name` was written with.
 fn named(name: &TableName) -> (Option<&str>, &str) {
     (name.auth.as_deref(), name.ident.as_str())
 }
 
-/// Verifies: [EXTENSION] RULES.md D3580. Each kind of `<commented
-/// object>` is read as its own, with the names written, a schema's
-/// written or not, and a `<character string literal>` or NULL as its
+/// Verifies: [EXTENSION] RULES.md D3580. A table, a view and a schema
+/// are each read as their own kind of `<commented object>`, with the
+/// names written, a schema's written or not, and a `<character string literal>` or NULL as its
 /// `<comment text>`. The statement keeps its whole text, as the log
 /// writes it.
 #[test]
@@ -39,13 +42,25 @@ fn each_commented_object_is_read() {
     assert_eq!(parsed("COMMENT ON VIEW V IS ''").0.text.as_deref(), Some(""));
     assert!(matches!(object("COMMENT ON VIEW V IS 'x'"), CommentObject::View(v) if named(&v) == (None, "V")));
     let schema = object("COMMENT ON SCHEMA C.S IS 'x'");
-    assert!(matches!(schema, CommentObject::Schema { catalog: Some(c), name, .. } if c == "C" && name == "S"));
+    assert!(matches!(schema, CommentObject::Schema { catalog: Some(cat), name, .. } if cat == "C" && name == "S"));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3580. A column, and a constraint on
+/// a table or a domain, are each read with their parts.
+#[test]
+fn each_object_of_parts_is_read() {
     assert!(matches!(object("COMMENT ON COLUMN T.A IS 'x'"), CommentObject::Column(t, a) if named(&t) == (None, "T") && a == "A"));
     assert!(matches!(object("COMMENT ON COLUMN S.T.A IS 'x'"), CommentObject::Column(t, a) if named(&t) == (Some("S"), "T") && a == "A"));
     let on_table = object("COMMENT ON CONSTRAINT K ON S.T IS 'x'");
     assert!(matches!(on_table, CommentObject::TableConstraint(k, t) if k.ident == "K" && named(&t) == (Some("S"), "T")));
     let on_domain = object("COMMENT ON CONSTRAINT K ON DOMAIN D IS 'x'");
     assert!(matches!(on_domain, CommentObject::DomainConstraint(k, d) if k.ident == "K" && d.ident == "D"));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3580. A routine is read by its
+/// specific name or by its name and its parameters' types.
+#[test]
+fn a_routine_is_read_by_either_designator() {
     let routine = object("COMMENT ON SPECIFIC FUNCTION S.F_1 IS 'x'");
     assert!(matches!(routine, CommentObject::Routine(d) if d.specific && d.routine_type == RoutineType::Function && d.name.ident == "F_1"));
     let procedure = object("COMMENT ON PROCEDURE P (INTEGER) IS 'x'");
@@ -56,7 +71,7 @@ fn each_commented_object_is_read() {
 /// their own, each with its name.
 #[test]
 fn each_kind_named_by_its_words_is_read() {
-    let by_name: [(&str, fn(&CommentObject) -> bool); 13] = [
+    let by_name: [(&str, Is); 13] = [
         ("ASSERTION", |o| matches!(o, CommentObject::Assertion(_))),
         ("DOMAIN", |o| matches!(o, CommentObject::Domain(_))),
         ("COLLATION", |o| matches!(o, CommentObject::Collation(_))),
@@ -78,7 +93,7 @@ fn each_kind_named_by_its_words_is_read() {
     for words in ["MODEL", "EMBEDDING MODEL", "EXTERNAL MODEL"] {
         assert!(matches!(object(&format!("COMMENT ON {words} M IS 'x'")), CommentObject::Model(m) if m.ident == "M"), "{words}");
     }
-    let by_identifier: [(&str, fn(&CommentObject) -> bool); 5] = [
+    let by_identifier: [(&str, Is); 5] = [
         ("INDEX", |o| matches!(o, CommentObject::Index(n, _) if n == "N")),
         ("EXTENSION", |o| matches!(o, CommentObject::Extension(n, _) if n == "N")),
         ("ROLE", |o| matches!(o, CommentObject::Role(n, _) if n == "N")),
@@ -113,4 +128,16 @@ fn what_is_no_comment_statement_is_refused() {
     }
     let named_comment = Parser::new("DELETE FROM COMMENT WHERE COMMENT = 1").and_then(|mut p| p.sql_statement());
     assert!(named_comment.is_ok(), "{named_comment:?}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3580. COMMENT then ON begins a
+/// statement a word begins, so a direct or prepared statement reads it as
+/// one and not as a query. COMMENT alone, or before another word, does
+/// not.
+#[test]
+fn comment_on_begins_a_word_statement() {
+    let comment = Tok::Identifier(COMMENT.to_owned());
+    assert!(crate::parser::begins_word_statement(Some(&comment), Some(&Tok::KeyWord(kw::ON))));
+    assert!(!crate::parser::begins_word_statement(Some(&comment), Some(&Tok::KeyWord(kw::TABLE))));
+    assert!(!crate::parser::begins_word_statement(Some(&comment), None));
 }
