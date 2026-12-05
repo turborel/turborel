@@ -94,7 +94,7 @@ impl Driver {
         let reopening = core.pending.iter().any(|e| matches!(e, Effect::Stop | Effect::Restart));
         // A hand-over waiting, or a reconfiguration whose epoch ends the
         // service, opens the database again (RULES.md D2941).
-        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured;
+        let waiting = matches!(core.handed, super::Handed::Waiting) || core.reconfigured.is_some();
         let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !waiting && !reopening;
         drop(core);
         if stuck {
@@ -138,7 +138,7 @@ impl Core {
         self.source = None;
         self.failed = None;
         self.handed = super::Handed::Idle;
-        self.reconfigured = false;
+        self.reconfigured = None;
         self.gate.caught_up();
         self.gate_reads();
         self.count_held();
