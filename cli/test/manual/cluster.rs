@@ -114,7 +114,8 @@ fn the_cluster_examples_run_as_printed() {
     let pages = started(page_db, Some(&scratch.path("pages")), &runtime);
     owned(&pages.db);
     let open = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE STATE = 'SERVING'";
-    assert!(eventually(|| table(&pages.db, open) == ["1"]), "the page node opens range 1");
+    let failure = |node: &Node| if let Node::Pages(kept) = node { kept.failure(1) } else { None };
+    assert!(eventually(|| table(&pages.db, open) == ["1"]), "the page node opens range 1: {:?}", failure(&pages.node));
     let given = [(ROLE, COMPUTE), (ADDRESS, COMPUTE_ADDRESS), (LOG_NODES, log_nodes.as_str()), (PAGE_NODES, listen.as_str())];
     let compute = started(configured(&given), None, &runtime);
     owned(&compute.db);
