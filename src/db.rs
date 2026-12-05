@@ -193,7 +193,6 @@ pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
 };
 pub(crate) use users::{logged, put_logged, statement_log_change};
-
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
@@ -208,6 +207,7 @@ pub use session::TransactionMode;
 pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
 pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
+pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_member_file, recorded_kind};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,

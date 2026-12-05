@@ -31,7 +31,7 @@ use crate::backup::timeline::{self, Ancestry, Lineage};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
 use crate::db::formats::FileFormats;
 use crate::db::image::Image;
-use crate::db::{Database, OpenOptions, StorePlace, api};
+use crate::db::{Database, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::{FileLogOptions, Lsn};
@@ -194,6 +194,9 @@ impl Database {
             self.planned(options, &target, archive.as_ref())?;
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
+        // [EXTENSION] RULES.md D3670. A restored database is kept by no
+        // group, and its directory says so before it holds anything.
+        record_member_file(&**fs, staged, STANDALONE)?;
         for file in &newest.files {
             assemble(&target, (&chain, file), (&**fs, &place_of(staged, &file.within)), &reading)?;
         }

@@ -100,15 +100,17 @@ fn a_change_its_new_members_could_not_join_is_refused() {
     assert!(out.contains(&Output::Assigned(Lsn(5000))), "{out:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2932. A directory whose log holds three
-/// records, made a group's through position 9000, holds the journal in
-/// `log/`, its records beginning after 8999, and names its member in its
-/// member file. Nothing is left set aside or staged. Settled as its node
-/// starts, it gives that member.
+/// Verifies: [EXTENSION] RULES.md D2932, D3670. A directory whose log
+/// holds three records, its member file recording a database kept alone,
+/// made a group's through position 9000, holds the journal in `log/`, its
+/// records beginning after 8999, and its member file names its member in
+/// place of that record. Nothing is left set aside or staged. Settled as
+/// its node starts, it gives that member.
 #[test]
 fn a_directory_made_a_group_holds_the_journal_and_names_its_member() {
     let scratch = Scratch::new("grouped-directory");
     log_of_three(&scratch.path("log"));
+    std::fs::write(scratch.path(MEMBER_FILE), "standalone\n").unwrap();
     let fs = os();
     let formats = FileFormats::of(crc32c());
     let place = StorePlace::new(&fs, &scratch.dir, &formats);
@@ -116,7 +118,7 @@ fn a_directory_made_a_group_holds_the_journal_and_names_its_member() {
     let (log, _) = FileLog::open(os(), &scratch.path("log"), &[crc32c()], &[], FileLogOptions::default()).unwrap();
     let (_, recovered) = LogJournal::open(Arc::new(log)).unwrap();
     assert_eq!((recovered.first, recovered.records.len()), (Lsn(8999), 0));
-    assert!(!scratch.path("log.alone").exists() && !scratch.path("log.group").exists());
+    assert!(!scratch.path("log.alone").exists() && !scratch.path("log.group").exists() && !scratch.path("member.staged").exists());
     assert_eq!(std::fs::read_to_string(scratch.path(MEMBER_FILE)).unwrap(), "3=localhost:7423\n");
     assert_eq!(settle(&*fs, &scratch.dir).unwrap(), Some(me()));
 }
@@ -125,10 +127,12 @@ fn a_directory_made_a_group_holds_the_journal_and_names_its_member() {
 /// aside and before the member file was written leaves a journal in
 /// `log/` and the log in `log.alone/`. Settled as the node starts, the log
 /// is put back, its three records whole, and the directory names no
-/// member, so the database opens alone as it was. A crash after the member
-/// file was written leaves the log set aside, and settling removes it and
-/// gives the member. A member file not `number=host:port` is refused
-/// (-910).
+/// member, so the database opens alone as it was, whether it has no member
+/// file or one recording a database kept alone (RULES.md D3670). A crash
+/// after the member file was written leaves the log set aside, and
+/// settling removes it and gives the member. A member file recording a
+/// member its settings name gives none. A member file not
+/// `number=host:port` is refused (-910).
 #[test]
 fn a_crash_part_way_is_settled_as_the_node_starts() {
     let scratch = Scratch::new("grouped-crash");
@@ -139,6 +143,17 @@ fn a_crash_part_way_is_settled_as_the_node_starts() {
     assert_eq!(settle(&*fs, &scratch.dir).unwrap(), None);
     assert_eq!(records_at(&scratch.path("log")), [b"one".to_vec(), b"two".to_vec(), b"six".to_vec()]);
     assert!(!scratch.path("log.alone").exists() && !scratch.path("log/stray").exists());
+
+    std::fs::write(scratch.path(MEMBER_FILE), "standalone\n").unwrap();
+    std::fs::rename(scratch.path("log"), scratch.path("log.alone")).unwrap();
+    log_of_three(&scratch.path("log"));
+    std::fs::write(scratch.path("log/stray"), b"a journal cut short").unwrap();
+    assert_eq!(settle(&*fs, &scratch.dir).unwrap(), None, "a database kept alone");
+    assert_eq!(records_at(&scratch.path("log")), [b"one".to_vec(), b"two".to_vec(), b"six".to_vec()]);
+    assert!(!scratch.path("log.alone").exists() && !scratch.path("log/stray").exists());
+
+    std::fs::write(scratch.path(MEMBER_FILE), "member\n").unwrap();
+    assert_eq!(settle(&*fs, &scratch.dir).unwrap(), None, "a member its settings name");
 
     log_of_three(&scratch.path("log.alone"));
     std::fs::write(scratch.path(MEMBER_FILE), "3=localhost:7423\n").unwrap();

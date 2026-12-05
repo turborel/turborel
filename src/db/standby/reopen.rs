@@ -69,8 +69,12 @@ impl Database {
     ///
     /// As `open_files`; SQLCODE -900, SQLSTATE TBR02, if it holds a table
     /// keeping state outside its directory and log, which no state transfer
-    /// carries (RULES.md D57): it is then deposed.
+    /// carries (RULES.md D57): it is then deposed. SQLCODE -910 if its
+    /// member file records a database kept by no group (RULES.md D3670).
     pub fn open_following(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Lsn> {
+        // [EXTENSION] RULES.md D3670. Before its files are looked at, or
+        // cleared below, a directory holding a database kept alone is refused.
+        self.directory_awaited(&**fs, dir, Mode::Follow)?;
         if self.log_lost(fs, dir)? {
             super::import::clear_state_files(&**fs, dir)?;
         }

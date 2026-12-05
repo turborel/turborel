@@ -521,7 +521,8 @@ fn a_login_while_a_database_is_made_a_group_is_told_to_connect_again() {
 /// no group whose node's settings leave its links' TLS unnamed is refused
 /// the statement (SQLCODE -910), and so is one naming three members, as
 /// two added at once could not join. Nothing of it changes. Its sessions go on,
-/// it takes writes, and its directory names no member. A database no
+/// it takes writes, and its directory's member file records it still a
+/// database kept alone (RULES.md D3670). A database no
 /// server offered a group is refused it as kept by no group (-910), and a
 /// list malformed is refused for its form (-103).
 #[test]
@@ -537,7 +538,8 @@ fn a_database_that_cannot_be_grouped_is_left_as_it_was() {
     let three = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
     assert_eq!(owner.run(&three).err().map(|e| e.code), Some(Code::Api), "two members added at once could not join");
     assert!(grown.lock().unwrap().is_none());
-    assert!(!scratch.path("node1").join(turborel_replication::grouped::MEMBER_FILE).exists());
+    let member_file = scratch.path("node1").join(turborel_replication::grouped::MEMBER_FILE);
+    assert_eq!(std::fs::read_to_string(member_file).unwrap(), "standalone\n", "still a database kept alone (RULES.md D3670)");
     let s = db.session("Y");
     s.run("INSERT INTO T VALUES (3)").unwrap();
     s.commit().unwrap();
