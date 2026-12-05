@@ -182,6 +182,13 @@ impl ServiceLog {
         self.epoch.load(Ordering::Acquire)
     }
 
+    /// \[EXTENSION\] Through where it knows the group committed, asking
+    /// no log node, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it (RULES.md
+    /// D3552).
+    pub fn known_committed(&self) -> Lsn {
+        Lsn(self.committed.load(Ordering::Acquire))
+    }
+
     /// Notes the group committed through `through`, letting go the records
     /// held before it.
     fn committed_through(&self, through: Lsn) {

@@ -121,6 +121,12 @@ fn user_changed(json: &mut Json, name: &str, dropped: bool) {
     json.raw("dropped", if dropped { "true" } else { "false" });
 }
 
+/// \[EXTENSION\] The TLS files taken again, the chain's file and the
+/// digest of the authorities taken (RULES.md D3525), written to `json`.
+fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
+    json.texts(&[("event", "tls_reloaded"), ("certificate", certificate), ("ca_digest", ca_digest)]);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -161,7 +167,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "index_unfollowed"), ("index", index)]);
             json.number("at", *at);
         }
-        Event::TlsReloaded { certificate } => json.texts(&[("event", "tls_reloaded"), ("certificate", certificate)]),
+        Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => {
             json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
@@ -304,6 +310,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
+        ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);
@@ -313,6 +320,16 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
         ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
+}
+
+/// \[DESIGN\] The fields of a state transfer refused room by
+/// STORAGE.MAX_BYTES, fetched `from` a member, of an export of `bytes`
+/// that a limit of `needs` admits (RULES.md D3661).
+fn transfer_refused(json: &mut Json, from: u32, (bytes, needs): (u64, u64)) {
+    numbered(json, "transfer_refused", ("from", u64::from(from)));
+    json.number("bytes", bytes);
+    json.number("needs", needs);
+    json.text("sqlstate", SqlState::DISK_FULL.as_str());
 }
 
 /// The fields of a replica's change `change` that names a log position.

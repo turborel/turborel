@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 use super::files::{DatabaseFiles, LOCK};
 use super::image::Image;
-use super::stores::MEMBER_FILE;
+use super::stores::{MEMBER_FILE, MEMBER_STAGED};
 use super::{Database, api};
 use crate::bytes::{Put, Reader};
 use crate::disk::io::{DiskFile, OpenMode, walk};
@@ -71,10 +71,14 @@ pub const ALONE_REQUEST: &str = "alone";
 /// directory (RULES.md D3510). Each names the node, holds its secrets or
 /// asks it to do something as it starts, so an export leaves it behind,
 /// and neither a backup nor a member installing the export takes it.
-/// They are the lock, the member file (RULES.md D2932), the node's
-/// certificates and key, a database's own configuration file, and the
-/// requests an offline command stages on a member and their outcome.
-pub const NODE_FILES: [&str; 7] = [LOCK, MEMBER_FILE, TLS_DIRECTORY, OWN_CONFIG, OWNER_RECOVERY_REQUEST, OUTCOME_FILE, ALONE_REQUEST];
+/// They are the lock, the member file and its staged write (RULES.md
+/// D2932, D3670), the node's certificates and key, a database's own
+/// configuration file, and the requests an offline command stages on a
+/// member and their outcome. The member file says what its own directory
+/// holds, so a restore writes its own and a member installing the export
+/// keeps its own.
+pub const NODE_FILES: [&str; 8] =
+    [LOCK, MEMBER_FILE, TLS_DIRECTORY, OWN_CONFIG, OWNER_RECOVERY_REQUEST, OUTCOME_FILE, ALONE_REQUEST, MEMBER_STAGED];
 
 /// Whether `within`, a path within a database's directory, is of its
 /// node's own (`NODE_FILES`).

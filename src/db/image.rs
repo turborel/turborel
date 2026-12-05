@@ -45,7 +45,8 @@
 //!         protected users u32, each user (str),
 //!         statement logs u32, each user (str), statement log entries
 //!           u32, each position u64, entry (`db/users/statement_log.rs`),
-//!         wide future privileges (`catalog/future.rs`)
+//!         wide future privileges (`catalog/future.rs`),
+//!         remarks (`catalog/comments.rs`)
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
@@ -60,8 +61,9 @@
 //! protects after those (`db/users/protected.rs`, RULES.md D3063), then
 //! the users whose log of statements is on and the log's entries, from
 //! whose `through` on a record of the log is replayed into it (RULES.md
-//! D2985), and last the privileges on the future objects of every schema
-//! or of the schemas one identifier owns (RULES.md D3257). Each section that may be missing reads as none when
+//! D2985), then the privileges on the future objects of every schema
+//! or of the schemas one identifier owns (RULES.md D3257), and last the
+//! remarks COMMENT ON set (RULES.md D3582). Each section that may be missing reads as none when
 //! the image ends before it, so an image of each earlier shape, written
 //! before any of them or before those after any one, reads whole.
 //!
@@ -190,6 +192,7 @@ impl Image {
         let (logs, entries) = &self.snapshot.statement_logs;
         crate::db::users::put_kept(&mut out, logs, entries);
         crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
+        crate::catalog::comments::put_comments(&mut out, &self.snapshot.comments);
         Ok(out)
     }
 
@@ -275,6 +278,7 @@ impl Image {
         snapshot.protected = crate::db::users::protected_users(&mut r)?;
         snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
+        snapshot.comments = crate::catalog::comments::comments(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -343,8 +347,8 @@ mod tests {
 
     /// The sections at an image's end, sign-ins, default roles, future
     /// privileges of one schema, certificate cutoffs, protected users, logs
-    /// of statements and future privileges of many schemas, each kept with
-    /// one of its kind.
+    /// of statements, future privileges of many schemas and remarks, each
+    /// kept with one of its kind.
     fn tail() -> Image {
         let mut kept = image(true);
         let s = &mut kept.snapshot;
@@ -366,13 +370,15 @@ mod tests {
             rows: 0,
         };
         s.statement_logs = (vec!["BOB".into()], vec![(70, std::sync::Arc::new(entry))]);
+        let on = crate::catalog::CommentKey::unqualified(crate::catalog::CommentKind::User, "ANN");
+        s.comments.set(on, Some("the clerk"));
         kept
     }
 
     /// The bytes of each section at `kept`'s end, in the order written.
-    fn tail_lengths(kept: &Image) -> [usize; 7] {
+    fn tail_lengths(kept: &Image) -> [usize; 8] {
         let s = &kept.snapshot;
-        let mut sections = [(); 7].map(|()| Vec::new());
+        let mut sections = [(); 8].map(|()| Vec::new());
         crate::db::users::put_sign_ins(&mut sections[0], &s.sign_ins);
         crate::db::users::put_default_roles(&mut sections[1], &s.default_roles);
         crate::catalog::future::put_future_grants(&mut sections[2], &s.future);
@@ -380,29 +386,31 @@ mod tests {
         crate::db::users::put_protected_users(&mut sections[4], &s.protected);
         crate::db::users::put_kept(&mut sections[5], &s.statement_logs.0, &s.statement_logs.1);
         crate::catalog::future::put_wide_future_grants(&mut sections[6], &s.future);
+        crate::catalog::comments::put_comments(&mut sections[7], &s.comments);
         sections.map(|section| section.len())
     }
 
     /// Whether each section at the end of `s`'s image holds anything, in
     /// the order written.
-    fn held(s: &Snapshot) -> [bool; 7] {
+    fn held(s: &Snapshot) -> [bool; 8] {
         let future = s.future.iter().any(|g| g.scope.schema().is_some());
         let wide = s.future.iter().any(|g| g.scope.schema().is_none());
         let (cutoffs, protected, logs) = (!s.cutoffs.is_empty(), !s.protected.is_empty(), !s.statement_logs.0.is_empty());
-        [!s.sign_ins.is_empty(), !s.default_roles.is_empty(), future, cutoffs, protected, logs, wide]
+        [!s.sign_ins.is_empty(), !s.default_roles.is_empty(), future, cutoffs, protected, logs, wide, !s.comments.is_empty()]
     }
 
     /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731, D2981, D2985,
-    /// D3022, D3037, D3063, D3257. How each user signs in, each user's
-    /// default role, the privileges on one schema's future objects, each
-    /// user's certificate cutoff, the users the owner protects, whose log
-    /// of statements is on with the log's entries, and the privileges on
-    /// many schemas' future objects, are kept at an image's end in that
-    /// order and read back. An image that ends before any of them,
-    /// as one of each earlier shape does, reads whole, with those it holds
-    /// as written and none of the rest, so its users sign in as their
-    /// verifiers say, have no default role, no future privileges, refuse no
-    /// certificate by its time, have no protection and no log.
+    /// D3022, D3037, D3063, D3257, D3582. How each user signs in, each
+    /// user's default role, the privileges on one schema's future objects,
+    /// each user's certificate cutoff, the users the owner protects, whose
+    /// log of statements is on with the log's entries, the privileges on
+    /// many schemas' future objects, and the remarks, are kept at an
+    /// image's end in that order and read back. An image that ends before
+    /// any of them, as one of each earlier shape does, reads whole, with
+    /// those it holds as written and none of the rest, so its users sign in
+    /// as their verifiers say, have no default role, no future privileges,
+    /// refuse no certificate by its time, have no protection and no log,
+    /// and nothing has a remark.
     #[test]
     fn an_image_keeps_its_tail_and_reads_each_earlier_shape() {
         let kept = tail();

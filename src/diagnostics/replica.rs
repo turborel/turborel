@@ -109,6 +109,20 @@ pub enum ReplicaChange {
         /// Why, `behind` or `not whole` first.
         why: String,
     },
+    /// \[DESIGN\] The state transfer the replica fetches from `from`, an
+    /// export of `bytes`, was refused room by its STORAGE.MAX_BYTES, and
+    /// waits. A limit of `needs` would admit it, its files as they stood,
+    /// the export staged and copied into place. It is told as a fetch is
+    /// first refused, and at most once a minute after. A limit raised has
+    /// it fetch again at once (RULES.md D3660, D3661).
+    TransferRefused {
+        /// The member it fetches from.
+        from: u32,
+        /// The bytes of the export.
+        bytes: u64,
+        /// The STORAGE.MAX_BYTES that would admit it.
+        needs: u64,
+    },
     /// \[EXTENSION\] The node's directory was seeded from `backup` and the
     /// archive before its replica joined, its database holding the log
     /// through `position` (RULES.md D1492).
@@ -163,6 +177,7 @@ impl ReplicaChange {
             | ReplicaChange::Disconnected { .. }
             | ReplicaChange::SendsDropped { .. }
             | ReplicaChange::ConnectionRefused { .. }
+            | ReplicaChange::TransferRefused { .. }
             | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,
             ReplicaChange::Foreign { .. } => Level::Error,
         }

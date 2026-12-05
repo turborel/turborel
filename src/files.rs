@@ -240,25 +240,6 @@ impl Registry {
         }
     }
 
-    /// Closes an open file other than `asking` that no one reads or writes
-    /// now. Of those without writes not yet synced, it closes the one used
-    /// least recently. Else, of those with, it closes the one used least
-    /// recently whose sync succeeds. It returns whether it closed one, and
-    /// adds to `failed` each sync's failure new to its file.
-    fn evict(&self, asking: u64, failed: &mut Vec<SqlError>) -> bool {
-        let mut handles: Vec<(u64, Arc<Handle>)> =
-            self.locked().iter().filter(|(id, _)| **id != asking).filter_map(|(id, h)| Some((*id, h.upgrade()?))).collect();
-        handles.sort_by_key(|(id, h)| (h.dirty.load(Ordering::Acquire), h.used.load(Ordering::Relaxed), *id));
-        for (_, handle) in handles {
-            let closing = handle.close_if_idle(true);
-            failed.extend(closing.failed);
-            if closing.closed {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Tells each of `failed`.
     fn tell_each(&self, failed: &[SqlError]) {
         for e in failed {
@@ -583,6 +564,7 @@ impl FileSystem for FileManager {
 }
 
 mod classes;
+mod evicted;
 mod fence;
 mod meter;
 mod noted;

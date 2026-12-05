@@ -167,6 +167,12 @@ pub trait Watch: Send + Sync {
     /// \[EXTENSION\] A state transfer's request from `from` is answered,
     /// out of the export served (RULES.md D57).
     fn answering(&self, _from: ReplicaId) {}
+    /// \[DESIGN\] The state transfer fetched from `from`, of an export of
+    /// `bytes`, was refused room by its database's STORAGE.MAX_BYTES, and
+    /// waits. A limit of `needs` would admit it, as its database's files
+    /// stood (RULES.md D3661). It is told as a fetch is first refused, and
+    /// at most once a minute after. By default it does nothing.
+    fn transfer_refused(&self, _from: ReplicaId, _bytes: u64, _needs: u64) {}
     /// \[EXTENSION\] The replica is in `epoch`, of `configuration` [VRR
     /// §7]. It is told as the replica opens, and at each reconfiguration.
     /// By default it does nothing.

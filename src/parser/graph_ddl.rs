@@ -97,7 +97,7 @@ const COMPILE: &str = "COMPILE";
 /// \[EXTENSION\] [GS §13.2] The `<non-reserved word>` ADJACENCY.
 pub(super) const ADJACENCY: &str = "ADJACENCY";
 /// The `<non-reserved word>` INDEX.
-const INDEX: &str = "INDEX";
+pub(super) const INDEX: &str = "INDEX";
 /// The `<non-reserved word>` DIRECTION.
 const DIRECTION: &str = "DIRECTION";
 /// The `<non-reserved word>` INCLUDE.

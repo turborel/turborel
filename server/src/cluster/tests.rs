@@ -18,10 +18,12 @@ use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
 mod bounded;
+mod certified;
 mod early;
 mod follow;
 mod lost;
 mod nodes;
+mod shown;
 mod simulated;
 mod storage;
 mod views;

@@ -1316,6 +1316,9 @@ as the core of its verification approach (§8).
 | D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
 | D3115 | An append whose answer was lost is settled before the database is told |
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
+| D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
+| D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
+| D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -1401,11 +1404,23 @@ as the core of its verification approach (§8).
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
 | D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
 | D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
+| D3640 | A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised |
+| D3641 | A login to a replica whose opening again STORAGE.MAX_BYTES refused is refused with SQLSTATE 53100, naming the limit and the remedy, until a try opens it |
+| D3642 | A log service member whose driver halts of I/O or of a limit on resources is started again in place from its files by its job |
+| D3660 | A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again |
+| D3661 | A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it |
+| D3662 | A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands |
 | D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
 | D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
 | D3470 | A file log syncs a position its truncation removed as one durable, so a commit synced after a checkpoint's truncation is not in doubt |
 | D3480 | A budget that falls takes its limit once the pools have shrunk, a fall's grace stands until its settings are applied, and changes of the limit take turns |
+| D3520 | INFORMATION_SCHEMA.SETTINGS shows the value of a setting that names an address, a path or a target to the owner and the role that acts on it alone |
+| D3521 | Each setting's declaration chooses who sees its value, and a plug-in's setting of the node's is the owner's |
+| D3522 | SERVER.BACKUP_TARGETS shows the list to the owner and a holder of BACKUP alone |
+| D3523 | USERS shows whom the node pins in PINNED |
+| D3524 | A holder of MONITOR sees every row of USERS |
+| D3525 | SERVER shows the digest, the count and the time of the client authorities taken, and tls_reloaded tells the digest |
 | D3530 | A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits |
 | D3531 | No value on the wire has tag 18 or 19, the large object types' tags, and the protocol refuses one |
 | D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
@@ -1414,13 +1429,29 @@ as the core of its verification approach (§8).
 | D3540 | A store's claimant that commits nothing looks at its space's newest manifest each STORAGE.FENCE_CHECK_MS, a second by default, and is fenced by a newer epoch there |
 | D3541 | A database whose store claim is found lost refuses every statement, reads too, with SQLSTATE TBS01, tells `fenced` once, and its commit that found it is in doubt |
 | D3542 | INFORMATION_SCHEMA.SERVER shows a store's claim as STORE_STATE, and its cache's bytes, hits and misses and the objects read, put, listed and removed |
+| D3550 | A compute node refuses a copy of its range with SQLSTATE 0A000, as its store keeps what it writes in memory |
+| D3551 | A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read |
+| D3552 | CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it |
+| D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
+| D3580 | COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text |
+| D3581 | A remark may be on every kind of object a statement names, and on users, roles and the database |
+| D3582 | The remarks are the checkpoint image's last section, and an image without them has none |
+| D3583 | A remark goes with its object, and a table or column renamed takes its remarks along |
+| D3584 | The right to set a remark is the right to alter its object |
+| D3585 | DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS |
+| D3586 | COMMENT ON locks its object's name, or that of the table or domain its part is of |
 | D3620 | A database opened again in place is never made anew over its log, unless its directory is marked made again |
 | D3621 | No fetch of a state transfer begins while an install runs, and the last one asked begins as it ends |
 | D3622 | An install checks every staged file whole before anything goes, fetches again an export it refuses, and starts the replica again if it fails once begun |
 | D3623 | An export whose records end before the journal begins is never served, so an export of a database holding nothing is installed only from a replica whose journal holds every record after it |
 | D3624 | A refused state transfer is told as a `state_refused` event, with the member and why |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
+| D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
+| D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
+| D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
+| D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
+| D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 
 ### The project
 
@@ -36316,6 +36347,7 @@ the retention durable and then cuts the log, apart from the lock if it
 syncs apart. The log is still never cut before a journal that says so.
 A crash before that sync keeps records the retention let go, which the
 journal holds again, and a window larger than retained is harmless.
+
 #### D3500. A journal's retention never cuts its last state or the mark of the first record kept, writing the state again past the cut
 
 The protocol's state, its view, configuration and commit, is written to
@@ -41300,6 +41332,89 @@ of another's later than the node's own latest. A log node behind the
 group may tell of none, or of an earlier writer's, and its word is asked
 again rather than taken to stop the node.
 
+#### D3590. A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind
+
+The links of a cluster's nodes are secured by mutual TLS, and any
+certificate the authority issued was taken for every range, so a
+compute node issued for one range could claim and write another, and a
+page node could be asked to keep any. A certificate now binds its
+holder to the ranges its subject alternative names list as uniform
+resource identifiers `turborel:range:N`, the scheme of any case. One
+that lists no such name binds to none in particular and serves every
+range, as a log node's does and as each certificate issued before did,
+so nothing set up before is refused. A name of the scheme that is no
+range number from 1, or a certificate whose names cannot be read, binds
+to nothing, so a mistake refuses rather than widens.
+
+The hub of a log or page node reads the certificate the other end
+presented and its own. A service request of a range either does not
+bind is answered by a new refusal, UNBOUND, saying which end, and a
+member's link of such a group is refused once with a line in the log.
+The refusal is code 7 of the service's refusals, added as FULL was, and
+a client built before it reports an answer of no refusal it knows, as
+the request is refused either way, so the protocol grows compatibly.
+The asking client reports it with SQLSTATE 28T02, of class 28, as a
+certificate refused for its user is, and SQLCODE -104, the statement's
+refusal, which leaves its session and connection (D3720). A page or
+compute node whose own certificate does not bind
+each range of its CLUSTER.RANGES refuses to start with the same
+SQLSTATE, naming the first, rather than be refused at each request.
+With REPLICATION.TLS OFF no certificate is presented and nothing is
+bound. No setting is added, as the authority that issues the
+certificates already decides what each node may do.
+
+#### D3591. A restore into a store makes the database in place in its space, marked until it is whole
+
+A restore stages its database in `<dir>.restoring` and renames it
+(D162). A store renames no object, and a database's files there are
+reached only through the space a database holds open (D1534), so a
+restore with STORAGE.STORE set failed at its first file. Now a restore
+whose file system keeps versions makes the database in place in the
+space of the directory asked for. It first puts the mark `<space>/-r`,
+after removing a space a restore or a removal left cut short (marked
+`-r` or `-d`), and refuses a space that holds a database, with SQLCODE
+-910. It claims the space, makes the backup's files and catalog there,
+opens, recovers, checkpoints and closes the database as a restore into
+a directory does, and only then removes the mark. An opener of a space
+so marked, other than the file system restoring it, is refused with
+SQLCODE -915, so a restore cut short leaves no database any server
+takes, and the next restore into the directory removes it and begins
+anew. A restore that fails removes what it made. The mark is a new
+object of the store's layout, which an opener of before ignores, so the
+format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
+STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
+the program restores into a store too.
+
+#### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
+
+An error of SQLSTATE class 28 with SQLCODE -919 is the connection's.
+The server closes the connection after it, both as it refuses
+credentials as the connection is made and as it refuses the next
+request of a session whose user was dropped (28000, D43). The client
+library takes the connection as lost after it, and its diagnostics'
+severity is FATAL. SQLSTATE 28T02, a range a certificate does not bind
+(D3590), carried SQLCODE -919 too, though a statement of a compute
+node's client refused so fails alone and the server goes on serving its
+session. So the client library dropped a connection the server kept,
+and reported the failure FATAL.
+
+28T02 now carries SQLCODE -104, an authorization refusal of the
+statement, as 28000 of SET SESSION AUTHORIZATION [ISO/IEC 9075:1992
+§16.4 GR5] does. The rule that class 28 with SQLCODE -919 ends the
+connection then holds with no exception, so the client library keeps
+deciding by it, and the protocol's Error says so of both cases. A page
+or compute node that refuses to start for a range its certificate does
+not bind gives the same SQLSTATE and SQLCODE.
+
+A database whose changes an abort record refused so had stopped (D1258)
+refused each later change with SQLCODE -919 and 28T02 as well, which
+ended its client's connection. It now refuses them with SQLCODE -915,
+as after any other append that failed. An abort record refused so, of a
+transaction with no record in the log, now stops the database's changes
+too, as one refused for room does, since a log that refuses the range
+takes no change of it anyway. Only the SQLCODE a server sends changes,
+so the protocol stays version 1.
+
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
 A table made in this run had no statistics until the maintenance thread
@@ -41566,8 +41681,10 @@ database kept alone becomes a member by ALTER DATABASE REPLICATION
 MEMBERS and that a new member starts over an empty directory
 (`replication/src/driver/log/storage.rs`). Nothing is written before the
 refusal, so the directory is left as it was and serves started as
-itself. No mark is added to tell a member's directory from one alone,
-as members made before it would lack the mark.
+itself. D3670 later records in each directory what it holds, so a
+member's start over a database kept alone is refused before its log is
+read, and this check stays for a directory made before that record
+(D3671).
 
 #### D3512. The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers
 
@@ -42780,6 +42897,185 @@ whose program serves a transfer, sees the copy refused and the fetch
 wait, and with the limit lifted sees the staging counted until it is let
 go (`turborel-replication`'s `test/processes.rs`).
 
+#### D3640. A replica whose apply or opening again STORAGE.MAX_BYTES refused is started again in place as after a full disk, and at once as the limit is raised
+
+A spill file refused at STORAGE.MAX_BYTES fails what wrote it with
+SQLCODE -918, SQLSTATE 53100 (D3422). On a replica that is the replay
+of what its group committed, or its database's opening again in place
+as it is deposed or started again. Either failure halts the driver, as
+any failure of its database's turn does. Only a driver failed of I/O was
+started again (D1429), so one failed of the limit stayed halted, took
+no further part in the consensus, and logins were refused with 08T02 for
+good. A group whose backups met their limits so, as they applied under
+load or opened again after a view change, lost its quorum, and raising
+the limit brought none back, as no try was made.
+
+A driver failed of a limit on resources, SQLCODE -918, is now started
+again as one failed of I/O is (`restarts`, in the driver's
+`restart.rs`). Its journal is opened again from its files and its
+database opened again in place, which the limit, once raised, or the
+files, once freed, lets through. The memory budget's refusal has the
+same code and passes the same way, as memory a statement held is given
+back. Any other failure stays a halt. The job waits twice as long after
+each try, up to 64 ticks, as after a full disk. While it waits it looks
+at its database's limit every tick, and a limit raised or lifted since
+it last looked has it try at once with its waits begun again, so a
+member resumes within a tick of an operator giving it room
+(`DriverJob`). Logins stay refused with 08T02 meanwhile, as the
+database is being opened again and will be, and each refusal is told as
+a `storage_refused` event at most once a minute and as the job's
+failure.
+
+A backup does spill to apply. It holds the records of each transaction
+its group has not ended past MEMORY.WORK_BYTES, and its replay keeps the
+row changes it reads in a list that spills past it, whether it replays
+what is committed or what its log holds since the last checkpoint as it
+opens again. Holding them in memory alone would let a long transaction
+take the memory budget, so the spill stays. Reserving its room on every
+member was weighed. The group's room (D1483) would then keep, beside
+the reserve, room for what a recovery may spill, so the primary would
+refuse changes while a member could not open again. That room is bounded
+by the log since the last checkpoint, which D3420 keeps within a quarter
+of the limit, but keeping a quarter more free on every member would
+refuse a quarter of every limit to the data for an event that a raised
+limit or a freed file ends. So the spill is admitted as before, against
+the member's own limit, and a refusal is a wait that the operator ends,
+told as it begins, not a halt. The test fills a group of three, sets
+each backup's limit below what its opening again spills, starts each
+again in place, sees each refused and kept from logins while its limit
+stands, and once the limits are lifted sees each backup serve, hold every row
+and follow what the primary commits next (`turborel-replication`'s
+`test/disk_full.rs`).
+
+#### D3641. A login to a replica whose opening again STORAGE.MAX_BYTES refused is refused with SQLSTATE 53100, naming the limit and the remedy, until a try opens it
+
+A replica whose database's opening again in place the limit refused is
+started again until a try opens it (D3640). Meanwhile its database is
+being opened again, so a login met 08T02, as during any reopen. That
+state says the wait is a moment's, and a client makes its round of the
+hosts again on it within its connect timeout (D2918). Here the wait
+lasts until an operator raises the limit or frees files, so 08T02 told
+the client and the operator nothing true.
+
+The database now keeps the refusal of the last try to open it again in
+place, if the limit refused it (`Database::note_reopen_refused`), and a
+login while it is being opened again meets that refusal, SQLCODE -918,
+SQLSTATE 53100, the condition of the limit. Its message says the
+database could not be opened again for want of room under
+STORAGE.MAX_BYTES, to raise the limit or free files, and that it is
+tried again, at once as the limit is raised, with the refusal that
+stopped the try. The same error is the try's failure, so the replica's
+apply job tells it as its failure and the driver keeps it, and an
+operator sees that the opening waits, beside the `storage_refused`
+event of the spill. A try that opens the database clears it, so logins
+are taken as before. Any other failure of a try leaves 08T02, as before.
+A session begun before the reopen is still refused with 08006, as any
+is once its database is opened again. A client passes to its next host
+on 53100 and makes no round again for it, so a client of a group finds
+the members that serve. A new SQLSTATE was weighed and not taken, as
+53100 already names the limit's refusal and a program that handles it
+for a change handles it here. The test logs in to each backup while its
+limit stands and is refused with 53100 naming the limit, and logs in
+once the limit is lifted (`turborel-replication`'s
+`test/disk_full.rs`).
+
+#### D3642. A log service member whose driver halts of I/O or of a limit on resources is started again in place from its files by its job
+
+A cluster log node's members of the log service are turned by jobs as a
+replica's driver is (D3101), but were added with nothing to make them
+again. A member whose journal write failed, of a full disk or of a
+limit on resources, halted, and stayed halted until its node was started
+again, so its range's group lost a member, as a replica did before
+D1429 and D3640. The member now gives its job what makes its consensus
+and journal again from its files (`LogMember::remaking`), the journal
+opened as a crash would leave it and the consensus recovering from the
+group, as a member opened from its files does, and the job starts it
+again in place on either failure (`DriverJob::restarting_over`). Its
+relay holds what it was last given and opens again as it is. The relay
+has no limit of its own to look at, so the job tries again as its waits
+end, up to 64 ticks, rather than at once as a limit is raised. The test
+turns a member alone by its job over a disk that refuses as the limit
+does, sees it halt as a claim cannot be written and serve nothing while
+the refusal stands, and once there is room sees it serve and take a
+claim and its sync (`turborel-replication`'s `test/service.rs`).
+
+#### D3660. A state transfer waiting for room fetches again at once as its database's STORAGE.MAX_BYTES is raised, by the look that starts a failed driver again
+
+A fetch whose staged write STORAGE.MAX_BYTES refuses lets its staging go
+and waits `ROOM_WAIT_TICKS` before it begins again (D3423). Raising the
+limit did not shorten the wait, and the wait counts the replica's own
+ticks, so a member whose ticks lag waited longer still. The operator
+who raised a limit saw nothing happen, and in a group whose members all
+fetched at once no member became primary meanwhile. The replica's job
+already looks at its database's limit each run, to start a driver
+failed of the limit again at once as it is raised (D3640). That look is
+now made each run whatever the driver's state (`DriverJob`), and a limit
+raised or lifted, the driver serving, has it tell the fetch under way
+(`Driver::room_given`). A built-in fetch waiting for room makes its
+next request due and the driver sends it at once, the manifest asked
+again. A plug-in's fetch makes its last request due again, whose answer
+has it copy the export out again. A fetch waiting for an answer lost
+waits on, as the limit has nothing to do with it. `Fetching::room_given`
+is a provided method of the extension trait, a no-op by default, so a
+transfer of another crate keeps its own wait. The periodic try stays, as
+room comes back too as files are freed, which no look at the limit
+sees. The tests hold a member's ticks so no wait of its own can end, have
+its transfer refused, raise its limit and see it install with no restart
+and follow the group (`turborel-replication`'s `test/transfer_room.rs`),
+and see a refused fetch ask for the manifest at once when given room and
+wait on when given room while waiting for an answer
+(`test/storage_bounds.rs`).
+
+#### D3661. A state transfer refused room is told as a `transfer_refused` event with the bytes of the export and a limit that would admit it
+
+A refused staged write was told only as `storage_refused`, naming the
+staged file, the bytes counted and the limit, at most once a minute for
+the database (D3422). That says neither how large the transfer is nor
+how far to raise the limit, and a member under a limit whose files and a
+transfer fit cannot tell that apart from one the transfer can never fit.
+Counting the transfer differently was weighed. The install removes the
+state files it replaces before it copies the staging into place, so the
+peak is the staging and its copy, not the old files beside both, and
+crediting the replaced files would admit more. But the replaced files
+are the live database, which serves reads and checkpoints while the
+fetch runs, so what they free at the install is not known as the staging
+is admitted, and the install's writes are not admitted again. A credit
+could let the install pass the limit unseen. The admission keeps its
+margin, and the refusal is told so the operator can act. A fetch now gives the bytes of the export it was
+refused for once (`Fetching::refused`, a provided method, none by
+default), and the driver tells its watch the member it fetches from, the
+bytes, and `needs`, its database's files with their reserve as last
+looked at and the export twice, staged and copied into place, the limit
+that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
+is first refused and at most once a minute after, as a fetch waiting for
+room is refused again at each try. A node tells it as the replica event
+`transfer_refused`, a warning, with `from`, `bytes`, `needs` and SQLSTATE
+53100. The test raises the refused member's limit to the `needs` told
+and sees the transfer installed (`turborel-replication`'s
+`test/transfer_room.rs`), and the server's test renders the line
+(`server/src/log/json/tests.rs`).
+
+#### D3662. A failed driver still looks at its room and tells it the group, so the primary judges a member by its limit as it now stands
+
+Each member tells the others its room at its ticks (D1483), and the
+primary refuses a change any member lacks room for. A driver failed takes
+no inputs and no ticks, and its job returned before it looked at its
+room while it waited to start again. So a member stopped by a failure
+told nothing more, and the primary judged it by the room it told before,
+a limit raised since unseen. A group whose backups had met their limits
+had its primary refuse every change with SQLSTATE 53100 after the
+operator raised the limits on every node. The job now looks at its
+database's room first in each run, failed or not (`DriverJob`), and a
+failed driver tells it when due, as each run stands for a tick
+(`Driver::share_room`). A report that fails to send is lost as a frame
+is and told again later, the driver's failure being what is told. A
+member that is down still tells nothing and is judged by its last room,
+as before. The test sets a backup's limit to leave it no room, sees the
+primary refuse a large row naming a member of the group, fails the
+backup's driver so that it cannot start again, lifts the limit, and sees
+the primary commit while the backup stays failed
+(`turborel-replication`'s `test/transfer_room.rs`).
+
 #### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
 
 D1619 begins the program's work on a replica's database, its settings
@@ -42897,6 +43193,88 @@ test reserves a spill area through a hook placed as the settings are
 applied, the budget sized and the pools not yet, once as the limit falls
 with no transaction open and once as MEMORY.BUDGET_BYTES is lowered, and
 both are granted (`test/integration/memory_limit.rs`).
+
+#### D3520. INFORMATION_SCHEMA.SETTINGS shows the value of a setting that names an address, a path or a target to the owner and the role that acts on it alone
+
+Every user read INFORMATION_SCHEMA.SETTINGS whole, so a plain user saw
+where the node listens, the members of its group and their addresses,
+the files of its certificates and keys, its store and the targets its
+backups go to. That is how the node is laid out and how it is reached,
+which no user needs to run its statements. SETTINGS still lists every
+setting to every user, its name, source, kind, effect and description,
+but of a setting that names an address, a path or a target its
+SETTING_VALUE, DEFAULT_VALUE and STARTED_VALUE are NULL to all but the
+owner and the role that acts on what it names. A holder of
+REPLICATION_ADMIN sees the settings of the group's members and of a
+cluster's nodes, REPLICATION.MEMBERS, LISTEN, CA, TLS_CERTIFICATE,
+TLS_KEY, SEED_BACKUP and SEED_ARCHIVE and CLUSTER.LOG_NODES, PAGE_NODES,
+LISTEN, ADDRESS and STORE. A holder of OPERATOR sees SERVER.TLS_CERTIFICATE,
+SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, the operator's settings it sets
+(D3003). A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET, where
+its backups and the archive go. SERVER.HOST, PORT, SOCKET and DATABASES,
+STORAGE.STORE and PLUGINS.DIRECTORIES, TRUSTED_KEYS and HOST are the
+owner's alone. MONITOR is no exception, as a monitor watches the work and
+never acts on the layout, which keeps FILES.PATH and REPLICAS.ADDRESS
+from it already. Every other setting stays readable, USERS.PINNED,
+DATABASE.READ_ONLY, DATABASE.HOLD, DATABASE.HOLD_MESSAGE,
+STORAGE.MAX_BYTES and CLUSTER.ROLE among them, as a client needs them to
+know why it is refused. VALUE_KIND still shows the kind. The test signs
+in as the owner, a monitor, an operator, a holder of REPLICATION_ADMIN,
+one of BACKUP and a plain user and reads each setting that names the
+layout and each kept readable, the owner's query of SERVER.WORKERS among
+them (`server/test/settings.rs`). Regression test (R-TEST-7).
+
+#### D3521. Each setting's declaration chooses who sees its value, and a plug-in's setting of the node's is the owner's
+
+`Definition::seen_by`, a `SeenBy` of Everyone, Owner, Replication,
+Operator or Backup, has no default, so every setting chooses as it is
+declared and a new one cannot be left showing its value to every user by
+oversight. A test lists every setting of text kind seen by every user,
+so a new one is reviewed there too, and every setting seen by holders of
+OPERATOR is one of the operator's (`server/test/settings.rs`). A
+plug-in's manifest declares no visibility. Its setting of the node's is
+the owner's, as the node's settings name what the node runs on, and one
+of the database or the session is every user's
+(`src/plugin/manifest/settings.rs`).
+
+#### D3522. SERVER.BACKUP_TARGETS shows the list to the owner and a holder of BACKUP alone
+
+D3055 showed the node's BACKUP.TARGETS in INFORMATION_SCHEMA.SERVER,
+which a holder of MONITOR reads, so a monitor saw the targets SETTINGS
+now keeps from it (D3520). SERVER's column follows the setting's rule.
+It is NULL to a reader who neither owns the database nor holds BACKUP,
+and the list to the owner and a holder of BACKUP, who needs it to know
+where it may back up (`server/test/shown.rs`).
+
+#### D3523. USERS shows whom the node pins in PINNED
+
+USERS.PINNED (D3380) was read only in SETTINGS, so to know whether a user
+was pinned one read the list and matched its names by hand. USERS has a
+column PINNED, YES of a user the node's list names by the rule of
+`src/db/users/pinned.rs`, as a name written as SQL writes it, and NO of
+every other. It is read as the row is, so a change of the list shows at
+once (`test/integration/users/pinned.rs`).
+
+#### D3524. A holder of MONITOR sees every row of USERS
+
+A monitor read every session and connection but only its own row of
+USERS, so a monitoring tool could not tell the users' limits, sign-in or
+protection beside what they ran. A holder of MONITOR sees every row of
+USERS as the owner does. It changes nothing by it (`test/integration/users.rs`).
+
+#### D3525. SERVER shows the digest, the count and the time of the client authorities taken, and tls_reloaded tells the digest
+
+An operator who replaced the file of SERVER.TLS_CLIENT_CA could not tell
+whether the server had taken it, or which file it held. The file is read
+once as it is taken, and its SHA-256 over the octets read, in lowercase
+hexadecimal as `sha256sum` prints it, the certificates it holds and the
+time it was taken are kept with the TLS. SERVER shows them as
+CLIENT_CA_DIGEST, CLIENT_CA_AUTHORITIES and CLIENT_CA_TAKEN, each NULL
+while no client is asked for a certificate, and `tls_reloaded` tells the
+digest as `ca_digest`, empty if none, of the members' authorities for a
+replica's links. The server keeps its TLS weakly (D2766), so SERVER
+holds no listener alive. An event field added is compatible, as the
+event log's records are text (`server/test/certificates.rs`).
 
 #### D3530. A client's wait before its round of the hosts again is at least 1 ms, so a round a coarse clock measured as no time still waits
 
@@ -43105,6 +43483,99 @@ store's calls and the cache's finds, and the server's test reads the
 columns of a database on a store and of one off it
 (`server/test/shown.rs`).
 
+#### D3550. A compute node refuses a copy of its range with SQLSTATE 0A000, as its store keeps what it writes in memory
+
+A compute node's database is on a store over the page nodes' objects of
+its range, under objects of its own held in memory (D3107). CREATE
+DATABASE COPY there found a store, as D1543 asks, and made the copy. Its
+descriptor, its manifest and its branch log went to the node's own
+objects in memory, so no file of the cluster named the copy.
+DATABASE_COPIES listed it, unsettled, until the node stopped, and then
+it was gone, and DROP DATABASE COPY found no such copy. A statement
+answered done whose effect is lost is worse than one refused.
+
+A copy of a range would need the page node to keep the copy's objects
+and its log to come from the log service, which copies do not yet do.
+So a target says whether a copy made on it as a store would last, by
+`BackupTarget::admits_copy`, which admits every copy by default, and a
+compute node's store over the page nodes refuses one. `create_copy`
+asks before it takes a checkpoint or writes anything, so the refusal
+leaves nothing behind. The refusal is SQLCODE -900, SQLSTATE 0A000, a
+feature not supported, as the statement is valid and the database could
+run it if the range kept copies. The test makes a copy on a compute node
+and finds it refused and none listed
+(`server/src/cluster/tests/shown.rs`).
+
+#### D3551. A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read
+
+No view showed a cluster's nodes, and a compute node had no REPLICAS and
+showed only its CLUSTER settings. Each node now registers
+INFORMATION_SCHEMA.CLUSTER_NODES and CLUSTER_RANGES with its own
+database, and a log node CLUSTER_LOG_GROUPS too (D3553). A database of
+no cluster has none of them, as one of no replica group has no REPLICAS
+(D57). A log node registers them as it starts, a page node as its
+ranges' threads start, and a compute node once it serves.
+
+A view shows what the node already keeps, so reading it waits on no
+link. A log node knows the log nodes of CLUSTER.LOG_NODES, linked to each
+in every group it holds, and the links of a group's transport keep
+whether each is up and when a frame last came. A page node knows the
+log nodes, linked through the client of each range it keeps, and
+itself. A compute node knows the log nodes, the page nodes of
+CLUSTER.PAGE_NODES and itself. A link to a node of the cluster
+(`Asking`) notes whether its last request was answered and when, apart
+from the link's own lock, which a request holds while it waits, so a
+read of the view never waits for a sync held at a log node. NODE_NUMBER
+is a log node's number, and NULL of a page or compute node, which have
+none. RANGES names the ranges a node holds as far as this node knows,
+every group on a log node, a page node's own ranges, and a compute
+node's one range for every node it deals with.
+
+#### D3552. CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it
+
+A log node shows each group it holds, with the claim in force and its
+writer's address and the log committed, as its member's status tells,
+and the primary and view its member serves in as primary, or else the
+view its group's watch kept (D3553). A group starts in view 0 and enters
+no view, so a backup knows a view only once one changes. It knows no
+page node or checkpoint. A range serves there once its group committed
+a writer's claim, which a primary did, and waits before. A page node shows each range
+it keeps, itself as its page node, the newest checkpoint its store keeps
+and the position it replayed through. It serves once opened and waits
+before. It knows no writer or claim, and reads the log from whichever
+log node answers, as a backup answers a read, so it names no primary.
+
+A compute node shows its range with its own address and claim, the page
+node it last read from and the checkpoint it pinned. Its client of the
+log service notes the log node whose answer only a primary gives, a
+claim, an append, a sync, a fence or a status serving, and the latest
+view such an answer named. The range is CLAIMING while the node claims
+it and follows the log to its claim, SERVING once it writes, WAITING
+after a try to serve again failed (D3116), and FENCED once a log node
+told of another writer's later claim, whose epoch and address it then
+shows. A fenced node stops, so FENCED is seen only until it does. A
+column a node cannot know is NULL. The test reads each view on each
+kind of node of a small cluster (`server/src/cluster/tests/shown.rs`).
+
+#### D3553. A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is
+
+A log node shows a row for each member of each group it holds, as
+REPLICAS shows a replica group (D1489, D1417). A watch of each group's
+member keeps, in the links of the group's transport, the epoch the
+member is in and the view it entered, as a replica's watch keeps them
+for REPLICAS. ROLE is PRIMARY, BACKUP or UNKNOWN in that view, this node
+UNKNOWN as primary until its reads are confirmed, and LAG_LSN is the lag
+the member's driver measures as primary, 0 of itself, and NULL on a
+backup.
+
+The views tell how the cluster is laid out and reached, so they are
+shown as REPLICAS is (D2482, D2955, D3008). The owner of a node's
+database and a holder of REPLICATION_ADMIN see every row and column. A
+holder of MONITOR or OPERATOR sees every row with ADDRESS,
+WRITER_ADDRESS and PAGE_NODE NULL. Any other user sees no row. The test
+reads the views as each kind of user on a compute node and a log node
+(`server/src/cluster/tests/shown.rs`).
+
 #### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
 
 A staged owner recovery replaces only the owner's verifier its member
@@ -43136,6 +43607,119 @@ The test stops a backup, stages a recovery in its directory, has the
 primary set the owner another password, and starts the backup again
 with ticks long enough that it catches up before its first look
 (`server/test/owner_recovery_replicated.rs`).
+
+#### D3580. COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text
+
+A user who reads a catalog wants to know what each table, column and
+routine is for, and no standard keeps such a text. So Turborel adds the
+statement `COMMENT ON <commented object> IS <comment text>`, the text a
+`<character string literal>` or NULL (`parser/comment.rs`). NULL, or an
+empty text, takes the remark away, and a second remark replaces the
+first, as an object has one at most. COMMENT is a `<non-reserved
+word>`, read as a statement's first word only where ON follows it, so a
+table or column of that name stays usable.
+
+The statement is a schema statement of the session's transaction (D33).
+It is staged with the transaction's other definitions, logged as its text
+(`Change::Defined`) and made again from it at commit, by recovery and by
+each replica, so no new kind of record is needed and a reader that knows
+no COMMENT refuses the record rather than misreading it. Its
+COMMAND_FUNCTION_CODE is -45, past those of copies. The remarks are a
+part of the catalog (`catalog/comments.rs`), kept under the kind of
+their object, its name, and the name of the column or constraint where
+the remark is on one. Export takes the image and the records, so a
+remark goes along with no change to it.
+
+#### D3581. A remark may be on every kind of object a statement names, and on users, roles and the database
+
+The kinds are schemas, tables and views, their columns, table
+constraints, domains and their constraints, assertions, collations,
+sequence generators, user-defined types, routines (functions, procedures
+and methods, by a `<specific routine designator>` as DROP reads it),
+triggers, SQL-server modules, indexes, property graphs, graph types, GQL
+graphs, embedding models, vector pipelines, extensions, registered XML
+Schemas, XQuery modules, roles, users, and the database, named by the
+catalog's name CATALOG.NAME gives. Of the named objects of the catalog
+these are all but four. A cast, a user-defined ordering and a transform
+have no name of their own, only that of their types, and the one
+character set, SQL_TEXT, is built in. The topologies, networks and
+reference systems of spatial data are rows of their own tables, made by
+routines, not objects a statement names. A declared local temporary
+table is the session's alone, in no log, so it takes no remark. A remark
+on a view is kept as one on a table, as TABLE names either, and VIEW a
+view alone.
+
+#### D3582. The remarks are the checkpoint image's last section, and an image without them has none
+
+A checkpoint's image keeps the remarks after the privileges on many
+schemas' future objects (D3254). Each is its kind's tag, a byte, its
+object's schema and name, its part's name and its text, after a count.
+An image of 0.1.0 ends before the section, and reads as one of no
+remark, as every section appended since reads (VERSIONING.md), so the
+image stays at version 1. A tag not known, or an empty text, which no
+remark has, is refused as damage, SQLCODE -916.
+
+#### D3583. A remark goes with its object, and a table or column renamed takes its remarks along
+
+Every change of the definitions that may drop an object takes away the
+remarks whose objects are no longer there (`State::prune_comments`). It
+is called at the end of each schema statement, of DROP, of ALTER TABLE,
+of DROP INDEX and of a user's change, and these run alike as a statement
+runs, as it is made again at commit and as recovery and each replica make
+it, so each makes the same remarks of the same definitions. An object
+dropped and made again of its name thus has none, and nothing of a
+dropped object lingers in an image. The catalog's own replacements of a
+descriptor, which remove and add it, are not hooked, so they keep its
+remark. RENAME TO moves the remarks on the table and on its columns and
+constraints to the new name, and RENAME COLUMN that on the column.
+
+#### D3584. The right to set a remark is the right to alter its object
+
+The remark on an object of a schema, a column or a constraint among
+them, is set by the schema's owner, as each ALTER of such an object asks
+[ISO/IEC 9075:1992 §11.10 AR1, §11.22 AR1], and that on an index by the
+owner of its table's schema, as ALTER INDEX asks. No statement alters a
+role, so the remark on one is set by a holder of it WITH ADMIN OPTION,
+who may drop it [ISO/IEC 9075-2:2023 §12.6 AR1]. That on a user is set by
+whoever may ALTER USER it (D2743), the database's owner or a holder of
+USER_ADMIN that manages the user, and those on the database and on an
+extension by the database's owner, or by any user of a database that
+has none (D43, D168). The right is checked as the statement runs, with
+the session's enabled authorization identifiers, and not again as it is
+made at commit or replayed, as for every schema statement.
+
+#### D3585. DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS
+
+The base table REMARKS of the Definition Schema has a row of each
+remark, with OBJECT_CATALOG, OBJECT_SCHEMA, OBJECT_NAME, OBJECT_TYPE,
+PART_NAME and REMARKS (`system/definition/remarks.rs`). Each view of the
+Information Schema that lists an object a remark may be on ends with a
+column REMARKS, the remark of the row's object read from that table by
+a scalar subquery, or null. A view shows only the rows its user may see,
+so a remark is seen with its object and never without it. The tables
+made in code, USERS, EXTENSIONS, EMBEDDING_MODELS, VECTOR_PIPELINES and
+INFORMATION_SCHEMA_CATALOG_NAME, give the column of their own, the last
+the database's remark. The short name views keep the columns their
+standard gives. The views of what runs, such as CONNECTIONS, REPLICAS
+and the cluster's nodes, ranges and log groups, list no object a
+statement names, so they take no REMARKS. REMARKS is CHARACTER_DATA,
+so a remark is of at most 32767 characters, and a longer one is refused
+as the statement runs, never cut. It is refused as a string stored in a
+column too short for it is, SQLCODE -301 and SQLSTATE 22001. A remark on an object that is not
+there is refused as every statement naming such an object is, as DROP,
+ALTER and GRANT refuse it. That is SQLCODE -103 and SQLSTATE 42000, or
+3F000 for a schema.
+
+#### D3586. COMMENT ON locks its object's name, or that of the table or domain its part is of
+
+The statement takes an exclusive lock on the name ALTER of its object
+would take, the table's for a column, a constraint or an index, the
+domain's for a domain constraint, a routine's specific name, the lock of
+role statements for a role, and an extension's own lock. A user
+and the database have no name lock, so their remarks take one of their
+own, in a schema whose name begins with a space and so is no object's.
+Two sessions remarking on one object thus take turns, and a remark never
+lands on an object another transaction is dropping.
 
 #### D3620. A database opened again in place is never made anew over its log, unless its directory is marked made again
 
@@ -43303,6 +43887,165 @@ refusals (`db/catalog_file/tests.rs`). A database stopped without
 closing beside an empty other catalog file opens with every committed
 row, and an empty catalog file alone is refused
 (`test/integration/reopen.rs`).
+
+#### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
+
+A database's directory holds a database kept by no group, whose `log/`
+is its own log, or a member of a replica group, whose `log/` is its
+replica's journal. Nothing stored told the two apart. D3511 refused a
+member's start over a database kept alone only when that log failed to
+read as a journal, so a log holding no record, or records that happened
+to read as entries, passed. The member's start then found a checkpoint
+its journal did not reach, took the files for a member's that lost its
+journal (D57), and cleared them to fetch the group's state, so the
+database kept alone was lost. The other way, a member's directory opened
+alone read the group's journal as the database's own log.
+
+So the directory says what it holds, in the member file `member` that
+D2932 kept for a database made a group in place, which is the node's own
+and no export carries (D3510). It holds one line, `standalone` for a
+database kept alone, `member` for a member its node's settings name, or
+`number=host:port` for a member made in place, which its node takes
+though its settings name none. One file serves, rather than a second
+beside it, because a database made a group in place changes from the
+one to the other at the member file's commit point (D2932), so the
+record and that change are one rename. Each write goes to `member.staged`,
+synced, renamed over the member file, and the directory synced, so a
+crash leaves the record before or the record after, never part of one.
+A staged file a crash left is removed as the directory is next opened
+(`db/stores/member.rs`).
+
+A database's first opening from a directory keeps the kind it expects,
+alone to serve (`open_files`, a restore, a copy) and a member to follow
+(`open_following`). It checks the record before anything there is read
+or changed, before a member's start looks at its catalog and journal to
+learn whether its journal was lost, and again once the directory is
+locked. A record of the other kind refuses it, SQLCODE -910, naming the
+remedy. A member's start over a database kept alone is told that such a
+database becomes a member by ALTER DATABASE REPLICATION MEMBERS and that
+a new member starts over an empty directory. A member's directory opened
+alone is told to start it as its member, take it out as a group of one
+by `turboreld alone`, or restore a backup of its group to keep its data
+alone. A directory that holds no catalog is recorded before its
+catalog, data or log are made, so a directory holding a database always
+holds its record, but for one made before D3671. An opening in place,
+of the same handle, finds no kind kept and checks nothing, as its first
+opening did and only ALTER DATABASE REPLICATION MEMBERS changes the
+record meanwhile. Every path that makes a directory goes through one of
+these openings, `turboreld tls init` and the offline commands and each
+database SERVER.DATABASES lists among them, or writes the record itself
+(D3672). No path makes a member's directory one kept alone, as
+`turboreld alone` leaves a member a member of a new group. The tests
+refuse each opening of the other kind, show every way of making a
+directory writing its record, and open a directory a kill left with a
+staged record or a record and nothing else (`test/integration/directory_kind.rs`,
+`turboreld`'s `test/node_tls.rs` and `test/databases.rs`). One refuses a
+member's start over a database kept alone whose log holds no record, so
+reads as a journal holding none, and keeps its catalog and data.
+
+#### D3671. A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it
+
+No release made a directory before D3670, but builds before it did, and
+their directories hold no member file. Refusing them would strand every
+such database, and guessing from their files is what D3670 replaced. So
+a directory holding a database and no member file is taken as made
+before the record. Its first opening goes on as it is asked to, and once
+it has opened, the record of that kind is written, so every opening
+after is certain. The guess stays only for that first opening. A
+member's start over such a directory meets D3511's check, which refuses
+a log no journal could have written, so D3511 is kept as a second line
+for these directories, and is not reached by one that holds its record.
+A member file of none of the three forms is refused, SQLCODE -916. The
+test removes the record of a database kept alone, opens it alone and
+finds it recorded again, and a member's opening refused after
+(`test/integration/directory_kind.rs`). Another removes the record of a
+directory `tls init` made a database in and starts it as a member,
+refused by D3511 (`turboreld`'s `test/node_tls.rs`).
+
+#### D3672. No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own
+
+The member file says what its own directory holds, not what the
+database's state is, so it is one of the node's own files that an
+export, a backup and a state transfer leave behind (D3510), with its
+staged write. A restore makes a database kept by no group, whatever
+directory the backup was taken in, so it records `standalone` in its
+staging directory before it writes anything there, and a seed (D1492)
+makes a member's directory, so it records `member` first. A member
+installing a state transfer keeps its member file, as an install
+removes only the database's state files and writes the export's. A copy
+on a store (D1539) is first opened alone, so it holds the record its
+parent's checkpoint kept, if any, and is recorded at that opening if it
+holds none. The tests restore a backup and find the directory recorded
+alone, seed a member and find it recorded a member though its source
+was kept alone, and install a primary's state into a member and find
+its record kept (`turboreld`'s `test/node_tls.rs`,
+`test/integration/seeding.rs`).
+
+#### D3680. A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew
+
+A transaction's end closes every cursor opened in it [X3.135-1986 §8.9
+GR2], and the session drops their rows as it ends. The native protocol's
+worker keeps a connection's open cursors in a table of its own (D45),
+and an entry left it only by Close, by a Fetch that read the last row,
+or as the session was renewed. A cursor left with rows to come, read
+forward or scrollable (D3533), stayed in the table after COMMIT or
+ROLLBACK. Its Fetch failed as a cursor closed with its transaction,
+while an Execute of its statement failed as the cursor open, until the
+client sent Close, which then succeeded. A scrollable cursor was even
+put back after a Fetch that failed so.
+
+So before each request the worker takes out of the table every cursor
+whose transaction ended (`Cursor::ended`), and notes each as closed so
+(`native/requests/transaction_ends.rs`). Whatever ended the transaction is met
+alike, COMMIT, ROLLBACK, a request that ends it, an autocommit's end or
+a cursor's under `fetch-ends` (D199), as each drops the rows. A Fetch of
+a cursor so noted fails with SQLSTATE 24000, saying the cursor was
+closed when its transaction ended, as a Fetch of it did before. A Close
+of it fails as a Close of a cursor not open does \[§13.4 GR1\], as it
+is not open, and forgets the note. An Execute opens it anew with no
+Close, and a Deallocate forgets its statement's notes. A scrollable
+cursor put back after a failed Fetch is so no more, as the look comes
+before the Fetch and takes it out first. The protocol has no cursor held past a commit, so none is spared.
+Taking them out at the end itself would mean each way a transaction
+ends told the worker, and a way missed would leave the fault. Looking
+before each request costs a look at each open cursor, of which a
+connection holds few. The wire and every format stay at version 1, and
+a client that closed its cursors after a commit, as drivers did to work
+around the fault, sees its Close fail with 24000 where it succeeded.
+The test speaks the protocol frame by frame, a scrollable cursor and
+one read forward, each ended by COMMIT, ROLLBACK and a request that ends
+its transaction, each followed by Fetch, Execute and Close
+(`server/test/ended_cursors.rs`).
+
+#### D3690. The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them
+
+Past FILES.MAX_OPEN, the file manager closes an idle file to open
+another, those without writes not yet synced first, each kind by its last
+use, ties by id (D56, D591). It sorted the open files with a key that
+read each file's last use and its unsynced mark from their atomics, and
+the standard library's `sort_by_key` reads the key again at every
+comparison. Other sessions stamp a file's use on each read and write, and
+mark it on each write, while the sort runs. So a file could compare as
+older than another and then as newer than the same one, which is no total
+order, and since Rust 1.81 the standard library's sort panics when it
+finds that. A long load past the bound, sixteen sessions loading a large
+schema at once, hit it in a session's thread. Its open transaction was
+dropped while the panic unwound, which cannot be rolled back then, so its
+tables were marked damaged and the database took no more changes (D1259).
+Below the bound no file is closed and nothing is sorted.
+
+Now each file's key is read once, before the sort compares any
+(`sort_by_cached_key`), and the order is that of the keys so read, each
+file's use as it stood a moment before. The order is otherwise
+unchanged. A use that lands during the sort can leave a file closed that
+was just used, which is opened again on its next use, as any file closed
+for the bound is. A unit test sorts files with a key that changes at each
+read and shows each read once and the order the reads gave, and another
+has sixteen threads read sixty-four files past a bound of four, each
+read stamping a file while another thread's eviction sorts, and all
+finish (`files/tests.rs`). The comparators of the other sorts were read
+for the same fault, a key read from state other threads change while
+the sort runs, and no other was found.
 
 ## 2. Project layout
 

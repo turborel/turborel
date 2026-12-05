@@ -201,6 +201,9 @@ struct Core {
     /// ended, and where the journal began, told once until they change
     /// (RULES.md D3624).
     behind: Option<(Lsn, Lsn)>,
+    /// \[DESIGN\] When a refusal of its room was last told, of the fetch
+    /// under way (RULES.md D3661).
+    refusal_told: Option<std::time::Instant>,
     /// The export served to the replicas fetching the state, numbered,
     /// with the ticks since it was last asked of.
     source: Option<Served>,
@@ -469,6 +472,7 @@ impl Core {
             fetching: None,
             installs: Installs::default(),
             behind: None,
+            refusal_told: None,
             source: None,
             exports: 0,
             failed: None,

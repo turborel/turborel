@@ -18,10 +18,12 @@ use crate::{LogJournal, Lsn, Recovered};
 /// `log/`, and what it holds (RULES.md D3511). A file log checks each block
 /// by its checksum as it reads it, so an entry no journal's entry is was
 /// written there by something other than a journal. That is the log of a
-/// database kept by no group, as `turboreld tls init` or a user command
-/// makes over a directory not there, and a node started as a member over
-/// such a directory is refused, saying how such a database becomes a
-/// member.
+/// database kept by no group, and a node started as a member over such a
+/// directory is refused, saying how such a database becomes a member. A
+/// directory's member file says what it holds, and the database refuses a
+/// member's start over one kept alone before this is reached (RULES.md
+/// D3670). This check stays for a directory made before the member file
+/// recorded that, which holds none.
 ///
 /// # Errors
 ///

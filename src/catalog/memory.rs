@@ -68,6 +68,8 @@ pub struct MemoryCatalog {
     extensions: Vec<super::ExtensionDesc>,
     /// The privileges on schemas' future objects, in the order granted.
     future: Vec<FutureGrant>,
+    /// The remarks on named objects.
+    comments: super::Comments,
 }
 
 impl MemoryCatalog {
@@ -455,6 +457,12 @@ impl Catalog for MemoryCatalog {
     }
     fn set_future_grants(&mut self, grants: Vec<FutureGrant>) {
         self.future = grants;
+    }
+    fn comments(&self) -> &super::Comments {
+        &self.comments
+    }
+    fn set_comments(&mut self, comments: super::Comments) {
+        self.comments = comments;
     }
 }
 
