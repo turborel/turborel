@@ -24,7 +24,12 @@
 //! D3640). While it waits the job looks at its database's limit each
 //! interval, and tries at once, its waits begun again, as the limit is
 //! raised, so a member resumes as soon as an operator gives it room.
-//! Every one halts a primary whose
+//! \[DESIGN\] The same look serves a state transfer its limit refused
+//! room: a limit raised has a fetch waiting for room ask again at once
+//! (`Driver::room_given`, RULES.md D3660). A driver failed still looks at
+//! its room each interval and tells it the group, before it tries to start
+//! again, so the primary judges it by its limit as it now stands (RULES.md
+//! D3662). Every one halts a primary whose
 //! database stopped taking changes, to be started again so where it can
 //! be, or its node stopped (RULES.md D1618).
 
@@ -141,21 +146,29 @@ impl DriverJob {
         db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, sync, remake, next, standby }))
     }
 
+    /// \[DESIGN\] Whether `db`'s limit was raised or lifted since the job
+    /// last looked, as it looks each run (RULES.md D3640, D3660).
+    fn limit_raised(&self, db: &Database) -> bool {
+        let limit = limit_of(db);
+        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let raised = limit > next.limit;
+        next.limit = limit;
+        raised
+    }
+
     /// The driver started again if it failed and it is time to try. Else it
     /// gives how long until it next looks, and none if the driver did not
     /// fail. A try that fails, or one that starts it, waits twice as long
     /// before the next. The wait goes back to one interval once the driver
     /// has run `MOST_WAITS` intervals unfailed. \[DESIGN\] While it waits
-    /// it looks at `db`'s limit each interval, and a limit raised since it
-    /// last looked has it try at once, its waits begun again from one
-    /// interval (RULES.md D3640).
-    fn started_again(&self, db: &Database, remake: &Remake) -> Result<Option<Duration>> {
-        let limit = limit_of(db);
+    /// it looks at its database's limit each interval, and a limit
+    /// `raised` since it last looked has it try at once, its waits begun
+    /// again from one interval (RULES.md D3640).
+    fn started_again(&self, raised: bool, remake: &Remake) -> Result<Option<Duration>> {
         let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let limit = next.limit;
         let now = Instant::now();
         let most = self.every.saturating_mul(MOST_WAITS);
-        let raised = limit > next.limit;
-        next.limit = limit;
         if self.driver.failed().is_none() {
             if next.at.checked_add(most).is_some_and(|calm| now > calm) {
                 *next = Tries { at: now, wait: self.every, limit };
@@ -199,14 +212,20 @@ impl BackgroundJob for DriverJob {
         if self.standby.is_none() {
             self.driver.halt_stopped(db.log_failure());
         }
-        if let Some(remake) = &self.remake
-            && let Some(wait) = self.started_again(db, remake)?
-        {
-            return Ok(Some(wait));
-        }
+        // [DESIGN] RULES.md D3662. Looked at and told, failed or not.
         match &self.standby {
             Some(standby) => self.driver.share_room(&**standby),
             None => self.driver.share_room(db),
+        }
+        let raised = self.limit_raised(db);
+        if let Some(remake) = &self.remake
+            && let Some(wait) = self.started_again(raised, remake)?
+        {
+            return Ok(Some(wait));
+        }
+        // [DESIGN] RULES.md D3660. A fetch waiting for room asks again.
+        if raised && self.driver.failed().is_none() {
+            self.driver.room_given()?;
         }
         // \[DESIGN\] Its journal made durable on a job of its own, so a slow
         // disk holds no tick nor heartbeat (RULES.md D1635).

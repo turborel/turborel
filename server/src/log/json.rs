@@ -310,6 +310,12 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
+        ReplicaChange::TransferRefused { from, bytes, needs } => {
+            numbered(json, "transfer_refused", ("from", u64::from(*from)));
+            json.number("bytes", *bytes);
+            json.number("needs", *needs);
+            json.text("sqlstate", SqlState::DISK_FULL.as_str());
+        }
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);

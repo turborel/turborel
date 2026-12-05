@@ -135,10 +135,12 @@ fn changes_of_the_group_tell_who_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
-/// of JSON, each naming what changed and its fields. They include the
-/// view and its primary, the view served, the member of a link, and the
-/// sender and reason of a frame refused.
+/// Verifies: [EXTENSION] RULES.md D40, D57, D3661. A replica's events are
+/// lines of JSON, each naming what changed and its fields. They include
+/// the view and its primary, the view served, the member of a link, the
+/// sender and reason of a frame refused, and of a state transfer refused
+/// room the member fetched from, the export's bytes, the limit that would
+/// admit it and SQLSTATE 53100.
 #[test]
 fn a_replicas_events_are_lines_of_json() {
     let shown = |change: ReplicaChange| line(at(0, 0), &Event::Replica { change });
@@ -176,6 +178,10 @@ fn a_replicas_events_are_lines_of_json() {
             r#""level":"warning","event":"replica","change":"connection_refused","peer":"10.0.0.9:4000","why":"no hello"}"#,
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
+        (
+            ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 },
+            r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#,
+        ),
         (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
