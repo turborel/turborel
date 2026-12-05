@@ -33,6 +33,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
+use turborel::backup::ArchiveTarget;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
@@ -228,7 +229,8 @@ impl Follower {
         let wait = (config.tick.saturating_mul(100), config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
         let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
-        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::clone(&target), options)?);
+        let store: Arc<dyn ArchiveTarget> = Arc::clone(&target);
+        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(store, options)?);
         let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
