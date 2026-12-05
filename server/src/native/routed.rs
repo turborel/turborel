@@ -6,7 +6,8 @@
 //! (`cluster/routing.rs`). The range is looked at before the user is
 //! proved, as the database a Hello names is, since only the range's own
 //! database holds its users. A Hello that names no range is served as
-//! ever, so a client of an earlier release sees nothing new.
+//! ever, except by a range that keeps bounds, which refuses a client that
+//! does not ask for `range` with SQLSTATE 08T04 (RULES.md D3619).
 
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_protocol::Attributes;
@@ -36,19 +37,26 @@ fn named(capabilities: &[String], attributes: &Attributes) -> Result<Option<u64>
 }
 
 /// Refuses the connection over `wire` if its Hello, of `capabilities` and
-/// `attributes`, names a range the node of `services` does not write, as
-/// the module's documentation tells. The writer is looked for on a
+/// `attributes`, names a range the node of `services` does not write, or
+/// does not ask for `range` of a range that keeps bounds, as the module's
+/// documentation tells. The writer is looked for on a
 /// blocking thread, as a login's checks are, since the log nodes are
 /// asked.
 ///
 /// # Errors
 ///
-/// SQLCODE -919: SQLSTATE 08T03 naming the writer; 08004 if the range is
-/// not served now or the attribute is no range; as the log nodes fail to
+/// SQLCODE -919: SQLSTATE 08T03 naming the writer; 08T04 if the client
+/// does not read the bounds its range keeps; 08004 if the range is not
+/// served now or the attribute is no range; as the log nodes fail to
 /// answer.
 pub(super) async fn routed(wire: &mut Wire, services: &Services, (capabilities, attributes): (&[String], &Attributes)) -> Result<()> {
-    let Some(range) = named(capabilities, attributes)? else { return Ok(()) };
     let db = services.database().clone();
+    let reads_bounds = capabilities.iter().any(|asked| asked == RANGE);
+    if !reads_bounds && routing::holds_a_range(&db) {
+        let looked = db.clone();
+        return services.logins().check(&db, move || routing::unread_refused(&looked)).await?;
+    }
+    let Some(range) = named(capabilities, attributes)? else { return Ok(()) };
     let asked = db.clone();
     let Some(address) = services.logins().check(&db, move || routing::writer_of(&asked, range)).await?? else { return Ok(()) };
     // The address is the refusal's detail, which a client asking for

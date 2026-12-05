@@ -649,7 +649,10 @@ both sides of the key, or the target holds rows or keeps bounds of
 another move, and a merge if the two ranges are not next to each other,
 the first below. A range merged away sends every step to the range it
 merged into and is never split into again. Every client of ranges that
-keep bounds must be of a release that reads them.
+keep bounds must be of a release that reads them, and a range of a
+cluster that keeps bounds refuses one of an earlier release with
+SQLSTATE 08T04. `turborel range` runs these calls from the command line
+([Ranges](02-turborel-commands.md#ranges)).
 
 ## See also
 

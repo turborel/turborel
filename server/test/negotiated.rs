@@ -11,7 +11,7 @@ use turborel::db::Database;
 use turborel_client::connection::{Connection, Outcome, Trust};
 use turborel_client::told::Offer;
 use turborel_protocol::Capabilities;
-use turborel_protocol::capability::{ALL, COMPRESSION, DIAGNOSTICS, NOTICES, PING, RANGE, STATUS};
+use turborel_protocol::capability::{ALL, COMPRESSION, DIAGNOSTICS, NOTICES, PING, STATUS};
 use turborel_server::settings::COMPRESSION_MIN_BYTES;
 
 use crate::common::{Running, rows, start, state};
@@ -31,11 +31,10 @@ pub fn offering(server: &Running, offer: Offer) -> Connection<TcpStream> {
     Connection::open_offering(stream, ("X", &mut Trust), offer).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D185, D3610. A server grants what it serves
-/// of what a client asks, and nothing it does not. It grants every
-/// capability but compression and `range` by default, as a client asks
-/// neither unless told, and compression too if asked,
-/// but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none
+/// Verifies: [DESIGN] RULES.md D185, D3610, D3619. A server grants what it
+/// serves of what a client asks, and nothing it does not. It grants every
+/// capability but compression by default, `range` among them, as a client
+/// asks compression only if told, and compression too if asked, but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none
 /// is served the protocol's first form. A request of a capability not
 /// granted is refused by the client before it is sent.
 #[test]
@@ -43,9 +42,9 @@ fn a_server_grants_what_is_asked_of_what_it_serves() {
     let db = database();
     let server = start(&db, &[]);
     let c = server.connect("X");
-    assert_eq!(c.granted(), Capabilities::all().without(COMPRESSION).without(RANGE));
+    assert_eq!(c.granted(), Capabilities::all().without(COMPRESSION));
     let compressed = offering(&server, Offer::default().compressed());
-    assert_eq!(compressed.granted(), Capabilities::all().without(RANGE));
+    assert_eq!(compressed.granted(), Capabilities::all());
     let mut none = offering(&server, Offer::none());
     assert_eq!(none.granted(), Capabilities::NONE);
     assert_eq!(state(&none.ping().unwrap_err()).0, "08006", "not granted, not sent");
@@ -55,7 +54,7 @@ fn a_server_grants_what_is_asked_of_what_it_serves() {
     assert_eq!(ALL.len(), 26);
     drop(server);
     let off = start(&db, &[(COMPRESSION_MIN_BYTES, 0)]);
-    assert_eq!(offering(&off, Offer::default().compressed()).granted(), Capabilities::all().without(COMPRESSION).without(RANGE));
+    assert_eq!(offering(&off, Offer::default().compressed()).granted(), Capabilities::all().without(COMPRESSION));
 }
 
 /// Verifies: [DESIGN] RULES.md D190. The session's settings are told as it

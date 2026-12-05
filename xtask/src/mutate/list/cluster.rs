@@ -22,7 +22,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 30] = [
+pub const CLUSTER: [Mutation; 31] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -258,6 +258,16 @@ pub const CLUSTER: [Mutation; 30] = [
         replacement: "    if false {",
         integration: &["ranges::moves::a_server_of_no_cluster_refuses_a_connection_naming_a_range"],
         unit: &["native::routed::tests::a_hello_names_a_range_only_asking_for_range"],
+    },
+    Mutation {
+        name: "cluster-unread-served",
+        package: Package::Turboreld,
+        breaks: "a range that keeps bounds serves a client that does not read them, which writes keys the range gave away",
+        file: "server/src/cluster/routing.rs",
+        original: "    if !holds_a_range(db) || !db.holds_rows_named(BOUNDS)? {",
+        replacement: "    if true {",
+        integration: &["cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge"],
+        unit: &[],
     },
     Mutation {
         name: "cluster-refusal-not-followed",

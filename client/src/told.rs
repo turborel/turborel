@@ -44,10 +44,11 @@ pub struct Offer {
 
 impl Default for Offer {
     /// Every capability but compression, which costs time where the
-    /// network is fast, and `range`, asked only where a range is named
-    /// (RULES.md D3610), and no attributes.
+    /// network is fast, and no attributes. `range` among them says the
+    /// client reads the bounds of a cluster's ranges, so a range that
+    /// keeps bounds serves it (RULES.md D3619).
     fn default() -> Offer {
-        let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION && name != RANGE).map(|&name| name.to_owned()).collect();
+        let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
         Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None, role: None }
     }
 }
@@ -187,15 +188,16 @@ impl Told {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D185, D187, D396, D3610. A connection
-    /// asks for every capability but compression and `range` unless told,
-    /// `declared-types` among them, and a range named asks `range` and
-    /// names it once in its attribute. A notice with no handler is kept, the oldest dropped
+    /// Verifies: [DESIGN] RULES.md D185, D187, D396, D3610, D3619. A
+    /// connection asks for every capability but compression unless told,
+    /// `declared-types` and `range` among them, and a range named asks
+    /// `range` once and names it once in its attribute. A notice with no handler is kept, the oldest dropped
     /// past `KEPT_NOTICES`. With a handler, it is handed to it.
     #[test]
     fn an_offer_asks_and_notices_are_kept_or_handed() {
         let offer = Offer::default();
-        assert_eq!(offer.capabilities.len(), ALL.len() - 2);
+        assert_eq!(offer.capabilities.len(), ALL.len() - 1);
+        assert!(offer.capabilities.iter().any(|c| c == RANGE), "range asked");
         let ranged = offer.clone().range(4).range(3);
         assert_eq!(ranged.capabilities.iter().filter(|c| *c == RANGE).count(), 1);
         assert_eq!(ranged.attributes, [(turborel_protocol::capability::RANGE_ATTRIBUTE.to_owned(), "3".to_owned())]);

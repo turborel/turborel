@@ -52,6 +52,17 @@ fn main() -> ExitCode {
             eprintln!("turborel admin: {e}");
             ExitCode::FAILURE
         }),
+        Ok(Command::RangeHelp) => {
+            println!("{}", turborel_cli::range::RANGE_USAGE);
+            ExitCode::SUCCESS
+        }
+        Ok(Command::Range(invocation)) => moved(&invocation).map_or_else(
+            |e| {
+                eprintln!("turborel range: {e}");
+                ExitCode::FAILURE
+            },
+            |()| ExitCode::SUCCESS,
+        ),
         Ok(Command::Run(options)) => session(&options).unwrap_or_else(|e| {
             eprintln!("turborel: {e}");
             ExitCode::FAILURE
@@ -112,6 +123,14 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
             Ok(ExitCode::from(if lost { Outcome::Lost.code() } else { Outcome::Failed.code() }))
         }
     }
+}
+
+/// Runs the command of a cluster's ranges `invocation` names (RULES.md
+/// D3618).
+fn moved(invocation: &turborel_cli::range::Invocation) -> Result<(), String> {
+    let connect = turborel_cli::range::connect(&invocation.options)?;
+    let ranges = turborel_cli::range::client(connect, &invocation.schema);
+    turborel_cli::range::run(&ranges, &invocation.command, &mut std::io::stdout().lock())
 }
 
 /// Runs the session `options` ask for, and returns its outcome's exit

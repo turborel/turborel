@@ -44,14 +44,11 @@ impl SqlState {
     /// GR3b, GR3e; §6.10 GR5c ii, GR6c ii; ISO/IEC 9075-2:2023 §9.1 GR7i,
     /// GR7l; §6.13 GR13].
     pub const STRING_TRUNCATED: SqlState = SqlState(*b"01004");
-    /// Warning: null value eliminated in set function [ISO/IEC 9075:1992
-    /// §6.5 GR1b].
+    /// Warning: null value eliminated in set function [ISO/IEC 9075:1992 §6.5 GR1b].
     pub const NULL_VALUE_ELIMINATED: SqlState = SqlState(*b"01003");
-    /// Warning: column cannot be mapped [ISO/IEC 9075-14:2006 draft §9.11
-    /// GR3, §9.14 GR3, §9.17 GR3, §23.1].
+    /// Warning: column cannot be mapped [ISO/IEC 9075-14:2006 draft §9.11 GR3, §9.14 GR3, §9.17 GR3, §23.1].
     pub const COLUMN_CANNOT_BE_MAPPED: SqlState = SqlState(*b"01010");
-    /// Dependent privilege descriptors still exist [ISO/IEC 9075:1992
-    /// §11.37 GR2b].
+    /// Dependent privilege descriptors still exist [ISO/IEC 9075:1992 §11.37 GR2b].
     pub const DEPENDENT_PRIVILEGES: SqlState = SqlState(*b"2B000");
     /// Feature not supported.
     pub const FEATURE_NOT_SUPPORTED: SqlState = SqlState(*b"0A000");
@@ -87,6 +84,9 @@ impl SqlState {
     /// \[EXTENSION\] Connection exception: the range of a cluster the connection names is written by another node, whose
     /// address the detail gives, or no range holds a key after as many hops as a client takes (RULES.md D3610, D3613).
     pub const RANGE_ELSEWHERE: SqlState = SqlState(*b"08T03");
+    /// \[EXTENSION\] Connection exception: a range of a cluster that keeps bounds refuses a client that does not read them,
+    /// as it would write keys the range no longer holds; not to be retried (RULES.md D3619).
+    pub const RANGE_UNREAD: SqlState = SqlState(*b"08T04");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
     /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role specification.

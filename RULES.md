@@ -1335,6 +1335,7 @@ as the core of its verification approach (§8).
 | D3616 | A key being moved is held back by the target, never served twice |
 | D3617 | A range merged away is never given keys again |
 | D3618 | Splits and merges are calls of the ranges client, not SQL statements |
+| D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41521,10 +41522,10 @@ attribute is read by every server and shown, and a client asks for the
 capability `range` to say the attribute means a range. A server acts on
 the attribute only when the capability is asked, so a client of an
 earlier release that happened to send an attribute of that name is
-served as before. A client asks for `range` only when it names a range,
-as `compression` is asked only when wanted, so the capabilities a client
-of this release asks by default are those it asked before. Protocol
-version 1 grows only so.
+served as before. A client of this release asks for `range` by default,
+naming a range or not, as asking says too that it reads the bounds a
+range keeps (D3619). A server of an earlier release ignores the name it
+does not know. Protocol version 1 grows only so.
 
 #### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
 
@@ -41555,7 +41556,8 @@ many hops as there are ranges between, at most 64, past which the step
 fails with 08T03. A record of a transaction stays on its anchor, and a
 forwarded anchor sends its records on too. Every client of ranges that
 keep bounds must be of a release that reads them, since an earlier
-client would write a key where it no longer belongs.
+client would write a key where it no longer belongs, and a range of a
+cluster refuses one that does not (D3619).
 
 #### D3614. A split narrows the source before it copies, and serves the target after
 
@@ -41613,8 +41615,25 @@ Bounds, splits and merges are those of the ranges client's keys, kept in
 its schema, so they are calls of that client, `bound`, `split`, `merge`
 and `bounds`, beside those that run its transactions. An SQL statement
 for them would need syntax of its own while the tables they move are
-the client's. A range a split moves keys to is made first by its page
-node, as any range is.
+the client's. An operator runs them by `turborel range`, a command of the
+client program that makes those calls, as `turborel admin` runs the
+server's administration. A range a split moves keys to is made first by
+its page node, as any range is.
+
+#### D3619. A range that keeps bounds refuses a client that does not ask for `range`
+
+A client of an earlier release reads no bounds. On a range that keeps
+them it would send a step on a key the range gave away to that range
+anyway, and write a key the range no longer holds. A client of this
+release asks for the capability `range` by default (D3611), so a
+compute node or a follower whose range keeps bounds refuses, before
+sign-in, a Hello that does not ask for it, with SQLSTATE 08T04, SQLCODE
+-919, which a client does not retry. A range keeps bounds when a table
+BOUNDS of some schema holds a row, which the node reads from its
+catalog, so no format changes and the client's schema need not be known.
+A range that keeps none, and a server of no cluster, serve such a client
+as before. A client of this release that writes the ranges' tables by
+plain SQL is the user's own doing, as for any table.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

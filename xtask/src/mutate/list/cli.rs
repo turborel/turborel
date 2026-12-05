@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the client broken alone, and the tests that fail.
-pub const CLI: [Mutation; 18] = [
+pub const CLI: [Mutation; 20] = [
     Mutation {
         name: "cli-timing-off-screen",
         package: Package::Cli,
@@ -175,6 +175,26 @@ pub const CLI: [Mutation; 18] = [
         replacement: "let lead = \"\\n\";",
         integration: &["scripts::rows_are_written_in_every_format"],
         unit: &["format::tests::json_arrays"],
+    },
+    Mutation {
+        name: "cli-range-target-unmade",
+        package: Package::Cli,
+        breaks: "turborel range splits into a range its page node just made, which has no tables of the ranges client",
+        file: "cli/src/range.rs",
+        original: "            ranges.prepare_ranges(&[*target])?;",
+        replacement: "            ranges.prepare_ranges(&[])?;",
+        integration: &["subcommands::range_commands_move_keys_and_tell_bounds"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cli-range-target-untold",
+        package: Package::Cli,
+        breaks: "turborel range tells the bounds of a split's source alone",
+        file: "cli/src/range.rs",
+        original: "ranges.split(*source, at, *target).map(|()| vec![*source, *target])",
+        replacement: "ranges.split(*source, at, *target).map(|()| vec![*source])",
+        integration: &["subcommands::range_commands_move_keys_and_tell_bounds"],
+        unit: &[],
     },
     Mutation {
         name: "cli-gset-many-rows",

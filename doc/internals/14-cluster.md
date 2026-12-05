@@ -186,6 +186,12 @@ its detail (D3611). The client connects there. The node never carries
 the session on, since the range's users and the channel binding of its
 sign-in are the writer's.
 
+A compute node or a follower whose range keeps a row in a table BOUNDS
+of any schema refuses, before sign-in, a Hello that does not ask for
+`range`, with SQLSTATE 08T04 (D3619). Such a client reads no bounds and
+would write keys the range gave away. The node reads its catalog and
+the table's count of rows, so no format changes for it.
+
 A key reaches its range by the ranges' bounds (D3612, D3613). A range
 keeps one row in BOUNDS of the client's schema, its state, its lowest
 key, the key past its last, its neighbors below and above, and the

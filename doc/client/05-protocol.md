@@ -461,7 +461,7 @@ mechanism of its own ([Plug-ins](07-plugins.md)).
 | `database` | says Hello may name its database, tag 21, which every server of this release reads, granted or not *(extension)* |
 | `role` | says Hello and ChangeUser may name the role the session sets, tag 22, which every server of this release reads, granted or not *(extension)* |
 | `scroll` | a query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24 *(extension)* |
-| `range` | says Hello's attribute `range` names the range of a cluster the connection is for, and a node that does not write it refuses with SQLSTATE 08T03 *(extension)* |
+| `range` | says Hello's attribute `range` names the range of a cluster the connection is for, and a node that does not write it refuses with SQLSTATE 08T03; says too that the client reads a range's bounds *(extension)* |
 
 The server ignores a name it does not know. A client never sends a
 request, or a tail field, of a capability it was not granted. One that
@@ -538,8 +538,14 @@ node of the cluster refuses it before the user is proved, with an
 Error of SQLSTATE 08T03 whose detail, tag 8, is the host and port of
 the node that writes the range, and closes the connection. A server
 that is no node of a cluster refuses it with SQLSTATE 08004. The
-attribute alone, `range` not asked, is an attribute like any other, so
-a client of an earlier release that sends one is served as before.
+attribute alone, `range` not asked, is an attribute like any other.
+
+Asking for `range` says too that the client reads the bounds a range
+keeps, and a client of this release asks for it whether or not it names
+a range. A compute node or a follower whose range keeps bounds refuses
+a Hello that does not ask for it, before the user is proved, with
+SQLSTATE 08T04, not to be retried
+([Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)).
 
 ### Answer 'A'
 

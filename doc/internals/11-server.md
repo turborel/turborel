@@ -360,8 +360,10 @@ name names a cluster's range, and a node that does not write the range
 refuses the connection before sign-in with SQLSTATE 08T03, the writer's
 address its detail (D3610, D3611). The attribute is read only when the
 capability is asked, so a client of an earlier release that sends one
-is served as before, and a client asks for `range` only when it names a
-range.
+is served as before. A client of this release asks for `range` whether
+or not it names a range, since asking says it reads the bounds a range
+keeps, and a range that keeps them refuses a client that does not ask
+with SQLSTATE 08T04 (D3619).
 
 The protocol separates two kinds of fault. A frame that is itself
 malformed loses the connection, because the stream cannot be

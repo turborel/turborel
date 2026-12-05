@@ -83,6 +83,13 @@ fn transfers(ranges: &Arc<Ranges>, me: usize, stop: &AtomicBool) -> u32 {
     committed
 }
 
+/// Opens a connection to the compute node at `port` as a client of an
+/// earlier release would, asking for no capability, `range` among them.
+fn unaware(port: u16) -> Result<(), String> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    Connection::open_offering(stream, ("X", &mut Trust), Offer::none()).map(drop).map_err(|refused| refused.sqlstate)
+}
+
 /// The keys range `range`'s table KV holds, read at its compute node.
 fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
     let mut c = connection::connect(("127.0.0.1", cluster.nodes.ports.compute[range - 1]), "X", &mut Trust).unwrap();
@@ -92,13 +99,16 @@ fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3610, D3614, D3615. Compute node 1,
+/// Verifies: [EXTENSION] RULES.md D3610, D3614, D3615, D3619. Compute node 1,
 /// asked for range 2, refuses with SQLSTATE 08T03 naming range 2's
 /// writer, serves range 1, and settings naming range 2 and compute node 1
 /// alone reach range 2. Clients told compute node 1 alone move amounts
 /// between eight accounts held by range 1 while range 1 is split at a4
 /// into range 2 and range 2 merged back into it. The total holds, every
-/// account is held by one range only, and range 2 sends every step on.
+/// account is held by one range only, and range 2 sends every step on. A
+/// client asking for no capability, as one of an earlier release, is
+/// served by a range until it keeps bounds, and refused with SQLSTATE 08T04
+/// from then on.
 #[test]
 fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
     let cluster = Cluster::start();
@@ -117,7 +127,10 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
     marked.query("COMMIT").unwrap();
     let settings = Settings::from_uri(&format!("turborel://X@127.0.0.1:{one}/?range=2&tls_mode=disable")).unwrap();
     settings.connect().unwrap().query("SELECT COUNT(*) FROM RANGES.RANGE_TWO").unwrap();
+    assert_eq!(unaware(one), Ok(()), "range 1 keeps no bounds yet");
     done(&cluster, "range 1 holds every key", || first.bound(1));
+    assert_eq!(unaware(one), Err("08T04".to_owned()), "range 1 keeps bounds");
+    assert_eq!(unaware(two), Ok(()), "range 2 keeps none");
     done(&cluster, "the accounts are opened", || {
         let mut txn = first.begin();
         for account in ACCOUNTS {
@@ -149,4 +162,5 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
     assert!(ACCOUNTS.iter().all(|a| held_one.iter().filter(|k| *k == a).count() == 1), "range 1 holds {held_one:?}");
     assert!(held_two.is_empty(), "range 2 holds {held_two:?}");
     assert_eq!(first.bounds(2).unwrap().map(|b| (b.state, b.peer)), Some((State::Forwarded, 1)));
+    assert_eq!(unaware(two), Err("08T04".to_owned()), "range 2 keeps bounds, forwarded");
 }

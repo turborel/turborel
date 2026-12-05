@@ -265,8 +265,30 @@ A split takes an empty range made by its page node, as
 range is first named in CLUSTER.RANGES and then split into.
 
 Splits and merges are calls of the ranges client, `split`, `merge` and
-`bound`, which the Client Reference has. Every client of ranges that
-keep bounds must be of a release that reads them.
+`bound`, which the Client Reference has, and an operator runs them with
+`turborel range`
+([Ranges](../client/02-turborel-commands.md#ranges)), naming any node.
+Each command writes the bounds of the ranges it names. Here range 1 is
+given every key, split at `m` into range 2, which its page node made,
+and range 2 is merged back. A range merged away is forwarded to the
+range it merged into.
+
+```
+$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable bound 1
+range 1 serving low "" high none below 0 above 0 peer 0
+$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable split 1 m 2
+range 1 serving low "" high "m" below 0 above 2 peer 0
+range 2 serving low "m" high none below 1 above 0 peer 1
+$ turborel range -h compute1 -p 7422 -U ops --tls-mode disable merge 1 2
+range 1 serving low "" high none below 0 above 0 peer 0
+range 2 forwarded low "m" high none below 1 above 0 peer 1
+```
+
+Every client of ranges that keep bounds must be of a release that reads
+them. A compute node or a follower whose range keeps bounds refuses a
+client of an earlier release before sign-in with SQLSTATE 08T04, as it
+would write keys the range no longer holds. A range that keeps none
+serves it as before.
 
 ## When a node fails
 
