@@ -41505,7 +41505,9 @@ whose default is none, and asks the page nodes once each by the service
 request COPY, naming the range, the copy's range and the point, until
 one keeping the range answers. The kind is COPY, and its answer COPIED
 gives the copy's checkpoint, branch point, records and timeline, as
-`CopyReport` does. The hub checks the binding of both ranges. Any other
+`CopyReport` does. They are new kinds of the service link, which grows
+within version 1, as a node that does not know them refuses them as
+unknown kinds. The hub checks the binding of both ranges. Any other
 directory is refused as before, SQLSTATE 0A000.
 
 The page node makes the copy as `cluster/pages/copied.rs` says, one at

@@ -205,7 +205,7 @@ pub mod service {
     /// Drop a group, its member and its files (RULES.md D3603).
     pub const DROP: u8 = 14;
     /// Make a range a copy of another as of a point (RULES.md D3730).
-    pub const COPY: u8 = 15;
+    pub const COPY: u8 = 17;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -229,7 +229,7 @@ pub mod service {
     /// A refusal.
     pub const REFUSED: u8 = 0x8B;
     /// A copy of a range made (RULES.md D3730).
-    pub const COPIED: u8 = 0x8C;
+    pub const COPIED: u8 = 0x8D;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
