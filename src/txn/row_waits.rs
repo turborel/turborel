@@ -250,8 +250,12 @@ pub(super) struct Ends {
     claims: Arc<Claims>,
 }
 
-/// One shard of the ends of open transactions, each made once looked for.
-type EndShard = Alone<Mutex<Xxh3Map<TxId, Option<Arc<Ending>>>>>;
+/// The ends of the open transactions of one shard, each made once looked
+/// for.
+type EndMap = Xxh3Map<TxId, Option<Arc<Ending>>>;
+
+/// One shard of the ends of open transactions.
+type EndShard = Alone<Mutex<EndMap>>;
 
 impl Default for Ends {
     fn default() -> Ends {
@@ -260,7 +264,7 @@ impl Default for Ends {
 }
 
 impl Ends {
-    fn shard(&self, tx: TxId) -> Option<&Mutex<Xxh3Map<TxId, Option<Arc<Ending>>>>> {
+    fn shard(&self, tx: TxId) -> Option<&Mutex<EndMap>> {
         usize::try_from(tx % SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
     }
 

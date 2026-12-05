@@ -90,8 +90,21 @@ impl Origin {
     /// left as its last transaction had it.
     fn renew(self: &Arc<Self>, txn: &mut Txn, (id, snapshot): (TxId, Timestamp), (lock_wait, reading, stop): Beginning) {
         let Txn {
-            id: was, snapshot: at, reading: reads, checking, lock_wait: waits, sync_commit, open, origin, state, running, stop: stopped,
-            stamp, pending, depends, retired,
+            id: was,
+            snapshot: at,
+            reading: reads,
+            checking,
+            lock_wait: waits,
+            sync_commit,
+            open,
+            origin,
+            state,
+            running,
+            stop: stopped,
+            stamp,
+            pending,
+            depends,
+            retired,
         } = txn;
         (*was, *at.get_mut(), *reads, *checking.get_mut(), *waits) = (id, snapshot, reading, false, lock_wait);
         (*sync_commit.get_mut(), *open.get_mut(), *depends.get_mut(), *retired) = (true, true, 0, false);

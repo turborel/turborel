@@ -102,7 +102,6 @@ pub(crate) use write::row_logged;
 pub(crate) mod writing;
 
 pub(crate) use begin::Origin;
-pub(crate) use reuse::Begins;
 pub use capabilities::{Concurrency, Persistence, Policy, TxCapabilities, Undo};
 use clock::Clock;
 pub(crate) use collect::remove_entries;
@@ -117,6 +116,7 @@ pub use modes::{LockMode, LockWait, SessionEnd};
 pub(crate) use pending::HELD_BYTES;
 use pending::{First, LogPos, Pending};
 pub use reading::{ReadMode, Reading};
+pub(crate) use reuse::Begins;
 use stop::Stops;
 pub(crate) use stop::Window;
 pub use stop::{
