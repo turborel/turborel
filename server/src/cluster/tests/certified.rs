@@ -80,7 +80,7 @@ fn a_certificate_bound_to_ranges_is_refused_every_other() {
     let writer = tls("writer", &[1]);
     let one = LogClient::new(1, &nodes, writer.as_ref(), wait);
     assert!(eventually(|| one.create().unwrap_or(false)), "range 1 is made by a writer bound to it");
-    assert!(one.claim(7, "c1:7400").unwrap() > 0);
+    assert!(one.claim(7, ("c1:7400", "")).unwrap() > 0);
     let two = LogClient::new(2, &nodes, writer.as_ref(), wait);
     let refused = two.status().unwrap_err();
     assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::RANGE_NOT_BOUND), "{refused}");

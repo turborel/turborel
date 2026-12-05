@@ -1,0 +1,117 @@
+//! Range links between compute nodes in one process (RULES.md D3788):
+//! the writer of range 1 opens branches on the writer of range 2 at the
+//! link address its claim tells, over TCP, and they write, read, prepare
+//! and commit there.
+
+use std::time::Duration;
+
+use turborel::ast::IsolationLevel;
+use turborel::catalog::QualifiedName;
+use turborel::db::Database;
+use turborel::span::wire::{Change, Message, Open};
+use turborel::span::{BranchLink, Ranger};
+use turborel::value::types::TypeRegistry;
+use turborel::value::{Decimal, Value};
+use turborel_test_support::Scratch;
+use turborel_test_support::database::rows;
+
+use super::super::client::LogClient;
+use super::super::compute::ComputeNode;
+use super::super::compute::linked::Links;
+use super::nodes::{LogNodes, TICK, compute_config, page_node};
+use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
+use crate::replication::Spanning;
+use crate::settings::REPLICATION_TLS;
+
+fn int(n: i128) -> Value {
+    Value::Exact(Decimal::new(n, 0))
+}
+
+/// The writer of `range` taking range links at `link`, and its database.
+fn linked(range: u64, (log_nodes, page, link): (&LogNodes, &str, &str), runtime: &tokio::runtime::Runtime) -> (ComputeNode, Database) {
+    let db = configured(&[(REPLICATION_TLS, "OFF")]);
+    let mut config = compute_config(range, log_nodes, page);
+    config.link = listening_at(link);
+    let links = Links::listen(&db, &config, runtime.handle()).unwrap();
+    let node = ComputeNode::start(&db, &config).unwrap();
+    node.linked(links);
+    (node, db)
+}
+
+/// Sends `message` on `link` and gives its answer, within 30 seconds.
+fn asked(link: &dyn BranchLink, message: &Message) -> Message {
+    link.send(message.encode()).unwrap();
+    answer(link)
+}
+
+/// The next answer on `link`, within 30 seconds.
+fn answer(link: &dyn BranchLink) -> Message {
+    for _ in 0..300 {
+        if let Some(bytes) = link.recv(Duration::from_millis(100)).unwrap() {
+            return Message::decode(&bytes, &TypeRegistry::default()).unwrap();
+        }
+    }
+    panic!("no answer within 30 seconds");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788, D3776. Two writers of ranges
+/// taking range links claim with their link addresses, which the log
+/// nodes tell. The writer of range 1 opens a branch on range 2 over TCP:
+/// it inserts and gets rows there and commits, and the rows are range 2's.
+/// A second branch prepares, answered with range 2's clock reading, which
+/// moves range 1's clock past it, and commits at its decision.
+#[test]
+fn a_writer_opens_branches_on_another_over_range_links() {
+    let scratch = Scratch::new("range_links");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let ports = node_ports(6);
+    let log_nodes = addresses(&ports[..3]);
+    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
+    let (pages, _page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
+    assert!(eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()), "both ranges are opened");
+    let link_of = |n: usize| format!("127.0.0.1:{}", ports[n]);
+    let (one, one_db) = linked(1, (&log_nodes, &listen, &link_of(4)), &runtime);
+    let (two, two_db) = linked(2, (&log_nodes, &listen, &link_of(5)), &runtime);
+    two_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    let client = LogClient::new(2, &log_nodes, None, (TICK.saturating_mul(100), TICK));
+    assert_eq!(client.status().unwrap().link, link_of(5), "the claim tells where range 2 takes range links");
+
+    let tls = None;
+    let ranges = Spanning::new(&one_db, 1, (&log_nodes, tls), (TICK.saturating_mul(100), TICK), runtime.handle()).unwrap();
+    let t = QualifiedName { auth: "APP".into(), ident: "T".into() };
+    let open = |name: &[u8]| {
+        Message::Open(Open { name: name.to_vec(), auth: "APP".into(), role: None, level: IsolationLevel::Serializable, seen: ranges.now() })
+    };
+    let branch = ranges.open(2).unwrap();
+    assert!(matches!(asked(&*branch, &open(b"first")), Message::Opened));
+    let insert = Message::Write(t.clone(), vec![Change::Insert(vec![int(1), int(10)]), Change::Insert(vec![int(2), int(20)])]);
+    assert!(matches!(asked(&*branch, &insert), Message::Done(2)));
+    branch.send(Message::Get(t.clone(), vec![vec![int(2)]]).encode()).unwrap();
+    let Message::Rows(got) = answer(&*branch) else { panic!("no rows") };
+    assert_eq!(got.len(), 1);
+    assert!(matches!(answer(&*branch), Message::Done(1)));
+    assert!(matches!(asked(&*branch, &Message::Commit(0)), Message::Done(0)));
+    assert_eq!(rows(&two_db.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,10", "2,20"]);
+
+    let second = ranges.open(2).unwrap();
+    assert!(matches!(asked(&*second, &open(b"second")), Message::Opened));
+    let update = Message::Write(t, vec![Change::Update(vec![int(1)], vec![int(1), int(11)])]);
+    assert!(matches!(asked(&*second, &update), Message::Done(1)));
+    let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now())) else { panic!("not prepared") };
+    ranges.saw(time);
+    assert!(ranges.now() > time, "range 1's clock moved past range 2's prepare time");
+    assert_eq!(two_db.prepared_branches().len(), 1);
+    assert!(matches!(asked(&*second, &Message::Commit(time.saturating_add(16))), Message::Done(0)));
+    assert!(eventually(|| two_db.prepared_branches().is_empty()));
+    assert_eq!(rows(&two_db.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,11", "2,20"]);
+
+    one.stop();
+    two.stop();
+    drop(one_db.close());
+    drop(two_db.close());
+    for (node, _) in &logs {
+        node.stop();
+    }
+    pages.stop();
+}

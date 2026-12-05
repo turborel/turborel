@@ -63,7 +63,7 @@ fn early_link(io: usize) {
     let rest = LogClient::new(1, &only(&[2, 3]), None, (Duration::from_secs(3), tick));
     assert!(rest.create().unwrap(), "log nodes 2 and 3 make the group");
     let client = LogClient::new(1, &nodes, None, (Duration::from_secs(10), tick));
-    let epoch = client.claim(7, "c1:7400").unwrap();
+    let epoch = client.claim(7, ("c1:7400", "")).unwrap();
     let (view, positions) = client.append((epoch, 7), &[b"after".to_vec()]).unwrap();
     client.sync(positions[0], view).unwrap();
     for (node, _) in [first, second, third] {

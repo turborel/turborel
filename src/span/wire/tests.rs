@@ -1,0 +1,72 @@
+use super::*;
+use crate::error::{Code, SqlState};
+use crate::value::{Decimal, Value};
+
+fn int(n: i128) -> Value {
+    Value::Exact(Decimal::new(n, 0))
+}
+
+/// `message` written, read back and written again, which must give the
+/// same bytes, as values compare by no equality of their own.
+fn again(message: &Message) -> (Vec<u8>, Message) {
+    let bytes = message.encode();
+    let back = Message::decode(&bytes, &TypeRegistry::builtin()).unwrap();
+    (bytes, back)
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788. Every message of a branch reads
+/// back as it was written: an open at each isolation level with and
+/// without a role, a scan, a get of keys, a write of each change, the
+/// marks and ends, rows, counts, a prepare time and a failure whose code,
+/// SQLSTATE and message survive. A kind no message has, an isolation level
+/// past 4 and a change of kind 4 are refused as malformed, SQLCODE -919.
+#[test]
+fn every_message_of_a_branch_reads_back_as_written() {
+    let levels =
+        [IsolationLevel::ReadUncommitted, IsolationLevel::ReadCommitted, IsolationLevel::RepeatableRead, IsolationLevel::Serializable];
+    for (level, role) in levels.into_iter().zip([Some("CLERK".to_owned()), None, None, Some("R".to_owned())]) {
+        let open = Open { name: vec![9, 0, 1], auth: "ALICE".into(), role, level, seen: 1 << 40 };
+        let (_, back) = again(&Message::Open(open.clone()));
+        let Message::Open(read) = back else { panic!("not an open") };
+        assert_eq!(read, open);
+    }
+    let table = QualifiedName { auth: "APP".into(), ident: "T".into() };
+    let key = vec![int(7)];
+    let row = vec![int(7), Value::Char("x".into()), Value::Null];
+    let changes = vec![Change::Insert(row.clone()), Change::Update(key.clone(), row.clone()), Change::Delete(key.clone())];
+    let refused = SqlError::new(Code::Constraint, "a second key").with_state(SqlState::INTEGRITY_CONSTRAINT_VIOLATION);
+    let all = [
+        Message::Scan(vec![1, 2, 3]),
+        Message::Get(table.clone(), vec![key.clone(), vec![int(8)]]),
+        Message::Write(table.clone(), changes),
+        Message::Mark,
+        Message::Undo,
+        Message::Prepare(5),
+        Message::Commit(0),
+        Message::Commit(u64::MAX),
+        Message::Abort,
+        Message::Opened,
+        Message::Rows(vec![row.clone(), vec![int(1)]]),
+        Message::Done(3),
+        Message::Prepared(17),
+        Message::Failed(refused),
+    ];
+    for message in &all {
+        let (bytes, back) = again(message);
+        assert_eq!(back.encode(), bytes, "{message:?}");
+    }
+    let Message::Failed(e) = again(&all[13]).1 else { panic!("not a failure") };
+    assert_eq!((e.code, e.state, e.msg.as_str()), (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key"));
+    let mut bad_level =
+        Message::Open(Open { name: Vec::new(), auth: "A".into(), role: None, level: IsolationLevel::Serializable, seen: 0 }).encode();
+    let at = bad_level.len() - 9;
+    bad_level[at] = 5;
+    let mut bad_change = Message::Write(table, vec![Change::Delete(key)]).encode();
+    let at = 1 + 4 + 3 + 4 + 1 + 4;
+    assert_eq!(bad_change[at], 3, "the change's kind");
+    bad_change[at] = 4;
+    for bad in [vec![10_u8], bad_level, bad_change] {
+        let e = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
+        assert_eq!(e.code, Code::Connection, "{bad:?}: {e}");
+    }
+}

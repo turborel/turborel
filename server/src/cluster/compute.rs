@@ -49,6 +49,7 @@ use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
 use crate::replication::{Ask, Asking, client_tls};
 
+pub mod linked;
 mod shown;
 
 /// \[DESIGN\] The bytes of records a compute node follows at once.
@@ -68,6 +69,10 @@ pub struct ComputeConfig {
     pub page_nodes: Vec<String>,
     /// The address its claim tells clients.
     pub address: String,
+    /// \[EXTENSION\] The address it takes range links at, which its claim
+    /// tells the other writers of its spanning database, CLUSTER.LISTEN,
+    /// empty if it takes none (RULES.md D3788).
+    pub link: String,
     /// The time between its ticks.
     pub tick: Duration,
     /// How long it waits for most log nodes to answer, a commit's sync
@@ -84,6 +89,8 @@ pub struct ComputeNode {
     writer: Arc<Writer>,
     stopping: Arc<AtomicBool>,
     watch: Mutex<Option<JoinHandle<()>>>,
+    /// \[EXTENSION\] Its range links, if it takes any (RULES.md D3788).
+    links: Mutex<Option<linked::Links>>,
 }
 
 /// What a compute node writes as and to.
@@ -92,6 +99,8 @@ struct Writer {
     log: Arc<ServiceLog>,
     nonce: u64,
     address: String,
+    /// Where it takes range links, empty if nowhere (RULES.md D3788).
+    link: String,
     /// The clock it waits by, its patience and its tick.
     timing: (Arc<dyn Clock>, Duration, Duration),
     /// Whether its database writes, promoted. A try to serve again that
@@ -178,7 +187,7 @@ impl ComputeNode {
         let watch = turborel::threads::builder(format!("turborel-compute-{}", config.range))
             .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3107: no thread for the watch: {e}")))?;
-        Ok(ComputeNode { writer, stopping, watch: Mutex::new(Some(watch)) })
+        Ok(ComputeNode { writer, stopping, watch: Mutex::new(Some(watch)), links: Mutex::new(None) })
     }
 
     /// \[EXTENSION\] Starts as `start_over` does, waiting by `clock`, with
@@ -196,7 +205,7 @@ impl ComputeNode {
     ) -> Result<ComputeNode> {
         let writer = Arc::new(Writer::open(db, config, nodes, clock)?);
         show_cluster(db, &writer)?;
-        Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None) })
+        Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None), links: Mutex::new(None) })
     }
 
     /// \[EXTENSION\] Watches its database once, as its watch's thread does
@@ -218,6 +227,15 @@ impl ComputeNode {
             // A watch that panicked has nothing more to stop.
             let _ended = watch.join();
         }
+        if let Some(links) = self.links.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            links.stop();
+        }
+    }
+
+    /// \[EXTENSION\] Keeps `links`, its range links taken, until it stops
+    /// (RULES.md D3788).
+    pub fn linked(&self, links: Option<linked::Links>) {
+        *self.links.lock().unwrap_or_else(PoisonError::into_inner) = links;
     }
 }
 
@@ -241,6 +259,7 @@ impl Writer {
             log,
             nonce: turborel_replication::nonce(),
             address: config.address.clone(),
+            link: config.link.clone(),
             timing: waits,
             serving: AtomicBool::new(false),
             claimed: AtomicU64::new(0),
@@ -254,7 +273,7 @@ impl Writer {
         let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
-        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
+        patiently(&**clock, timing, || writer.log.claim(writer.nonce, (&writer.address, &writer.link)))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.tick.saturating_mul(100), config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
@@ -361,7 +380,7 @@ impl Writer {
         }
         Standby::depose(&self.db)?;
         self.log.forget();
-        self.log.claim(self.nonce, &self.address)?;
+        self.log.claim(self.nonce, (&self.address, &self.link))?;
         let holds = Standby::reopen(&self.db)?;
         self.serve_from(holds)
     }

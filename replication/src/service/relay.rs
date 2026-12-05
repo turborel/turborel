@@ -61,11 +61,12 @@ pub fn data(record: &[u8]) -> Vec<u8> {
 }
 
 /// \[EXTENSION\] A claim's record, of the writer `nonce` taking clients at
-/// `address`.
-pub fn claim(nonce: u64, address: &str) -> Vec<u8> {
+/// `address` and range links at `link` (RULES.md D3788).
+pub fn claim(nonce: u64, (address, link): (&str, &str)) -> Vec<u8> {
     let mut out = vec![CLAIM];
     out.put_u64(nonce);
     out.put_str(address);
+    out.put_str(link);
     out
 }
 
@@ -81,8 +82,8 @@ pub fn floor(through: Lsn) -> Vec<u8> {
 pub enum Wrapped<'a> {
     /// A client's record.
     Data(&'a [u8]),
-    /// A claim, its writer's nonce and address.
-    Claim(u64, String),
+    /// A claim, its writer's nonce, address and link address.
+    Claim(u64, String, String),
     /// A floor.
     Floor(Lsn),
 }
@@ -97,7 +98,7 @@ pub fn unwrap(bytes: &[u8]) -> Result<Wrapped<'_>> {
     let mut r = Reader::new(rest, WHAT);
     let wrapped = match tag {
         DATA => return Ok(Wrapped::Data(rest)),
-        CLAIM => Wrapped::Claim(r.u64()?, r.str()?),
+        CLAIM => Wrapped::Claim(r.u64()?, r.str()?, r.str()?),
         FLOOR => Wrapped::Floor(Lsn(r.u64()?)),
         other => return Err(malformed(&format!("a record of tag {other}"))),
     };
@@ -119,6 +120,8 @@ pub struct RelayState {
     pub nonce: u64,
     /// Where its writer takes clients.
     pub leader: String,
+    /// Where its writer takes range links (RULES.md D3788).
+    pub link: String,
     /// The floor, below which records may go.
     pub floor: Lsn,
     /// Through where it was given the records.
@@ -132,6 +135,7 @@ impl RelayState {
         out.put_u64(self.epoch);
         out.put_u64(self.nonce);
         out.put_str(&self.leader);
+        out.put_str(&self.link);
         out.put_u64(self.floor.0);
         out.put_u64(self.through.0);
         let digest = xxh3_64(&out);
@@ -151,7 +155,8 @@ impl RelayState {
         }
         let rest = body.strip_prefix(MAGIC.as_slice()).ok_or_else(|| malformed("no relay's state"))?;
         let mut r = Reader::new(rest, "a relay's state");
-        let state = RelayState { epoch: r.u64()?, nonce: r.u64()?, leader: r.str()?, floor: Lsn(r.u64()?), through: Lsn(r.u64()?) };
+        let (epoch, nonce, leader, link) = (r.u64()?, r.u64()?, r.str()?, r.str()?);
+        let state = RelayState { epoch, nonce, leader, link, floor: Lsn(r.u64()?), through: Lsn(r.u64()?) };
         r.finish()?;
         Ok(state)
     }
@@ -162,8 +167,8 @@ impl RelayState {
         self.through = at;
         Ok(match unwrap(record)? {
             Wrapped::Data(_) => false,
-            Wrapped::Claim(nonce, address) => {
-                (self.epoch, self.nonce, self.leader) = (at.0, nonce, address);
+            Wrapped::Claim(nonce, address, link) => {
+                (self.epoch, self.nonce, self.leader, self.link) = (at.0, nonce, address, link);
                 true
             }
             Wrapped::Floor(through) => {
@@ -182,8 +187,9 @@ struct Kept {
     /// The group's log, while it serves as primary.
     log: Option<Arc<dyn Log>>,
     /// The claim in force in the log as it is held here, given or not: the
-    /// position of the last claim record, its writer's nonce and address.
-    current: (u64, u64, String),
+    /// position of the last claim record, its writer's nonce, address and
+    /// link address.
+    current: (u64, u64, String, String),
 }
 
 /// \[EXTENSION\] A member's standby, as the module's documentation tells.
@@ -203,7 +209,7 @@ impl Relay {
     pub fn open(fs: Arc<dyn FileSystem>, dir: &Path) -> Result<Relay> {
         let path = dir.join(RELAY_FILE);
         let state = if fs.exists(&path)? { RelayState::decode(&read_whole(&*fs, &path)?)? } else { RelayState::default() };
-        let current = (state.epoch, state.nonce, state.leader.clone());
+        let current = (state.epoch, state.nonce, state.leader.clone(), state.link.clone());
         let kept = Kept { state, current, ..Kept::default() };
         Ok(Relay { fs, dir: dir.to_path_buf(), kept: Mutex::new(kept) })
     }
@@ -239,10 +245,10 @@ impl Relay {
     }
 
     /// \[EXTENSION\] The claim in force in the log held here, by the position
-    /// of its record, with its writer's address.
-    pub fn current(&self) -> (u64, String) {
+    /// of its record, with its writer's address and link address.
+    pub fn current(&self) -> (u64, String, String) {
         let kept = self.kept();
-        (kept.current.0, kept.current.2.clone())
+        (kept.current.0, kept.current.2.clone(), kept.current.3.clone())
     }
 
     /// \[EXTENSION\] The nonce of the writer of the claim in force in the
@@ -279,16 +285,17 @@ impl Relay {
     }
 
     /// \[EXTENSION\] Appends a claim of the writer `nonce` at `address`,
-    /// and gives its record's position, its epoch.
+    /// taking range links at `link`, and gives its record's position, its
+    /// epoch.
     ///
     /// # Errors
     ///
     /// SQLCODE -919 if it serves as no primary; the log's.
-    pub fn claim(&self, nonce: u64, address: &str) -> Result<Lsn> {
+    pub fn claim(&self, nonce: u64, (address, link): (&str, &str)) -> Result<Lsn> {
         let mut kept = self.kept();
         let log = kept.log.clone().ok_or_else(not_serving)?;
-        let at = log.append(&claim(nonce, address))?;
-        kept.current = (at.0, nonce, address.to_owned());
+        let at = log.append(&claim(nonce, (address, link)))?;
+        kept.current = (at.0, nonce, address.to_owned(), link.to_owned());
         Ok(at)
     }
 
@@ -341,12 +348,12 @@ impl Relay {
     /// Scans the records of `log` past those given, held and not yet
     /// committed, for the last claim, as a primary that has not been given
     /// them must still know it (RULES.md D3101).
-    fn scan(log: &dyn Log, from: Lsn) -> Result<Option<(u64, u64, String)>> {
+    fn scan(log: &dyn Log, from: Lsn) -> Result<Option<(u64, u64, String, String)>> {
         let mut last = None;
         for read in log.read_from(from) {
             let (at, record) = read?;
-            if let Wrapped::Claim(nonce, address) = unwrap(&record)? {
-                last = Some((at.0, nonce, address));
+            if let Wrapped::Claim(nonce, address, link) = unwrap(&record)? {
+                last = Some((at.0, nonce, address, link));
             }
         }
         Ok(last)
@@ -416,7 +423,7 @@ impl Standby for Relay {
         }
         let (floor, rose) = (state.floor, state.floor > kept.state.floor);
         if kept.log.is_none() || state.epoch > kept.current.0 {
-            kept.current = (state.epoch, state.nonce, state.leader.clone());
+            kept.current = (state.epoch, state.nonce, state.leader.clone(), state.link.clone());
         }
         kept.state = state;
         let log = kept.log.clone();
@@ -434,7 +441,7 @@ impl Standby for Relay {
     fn promote(&self, log: Arc<dyn Log>) -> Result<()> {
         let mut kept = self.kept();
         let from = Lsn(kept.state.through.0.saturating_add(1));
-        let given = (kept.state.epoch, kept.state.nonce, kept.state.leader.clone());
+        let given = (kept.state.epoch, kept.state.nonce, kept.state.leader.clone(), kept.state.link.clone());
         kept.current = Relay::scan(&*log, from)?.unwrap_or(given);
         kept.log = Some(log);
         Ok(())
@@ -448,7 +455,7 @@ impl Standby for Relay {
     fn reopen(&self) -> Result<Lsn> {
         let mut kept = self.kept();
         kept.log = None;
-        kept.current = (kept.state.epoch, kept.state.nonce, kept.state.leader.clone());
+        kept.current = (kept.state.epoch, kept.state.nonce, kept.state.leader.clone(), kept.state.link.clone());
         Ok(kept.state.through)
     }
 
@@ -461,7 +468,7 @@ impl Standby for Relay {
         let state = RelayState::decode(source.image())?;
         self.persist(&state)?;
         let mut kept = self.kept();
-        kept.current = (state.epoch, state.nonce, state.leader.clone());
+        kept.current = (state.epoch, state.nonce, state.leader.clone(), state.link.clone());
         let through = state.through;
         kept.state = state;
         Ok(through)

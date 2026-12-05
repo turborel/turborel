@@ -3,6 +3,8 @@
 //! server's range link calls these for the branches its ranges run. No
 //! statement does.
 
+mod served;
+
 use std::sync::Arc;
 
 use crate::db::{Database, Session, State};

@@ -199,7 +199,7 @@ fn put_morsel(out: &mut Vec<u8>, kind: u8, n: u32) {
 }
 
 /// Writes `text` as 0 for none, or 1 then it.
-fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
+pub(crate) fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
     match text {
         Some(t) => {
             out.put_u8(1);
@@ -210,7 +210,7 @@ fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
 }
 
 /// The text `put_optional` wrote.
-fn optional(r: &mut Reader<'_>) -> Result<Option<String>> {
+pub(crate) fn optional(r: &mut Reader<'_>) -> Result<Option<String>> {
     match r.u8()? {
         0 => Ok(None),
         1 => r.str().map(Some),
@@ -248,7 +248,7 @@ fn tally(r: &mut Reader<'_>) -> Result<Option<Tally>> {
 }
 
 /// Writes `failed`, 0 for none.
-fn put_failure(out: &mut Vec<u8>, failed: Option<&SqlError>) {
+pub(crate) fn put_failure(out: &mut Vec<u8>, failed: Option<&SqlError>) {
     let Some(e) = failed else { return out.put_u8(0) };
     out.put_u8(1);
     out.put_u32(u32::from_le_bytes(e.sqlcode().to_le_bytes()));
@@ -259,7 +259,7 @@ fn put_failure(out: &mut Vec<u8>, failed: Option<&SqlError>) {
 
 /// The error `put_failure` wrote, if any. Its SQLCODE is one of the
 /// codes this build knows, as every member runs one build (RULES.md D57).
-fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
+pub(crate) fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     if r.u8()? == 0 {
         return Ok(None);
     }

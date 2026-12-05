@@ -75,6 +75,7 @@ mod batches;
 mod bigint;
 mod binary;
 mod bitemporal;
+mod branches_served;
 mod blocks;
 mod booleans;
 mod btree_layout;

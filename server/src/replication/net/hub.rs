@@ -5,7 +5,9 @@
 //! (RULES.md D1683), and the hub hands it to that group's transport, which
 //! reads it as its own listener would. A client's link begins with the
 //! service's hello, `TBSERV`, and carries its requests, each a frame
-//! answered by a frame (`turborel_replication::service`).
+//! answered by a frame (`turborel_replication::service`). A compute node's
+//! hub takes the range links of the other writers of its spanning database
+//! too, which begin with `TBSPAN` (`replication/spans.rs`, RULES.md D3788).
 //!
 //! A request is answered on a thread that may block, as a sync waits for
 //! its position to commit. A link's requests are answered in order, and a
@@ -17,7 +19,7 @@
 //! group is answered UNBOUND.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
@@ -30,6 +32,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::super::member_tls::Security;
+use super::super::spans::Spanning;
 use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
@@ -71,6 +74,9 @@ pub struct Hub {
     /// counted in the budget of the database the hub serves through
     /// (`SERVICE_RESERVATION`, RULES.md D3304).
     pieces: Counter,
+    /// \[EXTENSION\] The ranges of the compute node whose range links it
+    /// takes, if it takes any (RULES.md D3788).
+    spans: OnceLock<Arc<Spanning>>,
 }
 
 /// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
@@ -88,7 +94,13 @@ impl Hub {
         let security = Security::of(db)?;
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
-        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, unbound, pieces })
+        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, unbound, pieces, spans: OnceLock::new() })
+    }
+
+    /// \[EXTENSION\] Takes the range links of `spanning`'s range from now
+    /// on (RULES.md D3788). A hub takes those of one node.
+    pub fn take_spans(&self, spanning: Arc<Spanning>) {
+        drop(self.spans.set(spanning));
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -191,6 +203,10 @@ impl Hub {
         let (name, from) = hello::read_hello(&bytes);
         if name == SERVICE_HELLO.as_slice() {
             return self.answer_all(stream, bindings).await;
+        }
+        if name == super::super::spans::HELLO.as_slice() {
+            let spanning = self.spans.get().cloned().ok_or_else(|| "this node takes no range links".to_owned())?;
+            return spanning.taken(stream, bindings).await;
         }
         if name != HELLO.as_slice() {
             return Err("not a hello of a member or a client of the cluster".to_owned());

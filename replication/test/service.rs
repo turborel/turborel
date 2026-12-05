@@ -106,7 +106,7 @@ fn turns(member: &LogMember, count: u32) {
 
 /// The claim of writer 7 on `member`, synced: its view and epoch.
 fn claimed(member: &LogMember) -> (u64, u64) {
-    let claimed = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
+    let claimed = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into(), link: String::new() }, false);
     let Answer::Claimed { view, at } = claimed else { panic!("{claimed:?}") };
     assert_eq!(member.driver().serving(), Some(view));
     turns(member, 3);
@@ -170,7 +170,7 @@ fn a_member_keeps_its_claim_and_floor() {
     let again = self::member(&fs, false);
     let kept = again.status();
     assert_eq!((kept.epoch, kept.floor), (epoch, floor));
-    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into(), link: String::new() }, false);
     let Answer::Claimed { at: later, .. } = next else { panic!("{next:?}") };
     assert!(later.0 > epoch);
     let fenced = again.handle(&Request::Append { group: 1, epoch, nonce: 7, records }, false);
@@ -203,7 +203,7 @@ fn a_group_made_at_a_base_begins_its_log_after_it() {
 
     let again = member_at(&fs, true, Lsn(5));
     assert_eq!(again.status().epoch, epoch, "the files win over a base asked again");
-    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into(), link: String::new() }, false);
     let Answer::Claimed { at, .. } = next else { panic!("{next:?}") };
     assert!(at.0 > base.0 + 2, "{at:?}");
 }
@@ -299,14 +299,14 @@ fn a_member_halted_by_its_storage_limit_serves_again_once_it_has_room() {
     until("serving", &|| member.status().serving);
 
     disk.fill(true);
-    let refused = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
+    let refused = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into(), link: String::new() }, false);
     until("halted", &|| member.driver().failed().is_some());
     thread::sleep(TICK * 50_u32);
     assert!(!member.status().serving, "serving nothing while refused, after {refused:?}");
 
     disk.fill(false);
     until("serving again", &|| member.status().serving);
-    let claimed = member.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let claimed = member.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into(), link: String::new() }, false);
     let Answer::Claimed { view, at } = claimed else { panic!("{claimed:?}") };
     assert_eq!(member.handle(&Request::Sync { group: 1, through: at, view }, true), Answer::Synced(at));
     member.driver().settle(SqlError::new(Code::Api, "[TOOL] the test ends"));

@@ -25,8 +25,10 @@
 //! backup and the archive (`cluster/pages/seeded.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
-//! different compute nodes. A transaction over ranges is coordinated by its
-//! client (`turborel_client::ranges`, RULES.md D3108). Any node sends a
+//! different compute nodes. The writers of a spanning database link to
+//! each other at their CLUSTER.LISTEN, each serving the branches of the
+//! others' transactions on its range (`replication/spans.rs`, RULES.md
+//! D3788). Any node sends a
 //! client naming a range to the range's writer (`cluster/routing.rs`,
 //! RULES.md D3610).
 //!
@@ -283,7 +285,12 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
         }
         Role::Compute => {
             bound::own_binds(db, &ranges(db)?)?;
-            Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?)))
+            let config = compute_config(db)?;
+            // Listened for before the claim tells where (RULES.md D3788).
+            let links = compute::linked::Links::listen(db, &config, runtime)?;
+            let node = compute::ComputeNode::start(db, &config)?;
+            node.linked(links);
+            Ok(Some(Node::Compute(node)))
         }
         Role::Follower => {
             bound::own_binds(db, &ranges(db)?)?;
@@ -327,6 +334,7 @@ pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
         log_nodes: log_nodes(db)?,
         page_nodes: page_nodes(db)?,
         address: address(db),
+        link: settings::text(db, LISTEN),
         tick: tick(db),
         log_wait: log_wait(db),
         patience: tick(db).saturating_mul(PATIENCE_TICKS),

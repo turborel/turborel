@@ -145,7 +145,7 @@ fn logged(range: &Range, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
         return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.number)));
     }
     let nonce = turborel_replication::nonce();
-    let epoch = range.client.claim(nonce, "")?;
+    let epoch = range.client.claim(nonce, ("", ""))?;
     if epoch != base.saturating_add(1) {
         return Err(refused(&format!("the seed's claim took position {epoch}, not {}, before its records", base.saturating_add(1))));
     }

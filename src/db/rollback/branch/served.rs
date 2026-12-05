@@ -1,0 +1,165 @@
+//! \[EXTENSION\] A branch of a transaction over ranges, served by its
+//! range's writer (RULES.md D3788). The node running the transaction opens
+//! a link to the writer and sends what its statements do on the range
+//! (`span/wire.rs`). The writer runs it in a session of its own, as the
+//! transaction's authorization identifier and role and at its isolation
+//! level, so every read and write takes the locks and is certified as a
+//! local transaction's are. Checks, triggers and the rest run where the
+//! statement runs, so a write here changes rows and their index entries
+//! alone (`keyed.rs`).
+//!
+//! A branch ends committed, rolled back or prepared. A link lost before
+//! the branch prepared rolls it back. A branch prepared stays, link or
+//! none, until its transaction's decision reaches it (RULES.md D3776).
+
+mod keyed;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::db::{Database, Session};
+use crate::error::{Code, Result, SqlError};
+use crate::span::wire::{Message, Open};
+use crate::span::{BranchLink, Ranger};
+
+/// \[DESIGN\] How long a branch waits for its next message between two
+/// looks at whether its database is closing. A link lost is told by the
+/// link itself, within its own timeout.
+const LOOK: Duration = Duration::from_millis(100);
+
+/// What a branch does after a message.
+enum Next {
+    /// It goes on.
+    On,
+    /// It prepared, and waits for its decision.
+    Prepared,
+    /// It ended.
+    Ended,
+}
+
+impl Database {
+    /// \[EXTENSION\] (RULES.md D3788) Makes `ranger` what this database
+    /// knows of the ranges of its spanning database and how it reaches
+    /// their writers, or none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn set_ranger(&self, ranger: Option<Arc<dyn Ranger>>) -> Result<()> {
+        self.snapshot()?.jobs.ranging().set(ranger);
+        Ok(())
+    }
+
+    /// \[EXTENSION\] (RULES.md D3788) Serves the branch another node opens
+    /// over `link`, until it ends or the link is lost. Its hybrid times
+    /// are read from and moved by `ranger`'s clock. A link that opens with
+    /// another message ends with nothing done.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed. A message's own failure is
+    /// sent back, and ends nothing.
+    pub fn serve_branch(&self, link: &dyn BranchLink, ranger: &dyn Ranger) -> Result<()> {
+        let types = self.snapshot()?.types.clone();
+        let Some(Message::Open(open)) = next(link, &types)? else { return Ok(()) };
+        ranger.saw(open.seen);
+        let session = match begun(self, &open) {
+            Ok(session) => session,
+            Err(e) => return link.send(Message::Failed(e).encode()),
+        };
+        link.send(Message::Opened.encode())?;
+        loop {
+            let Some(message) = next(link, &types).inspect_err(|_| drop(session.rollback()))? else {
+                // The link closed before the branch prepared, so it ends.
+                return session.rollback();
+            };
+            match self.answered(&session, (&open, ranger), message, link) {
+                Ok(Next::On) => {}
+                Ok(Next::Ended) => return Ok(()),
+                Ok(Next::Prepared) => return self.decided(&open.name, link, &types),
+                Err(e) => link.send(Message::Failed(e).encode())?,
+            }
+        }
+    }
+
+    /// Answers `message` of the branch `open` began in `session`.
+    fn answered(&self, session: &Session, (open, ranger): (&Open, &dyn Ranger), message: Message, link: &dyn BranchLink) -> Result<Next> {
+        match message {
+            Message::Scan(fragment) => session.branch_scan(open, &fragment, link).map(|()| Next::On),
+            Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
+            Message::Write(table, changes) => {
+                let changed = session.branch_write(open, &table, &changes)?;
+                link.send(Message::Done(changed).encode()).map(|()| Next::On)
+            }
+            Message::Mark => session.branch_mark().map(|()| Next::On),
+            Message::Undo => {
+                session.branch_undo()?;
+                link.send(Message::Done(0).encode()).map(|()| Next::On)
+            }
+            Message::Prepare(seen) => {
+                ranger.saw(seen);
+                let time = ranger.now();
+                session.prepare_branch(&open.name, time)?;
+                link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
+            }
+            Message::Commit(_) => {
+                session.commit()?;
+                link.send(Message::Done(0).encode()).map(|()| Next::Ended)
+            }
+            Message::Abort => {
+                session.rollback()?;
+                link.send(Message::Done(0).encode()).map(|()| Next::Ended)
+            }
+            Message::Open(_) | Message::Opened | Message::Rows(_) | Message::Done(_) | Message::Prepared(_) | Message::Failed(_) => {
+                Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer"))
+            }
+        }
+    }
+
+    /// Waits on `link` for the decision of the branch `name`, prepared,
+    /// and applies it. A link lost leaves the branch prepared, for its
+    /// transaction's record to decide.
+    fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &crate::value::types::TypeRegistry) -> Result<()> {
+        loop {
+            let Ok(heard) = next(link, types) else { return Ok(()) };
+            let ended = match heard {
+                None => return Ok(()),
+                Some(Message::Commit(global)) => self.commit_branch(name, global),
+                Some(Message::Abort) => self.rollback_branch(name),
+                Some(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch prepared takes only its decision")),
+            };
+            let answer = ended.as_ref().map_or_else(|e| Message::Failed(e.clone()), |()| Message::Done(0));
+            link.send(answer.encode())?;
+            if ended.is_ok() {
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// The session the branch `open` runs in, as its authorization identifier
+/// and role, its next transaction at its isolation level.
+fn begun(db: &Database, open: &Open) -> Result<Session> {
+    let session = db.session(&open.auth);
+    if let Some(role) = &open.role {
+        session.set_role_named(role)?;
+    }
+    session.branch_level(open.level)?;
+    Ok(session)
+}
+
+/// The next message `link` carries, None once it closed.
+///
+/// # Errors
+///
+/// SQLCODE -919 if the link is lost or a message is malformed.
+fn next(link: &dyn BranchLink, types: &crate::value::types::TypeRegistry) -> Result<Option<Message>> {
+    loop {
+        match link.recv(LOOK) {
+            Ok(None) => {}
+            Ok(Some(bytes)) => return Message::decode(&bytes, types).map(Some),
+            Err(e) if e.code == Code::Connection => return Ok(None),
+            Err(e) => return Err(e),
+        }
+    }
+}

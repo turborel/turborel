@@ -48,6 +48,10 @@ pub enum Request {
         nonce: u64,
         /// Where the writer takes clients, for the others to find it.
         address: String,
+        /// \[EXTENSION\] Where the writer takes the range links of the
+        /// other writers of its spanning database, empty if it takes none
+        /// (RULES.md D3788).
+        link: String,
     },
     /// Append `records` to `group`'s log, as the writer `nonce` holding
     /// the claim `epoch`.
@@ -161,6 +165,9 @@ pub struct Status {
     pub epoch: u64,
     /// Where the writer of the claim takes clients.
     pub leader: String,
+    /// \[EXTENSION\] Where the writer of the claim takes range links,
+    /// empty if it takes none (RULES.md D3788).
+    pub link: String,
     /// The nonce of the claim's writer, so a writer knows a claim of its
     /// own whose answer it never had.
     pub nonce: u64,
@@ -278,9 +285,10 @@ impl Request {
         match self {
             Request::Status { .. } | Request::Create { .. } | Request::Drop { .. } => {}
             Request::CreateAt { base, .. } => out.put_u64(base.0),
-            Request::Claim { nonce, address, .. } => {
+            Request::Claim { nonce, address, link, .. } => {
                 out.put_u64(*nonce);
                 out.put_str(address);
+                out.put_str(link);
             }
             Request::Append { epoch, nonce, records, .. } => {
                 out.put_u64(*epoch);
@@ -342,7 +350,7 @@ impl Request {
         let request = match kind {
             kinds::STATUS => Request::Status { group },
             kinds::CREATE => Request::Create { group },
-            kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()? },
+            kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()?, link: r.str()? },
             kinds::APPEND => Request::Append { group, epoch: r.u64()?, nonce: r.u64()?, records: records(&mut r)? },
             kinds::SYNC => Request::Sync { group, through: Lsn(r.u64()?), view: r.u64()? },
             kinds::READ => Request::Read { group, from: Lsn(r.u64()?), most: r.u32()? },
@@ -466,6 +474,7 @@ fn put_status(out: &mut Vec<u8>, status: &Status) {
     out.put_u64(status.committed.0);
     out.put_u64(status.epoch);
     out.put_str(&status.leader);
+    out.put_str(&status.link);
     out.put_u64(status.nonce);
     out.put_u64(status.floor.0);
 }
@@ -473,7 +482,8 @@ fn put_status(out: &mut Vec<u8>, status: &Status) {
 /// The status `r` holds next.
 fn status(r: &mut Reader<'_>) -> Result<Status> {
     let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
-    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, nonce: r.u64()?, floor: Lsn(r.u64()?) })
+    let (committed, epoch, leader, link) = (Lsn(r.u64()?), r.u64()?, r.str()?, r.str()?);
+    Ok(Status { known, serving, committed, epoch, leader, link, nonce: r.u64()?, floor: Lsn(r.u64()?) })
 }
 
 /// Writes the records read, through where the log is committed and each

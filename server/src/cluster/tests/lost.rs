@@ -100,7 +100,7 @@ fn lose_once(name: &str, how: Loss) -> Lost {
     let client = Arc::new(LogClient::over(1, asks, wait));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
     let log = ServiceLog::new(Arc::clone(&client));
-    let epoch = log.claim(7_u64, "c1:7400").unwrap();
+    let epoch = log.claim(7_u64, ("c1:7400", "")).unwrap();
     for each in links.values() {
         each.armed.store(true, Ordering::Release);
         each.unclaimed.store(unclaimed, Ordering::Release);

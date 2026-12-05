@@ -42,6 +42,7 @@ pub mod outcome;
 mod owner;
 mod parts;
 mod shown;
+mod spans;
 pub mod staged;
 #[cfg(test)]
 mod tests;
@@ -72,6 +73,7 @@ use self::member_tls::{PRESENTED, Security};
 pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
+pub use self::spans::Spanning;
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
 pub use turborel_replication::JOURNAL;

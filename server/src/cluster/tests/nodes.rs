@@ -39,6 +39,7 @@ pub(super) fn compute_config(range: u64, log_nodes: &LogNodes, page: &str) -> Co
         log_nodes: log_nodes.clone(),
         page_nodes: vec![page.to_owned()],
         address: format!("compute{range}:7400"),
+        link: String::new(),
         tick: TICK,
         log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(30),

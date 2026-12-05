@@ -46,7 +46,7 @@
 //! | `TableFunction`, `Procedure` | the spatial routines, ST_TINTable | table functions and CALL (RULES.md D125) |
 //! | `Embedder`          | the feature-hashing models | CREATE EMBEDDING MODEL (RULES.md D101) |
 //! | `PackageCrypto`     | none in the core      | packages' digests and signatures (RULES.md D173) |
-//! | `Spreader`, `PartLink` | none, every part read on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511) |
+//! | `Spreader`, `PartLink`; `Ranger`, `BranchLink` | none, every part and row on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511); a spanning database's branches (`set_ranger`, RULES.md D3788) |
 //! | `LimitSource`       | `Contained`, `GivenLimit` | the memory limit the budgets follow (`follow_memory`, RULES.md D2960) |
 //!
 //! Plus the settings (`settings.rs`, RULES.md D36), plug-ins' too, per database and session.
