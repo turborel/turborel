@@ -10,13 +10,23 @@ use turborel_test_support::database::rows;
 use super::nodes::{compute, page_node_dropping, page_node_of};
 use super::{addresses, eventually, listening_at, log_node, node_ports};
 
+/// Every file under `dir`, at any depth, named with `part`.
+fn named(dir: &Path, part: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flatten()
+        .flat_map(|entry| {
+            let path = entry.path();
+            let own = path.to_string_lossy().contains(part).then(|| path.display().to_string());
+            let under = if path.is_dir() { named(&path, part) } else { Vec::new() };
+            own.into_iter().chain(under)
+        })
+        .collect()
+}
+
 /// Whether some file under `dir`, at any depth, is named with `part`.
 fn named_under(dir: &Path, part: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else { return false };
-    entries.flatten().any(|entry| {
-        let path = entry.path();
-        path.to_string_lossy().contains(part) || (path.is_dir() && named_under(&path, part))
-    })
+    !named(dir, part).is_empty()
 }
 
 /// Verifies: [EXTENSION] RULES.md D3602, D3603, D3744. A page node
@@ -67,7 +77,11 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
 
     let (pages, _db) = start(&[1], "2");
     assert!(eventually(|| held(2, false)), "range 2's group is dropped as the node starts");
-    assert!(eventually(|| !named_under(&scratch.path("store"), "range2")), "and its pages");
+    assert!(
+        eventually(|| !named_under(&scratch.path("store"), "range2")),
+        "and its pages: {:?}",
+        named(&scratch.path("store"), "range2")
+    );
     assert!(pages.replayed(1).is_some() || eventually(|| pages.replayed(1).is_some()), "range 1 is kept");
     pages.stop();
     for (node, _) in &logs {
