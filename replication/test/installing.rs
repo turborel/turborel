@@ -455,13 +455,15 @@ impl LogStorage for Given {
         "given"
     }
     fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
+        let log: Arc<dyn Log> = Arc::<MemoryLog>::clone(&self.0);
+        Ok(Some(OpenedLog { log, cut: 0_u64 }))
     }
     fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
         Ok(false)
     }
     fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
-        Ok(Arc::clone(&self.0) as Arc<dyn Log>)
+        let log: Arc<dyn Log> = Arc::<MemoryLog>::clone(&self.0);
+        Ok(log)
     }
 }
 
