@@ -15,6 +15,9 @@
 //! every log node answers that it holds none (`cluster/client.rs`). As
 //! the node starts, each group in its directory is opened again.
 //!
+//! The node shows its log nodes, its ranges and each range's group in
+//! INFORMATION_SCHEMA's cluster views (`logs/shown.rs`, RULES.md D3551).
+//!
 //! A group's files are the node's own, under its directory, so its
 //! database counts them as they are written (RULES.md D3425). A member
 //! holds whatever its group commits, so the bound is kept where records
@@ -33,11 +36,15 @@ use tokio::runtime::Handle;
 use turborel::db::{Database, Standby};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, Result, SqlError};
-use turborel_replication::driver::{Blocking, Ticks, Unwatched};
+use turborel_replication::driver::{Blocking, Ticks};
 use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Request, Status, group_dir};
 use turborel_replication::{Configuration, DriverJob, Joined, Lsn, Member, ReplicaId, WholeFiles, staging_dir};
 
-use crate::replication::{Hub, Serve, TcpTransport};
+use self::shown::GroupWatch;
+use super::shown as cluster_shown;
+use crate::replication::{Hub, Links, Serve, TcpTransport};
+
+mod shown;
 
 /// The directory of a node's groups within its own.
 pub const GROUPS_DIR: &str = "cluster";
@@ -63,6 +70,8 @@ pub struct LogConfig {
 struct Held {
     member: Arc<LogMember>,
     transport: Arc<TcpTransport>,
+    /// What its links show, and the epoch and view its member knows.
+    links: Arc<Links>,
     /// The database whose jobs run the member's driver. Each group has
     /// one of its own, as a job's label is one of its database's alone.
     jobs: Database,
@@ -120,6 +129,7 @@ impl LogNode {
         let serve: Arc<dyn Serve> = Arc::<Groups>::clone(&groups);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
         hub.serve(runtime, db)?;
+        cluster_shown::register(db, &groups, true)?;
         Ok(LogNode { groups, hub })
     }
 
@@ -163,7 +173,7 @@ impl Groups {
             return Ok(Arc::clone(open));
         }
         let config = &self.config;
-        let (transport, inbox) = TcpTransport::hosted(&self.db, config.members.clone(), (config.tick, group))?;
+        let (transport, inbox, links) = TcpTransport::hosted(&self.db, config.members.clone(), (config.tick, group))?;
         let dir = group_dir(&config.dir.join(GROUPS_DIR), group);
         let os: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         let fs = self.db.counted_file_system(Arc::clone(&os))?;
@@ -178,7 +188,7 @@ impl Groups {
             inbox,
             ticker: Arc::new(Ticks::every(config.tick)),
             wait: Arc::new(Blocking { most: config.tick }),
-            watch: Arc::new(Unwatched),
+            watch: Arc::new(GroupWatch(Arc::clone(&links))),
             transfer: Arc::new(WholeFiles::new(self.db.staging_file_system(os)?, staging_dir(&dir))),
         };
         let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
@@ -192,7 +202,7 @@ impl Groups {
         let job = DriverJob::add_over(&jobs, member.driver(), config.tick, relay)?;
         transport.serve_hosted(&self.runtime, &self.db, jobs.job_asker(job));
         jobs.request_job(job, Duration::ZERO);
-        let opened = Arc::new(Held { member, transport, jobs });
+        let opened = Arc::new(Held { member, transport, links, jobs });
         held.insert(group, Arc::clone(&opened));
         Ok(opened)
     }

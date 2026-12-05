@@ -5,7 +5,7 @@
 //! database writes, and say whether backups are compressed.
 
 use super::builtin::{text, whole};
-use super::{Definition, Effect, Key, Kind, OFF, SWITCHES};
+use super::{Definition, Effect, Key, Kind, OFF, SWITCHES, SeenBy};
 
 /// ARCHIVE.MODE.
 pub const ARCHIVE_MODE: Key = Key(71);
@@ -43,7 +43,7 @@ const MOST: i128 = 9_223_372_036_854_775_807;
 /// One setting.
 fn defined((name, kind, default): (&str, Kind, crate::value::Value), doc: &str) -> Definition {
     let (per_session, effect) = DATABASE;
-    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned() }
+    Definition { name: name.to_owned(), kind, default, per_session, node: false, effect, doc: doc.to_owned(), seen_by: SeenBy::Everyone }
 }
 
 /// The settings of backups and the archive, in the order of their keys.
@@ -53,10 +53,14 @@ pub(super) fn definitions() -> [Definition; 7] {
             ("ARCHIVE.MODE", Kind::Choice(SWITCHES), text(OFF)),
             "Whether the log's records are archived to ARCHIVE.TARGET as they are made durable, for recovery to a point in time, ON, or not, OFF. While ON, a checkpoint keeps every record not yet archived.",
         ),
-        defined(
-            ("ARCHIVE.TARGET", Kind::Text { max: MAX_LOCATION }, text("")),
-            "Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.",
-        ),
+        // [EXTENSION] It names where the archive goes (RULES.md D3520).
+        Definition {
+            seen_by: SeenBy::Backup,
+            ..defined(
+                ("ARCHIVE.TARGET", Kind::Text { max: MAX_LOCATION }, text("")),
+                "Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.",
+            )
+        },
         defined(
             ("ARCHIVE.RETENTION_SECONDS", Kind::Integer { min: 0, max: MOST }, whole(0)),
             "The seconds an archived segment is kept. Zero means for ever. An older one is removed once the newest backup no longer needs its records.",

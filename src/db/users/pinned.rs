@@ -33,8 +33,9 @@ enum Pinned {
 
 impl State {
     /// \[EXTENSION\] Whether the node's USERS.PINNED names the user `name`,
-    /// which exists (RULES.md D3381, D3384).
-    fn pinned(&self, name: &str) -> bool {
+    /// which exists (RULES.md D3381, D3384). USERS shows it as PINNED
+    /// (RULES.md D3523).
+    pub(crate) fn pinned(&self, name: &str) -> bool {
         self.users.exists(name) && pinned_names(self.settings.word(USERS_PINNED)).unwrap_or_default().iter().any(|p| p == name)
     }
 

@@ -31,12 +31,12 @@ fn line(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42. The program serves a database
+/// Verifies: [DESIGN] RULES.md D36, D42, D3520. The program serves a database
 /// configured by the Operator's Guide's file, each setting it gives set
 /// as `--set` sets it. The one fixed as the database is made is set before
 /// it is. Its headers and keys name the settings, a boolean gives a
 /// switch's OFF, and an array a list. `--set` wins over the file, as
-/// SERVER.PORT shows.
+/// SERVER.PORT shows its owner (D3520).
 #[test]
 fn the_program_takes_its_settings_from_a_file() {
     let scratch = Scratch::new("config-file");
@@ -46,7 +46,10 @@ fn the_program_takes_its_settings_from_a_file() {
     // Port 0, as a test must, and a client of this machine trusted.
     let set = |name: &str, value: &str| format!("{name}={value}");
     let (port, trust) = (set(PORT, "0"), set(TRUST_LOCAL, "ON"));
-    let (at, stop, thread) = running(config(&line(&["--dir", &dir, "--config", &file, "--set", &port, "--set", &trust])));
+    let mut node = config(&line(&["--dir", &dir, "--config", &file, "--set", &port, "--set", &trust]));
+    // X owns the database, as SERVER.HOST and SERVER.PORT are the owner's to see (RULES.md D3520).
+    node.owner = Some(turboreld::Owner { name: "X".into(), password: Some("secret".into()) });
+    let (at, stop, thread) = running(node);
     let address: SocketAddr = at[0].parse().unwrap();
     assert_eq!(address.ip().to_string(), "127.0.0.1");
     let mut c = connection::connect(address, "X", &mut Trust).unwrap();

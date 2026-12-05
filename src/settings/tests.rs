@@ -215,6 +215,7 @@ fn values_are_taken_of_their_kind() {
         node: false,
         effect: Effect::Statement,
         doc: String::new(),
+        seen_by: SeenBy::Everyone,
     };
     let key = s.declare(declared.clone()).unwrap();
     assert_eq!((s.integer(key), s.effective(key, &Own::default()).1), (3, Source::Database));

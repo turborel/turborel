@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use turborel::settings::{Configurable, Definition, Effect, Kind, Settings};
+use turborel::settings::{Configurable, Definition, Effect, Kind, SeenBy, Settings};
 use turborel::value::{Decimal, Value};
 
 /// The whole number `n`, as a setting's value.
@@ -50,6 +50,7 @@ impl Configurable for Noted {
             node: false,
             effect: self.effect,
             doc: "How deep.".to_owned(),
+            seen_by: SeenBy::Everyone,
         }]
     }
     fn configure(&self, settings: &Settings) {
