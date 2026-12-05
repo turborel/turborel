@@ -11,6 +11,7 @@
 //! FLOOR   group through            PIN     group holder
 //! UNPIN   group holder             GET     group name offset most
 //! LIST    group prefix             SIZE    group name
+//! CREATEAT group base              DROP    group
 //! ```
 //!
 //! A refusal says why, as a kind of its own and words for the operator,
@@ -130,6 +131,21 @@ pub enum Request {
         /// The object.
         name: String,
     },
+    /// Make `group` new, as `Create` does, its log beginning after
+    /// `base`, as though the records through it were let go, so its first
+    /// record takes the position after (RULES.md D3601).
+    CreateAt {
+        /// The group.
+        group: u64,
+        /// The position its log begins after.
+        base: Lsn,
+    },
+    /// Drop `group`: the node stops its member and removes its files, and
+    /// answers done if it holds none (RULES.md D3603).
+    Drop {
+        /// The group.
+        group: u64,
+    },
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -241,7 +257,9 @@ impl Request {
             | Request::Unpin { group, .. }
             | Request::Get { group, .. }
             | Request::List { group, .. }
-            | Request::Size { group, .. } => *group,
+            | Request::Size { group, .. }
+            | Request::CreateAt { group, .. }
+            | Request::Drop { group } => *group,
         }
     }
 
@@ -254,7 +272,8 @@ impl Request {
         let mut out = vec![self.kind()];
         out.put_u64(self.group());
         match self {
-            Request::Status { .. } | Request::Create { .. } => {}
+            Request::Status { .. } | Request::Create { .. } | Request::Drop { .. } => {}
+            Request::CreateAt { base, .. } => out.put_u64(base.0),
             Request::Claim { nonce, address, .. } => {
                 out.put_u64(*nonce);
                 out.put_str(address);
@@ -302,6 +321,8 @@ impl Request {
             Request::Get { .. } => kinds::GET,
             Request::List { .. } => kinds::LIST,
             Request::Size { .. } => kinds::SIZE,
+            Request::CreateAt { .. } => kinds::CREATE_AT,
+            Request::Drop { .. } => kinds::DROP,
         }
     }
 
@@ -327,6 +348,8 @@ impl Request {
             kinds::GET => Request::Get { group, name: r.str()?, offset: r.u64()?, most: r.u32()? },
             kinds::LIST => Request::List { group, prefix: r.str()? },
             kinds::SIZE => Request::Size { group, name: r.str()? },
+            kinds::CREATE_AT => Request::CreateAt { group, base: Lsn(r.u64()?) },
+            kinds::DROP => Request::Drop { group },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;

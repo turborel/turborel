@@ -13,25 +13,28 @@ use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
 use super::super::compute::{ComputeConfig, ComputeNode};
-use super::super::pages::{PageNode, PagesConfig};
+use super::super::pages::{PageNode, PagesConfig, RangeSeed};
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
+use crate::settings::cluster::RANGES;
 
 /// The log nodes, by number.
-type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
+pub(super) type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
 
 /// The tick of the nodes.
-const TICK: Duration = Duration::from_millis(20);
+pub(super) const TICK: Duration = Duration::from_millis(20);
 
 /// A compute node writing `range` over `log_nodes` and `page`, and its
 /// database.
-fn compute(
-    range: u64,
-    log_nodes: &std::collections::BTreeMap<turborel_replication::ReplicaId, String>,
-    page: &str,
-) -> (ComputeNode, Database) {
+pub(super) fn compute(range: u64, log_nodes: &LogNodes, page: &str) -> (ComputeNode, Database) {
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
-    let config = ComputeConfig {
+    (ComputeNode::start(&db, &compute_config(range, log_nodes, page)).unwrap(), db)
+}
+
+/// How a compute node or a follower of `range` over `log_nodes` and `page`
+/// is made.
+pub(super) fn compute_config(range: u64, log_nodes: &LogNodes, page: &str) -> ComputeConfig {
+    ComputeConfig {
         range,
         log_nodes: log_nodes.clone(),
         page_nodes: vec![page.to_owned()],
@@ -40,24 +43,37 @@ fn compute(
         log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(30),
         cache_bytes: 16 << 20,
-    };
-    (ComputeNode::start(&db, &config).unwrap(), db)
+    }
 }
 
 /// A page node keeping ranges 1 and 2 at `listen`, its store in
 /// `scratch`, and its database.
 fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, log_nodes: &LogNodes) -> (PageNode, Database) {
-    let page_db = configured(&[(REPLICATION_TLS, "OFF")]);
+    page_node_of(scratch, runtime, (listen, log_nodes), (&[1, 2], None))
+}
+
+/// A page node keeping `ranges` at `listen`, a range made new seeded as
+/// `seed` says, its store in `scratch`, and its database, its settings
+/// naming `ranges`.
+pub(super) fn page_node_of(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Handle,
+    (listen, log_nodes): (&str, &LogNodes),
+    (ranges, seed): (&[u64], Option<RangeSeed>),
+) -> (PageNode, Database) {
+    let named: Vec<String> = ranges.iter().map(u64::to_string).collect();
+    let page_db = configured(&[(REPLICATION_TLS, "OFF"), (RANGES, &named.join(","))]);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
     let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap());
     let config = PagesConfig {
         listen: listen.to_owned(),
-        ranges: vec![1, 2],
+        ranges: ranges.to_vec(),
         log_nodes: log_nodes.clone(),
         tick: TICK,
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
+        seed,
     };
     (PageNode::start(&page_db, runtime, store, config).unwrap(), page_db)
 }

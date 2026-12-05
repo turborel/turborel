@@ -200,6 +200,10 @@ pub mod service {
     pub const LIST: u8 = 11;
     /// An object's size.
     pub const SIZE: u8 = 12;
+    /// Make a group new, its log beginning past a position (RULES.md D3601).
+    pub const CREATE_AT: u8 = 13;
+    /// Drop a group, its member and its files (RULES.md D3603).
+    pub const DROP: u8 = 14;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -284,7 +288,7 @@ pub const PART_KINDS: [Tag; 7] = [
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
-pub const SERVICE_KINDS: [Tag; 23] = [
+pub const SERVICE_KINDS: [Tag; 25] = [
     base(service::STATUS, "STATUS"),
     base(service::CREATE, "CREATE"),
     base(service::CLAIM, "CLAIM"),
@@ -297,6 +301,8 @@ pub const SERVICE_KINDS: [Tag; 23] = [
     base(service::GET, "GET"),
     base(service::LIST, "LIST"),
     base(service::SIZE, "SIZE"),
+    base(service::CREATE_AT, "CREATEAT"),
+    base(service::DROP, "DROP"),
     base(service::DONE, "DONE"),
     base(service::STATUS_IS, "STATUSIS"),
     base(service::CLAIMED, "CLAIMED"),

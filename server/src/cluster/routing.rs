@@ -1,10 +1,11 @@
 //! \[EXTENSION\] Where a session of a cluster's range is served (RULES.md
 //! D3610). A client names the range in its Hello, and any node of the
 //! cluster takes it. The compute node writing the range serves it. Every
-//! other node, a log node, a page node or the writer of another range,
-//! asks the log nodes for the range's claim, whose address is where its
-//! writer takes clients (RULES.md D3105), and refuses the connection with
-//! SQLSTATE 08T03, that address its detail, so the client connects there.
+//! other node, a log node, a page node, a follower or the writer of
+//! another range, asks the log nodes for the range's claim, whose address
+//! is where its writer takes clients (RULES.md D3105), and refuses the
+//! connection with SQLSTATE 08T03, that address its detail, so the client
+//! connects there.
 //!
 //! A session is sent on, never carried. Its user is proved by the range's
 //! own database, which only the range's writer holds, and a node carrying
@@ -40,7 +41,7 @@ pub fn writer_of(db: &Database, range: u64) -> Result<Option<String>> {
                 return Ok(None);
             }
         }
-        Role::Log | Role::Pages => {}
+        Role::Log | Role::Pages | Role::Follower => {}
     }
     let tls = client_tls(db)?;
     let client = LogClient::new(range, &log_nodes(db)?, tls.as_ref(), (log_wait(db), tick(db)));

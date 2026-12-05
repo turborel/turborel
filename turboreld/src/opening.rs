@@ -193,7 +193,8 @@ pub(crate) fn opened(
 /// \[EXTENSION\] Opens `db` as the node of a cluster its settings name
 /// (RULES.md D3104). A log or page node's own database is opened from
 /// `dir` as itself, and its node started on `runtime`. A compute node's
-/// database is the range's, opened by its node, `dir` unused.
+/// database is the range's, opened by its node, `dir` unused, and so is a
+/// follower's (RULES.md D3606).
 ///
 /// # Errors
 ///
@@ -201,14 +202,16 @@ pub(crate) fn opened(
 fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Node, String> {
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     let role = cluster::role(db);
-    if role != Role::Compute {
+    let ranged = matches!(role, Role::Compute | Role::Follower);
+    if !ranged {
         let fs = db.file_system().map_err(failed)?;
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
     }
     let Some(runtime) = runtime else {
-        if role == Role::Compute {
+        if ranged {
             return Err(
-                "the database is a compute node's: it is managed through the node, by SQL, not by a command on its directory".into()
+                "the database is a compute node's or a follower's: it is managed through the node, by SQL, not by a command on its directory"
+                    .into(),
             );
         }
         return Ok(Node::default());

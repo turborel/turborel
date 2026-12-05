@@ -13,7 +13,10 @@
 //! D57). A client's request is answered by its group's member. A group is
 //! made new only by a client's creation, which a client sends only when
 //! every log node answers that it holds none (`cluster/client.rs`). As
-//! the node starts, each group in its directory is opened again.
+//! the node starts, each group in its directory is opened again. A group
+//! made new at a base begins its log after it (RULES.md D3601). A group
+//! dropped has its member stopped and its directory removed (RULES.md
+//! D3603).
 //!
 //! A group's files are the node's own, under its directory, so its
 //! database counts them as they are written (RULES.md D3425). A member
@@ -115,7 +118,7 @@ impl LogNode {
         let kept = kept_groups(&OsFileSystem, &config.dir.join(GROUPS_DIR))?;
         let groups = Arc::new(Groups { db: db.clone(), runtime: runtime.clone(), config, held: Mutex::default() });
         for group in kept {
-            groups.open(group, false)?;
+            groups.open(group, None)?;
         }
         let serve: Arc<dyn Serve> = Arc::<Groups>::clone(&groups);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
@@ -139,13 +142,21 @@ impl LogNode {
         self.hub.stop();
         let taken = std::mem::take(&mut *self.groups.held.lock().unwrap_or_else(PoisonError::into_inner));
         for held in taken.values() {
-            held.transport.stop();
-            held.member.driver().settle(refused("the log node stopped"));
-            // A relay retired lets its log go, so nothing holds it after.
-            let _gone = held.member.relay().retire();
-            // Its jobs end with it, and a close that fails leaves nothing.
-            let _closed = held.jobs.close();
+            held.stop("the log node stopped");
         }
+    }
+}
+
+impl Held {
+    /// Stops the member: its links, its driver, its relay and its jobs,
+    /// telling a sync that waits `why`.
+    fn stop(&self, why: &str) {
+        self.transport.stop();
+        self.member.driver().settle(refused(why));
+        // A relay retired lets its log go, so nothing holds it after.
+        let _gone = self.member.relay().retire();
+        // Its jobs end with it, and a close that fails leaves nothing.
+        let _closed = self.jobs.close();
     }
 }
 
@@ -155,9 +166,10 @@ impl Groups {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).get(&group).cloned()
     }
 
-    /// The member of `group`, opened if not held, new if `new` and it holds
-    /// nothing, and started.
-    fn open(&self, group: u64, new: bool) -> Result<Arc<Held>> {
+    /// The member of `group`, opened if not held, and started. With `made`
+    /// it is new if it holds nothing, its log beginning after the base
+    /// `made` names (RULES.md D3601).
+    fn open(&self, group: u64, made: Option<Lsn>) -> Result<Arc<Held>> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(open) = held.get(&group) {
             return Ok(Arc::clone(open));
@@ -183,7 +195,8 @@ impl Groups {
         };
         let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
         let retain_bytes = Standby::space(&self.db).map_or(config.retain_bytes, |space| space.retained(config.retain_bytes));
-        let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes };
+        let (new, base) = (made.is_some(), made.unwrap_or_default());
+        let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, base, retain_bytes };
         // A sync is held half a writer's wait at most, so it is answered
         // before the writer gives up and asks again.
         let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.hold));
@@ -199,6 +212,23 @@ impl Groups {
 }
 
 impl Groups {
+    /// Drops `group` (RULES.md D3603): its member is stopped and taken out,
+    /// so no link or request reaches it, and then its directory is removed.
+    /// A group not held, or held no more, is dropped already, so a drop
+    /// asked again does nothing more.
+    fn dropped(&self, group: u64) -> Result<()> {
+        let taken = self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&group);
+        if let Some(held) = taken {
+            held.stop("the range was dropped");
+        }
+        let dir = group_dir(&self.config.dir.join(GROUPS_DIR), group);
+        let fs = self.db.counted_file_system(Arc::new(OsFileSystem))?;
+        if fs.exists(&dir)? {
+            fs.remove_tree(&dir)?;
+        }
+        Ok(())
+    }
+
     /// The refusal of `request` if it is an append whose records the
     /// node's STORAGE.MAX_BYTES leaves no room for, as the module says.
     fn admitted(&self, request: &Request) -> Option<Answer> {
@@ -209,27 +239,50 @@ impl Groups {
     }
 }
 
+
+/// The answer of a node to `request` of a group it does not hold and does
+/// not make: a status of none, else a refusal of no such group.
+fn unheld(request: &Request) -> Answer {
+    match request {
+        Request::Status { .. } => Answer::Status(Status {
+            known: false,
+            serving: false,
+            committed: Lsn(0),
+            epoch: 0,
+            leader: String::new(),
+            nonce: 0,
+            floor: Lsn(0),
+        }),
+        Request::Create { .. }
+        | Request::CreateAt { .. }
+        | Request::Drop { .. }
+        | Request::Claim { .. }
+        | Request::Append { .. }
+        | Request::Sync { .. }
+        | Request::Read { .. }
+        | Request::Floor { .. }
+        | Request::Pin { .. }
+        | Request::Unpin { .. }
+        | Request::Get { .. }
+        | Request::List { .. }
+        | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+    }
+}
+
 impl Serve for Groups {
     fn answer(&self, request: &Request) -> Answer {
         let group = request.group();
+        if let Request::Drop { .. } = request {
+            return self.dropped(group).map_or_else(|e| Answer::Refused(Refusal::Failed(e.to_string())), |()| Answer::Done);
+        }
         if let Some(held) = self.held(group) {
             return self.admitted(request).unwrap_or_else(|| held.member.handle(request, true));
         }
-        match request {
-            Request::Create { .. } => match self.open(group, true) {
-                Ok(_) => Answer::Done,
-                Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
-            },
-            Request::Status { .. } => Answer::Status(Status {
-                known: false,
-                serving: false,
-                committed: Lsn(0),
-                epoch: 0,
-                leader: String::new(),
-                nonce: 0,
-                floor: Lsn(0),
-            }),
-            Request::Claim { .. }
+        let made = match request {
+            Request::Create { .. } => Some(Lsn(0)),
+            Request::CreateAt { base, .. } => Some(*base),
+            Request::Status { .. }
+            | Request::Claim { .. }
             | Request::Append { .. }
             | Request::Sync { .. }
             | Request::Read { .. }
@@ -238,8 +291,16 @@ impl Serve for Groups {
             | Request::Unpin { .. }
             | Request::Get { .. }
             | Request::List { .. }
-            | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+            | Request::Size { .. }
+            | Request::Drop { .. } => None,
+        };
+        if let Some(base) = made {
+            return match self.open(group, Some(base)) {
+                Ok(_) => Answer::Done,
+                Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
+            };
         }
+        unheld(request)
     }
 
     /// The transport of a group held. A link never makes a group: the

@@ -16,6 +16,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod cluster_ranges;
 mod coded_hashes;
 mod commit_path;
 mod commit_stamps;
@@ -431,7 +432,7 @@ fn plugins() -> [&'static [Mutation]; 14] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -481,5 +482,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &cluster_ranges::CLUSTER_RANGES,
     ]
 }

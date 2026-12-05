@@ -1315,6 +1315,14 @@ as the core of its verification approach (§8).
 | D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
 | D3115 | An append whose answer was lost is settled before the database is told |
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
+| D3600 | A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log |
+| D3601 | A group may be made with its log beginning at a base, as though every record through it were delivered and let go |
+| D3602 | A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept |
+| D3603 | A range named by CLUSTER.DROP_RANGES is let go, removed from the store and dropped by every log node |
+| D3604 | A compute node pins a checkpoint before it claims its range |
+| D3605 | A compute node or follower whose range no log node holds stops |
+| D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
+| D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
 | D3610 | A connection naming its range is sent on to the range's writer, never carried on |
 | D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
 | D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
@@ -41251,6 +41259,109 @@ of another's later than the node's own latest. A log node behind the
 group may tell of none, or of an earlier writer's, and its word is asked
 again rather than taken to stop the node.
 
+#### D3600. A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log
+
+A database of its own is moved into a cluster as a range by seeding the
+range from its backup and archive. A group's log cannot hold the
+backup's and the archive's records, as a group numbers its records one
+by one and a file log's positions are not so (D3601 gives the rest). So
+a page node making a range new while CLUSTER.SEED_BACKUP names a target
+restores that target's newest backup into its store, through the
+archive CLUSTER.SEED_ARCHIVE names to its end, at the range's seeding
+path, from a database of nothing, so with the built-in encodings and
+targets alone. The records the restore writes of its own, its
+recovery's and its last checkpoint's, are kept in memory numbered one by
+one past the archive's last (`Database::restore_kept`), and the database
+recovers from that checkpoint through them alone. The page node makes
+the group at a base two before the first of them, claims it with no
+address, which takes the position after the base, appends them at their
+own positions and syncs them, and only then renames the seeding path to
+the range's and opens the range as any. A failure drops the group and
+removes the seeding path. A group held with a seeding path and no
+range's path is a seed cut short, undone the same way and seeded anew.
+Pages in the store with no group are never seeded over. The seed
+settings are node settings taken at once, and apply to every range made
+new while they are set.
+
+#### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go
+
+A group made with request CREATEAT, its group and a base, begins its
+log after the base. Each member makes its consensus with its log, commit,
+durability and delivery at the base (`Vr::new_at`), its journal retained
+from and delivered through the base, and its relay's through at the
+base. A group so made is made once. A member reopened finds its journal
+and restarts from it as any does, whatever base it is given. CREATE is
+CREATEAT at base zero. The request is a new kind of the service link,
+which grows within version 1, as a node that does not know it refuses it
+as an unknown kind.
+
+#### D3602. A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept
+
+CLUSTER.RANGES of a page node is taken at once. The node's watch
+compares it and CLUSTER.DROP_RANGES with what it last brought the node
+to, and when either changed it takes on each range named and not kept,
+as one named at the start, and lets go each kept and not named. Letting
+go joins the range's thread and closes its database, and keeps its pages
+in the store and its group on the log nodes, so this node or another
+takes it on later where it was, as a page node restarted does. A range
+taken on or let go by `PageNode::keep` or `PageNode::let_go` stays so
+until the settings change. SIGHUP takes CLUSTER.RANGES, CLUSTER.DROP_RANGES
+and the seed settings again from the configuration file. CLUSTER.RANGES
+of a compute node or follower is still taken as it starts.
+
+#### D3603. A range named by CLUSTER.DROP_RANGES is let go, removed from the store and dropped by every log node
+
+A range is dropped by naming it in CLUSTER.DROP_RANGES of a page node,
+or by `PageNode::drop_range`. The node lets the range go, removes its
+space and any seeding space from its store, and sends request DROP to
+every log node, which stops the group's member and removes its journal.
+A log node that holds no such group answers done. A drop not answered by
+every log node is asked again at each tick, as every step is harmless
+twice, and once whole it is not asked again while the node runs. A range
+named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both is refused, and the
+settings are not acted on until one is put right. DROP is a new kind of
+the service link, grown within version 1.
+
+#### D3604. A compute node pins a checkpoint before it claims its range
+
+A compute node pinned its checkpoint after claiming its range. A page
+node pins a range only once it is opened, and a range is opened only
+once seeded (D3600), so a compute node that pins first never claims a
+range while its seed writes the log, which its claim would fence. It
+claims once pinned, so the writer before it is fenced as before, and it
+replays the log through its claim from the checkpoint pinned.
+
+#### D3605. A compute node or follower whose range no log node holds stops
+
+A range dropped (D3603) leaves its compute node and followers with no
+log. A compute node asks every log node, every fifty watches and when
+its log failed, whether one holds its range, and a follower asks when a
+read of its log fails. Each stops the node, saying the range was
+dropped, once every log node answers and none holds the group. A log
+node that does not answer leaves the question open, so a node cut off
+from the log nodes is not stopped for it.
+
+#### D3606. A follower serves one range's reads, following its log as it commits and claiming nothing
+
+CLUSTER.ROLE FOLLOWER makes a node serving one range's reads. It waits
+for the range to be made, pins a checkpoint, and opens the range to
+follow from it over the page nodes with the service's log, as a compute
+node does, but never claims, so it fences no writer. Before it serves
+it replays the log through where the group tells it committed, so it
+holds every commit answered before it started, and then a watch replays
+what the group commits each tick. Its database stays following, so a
+change is refused as on a replica following, SQLSTATE 25000. It reads
+its pages as of its checkpoint, so it lives no longer than
+CLUSTER.KEEP_SECONDS after a newer one, as a compute node.
+
+#### D3607. A page node tells each range it keeps as OPENING, SEEDING or KEPT
+
+A page node tells each range it keeps by `PageNode::states`. A range is
+SEEDING while its seed runs (D3600), KEPT once its database is open and
+followed, and OPENING otherwise, being made or opened or failing to be,
+as `PageNode::failure` says. A view of the cluster's ranges shows these
+names.
+
 #### D3610. A connection naming its range is sent on to the range's writer, never carried on
 
 A client of a cluster had to know which compute node wrote each range.
@@ -41266,7 +41377,9 @@ binds the channel the client opened, and a node carrying every byte of
 another's sessions would double their path. A refusal costs one round
 trip, once, as the client keeps the writer it found. A server of no
 cluster refuses a connection naming a range with 08004, as one naming a
-database it does not serve. The client library follows 08T03 by the
+database it does not serve. A follower of the range (D3606) sends the
+connection on too, since a client naming its range asks for the range's
+writer. The client library follows 08T03 by the
 connection setting `range`, at most three sends in a row, and by
 `ranges::through`, which keeps the writer it found for each range.
 
@@ -41359,7 +41472,10 @@ meets one asks the anchor's record. A range merged away forwards those
 asks to the range it merged into. If its number were given keys again,
 an intent naming it would be decided by a record that is not its own.
 So a range forwarded stays forwarded, refuses to be split into, and its
-page node keeps it.
+page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
+as a dropped range answers no step and an intent anchored there could
+no longer be decided. It holds no row, so it costs its page node and
+the log nodes only an idle group.
 
 #### D3618. Splits and merges are calls of the ranges client, not SQL statements
 
