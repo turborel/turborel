@@ -1390,6 +1390,7 @@ as the core of its verification approach (§8).
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
 | D3460 | A database opened again in place keeps the shares of the memory limit its budget follows |
+| D3461 | `turboreld` follows the container's memory limit before the work it begins once a replica serves |
 
 ### The project
 
@@ -42468,6 +42469,24 @@ still derived from MEMORY.BUDGET_BYTES. The test follows a limit of
 16 GiB, is deposed and opened again in place, and finds the same budget
 and pool, nothing reserved past the budget
 (`test/integration/memory_limit.rs`).
+
+#### D3461. `turboreld` follows the container's memory limit before the work it begins once a replica serves
+
+The program had its databases follow the container's limit as it began
+to serve, after it settled their settings, and so after it began the
+work a replica does once it serves as primary, the settings of its file
+and its owner (D1619). That work is logged, and holds the turn of the
+definitions until the group commits it. A limit read that differs from
+the one followed sets the defaults it gives, a change of the definitions
+too, which then waited behind a commit that waited for members not yet
+started. The first member of a new group never said it was ready, so
+its operator, or a test, never started the next. Only a machine whose
+container gives a limit reads one that differs, so a hosted runner never
+met it and the build server did. The program now follows the limit as
+it makes its server, before it settles the settings, as D1619 has a
+database served beside the default begin its work only once the server
+serves it. The tests of a group grown from one member started alone
+(`turboreld/test/taken_out.rs`) start its members one by one.
 
 ## 2. Project layout
 

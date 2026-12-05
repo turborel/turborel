@@ -277,7 +277,8 @@ pub(crate) fn mechanisms(db: &Database) -> Result<Vec<Arc<dyn Authenticator>>, S
 /// `config` says. Then it closes the database, if it is kept somewhere,
 /// whether `work` failed or not. On `hearing`'s runtime, if given, SIGHUP
 /// opens the log file again from the start, and takes again the TLS its
-/// slot holds and that of its replica's links.
+/// slot holds and that of its replica's links, and the databases follow
+/// the container's memory limit from before the settings are settled.
 ///
 /// # Errors
 ///
@@ -331,6 +332,13 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
+        // [DESIGN] RULES.md D3461. The container's limit is followed before
+        // the work begun once a replica serves, which holds the turn of the
+        // definitions until its group commits, so the server never waits
+        // behind it to set what follows the limit.
+        if hearing.is_some() {
+            server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
+        }
         settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
     });
@@ -410,7 +418,6 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
-    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation
