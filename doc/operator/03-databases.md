@@ -686,6 +686,13 @@ connections. A change of SERVER.DATABASES, by SET DATABASE or a
 configuration file, opens a database it adds and closes one it takes
 out. One whose directory changes is closed and opened again.
 
+SERVER.DATABASES is a setting of the default database, logged as its
+other settings are, so on a member of a replica group it is the group's
+setting, the same at every member. A backup replica does not set the
+value its own `--set` or configuration file gives, and holds the one the group
+committed, until it serves as primary and logs its own
+([Replication](09-replication.md#a-replica-group)).
+
 Each database is a database of its own, sharing nothing with another.
 Its users, owner and passwords are its own, so a user of one is no user
 of another. Its settings are its own, as its MEMORY.BUDGET_BYTES and its
