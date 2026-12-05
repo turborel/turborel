@@ -1436,6 +1436,10 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3715 | Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in |
+| D3716 | An entry made apart from its row's write, at a load's end or in recovery and replay, takes the leaf its row's read ended in |
+| D3717 | An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf |
+| D3718 | TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint |
 
 ### The project
 
@@ -16818,8 +16822,13 @@ costs at most a few page reads and never a wrong answer.
 - Past its high key, the key moved right in a split, and the read
   follows up to four right links (Lehman and Yao 1981, section 4).
   Otherwise it descends.
-- A hint is never repaired by a write. Row ids come in blocks per
-  thread, so a table's leaves fill once and seldom split afterwards.
+- A hint is repaired by a write only where an update keeps its row's
+  entry and moves the row (D3717). Row ids come in blocks per thread, so
+  a table's leaves fill once and seldom split afterwards.
+- Every path that writes an entry apart from its row's write notes the
+  row's leaf first, so no entry is written without its hint (D3715,
+  D3716). TABLE_ACTIVITY counts the reads each hint answered, moved,
+  missed or lacked (D3718).
 
 The limits of an index key and of a tree's entry shrink by the header
 and the head beside each slot (CONFORMANCE.md, Limits). Formats stay at
@@ -37861,7 +37870,7 @@ D2681 says. GROUPS_READ is the frozen groups its scans read and
 GROUPS_SKIPPED those they passed over, each scan adding its groups once
 as it is dropped. ROWS_FROZEN is the rows its maintenance moved from its
 tree into groups, added once a freeze. A table's storage gives them by
-`TableStorage::group_counts`, none by default, so a table of the row
+`TableStorage::activity` (D3718), none by default, so a table of the row
 store, and any engine that keeps no groups, shows them null. The counts
 are its storage's and begin again when ALTER TABLE or TRUNCATE TABLE
 gives the table new storage.
@@ -43684,6 +43693,104 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3715. Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in
+
+An index entry takes as its hint the leaf the table's tree last noted
+for its row on the thread (D500). The tree keeps sixteen such notes. Rows
+inserted together go to the table a batch at a time, up to 4096 rows,
+and only then to each index (D530). So every row of a batch but its last
+sixteen found its note pushed out by the time its entries were written,
+and those entries held no hint. A multi-row INSERT of a few thousand
+rows, as a load script sends, left nearly every primary key entry of its
+table without one. Every read by key of such a row then descended the
+table's tree from the root, a read that a hint makes one page.
+
+Now each row's leaf is read from the notes as the row is written, while
+it is the newest, and kept beside its id (`db/write/bulk.rs`). Before a
+row's entry goes into an index, its leaf is noted again, so the entry
+takes it as an entry of a row inserted alone does. Rows written as a
+column store's group are in no leaf, and none is kept. This holds for
+every statement that inserts rows together, INSERT of many rows of
+values or of a query, a bulk copy, and the inserts of MERGE. Nothing is
+written to the log or the files that was not before, and formats stay at
+version 1.
+
+Integration tests insert rows each way and show each read by the
+primary key afterwards answered at its hint, with no read of a missing
+hint, through TABLE_ACTIVITY (D3718, `test/integration/row_hints.rs`).
+
+#### D3716. An entry made apart from its row's write, at a load's end or in recovery and replay, takes the leaf its row's read ended in
+
+Some entries are written long after their rows. A load holds back its
+non-unique indexes' entries and builds them at its end from its undo
+entries (D532). Recovery, a follower's replay and the apply of a
+replicated change mend each index from the rows the log names, reading
+each row by id. A read notes no leaf, so these entries took a hint only
+for the few rows the thread happened to have noted, and recovery's
+mend took none at all.
+
+Now a read by id tells the leaf it ended in (`Near::leaf`). A load's end
+reads each entry's row through one `Near`, with no column decoded and
+outside any transaction, so rows side by side cost one page, and notes
+the leaf before the entry goes in (`db/write/bulk/load.rs`). The mend
+takes the leaf its read of the row ended in as the entry's hint
+(`db/recovery/mend.rs`). The read is the one the mend made already, and
+a load's end reads its table's leaves once more in order, which are
+those its rows were just written to.
+
+Integration tests load rows past a batch with a held-back index, crash
+a database after rows were committed and replay a follower, then show
+each read by key answered at its hint (`test/integration/row_hints.rs`).
+
+#### D3717. An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf
+
+An update whose key columns are unchanged keeps the row's entries in
+those indexes (D443), and with them their hints. A version that no
+longer fits its leaf splits it, and half its rows move right. Each read
+of a moved row by key then follows a right link from its stale hint,
+and after a second split of the same leaf the hint is past every link a
+read follows and the read descends.
+
+The update notes, before its write, what the read that found the row
+noted of its leaf, which is the leaf a scan found it in or the hint an
+index read gave. After the write, which notes where it put the row, it
+compares the two. Where they differ, each kept entry of an index whose
+key reads only kept columns takes the new leaf as its hint, written over
+in place with its count kept (`Index::rehint`, `txn/write/rehint.rs`,
+`index/blink/value.rs`). An entry already holding that leaf is left. A
+read that noted nothing, or a write that noted no leaf, changes no
+entry. Index entries are not logged, and a hint is only a guess, so
+nothing undoes the change and a crash may leave the old hint, which is
+checked before it is trusted as any hint is. Methods that keep no hints
+change nothing. The cost is one index write of an update whose row
+moved, once, after which the hint is right again.
+
+An integration test updates rows to longer values until their leaves
+split, then shows each read by key answered at its hint with none
+moved (`test/integration/row_hints.rs`).
+
+#### D3718. TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint
+
+Hints that went missing cost only time, so nothing showed that every
+entry of a table loaded together lacked one, until a profile did.
+
+Now the table's tree counts each read by row id that an index entry's
+hint led, per thread as its other counts are (`engine/tree/counts.rs`).
+HINTS_FOUND counts those the hinted leaf, or one right of it, answered,
+and HINTS_MOVED those of them that followed a right link. HINTS_MISSED
+counts those whose hinted page was not a leaf of the table holding the
+key within four right links, so the read descended. HINTS_ABSENT counts
+those whose entry held no hint. TABLE_ACTIVITY shows them as columns of
+each table whose engine reads by hints, else NULL
+(`TableStorage::activity`, `system/activity.rs`). A note of no hint is
+now told from no note at all, so an entry's missing hint is counted and
+the read goes straight to its descent. Under a workload, many HINTS_MOVED
+or HINTS_MISSED against HINTS_FOUND say splits left hints stale, and
+HINTS_ABSENT above zero says entries were written without them.
+
+A unit test tells a note of no hint from none (`engine/tree/hints.rs`),
+and the integration tests of D3715 to D3717 read these counts.
 
 ## 2. Project layout
 

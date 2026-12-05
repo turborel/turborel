@@ -1,0 +1,122 @@
+//! The mutations of the hints index entries carry to their rows' leaves
+//! (RULES.md R-TEST-9, D3715 to D3718). Rows inserted together note their
+//! leaves again before their entries, a load's end and the mend note the
+//! leaf a read of the row ended in, an update gives the entries it kept
+//! of a row it moved the row's new leaf, and the reads by hints are
+//! counted by how each hint served.
+
+use super::super::{Mutation, Package};
+
+/// Each mechanism taken away, which its test must then fail.
+pub const ROW_HINTS: [Mutation; 11] = [
+    Mutation {
+        name: "rows-together-leaf-unnoted",
+        package: Package::Core,
+        breaks: "a batch's rows' entries take no hint but the last sixteen's (RULES.md D3715)",
+        file: "src/db/write/bulk.rs",
+        original: "            hints::note(id, leaf);",
+        replacement: "            let _ = (id, leaf);",
+        integration: &["row_hints::rows_inserted_together_carry_their_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "rows-together-leaf-unkept",
+        package: Package::Core,
+        breaks: "a batch keeps no row's leaf beside its id (RULES.md D3715)",
+        file: "src/db/write/bulk.rs",
+        original: "        stored.leaves.push(hints::leaf_of(id).unwrap_or(hints::NO_LEAF));",
+        replacement: "        stored.leaves.push(hints::NO_LEAF);",
+        integration: &["row_hints::rows_copied_and_merged_carry_their_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "load-end-leaf-unnoted",
+        package: Package::Core,
+        breaks: "a load's held-back index is built with no hint but the few the thread noted (RULES.md D3716)",
+        file: "src/db/write/bulk/load.rs",
+        original: "        hints::note(id, leaf);",
+        replacement: "        let _ = (id, leaf);",
+        integration: &["row_hints::a_loads_held_back_index_carries_the_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "mend-hint-from-notes",
+        package: Package::Core,
+        breaks: "recovery's and replay's mend takes each hint from the thread's notes, which its read never made (RULES.md D3716)",
+        file: "src/db/recovery/mend.rs",
+        original: "near.leaf().unwrap_or(hints::NO_LEAF)",
+        replacement: "hints::leaf_of(id).unwrap_or(hints::NO_LEAF)",
+        integration: &["row_hints::entries_mended_by_recovery_carry_the_leaves", "row_hints::entries_a_follower_replays_carry_the_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "update-kept-entry-unrehinted",
+        package: Package::Core,
+        breaks: "an entry an update kept of a row it moved keeps its stale hint (RULES.md D3717)",
+        file: "src/txn/write/rehint.rs",
+        original: "                entries.index()?.rehint(&key, id)?;",
+        replacement: "                let _ = (key, id);",
+        integration: &["row_hints::an_update_of_a_moved_row_gives_its_kept_entry_the_leaf"],
+        unit: &[],
+    },
+    Mutation {
+        name: "update-rehint-unread-before",
+        package: Package::Core,
+        breaks: "an update keeps nothing of what its read noted, so never sees its row moved (RULES.md D3717)",
+        file: "src/txn/write.rs",
+        original: "        let before = crate::engine::tree::hints::noted(id);",
+        replacement: "        let before: Option<u64> = None;",
+        integration: &["row_hints::an_update_of_a_moved_row_gives_its_kept_entry_the_leaf"],
+        unit: &[],
+    },
+    Mutation {
+        name: "update-rehint-never-moved",
+        package: Package::Core,
+        breaks: "an update takes every row it wrote as left in its leaf (RULES.md D3717)",
+        file: "src/txn/write/rehint.rs",
+        original: "    if hints::leaf_of(id).is_none_or(|now| now == before) {",
+        replacement: "    if hints::leaf_of(id).is_some() || before == 0 {",
+        integration: &["row_hints::an_update_of_a_moved_row_gives_its_kept_entry_the_leaf"],
+        unit: &[],
+    },
+    Mutation {
+        name: "rehint-only-the-same",
+        package: Package::Core,
+        breaks: "an entry is given a hint only where it holds that hint already (RULES.md D3717)",
+        file: "src/index/blink/value.rs",
+        original: "            if hint_of(old)? == leaf {",
+        replacement: "            if hint_of(old)? != leaf {",
+        integration: &["row_hints::an_update_of_a_moved_row_gives_its_kept_entry_the_leaf"],
+        unit: &[],
+    },
+    Mutation {
+        name: "hints-absent-uncounted",
+        package: Package::Core,
+        breaks: "a read of an entry with no hint is not counted (RULES.md D3718)",
+        file: "src/engine/tree/near.rs",
+        original: "self.counters.hint_absent.add(1);",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::tree::tests::hinted::reads_by_hints_are_counted_by_how_each_hint_served"],
+    },
+    Mutation {
+        name: "hints-missed-uncounted",
+        package: Package::Core,
+        breaks: "a read whose hint led nowhere is not counted (RULES.md D3718)",
+        file: "src/engine/tree/near.rs",
+        original: "self.counters.hint_missed.add(1);",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::tree::tests::hinted::reads_by_hints_are_counted_by_how_each_hint_served"],
+    },
+    Mutation {
+        name: "hints-moved-uncounted",
+        package: Package::Core,
+        breaks: "a read that followed a right link from its hint is not counted as moved (RULES.md D3718)",
+        file: "src/engine/tree/near.rs",
+        original: "                        self.counters.hint_moved.add(1);",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::tree::tests::hinted::reads_by_hints_are_counted_by_how_each_hint_served"],
+    },
+];

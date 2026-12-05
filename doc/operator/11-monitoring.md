@@ -514,6 +514,10 @@ done to each table in that second.
 | GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
 | GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
 | ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
+| HINTS_FOUND | the reads of its rows by an index entry's hint that the leaf the hint names, or one a split moved them right to, answered, else NULL of a table whose storage reads by no hints |
+| HINTS_MOVED | of those, the reads that followed a right link from the hinted leaf, else NULL |
+| HINTS_MISSED | the reads whose hinted page held no row of the key within four right links, so the read went down the table's tree from its root, else NULL |
+| HINTS_ABSENT | the reads whose index entry held no hint, which went down the table's tree, else NULL |
 | COUNTING_SINCE | when the counts began, the later of when the database was opened and when the table was made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
 
 A row found through an index is counted in the index's SEARCHES and
@@ -526,6 +530,17 @@ those of triggers and referential actions too, unlike ROWS_WRITTEN of
 SERVER, which follows each statement's ROW_COUNT. A partitioned
 table's row sums its partitions', and each partition has its own row.
 A count past the 18 digits a column of counts holds is NULL.
+
+An index entry carries the page of the table leaf its row was in when
+the entry was written, and a read through the index tries that leaf
+before it goes down the table's tree. A split moves half a leaf's rows
+right, and their hints then lead a page short, which the HINTS_ columns
+show. Reads mostly counted in HINTS_FOUND, with few moved, are as they
+should be. Many in HINTS_MOVED or HINTS_MISSED say splits left hints
+stale, as updates that lengthen rows do. Any in HINTS_ABSENT say entries
+were written with no hint, and each such read costs a descent of the
+table's tree. Like the others, these counts are of the table's storage,
+and begin again when ALTER TABLE or TRUNCATE TABLE gives it new storage.
 
 The counts begin at 0 as the database is opened, and as a table is
 made, though one of its name was dropped before. They go on through

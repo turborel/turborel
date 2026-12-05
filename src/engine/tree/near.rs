@@ -242,17 +242,30 @@ fn keep(near: &mut Near, (leaf, first): (u64, u64), (page, version): (&[u8], Sta
 }
 
 impl BLinkTree {
-    /// As `in_leaf`, if the leaf noted for `key`'s row answers, or one
-    /// right of it within `HOPS` links.
+    /// \[DESIGN\] (RULES.md D3718) As `in_leaf`, if the leaf noted for
+    /// `key`'s row answers, or one right of it within `HOPS` links. A row
+    /// read through an index entry is noted with the entry's hint just
+    /// before (`hints.rs`). So a note of no leaf is an entry with no hint,
+    /// and a noted leaf that cannot answer is a hint gone stale. Each is
+    /// counted, so a regression of the hints shows (`TreeCounts`). A read
+    /// with no note of its row came by no index entry and counts nothing.
     fn hinted<R, F>(&self, key: &[u8], (within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Tried<R>>
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        if let Some(found) = self.in_noted(key, (within, stamp), near, reader)? {
+        let Some(noted) = self.row_of(key).and_then(hints::noted) else { return Ok(Tried::Elsewhere) };
+        if noted == hints::NO_LEAF {
+            self.counters.hint_absent.add(1);
+            return Ok(Tried::Elsewhere);
+        }
+        if let Some(found) = self.in_noted((key, noted), (within, stamp), near, reader)? {
             return Ok(Tried::Answered(Some(found)));
         }
         let at = &mut near.at;
-        let Some((leaf, found)) = self.at_noted(within, key, |node| located(node, key, at, reader))? else { return Ok(Tried::Elsewhere) };
+        let Some((leaf, found)) = self.at_leaf(within, (key, noted), |node| located(node, key, at, reader))? else {
+            self.counters.hint_missed.add(1);
+            return Ok(Tried::Elsewhere);
+        };
         // The misses stay as they are. The leaf remembered did not answer,
         // so the reads are not side by side, and a hint that answers says
         // nothing else. Were they cleared here, reads of rows far apart
@@ -262,24 +275,29 @@ impl BLinkTree {
         Ok(Tried::Answered(found))
     }
 
-    /// \[DESIGN\] What the reader makes of `key`'s value if the leaf noted
-    /// for `key`'s row holds `key`, read with no node made of it
-    /// (`node/lean.rs`, RULES.md D950). The leaf need only be one of this
+    /// \[DESIGN\] What the reader makes of `key`'s value if leaf `noted`,
+    /// the one noted for `key`'s row, holds `key`, read with no node made of
+    /// it (`node/lean.rs`, RULES.md D950). The leaf need only be one of this
     /// tree, in it, as it then holds no key but of its range. So neither its
     /// first key nor its high key is read. It is none for a leaf without the
-    /// key, and when no leaf is noted or a frame holds none. The caller then
-    /// reads as `at_noted` does. `near` is left as `hinted` leaves it.
-    fn in_noted<R, F>(&self, key: &[u8], (_within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Option<R>>
+    /// key, and when a frame holds none. The caller then reads as `at_leaf`
+    /// does. `near` is left as `hinted` leaves it.
+    fn in_noted<R, F>(
+        &self,
+        (key, noted): (&[u8], u64),
+        (_within, stamp): (Within<'_>, u64),
+        near: &mut Near,
+        reader: &mut Reader<F>,
+    ) -> Result<Option<R>>
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        let Some(id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
-        let Some(page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
+        let Some(page) = leaves::read_resident(&self.pool, (self.file, noted))? else { return Ok(None) };
         let Held::At(slot, value) = node::held(&page, self.meta.0, key, None) else { return Ok(None) };
         self.tally.lookup();
         self.counters.hinted.add(1);
         // The misses stay as they are, as `hinted` leaves them.
-        (near.at, near.leaf) = (Some(slot), Some((id, stamp)));
+        (near.at, near.leaf) = (Some(slot), Some((noted, stamp)));
         reader.show(value)
     }
 
@@ -287,8 +305,20 @@ impl BLinkTree {
     /// noted for `key`'s row is it, or leads to it within `HOPS` links. It
     /// is none if the tree is no table's, no leaf is noted, or the one
     /// noted may not be trusted. The caller is in its epoch.
-    pub(super) fn at_noted<R>(&self, _within: Within<'_>, key: &[u8], at: impl FnOnce(&Node<'_>) -> Result<R>) -> Result<Option<(u64, R)>> {
-        let Some(mut id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
+    pub(super) fn at_noted<R>(&self, within: Within<'_>, key: &[u8], at: impl FnOnce(&Node<'_>) -> Result<R>) -> Result<Option<(u64, R)>> {
+        let Some(id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
+        self.at_leaf(within, (key, id), at)
+    }
+
+    /// As `at_noted`, from leaf `id`, the one noted for `key`'s row. A
+    /// leaf right of it that answers is counted as a hint a split moved
+    /// past (RULES.md D3718).
+    fn at_leaf<R>(
+        &self,
+        _within: Within<'_>,
+        (key, mut id): (&[u8], u64),
+        at: impl FnOnce(&Node<'_>) -> Result<R>,
+    ) -> Result<Option<(u64, R)>> {
         // From the thread's copy of the leaf, if it keeps one (`leaves.rs`).
         let Some(mut page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
         for hop in 0..=HOPS {
@@ -302,6 +332,9 @@ impl BLinkTree {
                 if answers(&node, key)? {
                     self.tally.lookup();
                     self.counters.hinted.add(1);
+                    if hop > 0 {
+                        self.counters.hint_moved.add(1);
+                    }
                     return at(&node).map(|found| Some((id, found)));
                 }
                 node.right.filter(|_| node.level == 0 && (node.deleted || !node.covers(key)))

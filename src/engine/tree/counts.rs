@@ -28,10 +28,26 @@ pub struct TreeCounts {
     /// Reads of a table's row the leaf noted for it answered, with no
     /// descent (`hints.rs`).
     pub hinted: u64,
+    /// \[DESIGN\] (RULES.md D3718) Of those, the reads a leaf right of the
+    /// one noted answered, the row moved right by a split since.
+    pub hint_moved: u64,
+    /// Reads of a row through an index entry whose hint could not answer,
+    /// which descended.
+    pub hint_missed: u64,
+    /// Reads of a row through an index entry with no hint, which descended.
+    pub hint_absent: u64,
     /// Entries written into the rightmost leaf with no descent.
     pub edge_writes: u64,
     /// Leaves split early as writers waited for them.
     pub contention_splits: u64,
+}
+
+/// \[DESIGN\] (RULES.md D3718) What a table's tree counted of its reads by
+/// hints, as its storage tells them.
+impl From<TreeCounts> for crate::storage::HintCounts {
+    fn from(c: TreeCounts) -> crate::storage::HintCounts {
+        crate::storage::HintCounts { found: c.hinted, moved: c.hint_moved, missed: c.hint_missed, absent: c.hint_absent }
+    }
 }
 
 /// Counters that reads and writes of one tree move on every thread are
@@ -45,6 +61,9 @@ pub(super) struct Counters {
     pub(super) unlinked: AtomicU64,
     pub(super) merged: AtomicU64,
     pub(super) hinted: Summed,
+    pub(super) hint_moved: Summed,
+    pub(super) hint_missed: Summed,
+    pub(super) hint_absent: Summed,
     pub(super) edge_writes: Summed,
     pub(super) contention_splits: AtomicU64,
 }
@@ -58,6 +77,9 @@ impl Default for Counters {
             unlinked: AtomicU64::default(),
             merged: AtomicU64::default(),
             hinted: Summed::new(STRIPES),
+            hint_moved: Summed::new(STRIPES),
+            hint_missed: Summed::new(STRIPES),
+            hint_absent: Summed::new(STRIPES),
             edge_writes: Summed::new(STRIPES),
             contention_splits: AtomicU64::default(),
         }
@@ -102,6 +124,9 @@ impl BLinkTree {
             unlinked: get(&c.unlinked),
             merged: get(&c.merged),
             hinted: c.hinted.sum(),
+            hint_moved: c.hint_moved.sum(),
+            hint_missed: c.hint_missed.sum(),
+            hint_absent: c.hint_absent.sum(),
             edge_writes: c.edge_writes.sum(),
             contention_splits: get(&c.contention_splits),
         }
