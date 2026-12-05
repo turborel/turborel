@@ -11,10 +11,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, OpenOptions, Standby, StateSource};
+use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::{Code, Result};
+use turborel::error::{Code, Result, SqlError};
 use turborel::files::REMADE;
 use turborel::log::{Log, Lsn};
 use turborel::threads::JobPolicy;
@@ -45,7 +45,8 @@ struct Keeping(Sent);
 
 impl Transport for Keeping {
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        self.0.lock().unwrap().push((to, frame.to_vec()));
+        let mut sent = self.0.lock().map_err(|_| SqlError::new(Code::Api, "[TOOL] the frames sent are poisoned"))?;
+        sent.push((to, frame.to_vec()));
         Ok(())
     }
     fn members(&self) -> Vec<ReplicaId> {
@@ -125,7 +126,7 @@ impl Fetcher {
 
     /// Whether its catalog is in its directory.
     fn has_catalog(&self) -> bool {
-        (0..2).any(|n| self.fs.exists(&Path::new("/db").join(format!("catalog.{n}"))).unwrap())
+        (0_u8..2).any(|n| self.fs.exists(&Path::new("/db").join(format!("catalog.{n}"))).unwrap())
     }
 
     /// Fetches from `SERVING`, which answers each request out of `export`,
@@ -133,7 +134,7 @@ impl Fetcher {
     fn fetch(&self, export: &mut dyn StateSource) {
         self.ask(Output::FetchState { from: SERVING });
         let serving = WholeFiles::new(Arc::new(MemoryFileSystem::new()), PathBuf::from("/serving"));
-        for _ in 0..10_000 {
+        for _ in 0_u32..10_000 {
             self.driver.move_on().unwrap();
             if self.driver.owes() {
                 return;
@@ -312,7 +313,7 @@ fn a_state_behind_the_journal_is_never_served() {
 #[test]
 fn a_database_opened_again_in_place_without_its_catalog_is_refused() {
     let f = Fetcher::new(Lsn(0));
-    for n in 0..2 {
+    for n in 0_u8..2 {
         let path = Path::new("/db").join(format!("catalog.{n}"));
         if f.fs.exists(&path).unwrap() {
             f.fs.remove(&path).unwrap();
@@ -328,4 +329,81 @@ fn a_database_opened_again_in_place_without_its_catalog_is_refused() {
     assert_eq!(Standby::reopen(&f.db).unwrap(), Lsn(0));
     assert!(f.has_catalog());
     assert!(!f.fs.exists(&Path::new("/db").join(REMADE)).unwrap(), "the mark is taken out");
+}
+
+/// An export fetched by `fetching` from `export`, served by whole files.
+fn staged(fetching: &WholeFiles, export: &mut dyn StateSource) -> Box<dyn StateSource> {
+    let serving = WholeFiles::new(Arc::new(MemoryFileSystem::new()), PathBuf::from("/serving"));
+    let mut fetch = fetching.begin(SERVING).unwrap();
+    loop {
+        let Some(request) = fetch.request() else {
+            fetch.waited();
+            continue;
+        };
+        let answer = serving.serve(export, (ReplicaId(1), 7), &request).unwrap().unwrap();
+        if fetch.take(&answer).unwrap() {
+            return fetch.fetched().unwrap();
+        }
+    }
+}
+
+/// A following database of `fs` at `dir`, and whether its catalog is there.
+fn follower(fs: &Arc<dyn FileSystem>, dir: &str) -> (Database, impl Fn() -> bool) {
+    let db = Database::new();
+    db.open_following(fs, Path::new(dir), &OpenOptions::default()).unwrap();
+    let (fs, dir) = (Arc::clone(fs), PathBuf::from(dir));
+    (db, move || (0_u8..2).any(|n| fs.exists(&dir.join(format!("catalog.{n}"))).unwrap()))
+}
+
+/// Verifies: [EXTENSION] RULES.md D3622. A following database given an
+/// export one of whose staged files is gone refuses it before anything of
+/// its own goes, so its catalog stays and its directory is not marked.
+/// Regression test (R-TEST-7): its state files went first, and the install
+/// then failed reading the staged file, leaving no catalog.
+#[test]
+fn an_install_finds_its_export_whole_before_its_own_files_go() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = filled(&fs, "/source", 3000_i32);
+    let fetched = staged(&WholeFiles::new(Arc::clone(&fs), PathBuf::from("/staged")), &mut *source.export().unwrap());
+    let (db, has_catalog) = follower(&fs, "/follower");
+    fs.remove(Path::new("/staged/0")).unwrap();
+    assert!(Standby::import(&db, fetched).is_err());
+    assert!(has_catalog(), "nothing of its own went");
+    assert!(!fs.exists(&Path::new("/follower").join(REMADE)).unwrap());
+}
+
+/// An export whose files read whole a byte at a time and end at once
+/// read in pieces, so it is found whole and its copy then fails.
+struct Torn(Box<dyn StateSource>);
+
+impl StateSource for Torn {
+    fn image(&self) -> &[u8] {
+        self.0.image()
+    }
+    fn files(&self) -> &[ExportedFile] {
+        self.0.files()
+    }
+    fn read(&mut self, file: usize, at: u64, into: &mut [u8]) -> Result<usize> {
+        if into.len() > 1 { Ok(0) } else { self.0.read(file, at, into) }
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3620, D3622. An install that fails
+/// once it began replacing a following database's files leaves its
+/// directory marked made again and no catalog. The database opened again
+/// in place is then made anew there, holding no record, over the log it
+/// kept, so its replica fetches the state again, and the mark is taken
+/// out. Regression test (R-TEST-7): the opening again was refused for
+/// good (SQLCODE -910), the directory holding a log and no catalog.
+#[test]
+fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = filled(&fs, "/source", 3000_i32);
+    let (db, has_catalog) = follower(&fs, "/follower");
+    assert!(Standby::import(&db, Box::new(Torn(source.export().unwrap()))).is_err());
+    let mark = Path::new("/follower").join(REMADE);
+    assert!(!has_catalog() && fs.exists(&mark).unwrap(), "no catalog, and the mark");
+    Standby::depose(&db).unwrap();
+    assert_eq!(Standby::reopen(&db).unwrap(), Lsn(0));
+    assert!(has_catalog() && !fs.exists(&mark).unwrap(), "made anew, the mark taken out");
 }

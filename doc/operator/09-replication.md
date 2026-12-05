@@ -885,6 +885,25 @@ stopping. A transfer of a plug-in is counted and waits the same way.
 Whatever a killed node left in
 `transfer/` is removed as it starts.
 
+A node installs a transfer only once every file it fetched holds its
+whole length, and only then replaces its own files. A transfer that is
+not whole is let go and fetched again after forty ticks. A view change
+during an install begins no other fetch until the install ends. A node
+stopped part way through an install, by a crash or a failure, keeps a
+file named `remade` in its directory. As it starts again, or as its
+replica starts again in place, it makes its database anew there,
+holding nothing, and fetches the state again.
+
+A node never makes its database anew over its log otherwise. A
+directory that holds the log in `log/` but no `catalog.0` or
+`catalog.1`, as when they were removed by hand, is refused with SQLCODE
+-910, as the node starts and as its database is opened again in place,
+so the node stops rather than serve or hand out an empty database. Its
+files are then restored from a backup, or its directory removed so it
+joins again as a new member does. A node also never serves the state of
+a database that holds less than its log let go, and never installs the
+state of a database that holds nothing over a log that let records go.
+
 ## Seeding a new member
 
 A new member fetches the primary's whole database as it joins, which for

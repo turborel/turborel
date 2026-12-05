@@ -85,6 +85,7 @@ mod hot_rows;
 mod icons;
 mod implied_edges;
 mod in_place;
+mod installs;
 mod index_cuts;
 mod insert_values;
 mod ivf_logged;
