@@ -51,6 +51,7 @@ pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+mod seeding;
 pub mod service_log;
 pub mod shown;
 
@@ -64,9 +65,11 @@ use turborel_replication::ReplicaId;
 use crate::replication::members_of;
 use crate::settings::cluster::{
     ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE,
-    SEED_ARCHIVE, SEED_BACKUP, STANDBY, STORE,
+    STANDBY, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
+
+pub use self::seeding::seed_of;
 
 /// \[EXTENSION\] What a node is of the cluster.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,14 +177,6 @@ fn named_ranges(db: &Database, name: &str) -> Result<Vec<u64>> {
         }
     }
     Ok(ranges)
-}
-
-/// \[EXTENSION\] The seed CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE
-/// give a range made new, if a backup is named (RULES.md D3600).
-pub fn seed_of(db: &Database) -> Option<pages::RangeSeed> {
-    let backup = Some(settings::text(db, SEED_BACKUP)).filter(|b| !b.is_empty())?;
-    let archive = Some(settings::text(db, SEED_ARCHIVE)).filter(|a| !a.is_empty());
-    Some(pages::RangeSeed { backup, archive })
 }
 
 /// \[EXTENSION\] The time between the ticks of `db`'s node
@@ -311,7 +306,7 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         tick: tick(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         cache_bytes: CACHE_BYTES,
-        seed: seed_of(db),
+        seed: seed_of(db)?,
     })
 }
 

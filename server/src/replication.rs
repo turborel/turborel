@@ -157,6 +157,10 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
     }
 
+    fn transfer_refused(&self, from: ReplicaId, bytes: u64, needs: u64) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::TransferRefused { from: from.0, bytes, needs } });
+    }
+
     /// The epoch, as the replica opens, which the links show. A
     /// reconfiguration tells it as an event too.
     fn epoch(&self, epoch: u64, configuration: &Configuration) {

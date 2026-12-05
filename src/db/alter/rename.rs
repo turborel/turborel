@@ -100,6 +100,10 @@ impl State {
         self.renamed_options(&mut next, column, to);
         let mut catalog = self.catalog.duplicate();
         catalog.replace_table(next);
+        // [EXTENSION] RULES.md D3583 Its remark goes along.
+        let mut comments = catalog.comments().clone();
+        comments.renamed_column(qn, (column, to));
+        catalog.set_comments(comments);
         self.catalog = Arc::from(catalog);
         Ok(())
     }

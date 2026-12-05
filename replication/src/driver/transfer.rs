@@ -15,11 +15,12 @@
 //! and then the database installs it (`Standby::import`).
 
 use std::collections::VecDeque;
-
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use turborel::db::{RECORDS_FILE, Standby, StateSource, decode_records};
 use turborel::error::Result;
+use turborel::files::Space;
 use turborel::log::Lsn;
 
 use super::{Core, Driver, Effect, misuse};
@@ -39,6 +40,17 @@ pub(super) struct Served {
 /// it is let go, so a fetcher gone frees the checkpoints. It is a few
 /// heartbeats.
 pub(crate) const SOURCE_IDLE_TICKS: u64 = 20;
+
+/// \[DESIGN\] The least time between two tellings of a fetch refused room,
+/// a minute, as a storage refusal is told (RULES.md D3422, D3661). A fetch
+/// waiting for room is refused again at each try, which would otherwise
+/// fill the operator's log.
+const REFUSAL_RETOLD: Duration = Duration::from_secs(60);
+
+/// \[DESIGN\] How many times over the install holds the bytes it stages:
+/// the staging, and its copy as the export is put in place (RULES.md
+/// D3423, D3661).
+const INSTALL_COPIES: u64 = 2;
 
 impl Driver {
     /// \[EXTENSION\] Answers the state transfer requests pending, and
@@ -93,6 +105,26 @@ impl Driver {
             core.send(from, &Record::from(answer))?;
         }
         Ok(())
+    }
+
+    /// \[DESIGN\] Its database's STORAGE.MAX_BYTES was raised or lifted
+    /// (`DriverJob`). A fetch waiting for room asks again at once rather
+    /// than waiting out its wait, so a member catches up as soon as an
+    /// operator gives it room (RULES.md D3660).
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its transport's.
+    pub fn room_given(&self) -> Result<()> {
+        let mut core = self.core()?;
+        let core = &mut *core;
+        let Some((from, fetching)) = core.fetching.as_mut() else { return Ok(()) };
+        fetching.room_given();
+        let (from, request) = (*from, fetching.request());
+        match request {
+            Some(request) => core.send(from, &Record::from(request)),
+            None => Ok(()),
+        }
     }
 
     /// A fresh export of the database, numbered.
@@ -158,6 +190,16 @@ impl Driver {
     }
 }
 
+/// \[DESIGN\] The STORAGE.MAX_BYTES that admits a fetch of an export of
+/// `bytes` into a database whose room is `own`: its files with their
+/// reserve, and the export twice, staged and copied into place, as each
+/// staged write is admitted (RULES.md D3423, D3661). With no room known,
+/// the export twice.
+fn needs(own: Option<Space>, bytes: u64) -> u64 {
+    let files = own.map_or(0, |own| own.used.saturating_add(own.reserve));
+    files.saturating_add(bytes.saturating_mul(INSTALL_COPIES))
+}
+
 /// \[DESIGN\] The bytes of an export's records read at a time, 64 KiB.
 /// That is enough that a read's cost is shared by many records, and few
 /// enough that the buffer is small beside the records it reads.
@@ -192,12 +234,17 @@ impl Core {
         if *serving != from {
             return Ok(());
         }
-        let request = if fetching.take(frame)? {
+        let done = fetching.take(frame)?;
+        let refused = fetching.refused();
+        let request = if done {
             self.pending.push_back(Effect::Install);
             None
         } else {
             fetching.request()
         };
+        if let Some(bytes) = refused {
+            self.tell_refused(from, bytes);
+        }
         match request {
             Some(request) => self.send(from, &Record::from(request)),
             None => Ok(()),
@@ -213,6 +260,7 @@ impl Core {
             return Ok(());
         }
         self.pending.retain(|effect| !matches!(effect, Effect::Install));
+        self.refusal_told = None;
         self.watch.fetching(from);
         let mut fetching = self.transfer.begin(from)?;
         if let Some(request) = fetching.request() {
@@ -220,6 +268,21 @@ impl Core {
         }
         self.fetching = Some((from, fetching));
         Ok(())
+    }
+
+    /// \[DESIGN\] Tells that the fetch from `from`, of an export of
+    /// `bytes`, was refused room by STORAGE.MAX_BYTES, with the limit that
+    /// would admit it as the files last stood: those of its database with
+    /// the reserve, and the export twice, staged and copied into place
+    /// (RULES.md D3661). It is told as a fetch is first refused, and at
+    /// most once a minute after.
+    fn tell_refused(&mut self, from: ReplicaId, bytes: u64) {
+        let now = Instant::now();
+        if self.refusal_told.is_some_and(|told| now.saturating_duration_since(told) < REFUSAL_RETOLD) {
+            return;
+        }
+        self.refusal_told = Some(now);
+        self.watch.transfer_refused(from, bytes, needs(self.rooms.own(), bytes));
     }
 
     /// \[EXTENSION\] A tick of a state transfer. A request waited on is asked
@@ -242,3 +305,7 @@ impl Core {
         Ok(())
     }
 }
+
+// Unit tests of the limit a refused fetch tells (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;
