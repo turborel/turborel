@@ -17,10 +17,13 @@
 
 pub mod clock;
 pub mod keys;
+pub mod link;
 pub mod map;
+pub mod wire;
 
 pub use clock::Hybrid;
 pub use keys::Interval;
+pub use link::{BranchLink, Ranger};
 pub use map::RangeMap;
 
 /// \[EXTENSION\] A branch of a transaction over ranges prepared in a
