@@ -73,38 +73,10 @@ impl Members {
             let mut out = Vec::new();
             node.vr.step(next, &mut out);
             for output in out {
-                match output {
-                    Output::Send { to, frame } => self.frames.push_back((me, to, frame.to_vec())),
-                    Output::Persist { at, record } => node.journal.persist(at, &record).unwrap(),
-                    Output::Truncate { after } => node.journal.truncate(after).unwrap(),
-                    Output::Retain { through } => node.journal.retain(through).unwrap(),
-                    Output::PersistState(state) => node.journal.persist_state(&state).unwrap(),
-                    Output::Mark { at, mark } => node.journal.mark(at, &mark).unwrap(),
-                    Output::Deliver { through } => {
-                        node.applied = through;
-                        inputs.push_back(Input::Applied(through));
-                    }
-                    Output::Committed(through) => {
-                        node.applied = node.applied.max(node.serving.then_some(through).unwrap_or_default());
-                    }
-                    Output::Role(Role::Primary { view }) => {
-                        node.served.push(view);
-                        node.serving = true;
-                    }
-                    Output::Role(Role::Backup) => {
-                        node.serving = false;
-                        inputs.push_back(Input::Opened(node.applied));
-                    }
-                    Output::Assigned(_)
-                    | Output::Outcome { .. }
-                    | Output::FetchState { .. }
-                    | Output::Reach(_)
-                    | Output::Epoch { .. }
-                    | Output::Retire
-                    | Output::Lease { .. }
-                    | Output::HandOver(_)
-                    | Output::Event(_) => {}
+                if let Output::Send { to, frame } = &output {
+                    self.frames.push_back((me, *to, frame.to_vec()));
                 }
+                carry(node, &output, &mut inputs);
             }
             inputs.extend(node.journal.sync().unwrap().into_iter().map(Input::Persisted));
         }
@@ -124,6 +96,46 @@ impl Members {
             self.step(index, Input::Tick);
         }
         self.settle();
+    }
+}
+
+/// Carries out `output` of `node` as its driver would, but a frame sent,
+/// which the group queues. What the node is to be told next goes on
+/// `inputs`.
+fn carry(node: &mut Node, output: &Output, inputs: &mut VecDeque<Input>) {
+    match output {
+        Output::Persist { at, record } => node.journal.persist(*at, record).unwrap(),
+        Output::Truncate { after } => node.journal.truncate(*after).unwrap(),
+        Output::Retain { through } => node.journal.retain(*through).unwrap(),
+        Output::PersistState(state) => node.journal.persist_state(state).unwrap(),
+        Output::Mark { at, mark } => node.journal.mark(*at, mark).unwrap(),
+        Output::Deliver { through } => {
+            node.applied = *through;
+            inputs.push_back(Input::Applied(*through));
+        }
+        Output::Committed(through) => {
+            if node.serving {
+                node.applied = node.applied.max(*through);
+            }
+        }
+        Output::Role(Role::Primary { view }) => {
+            node.served.push(*view);
+            node.serving = true;
+        }
+        Output::Role(Role::Backup) => {
+            node.serving = false;
+            inputs.push_back(Input::Opened(node.applied));
+        }
+        Output::Send { .. }
+        | Output::Assigned(_)
+        | Output::Outcome { .. }
+        | Output::FetchState { .. }
+        | Output::Reach(_)
+        | Output::Epoch { .. }
+        | Output::Retire
+        | Output::Lease { .. }
+        | Output::HandOver(_)
+        | Output::Event(_) => {}
     }
 }
 
