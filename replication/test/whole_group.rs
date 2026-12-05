@@ -30,13 +30,16 @@ const RETAINED: u64 = 30;
 /// The rounds of ticks the members are given to serve again.
 const ROUNDS: u32 = 200;
 
-/// A member, its consensus, its journal, how far its database applied
-/// the log, and the views it served as primary.
+/// A member, its consensus, its journal, how far its database holds the
+/// log, the views it served as primary, and whether it serves now. A
+/// primary's database holds the records it appended, so it holds what is
+/// committed, and a backup's what it was given.
 struct Node {
     vr: Vr,
     journal: LogJournal,
     applied: Lsn,
     served: Vec<u64>,
+    serving: bool,
 }
 
 /// The group, its members by number from 1, and the frames sent and not
@@ -81,10 +84,20 @@ impl Members {
                         node.applied = through;
                         inputs.push_back(Input::Applied(through));
                     }
-                    Output::Role(Role::Primary { view }) => node.served.push(view),
-                    Output::Role(Role::Backup) => inputs.push_back(Input::Opened(node.applied)),
+                    Output::Committed(through) => {
+                        if node.serving {
+                            node.applied = node.applied.max(through);
+                        }
+                    }
+                    Output::Role(Role::Primary { view }) => {
+                        node.served.push(view);
+                        node.serving = true;
+                    }
+                    Output::Role(Role::Backup) => {
+                        node.serving = false;
+                        inputs.push_back(Input::Opened(node.applied));
+                    }
                     Output::Assigned(_)
-                    | Output::Committed(_)
                     | Output::Outcome { .. }
                     | Output::FetchState { .. }
                     | Output::Reach(_)
@@ -131,7 +144,7 @@ fn made(dir: &Path, index: usize, applied: Lsn) -> Node {
     } else {
         Vr::restart(&config(3), me, options(), recovered, nonce()).unwrap()
     };
-    Node { vr, journal, applied, served: Vec::new() }
+    Node { vr, journal, applied, served: Vec::new(), serving: false }
 }
 
 /// Verifies: [DESIGN] RULES.md D3500, D57 [VRR §4.3]. A group of three
