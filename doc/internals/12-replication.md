@@ -695,13 +695,17 @@ member's journal there. That is the recovery material, since whoever
 holds a member's directory and its place in the group holds every row of
 the group and could serve as its primary (D2911).
 
-An owner recovery holds the owner's new verifier. As the node first
-looks at it, it notes beside it the verifier its own database holds for
-the owner. Then it asks the primary of the view it knows, in a frame of
+An owner recovery holds the owner's new verifier. As the node starts,
+its database opened from its own files and journal and not yet joined
+to the group, it notes beside the request the verifier that database
+holds for the owner, the one held as it stopped (D3560). A password the
+group set meanwhile is applied only as it catches up, after the note.
+Then it asks the primary of the view it knows, in a frame of
 its own that never reaches the consensus, as a follower asks for a whole
 run, and asks again as a frame may be lost (D2913). The primary replaces
 the owner's verifier only while it is the noted one, so an ask made
-again after a crash never undoes a later change (D2912). The change is
+again after a crash, or a password set while the member was stopped,
+is never undone (D2912). The change is
 logged as any change of a user is, so every member applies it, and the
 node removes its request once its own database holds the new verifier,
 or another.

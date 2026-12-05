@@ -1,9 +1,12 @@
 //! \[DESIGN\] An owner recovery staged in a member's directory, taken up by
 //! its node (RULES.md D2910 to D2913). `turboreld user recover` wrote the
 //! owner's new verifier there while the member was stopped
-//! (`replication/staged.rs`). The node, once it runs, first notes the
+//! (`replication/staged.rs`). The node, as it starts, first notes the
 //! verifier its own database holds for the owner, the one lost, beside the
-//! new one. Then it asks the primary of the view it knows to log the
+//! new one. Its database is then opened from its own files and journal and
+//! not yet joined to its group, so it holds what it held as it stopped,
+//! and a change of the owner's password the group logged meanwhile is not
+//! yet applied (RULES.md D3560). Then it asks the primary of the view it knows to log the
 //! change, in a frame of its own on the links the consensus's frames take,
 //! which never reaches the consensus, as the asks of `wholes.rs` are. A
 //! node that is the primary itself logs it at once.
@@ -25,7 +28,7 @@
 //! the node first asks and RECOVERED or SUPERSEDED before the request is
 //! removed, and shown in INFORMATION_SCHEMA.OWNER_RECOVERY.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -83,8 +86,9 @@ pub(super) fn answer(db: &Database, ask: (Vec<u8>, Vec<u8>)) {
 /// \[DESIGN\] Sets the verifier of `db`'s owner to `verifier` if it is
 /// `expected` still (RULES.md D2912). A database serving as no primary
 /// refuses the change (SQLCODE -917). The look and the change are two
-/// steps, and only the owner, whose password is lost, or an operator's
-/// command on a stopped directory changes the owner's verifier between.
+/// steps, and a change of the owner's verifier logged between them stands,
+/// as the next ask, made of the verifier now held, sees it changed past
+/// the one noted.
 fn replaced(db: &Database, (expected, verifier): &(Vec<u8>, Vec<u8>)) -> Result<()> {
     let Some(owner) = db.owner()? else { return Ok(()) };
     if db.verifier(&owner)?.unwrap_or_default() == *expected {
@@ -103,8 +107,7 @@ enum Next {
 
 /// What the node of `db`, its directory `dir`, does next of the request
 /// staged there, as the module's documentation tells, keeping each step
-/// in `shown`. The first look notes the verifier the database holds for
-/// the owner. A database opened again in place shows meanwhile the state
+/// in `shown`. A database opened again in place shows meanwhile the state
 /// it was before its files were opened, which has no users, so a look
 /// that began or ran while it was opened again decides nothing and is
 /// refused, to be made again (RULES.md D1427, D3451).
@@ -114,7 +117,7 @@ enum Next {
 /// SQLCODE -919 if the database was or is being opened again during the
 /// look; as the request cannot be read or kept.
 fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf), shown: &Shown) -> Result<Next> {
-    let Some(mut staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(Next::Done) };
+    let Some(staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(Next::Done) };
     let service = db.login_service()?;
     let owner = db.owner()?;
     let held = match &owner {
@@ -125,13 +128,9 @@ fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf), shown: &Show
     if owner.is_none() {
         return Ok(Next::Done);
     }
-    let expected = if let Some(expected) = staged.expected.clone() {
-        expected
-    } else {
-        staged = Staged { expected: Some(held.clone()), ..staged };
-        staged::restage_owner_recovery(fs, dir, &staged)?;
-        held.clone()
-    };
+    // Noted as the node started (`note`), so a request noting none is of
+    // a database that held no owner then.
+    let expected = staged.expected.clone().unwrap_or_default();
     if held == staged.verifier || held != expected {
         let recovered = held == staged.verifier;
         let (state, lsn) = if recovered { (State::Recovered, db.applied_position()?) } else { (State::Superseded, None) };
@@ -143,6 +142,30 @@ fn next(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf), shown: &Show
     }
     stepped(shown, (fs, dir), State::Asked, None)?;
     Ok(Next::Ask(expected, staged.verifier))
+}
+
+/// \[DESIGN\] Notes beside the owner recovery staged in `dir`, if one is
+/// and it notes none yet, the verifier `db` holds for the owner, none if
+/// it has no owner (RULES.md D2912, D3560). The node calls it as it
+/// starts, before its database is joined to the group, so the verifier is
+/// the one the member held as it stopped, the one lost. A change of the
+/// owner's password the group logged while the member was stopped is
+/// applied only as it catches up, after, and so supersedes the request.
+/// One noted already, as by an earlier start, is kept.
+///
+/// # Errors
+///
+/// SQLCODE -915 or -916 if the request cannot be read or written again.
+pub(super) fn note(db: &Database, (fs, dir): (&Arc<dyn FileSystem>, &Path)) -> Result<()> {
+    let Some(staged) = staged::staged_owner_recovery(fs, dir)? else { return Ok(()) };
+    if staged.expected.is_some() {
+        return Ok(());
+    }
+    let held = match db.owner()? {
+        Some(owner) => db.verifier(&owner)?.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    staged::restage_owner_recovery(fs, dir, &Staged { expected: Some(held), ..staged })
 }
 
 /// Keeps in `shown`, and in `dir`, that the recovery stands at `state`,
@@ -260,18 +283,21 @@ mod tests {
         (shown.get().map(|o| o.state), super::super::outcome::kept(fs, dir).unwrap().map(|o| o.state))
     }
 
-    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. A node's
-    /// first look notes the owner's verifier beside the request and asks,
-    /// kept as ASKED in memory and in its file; its next asks the same
-    /// though the owner's changed meanwhile to the new one, which then keeps
-    /// RECOVERED, ended, and removes the request. With none staged there is
-    /// nothing to do.
+    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272, D3560. A
+    /// node starting notes the owner's verifier beside the request, and its
+    /// first look asks, kept as ASKED in memory and in its file; its next
+    /// asks the same though the owner's changed meanwhile to the new one,
+    /// which then keeps RECOVERED, ended, and removes the request. With
+    /// none staged there is nothing to note or do.
     #[test]
     fn a_node_notes_asks_and_removes_its_request() {
         let (_scratch, fs, dir) = place("owner-recovery-next");
         let (db, shown) = (owned(), Shown::default());
+        note(&db, (&fs, &dir)).unwrap();
+        assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "none noted");
         assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done), "none staged");
         staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
+        note(&db, (&fs, &dir)).unwrap();
         let Next::Ask(expected, verifier) = next(&db, (&fs, &dir), &shown).unwrap() else { panic!("an ask") };
         assert_eq!((expected.as_slice(), verifier.as_slice()), (b"old".as_slice(), b"new".as_slice()));
         assert_eq!(staged::staged_owner_recovery(&fs, &dir).unwrap().unwrap().expected.unwrap(), b"old", "noted");
@@ -292,12 +318,43 @@ mod tests {
         let (_scratch, fs, dir) = place("owner-recovery-superseded");
         let (db, shown) = (owned(), Shown::default());
         staged::stage_owner_recovery(&fs, &dir, b"newer").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes old");
+        note(&db, (&fs, &dir)).unwrap();
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "noted old");
         db.set_verifier("ANN", b"another").unwrap();
         assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done));
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed, superseded");
         assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Superseded), Some(State::Superseded)));
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"another");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2912, D3560. A node starting notes the
+    /// verifier its database holds for the owner as it stopped, and keeps
+    /// one noted already, as on a later start. A password the group set
+    /// while the member was stopped, applied as it catches up after the
+    /// note, supersedes the request at the first look, which asks nothing.
+    /// A database with no owner as it starts notes none held. Regression
+    /// test (R-TEST-7): the verifier was noted at the node's first look, a
+    /// tick after it started, so a member that caught up first noted the
+    /// password the group set meanwhile, and its staged one replaced it.
+    #[test]
+    fn a_node_notes_as_it_starts_so_a_later_password_supersedes() {
+        let (_scratch, fs, dir) = place("owner-recovery-note");
+        let (db, shown) = (owned(), Shown::default());
+        staged::stage_owner_recovery(&fs, &dir, b"staged").unwrap();
+        note(&db, (&fs, &dir)).unwrap();
+        let noted = || staged::staged_owner_recovery(&fs, &dir).unwrap().unwrap().expected;
+        assert_eq!(noted(), Some(b"old".to_vec()), "noted as it starts");
+        db.set_verifier("ANN", b"changed").unwrap();
+        note(&db, (&fs, &dir)).unwrap();
+        assert_eq!(noted(), Some(b"old".to_vec()), "one noted is kept");
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done), "asks nothing");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Superseded), Some(State::Superseded)));
+        assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"changed", "the later password stands");
+
+        let ownerless = Database::new();
+        staged::stage_owner_recovery(&fs, &dir, b"staged").unwrap();
+        note(&ownerless, (&fs, &dir)).unwrap();
+        assert_eq!(noted(), Some(Vec::new()), "none held");
     }
 
     /// A log storage giving `log`, a primary's, whose next open once
@@ -370,7 +427,8 @@ mod tests {
         db.checkpoint().unwrap();
         let shown = Shown::default();
         staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes old and asks");
+        note(&db, (&fs, &dir)).unwrap();
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "noted old, asks");
 
         armed.store(true, std::sync::atomic::Ordering::Release);
         let reopening = db.clone();
