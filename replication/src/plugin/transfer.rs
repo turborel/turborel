@@ -95,7 +95,18 @@ impl StateTransfer for PluginTransfer {
         let first = first.map(|f| self.framed(f, REQUEST)).transpose()?;
         let (fs, dir, pipe) = (Arc::clone(&self.fs), self.dir.clone(), Arc::clone(&self.pipe));
         let waited = (0, ASK_AGAIN_TICKS);
-        Ok(Box::new(PluginFetch { pipe, fs, dir, fetch, last: first.clone(), due: first, waited, done: false, staged: None }))
+        Ok(Box::new(PluginFetch {
+            pipe,
+            fs,
+            dir,
+            fetch,
+            last: first.clone(),
+            due: first,
+            waited,
+            done: false,
+            staged: None,
+            copying: (0, false),
+        }))
     }
 
     fn serve(&self, source: &mut dyn StateSource, (to, export): (ReplicaId, u64), request: &[u8]) -> Result<Option<Vec<u8>>> {
@@ -150,6 +161,10 @@ struct PluginFetch {
     done: bool,
     /// The export's image and its files, once copied out and staged.
     staged: Option<(Vec<u8>, Vec<ExportedFile>)>,
+    /// The bytes of the export being copied out, once its manifest is
+    /// read, and whether a chunk of it was refused room, not yet told
+    /// (RULES.md D3661).
+    copying: (u64, bool),
 }
 
 impl Fetching for PluginFetch {
@@ -183,6 +198,20 @@ impl Fetching for PluginFetch {
             return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
         };
         Ok(Box::new(Staged::new(Arc::clone(&self.fs), image, files)))
+    }
+
+    fn refused(&mut self) -> Option<u64> {
+        std::mem::take(&mut self.copying.1).then_some(self.copying.0)
+    }
+
+    /// \[DESIGN\] Waiting for room, the last request is due again at
+    /// once, and its answer has the export copied out again (RULES.md
+    /// D3660).
+    fn room_given(&mut self) {
+        if self.staged.is_none() && self.waited.1 == ROOM_WAIT_TICKS {
+            self.waited = (0, ASK_AGAIN_TICKS);
+            self.due.clone_from(&self.last);
+        }
     }
 }
 
@@ -221,6 +250,7 @@ impl PluginFetch {
                     return Err(e);
                 }
                 clear(self.fs.as_ref(), &self.dir)?;
+                self.copying.1 = true;
                 self.waited = (0, ROOM_WAIT_TICKS);
                 Ok(false)
             }
@@ -229,10 +259,11 @@ impl PluginFetch {
 
     /// The export's image and its files, copied out of the program and
     /// staged.
-    fn copied(&self) -> Result<(Vec<u8>, Vec<ExportedFile>)> {
+    fn copied(&mut self) -> Result<(Vec<u8>, Vec<ExportedFile>)> {
         let mut payload = Vec::new();
         payload.put_u64(self.fetch);
         let got = self.pipe.ask(TRANSFER_FETCHED, payload, manifest)?;
+        self.copying.0 = got.files.iter().fold(0, |bytes: u64, (_, length, _)| bytes.saturating_add(*length));
         let mut files = Vec::new();
         for (index, (within, length, owner)) in got.files.into_iter().enumerate() {
             let path = self.dir.join(index.to_string());

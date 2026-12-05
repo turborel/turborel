@@ -89,6 +89,11 @@ impl Rooms {
         kept
     }
 
+    /// Its database's room, as last looked at, if it has one.
+    pub(super) fn own(&self) -> Option<Space> {
+        self.own
+    }
+
     /// The report of `own`, as a frame.
     fn report(&self, own: Space) -> Vec<u8> {
         let mut out = vec![ROOM];
@@ -149,11 +154,24 @@ impl Driver {
     /// told (RULES.md D1483). A driver failed still does, as its database
     /// keeps serving reads. A bound retention met anew is told to `db`
     /// (RULES.md D3421).
+    ///
+    /// \[DESIGN\] A driver failed takes no ticks, so it tells its room
+    /// here, at each look, once it is due as at a tick (RULES.md D3662).
+    /// Its jobs look each interval while it waits to be started again. So
+    /// the group judges a member that takes no part by its limit as it now
+    /// stands, raised or lowered since it failed, not by the room it told
+    /// before.
     pub fn share_room(&self, db: &dyn Standby) {
         let own = db.space();
         let (least, bound) = {
             let mut core = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             core.rooms.own = own;
+            if core.failed.is_some() {
+                // A report the transport fails to send is lost as a frame
+                // is, and told again `REPORT_TICKS` later. The driver's
+                // failure, not this, is what its jobs tell.
+                let _ = core.tell_room();
+            }
             (core.rooms.least(&core.transport.members()), core.rooms.retained.1.take())
         };
         db.hold_group(least);

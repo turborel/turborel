@@ -53,6 +53,7 @@ pub(in crate::db) fn type_named(statement: &SchemaStatement) -> (Option<&TableNa
         | SchemaStatement::XQueryModule(_)
         | SchemaStatement::AlterXQueryModule(_)
         | SchemaStatement::SchemaPrivileges(_)
+        | SchemaStatement::Comment(_)
         | SchemaStatement::Vector(_)
         | SchemaStatement::Extension(_) => (None, "§11.53 AR1"),
     }

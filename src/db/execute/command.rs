@@ -81,6 +81,7 @@ fn schema_command(s: &SchemaStatement) -> Command {
         SchemaStatement::XmlSchema(_) => commands::CREATE_XML_SCHEMA,
         SchemaStatement::XQueryModule(_) => commands::CREATE_XQUERY_MODULE,
         SchemaStatement::AlterXQueryModule(_) => commands::ALTER_XQUERY_MODULE,
+        SchemaStatement::Comment(_) => commands::COMMENT,
         SchemaStatement::Extension(e) => match **e {
             crate::ast::ExtensionStatement::Create(_) => commands::CREATE_EXTENSION,
             crate::ast::ExtensionStatement::Update(_) => commands::ALTER_EXTENSION,

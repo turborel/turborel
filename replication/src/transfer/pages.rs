@@ -21,8 +21,8 @@ use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
 use turborel::error::Result;
 
 use super::{
-    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, ROOM_WAIT_TICKS, StateTransfer, clear, fetched_state,
-    manifest_read, put_manifest, refused_for_room, stamp, unstage,
+    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, ROOM_WAIT_TICKS, StateTransfer, clear, export_bytes, fetched_state,
+    given_room, manifest_read, put_manifest, refused_for_room, stamp, unstage,
 };
 use crate::ReplicaId;
 
@@ -93,6 +93,7 @@ impl StateTransfer for PageDifferences {
             open: None,
             done: false,
             waited: (ASK_AGAIN_TICKS, ASK_AGAIN_TICKS),
+            refused: None,
         }))
     }
 
@@ -184,6 +185,9 @@ struct Fetch {
     /// The ticks waited since the last request, and those to wait before
     /// the next.
     waited: (u64, u64),
+    /// The bytes of the export a staged write was refused room for, not
+    /// yet told (RULES.md D3661).
+    refused: Option<u64>,
 }
 
 impl Fetching for Fetch {
@@ -215,6 +219,7 @@ impl Fetching for Fetch {
             if !refused_for_room(&e) {
                 return Err(e);
             }
+            self.refused = Some(export_bytes(&self.files));
             self.restart()?;
             self.waited = (0, ROOM_WAIT_TICKS);
             Ok(false)
@@ -223,6 +228,14 @@ impl Fetching for Fetch {
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
         fetched_state(self.done, self.fs, self.image, self.files)
+    }
+
+    fn refused(&mut self) -> Option<u64> {
+        self.refused.take()
+    }
+
+    fn room_given(&mut self) {
+        given_room(&mut self.waited);
     }
 }
 

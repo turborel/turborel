@@ -210,6 +210,7 @@ impl State {
         let mut catalog = self.catalog.duplicate();
         catalog.remove_index(name);
         self.catalog = Arc::from(catalog);
+        self.prune_comments();
         if let Some(index) = self.indexes.remove(name) {
             index.discard();
         }
