@@ -88,7 +88,9 @@ fn done_in_sales(running: &Running, sql: &str) -> bool {
 /// refuse writes. No default holds them. Each member's SALES, the
 /// backups' too, shows the storage limit its file gives as NODE (RULES.md
 /// D3320). One backup's SALES closed and opened again follows the group,
-/// holds what was committed meanwhile, and shows its limit still.
+/// holds what was committed meanwhile, and shows its limit still. Each
+/// member's directory, made as its program first opened it, records a
+/// member in its member file (RULES.md D3670).
 #[test]
 fn a_served_database_replicates_on_its_own() {
     let scratch = Scratch::new("turboreld-databases-replicated");
@@ -129,6 +131,10 @@ fn a_served_database_replicates_on_its_own() {
     assert_eq!(done(&operator.query("OPEN DATABASE SALES").unwrap()), 0);
     assert!(eventually(|| sales_rows(&nodes[1], "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3"]), "it follows again");
     assert_eq!(sales_rows(&nodes[1], "X", LIMIT), [limited], "opened again");
+    for me in 1..=3 {
+        let file = scratch.path(&format!("sales{me}")).join(turborel::db::MEMBER_FILE);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "member\n", "member {me}");
+    }
     for (_, stop, thread) in nodes {
         stop.send(()).unwrap();
         thread.join().unwrap().unwrap();
