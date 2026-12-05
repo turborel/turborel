@@ -768,7 +768,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	a1f64a6c520f9b8a	
+12-replication	chapter	-	e866c5833d473841	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -842,7 +842,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2792	a30f78bf1b37a651	
 12-replication	decision	D2910	2f67186ca6542f19	
 12-replication	decision	D2911	46a968ae0f6d915e	
-12-replication	decision	D2912	0d70a7d3437ab58e	
+12-replication	decision	D2912	ae96d9096c66505b	
 12-replication	decision	D2913	80ea8f9b7832b7fe	
 12-replication	decision	D2914	e12134f1197637a9	
 12-replication	decision	D2915	c0c5c5a73922191d	
@@ -881,6 +881,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3423	947c03c638e28dce	
 12-replication	decision	D3424	28b67fdf76b2ea32	
 12-replication	decision	D3426	0c91c80f303d6792	
+12-replication	decision	D3500	d8a0c748e983586c	
+12-replication	decision	D3560	05c1b2c35c791943	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
