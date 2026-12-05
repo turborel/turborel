@@ -12,6 +12,7 @@ A cluster spreads a database's work over three kinds of node, each a
 | Log node | every range's log, each a replica group of the log nodes | three or five, an odd number |
 | Page node | the pages of the ranges it is given, in a store | one for each range, one keeping many |
 | Compute node | nothing of its own; it writes one range and serves its clients | one writing each range |
+| Follower | nothing of its own; it serves one range's reads | any number for each range, or none |
 
 A range is a database of its own. A cluster of one range is one
 database whose log is on the log nodes and whose pages are on a page
@@ -34,14 +35,17 @@ configuration file ([Running the Server](02-turboreld.md)).
 
 | Setting | Of | What it says |
 |---|---|---|
-| CLUSTER.ROLE | every node | LOG, PAGES or COMPUTE; NONE, the default, is a database of its own |
+| CLUSTER.ROLE | every node | LOG, PAGES, COMPUTE or FOLLOWER; NONE, the default, is a database of its own |
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
-| CLUSTER.PAGE_NODES | compute nodes | the page nodes' hosts and ports, by commas |
+| CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
 | CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
-| CLUSTER.RANGES | page and compute nodes | the ranges a page node keeps, by commas, or the one range a compute node writes |
+| CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
+| CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
+| CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
+| CLUSTER.SEED_ARCHIVE | page nodes | the archive a range made new is recovered through past its backup, to its end; empty, the backup alone |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
-| CLUSTER.LOG_WAIT_MS | compute and log nodes | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
+| CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
 
@@ -91,6 +95,92 @@ ready when every compute node has written that line. A compute node
 that cannot reach its log or page nodes within its wait exits with the
 cause and never listens.
 
+## Adding and dropping ranges
+
+A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the two seed
+settings while it runs, from its configuration file when it is sent
+SIGHUP or from `SET DATABASE` by a user allowed to, and acts within a
+tick. A value `--set` gave is kept over the file's, as for every
+setting SIGHUP takes again, so a page node whose ranges change this way
+names them in its file alone. A range named that it does not keep is made, once every log node
+answers, and opened. A range it keeps that is no longer named is let go.
+It is closed, and its pages stay in the store and its log on the log
+nodes, so this page node or another takes it on again later where it
+was. A range named by CLUSTER.DROP_RANGES is dropped. The page node
+lets it go, removes its pages from its store and its log from every log
+node, and asks again each tick until every log node has answered. A
+range named by both settings is refused, and nothing changes until one
+of them is put right.
+
+```toml
+# /etc/turborel/pages.toml, the page node's --config: it keeps ranges 1,
+# 2 and 3, and drops range 4.
+[CLUSTER]
+RANGES = "1,2,3"
+DROP_RANGES = "4"
+```
+
+```sh
+kill -HUP "$(pidof turboreld)"
+```
+
+A range dropped cannot be had back except from a backup. The compute
+node writing it and each follower of it find within a few seconds that
+no log node holds it any more, and stop, saying so. A range dropped is
+taken out of CLUSTER.DROP_RANGES once the page node has done it, since a
+range of that number named again is made new.
+
+## A range seeded from a backup
+
+A range made new while CLUSTER.SEED_BACKUP names a backup target begins
+with what that target's newest backup holds, recovered through
+CLUSTER.SEED_ARCHIVE's records past it to their end, as a restore by
+`turboreld --restore` is ([Backups](10-backups.md)). So a database of
+its own is moved into a cluster as one of its ranges, its archive
+bringing the range to its last commit. The page node restores it into
+its store, writes the restore's own records to the range's log, and
+only then opens the range, which shows SEEDING meanwhile. A compute
+node waits for the range to be open before it claims it.
+
+A seed reads its backup and archive with Turborel's built-in encodings
+and targets, as a restore from a database of nothing does, so a backup
+written through a plug-in's target or under a plug-in's encryption is
+restored first and backed up again plainly. The restore claims a new
+timeline in the archive, as any restore through an archive does, so the
+database the backup was taken from is stopped first. A seed that fails
+is undone, its log and its pages removed, and tried again at the next
+tick; a page node stopped while seeding undoes the seed when it starts
+again and seeds it anew. A range whose pages are in the store with no
+log on the log nodes is never seeded over, and is refused until it is
+dropped. The seed settings apply to every range made new while they are
+set, so they are emptied once the range is seeded.
+
+## Followers
+
+A follower serves one range's reads, so reads spread over more machines
+than the one writing the range. It is started as a compute node is,
+with CLUSTER.ROLE FOLLOWER and no CLUSTER.ADDRESS, and keeps no file.
+
+```sh
+turboreld --dir /srv/follower1 \
+  --set CLUSTER.ROLE=FOLLOWER --set CLUSTER.RANGES=1 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.PAGE_NODES=pages:7431 ...
+```
+
+A follower opens its range from the page node's newest checkpoint, as a
+compute node does, and replays the range's log through every commit the
+log nodes hold before it listens, so a client that connects reads every
+commit answered before the follower started. Then it replays each
+tick what the range commits, so its reads trail the writer's commits by
+about a tick. It never claims the range, so it never fences the writer.
+A change on a follower is refused with SQLSTATE 25000, as on a replica
+that follows its primary. A follower reads its pages as of the
+checkpoint it started from, as a compute node does, so one that runs
+longer than CLUSTER.KEEP_SECONDS is started again within it. A follower
+that loses the log nodes holds what it read and catches up once they
+are back.
+
 ## Transactions over ranges
 
 A transaction within one range runs on that range's compute node as on
@@ -112,6 +202,7 @@ committed, and is told so. The Client Reference has the calls.
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
 | A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
+| A follower | its clients connect to another follower or to the compute node; nothing else changes |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
 
 A compute node whose commit could not be confirmed refuses changes for

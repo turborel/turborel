@@ -140,6 +140,10 @@ fn not_reached(target: &RecoveryTarget) -> SqlError {
     .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
 
+/// \[EXTENSION\] The records a restore wrote of its own, each with its
+/// position (RULES.md D3600).
+pub type KeptRecords = Vec<(Lsn, Vec<u8>)>;
+
 impl Database {
     /// \[EXTENSION\] Restores a backup into `options.dir`, recovering it to
     /// `options.target` (RULES.md D164), as the module says. This database,
@@ -170,7 +174,7 @@ impl Database {
     /// # Errors
     ///
     /// As `restore`.
-    pub fn restore_kept(&self, fs: &Arc<dyn FileSystem>, options: &RestoreOptions) -> Result<(RestoreReport, Vec<(Lsn, Vec<u8>)>)> {
+    pub fn restore_kept(&self, fs: &Arc<dyn FileSystem>, options: &RestoreOptions) -> Result<(RestoreReport, KeptRecords)> {
         let (report, kept) = self.restore_into(options, Some(fs))?;
         let records = kept.map(|log| log.read_from(Lsn(0)).collect::<Result<Vec<_>>>()).transpose()?;
         Ok((report, records.unwrap_or_default()))
