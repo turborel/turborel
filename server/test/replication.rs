@@ -160,6 +160,28 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
     done.unwrap()
 }
 
+/// `node`'s own APPLIED_LSN and COMMITTED_LSN, as `applied,committed`.
+fn own_positions(node: &Node) -> String {
+    let own = "SELECT APPLIED_LSN, COMMITTED_LSN FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'";
+    rows(&node.db.session("OWNER"), own).ok().and_then(|r| r.first().cloned()).unwrap_or_default()
+}
+
+/// Whether `primary` applied the log through where it has it committed,
+/// and each of `nodes` applied it through there too, knowing it committed
+/// through some of what it applied.
+fn positioned(primary: &Node, nodes: &[Node]) -> bool {
+    let at = own_positions(primary);
+    let Some((held, committed)) = at.split_once(',') else { return false };
+    let Ok(through) = held.parse::<u64>() else { return false };
+    through > 0
+        && held == committed
+        && nodes.iter().all(|n| {
+            let at = own_positions(n);
+            let Some((h, c)) = at.split_once(',') else { return false };
+            h == held && c.parse::<u64>().is_ok_and(|c| c > 0 && c <= through)
+        })
+}
+
 /// Verifies: [EXTENSION] RULES.md D57. Three nodes over TCP with mutual
 /// TLS. One serves, its view told `serving` and `view_changed`, its links
 /// to the others up, told `connected`. The rows it commits reach the
@@ -212,22 +234,14 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let unknown: Vec<String> = (1..=3).map(|m| format!("{m},-1,-1")).collect();
     assert_eq!(rows(&backup.db.session("OWNER"), lag), Ok(unknown), "a backup knows no lag");
     // [EXTENSION] RULES.md D3577. Each node shows its own positions, and
-    // none of another's. Caught up, every node holds the log through the
-    // same position, and the primary has it committed through there.
+    // none of another's. Caught up, every node applied the log through the
+    // same position, the primary has it committed through there, and each
+    // knows it committed through some of it.
     let placed = "SELECT IS_SELF FROM INFORMATION_SCHEMA.REPLICAS WHERE APPLIED_LSN IS NOT NULL AND COMMITTED_LSN IS NOT NULL";
-    let own = "SELECT APPLIED_LSN, COMMITTED_LSN FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'";
     for node in &nodes {
         assert_eq!(rows(&node.db.session("OWNER"), placed), Ok(vec!["YES".to_owned()]), "its own row alone");
     }
-    let applied = |n: &Node| rows(&n.db.session("OWNER"), own).ok().and_then(|r| r.first().cloned()).unwrap_or_default();
-    let caught = || {
-        let at = applied(first);
-        let Some((held, committed)) = at.split_once(',') else { return false };
-        held.parse::<u64>().is_ok_and(|h| h > 0)
-            && held == committed
-            && nodes.iter().all(|n| applied(n).split_once(',').is_some_and(|(h, _)| h == held))
-    };
-    assert!(eventually(caught), "{:?}", nodes.iter().map(applied).collect::<Vec<_>>());
+    assert!(eventually(|| positioned(first, &nodes)), "{:?}", nodes.iter().map(own_positions).collect::<Vec<_>>());
     let events = first.kept.all();
     assert!(events.iter().any(|e| e.contains("Serving { view:")) && events.iter().any(|e| e.contains("ViewChanged")), "{events:?}");
     assert!(events.iter().any(|e| e.contains("Connected { member:")), "{events:?}");

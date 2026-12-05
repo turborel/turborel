@@ -314,8 +314,9 @@ member that lacks nothing and of the primary itself. On any other node,
 and of a consensus plug-in that does not tell them, they are null.
 
 Every node shows on its own row where it stands. APPLIED_LSN is the
-position of the group's log its database holds, and COMMITTED_LSN the
-position its consensus last told it the log is committed through. Read
+position of the group's log its database applied, the end of the log on
+the primary, and COMMITTED_LSN the position it knows the log committed
+through. Read
 on each node, they tell how far each has come, a backup as the primary.
 The rows of the other members show them null, as a node knows another's
 position only as the lag the primary measures.

@@ -404,6 +404,17 @@ impl Driver {
         self.core.lock().unwrap_or_else(PoisonError::into_inner).committed
     }
 
+    /// \[EXTENSION\] Its database's positions of the log (RULES.md D3577).
+    /// The first is through where it applied the log, its end as it serves,
+    /// as the database wrote each record, and otherwise through where it
+    /// holds it. The second is through where the records it was given, or
+    /// committed serving, are known committed, as either role keeps it.
+    pub fn positions(&self) -> (Lsn, Lsn) {
+        let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+        let applied = if core.serving.is_some() { core.end() } else { core.holds };
+        (applied, core.delivered)
+    }
+
     /// \[EXTENSION\] The log its database writes to, through this driver.
     pub fn log(self: &Arc<Self>) -> Arc<dyn turborel::log::Log> {
         Arc::new(GroupLog::of(Arc::clone(self)))

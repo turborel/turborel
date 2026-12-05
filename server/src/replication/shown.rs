@@ -15,9 +15,9 @@
 //! shows them null.
 //!
 //! \[EXTENSION\] This node's own row shows too the position of the log its
-//! database holds, APPLIED_LSN, and the position its consensus last told
-//! it the log is committed through, COMMITTED_LSN, as its driver keeps them
-//! (RULES.md D3577). So each node shows where it is, a backup as a primary,
+//! database applied, APPLIED_LSN, and the position it knows the log
+//! committed through, COMMITTED_LSN, as its driver keeps them
+//! (`Driver::positions`, RULES.md D3577). So each node shows where it is, a backup as a primary,
 //! and a reader of every node's REPLICAS sees how far each has come. Other
 //! members' rows show them null, as this node knows another's position
 //! only as a lag, and only as a primary.
@@ -152,7 +152,8 @@ impl SystemTable for Replicas {
         let epoch = *self.0.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         let members = self.0.members();
         let lags = self.1.lags();
-        let (applied, committed) = (self.1.holds().0, self.1.committed().0);
+        let (applied, committed) = self.1.positions();
+        let (applied, committed) = (applied.0, committed.0);
         let own = |me: bool, at: u64| if me { count(at) } else { Value::Null };
         // This node, a primary that knows the others' lags, lags itself by none.
         let lag = |member: &ReplicaId, me: bool, of: fn(&Lag) -> u64| match (&lags, me) {

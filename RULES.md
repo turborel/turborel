@@ -42922,9 +42922,13 @@ granted a privilege (`test/integration/index_columns.rs`).
 REPLICAS showed each member's lag only on the primary, and only as a
 difference, so a reader of a backup could not tell where it stood. Each
 node's own row now shows APPLIED_LSN, the position of the group's log
-its database holds, and COMMITTED_LSN, the position its consensus last
-told it the log is committed through, as its driver keeps them
-(`Driver::holds`, `Driver::committed`). A reader of every node's REPLICAS
+its database applied, and COMMITTED_LSN, the position it knows the log
+committed through, as its driver keeps them (`Driver::positions`). A
+primary applied its log through its end, as its database wrote each
+record, and a backup through where it holds it. Each knows the log
+committed through the records it was given or committed serving, the
+position it recovers through opened again (D1413), which either role
+keeps, where the consensus's own commit position is kept only serving. A reader of every node's REPLICAS
 so sees how far each has come, a backup as a primary. Another member's
 row shows them null, as a node knows another's position only as the lag
 a primary measures (D1489). They are read as the row is, under the
