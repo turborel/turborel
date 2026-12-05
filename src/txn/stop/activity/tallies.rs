@@ -286,6 +286,11 @@ impl User {
     }
 }
 
+/// The user `tallies`' statements last ran as, if any.
+pub(super) fn user_of(tallies: &Mutex<Tallies>) -> Option<Arc<str>> {
+    lock_builtin(tallies).user.as_ref().map(|(name, _)| Arc::clone(name))
+}
+
 /// A statement's run, to be tallied as it ends. It holds nothing shared, so
 /// a run of a statement tallied before takes no count of a text other
 /// sessions share.

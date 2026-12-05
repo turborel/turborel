@@ -33,6 +33,7 @@ fn part(slots: Vec<Slot>, answers: &[u8], stop: Option<Arc<Stop>>) -> Remote {
         notes: None,
         ended: AtomicBool::new(false),
         types: TypeRegistry::default(),
+        watch: crate::physical::Watch::default(),
     };
     Remote { shared: Arc::new(shared), watch: crate::physical::Watch::default() }
 }

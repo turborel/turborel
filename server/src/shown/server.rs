@@ -24,6 +24,14 @@
 //! It shows the memory limit the database follows, null for none, and
 //! where it is read from, with the budget and the buffer pool held to it,
 //! and the bytes reserved of the budget (RULES.md D2963).
+//!
+//! \[EXTENSION\] CPU_MICROS is the CPU time the database's own threads
+//! spent since it was made (RULES.md D3570). They are its executor's
+//! workers, its jobs' threads and the connections' homes that serve it,
+//! each clocked as it begins and ends, and each live one read as the row
+//! is (`threads/clocks.rs`). No statement reads a clock for it. A request
+//! that found no home, run on any free thread, is not counted. It is null
+//! where the system tells no thread's CPU time.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -86,6 +94,7 @@ impl SystemTable for Server {
         columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
         columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
         columns.extend(MEMORY.map(counted));
+        columns.push(counted_or_null("CPU_MICROS"));
         columns
     }
 
@@ -130,6 +139,7 @@ impl SystemTable for Server {
             bytes(memory.budget),
             bytes(memory.reserved),
             bytes(memory.pool),
+            or_null(self.2.cpu_micros()),
         ]])
     }
 }

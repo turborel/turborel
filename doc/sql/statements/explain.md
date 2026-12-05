@@ -89,6 +89,16 @@ embedded library's `Session::explain`
 which also takes values for a query's parameters, as direct SQL has
 none.
 
+*(extension)* The text EXPLAIN takes may write dynamic parameters, `?`,
+as a statement prepared of it would, and as STATEMENT_STATISTICS writes
+each literal of a normalized text
+([Monitoring](../../operator/11-monitoring.md#statement-statistics)).
+It is planned as a prepared statement's plan is made before its values
+are known, each `?` a value of the type where it stands gives it, shown
+as `?`. So any user, and a monitor, sees the plan of a statement as
+STATEMENT_STATISTICS shows it. EXPLAIN ANALYZE runs its statement, and
+has no values to run it with, so its text writes no `?`.
+
 EXPLAIN is a [non-reserved word](../../appendix/b-key-words.md). A
 table may be named EXPLAIN, and EXPLAIN is
 read as this statement only before SELECT, VALUES, TABLE, WITH or a
@@ -227,6 +237,10 @@ is told as the event `index_built`, with its threads and parts
 5. EXPLAIN is direct SQL. It is run directly, never prepared, and a
    client that prepares it is refused with SQLSTATE 42000, told that
    EXPLAIN is direct SQL and is not prepared.
+6. *(extension)* A `?` in the text of EXPLAIN takes its type from where
+   it stands, as in a statement prepared [ISO/IEC 9075:1992 §17.6 GR5],
+   and one that takes none is refused [§17.6 GR4]. The text of EXPLAIN
+   ANALYZE writes none.
 
 ## PRIVILEGES
 
@@ -254,6 +268,7 @@ does ([Monitoring](../../operator/11-monitoring.md#who-sees-what)).
 | 42000 | -103 | The query or data change refers to a table, column or cursor that does not exist, or is otherwise invalid |
 | 42000 | -104 | Its user lacks a privilege the query, or preparing the data change, needs, and holds no MONITOR, or it is EXPLAIN ANALYZE |
 | 42000 | -103 | It was sent to be prepared, which EXPLAIN never is |
+| 42000 | -103 | A `?` stands where nothing gives it a type, or the text of EXPLAIN ANALYZE writes one |
 | any | any | EXPLAIN ANALYZE raises any exception the query or data change raises as it runs |
 
 ## EXAMPLES
@@ -289,6 +304,31 @@ OK
  -- physical:
  Project PARTS.ID
    IndexScan ANN.PARTS using PARTS_NAME [btree]: PARTS.NAME = 'part 7'  (est. rows=1, cost=20.6)
+(12 rows)
+```
+
+The same query with a dynamic parameter in place of its literal, as
+STATEMENT_STATISTICS writes its text *(extension)*:
+
+```sql
+EXPLAIN SELECT ID FROM PARTS WHERE NAME = ?;
+```
+
+```
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project PARTS.ID
+   Filter PARTS.NAME = ?
+     Scan ANN.PARTS
+ -- rules: none
+ -- optimized:
+ Project PARTS.ID
+   Filter PARTS.NAME = ?
+     Scan ANN.PARTS
+ -- physical:
+ Project PARTS.ID
+   IndexScan ANN.PARTS using PARTS_NAME [btree]: PARTS.NAME = ?  (est. rows=1, cost=20.6)
 (12 rows)
 ```
 

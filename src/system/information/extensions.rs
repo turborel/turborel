@@ -55,13 +55,36 @@ pub(super) const VIEWS: &[SystemView] = &[
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
     // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEXES (RULES.md D34) shows
-    // the indexes of the tables the current user has a privilege on.
+    // the indexes of the tables the current user has a privilege on, each
+    // with the constraint it enforces, if one (RULES.md D3576).
     SystemView {
         name: "INDEXES",
         query: r"SELECT
        TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, METHOD_NAME,
-       IS_UNIQUE, COLUMN_NAMES
+       IS_UNIQUE, COLUMN_NAMES, CONSTRAINT_NAME
      FROM DEFINITION_SCHEMA.INDEXES
+         WHERE ( TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME )
+           IN (
+               SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME
+                FROM DEFINITION_SCHEMA.TABLE_PRIVILEGES
+                  WHERE ( GRANTEE IN ( 'PUBLIC', CURRENT_USER )
+                          OR GRANTEE IN ( SELECT ROLE_NAME FROM ENABLED_ROLES ) )
+               UNION
+               SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME
+                FROM DEFINITION_SCHEMA.COLUMN_PRIVILEGES
+                  WHERE ( GRANTEE IN ( 'PUBLIC', CURRENT_USER )
+                          OR GRANTEE IN ( SELECT ROLE_NAME FROM ENABLED_ROLES ) ) )
+         AND TABLE_CATALOG
+           = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
+    },
+    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEX_COLUMNS (RULES.md
+    // D3576) shows the key parts of those indexes, a row a part.
+    SystemView {
+        name: "INDEX_COLUMNS",
+        query: r"SELECT
+       TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, ORDINAL_POSITION,
+       COLUMN_NAME, EXPRESSION
+     FROM DEFINITION_SCHEMA.INDEX_COLUMNS
          WHERE ( TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME )
            IN (
                SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME

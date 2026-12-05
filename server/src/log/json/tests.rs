@@ -231,7 +231,7 @@ fn checkpoints_overdue_are_lines_of_json() {
     assert_eq!(shown(Overdue::NotTaken(policy)), format!(r#"{head}"cause":"not_taken","policy":"PAUSED"}}"#));
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42, D43. A server's own events are
+/// Verifies: [DESIGN] RULES.md D40, D42, D43, D3571. A server's own events are
 /// lines of JSON with their fields. They tell where it listens, as an
 /// array, its stopping, and stopping hurried. They tell accepts that
 /// failed, TLS and logins that failed, with no password, and connections
@@ -264,6 +264,10 @@ fn a_servers_events_are_lines_of_json() {
         (
             Event::LoginFailed { user: "ANN".into(), peer: "local".into(), mechanism: "password".into(), message: "refused".into() },
             r#""level":"warning","event":"login_failed","user":"ANN","peer":"local","mechanism":"password","message":"refused"}"#,
+        ),
+        (
+            Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() },
+            r#""level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#,
         ),
         (
             Event::ConnectionsRefused { refused: 9, limit: 256 },

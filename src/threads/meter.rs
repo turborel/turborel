@@ -242,7 +242,7 @@ mod cpu {
     }
 
     /// The number `line` begins with, in decimal digits.
-    pub(super) fn first_number(line: &[u8]) -> Option<u64> {
+    pub(in crate::threads) fn first_number(line: &[u8]) -> Option<u64> {
         let digits = line.iter().take_while(|b| b.is_ascii_digit());
         let mut seen = false;
         let mut n: u64 = 0;
@@ -253,6 +253,9 @@ mod cpu {
         seen.then_some(n)
     }
 }
+
+#[cfg(target_os = "linux")]
+pub(super) use cpu::first_number;
 
 #[cfg(not(target_os = "linux"))]
 mod cpu {

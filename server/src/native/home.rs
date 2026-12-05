@@ -19,9 +19,18 @@
 //! (`Services::hot`) while it lives. The pool so always has a thread for
 //! each statement allowed beside them. A connection that finds no place
 //! has its requests run on any free thread of the pool.
+//!
+//! \[EXTENSION\] A home serves its connection's database alone, so its
+//! thread's CPU time is clocked as the database's, from the home's start to
+//! its end, which SERVER shows as the database's CPU_MICROS (RULES.md
+//! D3570). That reads the thread's clock as the home starts and as it ends,
+//! and never as a request runs. A request run apart, on any free thread, is
+//! not clocked, as that would read the clock with each one.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+
+use turborel::db::Database;
 
 use crate::limit::Held;
 
@@ -72,10 +81,11 @@ pub(super) struct Home<J: Job> {
 
 impl<J: Job> Home<J> {
     /// A home on a thread of the runtime's blocking pool, holding `place`
-    /// while it lives, retiring once no job has come for `kept`.
-    pub(super) fn open(place: Held, kept: Duration) -> Home<J> {
+    /// while it lives, retiring once no job has come for `kept`, its thread
+    /// clocked as `clocked`'s while it lives, if given.
+    pub(super) fn open(place: Held, kept: Duration, clocked: Option<Database>) -> Home<J> {
         let shared = Arc::new(Shared { state: Mutex::new(State { job: None, retired: false, closed: false }), told: Condvar::new() });
-        let thread = Thread { shared: Arc::clone(&shared), kept, _place: place };
+        let thread = Thread { shared: Arc::clone(&shared), kept, _place: place, clocked };
         // Not waited for, as the thread ends once the home retires or
         // closes. A runtime stopping drops it unrun, which retires the home.
         drop(tokio::task::spawn_blocking(move || thread.serve()));
@@ -114,11 +124,16 @@ struct Thread<J> {
     kept: Duration,
     /// Its place among the threads connections keep, given back with it.
     _place: Held,
+    /// \[EXTENSION\] The database its thread is clocked as, if any (RULES.md
+    /// D3570).
+    clocked: Option<Database>,
 }
 
 impl<J: Job> Thread<J> {
     /// Runs each job handed over, until the home retires.
     fn serve(self) {
+        // Read as it starts and as it is dropped, on this thread.
+        let _clocked = self.clocked.as_ref().and_then(Database::cpu_clocked);
         while let Some(job) = self.next() {
             job.run();
         }

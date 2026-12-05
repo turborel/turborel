@@ -26,6 +26,7 @@ use crate::params::Params;
 use crate::physical::Plan;
 use crate::value::{DataType, Value};
 pub(super) use changed::analyzing;
+pub(super) use overseen::redacted;
 
 /// The name of EXPLAIN's one column.
 const PLAN_COLUMN: &str = "PLAN";
@@ -107,12 +108,13 @@ impl Session {
         })
     }
 
-    /// The text `explain` gives of `sql` in state `st`.
-    fn planned(&self, st: &Arc<State>, sql: &str, params: &Params) -> Result<String> {
+    /// The text `explain` gives of `sql` in state `st`, and the identifier
+    /// of its physical plan (RULES.md D2545).
+    fn planned(&self, st: &Arc<State>, sql: &str, params: &Params) -> Result<(String, Option<u64>)> {
         let spec = Self::parse_cursor(st, sql, params)?;
         let compiled = self.compile(st, &spec, params)?;
         let text = with_count(st, &compiled.physical, shown(&compiled));
-        Ok(with_plugin_calls(st, text))
+        Ok((with_plugin_calls(st, text), Some(crate::physical::plan_id(&compiled.physical))))
     }
 }
 

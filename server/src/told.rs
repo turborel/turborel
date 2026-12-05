@@ -5,6 +5,13 @@
 //! address's failures (`logins.rs`). What may come in floods, failed
 //! accepts and connections refused, is counted and told at most once in
 //! `QUIET`, so a flood does not flood the log.
+//!
+//! \[EXTENSION\] Each client whose authentication succeeds is told too, as the event
+//! `login`, while the node setting SERVER.LOGIN_EVENTS is ON (RULES.md
+//! D3571). It is OFF by default, as a busy server's logins would fill the
+//! log. It is the node's, as which logins are audited is the operator's
+//! choice for the node, not the database's for every replica. It is read
+//! as each login completes, so a change holds for the logins after.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -13,8 +20,27 @@ use std::time::{Duration, Instant};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::SqlError;
+use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES};
+use turborel::value::Value;
 
 use crate::auth::{Authenticator, Exchange, Peer, Step};
+
+/// \[EXTENSION\] Whether each client whose authentication succeeds is told, ON or OFF
+/// (RULES.md D3571).
+pub const LOGIN_EVENTS: &str = "SERVER.LOGIN_EVENTS";
+
+/// \[EXTENSION\] The setting `LOGIN_EVENTS`, the node's, OFF by default.
+pub(crate) fn definition() -> Definition {
+    Definition {
+        name: LOGIN_EVENTS.into(),
+        kind: Kind::Choice(SWITCHES),
+        default: Value::Char(OFF.into()),
+        per_session: false,
+        node: true,
+        effect: Effect::Connection,
+        doc: "Whether each client whose authentication succeeds is told as the event login, with its user, peer and mechanism (ON), or only the logins refused are told (OFF). It is the node's, given by --set or the configuration file, and holds for the logins after a change.".into(),
+    }
+}
 
 /// \[DESIGN\] How long after telling of a flood the next is told, as the
 /// database's own `FilesReopened` and `CheckpointOverdue` are. It is fixed,
@@ -93,10 +119,20 @@ struct Watched {
 impl Exchange for Watched {
     fn step(&mut self, input: &[u8]) -> Step {
         let step = self.inner.step(input);
-        if let Step::Refuse(why) | Step::Superseded(why) = &step {
-            let Login { user, peer, mechanism } = &self.login;
-            let (user, peer, mechanism) = (user.clone(), peer.clone(), (*mechanism).to_owned());
-            self.db.tell(&Event::LoginFailed { user, peer, mechanism, message: why.clone() });
+        let Login { peer, mechanism, .. } = &self.login;
+        match &step {
+            Step::Refuse(why) | Step::Superseded(why) => {
+                let (user, peer, mechanism) = (self.login.user.clone(), peer.clone(), (*mechanism).to_owned());
+                self.db.tell(&Event::LoginFailed { user, peer, mechanism, message: why.clone() });
+            }
+            // [EXTENSION] The user it logged in as, which the exchange
+            // settled (RULES.md D3571).
+            Step::Accept(user) => {
+                if crate::settings::text(&self.db, LOGIN_EVENTS) == ON {
+                    self.db.tell(&Event::Login { user: user.clone(), peer: peer.clone(), mechanism: (*mechanism).to_owned() });
+                }
+            }
+            Step::Challenge(_) => {}
         }
         step
     }

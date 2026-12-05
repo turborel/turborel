@@ -101,6 +101,9 @@ struct Shared {
     /// The kinds of type beyond the standard, as a VECTOR, of the values
     /// of the rows members give back.
     types: TypeRegistry,
+    /// \[EXTENSION\] The count of the pipeline's scan, which each member's
+    /// feed tells what it moved beside (RULES.md D3575).
+    watch: crate::physical::Watch,
 }
 
 /// \[EXTENSION\] A pipeline's morsels placed on members, as the module
@@ -138,6 +141,7 @@ impl Remote {
         let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
         let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None), answer: AtomicU8::new(ASKING) }).collect();
         let notes = crate::noted::noting();
+        let watch = source(plan).cloned().unwrap_or_default();
         let shared = Arc::new(Shared {
             slots: Mutex::new(slots),
             landed: Condvar::new(),
@@ -146,6 +150,7 @@ impl Remote {
             notes,
             ended: AtomicBool::new(false),
             types: db.types.clone(),
+            watch: watch.clone(),
         });
         for (i, member) in members.into_iter().enumerate() {
             // A morsel placed on a member is one a u32 numbers (`placed.rs`).
@@ -162,7 +167,7 @@ impl Remote {
         // member opens is read twice. One declined or lost is read here and
         // noted so, as EXPLAIN ANALYZE shows.
         shared.answered();
-        Some(Remote { shared, watch: source(plan).cloned().unwrap_or_default() })
+        Some(Remote { shared, watch })
     }
 
     /// The rows morsel `n` gave on a member, what its counted steps

@@ -186,4 +186,10 @@ impl Counting {
     pub fn now(&self) -> Option<DatabaseCounts> {
         self.0.upgrade().map(|db| db.counted())
     }
+
+    /// \[EXTENSION\] The microseconds of CPU its database's own threads
+    /// spent, none once it is gone or where it is not known (RULES.md D3570).
+    pub fn cpu_micros(&self) -> Option<u64> {
+        self.0.upgrade().and_then(|db| db.cpu_micros())
+    }
 }

@@ -237,11 +237,22 @@ impl Activity {
     /// \[EXTENSION\] The statement running read or changed rows by a plan
     /// not kept, whose identifier `id` makes. It is made only if the
     /// statement is one that reads the CPU clock and noted no plan before,
-    /// so no other statement hashes its plan (RULES.md D2545).
-    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) {
-        if self.sampling.reading() && self.plan.load(Ordering::Relaxed) == 0 {
-            self.plan.store(id().max(1), Ordering::Relaxed);
+    /// so no other statement hashes its plan (RULES.md D2545). The
+    /// identifier made, if it is, so the statement lists it with STATEMENT_PLANS
+    /// (RULES.md D3573).
+    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) -> Option<u64> {
+        if !self.sampling.reading() || self.plan.load(Ordering::Relaxed) != 0 {
+            return None;
         }
+        let made = id().max(1);
+        self.plan.store(made, Ordering::Relaxed);
+        Some(made)
+    }
+
+    /// \[EXTENSION\] The user its statements last ran as, if any, which a
+    /// plan it lists with STATEMENT_PLANS names (RULES.md D3573).
+    pub(crate) fn user_name(&self) -> Option<Arc<str>> {
+        tallies::user_of(&self.tallies)
     }
 
     /// The plan identifier its running statement noted, 0 for none, and

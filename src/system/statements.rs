@@ -16,10 +16,12 @@
 //! each session's tallies and the merged ones. Past the bound a new
 //! statement takes the place of the one called least. 0 keeps none, and
 //! setting it to 0 forgets every tally, which is how they are reset.
-//! The tallies began as the database was made, and begin again as they
-//! are reset and as STATEMENTS.KEPT leaves 0, each by the database's clock
-//! (`Statements::since`, RULES.md D2550). Opened again in place, the
-//! database keeps them and when they began.
+//! The tallies are held in memory alone. They began as the database was
+//! opened, and begin again as they are reset and as STATEMENTS.KEPT leaves
+//! 0, each by the database's clock (`Statements::since`, RULES.md D2550).
+//! Opened again in place, the database keeps them and when they began.
+//! Opened again after a close, or by a server started again, it begins
+//! them anew.
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
 //! created (`Seen::may_monitor`, RULES.md D520), see every text. Any other
@@ -27,9 +29,12 @@
 //! value, as VIEWS hides the definitions of others' views.
 
 mod latency;
+mod plans;
 mod text;
 
 pub(super) use latency::StatementLatency;
+pub use plans::{Listed as ListedPlan, PLAN_LENGTH, Plans};
+pub(super) use plans::StatementPlans;
 pub use text::Text;
 
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -82,6 +87,8 @@ pub struct Statements {
     /// session to learn its rate drew, which a new session draws its first
     /// from, 0 before any (RULES.md D2892).
     cpu_learnt: AtomicU64,
+    /// \[EXTENSION\] The plans its statements noted (RULES.md D3573).
+    plans: Plans,
 }
 
 impl std::fmt::Debug for Statements {
@@ -100,6 +107,7 @@ impl Default for Statements {
             clock: RwLock::new(Arc::new(SystemClock)),
             cpu_every: AtomicU64::new(u64::try_from(CPU_EVERY.as_nanos()).unwrap_or(u64::MAX)),
             cpu_learnt: AtomicU64::new(0),
+            plans: Plans::default(),
         }
     }
 }
@@ -176,8 +184,24 @@ impl Statements {
         all
     }
 
-    /// Forgets every tally.
+    /// \[EXTENSION\] The plans its statements noted (RULES.md D3573).
+    pub fn plans(&self) -> &Plans {
+        &self.plans
+    }
+
+    /// \[EXTENSION\] Lists the plan `id`, as `make` makes its user and text,
+    /// unless it is listed, while tallies are kept, listed now by the
+    /// database's clock (RULES.md D3573).
+    pub(crate) fn list_plan(&self, id: u64, make: impl FnOnce() -> (Option<Arc<str>>, String)) {
+        self.plans.list(id, self.kept(), || {
+            let (user, text) = make();
+            ListedPlan { user, text, at: utc_of_unix(read_builtin(&self.clock).now()) }
+        });
+    }
+
+    /// Forgets every tally, and every plan listed.
     fn clear(&self) {
+        self.plans.clear();
         lock_builtin(&self.ended).clear();
         for tallies in lock_builtin(&self.live).iter() {
             lock_builtin(tallies).clear();

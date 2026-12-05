@@ -159,7 +159,9 @@ STATEMENT_STATISTICS has a row for each statement run since the database
 was opened, by its normalized text and its user. A normalized text is the
 statement's words one space apart, each literal written `?`, so runs that
 differ in their literals alone are one statement, with a prepared
-statement's runs of the same text.
+statement's runs of the same text. Its comments are dropped, as the
+lexer reads a comment as a space, so runs that differ in their comments
+alone are one statement too.
 
 | Column | |
 |---|---|
@@ -180,7 +182,7 @@ statement's runs of the same text.
 | IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
 | WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
 | PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
-| COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
+| COUNTING_SINCE | when the statistics began, as the database was opened or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
 fetch, not the time between, which is its client's. Its counts are of
@@ -263,6 +265,12 @@ SELECT S.CALLS,
                     2 |                                        2 | 2026-11-20 12:00:00.000000+00:00
 (1 row)
 ```
+
+The statistics are kept in memory alone, never in the database's
+files. A server started again, or the database opened again after it
+was closed, begins them anew, and COUNTING_SINCE is then the time it
+opened. Only a member's database opened again in place, as when its
+node is deposed as primary, keeps them and when they began.
 
 STATEMENTS.KEPT bounds how many statements are kept, 1000 unless set
 otherwise ([Appendix C](../appendix/c-settings.md)). Past it, a new

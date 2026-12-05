@@ -46,7 +46,7 @@ impl Served {
 /// Otherwise `served` runs apart.
 pub(super) fn homed(home: &mut Option<Home<Served>>, services: &Services, served: Served) {
     let Some(served) = sent(home.as_ref(), served) else { return };
-    *home = services.hot().map(|place| Home::open(place, KEPT));
+    *home = services.hot().map(|place| Home::open(place, KEPT, Some(services.served().db.clone())));
     if let Some(served) = sent(home.as_ref(), served) {
         served.apart();
     }

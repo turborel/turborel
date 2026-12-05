@@ -165,6 +165,9 @@ fn fields(json: &mut Json, event: &Event) {
         Event::LoginFailed { user, peer, mechanism, message } => {
             json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
         }
+        Event::Login { user, peer, mechanism } => {
+            json.texts(&[("event", "login"), ("user", user), ("peer", peer), ("mechanism", mechanism)]);
+        }
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, refused } => {

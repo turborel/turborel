@@ -168,6 +168,10 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
 /// the primary, the view and the links, and of the primary each member's
 /// lag, none once it holds every record, while a backup shows none known
 /// (RULES.md D1489). The transport keeps its contract.
+/// Verifies: [EXTENSION] RULES.md D3577. Each node's own row of REPLICAS
+/// shows the log position it holds and the one it knows committed, and
+/// every other row neither. Caught up, every node holds the same position,
+/// committed on the primary.
 /// The primary stopped, a backup serves the next view and commits. The one
 /// stopped, opened again from its files, follows and holds every row.
 #[test]
@@ -207,6 +211,21 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let backup = nodes.iter().find(|n| !n.serves()).unwrap();
     let unknown: Vec<String> = (1..=3).map(|m| format!("{m},-1,-1")).collect();
     assert_eq!(rows(&backup.db.session("OWNER"), lag), Ok(unknown), "a backup knows no lag");
+    // [EXTENSION] RULES.md D3577. Each node shows its own positions, and
+    // none of another's. Caught up, every node holds the log through the
+    // same position, and the primary has it committed through there.
+    let placed = "SELECT IS_SELF FROM INFORMATION_SCHEMA.REPLICAS WHERE APPLIED_LSN IS NOT NULL AND COMMITTED_LSN IS NOT NULL";
+    let own = "SELECT APPLIED_LSN, COMMITTED_LSN FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'";
+    for node in &nodes {
+        assert_eq!(rows(&node.db.session("OWNER"), placed), Ok(vec!["YES".to_owned()]), "its own row alone");
+    }
+    let applied = |n: &Node| rows(&n.db.session("OWNER"), own).ok().and_then(|r| r.first().cloned()).unwrap_or_default();
+    let caught = || {
+        let at = applied(first);
+        let Some((held, committed)) = at.split_once(',') else { return false };
+        held.parse::<u64>().is_ok_and(|h| h > 0) && held == committed && nodes.iter().all(|n| applied(n).split_once(',').is_some_and(|(h, _)| h == held))
+    };
+    assert!(eventually(caught), "{:?}", nodes.iter().map(applied).collect::<Vec<_>>());
     let events = first.kept.all();
     assert!(events.iter().any(|e| e.contains("Serving { view:")) && events.iter().any(|e| e.contains("ViewChanged")), "{events:?}");
     assert!(events.iter().any(|e| e.contains("Connected { member:")), "{events:?}");

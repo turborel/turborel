@@ -51,6 +51,9 @@ pub(crate) struct Pool {
 struct Shared {
     board: Mutex<Board>,
     wake: Condvar,
+    /// \[EXTENSION\] The database's clock of its threads' CPU time, which
+    /// each worker is clocked by for its life (RULES.md D3570).
+    clocks: Arc<super::Clocks>,
 }
 
 /// \[DESIGN\] (RULES.md D1246) A job offered, and the workers that serve
@@ -154,6 +157,12 @@ impl Pool {
         Ok(())
     }
 
+    /// \[EXTENSION\] The database's clock of its threads' CPU time (RULES.md
+    /// D3570).
+    pub(crate) fn clocks(&self) -> &Arc<super::Clocks> {
+        &self.shared.clocks
+    }
+
     /// Wakes the idle workers, as a task offered may want more of them.
     pub(crate) fn nudge(&self) {
         self.shared.wake.notify_all();
@@ -202,6 +211,7 @@ impl Drop for Pool {
 /// Worker `n`'s loop. It takes a morsel of the first job it serves wanting
 /// one, until the pool closes or wants fewer workers.
 fn work(shared: &Shared, n: usize) {
+    let _clocked = shared.clocks.clocked();
     while let Some(job) = next_job(shared, n) {
         job.step();
     }

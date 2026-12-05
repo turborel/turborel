@@ -84,8 +84,8 @@ fn a_homes_jobs_run_on_its_one_thread() {
     let _entered = runtime.enter();
     let (tell, told) = channel();
     let places = Arc::new(Limit::default());
-    let first: Home<Noted> = Home::open(places.try_take(2).unwrap(), KEPT);
-    let second: Home<Noted> = Home::open(places.try_take(2).unwrap(), KEPT);
+    let first: Home<Noted> = Home::open(places.try_take(2).unwrap(), KEPT, None);
+    let second: Home<Noted> = Home::open(places.try_take(2).unwrap(), KEPT, None);
     let home = ran_on(&first, Noted, (&tell, &told));
     for _ in 0_u8..16 {
         // Another thread of the pool busy and free between them, as
@@ -107,13 +107,13 @@ fn a_home_retires_once_idle_or_closed() {
     let _entered = runtime.enter();
     let (tell, told) = channel();
     let (places, held) = place();
-    let idle: Home<Noted> = Home::open(held, Duration::from_millis(1));
+    let idle: Home<Noted> = Home::open(held, Duration::from_millis(1), None);
     until(|| places.held() == 0);
     let Err(back) = idle.send(Noted(tell.clone())) else { panic!("retired, it takes none") };
     back.run();
     assert!(told.recv().is_ok(), "the job given back whole");
     let (kept, at) = place();
-    let closed: Home<Noted> = Home::open(at, KEPT);
+    let closed: Home<Noted> = Home::open(at, KEPT, None);
     ran_on(&closed, Noted, (&tell, &told));
     assert_eq!(kept.held(), 1, "held while it lives");
     drop(closed);
@@ -130,7 +130,7 @@ fn a_home_that_failed_takes_no_job() {
     let runtime = runtime();
     let _entered = runtime.enter();
     let (places, held) = place();
-    let failing: Home<Panics> = Home::open(held, KEPT);
+    let failing: Home<Panics> = Home::open(held, KEPT, None);
     assert!(failing.send(Panics).is_ok());
     until(|| places.held() == 0);
     assert!(failing.send(Panics).is_err(), "retired");

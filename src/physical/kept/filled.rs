@@ -5,6 +5,7 @@
 //! filled too (D418).
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use super::{ProbeSlot, filled_scan, slot_value};
@@ -60,6 +61,7 @@ pub(crate) fn prepared_plan(plan: Plan, budget: Option<&Arc<MemoryBudget>>) -> R
         range: OnceLock::new(),
         subqueries,
         id: OnceLock::new(),
+        listed: Arc::default(),
     })
 }
 
@@ -288,6 +290,9 @@ pub(crate) struct Kept {
     subqueries: Arc<KeptSubqueries>,
     /// Its plan's identifier, made as first asked (RULES.md D2545).
     id: OnceLock<u64>,
+    /// \[EXTENSION\] The listing of STATEMENT_PLANS its plan was last
+    /// listed in, 0 before it is (RULES.md D3573). A copy of it shares it.
+    listed: Arc<AtomicU64>,
 }
 
 impl Kept {
@@ -296,6 +301,25 @@ impl Kept {
     /// D2545).
     pub(crate) fn plan_id(&self) -> u64 {
         *self.id.get_or_init(|| crate::physical::plan_id(&self.plan))
+    }
+
+    /// \[EXTENSION\] Whether its plan is yet to be listed in `listing`, the
+    /// listing of STATEMENT_PLANS now, which it is taken to be from now
+    /// (RULES.md D3573). So only its first execution in a listing lists it,
+    /// and every other reads one count.
+    pub(crate) fn unlisted(&self, listing: u64) -> bool {
+        if self.listed.load(Ordering::Relaxed) == listing {
+            return false;
+        }
+        // Two executions at once may both have read an earlier listing, and
+        // only the one that moves it on lists the plan.
+        let was = self.listed.swap(listing, Ordering::Relaxed);
+        was != listing
+    }
+
+    /// Its plan, as kept, its slots in place, to be shown.
+    pub(crate) fn shown(&self) -> &Plan {
+        &self.plan
     }
 
     /// Whether an execution with the values `slots` places each of its

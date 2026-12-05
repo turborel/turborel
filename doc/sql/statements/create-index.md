@@ -211,8 +211,11 @@ An index's name is an identifier, not of a schema, so no two indexes of
 the database have one name. The options WITH sets are those the method
 declares and those plug-ins declare for every index. Of the built-in
 methods, only `fulltext`, `json`, `adjacency` and `reachability` declare
-any. INFORMATION_SCHEMA.INDEXES lists the indexes, and INDEX_OPTIONS
-their options.
+any. INFORMATION_SCHEMA.INDEXES lists the indexes, each with the
+UNIQUE or PRIMARY KEY constraint it enforces, if one, and INDEX_OPTIONS
+their options. INDEX_COLUMNS lists each key part of each index, a row a
+part in key order, so a column whose name holds a comma reads whole, and
+an expression is told apart from a column.
 
 A key part may be an expression in parentheses, of the table's columns
 alone. Such an index is kept of each row's value of the expression. The
@@ -326,6 +329,31 @@ OK
  ANN.STAFF.UNIQUE1                                            | btree                                                        | YES                                                          | ID
  STAFF_DEPT                                                   | btree                                                        | NO                                                           | DEPT
  STAFF_NAME                                                   | hash                                                         | NO                                                           | NAME
+(3 rows)
+```
+
+The index of the primary key enforces it, and each index has one key
+part:
+
+```sql
+SELECT INDEX_NAME, CONSTRAINT_NAME FROM INFORMATION_SCHEMA.INDEXES
+    WHERE TABLE_NAME = 'STAFF' ORDER BY INDEX_NAME;
+SELECT INDEX_NAME, ORDINAL_POSITION, COLUMN_NAME FROM INFORMATION_SCHEMA.INDEX_COLUMNS
+    WHERE TABLE_NAME = 'STAFF' ORDER BY INDEX_NAME, ORDINAL_POSITION;
+```
+
+```
+ INDEX_NAME                                                   | CONSTRAINT_NAME
+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN.STAFF.UNIQUE1                                            | STAFF_PRIMARY1
+ STAFF_DEPT                                                   | NULL
+ STAFF_NAME                                                   | NULL
+(3 rows)
+ INDEX_NAME                                                   | ORDINAL_POSITION | COLUMN_NAME
+--------------------------------------------------------------+------------------+--------------------------------------------------------------
+ ANN.STAFF.UNIQUE1                                            |                1 | ID
+ STAFF_DEPT                                                   |                1 | DEPT
+ STAFF_NAME                                                   |                1 | NAME
 (3 rows)
 ```
 
