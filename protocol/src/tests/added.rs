@@ -110,7 +110,15 @@ fn tails_and_attributes_are_bounded() {
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[3, 1, 0, 0, 0]].concat()), Some(FAILED), "a cursor of a Query");
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[2, 2]].concat()), Some(FAILED), "a tag twice");
     assert_eq!(refused(b'Q', &[plain.as_slice(), &[9]].concat()), Some(FAILED), "a tag no request has");
-    let execute = body(&encoded(&Request::Execute { statement: 0, cursor: 0, values: vec![], rows: 0, ends: false, attributes: vec![], scroll: false }));
+    let execute = body(&encoded(&Request::Execute {
+        statement: 0,
+        cursor: 0,
+        values: vec![],
+        rows: 0,
+        ends: false,
+        attributes: vec![],
+        scroll: false,
+    }));
     let backwards = [execute.as_slice(), &[3, 1, 0, 0, 0, 1, 0, 0, 0, 0]].concat();
     assert_eq!(refused(b'E', &backwards), Some(FAILED), "out of order");
     assert_eq!(refused(b'Y', &[0, 1, 0, 0, 0, 1, 0, 0, 0]), Some(FAILED), "a statement's cursor");
