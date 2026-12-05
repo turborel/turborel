@@ -114,7 +114,12 @@ impl Follower {
     /// Opens `db` as range `config.range`'s follower over `client` and
     /// `pages`, waiting by `clock`, and replays the log through where the
     /// group tells it committed.
-    fn open(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>), clock: &Arc<dyn Clock>) -> Result<Follower> {
+    fn open(
+        db: &Database,
+        config: &ComputeConfig,
+        (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>),
+        clock: &Arc<dyn Clock>,
+    ) -> Result<Follower> {
         let timing = (config.patience, config.tick);
         patiently(&**clock, timing, || {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })

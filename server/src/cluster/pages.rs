@@ -437,4 +437,3 @@ fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
     let versions = open.fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
     versions.checkpoints(&range_path(range))
 }
-

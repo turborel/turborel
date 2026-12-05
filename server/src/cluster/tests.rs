@@ -31,7 +31,7 @@ mod views;
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
-use crate::settings::cluster::{LOG_NODES, NODE, RANGES, ROLE};
+use crate::settings::cluster::{DROP_RANGES, LOG_NODES, NODE, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, REPLICATION_TLS};
 
 /// `s` as a value, a whole number if it is one and otherwise text.
@@ -49,6 +49,20 @@ pub(super) fn configured(given: &[(&str, &str)]) -> Database {
         db.set_setting(name, &value(text)).or_else(|_| db.set_setting(name, &Value::Char((*text).into()))).unwrap();
     }
     db
+}
+
+/// Verifies: [EXTENSION] RULES.md D3600, D3603, D3606. FOLLOWER is a
+/// role. A page node's configuration takes a seed only with a backup
+/// named, and refuses a range both kept and dropped.
+#[test]
+fn a_follower_seed_and_drop_are_what_the_settings_say() {
+    assert_eq!(role(&configured(&[(ROLE, "FOLLOWER")])), Role::Follower);
+    assert_eq!(super::seed_of(&configured(&[(SEED_ARCHIVE, "dir:/a")])), None);
+    let seed = super::seed_of(&configured(&[(SEED_BACKUP, "dir:/b"), (SEED_ARCHIVE, "dir:/a")])).unwrap();
+    assert_eq!((seed.backup.as_str(), seed.archive.as_deref()), ("dir:/b", Some("dir:/a")));
+    let both = configured(&[(RANGES, "1,2"), (DROP_RANGES, "2")]);
+    assert_eq!(super::pages_config(&both).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(super::dropped_ranges(&both).unwrap(), [2]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its

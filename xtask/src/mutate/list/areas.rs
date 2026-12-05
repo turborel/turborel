@@ -359,7 +359,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 43] {
+fn grouping() -> [&'static [Mutation]; 44] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -403,6 +403,7 @@ fn grouping() -> [&'static [Mutation]; 43] {
         &xml_runs::XML_RUNS,
         &histories::HISTORIES,
         &histories::CLUSTER,
+        &cluster_ranges::CLUSTER_RANGES,
         &stalls::STALLS,
     ]
 }
@@ -432,7 +433,7 @@ fn plugins() -> [&'static [Mutation]; 14] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 49] {
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -482,6 +483,5 @@ fn last() -> [&'static [Mutation]; 49] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
-        &cluster_ranges::CLUSTER_RANGES,
     ]
 }
