@@ -76,11 +76,22 @@ fn line(scratch: &Scratch, me: usize, ports: &Ports) -> Vec<String> {
 }
 
 /// The program run with `line`, as a process, its standard error kept
-/// beside its log.
+/// beside its log, and the owner's password given on its standard input,
+/// which a first start with `--owner` reads.
 fn spawn(line: &[String]) -> Child {
     let log = line.iter().skip_while(|a| *a != "--log").nth(1).unwrap();
     let errors = std::fs::OpenOptions::new().create(true).append(true).open(format!("{log}.err")).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_turboreld")).args(line).stdout(Stdio::null()).stderr(errors).spawn().unwrap()
+    let mut child = Command::new(env!("CARGO_BIN_EXE_turboreld"))
+        .args(line)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(errors)
+        .spawn()
+        .unwrap();
+    let mut given = child.stdin.take().unwrap();
+    std::io::Write::write_all(&mut given, b"secret\n").unwrap();
+    drop(given);
+    child
 }
 
 /// Whether `done` comes true within `PATIENCE`.
