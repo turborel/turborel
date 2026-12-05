@@ -2,14 +2,18 @@
 //! operator, by its user dropped, or by idling in a transaction too long.
 //! The tests also cover how a statement ends once its client is gone.
 
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener};
 use std::time::Duration;
 
 use turborel::db::Database;
 use turborel::value::Value;
-use turborel_protocol::{Completed, Reply, Request};
+use turborel_client::connection::{self, Trust};
+use turborel_protocol::{CancelKey, Completed, Failure, HEADER, Reply, Request, header};
+use turborel_server::cluster::bound::unbound;
 use turborel_server::settings::IDLE_IN_TRANSACTION_TIMEOUT_MS;
 
-use crate::common::{Running, rows, start, state};
+use crate::common::{Running, done, rows, start, state};
 
 /// The ID of the connection of `user` that `server` serves.
 fn id_of(server: &Running, user: &str) -> u64 {
@@ -183,6 +187,77 @@ fn a_dropped_users_sessions_end() {
     assert_eq!(count(&db, "BOB", "T"), "0", "rolled back");
     assert_eq!(rows(&ann.query("VALUES 1").unwrap()), ["1"], "a user still");
     assert_eq!(rows(&x.query("VALUES 1").unwrap()), ["1"], "not a user");
+}
+
+/// Verifies: [DESIGN] RULES.md D43, D3720. Frame by frame, a session
+/// whose user was dropped has its next request answered by an Error of
+/// SQLSTATE 28000 and SQLCODE -919, the connection's, and the server then
+/// closes the connection, as the protocol's Error says.
+#[test]
+fn a_dropped_users_next_request_is_refused_and_closed() {
+    let db = Database::new();
+    db.create_user("ANN", b"x").unwrap();
+    db.create_user("BOB", b"y").unwrap();
+    let server = start(&db, &[]);
+    let mut ann = server.connect("ann");
+    let mut bob = server.raw();
+    bob.hello("bob");
+    bob.send(&Request::Query { sql: "VALUES 1".into(), ends: false, attributes: Vec::new(), multi: false });
+    // A user still, its statement answered up to its Complete.
+    loop {
+        match bob.receive().unwrap() {
+            Reply::Complete(completed) => break assert_eq!(completed.sqlcode, 0),
+            Reply::Error(failure) => panic!("{failure}"),
+            _ => {}
+        }
+    }
+    ann.query("DROP USER bob").unwrap();
+    bob.send(&Request::Query { sql: "VALUES 1".into(), ends: false, attributes: Vec::new(), multi: false });
+    let refused = bob.refusal();
+    assert_eq!(state(&refused), ("28000", -919));
+    assert!(refused.ends_connection(), "{refused}");
+    assert!(refused.message.contains("the user BOB was dropped"), "{}", refused.message);
+}
+
+/// The address of a server of one connection on loopback, as a compute
+/// node serves: Hello is answered by Ready, the first statement by
+/// `first` and the second by its Complete, and then it closes.
+fn answering(first: Reply) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let ready = Reply::Ready { authorization: "X".into(), key: CancelKey([0; 16]), capabilities: Vec::new(), server: "turborel".into() };
+    let second = Reply::Complete(Completed { sqlcode: 0, sqlstate: "00000".into(), ..Completed::default() });
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        for reply in [ready, first, second] {
+            let mut head = [0_u8; HEADER];
+            stream.read_exact(&mut head).unwrap();
+            let (_, length) = header(head, u32::MAX).unwrap();
+            stream.read_exact(&mut vec![0_u8; length]).unwrap();
+            let mut bytes = Vec::new();
+            reply.encode(&mut bytes);
+            stream.write_all(&bytes).unwrap();
+        }
+    });
+    address
+}
+
+/// Verifies: [EXTENSION] RULES.md D3720, D3590. A statement a compute node
+/// answers with the server's refusal of a range a certificate does not
+/// bind, SQLSTATE 28T02, fails alone. The client keeps the connection, and
+/// the next statement on it gets its own reply. Regression test
+/// (R-TEST-7). The refusal carried SQLCODE -919, which the client takes as
+/// the connection's, so it dropped a connection the server went on
+/// serving.
+#[test]
+fn a_statement_refused_a_range_not_bound_keeps_its_connection() {
+    let refused = Failure::from(&unbound("range 2: the certificate of the node asking binds it to other ranges than range 2"));
+    let mut c = connection::connect(answering(Reply::Error(refused.plain())), "X", &mut Trust).unwrap();
+    let failure = c.query("COMMIT").unwrap_err();
+    assert_eq!(state(&failure), ("28T02", -104));
+    assert!(!failure.ends_connection(), "{failure}");
+    assert!(!c.is_lost(), "the connection is kept");
+    assert_eq!(done(&c.query("VALUES 1").unwrap()), 0, "the next statement's own reply");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
