@@ -76,7 +76,7 @@ fn a_branch_commits_as_its_transaction_decides() {
     assert_eq!(db.prepared_branches(), [PreparedBranch { name: b"one".to_vec(), time: 10, global: None }]);
     db.commit_branch(b"one", 12).unwrap();
     assert_eq!(table(&db), ["1,11", "2,20", "3,30", "4,40"]);
-    assert!(db.prepared_branches().is_empty());
+    assert_eq!(db.prepared_branches(), []);
     assert_eq!(db.greatest_global(), 12);
 
     prepared(&db, "two", 13, &["DELETE FROM T WHERE K = 2"]);
