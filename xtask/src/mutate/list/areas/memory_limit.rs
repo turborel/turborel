@@ -13,6 +13,7 @@
 
 use super::super::{Mutation, Package};
 
+pub mod machine_fit;
 pub mod replica_memory;
 
 /// The limit read and what is sized of it.
@@ -68,7 +69,7 @@ pub const MEMORY_LIMIT: [Mutation; 20] = [
         package: Package::Core,
         breaks: "the budget's default follows the limit as it changes (RULES.md D2961)",
         file: FOLLOW,
-        original: "        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;\n",
+        original: "        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;\n",
         replacement: "",
         integration: &[FOLLOWED],
         unit: &[],

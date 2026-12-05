@@ -290,18 +290,28 @@ the server stopped, TLS's files are taken again as their settings
 change, and a hold, BACKUP.TARGETS or USERS.PINNED is changed by a
 restart.
 
-The server follows its container's memory limit with no signal, read
-each second. Each database served takes an equal share of it, its
-budget, buffer pool and cache sized of that share, and a lowered limit
-gives the memory freed back to the system
-([Following a memory limit](04-settings.md#following-a-memory-limit)).
+The server follows its machine's memory with no signal, the least of
+its container's limit and the physical memory, read each second. Each
+database served takes an equal share of it, its budget, buffer pool,
+cache, work area and the system's cache the planner prices sized of
+that share, and a lowered limit gives the memory freed back to the
+system ([Following a memory limit](04-settings.md#following-a-memory-limit)).
+On Linux it sizes the files each database holds open of the soft limit
+of open files it starts with, and refuses a connection past what that
+limit leaves room for ([Open files](03-databases.md#open-files)).
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once
 ([Limits on connections](06-network.md#limits-on-connections)), and the
 thread that writes the event log is `turborel-server-log`. The server
-has one I/O thread for every two processors of the machine, made as it
-starts, and those the processors allowed do not reach wait idle. The
+has one I/O thread for every two processors it may run on as it
+starts, its affinity within its control group's quota, so under a quota
+of one processor on a larger machine it has one, and its threads do not
+spend the quota early in each period and wait out the rest. A quota
+raised while it runs gives its workers the processors added, and its
+I/O threads stay as they started. A thread of the server's that no
+connection keeps and that runs nothing is let go after ten seconds, so
+the threads the busiest moment made do not stay. The
 database's own threads are told in
 [Background work](03-databases.md#background-work).
 

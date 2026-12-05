@@ -26,6 +26,7 @@
 //! closes it. INFORMATION_SCHEMA.DATABASES shows each to the default's
 //! owner (`databases/table.rs`).
 
+mod descriptors;
 mod entered;
 mod listed;
 mod memory;
@@ -133,6 +134,9 @@ struct Registry {
     /// The share of the memory limit each database follows, once the
     /// server follows one (`databases/memory.rs`).
     memory: Mutex<Option<Arc<dyn turborel::memory::LimitSource>>>,
+    /// The soft limit of the process's descriptors the databases share,
+    /// once the server follows one (`databases/descriptors.rs`).
+    descriptors: Mutex<Option<usize>>,
 }
 
 /// \[EXTENSION\] The databases a server serves beside its default, a
@@ -171,6 +175,7 @@ impl Databases {
             listed: watch::Sender::new(String::new()),
             runtime: Mutex::default(),
             memory: Mutex::default(),
+            descriptors: Mutex::default(),
         };
         let databases = Databases(Arc::new(registry));
         home.register_system_table(Box::new(table::Table(Arc::downgrade(&databases.0))))?;
@@ -245,6 +250,7 @@ impl Databases {
         let db = served.db.clone();
         self.entries().insert(name.clone(), Entry { directory: None, state: State::Open(served) });
         self.share_memory(&db);
+        self.share_descriptors();
         self.tell(&name, DatabaseChange::Opened);
         Ok(())
     }
@@ -310,6 +316,7 @@ impl Databases {
         self.settle(name, state);
         let db = opened?;
         self.share_memory(&db);
+        self.share_descriptors();
         if let Some(opener) = self.opener() {
             opener.served(name, &db);
         }

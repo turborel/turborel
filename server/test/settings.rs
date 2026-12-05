@@ -27,7 +27,7 @@ fn the_servers_settings_are_the_databases() {
     let number = |n: i128| turborel::value::Value::Exact(turborel::value::Decimal::new(n, 0));
     db.simulate_processors(Some(3)).unwrap();
     db.set_setting("EXECUTOR.WORKERS", &number(0)).unwrap();
-    assert_eq!(db.setting(WORKERS).unwrap().to_string(), "12", "on a setting changed");
+    assert_eq!(db.setting(WORKERS).unwrap().to_string(), "24", "on a setting changed");
     db.simulate_processors(Some(300)).unwrap();
     let server = Server::new(db.clone()).unwrap();
     server.databases().reread_processors();
@@ -150,7 +150,7 @@ fn rules_sentence(first: &str, last: &str) -> String {
 }
 
 /// Appendix C's table and sentences of `listed`, as the page prints them.
-/// The default of SERVER.WORKERS, four for each processor, is in words.
+/// The default of SERVER.WORKERS, eight for each processor, is in words.
 /// The switches of the optimizer's rules share one sentence.
 fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
     use std::fmt::Write as _;
@@ -161,7 +161,7 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
         let d = &l.definition;
         let mut default = d.default.to_string();
         if d.name == turborel_server::settings::WORKERS {
-            "four per processor".clone_into(&mut default);
+            "eight per processor".clone_into(&mut default);
         }
         if default.is_empty() {
             "(empty)".clone_into(&mut default);

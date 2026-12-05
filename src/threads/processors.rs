@@ -136,6 +136,14 @@ pub(crate) fn asked() -> usize {
     quota.map_or(allowed, |q| allowed.min(q)).max(1)
 }
 
+/// \[DESIGN\] The processors the process may run on now, its affinity
+/// within its quota, as the module says, at least 1. What is made once as
+/// the process starts and should not outrun its quota, as a server's I/O
+/// threads, is made for these (RULES.md D3702).
+pub fn allowed() -> usize {
+    asked()
+}
+
 /// \[DESIGN\] The processors of the machine online, the most the process
 /// could be allowed as its quota or affinity grows (RULES.md D2520). What
 /// cannot change size while it runs, as a server's I/O threads, is made

@@ -297,9 +297,11 @@ async fn listen(endpoint: Endpoint, services: Services, (connections, refusals):
             Some(_) = open.join_next(), if !open.is_empty() => {}
             accepted = endpoint.listener.accept() => match accepted {
                 Ok((transport, peer)) => {
-                    let limits = (count(services.database(), MAX_CONNECTIONS), count(services.database(), MAX_REFUSALS));
+                    let (most, by_descriptors) = most_connections(&services);
+                    let limits = (most, count(services.database(), MAX_REFUSALS));
                     if let Some(place) = place(&connections, &refusals, limits) {
-                        let arrival = Arrival { protocol: Arc::clone(&endpoint.protocol), tls: endpoint.tls.clone(), services: services.clone() };
+                        let protocol = Arc::clone(&endpoint.protocol);
+                        let arrival = Arrival { protocol, tls: endpoint.tls.clone(), services: services.clone(), by_descriptors };
                         open.spawn(arrival.welcome(transport, peer, place));
                     } else {
                         services.served().shown.closed.fetch_add(1, Ordering::Relaxed);
@@ -321,11 +323,23 @@ async fn listen(endpoint: Endpoint, services: Services, (connections, refusals):
     while open.join_next().await.is_some() {}
 }
 
+/// \[DESIGN\] The most connections taken now, SERVER.MAX_CONNECTIONS or
+/// fewer if the descriptors have room for fewer (RULES.md D3703), and
+/// whether the descriptors bound it.
+fn most_connections(services: &Services) -> (usize, bool) {
+    let set = count(services.database(), MAX_CONNECTIONS);
+    let room = services.databases().connections_room().unwrap_or(usize::MAX);
+    (set.min(room), room < set)
+}
+
 /// What a connection taken is served with.
 struct Arrival {
     protocol: Arc<dyn Protocol>,
     tls: Option<Arc<Tls>>,
     services: Services,
+    /// Whether the descriptors bound the connections as it came, so a
+    /// refusal says so.
+    by_descriptors: bool,
 }
 
 impl Arrival {
@@ -354,7 +368,8 @@ impl Arrival {
         } else {
             self.services.served().shown.refused.fetch_add(1, Ordering::Relaxed);
             self.services.refused();
-            self.protocol.refuse(above, too_many()).await;
+            let why = if self.by_descriptors { too_few_descriptors() } else { too_many() };
+            self.protocol.refuse(above, why).await;
         }
     }
 
@@ -406,6 +421,13 @@ fn clear() -> SqlError {
 /// The refusal of a connection past the limit (SQLSTATE 08004).
 fn too_many() -> SqlError {
     SqlError::new(Code::Connection, "[DESIGN] the server has as many connections as it takes").with_state(SqlState::CONNECTION_REJECTED)
+}
+
+/// The refusal of a connection past what the process's descriptors have
+/// room for (SQLSTATE 08004, RULES.md D3703).
+fn too_few_descriptors() -> SqlError {
+    let msg = "[DESIGN] RULES.md D3703: the server has as many connections as its process's limit of open files leaves room for";
+    SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED)
 }
 
 #[cfg(test)]

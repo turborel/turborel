@@ -1,5 +1,5 @@
 //! The memory limit the databases a server serves follow (RULES.md D2963,
-//! D2965), as INFORMATION_SCHEMA.SERVER shows it.
+//! D2965, D3701), as INFORMATION_SCHEMA.SERVER shows it.
 
 use std::sync::Arc;
 
@@ -36,12 +36,12 @@ fn served_databases_share_the_limit_and_show_it() {
     let server = start(&home, &[]);
     assert_eq!(shown(&home), "NULL,NONE,1073741824,134217728");
     server.databases.follow_memory(Arc::new(GivenLimit::new(Some(512 * MIB)))).unwrap();
-    assert_eq!(shown(&home), "536870912,PROGRAM,402653184,50331648");
+    assert_eq!(shown(&home), "536870912,PROGRAM,402653184,134217728");
     let beside = own(&kept);
     serve(&server, "BESIDE", &beside);
-    assert_eq!(shown(&beside), "268435456,PROGRAM,201326592,25165824", "its share as it is served");
+    assert_eq!(shown(&beside), "268435456,PROGRAM,201326592,67108864", "its share as it is served");
     home.reread_memory().unwrap();
-    assert_eq!(shown(&home), "268435456,PROGRAM,201326592,25165824", "the default's share, read again");
+    assert_eq!(shown(&home), "268435456,PROGRAM,201326592,67108864", "the default's share, read again");
     server.databases.close("BESIDE").unwrap();
     assert_eq!(home.reread_memory().unwrap().followed.limit, Some(512 * MIB), "the whole again");
 }

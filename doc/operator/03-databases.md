@@ -299,9 +299,36 @@ a database whose CHECKPOINT.AFTER_CHANGES is 100,000.
 
 ## Open files
 
-A database holds at most FILES.MAX_OPEN of its files open at once, 512
-by default or 0 for no limit, so a server stays within what the system
-allows a process, with room for its connections. Past it, the file used
+A database holds at most FILES.MAX_OPEN of its files open at once, or
+any number for 0, so a server stays within what the system allows a
+process, with room for its connections. A program that embeds Turborel
+has 512 by default. A server on Linux sizes the default of the soft
+limit of open files its process starts with, as `ulimit -n` shows it.
+Each connection holds three descriptors, its socket, a copy of it that
+is watched for its client gone, and the clock of its thread. Each worker
+and each login being checked holds one, and the server keeps 64 for its
+own. What is left is shared equally by the databases served, at least
+16 each. With the common soft limit of 1024 and the defaults on one
+processor, 100 connections, 8 workers and 4 logins, a database holds at
+most 648 files open.
+
+| Soft limit | Connections | FILES.MAX_OPEN | Connections it leaves room for |
+|---|---|---|---|
+| 1024 | 100 | 648 | 100 |
+| 65536 | 100 | 65160 | 100 |
+| 1024 | 400 | 16 | 310 |
+
+A connection past what the descriptors leave room for beside the files
+and threads is refused at once (SQLSTATE 08004), with a message that
+names the limit of open files, as one past SERVER.MAX_CONNECTIONS is.
+So a server whose operator raises SERVER.MAX_CONNECTIONS past what its
+soft limit holds refuses the connections it cannot hold, and never runs
+out of descriptors as one arrives. The server does not raise its soft
+limit itself. Raise it before it starts, with `ulimit -n` up to the
+hard limit in the shell that starts it, or `LimitNOFILE=` in its
+service's unit.
+
+Past FILES.MAX_OPEN, the file used
 least recently is closed, and opened again as it is next used. While
 every open file is being read or written, the next waits for one. A file
 the system will not open because the process has no descriptor left is

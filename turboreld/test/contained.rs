@@ -1,5 +1,5 @@
 //! `turboreld` in a control group of version 2 whose memory limit changes
-//! while it runs (RULES.md D2960 to D2964). The program is started in a
+//! while it runs (RULES.md D2960 to D2964, D3700, D3701). The program is started in a
 //! scope of its own that systemd makes, `systemd-run --scope -p
 //! MemoryMax=`, and the limit is moved with `systemctl set-property`, as an
 //! operator or a container's manager does. That needs root through sudo
@@ -97,7 +97,7 @@ fn shown(c: &mut Connection<std::net::TcpStream>) -> String {
 /// What SERVER shows of a container's limit of `limit` bytes.
 fn of(limit: u64) -> String {
     let budget = (limit >> 2_u32) * 3;
-    format!("{limit},CONTAINER,{budget},{}", budget >> 3_u32)
+    format!("{limit},CONTAINER,{budget},{}", budget.checked_div(3).unwrap())
 }
 
 /// Waits until SERVER shows `want`, and says whether it did in time.

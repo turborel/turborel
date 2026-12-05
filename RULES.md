@@ -1436,6 +1436,11 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3700 | The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY |
+| D3701 | Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves |
+| D3702 | A server's I/O threads follow the processors it may run on as it starts, within its quota, and SERVER.WORKERS is eight for each |
+| D3703 | A server sizes FILES.MAX_OPEN of the soft limit of descriptors, three for each connection, and refuses a connection past the room left (SQLSTATE 08004) |
+| D3704 | A look for a client gone returns at once where the system allows, made by the connection's task, so idle threads of the blocking pool retire |
 
 ### The project
 
@@ -43684,6 +43689,160 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3700. The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY
+
+A server followed its container's limit alone, version 2's `memory.max`
+(D2960, D2964). A virtual machine has no container limit, so a server
+on a 1 GB machine took the built-in budget of 1 GiB, all of its memory,
+and one on a 125 GB host a buffer pool of 128 MiB. Measured on such a
+host with 4 processors, the built-in defaults lost to the same server
+under a container of 8 GB by 12% on point selects, 19% on read-only
+transactions and 10% on read-write ones at 16 clients, as the
+container's pool was six times larger. Version 1's groups were not read
+at all.
+
+The core now gives `Machine`, a `LimitSource` whose limit is the least of
+the container's and the physical memory. The container's is the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`
+(under `/sys/fs/cgroup/memory`) of the process's groups and each
+parent's, version 1's page counter's most, any number from 2^62 on,
+being none. The physical memory is `MemTotal` of `/proc/meminfo` on
+Linux, read each time, and `hw.memsize` asked of `sysctl` once on
+macOS, both with the standard library alone. Windows gives it only
+through a system call, which R-SAFE-1 keeps out of these crates, so
+there the container's refusal stands and the budgets keep their
+settings, as before. A source of several bounds tells which bounds it
+now (`LimitSource::bound`, defaulting to `limit` with `kind`), so
+MEMORY_LIMIT_SOURCE and `memory_limit` show CONTAINER where the
+container's is the least, equal included, and MEMORY where the physical
+memory is. A server's share of the limit for each database (D2965)
+keeps the word of the whole. `turboreld` follows `Machine` and purges
+as it gives memory back (D2964). A unit test fakes the system's files
+for both versions of the groups and `meminfo`, and another takes each
+pair of bounds, read or not, to the least and its word.
+
+#### D3701. Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves
+
+The budget's default stays three quarters of the limit (D2961). The
+pool's was an eighth of the budget, 3/32 of the limit. A sweep of
+STORAGE.POOL_BYTES on 8 tables of 10M rows (19 GB loaded, every page in
+the system's cache, 4 server processors) rose with the pool at every
+step, 128 MiB, 1 GiB, 4 GiB, 16 GiB and 32 GiB, the last beating the
+first by 28% on point selects, 49% on read-only and 58% on read-write
+transactions at 16 clients. So the best pool is as large as is safe.
+The pool's default is now a third of the budget, a quarter of the
+limit, sized of the budget so a budget set lower holds it to half of
+itself and never refuses it (a pool of 32 GiB under a budget set to
+1 GiB was refused at the first query, SQLCODE -918). At 1 GB with 64
+clients the process peaked at 520 MB with a pool of 96 MiB, so a pool
+of 256 MiB leaves a third of the machine to the system's cache. A
+store's cache keeps an eighth of the budget.
+
+MEMORY.WORK_BYTES was a fixed 256 MiB, two thirds of a 512 MB machine's
+budget. Its default is now a sixteenth of the budget, at most 256 MiB.
+Eight operators at once at that hold half the budget, which with the
+pool's third leaves a sixth for the caches and temporary tables, and an
+operator's grant still takes half of what is free (D298). No
+measurement shows a gain past 256 MiB, so the cap stands.
+STORAGE.SYSTEM_CACHE_BYTES was a fixed 4 GiB, eight times a 512 MB
+machine. Its default is now what the budget leaves of the limit, the
+memory the system's cache may hold beside the process. With no limit
+each default is its built-in one. The `memory_limit` event gains `work`
+and `system_cache`, so the log a server starts with shows what was sized
+and of what. Over a table of machines from 512 MiB to 128 GiB a unit
+test shows each default.
+
+| Machine | Budget | Pool | Cache | Work area | System's cache |
+|---|---|---|---|---|---|
+| 512 MiB | 384 MiB | 128 MiB | 48 MiB | 24 MiB | 128 MiB |
+| 1 GiB | 768 MiB | 256 MiB | 96 MiB | 48 MiB | 256 MiB |
+| 8 GiB | 6 GiB | 2 GiB | 768 MiB | 256 MiB | 2 GiB |
+| 128 GiB | 96 GiB | 32 GiB | 12 GiB | 256 MiB | 32 GiB |
+
+#### D3702. A server's I/O threads follow the processors it may run on as it starts, within its quota, and SERVER.WORKERS is eight for each
+
+The I/O threads were one for every two processors of the machine
+online (D1453, D2520), so a server under a quota of one processor on a
+machine of four had two, and on eight four. Under a quota of 100% spread
+over 4 processors, the control group was throttled in 76% of its
+periods, and point selects at 16 clients ran 29% and read-only
+transactions 42% below the same server pinned to one processor, as its
+threads ran on several processors at once, spent the quota early in
+each period and waited out the rest. The I/O threads are now one for
+every two processors the process may run on as the runtime is made,
+its affinity within its quota (`threads::allowed`), so a quota of one
+or two processors has one. The runtime cannot add I/O threads later, so
+an allowance that grows gives its processors to the workers, whose
+default follows it, as the I/O threads only move requests.
+
+SERVER.WORKERS was four for each processor. A sweep on 4 processors at
+16 to 256 clients lost three quarters of point selects at one worker a
+processor and 10 to 12% at two, as a worker waiting on its client holds
+its permit a moment. At eight, sixteen and thirty-two a processor the
+rates were flat within noise (point selects at 16 clients 121664,
+122087 and 120390 a second). Four was not measured apart, so the
+default is now eight, measured on the plateau, with margin against the
+fall below it. The proof of the quota's throttling count falling is the
+measurement of the branch at one and two processors' quotas against the
+same processors pinned.
+
+#### D3703. A server sizes FILES.MAX_OPEN of the soft limit of descriptors, three for each connection, and refuses a connection past the room left (SQLSTATE 08004)
+
+FILES.MAX_OPEN's default was 512, half of the common soft limit of 1024
+(D1136). With 256 clients a server held 518 sockets, two for each
+connection, its socket and its watch's copy (D335), and 264 files of its
+threads' clocks (D2542), so started from a shell it would fail near 330
+connections, past which a connection arriving found no descriptor.
+
+On Linux `turboreld` reads the soft limit of `/proc/self/limits` as it
+starts and has its databases follow it (`Databases::follow_descriptors`,
+`server/src/descriptors.rs`). A connection takes three descriptors, its
+socket, its watch's copy and its thread's clock. Each worker running a
+statement apart and each login being checked takes one, of a database's
+SERVER.WORKERS and SERVER.MAX_LOGINS. The process keeps 64 for its own,
+its standard streams, listeners, reactor, log and the clocks of its
+background threads, a few dozen, doubled. What is left after the
+connections of SERVER.MAX_CONNECTIONS, the threads and that reserve is shared
+equally by the databases served, at least 16 each, as a database holds
+six files open at any table count and a statement's spill files beside
+them. Each database's default is set again as one is served. A
+connection arriving past what the descriptors leave room for, beside
+every database's FILES.MAX_OPEN as set or by default and the threads, is
+refused at once as one past SERVER.MAX_CONNECTIONS is, SQLSTATE 08004,
+saying the process's limit of open files bounds it. A FILES.MAX_OPEN of
+0 counts none.
+
+The server does not raise its soft limit to its hard limit. Neither the
+standard library nor any crate D3 lists gives `setrlimit`, and calling
+it needs unsafe code, which R-SAFE-1 allows in two crates for other
+ends. The operator raises it before the server starts, by `ulimit -n` or
+a unit's `LimitNOFILE=`, and the manual says so. Unit tests take the
+soft limit of the file's text and size the files and the room over
+limits of 1024, 65536 and 1048576, and an integration test refuses the
+connection past a room of one.
+
+#### D3704. A look for a client gone returns at once where the system allows, made by the connection's task, so idle threads of the blocking pool retire
+
+Each connection whose request runs had its peer looked at every 100 ms
+on a thread of the blocking pool (D335), as a peek waits in the socket's
+mode. The runtime wakes the idle thread of its pool that has waited
+longest, so every look woke a different one and none ever reached the
+keep alive of ten seconds. A server kept every thread its busiest
+moment made, about two for each connection of the most it held, four
+minutes after the clients had gone, each with the copies of pages a
+statement left in it, 2.7 to 4.4 MB of resident memory for each
+connection from 16 to 64.
+
+Where the system defines `MSG_DONTWAIT`, on Linux, Android, macOS, iOS
+and FreeBSD, a look is now a peek with it, which returns at once whatever
+the socket's mode, made on the connection's task with no thread of the
+pool. Its value is the system's header's, 0x40 on Linux and 0x80 on the
+others, beside `MSG_PEEK`, 0x2 on all. On Windows a look stays on the
+pool. A unit test shows a look at a client that sent nothing return at
+once on a socket that waits a minute, and see the client's end once it
+has gone. The resident memory a home thread holds while it lives is the
+copies' (D502, D858), sized apart from this.
 
 ## 2. Project layout
 

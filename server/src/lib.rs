@@ -12,6 +12,7 @@
 
 pub mod auth;
 mod cancels;
+pub mod descriptors;
 pub mod certificate;
 pub mod cluster;
 pub mod databases;

@@ -3,8 +3,8 @@
 //! tools tell them from the database's own, such as `turborel-checkpoint`.
 //! `turboreld` and the tests' servers are made by it alike.
 //!
-//! Its I/O threads are one for every two processors of the machine
-//! (`runtime`). Its
+//! Its I/O threads are one for every two processors the process may run
+//! on as it starts (`runtime`). Its
 //! blocking pool, where statements run, may grow to twice `MAX_WORKERS`.
 //! Half are kept by connections that wait on a fast client or a
 //! connection's home (`native/lent.rs`, `native/home.rs`), and half run
@@ -49,13 +49,14 @@ pub(crate) fn writer(work: impl FnOnce() + Send + 'static) -> std::io::Result<st
 /// replies while the blocking pool does the work, so they need fewer
 /// threads than the processors, which the workers use.
 ///
-/// \[DESIGN\] (RULES.md D2520) The processors are the machine's online,
-/// not those the process is allowed now (`turborel::threads::online`).
-/// The runtime cannot add or drop I/O threads once made, and each
-/// connection stays with the reactor it was taken on, so a runtime made
-/// anew could not take them over. Made for the most the process could be
-/// allowed, the I/O threads serve an allowance that grows, and with one
-/// that shrinks those past it park, costing no processor. The blocking
+/// \[DESIGN\] (RULES.md D2520, D3702) The processors are those the process
+/// may run on as it starts, its affinity within its quota
+/// (`turborel::threads::allowed`). Under a quota of fewer processors than
+/// its affinity, I/O threads made for the machine ran at once on several
+/// processors, spent the quota early in each period, and left every thread
+/// throttled for the rest of it. The runtime cannot add or drop I/O threads
+/// once made, so an allowance that grows while the server runs keeps the
+/// I/O threads it started with, which only move requests. The blocking
 /// pool makes its threads as they are needed and lets idle ones go, and
 /// SERVER.WORKERS, whose default follows the allowance, bounds the
 /// statements that run, so it grows and shrinks as that does.
@@ -74,7 +75,7 @@ pub fn runtime(io_threads: Option<usize>) -> std::io::Result<Runtime> {
         .thread_stack_size(turborel::threads::STACK_BYTES)
         .max_blocking_threads(MAX_WORKERS.saturating_add(MAX_WORKERS).saturating_add(MOST_LOGINS).saturating_add(BLOCKING_SPARE))
         .thread_name_fn(move || format!("{LABEL}-{}", made.fetch_add(1, Ordering::Relaxed)));
-    builder.worker_threads(io_threads.unwrap_or(turborel::threads::online().div_ceil(2)));
+    builder.worker_threads(io_threads.unwrap_or(turborel::threads::allowed().div_ceil(2)));
     builder.build()
 }
 

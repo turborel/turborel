@@ -388,8 +388,9 @@ pub enum Event {
     },
     /// \[DESIGN\] The memory limit the database's budgets follow changed,
     /// or its source could not give it (RULES.md D2960, D2963). It tells the
-    /// limit, where it is read from, and the budget and buffer pool sized
-    /// of it.
+    /// limit, where it is read from, the budget and buffer pool sized of
+    /// it, and the work area and the system's cache whose defaults follow
+    /// it (RULES.md D3701).
     MemoryLimit {
         /// The bytes the process may hold, or none for no limit.
         limit: Option<u64>,
@@ -399,6 +400,10 @@ pub enum Event {
         budget: u64,
         /// STORAGE.POOL_BYTES as held to it.
         pool: u64,
+        /// MEMORY.WORK_BYTES, as set or by default.
+        work: u64,
+        /// STORAGE.SYSTEM_CACHE_BYTES, as set or by default.
+        system_cache: u64,
         /// Why the source could not give it, if it could not.
         refused: Option<String>,
     },

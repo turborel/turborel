@@ -178,9 +178,13 @@ const MOST_TICK_MS: i128 = 60_000;
 /// allows. It is fixed as the runtime is made, so not a setting (RULES.md D36).
 pub const MAX_WORKERS: usize = 1024;
 /// \[DESIGN\] The default workers for each processor the process may run on
-/// (RULES.md D2520). Four let clients past the processors run as they come,
-/// not queue for a permit, and keep statements at once and memory bounded.
-pub const WORKERS_PER_PROCESSOR: usize = 4;
+/// (RULES.md D2520, D3702). A worker waiting on its client holds its permit
+/// a moment, so one or two a processor left processors idle and lost a
+/// tenth to three quarters of the statements on short transactions. From
+/// eight to thirty-two a processor the rate was flat, so eight stands on
+/// that plateau measured, with margin against the fall below it, and keeps
+/// statements at once and memory bounded.
+pub const WORKERS_PER_PROCESSOR: usize = 8;
 /// \[DESIGN\] The default host, this machine only, until the operator says.
 pub const DEFAULT_HOST: &str = "127.0.0.1";
 /// \[DESIGN\] The default limit of connections.

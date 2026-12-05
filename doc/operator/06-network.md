@@ -254,7 +254,7 @@ compares the two with the digest of the file in place
 | SERVER.MAX_REFUSALS | refusals of connections past SERVER.MAX_CONNECTIONS made at once |
 
 [Appendix C](../appendix/c-settings.md) gives the default of each.
-SERVER.WORKERS is four for each processor the server may run on, at
+SERVER.WORKERS is eight for each processor the server may run on, at
 most 1,024. The processors are counted again as any setting changes,
 and on SIGHUP, so its default follows a quota or affinity changed while
 the server runs. A value set stands over it.
@@ -273,6 +273,14 @@ its TLS, if any, is begun.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as it takes
+```
+
+A connection past what the process's limit of open files leaves room
+for is refused so too, whatever SERVER.MAX_CONNECTIONS allows
+([Open files](03-databases.md#open-files)).
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as its process's limit of open files leaves room for
 ```
 
 A login past its user's CONNECTION LIMIT is refused so too, once the

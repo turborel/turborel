@@ -8,7 +8,9 @@ use std::net::TcpListener;
 use turborel::db::Database;
 use turborel_client::connection::{self, Trust};
 use turborel_protocol::{Completed, Reply, Request};
-use turborel_server::settings::{BATCH_BYTES, IDLE_TIMEOUT_MS, LOGIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_MESSAGE_BYTES, MAX_REFUSALS};
+use turborel_server::settings::{
+    BATCH_BYTES, IDLE_TIMEOUT_MS, LOGIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_LOGINS, MAX_MESSAGE_BYTES, MAX_REFUSALS, WORKERS,
+};
 
 use crate::common::{set, start, state};
 
@@ -68,6 +70,28 @@ fn connections_past_the_limit_are_refused() {
     let more = connection::connect(server.address, "X", &mut Trust).unwrap();
     assert_eq!(state(&connection::connect(server.address, "X", &mut Trust).err().unwrap()).0, "08004", "two, no more");
     drop((again, more));
+}
+
+/// Verifies: [DESIGN] RULES.md D3703. A server following a soft limit of
+/// 88 descriptors sizes FILES.MAX_OPEN's default of what the connections
+/// and threads leave, here the least, sixteen. It takes the one
+/// connection the descriptors have room for beside those files, its one
+/// worker, its four logins and the reserve, and refuses the next (SQLSTATE
+/// 08004), saying why, though SERVER.MAX_CONNECTIONS allows a hundred.
+/// FILES.MAX_OPEN set lower makes room for another.
+#[test]
+fn connections_past_the_descriptors_room_are_refused() {
+    let db = Database::new();
+    let server = start(&db, &[(WORKERS, 1), (MAX_LOGINS, 4)]);
+    server.databases.follow_descriptors(88).unwrap();
+    assert_eq!(db.setting("FILES.MAX_OPEN").unwrap().to_string(), "16");
+    let first = server.connect("X");
+    let refused = connection::connect(server.address, "X", &mut Trust).err().unwrap();
+    assert_eq!(state(&refused), ("08004", -919));
+    assert!(refused.message.contains("limit of open files leaves room for"), "{}", refused.message);
+    set(&db, "FILES.MAX_OPEN", 13);
+    let second = server.connect("X");
+    drop((first, second));
 }
 
 /// Times a client ends its connection and connects again at once.

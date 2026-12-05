@@ -431,8 +431,9 @@ pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. The program's work on the
-/// database, if any, begins once the server follows the memory limit, as
+/// `hurry`. `ready` is told where it listens. The server follows the
+/// machine's memory and the process's descriptors. The program's work on
+/// the database, if any, begins once the server follows the memory limit, as
 /// that changes the definitions and the work holds their turn until its
 /// group commits it (RULES.md D1619, D3450). Its TLS, if any, and its
 /// databases are put in `retaken`, for SIGHUP to take again, and its
@@ -447,7 +448,11 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
-    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
+    server.databases().follow_memory(memory::machine()).map_err(|e| e.to_string())?;
+    // The files and connections fit the process's descriptors (RULES.md D3703).
+    if let Some(soft) = turborel_server::descriptors::soft_limit() {
+        server.databases().follow_descriptors(soft).map_err(|e| e.to_string())?;
+    }
     if let Some(begin) = begin {
         begin();
     }

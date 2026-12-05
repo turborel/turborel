@@ -93,7 +93,7 @@ The server's settings, beside the database's:
   SERVER.TLS_KEY_EXCHANGE  the key exchange groups by commas, in order (default
                          X25519MLKEM768,X25519,SECP256R1,SECP384R1)
   SERVER.SCRAM_WITHOUT_TLS  ON: take SCRAM-SHA-256 over plain TCP too (default OFF)
-  SERVER.WORKERS         statements run at once (default: one per processor)
+  SERVER.WORKERS         statements run at once (default: eight per processor)
   SERVER.LOGIN_TIMEOUT_MS  milliseconds a client has to begin TLS and authenticate
                          (default 60000; 0 for no limit)
   SERVER.MAX_LOGINS      authentications checked at once, apart from the workers (default 4)

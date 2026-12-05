@@ -3,8 +3,9 @@
 //! settings are applied, and again each second by the job
 //! `turborel-memory` while one is followed, so a container's limit raised
 //! or lowered is taken within seconds. A change sets the defaults of
-//! MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES anew,
-//! and the settings are applied, the budget, the pools and the cache held
+//! MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES, STORAGE.CACHE_BYTES,
+//! MEMORY.WORK_BYTES and STORAGE.SYSTEM_CACHE_BYTES anew (RULES.md
+//! D3701), and the settings are applied, the budget, the pools and the cache held
 //! to the limit, grown or shrunk in place (`live.rs`).
 //!
 //! A limit that falls keeps the budget's limit before as a grace, under
@@ -30,7 +31,9 @@ use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
 use crate::memory::{Claim, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
-use crate::settings::{self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES};
+use crate::settings::{
+    self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES,
+};
 use crate::sync::lock_builtin;
 use crate::value::{Decimal, Value};
 
@@ -57,20 +60,24 @@ impl State {
         MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool }
     }
 
-    /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES
-    /// and STORAGE.CACHE_BYTES to their shares of the limit its budget
+    /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES,
+    /// STORAGE.POOL_BYTES, STORAGE.CACHE_BYTES, MEMORY.WORK_BYTES and
+    /// STORAGE.SYSTEM_CACHE_BYTES to their shares of the limit its budget
     /// follows now, or to the built-in defaults under none (RULES.md D2961,
-    /// D3460). They are in no image nor log, so a state made again from the
-    /// first opening takes them here, as the budget still follows its limit.
+    /// D3460, D3701). They are in no image nor log, so a state made again
+    /// from the first opening takes them here, as the budget still follows
+    /// its limit.
     ///
     /// # Errors
     ///
     /// As `Settings::set_default`.
     pub(in crate::db) fn follow_defaults(&mut self) -> Result<()> {
-        let (budget, pool) = defaults_of(self.memory.followed().limit);
-        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;
-        self.settings.set_default(POOL_BYTES, &whole(pool))?;
-        self.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
+        let defaults = defaults_of(self.memory.followed().limit);
+        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
+        self.settings.set_default(POOL_BYTES, &whole(defaults.pool))?;
+        self.settings.set_default(STORAGE_CACHE_BYTES, &whole(defaults.cache))?;
+        self.settings.set_default(MEMORY_WORK_BYTES, &whole(defaults.work))?;
+        self.settings.set_default(SYSTEM_CACHE_BYTES, &whole(defaults.system_cache))
     }
 
     /// Whether a buffer pool still lets frames past its bound go.
@@ -168,16 +175,17 @@ impl Database {
     }
 
     /// The limit as read now. It is MEMORY.LIMIT_BYTES where that is set,
-    /// else the source's, else none. The source is asked with no lock
-    /// held, as it is a plug-in (RULES.md R-ERR-4).
+    /// else the source's, shown as what bounds it (`LimitSource::bound`),
+    /// else none. The source is asked with no lock held, as it is a
+    /// plug-in (RULES.md R-ERR-4).
     fn limit_read(&self, st: &State) -> Followed {
         let set = usize::try_from(st.settings.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
         if set > 0 {
             return Followed { limit: Some(set), source: SOURCE_SETTING, refused: None };
         }
         let Some(source) = self.background().follow.source() else { return Followed::default() };
-        match source.limit() {
-            Ok(limit) => Followed { limit, source: source.kind(), refused: None },
+        match source.bound() {
+            Ok((limit, kind)) => Followed { limit, source: kind, refused: None },
             Err(e) => Followed { limit: None, source: source.kind(), refused: Some(e.msg) },
         }
     }
@@ -227,11 +235,14 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub(super) fn limit_moved(&self, moved: Option<bool>) -> Result<()> {
         let Some(fell) = moved else { return Ok(()) };
-        let shown = self.snapshot()?.memory_shown();
+        let st = self.snapshot()?;
+        let shown = st.memory_shown();
         let bytes = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let (followed, budget, pool) = (shown.followed, bytes(shown.budget), bytes(shown.pool));
         let (limit, source) = (followed.limit.map(bytes), followed.source.to_owned());
-        self.emit(&Event::MemoryLimit { limit, source, budget, pool, refused: followed.refused });
+        let work = bytes(settings::work_bytes(st.settings.get(MEMORY_WORK_BYTES)));
+        let system_cache = u64::try_from(st.settings.integer(SYSTEM_CACHE_BYTES)).unwrap_or(0);
+        self.emit(&Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused: followed.refused });
         self.request_memory_watch();
         if fell {
             self.request_checkpoint();

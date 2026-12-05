@@ -1,5 +1,5 @@
 //! Unit tests of the memory limit read and what is sized of it (RULES.md
-//! D2960, D2961, R-TEST-1). The system's files are given as text, so each
+//! D2960, D2961, D3700, D3701, R-TEST-1). The system's files are given as text, so each
 //! case is a system simulated.
 
 use std::collections::HashMap;
@@ -12,11 +12,11 @@ fn reader(files: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |path: &str| files.get(path).cloned()
 }
 
-/// Verifies: [DESIGN] RULES.md D2960. The limit is the least `memory.max`
-/// of the process's group of version 2 and of each of its parents, and
-/// `max` is none. A group whose files say no number has none. A process
-/// whose groups name none of version 2 is refused (SQLCODE -900), as the
-/// limit cannot be read.
+/// Verifies: [DESIGN] RULES.md D2960, D3700. The limit is the least
+/// `memory.max` of the process's group of version 2 and of each of its
+/// parents, and `max` is none. A group whose files say no number has none.
+/// A process whose groups name neither version 2's group nor version 1's
+/// group of memory is refused (SQLCODE -900), as the limit cannot be read.
 #[test]
 fn the_limit_is_the_least_of_a_group_and_its_parents() {
     let files = reader(&[
@@ -29,10 +29,32 @@ fn the_limit_is_the_least_of_a_group_and_its_parents() {
     assert_eq!(limit_of("0::/\n", &files).unwrap(), Some(1 << 30_u32), "a container's own group");
     assert_eq!(limit_of("12:memory:/x\n0::/c\n", &reader(&[])).unwrap(), None, "no limit anywhere");
     assert_eq!(limit_of("0::/c\n", &reader(&[("/sys/fs/cgroup/c/memory.max", "z\n")])).unwrap(), None, "no number");
-    let refused = limit_of("4:memory:/d\n", &files).unwrap_err();
+    let refused = limit_of("4:cpu,cpuacct:/d\n1:name=systemd:/d\n", &files).unwrap_err();
     assert_eq!(refused.code, Code::Unsupported);
-    assert!(refused.msg.contains("no control group of version 2"), "{}", refused.msg);
+    assert!(refused.msg.contains("no control group whose memory limit"), "{}", refused.msg);
     assert_eq!(bytes_of(" 4096 \n"), Some(4096));
+}
+
+/// Verifies: [DESIGN] RULES.md D3700. Version 1's limit is the least
+/// `memory.limit_in_bytes` of the process's group of memory and of each of
+/// its parents, under the hierarchy mounted for memory, and the page
+/// counter's most it writes for none is none. On a system of both
+/// versions the least of both stands.
+#[test]
+fn version_one_s_limit_is_read_too() {
+    let files = reader(&[
+        ("/sys/fs/cgroup/memory/docker/abc/memory.limit_in_bytes", "1073741824\n"),
+        ("/sys/fs/cgroup/memory/docker/memory.limit_in_bytes", "9223372036854771712\n"),
+        ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "9223372036854771712\n"),
+        ("/sys/fs/cgroup/memory/free/memory.limit_in_bytes", "9223372036854771712\n"),
+        ("/sys/fs/cgroup/both/memory.max", "536870912\n"),
+    ]);
+    assert_eq!(limit_of("9:memory:/docker/abc\n", &files).unwrap(), Some(1 << 30_u32), "a container of version 1");
+    assert_eq!(limit_of("4:memory,hugetlb:/docker/abc\n", &files).unwrap(), Some(1 << 30_u32), "controllers mounted together");
+    assert_eq!(limit_of("9:memory:/free\n", &files).unwrap(), None, "version 1's none");
+    assert_eq!(limit_of("9:memory:/docker/abc\n0::/both\n", &files).unwrap(), Some(512 << 20_u32), "the least of both");
+    assert_eq!(bytes_of("4611686018427387904"), None, "from 2^62 on");
+    assert_eq!(bytes_of("4611686018427387903"), Some(V1_NONE - 1));
 }
 
 /// Verifies: [DESIGN] RULES.md D2960. Off Linux the container's limit is
@@ -43,7 +65,7 @@ fn the_limit_is_the_least_of_a_group_and_its_parents() {
 fn the_container_limit_is_read_or_refused_clearly() {
     let read = contained();
     if cfg!(target_os = "linux") {
-        assert!(read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.msg.contains("version 2")), "{read:?}");
+        assert!(read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.msg.contains("no control group")), "{read:?}");
     } else {
         let refused = read.unwrap_err();
         assert_eq!(refused.code, Code::Unsupported);
@@ -52,21 +74,55 @@ fn the_container_limit_is_read_or_refused_clearly() {
     assert_eq!(Contained.kind(), SOURCE_CONTAINER);
 }
 
-/// Verifies: [DESIGN] RULES.md D2961. Under a limit the budget's default
-/// is three quarters of it and the pool's an eighth of that, the budget
-/// at least its setting's least; under none they are the built-in ones. A
-/// value set is held to three quarters of the limit, and a pool or cache
-/// to half the budget held; under no limit each is as set.
+/// Verifies: [DESIGN] RULES.md D2961, D3701. Over a table of machines,
+/// from a virtual machine of 512 MiB to a host of 128 GiB, the budget's
+/// default is three quarters of the limit, the pool's a third of the
+/// budget, a quarter of the limit, a store's cache's an eighth of the
+/// budget, the work area's a sixteenth of it up to 256 MiB, and the
+/// system's cache what the budget leaves of the limit. The budget is at
+/// least its setting's least, and the work area then at its own least.
+/// Under no limit each is its built-in default.
 #[test]
 fn what_follows_the_limit_is_sized_of_it() {
-    assert_eq!(defaults_of(Some(256 << 20_u32)), (192 << 20_u32, 24 << 20_u32));
-    assert_eq!(defaults_of(Some(1024)), (LEAST_BUDGET, 128 << 10_u32), "the budget at least its setting's least");
+    const MIB: usize = 1 << 20;
+    const GIB: usize = 1 << 30;
+    let shapes = [
+        (512 * MIB, Defaults { budget: 384 * MIB, pool: 128 * MIB, cache: 48 * MIB, work: 24 * MIB, system_cache: 128 * MIB }),
+        (GIB, Defaults { budget: 768 * MIB, pool: 256 * MIB, cache: 96 * MIB, work: 48 * MIB, system_cache: 256 * MIB }),
+        (2 * GIB, Defaults { budget: 1536 * MIB, pool: 512 * MIB, cache: 192 * MIB, work: 96 * MIB, system_cache: 512 * MIB }),
+        (8 * GIB, Defaults { budget: 6 * GIB, pool: 2 * GIB, cache: 768 * MIB, work: 256 * MIB, system_cache: 2 * GIB }),
+        (128 * GIB, Defaults { budget: 96 * GIB, pool: 32 * GIB, cache: 12 * GIB, work: 256 * MIB, system_cache: 32 * GIB }),
+    ];
+    for (limit, defaults) in shapes {
+        assert_eq!(defaults_of(Some(limit)), defaults, "{limit}");
+        assert!(defaults.pool <= applied(Some(limit), Sizes { budget: defaults.budget, pool: usize::MAX, cache: 0 }).pool, "{limit}");
+    }
+    let least = defaults_of(Some(1024));
+    assert_eq!((least.budget, least.work, least.system_cache), (LEAST_BUDGET, 64 << 10_u32, 0), "the least budget");
+    let built_in = Defaults {
+        budget: crate::memory::DEFAULT_BUDGET,
+        pool: crate::db::POOL_BYTES,
+        cache: crate::db::POOL_BYTES,
+        work: crate::spill::DEFAULT_WORK_MEMORY,
+        system_cache: usize::try_from(crate::engine::rows::SYSTEM_CACHE_BYTES).unwrap(),
+    };
+    assert_eq!(defaults_of(None), built_in);
+}
+
+/// Verifies: [DESIGN] RULES.md D2961, D3701. A value set is held to three
+/// quarters of the limit, and a pool or cache to half the budget held, so
+/// a pool set for a larger machine, or a budget set below the pool's
+/// default, never makes a pool the budget refuses (SQLCODE -918). Under no
+/// limit each is as set.
+#[test]
+fn a_value_set_is_held_to_the_limit() {
     let least = applied(Some(1024), Sizes { budget: 1 << 30_u32, pool: 1 << 30_u32, cache: 1 << 16_u32 });
     assert_eq!(least, Sizes { budget: LEAST_BUDGET, pool: 512 << 10_u32, cache: 1 << 16_u32 }, "held to the least budget");
-    assert_eq!(defaults_of(None), (crate::memory::DEFAULT_BUDGET, crate::db::POOL_BYTES));
     let set = Sizes { budget: 1 << 30_u32, pool: 600 << 20_u32, cache: 1 << 20_u32 };
     assert_eq!(applied(Some(1 << 30_u32), set), Sizes { budget: 768 << 20_u32, pool: 384 << 20_u32, cache: 1 << 20_u32 });
     assert_eq!(applied(Some(1 << 40_u32), set), Sizes { budget: 1 << 30_u32, pool: 512 << 20_u32, cache: 1 << 20_u32 }, "the budget set");
+    let sweep = Sizes { budget: 1 << 30_u32, pool: 32 << 30_u32, cache: 0 };
+    assert_eq!(applied(Some(128 << 30_u32), sweep).pool, 512 << 20_u32, "a pool past the budget set");
     assert_eq!(applied(None, set), set);
 }
 

@@ -70,11 +70,17 @@ tools tell them from the database's own (D55).
 
 The runtime cannot add or drop I/O threads once made, and a connection
 stays with the reactor that took it. So the I/O threads are made for
-the machine's processors, the most the process could be allowed, and
-those past an allowance that shrinks park and cost nothing. The blocking
-workers are made as statements need them and let go when idle, and
-SERVER.WORKERS, whose default follows the processors counted, bounds
-them, so they grow and shrink with the allowance (D1453, D2520).
+the processors the process may run on as it starts, its affinity within
+its quota, since threads past a quota spend it early in each period and
+leave every thread throttled for the rest. An allowance that grows later
+gives its processors to the workers, as the I/O threads only move
+requests. The blocking workers are made as statements need them and let
+go when idle, and SERVER.WORKERS, whose default follows the processors
+counted, bounds them, so they grow and shrink with the allowance (D1453,
+D2520, D3702). Nothing the server does each moment wakes an idle thread
+of the pool, so an idle one reaches the pool's keep alive and goes, and
+the threads a busy moment made do not stay with what their statements
+left in them (D3704).
 
 ## 11.3 A connection's session and its home
 
@@ -241,7 +247,16 @@ rules out a server that a client can make allocate by lying.
 A client may vanish while its statement runs, its locks still held. A
 watch looks at a copy of the connection's socket while a worker has the
 stream, and a client gone has its statement canceled and its session
-rolled back (D335). TCP keepalive finds a machine that is gone without
+rolled back (D335). The look returns at once whatever the socket's mode
+where the system allows, so the connection's task makes it itself
+(D3704).
+
+The process's soft limit of descriptors bounds its files and its
+connections together. Each database's default bound on its open files is
+a share of what the connections and threads leave, and a connection past
+what the files and threads leave room for is refused as one past the
+limit of connections is, so no descriptor runs out as a client arrives
+(D3703). TCP keepalive finds a machine that is gone without
 closing anything (D42). A client that closes its side after its requests
 still hears every reply (D234). The server ends its own side the same
 way. Every connection it closes is shut down first and then read a
@@ -448,7 +463,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215 and D3450 in RULES.md.
+  D3021, D3023, D3215, D3450, D3702, D3703 and D3704 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
