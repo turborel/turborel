@@ -87,7 +87,7 @@ fn a_seed_stops_where_its_settings_say() {
     let noon = 1_767_268_800_000_000_i64;
     assert_eq!(until(&[(SEED_UNTIL_TIME, "2026-01-01 12:00:00")]).unwrap(), Some(RecoveryTarget::Time(noon)));
     assert_eq!(until(&[(SEED_UNTIL_TIME, "2026-01-01 13:00:00+01:00")]).unwrap(), Some(RecoveryTarget::Time(noon)));
-    assert_eq!(until(&[(SEED_UNTIL_LSN, "42")]).unwrap(), Some(RecoveryTarget::Position(turborel::log::Lsn(42))));
+    assert_eq!(until(&[(SEED_UNTIL_LSN, "42")]).unwrap(), Some(RecoveryTarget::Position(Lsn(42))));
     assert_eq!(until(&[(SEED_UNTIL_POINT, "before_load")]).unwrap(), Some(RecoveryTarget::Point("BEFORE_LOAD".into())));
     let refused = |result: turborel::error::Result<Option<RecoveryTarget>>| result.err().map(|e| e.code);
     assert_eq!(refused(until(&[(SEED_UNTIL_LSN, "42"), (SEED_UNTIL_POINT, "p")])), Some(Code::Api), "two set");
@@ -95,7 +95,7 @@ fn a_seed_stops_where_its_settings_say() {
     let no_archive = configured(&[(SEED_BACKUP, "dir:/b"), (SEED_UNTIL_POINT, "p")]);
     assert_eq!(super::seed_of(&no_archive).err().map(|e| e.code), Some(Code::Api), "a point with no archive");
     let lsn_alone = configured(&[(SEED_BACKUP, "dir:/b"), (SEED_UNTIL_LSN, "7")]);
-    assert_eq!(super::seed_of(&lsn_alone).unwrap().map(|seed| seed.until), Some(RecoveryTarget::Position(turborel::log::Lsn(7))));
+    assert_eq!(super::seed_of(&lsn_alone).unwrap().map(|seed| seed.until), Some(RecoveryTarget::Position(Lsn(7))));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its
