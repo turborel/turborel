@@ -174,3 +174,21 @@ fn a_database_that_cannot_recover_fails_alone() {
     assert!(told.contains(r#""event":"database_failed","name":"HR""#), "{told}");
     assert!(told.contains(r#""event":"database_failed","name":"SALES""#), "{told}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D1551, D3670. A database SERVER.DATABASES
+/// lists in a directory not there yet is made by the program as it opens
+/// it, and its member file records it kept by no group, as the default's
+/// does.
+#[test]
+fn a_listed_database_made_by_the_program_records_itself_kept_alone() {
+    let scratch = Scratch::new("turboreld-databases-made");
+    let (home, new) = (scratch.path("home"), scratch.path("new"));
+    made(&home);
+    let server = serving(&home, &format!("NEW={}", new.display()), &scratch.path("log"));
+    let mut owner = server.to(None).unwrap();
+    assert_eq!(shown(&mut owner, "NEW"), ["OPEN,FALSE"]);
+    server.stopped();
+    for dir in [&home, &new] {
+        assert_eq!(std::fs::read_to_string(dir.join(turborel::db::MEMBER_FILE)).unwrap(), "standalone\n", "{}", dir.display());
+    }
+}

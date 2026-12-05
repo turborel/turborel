@@ -110,6 +110,11 @@ impl BackupTarget for Counted {
     fn size(&self, name: &str) -> Result<u64> {
         self.inner.size(name)
     }
+    /// The store it counts says whether a copy lasts there, so a compute
+    /// node's store still refuses one (RULES.md D3550).
+    fn admits_copy(&self) -> Result<()> {
+        self.inner.admits_copy()
+    }
 }
 
 // Unit tests of the counts of a store's calls (RULES.md R-TEST-1).
@@ -136,5 +141,53 @@ mod tests {
         let counts = store.now();
         let want = StoreCounts { gets: 1, puts: 1, bytes_put: 5, lists: 1, deletes: 1, ..StoreCounts::default() };
         assert_eq!(counts, want);
+    }
+
+    /// A store that keeps no copy, as a compute node's does (RULES.md
+    /// D3550), over a target in memory for every other call.
+    struct Keepless(MemoryTarget);
+
+    impl BackupTarget for Keepless {
+        fn location(&self) -> String {
+            self.0.location()
+        }
+        fn begin(&self, name: &str) -> Result<u64> {
+            self.0.begin(name)
+        }
+        fn write(&self, upload: u64, bytes: &[u8]) -> Result<()> {
+            self.0.write(upload, bytes)
+        }
+        fn finish(&self, upload: u64) -> Result<()> {
+            self.0.finish(upload)
+        }
+        fn abandon(&self, upload: u64) -> Result<()> {
+            self.0.abandon(upload)
+        }
+        fn read(&self, name: &str, offset: u64, max: u32) -> Result<Vec<u8>> {
+            self.0.read(name, offset, max)
+        }
+        fn list(&self, prefix: &str) -> Result<Vec<String>> {
+            self.0.list(prefix)
+        }
+        fn remove(&self, name: &str) -> Result<()> {
+            self.0.remove(name)
+        }
+        fn admits_copy(&self) -> Result<()> {
+            Err(crate::error::SqlError::new(crate::error::Code::Unsupported, "keeps no copy"))
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3542, D3550. A store counted says
+    /// whether a copy lasts as the store beneath it does, refusing one where
+    /// that store keeps none and admitting one where it does.
+    ///
+    /// Regression test (R-TEST-7). The count took the trait's default and
+    /// admitted every copy, so a compute node made a copy it then lost.
+    #[test]
+    fn a_counted_store_admits_a_copy_as_its_store_does() {
+        let refusing = Counted::over(Arc::new(Keepless(MemoryTarget::new("memory:keepless"))));
+        assert_eq!(refusing.admits_copy().err().map(|e| e.code), Some(crate::error::Code::Unsupported));
+        let keeping = Counted::over(Arc::new(MemoryTarget::new("memory:keeping")));
+        assert!(keeping.admits_copy().is_ok());
     }
 }

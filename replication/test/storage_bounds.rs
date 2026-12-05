@@ -160,3 +160,64 @@ fn refused(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut d
     assert_eq!(request[9], 1_u8, "the manifest asked again");
     request
 }
+
+/// Verifies: [DESIGN] RULES.md D3423, D3660, D3661, a refused transfer
+/// told and given room. A fetch by either built-in transfer whose staged
+/// write its database's limit refuses gives, once, the bytes of the
+/// export it was refused for, all its files' lengths, and asks nothing
+/// while it waits. Told it has room while it waits for an answer, it
+/// waits on. Its limit lifted and told so, it asks for the manifest
+/// again at once, with no tick waited, and fetches the export whole.
+/// Regression test (R-TEST-7). A fetch refused room asked again only once
+/// its wait ran out, whatever its limit did, and said nothing of what it
+/// needed.
+#[test]
+fn a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = filled(&fs, "/source", 3000_i32);
+    let serving = PageDifferences::new(Arc::clone(&fs), Path::new("/serving"));
+    let whole = WholeFiles::new(Arc::clone(&fs), "/serving".into());
+    for (n, by_pages) in [(0_u8, true), (1_u8, false)] {
+        let told = Told::default();
+        let dir = format!("/given{n}");
+        let behind = capped(&fs, &dir, &told, 0);
+        let space = behind.space().unwrap();
+        behind.set_setting("STORAGE.MAX_BYTES", &number(space.used + space.reserve + 65_536)).unwrap();
+        let staging = behind.staging_file_system(Arc::clone(&fs)).unwrap();
+        let fetching: Box<dyn StateTransfer> = if by_pages {
+            Box::new(PageDifferences::new(staging, Path::new(&dir)))
+        } else {
+            Box::new(WholeFiles::new(staging, Path::new(&dir).join("transfer")))
+        };
+        let serving_too: &dyn StateTransfer = if by_pages { &serving } else { &whole };
+        let mut export = source.export().unwrap();
+        let bytes: u64 = export.files().iter().map(|f| f.length).sum();
+        let mut fetch = fetching.begin(ReplicaId(1)).unwrap();
+        assert_eq!(fetch.refused(), None, "nothing refused yet");
+        let mut first = fetch.request();
+        fetch.room_given();
+        assert_eq!(fetch.request(), None, "waiting for an answer, not for room, it waits on");
+        while told.bounds().is_empty() {
+            let request = first.take().or_else(|| fetch.request()).unwrap();
+            let answer = serving_too.serve(&mut *export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
+            assert!(!fetch.take(&answer).unwrap(), "refused, the fetch waits");
+        }
+        assert_eq!(fetch.refused(), Some(bytes), "the export's bytes, by pages {by_pages}");
+        assert_eq!(fetch.refused(), None, "given once");
+        assert_eq!(fetch.request(), None, "it waits for room");
+        behind.set_setting("STORAGE.MAX_BYTES", &number(0_u64)).unwrap();
+        fetch.room_given();
+        let mut next = fetch.request();
+        assert_eq!(next.as_ref().map(|r| r[9]), Some(1_u8), "the manifest asked again at once, by pages {by_pages}");
+        let mut done = false;
+        while !done {
+            let Some(request) = next.take().or_else(|| fetch.request()) else {
+                fetch.waited();
+                continue;
+            };
+            let answer = serving_too.serve(&mut *export, (ReplicaId(2), 7_u64), &request).unwrap().unwrap();
+            done = fetch.take(&answer).unwrap();
+        }
+        assert_eq!(fetch.fetched().unwrap().image(), export.image());
+    }
+}

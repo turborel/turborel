@@ -191,6 +191,17 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
+/// is a warning line of JSON naming the member fetched from, the export's
+/// bytes, the limit that would admit it and SQLSTATE 53100. Regression
+/// test (R-TEST-7). A refused transfer told only of a staged file.
+#[test]
+fn a_transfer_refused_room_is_a_line_of_json() {
+    let change = ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 };
+    let rest = r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#;
+    assert_eq!(line(at(0, 0), &Event::Replica { change }), format!(r#"{{"time":"1970-01-01T00:00:00.000Z",{rest}"#));
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
 /// formats are a line of JSON, naming the encodings and the checksum's
 /// key.
@@ -260,7 +271,10 @@ fn a_servers_events_are_lines_of_json() {
             r#""level":"warning","event":"tls_failed","peer":"10.0.0.1:5000","message":"bad record"}"#,
         ),
         (Event::IndexUnfollowed { index: "T_V".into(), at: 42 }, r#""level":"warning","event":"index_unfollowed","index":"T_V","at":42}"#),
-        (Event::TlsReloaded { certificate: "/etc/c.pem".into() }, r#""level":"info","event":"tls_reloaded","certificate":"/etc/c.pem"}"#),
+        (
+            Event::TlsReloaded { certificate: "/etc/c.pem".into(), ca_digest: "ab12".into() },
+            r#""level":"info","event":"tls_reloaded","certificate":"/etc/c.pem","ca_digest":"ab12"}"#,
+        ),
         (Event::TlsReloadFailed { message: "no key".into() }, r#""level":"warning","event":"tls_reload_failed","message":"no key"}"#),
         (
             Event::LoginFailed { user: "ANN".into(), peer: "local".into(), mechanism: "password".into(), message: "refused".into() },

@@ -124,6 +124,20 @@ fn a_manifests_settings_read_back() {
     assert!(host.settings[0].definition(&host.name, true).unwrap().node);
 }
 
+/// Verifies: [EXTENSION] RULES.md D3521. A plug-in's setting of the node's,
+/// as SCOPE NODE or a host plug-in's makes it, is the owner's to see in
+/// INFORMATION_SCHEMA.SETTINGS, as it may name where the node keeps what
+/// the plug-in reads. One of the database's or a session's is everyone's.
+#[test]
+fn a_plugins_node_setting_is_the_owners_to_see() {
+    use crate::settings::SeenBy;
+    let m = of("SETTING DIR TYPE TEXT SCOPE NODE; SETTING DEPTH TYPE INTEGER; SETTING MODE TYPE SWITCH SCOPE SESSION;").unwrap();
+    let seen: Vec<SeenBy> = m.settings.iter().map(|d| d.definition(&m.name, false).unwrap().seen_by).collect();
+    assert_eq!(seen, [SeenBy::Owner, SeenBy::Everyone, SeenBy::Everyone]);
+    let host = Manifest::parse("NAME h; PROTOCOL 1; EXECUTABLE 'h'; HOST CLOCK C; SETTING EVERY TYPE INTEGER;").unwrap();
+    assert_eq!(host.settings[0].definition(&host.name, true).unwrap().seen_by, SeenBy::Owner);
+}
+
 /// Verifies: [EXTENSION] RULES.md D280, D281. A setting whose clauses do
 /// not fit its type, whose default is not one of its values, declared
 /// twice, a host plug-in's not the node's, or a read setting no built-in

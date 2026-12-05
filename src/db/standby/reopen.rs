@@ -69,8 +69,12 @@ impl Database {
     ///
     /// As `open_files`; SQLCODE -900, SQLSTATE TBR02, if it holds a table
     /// keeping state outside its directory and log, which no state transfer
-    /// carries (RULES.md D57): it is then deposed.
+    /// carries (RULES.md D57): it is then deposed. SQLCODE -910 if its
+    /// member file records a database kept by no group (RULES.md D3670).
     pub fn open_following(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Lsn> {
+        // [EXTENSION] RULES.md D3670. Before its files are looked at, or
+        // cleared below, a directory holding a database kept alone is refused.
+        self.directory_awaited(&**fs, dir, Mode::Follow)?;
         if self.log_lost(fs, dir)? {
             super::import::clear_state_files(&**fs, dir)?;
         }
@@ -179,8 +183,17 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if it was never opened from its files, or serves; as
-    /// `open_following`.
+    /// `open_following`, but SQLCODE -918 (SQLSTATE 53100) as RULES.md
+    /// D3641 words it, naming the limit and what an operator does, if
+    /// STORAGE.MAX_BYTES refused what it wrote.
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
+        // [DESIGN] RULES.md D3641. A try STORAGE.MAX_BYTES refused is told
+        // to logins until a try opens it.
+        self.reopened_in_place().map_err(|refused| self.note_reopen_refused(refused))
+    }
+
+    /// `reopen_in_place`'s work.
+    fn reopened_in_place(&self) -> Result<Lsn> {
         let opening = self.first_opening("is opened again")?;
         self.end_service(&opening, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;

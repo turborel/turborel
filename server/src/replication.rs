@@ -69,7 +69,8 @@ use turborel_replication::{
 
 pub use self::grouped::{GROUPING, Keep, adopt, adopt_named, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
-pub use self::net::{Ask, Asking, Hub, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of};
+pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
+pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
@@ -152,6 +153,10 @@ impl Watch for Telling {
 
     fn installed(&self, at: Lsn) {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
+    }
+
+    fn transfer_refused(&self, from: ReplicaId, bytes: u64, needs: u64) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::TransferRefused { from: from.0, bytes, needs } });
     }
 
     /// The epoch, as the replica opens, which the links show. A

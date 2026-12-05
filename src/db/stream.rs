@@ -302,6 +302,12 @@ impl Drop for Cursor {
 }
 
 impl Cursor {
+    /// Whether its transaction ended, which closed it [X3.135-1986 §8.9
+    /// GR2]. A fetch of it fails then (RULES.md D3680).
+    pub fn ended(&self) -> bool {
+        lock_builtin(&self.rows).is_none()
+    }
+
     /// The next row, or `None` after the last.
     ///
     /// # Errors

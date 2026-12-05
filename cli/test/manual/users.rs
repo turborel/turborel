@@ -7,7 +7,7 @@ use turborel::db::Database;
 use super::{Client, Example, examples};
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485, D2600, D2735, D2743,
-/// D2951, D2987, D3001, D3002, D3062, D3350, D3351, D3382. The examples of the
+/// D2951, D2987, D3001, D3002, D3062, D3350, D3351, D3382, D3523. The examples of the
 /// chapter of users and authentication run as printed, the first by ANN,
 /// which hands the database to BOB, and the limits and default role of a
 /// user and how a user signs in by BOB, who grants ANN USER_ADMIN. ANN, a
@@ -17,7 +17,7 @@ use super::{Client, Example, examples};
 /// another setting, turns the database read only and back, and is refused
 /// the hold. BOB makes ERIN and protects it, and ANN is refused ERIN. With
 /// the node pinning ERIN, BOB is refused its sign-in, its protection and
-/// its drop, and the pin is taken away again. BOB then turns on CAROL's
+/// its drop, sees ERIN pinned in USERS, and the pin is taken away again. BOB then turns on CAROL's
 /// log of statements, whose statements are kept, and reads it (D2980).
 #[test]
 fn the_users_examples_run_as_printed() {

@@ -6,25 +6,30 @@
 //! restart. One that cannot be read is read as its default. The native
 //! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`,
 //! those of a replica's links' TLS in `member_tls.rs`, those of what TLS
-//! offers in `offered.rs`, and a cluster node's in `cluster.rs`.
+//! offers in `offered.rs`, a replica's own in `replica.rs`, and a cluster
+//! node's in `cluster.rs`. Those that name an address, a file or a target
+//! are seen by the owner, and the role that acts on them, alone (RULES.md
+//! D3520).
 
 pub mod cluster;
 pub mod member_tls;
 mod offered;
 mod protocol;
+mod replica;
 pub mod seeding;
 
 use std::num::{NonZeroU32, NonZeroUsize};
 
 use turborel::db::Database;
 use turborel::error::Result;
-use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES};
+use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES, SeenBy};
 use turborel::value::{Decimal, Value};
 use turborel_protocol::{DEFAULT_PORT, MAX_BODY};
 
 pub use member_tls::{REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY};
 pub use offered::{TLS_KEY_EXCHANGE, TLS_LEAST_VERSION};
 pub use protocol::{COMPRESSION_MIN_BYTES, READ_AFTER, read_after};
+pub use replica::replication;
 
 /// Where TCP connections are taken, as hosts or addresses by commas.
 pub const HOST: &str = "SERVER.HOST";
@@ -193,13 +198,21 @@ fn whole(n: usize) -> Value {
 
 /// A setting of the server's, not a session's.
 fn setting(name: &str, kind: Kind, default: Value, effect: Effect, doc: &str) -> Definition {
-    Definition { name: name.into(), kind, default, per_session: false, node: false, effect, doc: doc.into() }
+    Definition { name: name.into(), kind, default, per_session: false, node: false, effect, doc: doc.into(), seen_by: SeenBy::Everyone }
 }
 
 /// A setting of the node's (RULES.md D36, D57). It is never logged, and is
 /// given as the node starts.
 fn node(name: &str, kind: Kind, default: Value, doc: &str) -> Definition {
-    Definition { name: name.into(), kind, default, per_session: false, node: true, effect: Effect::Start, doc: doc.into() }
+    Definition { node: true, effect: Effect::Start, ..setting(name, kind, default, Effect::Start, doc) }
+}
+
+/// \[EXTENSION\] A setting of the node's that names the members of its
+/// group or the nodes of its cluster, or a file or target they are secured
+/// or seeded by, so its value is seen by the owner and a holder of
+/// REPLICATION_ADMIN alone (RULES.md D3520).
+fn addressed(name: &str, kind: Kind, default: Value, doc: &str) -> Definition {
+    Definition { seen_by: SeenBy::Replication, ..node(name, kind, default, doc) }
 }
 
 /// A whole-number setting from `min` to `max`, read as each connection is
@@ -226,47 +239,6 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(node_settings());
     all.extend(protocol::definitions());
     all
-}
-
-/// \[EXTENSION\] The replica's settings (RULES.md D57), the node's own. They
-/// are read as it starts, before its database is opened. They give its
-/// number, the group's members, where it listens, the pace of its ticks,
-/// and the log it retains. How the members' frames are secured is in
-/// `member_tls.rs`, and how a new member is seeded in `seeding.rs`.
-pub fn replication() -> [Definition; 5] {
-    let text = Kind::Text { max: MAX_TEXT };
-    [
-        node(
-            REPLICA,
-            Kind::Integer { min: 0, max: i128::from(u32::MAX) },
-            whole(0),
-            "This node's number among the members of its database's replica group. Zero means the database is not replicated.",
-        ),
-        node(
-            MEMBERS,
-            text.clone(),
-            Value::Char(String::new().into()),
-            "The members of the replica group, each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.",
-        ),
-        node(
-            LISTEN,
-            text,
-            Value::Char(String::new().into()),
-            "The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.",
-        ),
-        node(
-            TICK_MS,
-            Kind::Integer { min: MIN_TICK_MS, max: MOST_TICK_MS },
-            whole(DEFAULT_TICK_MS),
-            "The milliseconds between the ticks of the replica's consensus, in which its heartbeats, the timeouts of its view changes and the silence after which a link between members is dropped count.",
-        ),
-        node(
-            RETAIN_BYTES,
-            Kind::Integer { min: 0, max: i128::from(i64::MAX) },
-            whole(DEFAULT_RETAIN_BYTES),
-            "The bytes of the group's log the replica keeps before its database's last checkpoint at least, held to an eighth of its STORAGE.MAX_BYTES under a limit. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
-        ),
-    ]
 }
 
 /// The node's settings, those of `replication`, of its links' TLS and of
@@ -315,30 +287,29 @@ fn kept_alive() -> [Definition; 3] {
     ]
 }
 
+/// \[EXTENSION\] A file of TLS's, one of the operator's settings, taken
+/// again for the connections after a change. It names a file, so its value
+/// is seen by the owner and a holder of OPERATOR alone (RULES.md D3520).
+fn tls_file(name: &str, doc: &str) -> Definition {
+    let file = setting(name, Kind::Text { max: MAX_TEXT }, Value::Char(String::new().into()), Effect::Connection, doc);
+    Definition { seen_by: SeenBy::Operator, ..file }
+}
+
+/// \[EXTENSION\] A setting read as the server starts that names where it
+/// listens, an address or a file, so its value is the owner's alone to
+/// see (RULES.md D3520).
+fn listened((name, kind, default): (&str, Kind, Value), doc: &str) -> Definition {
+    Definition { seen_by: SeenBy::Owner, ..setting(name, kind, default, Effect::Start, doc) }
+}
+
 /// TLS's files and what clients prove themselves by, read as each connection
 /// is secured or authenticated, a change taken for those after (`tls.rs`).
 fn proofs() -> [Definition; 4] {
-    let text = Kind::Text { max: MAX_TEXT };
     [
-        setting(
-            TLS_CERTIFICATE,
-            text.clone(),
-            Value::Char(String::new().into()),
-            Effect::Connection,
-            "The PEM file of the server's certificate chain, taken again for the connections after a change.",
-        ),
-        setting(
-            TLS_KEY,
-            text.clone(),
-            Value::Char(String::new().into()),
-            Effect::Connection,
-            "The PEM file of the server's private key, taken again for the connections after a change.",
-        ),
-        setting(
+        tls_file(TLS_CERTIFICATE, "The PEM file of the server's certificate chain, taken again for the connections after a change."),
+        tls_file(TLS_KEY, "The PEM file of the server's private key, taken again for the connections after a change."),
+        tls_file(
             TLS_CLIENT_CA,
-            text,
-            Value::Char(String::new().into()),
-            Effect::Connection,
             "The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty. SIGHUP takes it again from the configuration file if the file names it.",
         ),
         setting(
@@ -356,21 +327,12 @@ fn proofs() -> [Definition; 4] {
 fn started() -> [Definition; 6] {
     let text = Kind::Text { max: MAX_TEXT };
     [
-        setting(
-            HOST,
-            text.clone(),
-            Value::Char(DEFAULT_HOST.into()),
-            Effect::Start,
-            "Hosts or addresses, by commas, where TCP connections are taken.",
-        ),
-        setting(
-            PORT,
-            Kind::Integer { min: 0, max: i128::from(u16::MAX) },
-            whole(usize::from(DEFAULT_PORT)),
-            Effect::Start,
+        listened((HOST, text.clone(), Value::Char(DEFAULT_HOST.into())), "Hosts or addresses, by commas, where TCP connections are taken."),
+        listened(
+            (PORT, Kind::Integer { min: 0, max: i128::from(u16::MAX) }, whole(usize::from(DEFAULT_PORT))),
             "The TCP port connections are taken at.",
         ),
-        setting(SOCKET, text, Value::Char(String::new().into()), Effect::Start, "The Unix socket or named pipe taken at, unless empty."),
+        listened((SOCKET, text, Value::Char(String::new().into())), "The Unix socket or named pipe taken at, unless empty."),
         setting(
             TLS,
             Kind::Choice(TLS_MODES),
