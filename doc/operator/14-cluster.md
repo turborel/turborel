@@ -165,13 +165,13 @@ A column a node cannot know is NULL. A log node knows no page node or
 checkpoint, a page node no writer, claim or view, and a page node reads
 the log from whichever log node answers, so it shows no primary.
 
-STATE is SERVING when the range takes writes. On a log node a writer
-has claimed it and the group has a primary, and on a page node it is
+STATE is SERVING when the range takes writes. On a log node a writer's
+claim of it is committed in its group, and on a page node it is
 open and followed. It is CLAIMING while a compute node claims its range
 and follows the log to its claim, before it writes. It is WAITING while
 a compute node waits to try again after its log failed, while a page
-node has not yet opened the range, and while a log node knows no writer
-or no primary for it. It is FENCED when a compute node finds another
+node has not yet opened the range, and while a log node knows no claim
+of it. It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
 writer's. A compute node so fenced stops.
 

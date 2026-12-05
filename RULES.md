@@ -42766,9 +42766,11 @@ node's one range for every node it deals with.
 
 A log node shows each group it holds, with the claim in force and its
 writer's address and the log committed, as its member's status tells,
-and the primary and view its group's watch kept (D3553). It knows no
-page node or checkpoint. A range serves there once a writer claimed it
-and a primary is known, and waits before. A page node shows each range
+and the primary and view its member serves in as primary, or else the
+view its group's watch kept (D3553). A group starts in view 0 and enters
+no view, so a backup knows a view only once one changes. It knows no
+page node or checkpoint. A range serves there once its group committed
+a writer's claim, which a primary did, and waits before. A page node shows each range
 it keeps, itself as its page node, the newest checkpoint its store keeps
 and the position it replayed through. It serves once opened and waits
 before. It knows no writer or claim, and reads the log from whichever

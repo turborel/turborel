@@ -63,10 +63,18 @@ fn owned(db: &Database) {
     db.set_owner("OWNER").unwrap();
 }
 
-/// The one value the query `sql` gives as `user` on `db`, if it runs.
-fn single(db: &Database, user: &str, sql: &str) -> Option<String> {
-    let mut cursor = db.session(user).open_cursor(sql).ok()?;
-    cursor.fetch().ok()?.and_then(|row| row.first().map(ToString::to_string))
+/// The rows the query `sql` gives as OWNER on `db`, each its values
+/// apart by commas, or the error it fails with.
+fn table(db: &Database, sql: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut cursor = match db.session("OWNER").open_cursor(sql) {
+        Ok(cursor) => cursor,
+        Err(e) => return vec![e.to_string()],
+    };
+    while let Ok(Some(row)) = cursor.fetch() {
+        found.push(row.iter().map(ToString::to_string).collect::<Vec<_>>().join(","));
+    }
+    found
 }
 
 /// Whether `done` comes true within thirty seconds.
@@ -104,13 +112,19 @@ fn the_cluster_examples_run_as_printed() {
     let page_db = configured(&[(ROLE, PAGES), (LISTEN, &listen), (LOG_NODES, &log_nodes)]);
     release(held[3]);
     let pages = started(page_db, Some(&scratch.path("pages")), &runtime);
+    owned(&pages.db);
+    let open = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE STATE = 'SERVING'";
+    assert!(eventually(|| table(&pages.db, open) == ["1"]), "the page node opens range 1");
     let given = [(ROLE, COMPUTE), (ADDRESS, COMPUTE_ADDRESS), (LOG_NODES, log_nodes.as_str()), (PAGE_NODES, listen.as_str())];
     let compute = started(configured(&given), None, &runtime);
     owned(&compute.db);
-    owned(&logs[0].db);
+    for log in &logs {
+        owned(&log.db);
+    }
     let log_db = &logs[0].db;
-    let settled = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE STATE = 'SERVING'";
-    assert!(eventually(|| single(log_db, "OWNER", settled).as_deref() == Some("1")), "log node 1 knows the writer");
+    let per_node = "SELECT RANGE_ID, STATE, CLAIM_EPOCH, LOG_POSITION FROM INFORMATION_SCHEMA.CLUSTER_RANGES";
+    let settled = eventually(|| table(log_db, open) == ["1"]);
+    assert!(settled, "log node 1 knows the writer: {:?}", logs.iter().map(|log| table(&log.db, per_node)).collect::<Vec<_>>());
 
     let page = "operator/14-cluster.md";
     let all = examples(page);

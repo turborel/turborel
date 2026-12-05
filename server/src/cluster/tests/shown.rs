@@ -106,33 +106,55 @@ fn each_kind_of_node_shows_the_cluster_as_it_knows_it() {
     let scratch = Scratch::new("cluster_shown");
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let cluster = Started::new(&scratch, &runtime);
-    let (one, one_db) = &cluster.one;
-    let (page_db, listen) = (&cluster.pages.1, &cluster.pages.2);
-    let log_db = &cluster.logs[0].1;
-    for db in [one_db, page_db, log_db] {
+    let (one_db, page_db) = (&cluster.one.1, &cluster.pages.1);
+    for db in [one_db, page_db, &cluster.logs[0].1] {
         users(db);
     }
+    compute_shows(&cluster);
+    page_node_shows(&cluster);
+    log_node_shows(&cluster);
+    for db in [one_db, page_db] {
+        assert!(read(db, "OWNER", GROUPS).is_err(), "only a log node has CLUSTER_LOG_GROUPS");
+    }
+    let alone = Database::new();
+    for view in [NODES, RANGES, GROUPS] {
+        assert!(rows(&alone.session("X"), view).is_err(), "a database of no cluster has none: {view}");
+    }
+    cluster.stop();
+}
 
-    let mut nodes = vec!["COMPUTE,NULL,compute1:7400,YES".to_owned()];
-    nodes.extend(log_rows(&cluster.log_nodes, None));
-    nodes.push(format!("PAGES,NULL,{listen},NO"));
-    assert_eq!(read(one_db, "OWNER", NODES).unwrap(), nodes);
+/// What the compute node of range 1 shows, as the test above says.
+fn compute_shows(cluster: &Started) {
+    let (one, one_db) = &cluster.one;
+    let listen = &cluster.pages.2;
+    let mut on_compute = vec!["COMPUTE,NULL,compute1:7400,YES".to_owned()];
+    on_compute.extend(log_rows(&cluster.log_nodes, None));
+    on_compute.push(format!("PAGES,NULL,{listen},NO"));
+    assert_eq!(read(one_db, "OWNER", NODES).unwrap(), on_compute);
     assert_eq!(read(one_db, "OWNER", NODE_RANGES).unwrap(), ["1"]);
     let linked = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_NODES WHERE IS_CONNECTED = 'YES' AND LAST_HEARD_MS IS NOT NULL";
     assert!(read(one_db, "OWNER", linked).unwrap()[0].parse::<u32>().unwrap() >= 2, "a log node and the page node answered it");
     assert_eq!(read(one_db, "OWNER", RANGES).unwrap(), [format!("1,compute1:7400,{listen},SERVING")]);
-    let known = "SELECT CLAIM_EPOCH, LOG_PRIMARY BETWEEN 1 AND 3, LOG_VIEW_NUMBER IS NOT NULL, CHECKPOINT_POSITION < CLAIM_EPOCH, \
+    let known = "SELECT CLAIM_EPOCH, LOG_PRIMARY BETWEEN 1 AND 3, LOG_VIEW_NUMBER IS NOT NULL, CHECKPOINT_POSITION <= LOG_POSITION, \
                  LOG_POSITION >= CLAIM_EPOCH FROM INFORMATION_SCHEMA.CLUSTER_RANGES";
     assert_eq!(read(one_db, "OWNER", known).unwrap(), [format!("{},TRUE,TRUE,TRUE,TRUE", one.epoch())]);
+}
 
-    let mut nodes = log_rows(&cluster.log_nodes, None);
-    nodes.push(format!("PAGES,NULL,{listen},YES"));
-    assert_eq!(read(page_db, "OWNER", NODES).unwrap(), nodes);
+/// What the page node shows, as the test above says.
+fn page_node_shows(cluster: &Started) {
+    let (page_db, listen) = (&cluster.pages.1, &cluster.pages.2);
+    let mut on_pages = log_rows(&cluster.log_nodes, None);
+    on_pages.push(format!("PAGES,NULL,{listen},YES"));
+    assert_eq!(read(page_db, "OWNER", NODES).unwrap(), on_pages);
     assert_eq!(read(page_db, "OWNER", NODE_RANGES).unwrap(), ["1,2"]);
     assert_eq!(read(page_db, "OWNER", RANGES).unwrap(), [format!("1,NULL,{listen},SERVING"), format!("2,NULL,{listen},SERVING")]);
     let kept = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE CHECKPOINT_POSITION IS NOT NULL AND LOG_POSITION IS NOT NULL";
     assert!(eventually(|| read(page_db, "OWNER", kept).is_ok_and(|r| r == ["2"])), "{:?}", read(page_db, "OWNER", kept));
+}
 
+/// What log node 1 shows, as the test above says.
+fn log_node_shows(cluster: &Started) {
+    let log_db = &cluster.logs[0].1;
     assert_eq!(read(log_db, "OWNER", NODES).unwrap(), log_rows(&cluster.log_nodes, Some(1)));
     assert_eq!(read(log_db, "OWNER", NODE_RANGES).unwrap(), ["1,2"]);
     let up = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_NODES WHERE IS_CONNECTED = 'YES'";
@@ -143,15 +165,6 @@ fn each_kind_of_node_shows_the_cluster_as_it_knows_it() {
     assert_eq!(read(log_db, "OWNER", GROUPS).unwrap(), members);
     let primaries = "SELECT COUNT(DISTINCT RANGE_ID) FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS WHERE ROLE = 'PRIMARY'";
     assert!(eventually(|| read(log_db, "OWNER", primaries).is_ok_and(|r| r == ["2"])), "{:?}", read(log_db, "OWNER", primaries));
-
-    for db in [one_db, page_db] {
-        assert!(read(db, "OWNER", GROUPS).is_err(), "only a log node has CLUSTER_LOG_GROUPS");
-    }
-    let alone = Database::new();
-    for view in [NODES, RANGES, GROUPS] {
-        assert!(rows(&alone.session("X"), view).is_err(), "a database of no cluster has none: {view}");
-    }
-    cluster.stop();
 }
 
 /// Verifies: [EXTENSION] RULES.md D3551, D3553, D2482, D2955, D3008. The

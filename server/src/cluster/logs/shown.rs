@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use turborel_replication::driver::Watch;
-use turborel_replication::{Configuration, Lsn, Record, ReplicaEvent};
+use turborel_replication::{Configuration, Lsn, Record, ReplicaEvent, ReplicaId};
 
 use super::super::shown::{Cluster, GroupRow, NodeRow, RangeRow, SERVING, WAITING, past_zero};
 use super::{Groups, Held};
@@ -42,6 +42,16 @@ impl Watch for GroupWatch {
     }
 }
 
+impl Held {
+    /// The view its member knows and that view's primary. A member serving
+    /// as primary knows its own view. A group that starts in view 0 enters
+    /// no view, so a backup knows one only once a view changes.
+    fn view(&self) -> Option<(u64, ReplicaId)> {
+        let serving = self.member.driver().serving();
+        serving.map(|view| (view, self.links.me())).or_else(|| self.links.view())
+    }
+}
+
 impl Groups {
     /// The groups held, each with its member, in the order of their ranges.
     fn all_held(&self) -> Vec<(u64, Arc<Held>)> {
@@ -55,7 +65,7 @@ impl Cluster for Groups {
         let held = self.all_held();
         let ranges: Vec<u64> = held.iter().map(|(group, _)| *group).collect();
         let (me, nodes) = &self.config.members;
-        let row = |(&id, address): (&turborel_replication::ReplicaId, &String)| {
+        let row = |(&id, address): (&ReplicaId, &String)| {
             // Linked to it in each group, so up if any link is.
             let link = held.iter().fold(LinkSeen::default(), |seen, (_, h)| seen.and(h.links.seen(id)));
             NodeRow { kind: LOG, number: Some(id.0), address: address.clone(), is_self: id == *me, link, ranges: ranges.clone() }
@@ -66,11 +76,11 @@ impl Cluster for Groups {
     fn ranges(&self) -> Vec<RangeRow> {
         let row = |(group, held): (u64, Arc<Held>)| {
             let status = held.member.status();
-            let view = held.links.view();
+            let view = held.view();
             let claim = past_zero(status.epoch);
-            // A range serves once a writer claimed it and a primary of its
-            // group is known to take the writer's appends.
-            let state = if claim.is_some() && view.is_some() { SERVING } else { WAITING };
+            // A claim is known here once its group committed it, which a
+            // primary did, so the range has a writer and a primary.
+            let state = if claim.is_some() { SERVING } else { WAITING };
             RangeRow {
                 range: group,
                 writer: Some(status.leader).filter(|leader| !leader.is_empty()),
@@ -90,7 +100,7 @@ impl Cluster for Groups {
         let mut rows = Vec::new();
         for (group, held) in self.all_held() {
             let (links, driver) = (&held.links, held.member.driver());
-            let (me, view, epoch, lags) = (links.me(), links.view(), links.epoch(), driver.lags());
+            let (me, view, epoch, lags) = (links.me(), held.view(), links.epoch(), driver.lags());
             let confirmed = driver.confirmed_view().is_some();
             for (member, _) in links.members() {
                 let is_me = member == me;
