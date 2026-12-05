@@ -203,6 +203,7 @@ impl LogMember {
             dir: files.dir.clone(),
             members: files.members.clone(),
             new: false,
+            base: files.base,
             retain_bytes: files.retain_bytes,
         };
         Arc::new(move || {
@@ -210,7 +211,7 @@ impl LogMember {
             let (configuration, me) = (&files.members.0, files.members.1);
             let consensus: Box<dyn Consensus> =
                 Box::new(Vr::restart(configuration, me, VrOptions::default(), recovered.clone(), crate::nonce())?);
-            let journal: Box<dyn crate::Journal> = Box::new(journal);
+            let journal: Box<dyn Journal> = Box::new(journal);
             Ok((consensus, journal, recovered))
         })
     }
