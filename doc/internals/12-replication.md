@@ -112,7 +112,7 @@ kept, so a member made again after its whole group stopped at once
 knows its view without asking the others (D3500). The retentions written
 after that record and before the last stay past the cut, so a journal
 opened again reads them behind where it then knows it begins. Each
-tells nothing, as nothing begins the log again before where it was let
+tells nothing, as nothing begins the log again before where it lets it
 go, and the journal holds every record its last retention kept (D3800).
 
 A driver also tells the other members the room its database's files

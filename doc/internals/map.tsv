@@ -904,6 +904,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3671	b255955acafb91d2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3672	6717eb8a2fca60f1	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D38	2274628ff1bacfe1	
+12-replication	decision	D3800	0000000000000000	
+12-replication	decision	D3801	0000000000000000	
+12-replication	decision	D3802	0000000000000000	
+12-replication	decision	D3804	0000000000000000	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	dfa75bb7172cc318	
