@@ -124,9 +124,13 @@ impl<S: Read + Write> Connection<S> {
     /// # Errors
     ///
     /// A connection failure if `query-attributes` was not granted, for
-    /// attributes not none.
+    /// attributes not none, or if they are past their bounds, nothing sent
+    /// and the connection kept (RULES.md D3532).
     pub fn set_query_attributes(&mut self, attributes: Attributes) -> Result<()> {
         self.needs(attributes.is_empty(), QUERY_ATTRIBUTES)?;
+        if !turborel_protocol::attributes_bounded(&attributes) {
+            return Err(failed(&crate::told::unbounded("query")));
+        }
         self.told.attributes = attributes;
         Ok(())
     }

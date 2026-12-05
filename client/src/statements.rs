@@ -4,11 +4,13 @@
 //! and its rows read a batch at a time, as often as asked. Granted
 //! `cursors`, a statement has several cursors open at once, each numbered
 //! by the caller. Granted `describe`, a statement or an open cursor is described again
-//! (RULES.md D188).
+//! (RULES.md D188). Granted `scroll`, a cursor is opened scrollable, and
+//! moved by any orientation (RULES.md D3533).
 
 use std::io::{Read, Write};
 
 use turborel::catalog::QualifiedName;
+pub use turborel::db::Orientation;
 use turborel::params::{DynamicParameter, ParameterType};
 use turborel::storage::Row;
 use turborel::value::Value;
@@ -66,7 +68,9 @@ impl Statement {
 pub struct Batch {
     /// The rows.
     pub rows: Vec<Row>,
-    /// Whether the cursor has more, which `fetch` reads. It is closed if not.
+    /// Whether the cursor has more, which `fetch` reads. It is closed if
+    /// not, but a scrollable cursor, which stays open until it is closed.
+    /// Of that, it says whether the last move found a row.
     pub more: bool,
 }
 
@@ -79,7 +83,7 @@ pub(crate) fn execute_request(
     rows: u32,
     (ends, attributes): (bool, Attributes),
 ) -> Request {
-    Request::Execute { statement: statement.number, cursor, values: values.to_vec(), rows, ends, attributes }
+    Request::Execute { statement: statement.number, cursor, values: values.to_vec(), rows, ends, attributes, scroll: false }
 }
 
 impl<S: Read + Write> Connection<S> {
@@ -224,7 +228,46 @@ impl<S: Read + Write> Connection<S> {
     /// As `fetch`'s.
     pub fn fetch_numbered(&mut self, (statement, cursor): (&Statement, u32), rows: u32) -> Result<Batch> {
         self.needs(cursor == 0, turborel_protocol::capability::CURSORS)?;
-        self.send(&Request::Fetch { statement: statement.number, cursor, rows })?;
+        self.send(&Request::Fetch { statement: statement.number, cursor, rows, orientation: Orientation::Next })?;
+        let (fetched, more) = self.rows()?;
+        Ok(Batch { rows: fetched, more })
+    }
+
+    /// \[EXTENSION\] Opens the cursor numbered `at.1` of the statement
+    /// `at.0`, a query, scrollable, with `values` (RULES.md D3533). It gives
+    /// at most `rows` of its rows from the first, all if 0. It stays open
+    /// past its last row until `close_numbered`, and under autocommit,
+    /// granted `fetch-ends`, its transaction ends as it is closed.
+    ///
+    /// # Errors
+    ///
+    /// As `open_cursor_numbered`'s. A connection failure if `scroll` was
+    /// not granted, with nothing sent.
+    pub fn open_scrollable(&mut self, (statement, cursor): (&Statement, u32), values: &[Value], rows: u32) -> Result<Batch> {
+        self.needs(false, turborel_protocol::capability::SCROLL)?;
+        self.needs(cursor == 0, turborel_protocol::capability::CURSORS)?;
+        let ends = self.autocommit && self.told.granted.has(turborel_protocol::capability::FETCH_ENDS);
+        let (statement, values, attributes) = (statement.number, values.to_vec(), self.told.attributes());
+        self.send(&Request::Execute { statement, cursor, values, rows, ends, attributes, scroll: true })?;
+        let (fetched, more) = self.rows()?;
+        Ok(Batch { rows: fetched, more })
+    }
+
+    /// \[EXTENSION\] [ISO/IEC 9075:1992 §13.3] At most `rows` rows of the
+    /// scrollable cursor numbered `at.1` of the statement `at.0`, all if 0.
+    /// The first is the row `to` moves it to, and each after it the next
+    /// (RULES.md D3533). None come where a move finds no row, before the
+    /// first or after the last, and the cursor stays open.
+    ///
+    /// # Errors
+    ///
+    /// The server's, 24000 if the cursor is not open, 42000 if it is not
+    /// scrollable and `to` is not NEXT. A connection failure if `scroll`
+    /// was not granted, for `to` not NEXT, with nothing sent.
+    pub fn fetch_scrolled(&mut self, (statement, cursor): (&Statement, u32), to: Orientation, rows: u32) -> Result<Batch> {
+        self.needs(to == Orientation::Next, turborel_protocol::capability::SCROLL)?;
+        self.needs(cursor == 0, turborel_protocol::capability::CURSORS)?;
+        self.send(&Request::Fetch { statement: statement.number, cursor, rows, orientation: to })?;
         let (fetched, more) = self.rows()?;
         Ok(Batch { rows: fetched, more })
     }

@@ -99,7 +99,9 @@ A setting that cannot be read, a service file that cannot be read or
 has no section of the name, and settings that name no user are refused
 with SQLSTATE 08001. `application_name` is sent as the connection
 attribute `application`, which the database's owner sees in
-INFORMATION_SCHEMA.CONNECTIONS and CONNECTION_ATTRIBUTES.
+INFORMATION_SCHEMA.CONNECTIONS and CONNECTION_ATTRIBUTES. One longer
+than an attribute's value may be, 1024 bytes, is refused with SQLSTATE
+08001 before any connection is made.
 
 ### The connection URI
 
@@ -237,6 +239,12 @@ for each request, so it gives it once too, and the program tries again
 only when its operator says. A server may write its refusal before it
 reads the client's Hello, and the client reads it even when the Hello
 could not be sent ([The Protocol](05-protocol.md#a-refusal-before-hello)).
+
+Connecting again never replays a statement. A commit that failed with
+SQLSTATE 08007 is in doubt and may have committed, so neither the
+connect nor a pool runs it again on the next host or the same one. The
+program decides, once it has looked whether the transaction's changes
+stand ([The Client Library](03-library.md#running-statements)).
 
 `target` asks for a role ([Replication](../operator/09-replication.md)).
 `read-write` keeps a server that takes changes, which is a server alone,

@@ -67,9 +67,9 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08001 | Connection exception: the client cannot connect |
 | 08002 | Connection exception: connection name in use |
 | 08003 | Connection exception: connection does not exist |
-| 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT |
+| 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT, a client in the clear where the server takes TCP over TLS alone, a protocol version other than 1, or a database the Hello names that the server does not serve or is closing |
 | 08006 | Connection exception: connection failure |
-| 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced, or a replica's journal write of it failed after it may have reached the disk; decided when the database is opened again from its log |
+| 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced, or a replica's journal write of it failed after it may have reached the disk; decided when the database is opened again from its log; a client never runs the commit again on its own, and the application decides |
 | 08T01 | Connection exception: refused, not to be retried, as the node's operator holds the database REFUSED; its message is the operator's, and a client tries no other host |
 | 08T02 | Connection exception: refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; made again once it is open, which a client does on its own within its connect timeout |
 | 08T03 | Connection exception: sent on, as the node of a cluster that took the connection does not write the range it names, or as no range holds a key after a step was sent on as far as it may go; a connection's detail is the host and port of the node that writes the range, which a client connects to next *(extension)* |

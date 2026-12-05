@@ -117,7 +117,7 @@ fn prepared_statements_are_refused_saying_why() {
     assert_eq!(state(&c.open_cursor(&query, &[int(0)], 1).unwrap_err()).0, "24000", "open");
     let mut raw = server.raw();
     raw.hello("X");
-    raw.send(&Request::Execute { statement: 9, values: vec![], rows: 0, ends: false, cursor: 0, attributes: Vec::new() });
+    raw.send(&Request::Execute { statement: 9, values: vec![], rows: 0, ends: false, cursor: 0, attributes: Vec::new(), scroll: false });
     let Some(Reply::Error(unknown)) = raw.receive() else { panic!("no error") };
     assert_eq!(state(&unknown), ("26000", -921));
     raw.send(&Request::Deallocate { statement: 9 });
@@ -127,7 +127,7 @@ fn prepared_statements_are_refused_saying_why() {
     }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT K FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { statement: 1, .. })));
-    raw.send(&Request::Execute { statement: 1, values: vec![], rows: 1, ends: false, cursor: 0, attributes: Vec::new() });
+    raw.send(&Request::Execute { statement: 1, values: vec![], rows: 1, ends: false, cursor: 0, attributes: Vec::new(), scroll: false });
     assert!(matches!(raw.receive(), Some(Reply::Rows(_))), "no Description: Prepared gave the columns");
     assert!(matches!(raw.receive(), Some(Reply::Suspended)));
     raw.send(&Request::Deallocate { statement: 1 });
@@ -200,7 +200,7 @@ fn requests_are_answered_in_order() {
     raw.hello("X");
     let batch = [
         Request::Prepare { statement: 7, sql: "SELECT K FROM T WHERE K = ?".into() },
-        Request::Execute { statement: 7, values: vec![int(2)], rows: 0, ends: false, cursor: 0, attributes: Vec::new() },
+        Request::Execute { statement: 7, values: vec![int(2)], rows: 0, ends: false, cursor: 0, attributes: Vec::new(), scroll: false },
         Request::Query { sql: "SELECT COUNT(*) FROM T".into(), ends: false, attributes: Vec::new(), multi: false },
         Request::Prepare { statement: 8, sql: "SELECT K FROM T".into() },
         Request::Prepare { statement: 7, sql: "SELECT K FROM T".into() },
@@ -252,7 +252,7 @@ fn a_request_may_end_its_transaction_with_its_statement() {
     }
     raw.send(&Request::Prepare { statement: 1, sql: "SELECT COUNT(*) FROM T".into() });
     assert!(matches!(raw.receive(), Some(Reply::Prepared { .. })));
-    raw.send(&Request::Execute { statement: 1, values: vec![], rows: 0, ends: true, cursor: 0, attributes: Vec::new() });
+    raw.send(&Request::Execute { statement: 1, values: vec![], rows: 0, ends: true, cursor: 0, attributes: Vec::new(), scroll: false });
     {
         let Some(Reply::Rows(r)) = raw.receive() else { panic!("rolled back") };
         assert_eq!(r[0][0].to_string(), "4", "rolled back");

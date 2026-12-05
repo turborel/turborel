@@ -91,6 +91,11 @@ pub const DATABASE: &str = "database";
 /// fails the login (RULES.md D2605).
 pub const ROLE: &str = "role";
 
+/// \[EXTENSION\] A query's cursor opened scrollable by Execute, and a
+/// Fetch that moves it as its orientation says, NEXT, PRIOR, FIRST, LAST,
+/// ABSOLUTE or RELATIVE [ISO/IEC 9075:1992 §13.3] (RULES.md D3533).
+pub const SCROLL: &str = "scroll";
+
 /// \[EXTENSION\] Hello names the range of a cluster the session is of, in
 /// its attribute `RANGE_ATTRIBUTE`. A node of the cluster that does not
 /// write that range refuses the connection with SQLSTATE 08T03, the
@@ -104,7 +109,7 @@ pub const RANGE: &str = "range";
 pub const RANGE_ATTRIBUTE: &str = "range";
 
 /// Every capability of version 1, in the order of their bits.
-pub const ALL: [&str; 25] = [
+pub const ALL: [&str; 26] = [
     NOTICES,
     STATUS,
     DIAGNOSTICS,
@@ -129,6 +134,7 @@ pub const ALL: [&str; 25] = [
     COLUMNS,
     DATABASE,
     ROLE,
+    SCROLL,
     RANGE,
 ];
 
