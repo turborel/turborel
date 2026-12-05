@@ -373,3 +373,5 @@ pub(in crate::db) const CLOSE_DATABASE: Command = command("CLOSE DATABASE", -42)
 pub(in crate::db) const CREATE_DATABASE_COPY: Command = command("CREATE DATABASE COPY", -43);
 /// \[EXTENSION\] DROP DATABASE COPY (RULES.md D1543).
 pub(in crate::db) const DROP_DATABASE_COPY: Command = command("DROP DATABASE COPY", -44);
+/// \[EXTENSION\] COMMENT ON (RULES.md D3580), past the copies'.
+pub(in crate::db) const COMMENT: Command = command("COMMENT", -45);

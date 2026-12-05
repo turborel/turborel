@@ -191,6 +191,17 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
+/// is a warning line of JSON naming the member fetched from, the export's
+/// bytes, the limit that would admit it and SQLSTATE 53100. Regression
+/// test (R-TEST-7). A refused transfer told only of a staged file.
+#[test]
+fn a_transfer_refused_room_is_a_line_of_json() {
+    let change = ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 };
+    let rest = r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#;
+    assert_eq!(line(at(0, 0), &Event::Replica { change }), format!(r#"{{"time":"1970-01-01T00:00:00.000Z",{rest}"#));
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
 /// formats are a line of JSON, naming the encodings and the checksum's
 /// key.

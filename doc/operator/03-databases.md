@@ -542,8 +542,9 @@ The files the database grows on its own stay within the limit too.
 - A state transfer's staged files count as they are written, with room
   for the install's copy of every byte staged, a plug-in's transfer as
   much as a built-in one. A fetch refused room lets what it staged go,
-  waits, and begins again, so a member waits for room rather than
-  stopping ([Replication](09-replication.md)).
+  waits, and begins again, at once as the limit is raised, so a member
+  waits for room rather than stopping. A `transfer_refused` event gives
+  the limit that would admit it ([Replication](09-replication.md)).
 - On a cluster's log node, each range's journal and staging in
   `cluster/` count as written, and an append the limit leaves no room
   for is refused with SQLSTATE 53100, none of it taken

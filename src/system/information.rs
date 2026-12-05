@@ -19,6 +19,10 @@
 //! §5.71], before AND tests the catalog. The owner of a schema is tested by
 //! CURRENT_USER where COLUMNS wrote USER, which is the same [ISO/IEC
 //! 9075:1992 §6.2 SR3].
+//!
+//! \[EXTENSION\] RULES.md D3585 Each view that lists an object a remark
+//! may be on ends with the column REMARKS, the remark COMMENT ON set on
+//! the row's object, read from DEFINITION_SCHEMA.REMARKS, or null.
 
 mod composites;
 mod conformance;
@@ -41,13 +45,14 @@ mod xml_schemas;
 use std::sync::OnceLock;
 
 use super::{Seen, SystemTable, catalog_name, identifier};
-use crate::catalog::{ColumnDesc, QualifiedName};
+use crate::catalog::{ColumnDesc, CommentKey, CommentKind, QualifiedName};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Map;
 use crate::storage::Row;
 
 /// [ISO/IEC 9075:1992 §21.2.2] INFORMATION_SCHEMA_CATALOG_NAME. Its one
-/// row is the name of the catalog in which the Information Schema resides.
+/// row is the name of the catalog in which the Information Schema resides,
+/// and \[EXTENSION\] the remark COMMENT ON DATABASE set (RULES.md D3585).
 pub(super) struct CatalogName;
 
 impl SystemTable for CatalogName {
@@ -55,10 +60,11 @@ impl SystemTable for CatalogName {
         "INFORMATION_SCHEMA_CATALOG_NAME"
     }
     fn columns(&self) -> Vec<ColumnDesc> {
-        vec![identifier("CATALOG_NAME", true)]
+        vec![identifier("CATALOG_NAME", true), super::remarks_column()]
     }
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        Ok(vec![vec![catalog_name(seen)]])
+        let database = CommentKey::of(CommentKind::Database, QualifiedName { auth: String::new(), ident: String::new() });
+        Ok(vec![vec![catalog_name(seen), super::remark(seen, &database)]])
     }
 }
 

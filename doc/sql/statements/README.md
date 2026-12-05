@@ -25,6 +25,7 @@ One reference page for each statement, in alphabetical order.
 - [CASE (statement)](case-statement.md): run the statements of the first WHEN that holds
 - [CLOSE](close.md): close a cursor *(in a program)*
 - [CLOSE DATABASE](close-database.md): close a database the server serves beside its default *(extension)*
+- [COMMENT](comment.md): set or take away the remark on a named object *(extension)*
 - [COMMIT](commit.md): end a transaction, keeping its changes
 - [CONNECT](connect.md): connect to a server *(in the client)*
 - [COPY DESCRIPTOR](copy-descriptor.md): copy a descriptor area, or an item's fields, to a PTF descriptor area *(in a component procedure)*

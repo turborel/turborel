@@ -25,6 +25,7 @@ pub struct TableName {
 }
 
 mod alter;
+mod comment;
 mod composite;
 mod connection;
 mod contents;
@@ -72,6 +73,7 @@ mod window;
 mod xml;
 
 pub use alter::AlterAction;
+pub use comment::{CommentObject, CommentStatement};
 pub use composite::{Composite, ValueOrder};
 pub use connection::{ConnectionStatement, Disconnected, ServedStatement};
 pub use contents::{AsSubquery, LikeClause};

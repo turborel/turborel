@@ -131,6 +131,7 @@ pub(super) fn newest() -> [&'static [Mutation]; 34] {
         &super::storage_bounds::STORAGE_BOUNDS,
         &super::outside_bounds::OUTSIDE_BOUNDS,
         &super::specific_names::SPECIFIC_NAMES,
+        &super::remarks::REMARKS,
         &super::node_tls::NODE_TLS,
         &super::cluster_views::CLUSTER_VIEWS,
         &super::layout_seen::LAYOUT_SEEN,
