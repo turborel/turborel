@@ -294,7 +294,10 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Refused(Refusal::NoGroup)
         | Answer::Refused(Refusal::NotPrimary(_))
         | Answer::Refused(Refusal::Failed(_))
-        | Answer::Refused(Refusal::Full(_)) => false,
+        | Answer::Refused(Refusal::Full(_))
+        // Any node refuses a range a certificate does not bind, its role
+        // apart (RULES.md D3590).
+        | Answer::Refused(Refusal::Unbound(_)) => false,
     }
 }
 
