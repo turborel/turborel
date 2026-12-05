@@ -315,7 +315,7 @@ is undone if not.
 
 A database a group keeps is opened again in place by its replica's
 driver (D1429). One kept by no group is opened again by the same code,
-from how it was first opened, once its directory has room for what the
+with the options it first opened with, once its directory has room for what the
 log writes ahead, which a file written and synced there shows (D3820).
 A job of its own looks each second and backs off as the driver does, if
 the program asked for it, as the server does. The handles of its old

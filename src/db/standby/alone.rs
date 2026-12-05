@@ -87,12 +87,11 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn reopen_when_stopped(&self) -> Result<()> {
-        let job = match self.alone().job.get() {
-            Some(job) => *job,
-            None => {
-                let added = self.add_job(Arc::new(ReopenJob { tries: Mutex::new(Tries::new(Instant::now())) }))?;
-                *self.alone().job.get_or_init(|| added)
-            }
+        let job = if let Some(job) = self.alone().job.get() {
+            *job
+        } else {
+            let added = self.add_job(Arc::new(ReopenJob { tries: Mutex::new(Tries::new(Instant::now())) }))?;
+            *self.alone().job.get_or_init(|| added)
         };
         self.request_job(job, Duration::ZERO);
         Ok(())
