@@ -890,6 +890,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
 12-replication	decision	D3641	d69917fedce1b883	
 12-replication	decision	D3642	8fbd30b3310e8821	
+12-replication	decision	D3660	657b9f72ab1de7ae	
+12-replication	decision	D3661	8842aeb78071134e	
+12-replication	decision	D3662	5bbbed27e2f4dba6	
 12-replication	decision	D3670	ef0c86a734489694	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3671	b255955acafb91d2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3672	6717eb8a2fca60f1	The chapter states the member file as D3511 and D3670 to D3672 decide it
@@ -907,7 +910,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	a9b98da1f9cf7e4d	
+12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	

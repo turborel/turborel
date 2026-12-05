@@ -488,9 +488,11 @@ A replicated database is managed through its primary, in SQL.
   the room its limit leaves over the group's own links, again every
   heartbeat and at once as it changes. The primary refuses a change with
   SQLSTATE 53100 while any member has no room for it, so a backup's disk
-  does not fill. A member that stops reporting is judged by the last room
-  it told, and one whose limit is raised has the primary take changes
-  again within a tick. A backup applies every change its group commits
+  does not fill. A member that stops reporting, stopped or cut off, is
+  judged by the last room it told, and one whose limit is raised has the
+  primary take changes again within a tick. A member that takes no part,
+  its replica stopped by a failure and waiting to start again, still
+  tells its room, so its limit raised counts at once there too. A backup applies every change its group commits
   whatever its own limit, as the members must hold the same rows
   ([A storage limit](03-databases.md#a-storage-limit)).
 
@@ -941,7 +943,15 @@ the limit is refused and told as a `storage_refused` event. The node
 then lets what it fetched go, waits forty ticks, twice what the primary
 keeps a transfer no one asks of, and begins the fetch again, so it waits
 for room, as an operator raises the limit or frees files, rather than
-stopping. A transfer of a plug-in is counted and waits the same way.
+stopping. Its STORAGE.MAX_BYTES raised or lifted meanwhile, it begins
+again at once, with no restart. A `transfer_refused` event says which
+member it fetches from, the bytes of the transfer, and `needs`, a limit
+that would admit it, which counts the node's files with the room their
+checkpoints keep and the transfer twice, as it is fetched and as the
+install copies it into place. It is told as a fetch is first refused,
+and at most once a minute after. Raising the limit to `needs` lets the
+node catch up. A transfer of a plug-in is counted and waits the same
+way.
 Whatever a killed node left in
 `transfer/` is removed as it starts.
 
