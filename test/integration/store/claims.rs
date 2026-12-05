@@ -19,9 +19,18 @@ use crate::logs::{define_kept, fill_kept};
 /// The refusal of a fenced database's statement.
 const FENCED_OUT: Option<(Code, SqlState)> = Some((Code::TransactionState, SqlState::FENCED));
 
-/// How `sql`, run by `s`, failed, none if it ran.
+/// How `sql`, run by `s`, failed, none if it ran. A query is read through
+/// a cursor to its end.
 fn refusal(s: &turborel::db::Session, sql: &str) -> Option<(Code, SqlState)> {
-    s.run(sql).err().map(|e| (e.code, e.sqlstate()))
+    let ran = if sql.starts_with("SELECT") {
+        s.open_cursor(sql).and_then(|mut c| {
+            while c.fetch()?.is_some() {}
+            Ok(())
+        })
+    } else {
+        s.run(sql).map(drop)
+    };
+    ran.err().map(|e| (e.code, e.sqlstate()))
 }
 
 /// The `fenced` events `kept` took since it was last asked.
