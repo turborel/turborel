@@ -373,7 +373,7 @@ fn an_older_record_numbers_its_routine_as_then() {
     for (i, (sql, epochs)) in records.into_iter().enumerate() {
         let tx = u64::try_from(i).unwrap() + 2;
         log.append(&defined(tx, &sql, epochs)).unwrap();
-        log.append(&Record { tx, change: Change::Commit { at: tx, wall: 0, floor: 0 } }.encode()).unwrap();
+        log.append(&Record { tx, change: Change::Commit { at: tx, wall: 0, floor: 0, global: 0 } }.encode()).unwrap();
     }
     let standby = Database::new();
     standby.set_log(Arc::new(MemoryLog::new())).unwrap();
