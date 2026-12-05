@@ -39,7 +39,7 @@ use crate::storage::{StorageEngine, TableOption, TableStorage};
 use crate::sync::lock_builtin;
 use crate::system::SystemTables;
 use crate::threads::JobPolicy;
-use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
+use crate::txn::{Beginning, Begins, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
 use crate::value::collation::Collation;
 use crate::value::types::TypeRegistry;
 
@@ -328,6 +328,13 @@ impl State {
     /// kept there in its place (RULES.md D844).
     pub(crate) fn begin_waiting(&self, beginning: Beginning, kept: &mut Option<Arc<Origin>>) -> Txn {
         self.origin(kept).begin(beginning)
+    }
+
+    /// `begin_waiting`, of the origin `kept` keeps, made in the transaction
+    /// it keeps retired, if any (RULES.md D844, D3714).
+    pub(crate) fn begin_kept(&self, beginning: Beginning, kept: &mut Begins) -> Arc<Txn> {
+        let spare = kept.spare.take();
+        self.origin(&mut kept.origin).begin_into(beginning, spare)
     }
 
     /// \[DESIGN\] A transaction reading at `snapshot` and changing nothing,

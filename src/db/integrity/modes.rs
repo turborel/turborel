@@ -46,6 +46,14 @@ impl Deferral {
         self.pending.is_empty() && self.wholes.is_empty()
     }
 
+    /// \[DESIGN\] Whether it is as a transaction begins with it, no mode
+    /// set and no check waiting. An empty list of checks waiting is
+    /// replaced by the first checks deferred, so which spill area it was
+    /// made in is never seen (RULES.md D3714).
+    pub(in crate::db) fn is_unset(&self) -> bool {
+        self.all.is_none() && self.named.is_empty() && self.nothing_waits()
+    }
+
     /// [§10.6 GR1, GR2; §14.2 GR2, GR3] Whether constraint `c` is deferred.
     /// It is if it is deferrable, and is so set or else initially deferred.
     pub(in crate::db) fn deferred(&self, c: &ConstraintDesc) -> bool {

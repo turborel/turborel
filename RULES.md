@@ -1450,6 +1450,7 @@ as the core of its verification approach (§8).
 | D3711 | A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken |
 | D3712 | The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs |
 | D3713 | No statement writes a line every session of the database writes, while nothing holds the database |
+| D3714 | A session makes each transaction in the object of its last, and a transaction's end for row waiters is made only when one waits |
 
 ### The project
 
@@ -43979,6 +43980,41 @@ The counts of transactions ended are kept by stripe, a stripe for each
 processor online, each thread adding on its own and a reader summing
 them (D2640). A transaction's id still comes from one counter, which
 D844 keeps in the order transactions begin.
+
+#### D3714. A session makes each transaction in the object of its last, and a transaction's end for row waiters is made only when one waits
+
+A statement that runs alone in its transaction made a transaction object
+and its bookkeeping for each run, and freed them as it ended. Each begin
+also made the end its row waiters queue on (D442), though most
+transactions end with no waiter. The end of each transaction looked up
+that end twice, once as it released and once as it was dropped, and
+reset its session's constraint modes to new ones, though most had set
+none.
+
+Now a session keeps the transaction its call ended. Once the call holds
+it alone, as it lets go of it, it is retired. It is taken out of every
+registry as its drop would take it out, then, when its drop would have
+done so, and its bookkeeping is emptied but for the room its lists hold
+(`txn/reuse.rs`). The session's next transaction is made in it
+(`Origin::begin_into`), at a new id and the durable timestamp as any new
+one, every field set as a new one sets it. The fields are named whole
+where they are set again, so one added later is never carried over. A
+transaction still held elsewhere, held in doubt (D25), rolled back, or
+ended outside a call is let go as before, and its drop ends it (D1259).
+Ids still come from one counter in the order transactions begin (D844),
+and a transaction that wrote nothing still commits at its snapshot
+(D29).
+
+A transaction's end for its row waiters is made when a waiter first
+looks for it, under its shard's lock, and is the end a begin would have
+made, unused till then. A transaction's release looks for its end only
+while it is open, so its drop looks no more. Constraint modes no
+transaction set and checks none deferred are left as they are at the
+end, since a new set would be the same, and an empty list of checks
+waiting is replaced by the first checks deferred. Integration tests run
+statements alone again and again and see a new transaction each time,
+none left open, writes undone only of their own transaction, and
+constraint modes ended with a commit (`test/integration/statement_path.rs`).
 
 ## 2. Project layout
 

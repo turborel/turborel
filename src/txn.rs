@@ -89,6 +89,7 @@ mod owed;
 mod pending;
 mod reading;
 mod release;
+mod reuse;
 mod row_waits;
 mod savepoints;
 mod stop;
@@ -101,6 +102,7 @@ pub(crate) use write::row_logged;
 pub(crate) mod writing;
 
 pub(crate) use begin::Origin;
+pub(crate) use reuse::Begins;
 pub use capabilities::{Concurrency, Persistence, Policy, TxCapabilities, Undo};
 use clock::Clock;
 pub(crate) use collect::remove_entries;
@@ -491,6 +493,10 @@ pub(crate) struct Txn {
     /// The latest commit not yet durable it read past its snapshot
     /// (`txn/durable.rs`), 0 for none.
     depends: AtomicU64,
+    /// Whether its end was told to every registry already, so its
+    /// session keeps it to begin again and its drop tells none
+    /// (`txn/reuse.rs`, RULES.md D3714).
+    retired: bool,
 }
 
 impl Txn {
@@ -547,29 +553,6 @@ impl Txn {
         };
         self.renew_snapshot(fresh)?;
         Ok(loads)
-    }
-
-    /// Takes a new snapshot if the transaction reads at one for each
-    /// statement and `fresh` says so. This is done as a statement begins,
-    /// and as each statement of a procedure's body does (RULES.md D454).
-    /// One whose snapshot is the durable timestamp still keeps it, as the
-    /// new one would be the same. No commit became durable since, so the
-    /// statement sees what it would have seen, and its participants were
-    /// told it already (RULES.md D3711). The first statement of a
-    /// transaction just begun finds that, unless a commit ended between,
-    /// and so does each statement while no commit ends.
-    ///
-    /// # Errors
-    ///
-    /// A participant's, told of the new snapshot.
-    pub(crate) fn renew_snapshot(&self, fresh: impl FnOnce() -> bool) -> Result<()> {
-        let moved = || self.origin.shared.clock.durable() != self.snapshot();
-        if self.reading == Reading::Statement && self.open.load(Ordering::Acquire) && moved() && fresh() {
-            self.snapshot.store(self.origin.shared.clock.moved(self.id, self.snapshot()), Ordering::SeqCst);
-            self.stop.reads_at(self.id, self.snapshot());
-            self.tell_participants()?;
-        }
-        Ok(())
     }
 
     /// Records the thread its running call is on, or that none runs.

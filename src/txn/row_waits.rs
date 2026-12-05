@@ -239,7 +239,10 @@ fn move_line(
 
 /// The ends of open transactions, by id, in shards, each alone on its
 /// cache lines. So a transaction's shard shares no line with another's
-/// (RULES.md D782).
+/// (RULES.md D782). A transaction's end is made only when a waiter first
+/// looks for it, as most transactions end with no waiter, and one made
+/// then is the end made at its begin would have been, unused till then
+/// (RULES.md D3714).
 pub(super) struct Ends {
     /// The shards.
     shards: Box<[EndShard]>,
@@ -247,8 +250,8 @@ pub(super) struct Ends {
     claims: Arc<Claims>,
 }
 
-/// One shard of the ends of open transactions.
-type EndShard = Alone<Mutex<Xxh3Map<TxId, Arc<Ending>>>>;
+/// One shard of the ends of open transactions, each made once looked for.
+type EndShard = Alone<Mutex<Xxh3Map<TxId, Option<Arc<Ending>>>>>;
 
 impl Default for Ends {
     fn default() -> Ends {
@@ -257,28 +260,36 @@ impl Default for Ends {
 }
 
 impl Ends {
-    fn shard(&self, tx: TxId) -> Option<&Mutex<Xxh3Map<TxId, Arc<Ending>>>> {
+    fn shard(&self, tx: TxId) -> Option<&Mutex<Xxh3Map<TxId, Option<Arc<Ending>>>>> {
         usize::try_from(tx % SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
     }
 
-    /// `tx` began, so it gets an end for its waiters.
+    /// `tx` began, so it is open for its waiters, its end not made yet.
     pub(super) fn begin(&self, tx: TxId) {
         if let Some(shard) = self.shard(tx) {
-            lock_builtin(shard).insert(tx, Arc::default());
+            lock_builtin(shard).insert(tx, None);
         }
     }
 
     /// `tx` ended, so its waiters go on, in turn.
     pub(super) fn end(&self, tx: TxId) {
-        let ending = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));
+        let ending = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx)).flatten();
         if let Some(ending) = ending {
             ending.end();
         }
     }
 
-    /// The end of `tx`, if it is open.
+    /// Whether `tx` is open, its end made or not.
+    fn is_open(&self, tx: TxId) -> bool {
+        self.shard(tx).is_some_and(|shard| lock_builtin(shard).contains_key(&tx))
+    }
+
+    /// The end of `tx`, if it is open, made now if no waiter looked for it
+    /// before.
     fn of(&self, tx: TxId) -> Option<Arc<Ending>> {
-        self.shard(tx).and_then(|shard| lock_builtin(shard).get(&tx).cloned())
+        let shard = self.shard(tx)?;
+        let mut ends = lock_builtin(shard);
+        ends.get_mut(&tx).map(|end| Arc::clone(end.get_or_insert_with(Arc::default)))
     }
 }
 
@@ -305,7 +316,7 @@ impl Txn {
     /// it writes the row.
     pub(crate) fn claim_of(&self, row: (&QualifiedName, RowId)) -> Option<Claim> {
         let ends = &self.origin.shared.ends;
-        let claim = ends.claims.of(row, self.id, |tx| ends.of(tx).is_some())?;
+        let claim = ends.claims.of(row, self.id, |tx| ends.is_open(tx))?;
         // [DESIGN] RULES.md D851. Once the line's writer has ended, the row
         // is not kept for a first waiter not yet running, unless it was
         // overtaken once already.

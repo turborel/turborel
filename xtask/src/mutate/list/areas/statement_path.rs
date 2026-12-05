@@ -1,10 +1,12 @@
 //! The mutations of a statement's lighter lifecycle (RULES.md R-TEST-9,
-//! D3710 to D3713) cover a catalog kept as defining no temporary table
+//! D3710 to D3714) cover a catalog kept as defining no temporary table
 //! after it changed, a READ COMMITTED statement that keeps its snapshot
 //! though a commit became durable, the end of a transaction that only read
 //! refused by a read-only database, a graph created in a transaction left
-//! unindexed, the coordinator's hold not seen by a call, and commits
-//! counted as rollbacks.
+//! unindexed, the coordinator's hold not seen by a call, commits counted
+//! as rollbacks, a transaction made in a retired one left retired or with
+//! its last one's undo, a transaction's end never made for its waiters,
+//! and constraint modes kept past their transaction.
 
 use super::super::{Mutation, Package};
 
@@ -15,8 +17,13 @@ const LEVELS: &str = "isolation::each_level_reads_what_its_snapshot_holds_4_28";
 /// The test of a temporary table created after statements found none.
 const TEMPORARY: &str = "statement_path::a_temporary_table_created_after_statements_found_none_is_the_sessions_own_4_9";
 
+/// The test of statements run alone, each a new transaction.
+const NEW_EACH: &str = "statement_path::each_statement_alone_is_a_new_transaction_ended_whole_8_2";
+/// The test of a transaction's rollback after one that ended.
+const OWN_UNDO: &str = "statement_path::a_transaction_after_one_ended_undoes_only_its_own_changes_8_9";
+
 /// The mutations of the statement's lifecycle, in the order they run.
-pub const STATEMENT_PATH: [Mutation; 6] = [
+pub const STATEMENT_PATH: [Mutation; 10] = [
     Mutation {
         name: "temporaries-kept-stale",
         package: Package::Core,
@@ -31,7 +38,7 @@ pub const STATEMENT_PATH: [Mutation; 6] = [
         name: "read-committed-never-renewed",
         package: Package::Core,
         breaks: "a READ COMMITTED statement keeps its transaction's first snapshot, so it misses a commit made durable before it began [§14.1 GR5]",
-        file: "src/txn.rs",
+        file: "src/txn/reading.rs",
         original: "        let moved = || self.origin.shared.clock.durable() != self.snapshot();",
         replacement: "        let moved = || false;",
         integration: &[READ_COMMITTED, LEVELS],
@@ -75,6 +82,46 @@ pub const STATEMENT_PATH: [Mutation; 6] = [
         original: "        let added = if committed { [1, 0] } else { [0, 1] };",
         replacement: "        let added = if committed { [0, 1] } else { [1, 0] };",
         integration: &["shown::a_server_counts_the_transactions_ended"],
+        unit: &[],
+    },
+    Mutation {
+        name: "renewed-left-retired",
+        package: Package::Core,
+        breaks: "a transaction made in a retired one stays marked retired, so its end is never told to the registries and it stays counted open",
+        file: "src/txn/begin.rs",
+        original: "(*sync_commit.get_mut(), *open.get_mut(), *depends.get_mut(), *retired) = (true, true, 0, false);",
+        replacement: "(*sync_commit.get_mut(), *open.get_mut(), *depends.get_mut(), *retired) = (true, true, 0, true);",
+        integration: &[NEW_EACH, OWN_UNDO],
+        unit: &[],
+    },
+    Mutation {
+        name: "retired-keeps-undo",
+        package: Package::Core,
+        breaks: "a retired transaction keeps its undo log, so the next made in it undoes the last one's committed changes as it rolls back [X3.135-1986 §8.9]",
+        file: "src/txn/reuse.rs",
+        original: "        (*undo, *savepoints) = (UndoLog::default(), Savepoints::default());",
+        replacement: "        let _ = undo;\n        *savepoints = Savepoints::default();",
+        integration: &[OWN_UNDO],
+        unit: &[],
+    },
+    Mutation {
+        name: "ending-never-made",
+        package: Package::Core,
+        breaks: "a waiter finds no end of an open writer it waits for, as though the writer had ended",
+        file: "src/txn/row_waits.rs",
+        original: "ends.get_mut(&tx).map(|end| Arc::clone(end.get_or_insert_with(Arc::default)))",
+        replacement: "ends.get_mut(&tx).and_then(|end| end.clone())",
+        integration: &[],
+        unit: &["txn::row_waits::tests::a_rows_waiters_are_handed_to_its_next_writer"],
+    },
+    Mutation {
+        name: "constraint-modes-kept",
+        package: Package::Core,
+        breaks: "the constraint modes a transaction set outlast its commit, so the next transaction defers a constraint it never deferred [§14.2 GR1]",
+        file: "src/db/integrity/modes.rs",
+        original: "        self.all.is_none() && self.named.is_empty() && self.nothing_waits()",
+        replacement: "        true",
+        integration: &["statement_path::constraint_modes_end_with_the_commit_of_their_transaction_14_2"],
         unit: &[],
     },
 ];

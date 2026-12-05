@@ -1,12 +1,14 @@
 //! What each statement does about its transaction, made lighter (RULES.md
-//! D3710 to D3713). A prepared query run in a transaction of its own,
+//! D3710 to D3714). A prepared query run in a transaction of its own,
 //! as a server runs a statement that ends its transaction, still keeps
 //! what each isolation level promises [ISO/IEC 9075:1992 §4.28, §14.1
 //! GR5]. Each such statement reads every commit before it and no change
 //! not committed. A READ COMMITTED statement reads at a snapshot of its
 //! own, the one it has kept while no commit ended since. SERIALIZABLE
 //! still refuses a writer whose reads a commit changed, with read-only
-//! statements between, so the read-only anomaly cannot be seen.
+//! statements between, so the read-only anomaly cannot be seen. Each
+//! transaction is new, though a session makes it in the object of its
+//! last, and ends whole, its constraint modes with it.
 
 use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
@@ -148,4 +150,73 @@ fn a_temporary_table_created_after_statements_found_none_is_the_sessions_own_4_9
     s.commit().unwrap();
     assert_eq!(alone(&s, (&query, "SERIALIZABLE"), 1), ["10"]);
     assert_eq!(rows(&s, "SELECT X FROM G"), Ok(vec!["7".to_owned()]), "kept as its statements go on");
+}
+
+/// Verifies: [X3.135-1986 §7.3 GR2a, §8.2 GR1]; [DESIGN] RULES.md
+/// D3714. Each prepared query run alone is a transaction of its own, a
+/// new one each time though its session makes each in the object of the
+/// last. Each has an id no other had, and once each is committed no
+/// transaction is open in the database.
+#[test]
+fn each_statement_alone_is_a_new_transaction_ended_whole_8_2() {
+    let db = database();
+    let s = db.session("A");
+    let query = s.prepare("SELECT V FROM T WHERE K = ?").unwrap();
+    let mut ids = Vec::new();
+    for k in [1, 2, 1, 2, 1] {
+        let mut cursor = s.open_prepared(&query, &[int(k)]).unwrap();
+        ids.push(s.transaction().expect("a transaction runs the query"));
+        assert!(cursor.fetch().unwrap().is_some());
+        drop(cursor);
+        s.commit().unwrap();
+        assert_eq!(s.transaction(), None);
+        assert_eq!(db.active_transactions(), Ok(0), "no transaction is left open");
+    }
+    let mut distinct = ids.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), ids.len(), "each transaction is new: {ids:?}");
+}
+
+/// Verifies: [X3.135-1986 §8.2 GR1, §8.9 GR1]; [DESIGN] RULES.md D3714.
+/// A transaction made in the object of one that committed a change undoes
+/// only its own changes as it rolls back, and the next reads what the
+/// first committed. A transaction made after one that rolled back writes
+/// and commits as any other.
+#[test]
+fn a_transaction_after_one_ended_undoes_only_its_own_changes_8_9() {
+    let db = database();
+    let s = db.session("A");
+    s.run("INSERT INTO T VALUES (3, 30)").unwrap();
+    s.commit().unwrap();
+    s.run("INSERT INTO T VALUES (4, 40)").unwrap();
+    s.run("UPDATE T SET V = 31 WHERE K = 3").unwrap();
+    s.rollback().unwrap();
+    assert_eq!(rows(&s, "SELECT K, V FROM T ORDER BY K"), Ok(vec!["1,10".to_owned(), "2,20".to_owned(), "3,30".to_owned()]));
+    s.commit().unwrap();
+    s.run("INSERT INTO T VALUES (5, 50)").unwrap();
+    s.commit().unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["4".to_owned()]));
+    s.commit().unwrap();
+    assert_eq!(db.active_transactions(), Ok(0));
+}
+
+/// Verifies: [ISO/IEC 9075:1992 §14.2 GR1, §14.3 GR4]; [DESIGN] RULES.md
+/// D3714. The constraint modes a transaction set end with its commit, and
+/// a transaction that set none leaves none. So after a commit with a
+/// constraint deferred, the next transaction checks it at once.
+#[test]
+fn constraint_modes_end_with_the_commit_of_their_transaction_14_2() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE P (K INTEGER PRIMARY KEY, V INTEGER CONSTRAINT POS CHECK (V > 0) DEFERRABLE INITIALLY IMMEDIATE)").unwrap();
+    let s = db.session("A");
+    s.run("INSERT INTO P VALUES (1, 1)").unwrap();
+    s.commit().unwrap();
+    s.run("SET CONSTRAINTS POS DEFERRED").unwrap();
+    s.run("INSERT INTO P VALUES (2, -2)").unwrap();
+    s.run("UPDATE P SET V = 2 WHERE K = 2").unwrap();
+    s.commit().unwrap();
+    assert_eq!(s.run("INSERT INTO P VALUES (3, -3)").map(drop).map_err(|e| e.code), Err(Code::Constraint), "checked at once again");
+    s.rollback().unwrap();
+    assert_eq!(rows(&s, "SELECT K FROM P ORDER BY K"), Ok(vec!["1".to_owned(), "2".to_owned()]));
 }
