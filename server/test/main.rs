@@ -73,6 +73,7 @@ mod negotiated;
 mod numbers;
 mod offered;
 mod operator_replicated;
+mod owner_recovery_replicated;
 mod passwords;
 mod prepared;
 mod progress;
