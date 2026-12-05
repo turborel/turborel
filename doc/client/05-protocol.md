@@ -132,7 +132,9 @@ its name and shown by its values' text.
 
 A value is a tag, then its body. A value's tag says how it is written,
 which is not always the tag of its column's type. A CHARACTER VARYING
-value is written with tag 1, as a CHARACTER value is.
+value is written with tag 1, as a CHARACTER value is. No value has tag
+18 or 19, which are the large object types', and a value of either tag
+fails the connection, as a large object's value is tag 20 or 21.
 
 | Tag | Value | Body |
 |---|---|---|
@@ -306,6 +308,8 @@ each only where it says something.
 | 20 | called | a procedure's specific name, its schema and name, strings, then a count `u32` and of each `?` its mode `u8`, its parameter's ordinal position `u32` and its parameter type | Prepared |
 | 21 | database | string | Hello |
 | 22 | role | string | Hello, ChangeUser |
+| 23 | scroll | nothing | Execute |
+| 24 | orientation | a byte, then of 4 and 5 an `i64 as u64` | Fetch |
 
 A message takes at most 32 attributes. A name is 1 to 64 bytes and a
 value at most 1024. More fails the connection.
@@ -358,7 +362,8 @@ SERVER.LOGIN_TIMEOUT_MS to authenticate.
 The server may refuse a connection before it reads the Hello. Past
 SERVER.MAX_CONNECTIONS it does, with SQLSTATE 08004, as soon as the
 connection is made and TLS, if any, is done. So does a server that
-takes TCP over TLS alone, to a client in the clear. It writes one Error,
+takes TCP over TLS alone, to a client in the clear, once the client's
+first bytes show they do not begin TLS. It writes one Error,
 with no tail, and closes as it closes every connection ([The end of a
 connection](#the-end-of-a-connection)). The client reads the Error and
 then the end of the stream, its Hello in flight or not. A program
@@ -384,6 +389,16 @@ database REFUSED, once the credentials are proved, in place of Ready,
 and to a session already open in reply to its next request. The message
 is DATABASE.HOLD_MESSAGE as the operator wrote it
 ([Databases](../operator/03-databases.md)).
+
+SQLSTATE 08007, with SQLCODE -922, answers a commit in doubt. Its
+commit record may stand in the log though its sync or its write failed,
+so whether the transaction committed is known only once the database is
+opened again from its log. The connection is lost, as after any failure
+of class 08, but the failure is indefinite, not transient. A client
+never sends the COMMIT again on its own, nor the Query or Execute that
+ended the transaction with its statement, and never replays the
+transaction on another host. The application decides, once it has
+looked whether the transaction's changes stand.
 
 ### Mechanisms
 
@@ -441,6 +456,7 @@ mechanism of its own ([Plug-ins](07-plugins.md)).
 | `columns` | the request CopyColumns, with `copy` |
 | `database` | says Hello may name its database, tag 21, which every server of this release reads, granted or not *(extension)* |
 | `role` | says Hello and ChangeUser may name the role the session sets, tag 22, which every server of this release reads, granted or not *(extension)* |
+| `scroll` | a query's cursor opened scrollable, tag 23 on Execute, and moved by a Fetch's orientation, tag 24 *(extension)* |
 
 The server ignores a name it does not know. A client never sends a
 request, or a tail field, of a capability it was not granted. One that
@@ -568,7 +584,7 @@ Execute 'E'
   values         row, one value for each input parameter
   rows           u32, the most rows sent in this reply; 0 for all
   ends           flag
-  tail           1 attributes, 3 cursor
+  tail           1 attributes, 3 cursor, 23 scroll
 ```
 
 Executes a prepared statement. A statement other than a query is answered
@@ -587,17 +603,40 @@ Without it, a cursor left open leaves the transaction to the client.
 The cursor is number 0 unless tag 3 names another, with `cursors`
 granted. A cursor already open of that number fails (SQLSTATE 24000).
 
+With `scroll` granted, tag 23 opens a query's cursor scrollable
+*(extension)*. It is read-only, and sends its first rows as any cursor
+does. It stays open past its last row, until Close or the transaction's
+end, and Fetch moves it by any orientation. A Suspended says the last
+move found a row, and a Complete that one found none. An Execute of
+tag 23 that ends the transaction, with `fetch-ends`, ends it at the
+cursor's Close alone. Tag 23 of a statement other than a query is left
+aside.
+
 ### Fetch 'F'
 
 ```text
 Fetch 'F'
   statement      u32
   rows           u32, the most rows sent; 0 for all
-  tail           3 cursor
+  tail           3 cursor, 24 orientation
 ```
 
 Sends more rows of an open cursor, then Suspended if it has more, or a
 Complete once it has none. A cursor not open fails (SQLSTATE 24000).
+
+With `scroll` granted, tag 24 moves a scrollable cursor first as its
+orientation says, and the row it moves to is the first sent, each after
+it the next *(extension)*. The orientation is a byte, 1 PRIOR, 2 FIRST,
+3 LAST, 4 ABSOLUTE and 5 RELATIVE, and of ABSOLUTE and RELATIVE an
+`i64 as u64` J after it. ABSOLUTE J moves to the Jth row, from the last
+if J is negative, and RELATIVE J moves J rows on, or back if J is
+negative. A Fetch without tag 24 moves NEXT. A move before the first row
+or after the last finds none, the cursor left there, and the Fetch sends
+a Complete, of no data (SQLSTATE 02000) if it sent no row. The cursor
+stays open, and a Fetch that fails leaves it where it was. A scrollable
+cursor's Complete counts the rows of its own Fetch, and tells that
+request's time alone. Tag 24 of a cursor not scrollable fails (SQLSTATE
+42000), the cursor left open as it was.
 
 ### Close 'C'
 
@@ -1351,7 +1390,8 @@ sent. A statement that fails has no Complete, so its conditions come as
 Notices, with `notices`. The server's own notices always come as a
 Notice.
 
-The server defines three SQLSTATEs of its own here.
+The server defines five SQLSTATEs of its own here, and gives the
+standard's 08007 the meaning below.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
@@ -1359,6 +1399,8 @@ The server defines three SQLSTATEs of its own here.
 | 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice of severity WARNING before Ready *(extension)* |
 | TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
 | 08T01 | -919 | the connection is refused and is not to be retried, at login or at the next request, while the database is held REFUSED |
+| 08T02 | -919 | the login is refused while the database is opened again in place, and passes once it is open; a client connects again on its own within its connect timeout |
+| 08007 | -922 | the commit is in doubt, and may have committed; never retried on its own, the application decides ([A refusal not to be retried](#a-refusal-not-to-be-retried)) |
 
 A malformed message, a request not granted, a frame too long, or a
 request out of turn fails the connection with SQLCODE -919 and SQLSTATE
