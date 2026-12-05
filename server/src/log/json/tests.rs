@@ -178,10 +178,6 @@ fn a_replicas_events_are_lines_of_json() {
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
         (
-            ReplicaChange::StateRefused { member: 2, why: "not whole".into() },
-            r#""level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole"}"#,
-        ),
-        (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),
@@ -193,6 +189,17 @@ fn a_replicas_events_are_lines_of_json() {
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
+/// is a replica's line of JSON, a warning naming the member and why.
+#[test]
+fn a_refused_state_transfer_is_a_line_of_json() {
+    let change = ReplicaChange::StateRefused { member: 2, why: "not whole: gone".into() };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole: gone"}"#
+    );
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
