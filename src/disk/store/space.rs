@@ -98,6 +98,7 @@ impl Space {
         if get_if(shared, &keys::marked(&name, keys::DROPPING))?.is_some() {
             return Err(failed("open", dir, "RULES.md D1541: it is being removed, which a removal run again finishes"));
         }
+        super::restoring::whole(shared, dir, &name)?;
         let found = newest(shared, &name)?.unwrap_or_default();
         let next = found.epoch.checked_add(1).filter(|e| *e <= keys::LAST_EPOCH);
         let epoch = next.ok_or_else(|| failed("claim", dir, "RULES.md D1630: its epochs are spent"))?;

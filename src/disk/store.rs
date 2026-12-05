@@ -36,6 +36,7 @@
 //! * `history` counts the bytes of the checkpoints kept but the newest,
 //!   as each sweep walks and once after opening.
 //! * `moved` moves or removes a whole space.
+//! * `restoring` marks a space a restore makes until it is whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,7 @@ pub(crate) mod keys;
 mod manifest;
 mod moved;
 mod nodes;
+mod restoring;
 mod space;
 mod sync;
 mod tree;
@@ -105,6 +107,9 @@ pub(crate) struct Shared {
     pub(crate) spaces: Mutex<BTreeMap<PathBuf, Arc<Space>>>,
     /// The directories made outside any space.
     pub(crate) outside: Mutex<BTreeSet<PathBuf>>,
+    /// The directories a restore makes through this file system, whose
+    /// spaces it claims though they are marked (RULES.md D3591).
+    pub(crate) restoring: Mutex<BTreeSet<PathBuf>>,
     /// The cache's bytes, held of the budget while it lives.
     held: Mutex<Option<Reservation>>,
 }
@@ -133,6 +138,7 @@ impl StoreFileSystem {
             local: options.local,
             spaces: Mutex::new(BTreeMap::new()),
             outside: Mutex::new(BTreeSet::new()),
+            restoring: Mutex::new(BTreeSet::new()),
             held: Mutex::new(held),
         };
         Ok(StoreFileSystem { shared: Arc::new(shared) })

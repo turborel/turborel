@@ -185,6 +185,23 @@ pub trait Versions: Send + Sync {
     fn count_history(&self, _dir: &Path) -> Result<()> {
         Ok(())
     }
+    /// \[EXTENSION\] Makes the space of `dir` ready for a restore into it
+    /// (RULES.md D3591). A space a restore or a removal left cut short is
+    /// removed, and the space is marked, so no other opener takes it until
+    /// `end_restore`, while this file system claims it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a database is at `dir`; -915 if the store cannot be
+    /// read or written.
+    fn begin_restore(&self, dir: &Path) -> Result<()>;
+    /// \[EXTENSION\] Removes the mark of a restore into `dir`, the
+    /// database whole (RULES.md D3591).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn end_restore(&self, dir: &Path) -> Result<()>;
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -357,6 +374,14 @@ impl Versions for StoreFileSystem {
         // A database that holds no claim here, a standby's, has none to count.
         let Ok(space) = self.locked_space(dir) else { return Ok(()) };
         super::history::walk(&self.shared, &space)
+    }
+
+    fn begin_restore(&self, dir: &Path) -> Result<()> {
+        self.mark_restore(dir)
+    }
+
+    fn end_restore(&self, dir: &Path) -> Result<()> {
+        self.unmark_restore(dir)
     }
 }
 

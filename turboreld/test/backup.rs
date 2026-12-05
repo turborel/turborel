@@ -196,3 +196,51 @@ fn the_program_restores_the_backup_its_target_reaches() {
         assert!(!dir.exists());
     }
 }
+
+/// The ids of APP.T in the database at `dir` of the store at `store`,
+/// opened as a server given STORAGE.STORE opens it, and closed after.
+fn held_in_store(dir: &Path, store: &str) -> Vec<String> {
+    let db = turborel::db::Database::new();
+    db.set_setting("STORAGE.STORE", &turborel::value::Value::Char(store.into())).unwrap();
+    let fs = db.file_system().unwrap();
+    db.open_files(&fs, dir, &turborel::db::OpenOptions::default()).unwrap();
+    let mut ids = Vec::new();
+    {
+        let s = db.session("APP");
+        let mut cursor = s.open_cursor("SELECT ID FROM T ORDER BY ID").unwrap();
+        while let Some(row) = cursor.fetch().unwrap() {
+            ids.extend(row.iter().map(ToString::to_string));
+        }
+    }
+    db.close().unwrap();
+    ids
+}
+
+/// Verifies: [EXTENSION] RULES.md D3591. `turboreld --restore` given
+/// STORAGE.STORE by `--set` restores the newest backup into the space of
+/// `--dir` in that store, saying so, and a database given the same
+/// STORAGE.STORE opens it from the store holding the rows a restore of
+/// that backup into a directory holds. Run again, it is refused, as a
+/// database is there.
+#[test]
+fn the_program_restores_into_a_store() {
+    let scratch = Scratch::new("turboreld-store-restore");
+    let clock = Arc::new(FixedClock::at(SECOND));
+    let made = made(&scratch.path("sequence"), &clock);
+    let backups = made.location.trim_start_matches("dir:");
+    std::fs::create_dir_all(scratch.path("store")).unwrap();
+    let store = format!("dir:{}", scratch.path("store").display());
+    let (dir, plain) = (scratch.path("back"), scratch.path("plain"));
+    let (into_store, command) = backup_command(&format!("--dir {} --set STORAGE.STORE={store} --restore {backups}", dir.display()));
+    let mut out = Vec::new();
+    turboreld::run_backup(&into_store, &command, &mut out).unwrap();
+    let line = String::from_utf8(out).unwrap();
+    assert!(line.starts_with(&format!("restored {} (the newest backup) into ", made.ids[1])), "{line}");
+    let (into_dir, plainly) = backup_command(&format!("--dir {} --restore {backups}", plain.display()));
+    turboreld::run_backup(&into_dir, &plainly, &mut Vec::new()).unwrap();
+    let expected = held(&plain, &clock);
+    assert!(!expected.is_empty());
+    assert_eq!(held_in_store(&dir, &store), expected);
+    let refused = turboreld::run_backup(&into_store, &command, &mut Vec::new()).unwrap_err();
+    assert!(refused.contains("there already"), "{refused}");
+}

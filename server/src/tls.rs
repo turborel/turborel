@@ -42,6 +42,7 @@
 //! as they are. A reload that fails keeps the files it had, and is told
 //! (`Event::TlsReloadFailed`).
 
+mod alt_names;
 mod direct;
 mod offer;
 mod usage;
@@ -67,6 +68,7 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL, end_point};
 use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
+pub use alt_names::uri_names;
 pub use offer::Offer;
 /// The one common name of a certificate's subject, as the protocol's DER
 /// reading finds it (RULES.md D43).

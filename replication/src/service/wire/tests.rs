@@ -43,12 +43,14 @@ fn answers() -> Vec<Answer> {
         Answer::Refused(Refusal::NoGroup),
         Answer::Refused(Refusal::Failed("the disk is full".into())),
         Answer::Refused(Refusal::Full("past STORAGE.MAX_BYTES".into())),
+        Answer::Refused(Refusal::Unbound("bound to range 1 alone".into())),
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102. Every request and answer is read
-/// back as it was written, its group kept, and each kind's first byte is
-/// one the registry names.
+/// Verifies: [EXTENSION] RULES.md D3102, D3590. Every request and answer
+/// is read back as it was written, its group kept, and each kind's first
+/// byte is one the registry names. Among the refusals is that of a group
+/// a node's certificate does not bind.
 #[test]
 fn every_message_is_read_back_as_written() {
     for request in requests() {
