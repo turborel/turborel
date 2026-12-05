@@ -67,7 +67,8 @@ fn owned(db: &Database) {
 /// apart by commas, or the error it fails with.
 fn table(db: &Database, sql: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut cursor = match db.session("OWNER").open_cursor(sql) {
+    let session = db.session("OWNER");
+    let mut cursor = match session.open_cursor(sql) {
         Ok(cursor) => cursor,
         Err(e) => return vec![e.to_string()],
     };
