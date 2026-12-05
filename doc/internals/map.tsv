@@ -773,7 +773,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	b41ac87b50b81e16	
+12-replication	chapter	-	ca9df5da4ec585d0	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -904,10 +904,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3671	b255955acafb91d2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3672	6717eb8a2fca60f1	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D38	2274628ff1bacfe1	
-12-replication	decision	D3800	0000000000000000	
-12-replication	decision	D3801	0000000000000000	
-12-replication	decision	D3802	0000000000000000	
-12-replication	decision	D3804	0000000000000000	
+12-replication	decision	D3800	af676a448821897c	
+12-replication	decision	D3801	4192ad6bfab8a9f2	
+12-replication	decision	D3802	50b65aece149caa8	
+12-replication	decision	D3804	d116bbd5996d1f7d	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	dfa75bb7172cc318	
