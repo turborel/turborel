@@ -55,7 +55,8 @@ pub const NATIVE: [Mutation; 19] = [
         package: Package::Server,
         breaks: "a cursor opened by an Execute that ends its transaction leaves it active as its rows end or it closes",
         file: "server/src/native/requests.rs",
-        original: "Work::Fetch(at, _) | Work::Close(at) => self.cursors.get(at).is_some_and(|open| open.ends),",
+        original: "Work::Fetch(at, _) => self.cursors.get(at).is_some_and(|open| open.ends && !open.cursor.scrolls()),\n            \
+                   Work::Close(at) => self.cursors.get(at).is_some_and(|open| open.ends),",
         replacement: "Work::Fetch(at, _) | Work::Close(at) => self.cursors.get(at).is_some_and(|_| false),",
         integration: &["completions::a_cursor_ends_its_transaction_as_it_ends"],
         unit: &[],

@@ -4,7 +4,7 @@
 //! (RULES.md D393). Terminate is bounded on a stream that bounds itself,
 //! and a Notice before its Error is read past (D394).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
@@ -52,12 +52,16 @@ struct Scripted {
     /// it is done, and whether the next is the one interrupted.
     interrupted: bool,
     next: bool,
+    /// The kind of each request written, in turn, shared so a test reads
+    /// what was sent once the connection is gone.
+    sent: Rc<RefCell<Vec<u8>>>,
 }
 
 impl Scripted {
     fn new(script: Vec<Vec<u8>>, closes: bool) -> Scripted {
         let (readable, written) = (VecDeque::new(), Vec::new());
-        Scripted { script: script.into(), readable, written, closes, bound: Rc::default(), interrupted: false, next: false }
+        let (bound, sent) = (Rc::default(), Rc::default());
+        Scripted { script: script.into(), readable, written, closes, bound, interrupted: false, next: false, sent }
     }
 
     /// Fails as a call a signal interrupts does, every other time, if it
@@ -89,6 +93,7 @@ impl Write for Scripted {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.written.extend_from_slice(bytes);
         while let Some(end) = frame_end(&self.written) {
+            self.sent.borrow_mut().extend(self.written.first());
             self.written.drain(..end);
             self.readable.extend(self.script.pop_front().unwrap_or_default());
         }
@@ -383,3 +388,5 @@ fn an_event_read_past_ends_no_request() {
     assert_eq!(done.sqlcode, 100_i32, "its own reply, not the bad statement's");
     assert!(matches!(c.debug_wait(Some(SHORT)).unwrap(), Some(Event::Ended)), "kept");
 }
+
+mod sent;

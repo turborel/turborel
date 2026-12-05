@@ -101,8 +101,7 @@ pub struct Connection<S: Read + Write> {
     reach: Option<Target>,
     /// The number its next prepared statement takes.
     pub(crate) next_statement: u32,
-    /// Whether its session's transaction is active, as the server last
-    /// said [ISO/IEC 9075:1992 §4.28].
+    /// Whether its session's transaction is active, as the server last said [ISO/IEC 9075:1992 §4.28].
     pub(crate) active: bool,
     /// The SQLSTATE of the warning the last statement completed with, if
     /// it did [ISO/IEC 9075:1992 §22.1].
@@ -199,13 +198,14 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// As `open`'s.
+    /// As `open`'s, and as `Offer::bounded`'s, before anything is sent.
     pub fn open_offering(stream: S, login: (&str, &mut dyn Mechanism), offer: Offer) -> Result<Connection<S>> {
         Connection::opened_over(Patient::new(stream), login, offer)
     }
 
     /// A connection over `stream`, logged in as `open_offering` logs in.
     fn opened_over(stream: Patient<S>, (user, mechanism): (&str, &mut dyn Mechanism), offer: Offer) -> Result<Connection<S>> {
+        offer.bounded()?;
         let mut connection = Connection::unopened(BufReader::new(stream));
         let hello = Request::Hello {
             version: VERSION,
