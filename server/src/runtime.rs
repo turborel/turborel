@@ -130,7 +130,7 @@ mod tests {
             while thread_nanos().saturating_sub(began) < 40_000_000 {
                 n = std::hint::black_box(n.wrapping_add(1));
             }
-            thread_nanos().saturating_sub(began) / 1_000
+            thread_nanos().saturating_sub(began).checked_div(1_000).unwrap()
         };
         let spent = runtime.block_on(async { apart(db.clone(), spin).await }).unwrap();
         let grown = db.cpu_micros().unwrap().saturating_sub(before);
