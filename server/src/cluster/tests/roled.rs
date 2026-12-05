@@ -28,7 +28,7 @@ use super::super::pages::{PageNode, PagesConfig};
 use super::super::roles::{CertifiedRole, own_fits};
 use super::certified::log_node;
 use super::{configured, eventually, listening_at, node_ports};
-use crate::replication::{Ask, Asking, client_tls};
+use crate::replication::{Asking, client_tls};
 use crate::settings::cluster::{CERTIFICATES, CLOSED, OPEN, ROLE};
 use crate::settings::{REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY};
 
@@ -104,59 +104,13 @@ fn a_closed_cluster_takes_each_request_of_the_roles_that_ask_it() {
     let nodes: BTreeMap<ReplicaId, String> =
         ports[..3].iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("localhost:{port}"))).collect();
     let told = Arc::new(Mutex::new(Vec::new()));
-    let logs: Vec<(LogNode, Database)> = (1..=3_u32)
-        .map(|me| {
-            let uris: &[&str] = if me == 3 { &COMPUTE_ONE } else { &["turborel:role:log"] };
-            let db = presenting(&authority, &format!("log{me}"), uris, CLOSED);
-            if me == 1 {
-                db.set_diagnostics(Box::new(Refusals(Arc::clone(&told)))).unwrap();
-            }
-            log_node(&scratch, &runtime, (me, &nodes), db)
-        })
-        .collect();
+    let logs: Vec<(LogNode, Database)> =
+        (1..=3_u32).map(|me| closed_log_node(&scratch, &runtime, &authority, (me, &nodes), &told)).collect();
     let listen = listening_at(&format!("localhost:{}", ports[3]));
-    let page_db = presenting(&authority, "pages", &["turborel:role:pages"], CLOSED);
-    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
-    let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap());
-    let config = PagesConfig {
-        listen: listen.clone(),
-        ranges: vec![1],
-        log_nodes: nodes.clone(),
-        tick: TICK,
-        keep_seconds: 3600,
-        cache_bytes: 16 << 20,
-    };
-    let pages = PageNode::start(&page_db, runtime.handle(), store, config).unwrap();
+    let pages = closed_page_node(&scratch, runtime.handle(), &authority, (&listen, &nodes));
     assert!(eventually(|| pages.replayed(1).is_some()), "the page node makes and opens range 1: {:?}", pages.failure(1));
-
-    let compute = client_tls(&presenting(&authority, "compute", &COMPUTE_ONE, CLOSED)).unwrap();
-    let writer = LogClient::new(1, &nodes, compute.as_ref(), (Duration::from_secs(10), TICK));
-    assert!(writer.claim(7, "c1:7400").unwrap() > 0, "a compute node claims its range");
-    let log = &nodes[&ReplicaId(1)];
-    let ask = |uris: &[&str], request: &Request| answer(&authority, log, uris, request);
-    assert!(refused(&ask(&COMPUTE_ONE, &Request::Floor { group: 1, through: Lsn(1) }), "FLOOR is asked by a node of role pages alone"));
-    assert!(refused(&ask(&COMPUTE_ONE, &Request::Create { group: 1 }), "CREATE is asked by a node of role pages alone"));
-    let claim = Request::Claim { group: 1, nonce: 9, address: "c9:7400".into() };
-    let read = Request::Read { group: 1, from: Lsn(1), most: 1 << 10 };
-    assert!(taken(&ask(&FOLLOWER_ONE, &read)), "a follower reads the log");
-    assert!(refused(&ask(&FOLLOWER_ONE, &claim), "CLAIM is asked by a node of role compute alone"));
-    assert!(refused(&ask(&["turborel:role:pages"], &claim), "CLAIM is asked by a node of role compute alone"));
-    assert!(taken(&ask(&["turborel:role:pages"], &read)), "a page node reads the log");
-    assert!(refused(&ask(&["turborel:role:compute"], &Request::Status { group: 1 }), "binds no range"));
-    assert!(refused(&ask(&["turborel:range:1"], &Request::Status { group: 1 }), "names no role"));
-
-    let at_pages = |uris: &[&str], request: &Request| answer(&authority, &listen, uris, request);
-    let list = Request::List { group: 1, prefix: String::new() };
-    assert!(matches!(at_pages(&COMPUTE_ONE, &list), Answer::Names(names) if !names.is_empty()), "a compute node lists its range");
-    assert!(taken(&at_pages(&COMPUTE_ONE, &Request::Pin { group: 1, holder: 7 })), "a compute node pins");
-    assert!(taken(&at_pages(&FOLLOWER_ONE, &Request::Size { group: 1, name: "x".into() })), "a follower asks a size");
-    assert!(refused(&at_pages(&["turborel:role:log"], &list), "LIST is asked by a node of role compute or follower alone"));
-    assert!(refused(
-        &at_pages(&["turborel:role:pages"], &Request::Pin { group: 1, holder: 7 }),
-        "PIN is asked by a node of role compute or follower alone"
-    ));
-
+    log_requests(&authority, &nodes);
+    page_requests(&authority, &listen);
     let member = "a member's link of group 1: a member's link is asked by a node of role log alone";
     let refusals = || told.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|why| why.contains(member)).count();
     assert!(eventually(|| refusals() > 0), "log node 1 refuses node 3's link: {:?}", told.lock().unwrap_or_else(PoisonError::into_inner));
@@ -166,6 +120,78 @@ fn a_closed_cluster_takes_each_request_of_the_roles_that_ask_it() {
     for (node, _) in &logs {
         node.stop();
     }
+}
+
+/// Log node `me` of `nodes`, CLOSED, its certificate of role log, but
+/// node 3's a compute node's of range 1; node 1 keeps in `told` the
+/// reasons of the links it refuses.
+fn closed_log_node(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Runtime,
+    authority: &Pki,
+    (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
+    told: &Arc<Mutex<Vec<String>>>,
+) -> (LogNode, Database) {
+    let uris: &[&str] = if me == 3 { &COMPUTE_ONE } else { &["turborel:role:log"] };
+    let db = presenting(authority, &format!("log{me}"), uris, CLOSED);
+    if me == 1 {
+        db.set_diagnostics(Box::new(Refusals(Arc::clone(told)))).unwrap();
+    }
+    log_node(scratch, runtime, (me, nodes), db)
+}
+
+/// A page node keeping range 1 at `listen` over the log nodes `nodes`,
+/// CLOSED, its certificate of role pages.
+fn closed_page_node(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Handle,
+    authority: &Pki,
+    (listen, nodes): (&str, &BTreeMap<ReplicaId, String>),
+) -> PageNode {
+    let page_db = presenting(authority, "pages", &["turborel:role:pages"], CLOSED);
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
+    let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap());
+    let config = PagesConfig {
+        listen: listen.to_owned(),
+        ranges: vec![1],
+        log_nodes: nodes.clone(),
+        tick: TICK,
+        keep_seconds: 3600,
+        cache_bytes: 16 << 20,
+    };
+    PageNode::start(&page_db, runtime, store, config).unwrap()
+}
+
+/// The requests of each role asked of the log nodes `nodes`.
+fn log_requests(authority: &Pki, nodes: &BTreeMap<ReplicaId, String>) {
+    let compute = client_tls(&presenting(authority, "compute", &COMPUTE_ONE, CLOSED)).unwrap();
+    let writer = LogClient::new(1, nodes, compute.as_ref(), (Duration::from_secs(10), TICK));
+    assert!(writer.claim(7, "c1:7400").unwrap() > 0, "a compute node claims its range");
+    let log = &nodes[&ReplicaId(1)];
+    let ask = |uris: &[&str], request: &Request| answer(authority, log, uris, request);
+    assert!(refused(&ask(&COMPUTE_ONE, &Request::Floor { group: 1, through: Lsn(1) }), "FLOOR is asked by a node of role pages alone"));
+    assert!(refused(&ask(&COMPUTE_ONE, &Request::Create { group: 1 }), "CREATE is asked by a node of role pages alone"));
+    let claim = Request::Claim { group: 1, nonce: 9, address: "c9:7400".into() };
+    let read = Request::Read { group: 1, from: Lsn(1), most: 1024 };
+    assert!(taken(&ask(&FOLLOWER_ONE, &read)), "a follower reads the log");
+    assert!(refused(&ask(&FOLLOWER_ONE, &claim), "CLAIM is asked by a node of role compute alone"));
+    assert!(refused(&ask(&["turborel:role:pages"], &claim), "CLAIM is asked by a node of role compute alone"));
+    assert!(taken(&ask(&["turborel:role:pages"], &read)), "a page node reads the log");
+    assert!(refused(&ask(&["turborel:role:compute"], &Request::Status { group: 1 }), "binds no range"));
+    assert!(refused(&ask(&["turborel:range:1"], &Request::Status { group: 1 }), "names no role"));
+}
+
+/// The requests of each role asked of the page node at `listen`.
+fn page_requests(authority: &Pki, listen: &str) {
+    let at_pages = |uris: &[&str], request: &Request| answer(authority, listen, uris, request);
+    let list = Request::List { group: 1, prefix: String::new() };
+    assert!(matches!(at_pages(&COMPUTE_ONE, &list), Answer::Names(names) if !names.is_empty()), "a compute node lists its range");
+    assert!(taken(&at_pages(&COMPUTE_ONE, &Request::Pin { group: 1, holder: 7 })), "a compute node pins");
+    assert!(taken(&at_pages(&FOLLOWER_ONE, &Request::Size { group: 1, name: "x".into() })), "a follower asks a size");
+    assert!(refused(&at_pages(&["turborel:role:log"], &list), "LIST is asked by a node of role compute or follower alone"));
+    let pin = at_pages(&["turborel:role:pages"], &Request::Pin { group: 1, holder: 7 });
+    assert!(refused(&pin, "PIN is asked by a node of role compute or follower alone"));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3760, D3761. A log node CLOSED with

@@ -55,17 +55,17 @@ fn each_range_kept_apart_is_in_its_own_store_alone() {
         put(&stores, name, bytes);
     }
     put(&*two, &format!("{}/m/9", space(1)), b"stray");
-    assert_eq!(default.list("").unwrap(), [one_name.clone()]);
+    assert_eq!(default.list("").unwrap(), [one_name.as_str()]);
     assert_eq!(two.read(&two_name, 0, 9).unwrap(), b"two");
-    assert_eq!(three.list("").unwrap(), [thirty.clone()]);
+    assert_eq!(three.list("").unwrap(), [thirty.as_str()]);
     assert_eq!(two.read(&one_name, 0, 9).unwrap_err().code, Code::Api, "range 2's store reads no object of range 1");
     assert_eq!(stores.read(&thirty, 0, 9).unwrap(), b"thirty");
     assert_eq!(stores.size(&two_name).unwrap(), 3);
-    assert_eq!(stores.list(&format!("{}/", space(2))).unwrap(), [two_name.clone()]);
+    assert_eq!(stores.list(&format!("{}/", space(2))).unwrap(), [two_name.as_str()]);
     let mut all = vec![one_name.clone(), two_name.clone(), thirty.clone()];
     all.sort_unstable();
     assert_eq!(stores.list("").unwrap(), all, "every store's own, the stray left out");
-    assert_eq!(stores.list(&space(3)).unwrap(), [thirty.clone()], "range 30's space begins as range 3's");
+    assert_eq!(stores.list(&space(3)).unwrap(), [thirty.as_str()], "range 30's space begins as range 3's");
 
     let upload = stores.begin(&format!("{}/m/2", space(2))).unwrap();
     stores.write(upload, b"gone").unwrap();
