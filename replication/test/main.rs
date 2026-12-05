@@ -53,6 +53,7 @@ mod storage_bounds;
 mod stuck;
 mod transfer;
 mod transfer_frames;
+mod transfer_room;
 mod view_change;
 mod view_change_memory;
 mod whole_group;
