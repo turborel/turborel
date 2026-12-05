@@ -185,6 +185,25 @@ pub trait Versions: Send + Sync {
     fn count_history(&self, _dir: &Path) -> Result<()> {
         Ok(())
     }
+    /// \[EXTENSION\] What the store's file system counted of its work, as
+    /// INFORMATION_SCHEMA.SERVER shows it (RULES.md D3542). The default
+    /// counted nothing.
+    fn counts(&self) -> super::StoreCounts {
+        super::StoreCounts::default()
+    }
+    /// \[DESIGN\] Whether `dir`'s space is still this opener's claim, by a
+    /// look at its newest manifest, fenced from then on if not, as a
+    /// database's fence check asks each STORAGE.FENCE_CHECK_MS (RULES.md
+    /// D3540). A space it holds no claim of is no claim lost. The default
+    /// holds every claim.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read; -916 if the manifest is
+    /// damaged.
+    fn confirm_claim(&self, _dir: &Path) -> Result<bool> {
+        Ok(true)
+    }
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -357,6 +376,15 @@ impl Versions for StoreFileSystem {
         // A database that holds no claim here, a standby's, has none to count.
         let Ok(space) = self.locked_space(dir) else { return Ok(()) };
         super::history::walk(&self.shared, &space)
+    }
+
+    fn counts(&self) -> super::StoreCounts {
+        StoreFileSystem::counts(self)
+    }
+
+    fn confirm_claim(&self, dir: &Path) -> Result<bool> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(true) };
+        space.confirm(&self.shared)
     }
 }
 

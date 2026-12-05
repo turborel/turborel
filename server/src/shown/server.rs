@@ -24,12 +24,18 @@
 //! It shows the memory limit the database follows, null for none, and
 //! where it is read from, with the budget and the buffer pool held to it,
 //! and the bytes reserved of the budget (RULES.md D2963).
+//!
+//! Of a database kept on a store it shows whether it holds its claim of
+//! the space, HOLDING or FENCED (RULES.md D3541), its cache's bytes, hits
+//! and misses, and the objects it read, put, listed and removed of the
+//! store with the bytes put (RULES.md D3542). Each is null off a store.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use turborel::catalog::ColumnDesc;
 use turborel::db::{Counting, EndedCounts};
+use turborel::disk::store::StoreCounts;
 use turborel::error::Result;
 use turborel::settings::BACKUP_TARGETS;
 use turborel::storage::Row;
@@ -55,6 +61,23 @@ const MEMORY: [&str; 3] = ["MEMORY_BUDGET", "MEMORY_RESERVED", "POOL_BYTES"];
 /// \[DESIGN\] The longest word a limit's source is shown by, of
 /// `LimitSource::kind`.
 const SOURCE_LENGTH: u32 = 32;
+/// How many counts of a store SERVER shows.
+const STORE_COUNTS: usize = 8;
+/// The columns of what a store counted, null off a store, in order
+/// (RULES.md D3542).
+const STORE: [&str; STORE_COUNTS] = [
+    "STORE_CACHE_BYTES",
+    "STORE_CACHE_HITS",
+    "STORE_CACHE_MISSES",
+    "STORE_GETS",
+    "STORE_PUTS",
+    "STORE_BYTES_PUT",
+    "STORE_LISTS",
+    "STORE_DELETES",
+];
+/// \[DESIGN\] The longest word STORE_STATE is shown by, of
+/// `StoreState::word`.
+const STATE_LENGTH: u32 = 8;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
 pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
@@ -86,6 +109,9 @@ impl SystemTable for Server {
         columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
         columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
         columns.extend(MEMORY.map(counted));
+        // [EXTENSION] The claim and the counts of a store (RULES.md D3541, D3542).
+        columns.push(text("STORE_STATE", STATE_LENGTH, false));
+        columns.extend(STORE.map(counted_or_null));
         columns
     }
 
@@ -102,7 +128,7 @@ impl SystemTable for Server {
         let or_null = |n: Option<u64>| n.map_or(Value::Null, count);
         let memory = seen.memory();
         let bytes = |n: usize| count(u64::try_from(n).unwrap_or(u64::MAX));
-        Ok(vec![vec![
+        let mut row = vec![
             read(&shown.busy),
             read(&shown.waiting),
             count(connections),
@@ -130,6 +156,15 @@ impl SystemTable for Server {
             bytes(memory.budget),
             bytes(memory.reserved),
             bytes(memory.pool),
-        ]])
+            work.store_state.map_or(Value::Null, |state| Value::Char(state.word().into())),
+        ];
+        row.extend(store_counts(work.store));
+        Ok(vec![row])
     }
+}
+
+/// The values of STORE's columns of `counts`, null off a store.
+fn store_counts(counts: Option<StoreCounts>) -> [Value; STORE_COUNTS] {
+    let Some(c) = counts else { return std::array::from_fn(|_| Value::Null) };
+    [c.cache_bytes, c.cache_hits, c.cache_misses, c.gets, c.puts, c.bytes_put, c.lists, c.deletes].map(count)
 }

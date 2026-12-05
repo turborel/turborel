@@ -6,7 +6,10 @@
 //! same way. An opener that claims a space after this one makes the next
 //! put of this one find its number taken, and this one is then fenced.
 //! Nothing it puts after is named by a manifest, so the store holds what
-//! the newest claimant knows, whatever the earlier one still does.
+//! the newest claimant knows, whatever the earlier one still does. An
+//! opener that commits nothing learns it is fenced by looking at the
+//! newest manifest's epoch, as its database's fence check does each
+//! STORAGE.FENCE_CHECK_MS (RULES.md D3540).
 //!
 //! The space's directories and files are held in memory as they are
 //! made, renamed and removed, and each commit names them all, with each
@@ -180,6 +183,32 @@ impl Space {
     pub(crate) fn holding(&self) -> Holding {
         let fenced = Arc::clone(&self.fenced);
         Arc::new(move || !fenced.load(Ordering::Acquire))
+    }
+
+    /// \[DESIGN\] Whether it is still its claimant's, as the module says,
+    /// fenced from now on if not (RULES.md D3540). A manifest numbered past
+    /// its last commit's is another claimant's if its epoch is another, and
+    /// else its own commit's, put and not yet taken as durable. So the
+    /// look takes no turn of its commits, and reads a manifest only when
+    /// one is there past its own.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read, -916 if the manifest is
+    /// damaged.
+    pub(crate) fn confirm(&self, shared: &Shared) -> Result<bool> {
+        if self.is_fenced() {
+            return Ok(false);
+        }
+        let seen = self.live()?.durable.seq;
+        let names = list(shared, &keys::manifests(&self.name))?;
+        let newest = names.iter().filter_map(|n| keys::seq_of(n).map(|s| (s, n))).max();
+        let Some((_, name)) = newest.filter(|(seq, _)| *seq > seen) else { return Ok(true) };
+        if Manifest::decode(name, &get(shared, name)?)?.epoch == self.epoch {
+            return Ok(true);
+        }
+        self.fenced.store(true, Ordering::Release);
+        Ok(false)
     }
 
     /// The refusal of a change once fenced.
@@ -442,6 +471,23 @@ mod tests {
         assert_eq!(last, version(space.epoch, keys::LAST_COUNT));
         assert_eq!(space.allocate().err().map(|e| e.code), Some(Code::Io));
         assert_eq!(space.held().unwrap().0, last, "the sweep keeps it");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3540, D1534. A claimant that commits
+    /// nothing finds by its look at the manifests that a newer opener
+    /// claimed its space, and is fenced from then on, while one whose own
+    /// commit is the newest manifest is still the claimant.
+    #[test]
+    fn a_look_at_the_manifests_finds_a_newer_claimant() {
+        let fs = store();
+        let first = Space::claim(&fs.shared, Path::new("/db")).unwrap();
+        first.commit(&fs.shared).unwrap();
+        assert!(first.confirm(&fs.shared).unwrap(), "its own commit is the newest");
+        assert!(!first.is_fenced());
+        let _second = Space::claim(&fs.shared, Path::new("/db")).unwrap();
+        assert!(!first.confirm(&fs.shared).unwrap(), "a newer claimant");
+        assert!(first.is_fenced(), "fenced from then on");
+        assert!(!first.holding()(), "its lock says so");
     }
 
     /// Verifies: [DESIGN] RULES.md D1630. A space whose newest manifest is

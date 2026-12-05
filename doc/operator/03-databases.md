@@ -428,6 +428,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-replica`, `turborel-replica-apply`, `turborel-replica-sync` | the database's replica ([Replication](09-replication.md)) |
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
 | `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
+| `turborel-fence` | looking whether a newer opener claimed the database's directory in its store, each STORAGE.FENCE_CHECK_MS ([Files in a store](12-stores.md#files-in-a-store)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in
@@ -745,7 +746,10 @@ The default's owner opens and closes one by
 [OPEN DATABASE](../sql/statements/open-database.md) and
 [CLOSE DATABASE](../sql/statements/close-database.md), and sees each in
 INFORMATION_SCHEMA.DATABASES, its state OPEN, CLOSED, FAILED, OPENING
-or CLOSING, its connections, and why it failed. Closing one ends each of
+or CLOSING, its connections, and why it failed. Of one kept in a store
+its STORE_STATE is HOLDING while it holds its claim and FENCED once a
+newer opener took it, after which the database refuses every statement
+of its own ([Stores](12-stores.md#files-in-a-store)). Closing one ends each of
 its connections first, as END CONNECTION does. A database whose recovery
 fails, as the server starts or as it is opened again, is FAILED, its
 failure told as the `database_failed` event and shown, and the server
