@@ -101,7 +101,7 @@ pub(crate) use embedding::model_named;
 pub(crate) mod dynamic;
 mod execute;
 mod explain;
-mod export;
+pub mod export;
 mod extensions;
 mod files;
 mod fill;

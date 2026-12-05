@@ -69,8 +69,20 @@ the server's and the server's key into DB/tls, the key readable by its
 owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
 SERVER.TLS_KEY to them. The authority's key signs once and is never
 written. A client trusting DB/tls/ca.pem then verifies the server by
-name or by address. Files already there are never written over, so new
-certificates are made by removing DB/tls first.
+name or by address. Each certificate names its key by a Subject Key
+Identifier, and names the authority's by an Authority Key Identifier, so
+a client's TLS that checks certificates strictly, as a default context
+of some languages does, finds the chain. Files already there are never
+written over, so new certificates are made by removing DB/tls first.
+
+DB/tls is the node's own, not the database's state. A backup copies
+none of it and a restore makes none
+([Restoring](10-backups.md#restoring)), and a member that fetches the
+database of a primary holding it takes none. `tls init` over a
+directory not there yet makes a database kept by no group, which is
+not then started as a member of a replica group. Started so, it is
+refused, saying so, and is made a group in place instead
+([Making a running database a group](09-replication.md#making-a-running-database-a-group)).
 
 ```
 $ turboreld --dir db tls init --name db.example

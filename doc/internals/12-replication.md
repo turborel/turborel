@@ -23,8 +23,10 @@ it needs none. The checks hold the line. Replay matches on a record's
 kind with no catch-all arm, so a new kind does not compile until it is
 replayed, and every durable file is either in the export's manifest or
 carried by the log or the catalog (D57). Every file in a database's
-directory is of a kind the file manager knows, so nothing is left behind
-when a replica takes the primary's state.
+directory is of a kind the file manager knows, or is its node's own, as
+the node's certificates are, which no copy of the database takes. So
+nothing of the state is left behind when a replica takes the primary's
+state, and nothing of the primary's node comes with it.
 
 A table whose engine keeps state outside the database's directory and
 log says so through its storage contract (`TableStorage::kept_elsewhere`).

@@ -1325,6 +1325,13 @@ as the core of its verification approach (§8).
 | D3213 | A connection refused by the TLS its mode asks for says why, and how to trust the server or choose a weaker mode knowingly |
 | D3214 | TURBOREL_TLS_ROOTS names the trusted authorities' file, for the library and the command line alike |
 | D3215 | `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them |
+| D3510 | What a database's directory holds of its node's own is never the database's state, so an export, a backup and a state transfer leave it behind and a restore makes none |
+| D3511 | A node started as a member over a directory whose log is no replica's journal is refused, saying how a database kept alone becomes a member |
+| D3512 | The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers |
+| D3513 | `--set` reads digits, a period and digits as an exact number of that text, so a text setting or a choice takes the text as written |
+| D3514 | `turboreld user add NAME --certificate` adds a user that signs in by certificate alone, no password read |
+| D3515 | `turboreld user grant` grants every role of every database, USER_ADMIN, REPLICATION_ADMIN and OPERATOR beside MONITOR and BACKUP |
+| D3516 | `turboreld user protect NAME` protects a user from every holder of USER_ADMIN, as the owner's ALTER USER ... PROTECTED |
 | D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
 | D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 | D3270 | A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting |
@@ -41504,6 +41511,136 @@ are never written over.
 rcgen, which the tests used for their certificates (D26), makes them.
 It signs through aws-lc-rs, the one cryptography the project uses, and
 is now a dependency of `turboreld` too, recorded in D3 and D26.
+
+#### D3510. What a database's directory holds of its node's own is never the database's state, so an export, a backup and a state transfer leave it behind and a restore makes none
+
+An export lists every file of the database's directory, and refuses a
+file of no kind the file manager knows, so no state is left behind
+(D57). `turboreld tls init` writes the node's certificates and key in
+the directory's `tls/` (D3215), which are of no such kind, so BACKUP
+DATABASE of such a database was refused, and so was the state transfer
+that seeds a new member from such a primary, which serves the same
+export. The same held of a database's own configuration file, which a
+database served beside the default keeps in its directory (D1551), and
+of the requests an offline command stages on a member and their outcome
+(D2910, D2914, D3272).
+
+None of these is the database's state. Each names the node, holds its
+secrets or asks it to do something as it starts, and a copy of the
+database on another node must not take it. So the core keeps their
+names in one list, `NODE_FILES` (`src/db/export.rs`), with the lock and
+the member file the export already passed over (D2932), and the export
+passes over every path whose first part is one of them. A backup holds
+none, a restore makes none, and a member installing a state transfer
+takes none and keeps its own, as the install removes only the state's
+files. The server's crates take these names from the core, so each is
+written once.
+
+A restored database's settings are those of the database backed up, so
+with SERVER.TLS on its SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY name
+the files of the node it was backed up on. The restored node runs `tls
+init` on its directory, which makes certificates of its own and names
+them, or is given its own files as it starts. A file of no kind known
+outside the list is refused as before.
+
+#### D3511. A node started as a member over a directory whose log is no replica's journal is refused, saying how a database kept alone becomes a member
+
+`turboreld tls init` over a directory not there yet, or a user command,
+makes a database kept by no group, whose `log/` is the database's own
+log. Started with REPLICATION.REPLICA set, the node read that log as its
+replica's journal, and failed with "a stored replication journal entry
+is malformed", SQLSTATE TB916, saying nothing of why. The manual
+promises that a node started over its files is made from them, and that
+a database running alone becomes a group in place, by ALTER DATABASE
+REPLICATION MEMBERS (D2930), so such a directory is not to become a
+member by its start.
+
+A journal on files is the core's file log, which checks each block by
+its checksum as it reads it. So an entry that is no journal's entry was
+written by something other than a journal, not torn or damaged, and
+that is a database's own log. The group's log storage so turns a
+journal that cannot be read as one, as it opens the file log of the
+directory's `log/`, into a refusal, SQLCODE -910, that says the log is
+no replica's journal, names the entry that showed it, and says that a
+database kept alone becomes a member by ALTER DATABASE REPLICATION
+MEMBERS and that a new member starts over an empty directory
+(`replication/src/driver/log/storage.rs`). Nothing is written before the
+refusal, so the directory is left as it was and serves started as
+itself. No mark is added to tell a member's directory from one alone,
+as members made before it would lack the mark.
+
+#### D3512. The certificates `tls init` makes name their keys by Subject and Authority Key Identifiers
+
+RFC 5280 asks that a certificate not self-signed name its issuer's key
+by an Authority Key Identifier (§4.2.1.1), and that an authority name
+its own key by a Subject Key Identifier (§4.2.1.2), which it asks of an
+end entity too, as a SHOULD. The server's certificate `tls init` made
+had neither, and a client's TLS that checks certificates strictly, as
+the default context of some languages does, refused it. So the
+authority's certificate carries both, its Authority Key Identifier its
+own key's, which §4.2.1.1 allows of a self-signed one, and the server's
+carries its own key's Subject Key Identifier and the authority's as its
+Authority Key Identifier, with basic constraints, critical, that say it
+is no authority. Each identifier is rcgen's, a truncated SHA-256 of the
+key. Certificates made before keep working with every client that took
+them, and are made again with the identifiers by removing the directory
+and running `tls init` again.
+
+#### D3513. `--set` reads digits, a period and digits as an exact number of that text, so a text setting or a choice takes the text as written
+
+`--set NAME=VALUE` cannot tell a setting's kind as it reads, and read a
+value with a period as an approximate number. A choice refuses a
+number, and the text of an approximate number is written with an
+exponent, so `--set SERVER.TLS_LEAST_VERSION=1.2` was refused as 1.2E0,
+though D3110 says the least version's words are taken. So a value of an
+optional sign, digits, a period and digits is read as an exact number,
+of the scale its fraction's digits are, whose text is the value as
+written, a last zero kept. A text setting or a choice that refuses the
+number takes its text, as D3110 has a whole number taken, so 1.2 is the
+word 1.2 and REPLICATION.LISTEN=1.50 the text 1.50. A number's setting
+keeps the number, and a whole number's setting takes one with no
+fraction, 3.0 as 3, and refuses another. A value with an exponent, or a
+period with no digit on a side, is approximate as before, and one of
+more digits than an exact number holds too. The configuration file is
+TOML, whose float is a float, so a choice there is written as a string,
+as before.
+
+#### D3514. `turboreld user add NAME --certificate` adds a user that signs in by certificate alone, no password read
+
+A service that signs in by certificate (D2734) had no user an operator
+could make before its database was first served, as `user add` makes
+users of passwords and reads one. So `user add NAME --certificate`
+makes the user as CREATE USER NAME CERTIFICATE does, through the host
+program's API (`Database::create_user_signing_in`), keeping no verifier,
+and reads no password. As `user add`, it needs no owner, and the first
+user of a database with no owner owns it (D43). It says `user NAME
+added, signing in by certificate`. It is not combined with `--owner` or
+`--monitor`, as each of those reads a password.
+
+#### D3515. `turboreld user grant` grants every role of every database, USER_ADMIN, REPLICATION_ADMIN and OPERATOR beside MONITOR and BACKUP
+
+D2484 let `user grant` give MONITOR and BACKUP alone. A host that runs
+the database for its owner sets up, before the first start, the users
+that manage users, the group and the node, which hold USER_ADMIN
+(D2740), REPLICATION_ADMIN (D2950) and OPERATOR (D3002). Each is a role
+of every database, granted by the owner as MONITOR and BACKUP are. So
+`user grant NAME ROLE` takes any of the five, the predefined roles
+(`catalog::predefined`), and grants it as D2484 says, by GRANT run as
+the owner and committed, so the right is the one the owner gives in
+SQL and the core's rules for each role hold. Any other role is refused,
+saying which are taken.
+
+#### D3516. `turboreld user protect NAME` protects a user from every holder of USER_ADMIN, as the owner's ALTER USER ... PROTECTED
+
+A service's own user is protected from the holders of USER_ADMIN by the
+owner (D3062), which an operator setting a node up could not do with no
+session. So `user protect NAME` protects the user through the host
+program's API (`Database::set_protected`), which D3062 lets protect any
+user, as the owner may, and says `user NAME protected`. A user protected
+already stays so, and a name of no user is refused. Taking protection
+away offline is not given. USERS.PINNED keeps a pinned user protected
+from every SQL statement (D3380), and a command that took protection
+away through the API would pass over the pin.
 
 #### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
 
