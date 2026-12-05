@@ -1433,6 +1433,13 @@ as the core of its verification approach (§8).
 | D3552 | CLUSTER_RANGES shows each range a node logs, keeps or writes, its state SERVING, CLAIMING, WAITING or FENCED as its kind of node knows it |
 | D3553 | A log node shows each range's group in CLUSTER_LOG_GROUPS, and the cluster's views are seen as REPLICAS is |
 | D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
+| D3580 | COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text |
+| D3581 | A remark may be on every kind of object a statement names, and on users, roles and the database |
+| D3582 | The remarks are the checkpoint image's last section, and an image without them has none |
+| D3583 | A remark goes with its object, and a table or column renamed takes its remarks along |
+| D3584 | The right to set a remark is the right to alter its object |
+| D3585 | DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS |
+| D3586 | COMMENT ON locks its object's name, or that of the table or domain its part is of |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
 | D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
 | D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
@@ -43562,6 +43569,119 @@ The test stops a backup, stages a recovery in its directory, has the
 primary set the owner another password, and starts the backup again
 with ticks long enough that it catches up before its first look
 (`server/test/owner_recovery_replicated.rs`).
+
+#### D3580. COMMENT ON sets or takes away the remark on a named object, a schema statement logged as its text
+
+A user who reads a catalog wants to know what each table, column and
+routine is for, and no standard keeps such a text. So Turborel adds the
+statement `COMMENT ON <commented object> IS <comment text>`, the text a
+`<character string literal>` or NULL (`parser/comment.rs`). NULL, or an
+empty text, takes the remark away, and a second remark replaces the
+first, as an object has one at most. COMMENT is a `<non-reserved
+word>`, read as a statement's first word only where ON follows it, so a
+table or column of that name stays usable.
+
+The statement is a schema statement of the session's transaction (D33).
+It is staged with the transaction's other definitions, logged as its text
+(`Change::Defined`) and made again from it at commit, by recovery and by
+each replica, so no new kind of record is needed and a reader that knows
+no COMMENT refuses the record rather than misreading it. Its
+COMMAND_FUNCTION_CODE is -45, past those of copies. The remarks are a
+part of the catalog (`catalog/comments.rs`), kept under the kind of
+their object, its name, and the name of the column or constraint where
+the remark is on one. Export takes the image and the records, so a
+remark goes along with no change to it.
+
+#### D3581. A remark may be on every kind of object a statement names, and on users, roles and the database
+
+The kinds are schemas, tables and views, their columns, table
+constraints, domains and their constraints, assertions, collations,
+sequence generators, user-defined types, routines (functions, procedures
+and methods, by a `<specific routine designator>` as DROP reads it),
+triggers, SQL-server modules, indexes, property graphs, graph types, GQL
+graphs, embedding models, vector pipelines, extensions, registered XML
+Schemas, XQuery modules, roles, users, and the database, named by the
+catalog's name CATALOG.NAME gives. Of the named objects of the catalog
+these are all but four. A cast, a user-defined ordering and a transform
+have no name of their own, only that of their types, and the one
+character set, SQL_TEXT, is built in. The topologies, networks and
+reference systems of spatial data are rows of their own tables, made by
+routines, not objects a statement names. A declared local temporary
+table is the session's alone, in no log, so it takes no remark. A remark
+on a view is kept as one on a table, as TABLE names either, and VIEW a
+view alone.
+
+#### D3582. The remarks are the checkpoint image's last section, and an image without them has none
+
+A checkpoint's image keeps the remarks after the privileges on many
+schemas' future objects (D3254). Each is its kind's tag, a byte, its
+object's schema and name, its part's name and its text, after a count.
+An image of 0.1.0 ends before the section, and reads as one of no
+remark, as every section appended since reads (VERSIONING.md), so the
+image stays at version 1. A tag not known, or an empty text, which no
+remark has, is refused as damage, SQLCODE -916.
+
+#### D3583. A remark goes with its object, and a table or column renamed takes its remarks along
+
+Every change of the definitions that may drop an object takes away the
+remarks whose objects are no longer there (`State::prune_comments`). It
+is called at the end of each schema statement, of DROP, of ALTER TABLE,
+of DROP INDEX and of a user's change, and these run alike as a statement
+runs, as it is made again at commit and as recovery and each replica make
+it, so each makes the same remarks of the same definitions. An object
+dropped and made again of its name thus has none, and nothing of a
+dropped object lingers in an image. The catalog's own replacements of a
+descriptor, which remove and add it, are not hooked, so they keep its
+remark. RENAME TO moves the remarks on the table and on its columns and
+constraints to the new name, and RENAME COLUMN that on the column.
+
+#### D3584. The right to set a remark is the right to alter its object
+
+The remark on an object of a schema, a column or a constraint among
+them, is set by the schema's owner, as each ALTER of such an object asks
+[ISO/IEC 9075:1992 §11.10 AR1, §11.22 AR1], and that on an index by the
+owner of its table's schema, as ALTER INDEX asks. No statement alters a
+role, so the remark on one is set by a holder of it WITH ADMIN OPTION,
+who may drop it [ISO/IEC 9075-2:2023 §12.6 AR1]. That on a user is set by
+whoever may ALTER USER it (D2743), the database's owner or a holder of
+USER_ADMIN that manages the user, and those on the database and on an
+extension by the database's owner, or by any user of a database that
+has none (D43, D168). The right is checked as the statement runs, with
+the session's enabled authorization identifiers, and not again as it is
+made at commit or replayed, as for every schema statement.
+
+#### D3585. DEFINITION_SCHEMA.REMARKS holds the remarks, and each view that lists an object shows its remark in REMARKS
+
+The base table REMARKS of the Definition Schema has a row of each
+remark, with OBJECT_CATALOG, OBJECT_SCHEMA, OBJECT_NAME, OBJECT_TYPE,
+PART_NAME and REMARKS (`system/definition/remarks.rs`). Each view of the
+Information Schema that lists an object a remark may be on ends with a
+column REMARKS, the remark of the row's object read from that table by
+a scalar subquery, or null. A view shows only the rows its user may see,
+so a remark is seen with its object and never without it. The tables
+made in code, USERS, EXTENSIONS, EMBEDDING_MODELS, VECTOR_PIPELINES and
+INFORMATION_SCHEMA_CATALOG_NAME, give the column of their own, the last
+the database's remark. The short name views keep the columns their
+standard gives. The views of what runs, such as CONNECTIONS, REPLICAS
+and the cluster's nodes, ranges and log groups, list no object a
+statement names, so they take no REMARKS. REMARKS is CHARACTER_DATA,
+so a remark is of at most 32767 characters, and a longer one is refused
+as the statement runs, never cut. It is refused as a string stored in a
+column too short for it is, SQLCODE -301 and SQLSTATE 22001. A remark on an object that is not
+there is refused as every statement naming such an object is, as DROP,
+ALTER and GRANT refuse it. That is SQLCODE -103 and SQLSTATE 42000, or
+3F000 for a schema.
+
+#### D3586. COMMENT ON locks its object's name, or that of the table or domain its part is of
+
+The statement takes an exclusive lock on the name ALTER of its object
+would take, the table's for a column, a constraint or an index, the
+domain's for a domain constraint, a routine's specific name, the lock of
+role statements for a role, and an extension's own lock. A user
+and the database have no name lock, so their remarks take one of their
+own, in a schema whose name begins with a space and so is no object's.
+Two sessions remarking on one object thus take turns, and a remark never
+lands on an object another transaction is dropping.
 
 #### D3630. A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused
 

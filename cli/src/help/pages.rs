@@ -2,7 +2,7 @@
 //! holds this list to the directory's.
 
 /// Each page's file name and text.
-pub const PAGES: [(&str, &str); 145] = [
+pub const PAGES: [(&str, &str); 146] = [
     ("allocate-cursor.md", include_str!("../../../doc/sql/statements/allocate-cursor.md")),
     ("allocate-descriptor.md", include_str!("../../../doc/sql/statements/allocate-descriptor.md")),
     ("alter-database.md", include_str!("../../../doc/sql/statements/alter-database.md")),
@@ -24,6 +24,7 @@ pub const PAGES: [(&str, &str); 145] = [
     ("case-statement.md", include_str!("../../../doc/sql/statements/case-statement.md")),
     ("close-database.md", include_str!("../../../doc/sql/statements/close-database.md")),
     ("close.md", include_str!("../../../doc/sql/statements/close.md")),
+    ("comment.md", include_str!("../../../doc/sql/statements/comment.md")),
     ("commit.md", include_str!("../../../doc/sql/statements/commit.md")),
     ("connect.md", include_str!("../../../doc/sql/statements/connect.md")),
     ("copy-descriptor.md", include_str!("../../../doc/sql/statements/copy-descriptor.md")),

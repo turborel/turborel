@@ -43,7 +43,7 @@ pub const MODULES: [Mutation; 6] = [
         package: Package::Core,
         breaks: "the owner's EXECUTE on a module stays ungrantable once it holds grantably what its routines need [ISO/IEC 9075-4:2006 draft §10.1 GR1]",
         file: "src/db/definitions.rs",
-        original: "                self.module_grants_upgraded();",
+        original: "        self.module_grants_upgraded();",
         replacement: "",
         integration: &["modules_privileges::the_owner_s_execute_becomes_grantable_10_1"],
         unit: &[],
