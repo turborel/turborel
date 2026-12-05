@@ -173,6 +173,10 @@ fn every_plan_statistics_show_is_listed_from_a_statements_first_call() {
     ] {
         rows(&s, query).unwrap();
     }
+    // Called most, its tally is not the one a new one takes the place of.
+    for _ in 0..2 {
+        rows(&s, "SELECT MAX(K) FROM T WHERE V = 3 GROUP BY V").unwrap();
+    }
     let id = plan_of(&s, "SELECT MAX(K) FROM T WHERE V");
     assert_eq!(id.len(), 16, "noted by its first call: {id}");
     assert_eq!(listed(&s, &id), Some("APP,SHOW".to_owned()));
