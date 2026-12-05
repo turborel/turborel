@@ -136,12 +136,10 @@ fn changes_of_the_group_tell_who_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D57, D3661. A replica's events are
-/// lines of JSON, each naming what changed and its fields. They include
-/// the view and its primary, the view served, the member of a link, the
-/// sender and reason of a frame refused, and of a state transfer refused
-/// room the member fetched from, the export's bytes, the limit that would
-/// admit it and SQLSTATE 53100.
+/// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
+/// of JSON, each naming what changed and its fields. They include the
+/// view and its primary, the view served, the member of a link, and the
+/// sender and reason of a frame refused.
 #[test]
 fn a_replicas_events_are_lines_of_json() {
     let shown = |change: ReplicaChange| line(at(0, 0), &Event::Replica { change });
@@ -180,10 +178,6 @@ fn a_replicas_events_are_lines_of_json() {
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
         (
-            ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 },
-            r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#,
-        ),
-        (
             ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),
@@ -195,6 +189,17 @@ fn a_replicas_events_are_lines_of_json() {
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
+/// is a warning line of JSON naming the member fetched from, the export's
+/// bytes, the limit that would admit it and SQLSTATE 53100. Regression
+/// test (R-TEST-7). A refused transfer told only of a staged file.
+#[test]
+fn a_transfer_refused_room_is_a_line_of_json() {
+    let change = ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 };
+    let rest = r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#;
+    assert_eq!(line(at(0, 0), &Event::Replica { change }), format!(r#"{{"time":"1970-01-01T00:00:00.000Z",{rest}"#));
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
