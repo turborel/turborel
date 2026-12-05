@@ -16,6 +16,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod cluster_views;
 mod coded_hashes;
 mod commit_path;
 mod commit_stamps;

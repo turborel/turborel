@@ -556,7 +556,9 @@ A holder runs no ALTER DATABASE OWNER TO, no user statement and no SET
 DATABASE. Neither USER_ADMIN nor REPLICATION_ADMIN gives the other, and
 a user that holds neither is refused the statements of the group with
 SQLCODE -104, SQLSTATE 42000. A holder sees INFORMATION_SCHEMA.REPLICAS
-as the owner does, the members' addresses included. It can remove
+as the owner does, the members' addresses included, and on a node of a
+cluster its views of the cluster with their addresses
+([The Cluster](14-cluster.md#what-a-node-shows)). It can remove
 members until the group loses its majority, as the owner can, so grant
 the role as you would the owner's power over the group.
 
@@ -610,7 +612,9 @@ these, which are the owner's alone otherwise:
   [DROP DATABASE COPY](../sql/statements/drop-database-copy.md).
 
 It sees the rows of INFORMATION_SCHEMA.DATABASE_COPIES, and of REPLICAS
-with each member's address the null value, as a monitor sees them. Any
+with each member's address the null value, as a monitor sees them, and
+so on a node of a cluster the rows of its views of the cluster, their
+addresses null. Any
 other statement of the owner's is refused it, SQLSTATE 42T01. Those are
 any other setting, the rest of ALTER DATABASE, and the statements of
 users and backups. A setting the host alone gives, as the hold, is

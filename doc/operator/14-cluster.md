@@ -132,6 +132,121 @@ node that cannot open a range keeps trying, logs each failure, and tells
 a compute node asking for the range why, so the compute node's own
 failure to start names the cause.
 
+## What a node shows
+
+Each node of a cluster shows what it knows of the cluster in three views
+of the Information Schema, kept as it works, so reading one asks no
+other node. A database of no cluster has none of them, as one of no
+replica group has no REPLICAS.
+
+CLUSTER_NODES has a row for each node this node knows, itself among
+them. A log node knows the log nodes, a page node the log nodes and
+itself, and a compute node the log nodes, the page nodes and itself.
+NODE_KIND is LOG, PAGES or COMPUTE. NODE_NUMBER is a log node's number
+in CLUSTER.LOG_NODES, and NULL of the others, which have none. ADDRESS
+is its host and port. IS_SELF says whether it is this node, and
+IS_CONNECTED whether this node's link to it is up, as its last request
+or frame went through. LAST_HEARD_MS is how long ago an answer or a
+frame came from it, NULL of this node and of a node never heard. RANGES
+names, by commas, the ranges it holds as far as this node knows, every
+range of a log node's on a log node, a page node's own ranges on a page
+node, and on a compute node the range it writes.
+
+CLUSTER_RANGES has a row for each range this node logs, keeps or writes.
+WRITER_ADDRESS is where the writer of the claim in force takes clients,
+and CLAIM_EPOCH that claim. LOG_PRIMARY is the log node last seen
+serving as primary of the range's group, and LOG_VIEW_NUMBER that
+group's view. PAGE_NODE is the page node keeping the range, or on a
+compute node the one it last read a page from. CHECKPOINT_POSITION is
+the position the checkpoint a compute node opened from holds the log
+through, or of the newest its page node keeps. LOG_POSITION is through
+where the range's log is known committed, or on a page node replayed.
+A column a node cannot know is NULL. A log node knows no page node or
+checkpoint, a page node no writer, claim or view, and a page node reads
+the log from whichever log node answers, so it shows no primary.
+
+STATE is SERVING when the range takes writes. On a log node a writer
+has claimed it and the group has a primary, and on a page node it is
+open and followed. It is CLAIMING while a compute node claims its range
+and follows the log to its claim, before it writes. It is WAITING while
+a compute node waits to try again after its log failed, while a page
+node has not yet opened the range, and while a log node knows no writer
+or no primary for it. It is FENCED when a compute node finds another
+writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
+writer's. A compute node so fenced stops.
+
+On a log node CLUSTER_LOG_GROUPS has a row for each member of each
+range's group, as REPLICAS has for a replica group
+([Replication](09-replication.md#serving)). RANGE_ID and MEMBER name
+it. ROLE is PRIMARY, BACKUP or UNKNOWN in the view this node knows,
+EPOCH the group's epoch of members and VIEW_NUMBER that view, or NULL.
+LAG_LSN is, on the group's primary, the positions of the log the member
+lacks, 0 of the primary itself, and NULL on another node.
+
+They are shown as REPLICAS is. The owner of a node's database and a
+holder of REPLICATION_ADMIN see every row and column. A holder of
+MONITOR or OPERATOR sees every row with ADDRESS, WRITER_ADDRESS and
+PAGE_NODE NULL, as how the cluster is reached is the owner's to know.
+Any other user sees no row ([Monitoring](11-monitoring.md#who-sees-what)).
+
+Run by the owner on the compute node writing range 1, which takes
+clients at `compute1:7422`, its log nodes 1, 2 and 3 and one page node.
+
+```sql
+SELECT NODE_KIND, NODE_NUMBER, IS_SELF, RANGES
+    FROM INFORMATION_SCHEMA.CLUSTER_NODES ORDER BY NODE_KIND, NODE_NUMBER;
+```
+
+```
+ NODE_KIND |          NODE_NUMBER | IS_SELF | RANGES
+-----------+----------------------+---------+--------------------------------------------------------------
+ COMPUTE   |                 NULL | YES     | 1
+ LOG       |                    1 | NO      | 1
+ LOG       |                    2 | NO      | 1
+ LOG       |                    3 | NO      | 1
+ PAGES     |                 NULL | NO      | 1
+(5 rows)
+```
+
+A compute node keeps what it writes in memory, over the page node's
+pages, so a copy of its range made there would be lost as it stops.
+It refuses CREATE DATABASE COPY with SQLSTATE 0A000, as a range has no
+copies ([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
+
+```sql
+SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
+CREATE DATABASE COPY 'copies/monday';
+```
+
+```
+             RANGE_ID | WRITER_ADDRESS                                               | STATE
+----------------------+--------------------------------------------------------------+----------
+                    1 | compute1:7422                                                | SERVING
+(1 row)
+turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies (at character 21)
+```
+
+Run by the owner of log node 1's own database, it shows the same range
+and its group.
+
+```sql
+SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
+SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER BY MEMBER;
+```
+
+```
+             RANGE_ID | WRITER_ADDRESS                                               | STATE
+----------------------+--------------------------------------------------------------+----------
+                    1 | compute1:7422                                                | SERVING
+(1 row)
+             RANGE_ID |               MEMBER |                EPOCH
+----------------------+----------------------+----------------------
+                    1 |                    1 |                    0
+                    1 |                    2 |                    0
+                    1 |                    3 |                    0
+(3 rows)
+```
+
 ## A log node's storage
 
 A log node keeps each range's journal in `cluster/` of its directory,

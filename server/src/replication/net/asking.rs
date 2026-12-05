@@ -8,8 +8,9 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
@@ -65,6 +66,31 @@ pub trait Ask: Send + Sync {
     fn ask(&self, request: &Request) -> Result<Answer>;
     /// The node's address, as errors name it.
     fn address(&self) -> &str;
+    /// \[EXTENSION\] What its link shows, as INFORMATION_SCHEMA.CLUSTER_NODES
+    /// tells it (RULES.md D3551). The default, a simulator's, knows nothing
+    /// of a link.
+    fn seen(&self) -> LinkSeen {
+        LinkSeen::default()
+    }
+}
+
+/// \[EXTENSION\] What a link to a node of the cluster shows (RULES.md
+/// D3551).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LinkSeen {
+    /// Whether it is up, its last request answered over it.
+    pub up: bool,
+    /// When an answer last came over it, if one has.
+    pub heard: Option<Instant>,
+}
+
+impl LinkSeen {
+    /// What `self` and `other`, two links to one node, show of it
+    /// together: up if either is, heard as lately as either was.
+    #[must_use]
+    pub fn and(self, other: LinkSeen) -> LinkSeen {
+        LinkSeen { up: self.up || other.up, heard: self.heard.max(other.heard) }
+    }
 }
 
 impl Ask for Asking {
@@ -74,6 +100,9 @@ impl Ask for Asking {
     fn address(&self) -> &str {
         Asking::address(self)
     }
+    fn seen(&self) -> LinkSeen {
+        LinkSeen { up: self.up.load(Ordering::Acquire), heard: *self.heard.lock().unwrap_or_else(PoisonError::into_inner) }
+    }
 }
 
 /// \[EXTENSION\] A link to one node.
@@ -82,6 +111,11 @@ pub struct Asking {
     tls: Option<Arc<ClientConfig>>,
     wait: Duration,
     link: Mutex<Option<Link>>,
+    /// Whether its last request was answered, so the link is up, kept
+    /// apart from `link`, which a request holds while it waits.
+    up: AtomicBool,
+    /// When an answer last came.
+    heard: Mutex<Option<Instant>>,
 }
 
 /// The error of a link that failed, so its request may or may not have
@@ -96,7 +130,7 @@ impl Asking {
     /// secured by `tls` if given, each read and write waiting `wait` at
     /// most.
     pub fn new(address: String, tls: Option<Arc<ClientConfig>>, wait: Duration) -> Asking {
-        Asking { address, tls, wait, link: Mutex::new(None) }
+        Asking { address, tls, wait, link: Mutex::new(None), up: AtomicBool::new(false), heard: Mutex::new(None) }
     }
 
     /// \[EXTENSION\] Its node's address.
@@ -116,11 +150,20 @@ impl Asking {
         let frame = request.encode()?;
         let mut held = self.link.lock().unwrap_or_else(PoisonError::into_inner);
         if held.is_none() {
-            *held = Some(self.connect()?);
+            let made = self.connect();
+            if made.is_err() {
+                self.up.store(false, Ordering::Release);
+            }
+            *held = Some(made?);
         }
         let Some(link) = held.as_mut() else { return Err(failed(&self.address, &"no link")) };
-        match exchange(link.stream(), &frame) {
-            Ok(answer) => Answer::decode(&answer),
+        let exchanged = exchange(link.stream(), &frame);
+        self.up.store(exchanged.is_ok(), Ordering::Release);
+        match exchanged {
+            Ok(answer) => {
+                *self.heard.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+                Answer::decode(&answer)
+            }
             Err(e) => {
                 *held = None;
                 Err(failed(&self.address, &e))
@@ -131,6 +174,7 @@ impl Asking {
     /// \[EXTENSION\] Drops its link, so the next request makes another.
     pub fn drop_link(&self) {
         *self.link.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.up.store(false, Ordering::Release);
     }
 
     /// A new link, its hello written.

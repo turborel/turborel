@@ -1,0 +1,126 @@
+//! The examples of the Operator's Guide's chapter of the cluster, run as
+//! printed, on a cluster in one process: three log nodes, a page node
+//! keeping range 1, and a compute node writing it, each started from its
+//! settings as `turboreld` starts it, linked over TCP in the clear.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::value::{Decimal, Value};
+use turborel_server::cluster::{self, Node};
+use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, ROLE};
+use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
+use turborel_test_support::database::rows;
+use turborel_test_support::ports::{ports, release};
+
+use super::{Client, Example, examples};
+use crate::common::Scratch;
+
+/// The address the compute node's claim tells, as the chapter names it.
+const COMPUTE_ADDRESS: &str = "compute1:7422";
+
+/// A node of the cluster, started, and its database.
+struct Started {
+    node: Node,
+    db: Database,
+}
+
+/// A node's database, its settings declared, the links in the clear, and
+/// `given` set, each a whole number or text.
+fn configured(given: &[(&str, &str)]) -> Database {
+    let db = Database::new();
+    settings::declare_replication(&db).unwrap();
+    settings::declare(&db).unwrap();
+    let text = |s: &str| Value::Char(s.into());
+    db.set_setting(REPLICATION_TLS, &text("OFF")).unwrap();
+    // Ticks slow enough that a log node under a test suite's load keeps
+    // hearing the others.
+    db.set_setting(TICK_MS, &Value::Exact(Decimal::new(50, 0))).unwrap();
+    for (name, value) in given {
+        let number = value.parse::<i128>().ok().filter(|_| *name == NODE);
+        db.set_setting(name, &number.map_or_else(|| text(value), |n| Value::Exact(Decimal::new(n, 0)))).unwrap();
+    }
+    db
+}
+
+/// The node `db`'s settings make, on `runtime`, its own database opened
+/// first from `dir` if it keeps one, as `turboreld` starts a log or page
+/// node; a compute node keeps none.
+fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
+    if let Some(dir) = dir {
+        let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
+    }
+    let node = cluster::start(&db, dir.unwrap_or(Path::new("")), runtime.handle()).unwrap().unwrap();
+    Started { node, db }
+}
+
+/// Makes OWNER, of the verifier `x`, the owner of `db`.
+fn owned(db: &Database) {
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+}
+
+/// Whether `done` comes true within thirty seconds.
+fn eventually(done: impl Fn() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(30) {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553. The
+/// examples of the chapter of the cluster run as printed, by OWNER, each
+/// node's owner: those of CLUSTER_LOG_GROUPS on log node 1, once it knows
+/// range 1's writer and a primary of its group, and the rest on the
+/// compute node.
+#[test]
+fn the_cluster_examples_run_as_printed() {
+    let scratch = Scratch::new("manual-cluster");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let held = ports(4);
+    let log_nodes: Vec<String> = held[..3].iter().enumerate().map(|(n, p)| format!("{}=127.0.0.1:{p}", n + 1)).collect();
+    let log_nodes = log_nodes.join(",");
+    let logs: Vec<Started> = (1..=3_u32)
+        .map(|me| {
+            let db = configured(&[(ROLE, LOG), (NODE, &me.to_string()), (LOG_NODES, &log_nodes)]);
+            release(held[usize::try_from(me).unwrap() - 1]);
+            started(db, Some(&scratch.path(&format!("log{me}"))), &runtime)
+        })
+        .collect();
+    let listen = format!("127.0.0.1:{}", held[3]);
+    let page_db = configured(&[(ROLE, PAGES), (LISTEN, &listen), (LOG_NODES, &log_nodes)]);
+    release(held[3]);
+    let pages = started(page_db, Some(&scratch.path("pages")), &runtime);
+    let given = [(ROLE, COMPUTE), (ADDRESS, COMPUTE_ADDRESS), (LOG_NODES, log_nodes.as_str()), (PAGE_NODES, listen.as_str())];
+    let compute = started(configured(&given), None, &runtime);
+    owned(&compute.db);
+    owned(&logs[0].db);
+    let log_db = &logs[0].db;
+    let settled = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE STATE = 'SERVING'";
+    assert!(eventually(|| rows(&log_db.session("OWNER"), settled).is_ok_and(|r| r == ["1"])), "log node 1 knows the writer");
+
+    let page = "operator/14-cluster.md";
+    let all = examples(page);
+    let (mut on_compute, mut on_log) = (Client::of(&compute.db, "OWNER"), Client::of(log_db, "OWNER"));
+    for (n, example) in all.iter().enumerate() {
+        let Example::Sql { sql, shown: printed } = example else { continue };
+        let client = if sql.contains("CLUSTER_LOG_GROUPS") { &mut on_log } else { &mut on_compute };
+        let shown = client.shown(sql);
+        assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
+    }
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 3, "it shows its examples' output");
+    drop(on_compute);
+    drop(on_log);
+    for each in [compute, pages].into_iter().chain(logs) {
+        each.node.stop(&each.db).unwrap();
+        drop(each.db.close());
+    }
+}

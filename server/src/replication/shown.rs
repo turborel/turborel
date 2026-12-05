@@ -25,6 +25,7 @@ use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
 use turborel_replication::{Driver, Lag, Member, ReplicaId};
 
+use super::LinkSeen;
 use crate::shown::{count, counted, counted_or_null, text};
 
 /// \[DESIGN\] The longest address shown.
@@ -62,7 +63,7 @@ impl Links {
     }
 
     /// This node is in `epoch`, whose members are `configuration`.
-    pub(super) fn reconfigured(&self, epoch: u64, configuration: &[Member]) {
+    pub(crate) fn reconfigured(&self, epoch: u64, configuration: &[Member]) {
         *self.members.lock().unwrap_or_else(PoisonError::into_inner) = configuration.iter().map(|m| (m.id, m.address.clone())).collect();
         *self.epoch.lock().unwrap_or_else(PoisonError::into_inner) = epoch;
     }
@@ -92,13 +93,31 @@ impl Links {
     }
 
     /// This node entered `view`, whose primary is `primary`.
-    pub(super) fn entered(&self, view: u64, primary: ReplicaId) {
+    pub(crate) fn entered(&self, view: u64, primary: ReplicaId) {
         *self.view.lock().unwrap_or_else(PoisonError::into_inner) = Some((view, primary));
     }
 
     /// The view this node knows, if any, and its primary.
     pub fn view(&self) -> Option<(u64, ReplicaId)> {
         *self.view.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// This node's number.
+    pub(crate) fn me(&self) -> ReplicaId {
+        self.me
+    }
+
+    /// The epoch this node is in.
+    pub(crate) fn epoch(&self) -> u64 {
+        *self.epoch.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// \[EXTENSION\] What this node's link to `member` shows, as
+    /// INFORMATION_SCHEMA.CLUSTER_NODES tells it of a log node (RULES.md
+    /// D3551).
+    pub(crate) fn seen(&self, member: ReplicaId) -> LinkSeen {
+        let link = self.known.lock().unwrap_or_else(PoisonError::into_inner).get(&member).copied().unwrap_or_default();
+        LinkSeen { up: link.up, heard: link.heard }
     }
 }
 
@@ -173,7 +192,7 @@ impl SystemTable for Replicas {
 /// if no view is known, and otherwise PRIMARY or BACKUP. This node, as the
 /// primary, is UNKNOWN too unless it serves with its reads `confirmed`
 /// (RULES.md D1417).
-fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
+pub(crate) fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
     match (primary, confirmed) {
         (Some(true), true) => "PRIMARY",
         (Some(false), _) => "BACKUP",

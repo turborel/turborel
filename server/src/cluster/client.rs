@@ -8,8 +8,8 @@
 //! again, of the primary named.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rustls::ClientConfig;
@@ -18,7 +18,7 @@ use turborel_replication::service::{Answer, Refusal, Request, Status};
 use turborel_replication::{Lsn, ReplicaId};
 
 use super::clock::{Clock, passed, wall};
-use crate::replication::{Ask, Asking};
+use crate::replication::{Ask, Asking, LinkSeen};
 
 /// An error of the client's, the service's answer `what` said.
 fn refused(what: &str) -> SqlError {
@@ -31,6 +31,10 @@ pub struct LogClient {
     nodes: BTreeMap<u32, Arc<dyn Ask>>,
     /// The node it last saw serve as primary.
     primary: AtomicU32,
+    /// The node that last answered as the primary, 0 if none has, and the
+    /// latest view an answer named, as INFORMATION_SCHEMA.CLUSTER_RANGES
+    /// shows them (RULES.md D3552).
+    answered: (AtomicU32, Mutex<Option<u64>>),
     /// How long a request is asked again, and how long between.
     wait: (Duration, Duration),
     /// The time it waits by.
@@ -56,7 +60,8 @@ impl LogClient {
     /// number, as `new` makes one, as a simulator gives it its members.
     pub fn over(group: u64, nodes: BTreeMap<u32, Arc<dyn Ask>>, wait: (Duration, Duration)) -> LogClient {
         let first = nodes.keys().next().copied().unwrap_or(0);
-        LogClient { group, nodes, primary: AtomicU32::new(first), wait, clock: wall() }
+        let answered = (AtomicU32::new(0), Mutex::new(None));
+        LogClient { group, nodes, primary: AtomicU32::new(first), answered, wait, clock: wall() }
     }
 
     /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
@@ -91,7 +96,7 @@ impl LogClient {
             let asking = self.nodes.get(&node).ok_or_else(|| refused("CLUSTER.LOG_NODES names no log node"))?;
             let failed = match asking.ask(request) {
                 Ok(answer) => {
-                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return Ok(answer) };
+                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return Ok(self.answered_by(node, answer)) };
                     let next = named.filter(|n| self.nodes.contains_key(n) && *n != node).unwrap_or_else(|| self.after(node));
                     self.primary.store(next, Ordering::Relaxed);
                     format!("log node {node} serves as no primary of range {}", self.group)
@@ -111,6 +116,33 @@ impl LogClient {
             }
             self.clock.sleep(self.wait.1);
         }
+    }
+
+    /// Notes `answer` came from `node` as the primary, if only a primary
+    /// gives it, and the view it names, if it names one.
+    fn answered_by(&self, node: u32, answer: Answer) -> Answer {
+        if primary_only(&answer) {
+            self.answered.0.store(node, Ordering::Relaxed);
+        }
+        if let Answer::Claimed { view, .. } | Answer::Appended { view, .. } = &answer {
+            let mut known = self.answered.1.lock().unwrap_or_else(PoisonError::into_inner);
+            *known = Some(known.map_or(*view, |was| was.max(*view)));
+        }
+        answer
+    }
+
+    /// \[EXTENSION\] The log node that last answered as the group's
+    /// primary, if one has, and the latest view of the group an answer
+    /// named, if one did (RULES.md D3552).
+    pub fn answered(&self) -> (Option<u32>, Option<u64>) {
+        let node = Some(self.answered.0.load(Ordering::Relaxed)).filter(|&n| n > 0);
+        (node, *self.answered.1.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// \[EXTENSION\] What its link to each log node shows, by the node's
+    /// number (RULES.md D3551).
+    pub fn links(&self) -> BTreeMap<u32, LinkSeen> {
+        self.nodes.iter().map(|(&id, asking)| (id, asking.seen())).collect()
     }
 
     /// \[EXTENSION\] What each log node answering holds of the group, by its
@@ -228,6 +260,29 @@ impl LogClient {
             }
             return synced(&answer, through);
         }
+    }
+}
+
+/// Whether only a group's primary gives `answer`. A backup answers a
+/// status, a read and a floor too.
+fn primary_only(answer: &Answer) -> bool {
+    match answer {
+        Answer::Claimed { .. }
+        | Answer::Appended { .. }
+        | Answer::Synced(_)
+        | Answer::Refused(Refusal::Fenced(_))
+        | Answer::Refused(Refusal::Unsettled(_)) => true,
+        Answer::Status(status) => status.serving,
+        Answer::Done
+        | Answer::Records { .. }
+        | Answer::Pinned(_)
+        | Answer::Bytes(_)
+        | Answer::Names(_)
+        | Answer::Size(_)
+        | Answer::Refused(Refusal::NoGroup)
+        | Answer::Refused(Refusal::NotPrimary(_))
+        | Answer::Refused(Refusal::Failed(_))
+        | Answer::Refused(Refusal::Full(_)) => false,
     }
 }
 
