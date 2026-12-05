@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::SqlError;
-use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES};
+use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES, SeenBy};
 use turborel::value::Value;
 
 use crate::auth::{Authenticator, Exchange, Peer, Step};
@@ -39,6 +39,7 @@ pub(crate) fn definition() -> Definition {
         node: true,
         effect: Effect::Connection,
         doc: "Whether each client whose authentication succeeds is told as the event login, with its user, peer and mechanism (ON), or only the logins refused are told (OFF). It is the node's, given by --set or the configuration file, and holds for the logins after a change.".into(),
+        seen_by: SeenBy::Everyone,
     }
 }
 
