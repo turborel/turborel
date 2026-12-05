@@ -30,7 +30,7 @@ fn tries_wait_twice_as_long_each_time() {
 fn tries_wait_at_most_so_many_looks() {
     let mut now = Instant::now();
     let job = job(now);
-    for _ in 0..20 {
+    for _ in 0_u32..20 {
         assert!(job.due(now, true));
         now = job.tries.lock().unwrap().at;
     }
