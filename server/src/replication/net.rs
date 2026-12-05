@@ -58,7 +58,7 @@ use turborel_replication::capabilities::OFFERS;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
-pub use self::asking::{Ask, Asking, client_tls};
+pub use self::asking::{Ask, Asking, LinkSeen, client_tls, own_certificate};
 pub(super) use self::frames::{Pieces, host_and_port, read_frame, within, write_frame, write_message};
 use self::hello::Offer;
 pub use self::hub::{Hub, SERVICE_HELLO, Serve};
@@ -181,7 +181,7 @@ impl TcpTransport {
     /// \[EXTENSION\] The transport of member `me` of `members`, a group
     /// `group` a node's hub hosts (RULES.md D3103), secured as `db`'s
     /// member TLS settings say, ticking every `tick`. Its frames arrive in
-    /// the inbox it gives.
+    /// the inbox it gives, and its links show in the `Links` it gives.
     ///
     /// # Errors
     ///
@@ -190,14 +190,14 @@ impl TcpTransport {
         db: &Database,
         (me, members): (ReplicaId, BTreeMap<ReplicaId, String>),
         (tick, group): (Duration, u64),
-    ) -> Result<(Arc<TcpTransport>, Arc<Inbox>)> {
+    ) -> Result<(Arc<TcpTransport>, Arc<Inbox>, Arc<Links>)> {
         let inbox = Arc::new(Inbox::default());
         let links = Arc::new(Links::new(me, &members));
         let listen = members.get(&me).cloned().unwrap_or_default();
-        let made = TcpTransport::new((me, members), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), links))?;
+        let made = TcpTransport::new((me, members), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?;
         let transport = Arc::new(made.in_group(group));
         transport.remember();
-        Ok((transport, inbox))
+        Ok((transport, inbox, links))
     }
 
     /// \[EXTENSION\] Listens, and makes the links to the other members, on

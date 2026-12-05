@@ -3,6 +3,7 @@
 //! [X3.135-1986 §7.3 GR3a]; 0 is success. Each also has an SQLSTATE
 //! (`state.rs`).
 
+mod bound;
 mod fenced;
 mod more;
 mod spatial;

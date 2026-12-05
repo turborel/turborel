@@ -10,6 +10,11 @@
 //! A request is answered on a thread that may block, as a sync waits for
 //! its position to commit. A link's requests are answered in order, and a
 //! client wanting more at once opens more links.
+//!
+//! A link secured by TLS is taken only for the ranges the certificates at
+//! both its ends bind (`cluster/bound.rs`, RULES.md D3590). A member's link
+//! of a group another binds is refused, told once, and a request of such a
+//! group is answered UNBOUND.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,6 +33,7 @@ use super::super::member_tls::Security;
 use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
+use crate::cluster::bound::{Binding, Bindings};
 use crate::listening::addresses;
 
 /// \[EXTENSION\] The hello of a client's link to a service, its name and
@@ -58,6 +64,9 @@ pub struct Hub {
     /// once, until one is held. A peer links again every few ticks, so the
     /// refusal is told once, not at each try.
     unheld: Mutex<BTreeSet<u64>>,
+    /// The groups whose links were refused as a certificate does not bind
+    /// them, told once, as a peer links again every few ticks.
+    unbound: Mutex<BTreeSet<u64>>,
     /// The bytes held of requests read in pieces and not yet whole,
     /// counted in the budget of the database the hub serves through
     /// (`SERVICE_RESERVATION`, RULES.md D3304).
@@ -77,8 +86,9 @@ impl Hub {
     /// As `Security::of`.
     pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
         let security = Security::of(db)?;
-        let (tasks, taken, unheld, pieces) = (Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
-        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, pieces })
+        let (tasks, taken, unheld, unbound, pieces) =
+            (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
+        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, unbound, pieces })
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -149,33 +159,48 @@ impl Hub {
         }
     }
 
-    /// Reads a connection, secured if the links are.
+    /// Reads a connection, secured if the links are, and bound as the
+    /// certificates at its two ends say (RULES.md D3590).
     async fn read_all(&self, stream: TcpStream) -> std::result::Result<(), String> {
         match &self.security {
             Some(security) => {
                 let secured = security.acceptor().accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
-                self.route(secured).await
+                // Mutual TLS has the peer present a certificate, so one
+                // missing binds the link to nothing.
+                let presented = secured.get_ref().1.peer_certificates().and_then(<[_]>::first);
+                let peer = presented.map_or_else(|| Binding::Ranges(BTreeSet::new()), |c| Binding::of(c));
+                let bindings = Bindings { own: Binding::of(&security.own_certificate()), peer };
+                self.route(secured, &bindings).await
             }
-            None => self.route(stream).await,
+            None => self.route(stream, &Bindings::OPEN).await,
         }
     }
 
     /// Reads the hello of `stream`, and hands it to its group's transport
-    /// or answers its requests. A member's link for a group held by no
-    /// member here is refused, told the first time and then with no
-    /// reason, an empty one, until the group is held.
-    async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+    /// or answers its requests, as `bindings` allow. A member's link for a
+    /// group held by no member here is refused, told the first time and
+    /// then with no reason, an empty one, until the group is held. One for
+    /// a group a certificate does not bind is refused, told the first time.
+    async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        bindings: &Bindings,
+    ) -> std::result::Result<(), String> {
         let mut bytes = [0_u8; hello::LEN];
         stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
         let (name, from) = hello::read_hello(&bytes);
         if name == SERVICE_HELLO.as_slice() {
-            return self.answer_all(stream).await;
+            return self.answer_all(stream, bindings).await;
         }
         if name != HELLO.as_slice() {
             return Err("not a hello of a member or a client of the cluster".to_owned());
         }
         let offered = hello::offered(&mut stream).await?;
         let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
+        if let Some(why) = bindings.refused(group) {
+            let first = self.unbound.lock().unwrap_or_else(PoisonError::into_inner).insert(group);
+            return Err(if first { format!("a member's link of group {group}: {why}") } else { String::new() });
+        }
         // Finding the transport may wait while a group is opened, reading
         // its files, so it runs on a blocking thread and holds no I/O
         // thread the links need.
@@ -193,22 +218,34 @@ impl Hub {
 
     /// Answers each request `stream` carries, in order, until it ends,
     /// each a message read and written in as many pieces as its length
-    /// needs (RULES.md D3304).
-    async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+    /// needs (RULES.md D3304). A request of a group `bindings` do not allow
+    /// is refused as UNBOUND, unanswered by the node (RULES.md D3590).
+    async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        bindings: &Bindings,
+    ) -> std::result::Result<(), String> {
         let mut pieces = Pieces::new(&self.pieces);
         loop {
             let frame = pieces.next(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
             let answer = match Request::decode(&frame) {
-                Ok(request) => {
-                    let serve = Arc::clone(&self.serve);
-                    tokio::task::spawn_blocking(move || serve.answer(&request))
-                        .await
-                        .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
-                }
+                Ok(request) => self.answered(request, bindings).await,
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             };
             let bytes = answer.encode().map_err(|e| e.to_string())?;
             write_message(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
         }
+    }
+
+    /// The answer to `request`, refused as UNBOUND if `bindings` do not
+    /// allow its group, and otherwise the node's, on a thread of its own.
+    async fn answered(&self, request: Request, bindings: &Bindings) -> Answer {
+        if let Some(why) = bindings.refused(request.group()) {
+            return Answer::Refused(Refusal::Unbound(why));
+        }
+        let serve = Arc::clone(&self.serve);
+        tokio::task::spawn_blocking(move || serve.answer(&request))
+            .await
+            .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
     }
 }

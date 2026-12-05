@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 use crate::error::Result;
-use crate::settings::{Definition, Effect, Kind, OFF, SWITCHES, accepted};
+use crate::settings::{Definition, Effect, Kind, OFF, SWITCHES, SeenBy, accepted};
 use crate::value::{Decimal, Value};
 
 use super::super::errors::invalid_manifest;
@@ -151,6 +151,10 @@ impl SettingDeclared {
             node: scope == Scope::Node,
             effect: Effect::Statement,
             doc,
+            // [EXTENSION] A node's own setting may name where the node
+            // keeps what the plug-in reads, so it is the owner's to see
+            // (RULES.md D3521).
+            seen_by: if scope == Scope::Node { SeenBy::Owner } else { SeenBy::Everyone },
         })
     }
 

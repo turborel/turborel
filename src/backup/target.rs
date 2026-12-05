@@ -95,6 +95,18 @@ pub trait BackupTarget: Send + Sync {
     fn size(&self, name: &str) -> Result<u64> {
         Ok(u64::try_from(self.read(name, 0, u32::MAX)?.len()).unwrap_or(u64::MAX))
     }
+    /// Refuses a copy of a database it keeps as a store
+    /// (`Database::create_copy`) if what the copy writes would not last
+    /// there (RULES.md D3550). The default admits every copy, as a target
+    /// keeps what it is given.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900, SQLSTATE 0A000, if it keeps no copy, its message
+    /// saying why.
+    fn admits_copy(&self) -> Result<()> {
+        Ok(())
+    }
 }
 
 pub use BackupTarget as ArchiveTarget;

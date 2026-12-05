@@ -47,6 +47,11 @@ and its first opening recovers it to the point and begins its own
 timeline. INFORMATION_SCHEMA.DATABASE_COPIES shows each copy of the
 database, and DROP DATABASE COPY drops one.
 
+A range of a cluster has no copies. Its compute node keeps what it
+writes in memory, over its page node's pages, so a copy made there would
+be lost as the node stops, and the statement is refused there
+([The Cluster](../../operator/14-cluster.md#what-a-node-shows)).
+
 ## RULES
 
 1. The session has no transaction open.
@@ -55,6 +60,7 @@ database, and DROP DATABASE COPY drops one.
 4. Nothing is at the copy's directory in the store.
 5. A checkpoint kept and the log after it reach the point.
 6. A timestamp string writes a timestamp.
+7. The database is not a range a cluster's compute node writes.
 
 ## PRIVILEGES
 
@@ -65,6 +71,7 @@ The database's owner's, or a user's granted the role OPERATOR
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
+| 0A000 | -900 | The database is a range a cluster's compute node writes, which keeps no copy |
 | 22007 | -301 | The timestamp string writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
@@ -111,4 +118,5 @@ copies a database.
 
 [DROP DATABASE COPY](drop-database-copy.md),
 [CREATE RESTORE POINT](create-restore-point.md),
-[Stores and Copies](../../operator/12-stores.md)
+[Stores and Copies](../../operator/12-stores.md),
+[The Cluster](../../operator/14-cluster.md)
