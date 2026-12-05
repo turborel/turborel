@@ -381,7 +381,7 @@ fn limit_of(groups: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Optio
     for line in groups.lines() {
         let mut parts = line.splitn(3, ':');
         let (Some(_), Some(controllers), Some(path)) = (parts.next(), parts.next(), parts.next()) else { continue };
-        let (base, file) = if controllers.is_empty() {
+        let (base, file) = if line.starts_with(V2_LINE) {
             (CGROUP_ROOT.to_owned(), MEMORY_MAX)
         } else if controllers.split(',').any(|c| c == MEMORY_CONTROLLER) {
             (format!("{CGROUP_ROOT}/{MEMORY_CONTROLLER}"), V1_LIMIT)

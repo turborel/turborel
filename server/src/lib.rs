@@ -12,10 +12,10 @@
 
 pub mod auth;
 mod cancels;
-pub mod descriptors;
 pub mod certificate;
 pub mod cluster;
 pub mod databases;
+pub mod descriptors;
 mod extensions;
 mod holding;
 pub mod keepalive;

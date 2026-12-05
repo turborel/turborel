@@ -73,12 +73,9 @@ impl LimitSource for Machine {
 ///
 /// SQLCODE -900 if neither can be read.
 fn least_of(container: Result<Option<usize>>, physical: Option<usize>) -> Result<(Option<usize>, &'static str)> {
-    let container = match container {
-        Ok(limit) => limit,
-        Err(_) => {
-            let why = "neither the container's memory limit nor the machine's memory can be read on this system";
-            return physical.map(|bytes| (Some(bytes), SOURCE_MEMORY)).ok_or_else(|| refused(why));
-        }
+    let Ok(container) = container else {
+        let why = "neither the container's memory limit nor the machine's memory can be read on this system";
+        return physical.map(|bytes| (Some(bytes), SOURCE_MEMORY)).ok_or_else(|| refused(why));
     };
     Ok(match (container, physical) {
         (Some(limit), Some(bytes)) => {
