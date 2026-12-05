@@ -141,7 +141,7 @@ fn a_statement_failed_before_its_rows_sends_no_description() {
 fn a_scrollable_cursor_moves_and_stays_open_until_closed() {
     let mut held = granted(Capabilities::of(&[turborel_protocol::capability::FETCH_ENDS]));
     run(&mut held, Work::Prepare(1, "SELECT K FROM T ORDER BY K".into()));
-    for k in 1_i32..=3 {
+    for k in 1_i32..=3_i32 {
         run(&mut held, insert(k, false));
     }
     let opened = run(&mut held, Work::Execute { at: (1, 0), values: Vec::new(), rows: 2, ends: true, attributes: None, scroll: true });
@@ -166,7 +166,7 @@ fn a_scrollable_cursor_moves_and_stays_open_until_closed() {
 fn a_cursor_not_scrollable_fetches_next_alone() {
     let mut held = held();
     run(&mut held, Work::Prepare(2, "SELECT K FROM T ORDER BY K".into()));
-    for k in 1_i32..=3 {
+    for k in 1_i32..=3_i32 {
         run(&mut held, insert(k, false));
     }
     run(&mut held, Work::Execute { at: (2, 0), values: Vec::new(), rows: 1, ends: false, attributes: None, scroll: false });
