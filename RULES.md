@@ -1315,6 +1315,8 @@ as the core of its verification approach (§8).
 | D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
 | D3115 | An append whose answer was lost is settled before the database is told |
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
+| D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
+| D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41241,6 +41243,57 @@ the range. Another writer holds it only when a log node tells of a claim
 of another's later than the node's own latest. A log node behind the
 group may tell of none, or of an earlier writer's, and its word is asked
 again rather than taken to stop the node.
+
+#### D3590. A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind
+
+The links of a cluster's nodes are secured by mutual TLS, and any
+certificate the authority issued was taken for every range, so a
+compute node issued for one range could claim and write another, and a
+page node could be asked to keep any. A certificate now binds its
+holder to the ranges its subject alternative names list as uniform
+resource identifiers `turborel:range:N`, the scheme of any case. One
+that lists no such name binds to none in particular and serves every
+range, as a log node's does and as each certificate issued before did,
+so nothing set up before is refused. A name of the scheme that is no
+range number from 1, or a certificate whose names cannot be read, binds
+to nothing, so a mistake refuses rather than widens.
+
+The hub of a log or page node reads the certificate the other end
+presented and its own. A service request of a range either does not
+bind is answered by a new refusal, UNBOUND, saying which end, and a
+member's link of such a group is refused once with a line in the log.
+The refusal is code 7 of the service's answers, which a client of
+version 1 that does not know it reports as an unknown answer, so the
+protocol grows compatibly. The asking client reports it with SQLCODE
+-919 and SQLSTATE 28T02, of class 28, as a certificate refused for its
+user is. A page or compute node whose own certificate does not bind
+each range of its CLUSTER.RANGES refuses to start with the same
+SQLSTATE, naming the first, rather than be refused at each request.
+With REPLICATION.TLS OFF no certificate is presented and nothing is
+bound. No setting is added, as the authority that issues the
+certificates already decides what each node may do.
+
+#### D3591. A restore into a store makes the database in place in its space, marked until it is whole
+
+A restore stages its database in `<dir>.restoring` and renames it
+(D162). A store renames no object, and a database's files there are
+reached only through the space a database holds open (D1534), so a
+restore with STORAGE.STORE set failed at its first file. Now a restore
+whose file system keeps versions makes the database in place in the
+space of the directory asked for. It first puts the mark `<space>/-r`,
+after removing a space a restore or a removal left cut short (marked
+`-r` or `-d`), and refuses a space that holds a database, with SQLCODE
+-910. It claims the space, makes the backup's files and catalog there,
+opens, recovers, checkpoints and closes the database as a restore into
+a directory does, and only then removes the mark. An opener of a space
+so marked, other than the file system restoring it, is refused with
+SQLCODE -915, so a restore cut short leaves no database any server
+takes, and the next restore into the directory removes it and begins
+anew. A restore that fails removes what it made. The mark is a new
+object of the store's layout, which an opener of before ignores, so the
+format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
+STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
+the program restores into a store too.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

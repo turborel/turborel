@@ -229,19 +229,23 @@ impl Hub {
         loop {
             let frame = pieces.next(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
             let answer = match Request::decode(&frame) {
-                Ok(request) => match bindings.refused(request.group()) {
-                    Some(why) => Answer::Refused(Refusal::Unbound(why)),
-                    None => {
-                        let serve = Arc::clone(&self.serve);
-                        tokio::task::spawn_blocking(move || serve.answer(&request))
-                            .await
-                            .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
-                    }
-                },
+                Ok(request) => self.answered(request, bindings).await,
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             };
             let bytes = answer.encode().map_err(|e| e.to_string())?;
             write_message(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
         }
+    }
+
+    /// The answer to `request`, refused as UNBOUND if `bindings` do not
+    /// allow its group, and otherwise the node's, on a thread of its own.
+    async fn answered(&self, request: Request, bindings: &Bindings) -> Answer {
+        if let Some(why) = bindings.refused(request.group()) {
+            return Answer::Refused(Refusal::Unbound(why));
+        }
+        let serve = Arc::clone(&self.serve);
+        tokio::task::spawn_blocking(move || serve.answer(&request))
+            .await
+            .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
     }
 }

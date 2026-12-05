@@ -39,23 +39,26 @@ pub enum Binding {
     Ranges(BTreeSet<u64>),
 }
 
-/// The range `uri` names, if it is one of `RANGE_URI`'s, or `Some(None)`
-/// if it begins so but names no range number from 1.
-fn named(uri: &str) -> Option<Option<u64>> {
+/// What follows `RANGE_URI` in `uri`, if it begins so.
+fn named(uri: &str) -> Option<&str> {
     let scheme = uri.get(..RANGE_URI.len()).filter(|s| s.eq_ignore_ascii_case(RANGE_URI))?;
-    let number = uri.get(scheme.len()..).unwrap_or_default();
-    Some(number.parse::<u64>().ok().filter(|r| *r > 0))
+    uri.get(scheme.len()..)
+}
+
+/// The range `number` names, if it is a range number from 1.
+fn range(number: &str) -> Option<u64> {
+    number.parse::<u64>().ok().filter(|r| *r > 0)
 }
 
 impl Binding {
     /// \[EXTENSION\] What the certificate `der` binds its holder to.
     pub fn of(der: &[u8]) -> Binding {
         let Some(uris) = crate::tls::uri_names(der) else { return Binding::Ranges(BTreeSet::new()) };
-        let names: Vec<Option<u64>> = uris.iter().filter_map(|u| named(u)).collect();
+        let names: Vec<&str> = uris.iter().filter_map(|u| named(u)).collect();
         if names.is_empty() {
             return Binding::Every;
         }
-        Binding::Ranges(names.into_iter().flatten().collect())
+        Binding::Ranges(names.into_iter().filter_map(range).collect())
     }
 
     /// \[EXTENSION\] Whether its holder may act for `range`.
