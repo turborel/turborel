@@ -29,6 +29,13 @@ use turborel::error::Result;
 use crate::Lsn;
 use crate::capabilities::service as kinds;
 
+mod points;
+mod refusals;
+
+pub use points::{Copied, CopyPoint};
+use points::{point, put_point};
+use refusals::{put_refusal, refusal};
+
 /// What a message is called in errors.
 const WHAT: &str = "a service link's message";
 
@@ -162,33 +169,6 @@ pub enum Request {
         /// The point it is a copy as of.
         point: CopyPoint,
     },
-}
-
-/// \[EXTENSION\] The point a copy of a range is made as of (RULES.md
-/// D3730), as AS OF names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CopyPoint {
-    /// The log's end.
-    End,
-    /// After the record at this position, or the last before it.
-    Position(Lsn),
-    /// Before the first commit after this instant, microseconds from 1970.
-    Time(i64),
-    /// After the restore point of this name.
-    Point(String),
-}
-
-/// \[EXTENSION\] A copy of a range made (RULES.md D3730).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Copied {
-    /// The parent's checkpoint its files are as of.
-    pub checkpoint: Lsn,
-    /// The last record of the parent's it holds.
-    pub branch: Lsn,
-    /// The parent's records it holds past the checkpoint.
-    pub records: u64,
-    /// The timeline it begins.
-    pub timeline: u32,
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -434,45 +414,6 @@ impl Request {
     }
 }
 
-/// The kinds of a copy's point.
-const AT_END: u8 = 0;
-/// A position.
-const AT_POSITION: u8 = 1;
-/// A time.
-const AT_TIME: u8 = 2;
-/// A restore point.
-const AT_POINT: u8 = 3;
-
-/// Writes `point`, its kind and then its value.
-fn put_point(out: &mut Vec<u8>, point: &CopyPoint) {
-    match point {
-        CopyPoint::End => out.put_u8(AT_END),
-        CopyPoint::Position(at) => {
-            out.put_u8(AT_POSITION);
-            out.put_u64(at.0);
-        }
-        CopyPoint::Time(micros) => {
-            out.put_u8(AT_TIME);
-            out.put_u64(u64::from_le_bytes(micros.to_le_bytes()));
-        }
-        CopyPoint::Point(name) => {
-            out.put_u8(AT_POINT);
-            out.put_str(name);
-        }
-    }
-}
-
-/// The point `r` holds next.
-fn point(r: &mut Reader<'_>) -> Result<CopyPoint> {
-    Ok(match r.u8()? {
-        AT_END => CopyPoint::End,
-        AT_POSITION => CopyPoint::Position(Lsn(r.u64()?)),
-        AT_TIME => CopyPoint::Time(i64::from_le_bytes(r.u64()?.to_le_bytes())),
-        AT_POINT => CopyPoint::Point(r.str()?),
-        other => return Err(r.corrupt(&format!("no point of a copy is of kind {other}"))),
-    })
-}
-
 /// The records `r` holds next, their count and then each.
 fn records(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
     let count = r.u32()?;
@@ -616,66 +557,6 @@ fn read_records(r: &mut Reader<'_>) -> Result<Answer> {
     let count = r.u32()?;
     let records = (0..count).map(|_| -> Result<(Lsn, Vec<u8>)> { Ok((Lsn(r.u64()?), r.bytes()?.to_vec())) }).collect::<Result<_>>()?;
     Ok(Answer::Records { committed, records })
-}
-
-/// The refusals' own kinds.
-const NOT_PRIMARY: u8 = 1;
-/// A writer fenced.
-const FENCED: u8 = 2;
-/// No such group.
-const NO_GROUP: u8 = 3;
-/// A failure.
-const FAILED: u8 = 4;
-/// A claim not committed yet.
-const UNSETTLED: u8 = 5;
-/// No room under the node's limit.
-const FULL: u8 = 6;
-/// A group a certificate does not bind (RULES.md D3590).
-const UNBOUND: u8 = 7;
-
-/// Writes `refusal`.
-fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
-    match refusal {
-        Refusal::NotPrimary(primary) => {
-            out.put_u8(NOT_PRIMARY);
-            out.put_u32(primary.unwrap_or(0));
-        }
-        Refusal::Fenced(epoch) => {
-            out.put_u8(FENCED);
-            out.put_u64(*epoch);
-        }
-        Refusal::Unsettled(epoch) => {
-            out.put_u8(UNSETTLED);
-            out.put_u64(*epoch);
-        }
-        Refusal::NoGroup => out.put_u8(NO_GROUP),
-        Refusal::Failed(why) => {
-            out.put_u8(FAILED);
-            out.put_str(why);
-        }
-        Refusal::Full(why) => {
-            out.put_u8(FULL);
-            out.put_str(why);
-        }
-        Refusal::Unbound(why) => {
-            out.put_u8(UNBOUND);
-            out.put_str(why);
-        }
-    }
-}
-
-/// The refusal `r` holds next. A primary of number 0 is none known.
-fn refusal(r: &mut Reader<'_>) -> Result<Refusal> {
-    Ok(match r.u8()? {
-        NOT_PRIMARY => Refusal::NotPrimary(Some(r.u32()?).filter(|&p| p > 0)),
-        FENCED => Refusal::Fenced(r.u64()?),
-        UNSETTLED => Refusal::Unsettled(r.u64()?),
-        NO_GROUP => Refusal::NoGroup,
-        FAILED => Refusal::Failed(r.str()?),
-        FULL => Refusal::Full(r.str()?),
-        UNBOUND => Refusal::Unbound(r.str()?),
-        other => return Err(r.corrupt(&format!("no refusal is of kind {other}"))),
-    })
 }
 
 #[cfg(test)]
