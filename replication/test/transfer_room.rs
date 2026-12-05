@@ -38,12 +38,24 @@ const PATIENCE: Duration = Duration::from_secs(60_u64);
 /// A member's inbox, and what asks for its driver's job.
 type Link = (Arc<Inbox>, JobAsker);
 
-/// The group's links, by replica once all are made, and the member cut
-/// off from the others, if one is.
+/// The group's links, by replica once all are made, the member cut off
+/// from the others, if one is, and what the members' drivers told, with
+/// when, to show should a wait run out.
 #[derive(Default)]
 struct Net {
     links: OnceLock<BTreeMap<ReplicaId, Link>>,
     cut: Mutex<Option<ReplicaId>>,
+    began: OnceLock<Instant>,
+    trace: Mutex<Vec<String>>,
+}
+
+impl Net {
+    /// Notes `what` of member `who`, with the milliseconds since the first
+    /// note.
+    fn note(&self, who: ReplicaId, what: &str) {
+        let since = self.began.get_or_init(Instant::now).elapsed().as_millis();
+        self.trace.lock().unwrap_or_else(PoisonError::into_inner).push(format!("{since:>7} ms  {}  {what}", who.0));
+    }
 }
 
 /// A transport within the process, of the member `0`: a frame goes into
@@ -87,19 +99,36 @@ impl Ticker for Holdable {
     }
 }
 
-/// The state transfers a member's driver told were refused room: from
-/// whom, the bytes of the export, and the limit it would need.
-#[derive(Default)]
-struct Refusals(Mutex<Vec<(ReplicaId, u64, u64)>>);
+/// What member `me`'s driver told, noted in the group's trace, and the
+/// state transfers it was refused room for: from whom, the bytes of the
+/// export, and the limit it would need.
+struct Seen {
+    me: ReplicaId,
+    net: Arc<Net>,
+    refused: Mutex<Vec<(ReplicaId, u64, u64)>>,
+}
 
-impl Watch for Refusals {
+impl Watch for Seen {
     fn committed(&self, _window: (Lsn, Lsn), _log: &[turborel_replication::Record]) {}
-    fn serving(&self, _view: u64) {}
-    fn stopped(&self) {}
+    fn serving(&self, view: u64) {
+        self.net.note(self.me, &format!("serving view {view}"));
+    }
+    fn stopped(&self) {
+        self.net.note(self.me, "stopped");
+    }
     fn outcome(&self, _at: Lsn, _record: &[u8], _kept: Option<bool>) {}
-    fn event(&self, _event: &ReplicaEvent) {}
+    fn event(&self, event: &ReplicaEvent) {
+        self.net.note(self.me, &format!("{event:?}"));
+    }
+    fn installed(&self, at: Lsn) {
+        self.net.note(self.me, &format!("installed through {}", at.0));
+    }
+    fn fetching(&self, from: ReplicaId) {
+        self.net.note(self.me, &format!("fetching from {}", from.0));
+    }
     fn transfer_refused(&self, from: ReplicaId, bytes: u64, needs: u64) {
-        self.0.lock().unwrap().push((from, bytes, needs));
+        self.net.note(self.me, &format!("transfer from {} of {bytes} refused, needs {needs}", from.0));
+        self.refused.lock().unwrap().push((from, bytes, needs));
     }
 }
 
@@ -114,8 +143,8 @@ struct Member {
     refuse: Arc<AtomicBool>,
     /// Its ticks, held or not.
     ticker: Arc<Holdable>,
-    /// The state transfers it was refused room for.
-    refusals: Arc<Refusals>,
+    /// What its driver told.
+    seen: Arc<Seen>,
 }
 
 impl Member {
@@ -179,7 +208,7 @@ fn member(me: ReplicaId, net: &Arc<Net>) -> Member {
     let kept: Arc<dyn Log> = journal.clone();
     let (opened, _) = LogJournal::open(kept).unwrap();
     let ticker = Arc::new(Holdable(Ticks::every(TICK), AtomicBool::new(false)));
-    let refusals = Arc::new(Refusals::default());
+    let seen = Arc::new(Seen { me, net: Arc::clone(net), refused: Mutex::default() });
     let driver = Driver::new(Parts {
         consensus: Box::new(Vr::new(&configuration(&ids(3_u32)), me, options()).unwrap()),
         journal: Box::new(opened),
@@ -191,7 +220,7 @@ fn member(me: ReplicaId, net: &Arc<Net>) -> Member {
         inbox: Arc::clone(&inbox),
         ticker: ticker.clone(),
         wait: Arc::new(Blocking { most: TICK }),
-        watch: refusals.clone(),
+        watch: seen.clone(),
         transfer: Arc::new(PageDifferences::new(staging, Path::new("/db"))),
     });
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
@@ -201,7 +230,7 @@ fn member(me: ReplicaId, net: &Arc<Net>) -> Member {
     let job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal, &refuse)).unwrap();
     db.request_job(job, Duration::ZERO);
     let link = (inbox, db.job_asker(job));
-    Member { id: me, driver, db, link, refuse, ticker, refusals }
+    Member { id: me, driver, db, link, refuse, ticker, seen }
 }
 
 /// A group of three linked by `net`, holding W, made on its primary.
@@ -215,6 +244,32 @@ fn group(net: &Arc<Net>) -> Vec<Member> {
         primary.db.schema(made).is_ok() || primary.counted().is_some()
     });
     members
+}
+
+/// Waits until `done`, noting each second where each member of `group`
+/// stands in `net`'s trace, or shows the trace and panics naming `what`
+/// after `PATIENCE`.
+fn traced(group: &[Member], net: &Net, what: &str, done: &dyn Fn() -> bool) {
+    let began = Instant::now();
+    let mut looked = began;
+    net.note(ReplicaId(0), &format!("waiting until {what}"));
+    while !done() {
+        if looked.elapsed() >= Duration::from_secs(1_u64) {
+            looked = Instant::now();
+            for m in group {
+                let (failed, rows) = (m.driver.failed().map(|e| e.to_string()), m.counted());
+                let (holds, committed) = (m.driver.holds().0, m.driver.committed().0);
+                let state = format!("{}, holds {holds}, committed {committed}, rows {rows:?}, failed {failed:?}", m.driver.describe());
+                net.note(m.id, &state);
+            }
+        }
+        if began.elapsed() >= PATIENCE {
+            let trace = net.trace.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
+            panic!("never {what}\n{trace}");
+        }
+        thread::sleep(Duration::from_millis(5_u64));
+    }
+    net.note(ReplicaId(0), &format!("{what} after {} ms", began.elapsed().as_millis()));
 }
 
 /// Waits until `done`, or panics naming `what` after `PATIENCE`.
@@ -294,8 +349,8 @@ fn a_member_refused_its_transfer_installs_it_once_its_limit_is_raised() {
     *net.cut.lock().unwrap() = None;
     loaded(&group, 2000, 100);
 
-    until("its transfer refused", &|| !behind.refusals.0.lock().unwrap().is_empty());
-    let (from, bytes, needs) = behind.refusals.0.lock().unwrap()[0];
+    until("its transfer refused", &|| !behind.seen.refused.lock().unwrap().is_empty());
+    let (from, bytes, needs) = behind.seen.refused.lock().unwrap()[0];
     assert_ne!(from, behind.id, "fetched from another member");
     assert!(bytes > 65_536, "the export passes the room left: {bytes}");
     assert!(needs > set, "a limit past the one set: {needs} against {set}");
@@ -315,7 +370,7 @@ fn a_member_refused_its_transfer_installs_it_once_its_limit_is_raised() {
 /// member of the group. The backup's driver then fails, and each try to
 /// start it again fails too, so it takes no part. Its limit is lifted
 /// while it stays failed. The primary hears its room as it now stands and
-/// commits the row, and the backup's driver is then started again. Regression test (R-TEST-7). A failed driver told the
+/// commits the row. The backup's driver started again, it catches up. Regression test (R-TEST-7). A failed driver told the
 /// group nothing, so the primary judged the member by the room it told
 /// before its limit was raised, and refused every change.
 #[test]
@@ -344,9 +399,10 @@ fn the_primary_follows_the_room_of_a_failed_member_once_its_limit_is_raised() {
     assert!(short.driver.failed().is_some(), "failed still");
 
     short.limit(0);
-    until("the primary commits", &|| inserted(primary, 100..101, 16_000).is_ok());
+    traced(&group, &net, "the primary commits", &|| inserted(primary, 100..101, 16_000).is_ok());
     assert!(short.driver.failed().is_some(), "failed still");
     short.refuse.store(false, Ordering::SeqCst);
-    until("started again", &|| short.driver.failed().is_none());
+    traced(&group, &net, "started again", &|| short.driver.failed().is_none());
+    traced(&group, &net, "caught up", &|| short.counted().is_some_and(|n| n == "101"));
     settle(&group);
 }
