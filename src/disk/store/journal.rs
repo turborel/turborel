@@ -234,8 +234,17 @@ impl Journal {
 ///
 /// SQLCODE -915, SQLSTATE TBS02, if the manifest names a journal this
 /// opener has not and does not give up; -915 if the journal is locked by
-/// another opener, or cannot be read or made.
-pub(crate) fn take(options: Option<&JournalOptions>, (name, dir): (&str, &Path), found: Option<&Mark>) -> Result<Taken> {
+/// another opener, or cannot be read or made. A journal `held` already,
+/// by an older claim of this file system, is taken over as it is.
+pub(crate) fn take(
+    options: Option<&JournalOptions>,
+    (name, dir): (&str, &Path),
+    found: Option<&Mark>,
+    held: Option<Arc<Journal>>,
+) -> Result<Taken> {
+    if let (Some(journal), Some(mark)) = (held, found) {
+        return Ok(Taken { journal: Some(journal), mark: Some(mark.clone()), replay: Some(mark.covered), discarded: None });
+    }
     let given_up = |mark: &Mark| options.and_then(|o| o.discard.as_deref()) == Some(mark.id.as_str());
     let Some((options, journals)) = options.and_then(|o| o.dir.as_deref().map(|d| (o, d))) else {
         return match found {

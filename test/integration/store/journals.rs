@@ -173,7 +173,7 @@ fn two_openers_with_journals_are_fenced() {
     assert_eq!(state(&second), held, "the first's flushed commits");
     added(&first, 7_001);
     assert!(flush(&first_fs, &dir).is_err(), "the first's flush finds the claim taken");
-    let refused = first.session("APP").run("SELECT COUNT(*) FROM T").unwrap_err();
+    let refused = first.session("APP").run("INSERT INTO T VALUES (7002, 7002, 'j')").unwrap_err();
     assert_eq!(refused.sqlstate(), SqlState::FENCED, "{refused}");
     second.close().unwrap();
 }

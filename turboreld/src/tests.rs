@@ -28,6 +28,15 @@ fn config(line: &str) -> Config {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D3594. `--discard-journal` takes the id
+/// of one journal, no more and no less.
+#[test]
+fn the_command_line_gives_up_one_journal() {
+    assert!(matches!(parse(&args("--dir /var/db --discard-journal 0a1b")), Ok(Command::DiscardJournal(_, id)) if id == "0a1b"));
+    assert!(parse(&args("--dir /var/db --discard-journal")).is_err());
+    assert!(parse(&args("--dir /var/db --discard-journal 0a1b more")).is_err());
+}
+
 /// Verifies: [DESIGN] RULES.md D36, D42. The command line names a database
 /// kept in a directory or nowhere. It names settings to set, in order,
 /// each value a whole number, another number, or else a word, an empty one
@@ -43,9 +52,6 @@ fn the_command_line_names_the_database_and_its_settings() {
     assert_eq!(given, ["SERVER.WORKERS=3", "x=1.5", "SESSION.COMMIT_AT_END=off", "SERVER.HOST="]);
     assert!(matches!(parse(&args("--memory --help")), Ok(Command::Help)));
     assert!(matches!(parse(&args("--dir /var/db --keys k rekey")), Ok(Command::Rekey(_))));
-    assert!(matches!(parse(&args("--dir /var/db --discard-journal 0a1b")), Ok(Command::DiscardJournal(_, id)) if id == "0a1b"));
-    assert!(parse(&args("--dir /var/db --discard-journal")).is_err());
-    assert!(parse(&args("--dir /var/db --discard-journal 0a1b more")).is_err());
     assert!(parse(&args("--dir /var/db rekey now")).unwrap_err().contains("rekey takes nothing"));
     assert!(parse(&args("--memory --owner ann rekey")).unwrap_err().contains("--owner"));
     assert!(matches!(parse(&args("--version")), Ok(Command::Version)));
