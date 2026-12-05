@@ -9,7 +9,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D296	687c2bd826532727	
 01-system	decision	D3	5b745a14e38fb413	
-01-system	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D30	e85a3ab45c33729a	D30 now says each granule is held once, in a block of its own; the chapter tells only that the data file is shadowed, so it stays true
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D3100	02fcb24980f0bc6d	the decision names the cluster's chapter in place of the tracker, and says the same
 01-system	decision	D32	516c593a297e6476	
@@ -55,7 +55,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D29	aba464feceebeae1	
 02-invariants	decision	D296	687c2bd826532727	
 02-invariants	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
-02-invariants	decision	D30	b5dc0e6e974366d1	
+02-invariants	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	e90ba851fb2d7c6b	
 02-invariants	decision	D3400	eb4ba3ec71317d87	
@@ -65,7 +65,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
 02-invariants	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-02-invariants	decision	D590	f31a2ae8de695fdd	
+02-invariants	decision	D590	270b09d7907b30fd	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 02-invariants	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
 02-invariants	item	src/index.rs#IndexMethod	b8dce227456d5e88	
@@ -357,7 +357,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2890	2d9867cf4b352b5c	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D30	e85a3ab45c33729a	D30 now says each granule is held once, in a block of its own; the chapter tells only that the data file is shadowed, so it stays true
 06-tables	decision	D3080	18b632262879e250	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	decision	D31	fa52b9a1fb8dadfe	
 06-tables	decision	D3200	403b14853ddfcc3d	
@@ -510,7 +510,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D2796	ae295398db118280	
 08-log	decision	D2797	4da2e631f794cc0f	
 08-log	decision	D2798	54ca2c61ce821eb0	
-08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+08-log	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D3306	e58ae88c61937256	
@@ -526,7 +526,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D530	1e6c31d2609e3fc5	
 08-log	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-08-log	decision	D590	f31a2ae8de695fdd	
+08-log	decision	D590	270b09d7907b30fd	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
 08-log	decision	D921	78dd5b638834b22f	
@@ -543,10 +543,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	01b608e80f4a08f0	
+09-storage	chapter	-	b73015c17da7eb94	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
-09-storage	decision	D1139	6b48618d3c74da03	
+09-storage	decision	D1139	3447b581ea0d4101	
 09-storage	decision	D1146	84d1268ade12aa87	
 09-storage	decision	D1480	75a65a3a9eb9e6f4	D1480 says the walk reads each length from the open file and why, which the chapter already describes as a walk of the files
 09-storage	decision	D1482	ea8eedfa73a91dd5	
@@ -584,7 +584,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D2831	7757c0989bbfd125	
 09-storage	decision	D284	69e3a491bf7c956e	
 09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
-09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D30	e85a3ab45c33729a	
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D3420	a548a2aea353454e	D3420 reworded to state its finding without a tracker number, the decision unchanged
 09-storage	decision	D3422	575b0ddbc6192d31	
@@ -592,14 +592,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3424	28b67fdf76b2ea32	
 09-storage	decision	D3425	aeaf28310536e069	
 09-storage	decision	D3426	0c91c80f303d6792	
-09-storage	decision	D3490		
+09-storage	decision	D3490	de22d16c13ac592f	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
-09-storage	decision	D471	d4aa66a97721f42b	
+09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D56	450b654a7fedc868	
-09-storage	decision	D590	f31a2ae8de695fdd	
+09-storage	decision	D590	270b09d7907b30fd	
 09-storage	decision	D683	2e4a04c49c8a1791	
 09-storage	item	src/disk/buffer/eviction.rs#Eviction	db9f40619718a6d3	
 09-storage	item	src/disk/encoding.rs#Encoding	1c2f47473ec3b506	

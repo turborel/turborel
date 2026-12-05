@@ -54,14 +54,14 @@ impl Pending {
     /// Makes `content`, whole granules from `first`, their newest. It goes
     /// in memory if held, and otherwise in the side file, each granule in
     /// its block (`Side::place`).
-    fn put(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
+    fn put(&mut self, at: &At, first: u64, content: &[u8]) -> Result<()> {
         if self.holding {
             for (number, granule) in (first..).zip(content.chunks(GRANULE)) {
                 self.active.held.insert(number, granule.to_vec());
             }
             Ok(())
         } else {
-            self.active.place(at, first, &content)
+            self.active.place(at, first, content)
         }
     }
 
@@ -159,7 +159,7 @@ impl Shadow {
         let mut pending = self.settled()?;
         pending.holding = false;
         let held: Vec<(u64, Vec<u8>)> = pending.active.held.drain().collect();
-        held.into_iter().try_for_each(|(number, content)| pending.put(&self.at, number, content))
+        held.into_iter().try_for_each(|(number, content)| pending.put(&self.at, number, &content))
     }
 
     /// Whether it is removed, not to be made again before its next commit.
@@ -296,9 +296,12 @@ impl Shadow {
             let whole = if within == 0 { left.checked_div(GRANULE).unwrap_or_default().saturating_mul(GRANULE) } else { 0 };
             let n = if whole > 0 { whole } else { GRANULE.saturating_sub(within).min(left) };
             let from = data.get(done..done.saturating_add(n)).unwrap_or_default();
-            let content = if whole > 0 { from.to_vec() } else { self.granule(pending, number)? };
-            let content = if whole > 0 { content } else { patched(content, within, from) };
-            pending.put(&self.at, number, content)?;
+            if whole > 0 {
+                pending.put(&self.at, number, from)?;
+            } else {
+                let content = patched(self.granule(pending, number)?, within, from);
+                pending.put(&self.at, number, &content)?;
+            }
             done = done.saturating_add(n);
         }
         let end = at.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
@@ -504,7 +507,7 @@ impl DiskFile for ShadowFile {
                 if let Some(tail) = content.get_mut(within..) {
                     tail.fill(0);
                 }
-                pending.put(&self.0.at, number, content)?;
+                pending.put(&self.0.at, number, &content)?;
             }
             let kept = if within > 0 { number } else { number.saturating_sub(1) };
             pending.active.cut(kept, size);
