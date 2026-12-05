@@ -8,7 +8,17 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 11] = [
+pub const ROW_HINTS: [Mutation; 12] = [
+    Mutation {
+        name: "version-over-found-unnoted",
+        package: Package::Core,
+        breaks: "a version written over from the leaf its read found notes no leaf, so an update never sees its row moved (RULES.md D3717)",
+        file: "src/engine/tree/placed.rs",
+        original: "        let Written::Done(_, into) = written else { return Ok(None) };\n        // Noted as `write` notes it, so an update sees its row moved (RULES.md D3717).\n        if let Some(row) = self.row_of(key) {\n            super::hints::note(row, into.0);\n        }\n",
+        replacement: "        let Written::Done(_, into) = written else { return Ok(None) };\n",
+        integration: &["row_hints::an_update_of_a_moved_row_gives_its_kept_entry_the_leaf"],
+        unit: &[],
+    },
     Mutation {
         name: "rows-together-leaf-unnoted",
         package: Package::Core,

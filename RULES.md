@@ -43955,7 +43955,9 @@ read follows and the read descends.
 The update notes, before its write, what the read that found the row
 noted of its leaf, which is the leaf a scan found it in or the hint an
 index read gave. After the write, which notes where it put the row, it
-compares the two. Where they differ, each kept entry of an index whose
+compares the two. A version written over from the leaf its read found
+notes that leaf too, as every other write of a row does
+(`engine/tree/placed.rs`, `engine/tree/write.rs`). Where they differ, each kept entry of an index whose
 key reads only kept columns takes the new leaf as its hint, written over
 in place with its count kept (`Index::rehint`, `txn/write/rehint.rs`,
 `index/blink/value.rs`). An entry already holding that leaf is left. A
