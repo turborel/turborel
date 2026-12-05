@@ -95,7 +95,18 @@ impl StateTransfer for PluginTransfer {
         let first = first.map(|f| self.framed(f, REQUEST)).transpose()?;
         let (fs, dir, pipe) = (Arc::clone(&self.fs), self.dir.clone(), Arc::clone(&self.pipe));
         let waited = (0, ASK_AGAIN_TICKS);
-        Ok(Box::new(PluginFetch { pipe, fs, dir, fetch, last: first.clone(), due: first, waited, done: false, staged: None, copying: (0, false) }))
+        Ok(Box::new(PluginFetch {
+            pipe,
+            fs,
+            dir,
+            fetch,
+            last: first.clone(),
+            due: first,
+            waited,
+            done: false,
+            staged: None,
+            copying: (0, false),
+        }))
     }
 
     fn serve(&self, source: &mut dyn StateSource, (to, export): (ReplicaId, u64), request: &[u8]) -> Result<Option<Vec<u8>>> {

@@ -154,7 +154,10 @@ pub const LIVENESS: [Mutation; 18] = [
         file: "replication/src/transfer.rs",
         original: "    if waited.1 == ROOM_WAIT_TICKS {",
         replacement: "    if waited.1 == 0 {",
-        integration: &["storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room", "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised"],
+        integration: &[
+            "storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room",
+            "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised",
+        ],
         unit: &[],
     },
     Mutation {
@@ -174,7 +177,10 @@ pub const LIVENESS: [Mutation; 18] = [
         file: "replication/src/transfer/pages.rs",
         original: "            self.refused = Some(export_bytes(&self.files));",
         replacement: "            self.refused = None;",
-        integration: &["storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room", "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised"],
+        integration: &[
+            "storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room",
+            "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised",
+        ],
         unit: &[],
     },
     Mutation {

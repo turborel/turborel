@@ -249,7 +249,8 @@ fn loaded(group: &[Member], first: u32, rows_of: u32) {
 fn inserted(m: &Member, keys: std::ops::Range<u32>, width: usize) -> Result<()> {
     let s = m.db.session("APP");
     let v = "v".repeat(width);
-    let done = keys.into_iter().try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit());
+    let done =
+        keys.into_iter().try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit());
     if done.is_err() {
         let _ = s.rollback();
     }
