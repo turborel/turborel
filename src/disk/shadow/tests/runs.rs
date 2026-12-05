@@ -1,6 +1,6 @@
-//! Unit tests of runs of whole granules in side files. A page written
-//! whole takes one block, read back with one read and no check, and the
-//! side file's blocks are still checked where a crash leaves them
+//! Unit tests of whole granules in side files. A page written whole takes
+//! a block for each granule, read back with one read each and no check,
+//! and the side file's blocks are still checked where a crash leaves them
 //! (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
 
 use super::*;
@@ -28,26 +28,26 @@ fn committed_runs(disk: &Arc<dyn FileSystem>, kept: &[u8]) {
     crash_after_commit_block(&shadows, PATH, file::closing_ops);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D471, runs. A page written whole
-/// takes one block, written over in place as it is written again, each
-/// granule read from its place in it; a
-/// granule of it written in part takes a block of its own, read back with
-/// the rest of the page from the run; the page written whole again takes
-/// a new block; reads see the newest throughout, and a commit copies it.
+/// Verifies: [DESIGN] RULES.md D30, D471, D3490. A page written whole
+/// takes a block for each granule, end to end, written over in place as it
+/// is written again, each granule read from its block; a granule of it
+/// written in part, and the page written whole again, go over the same
+/// blocks; reads see the newest throughout, and a commit copies it.
 #[test]
-fn a_page_written_whole_takes_one_block() {
+fn a_page_written_whole_takes_a_block_for_each_granule() {
     let disk = disk();
     let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
     let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
     file.write_all_at(&[1_u8; PAGE], 0).unwrap();
     let one = shadows.pending_bytes();
-    assert!(one < u64::try_from(PAGE + GRANULE).unwrap(), "one block, {one} bytes");
+    let block = u64::try_from(crate::disk::block::framed_len(&*hash(), side::GRANULE_PAYLOAD)).unwrap();
+    assert_eq!(one, 2 * block, "a block for each granule");
     for round in 2_u8..20 {
         file.write_all_at(&[[round; GRANULE], [round + 100; GRANULE]].concat(), 0).unwrap();
     }
     assert_eq!(shadows.pending_bytes(), one, "written over in place");
     file.write_all_at(b"part", u64::try_from(GRANULE).unwrap() + 10).unwrap();
-    assert!(shadows.pending_bytes() > one, "a block of its own");
+    assert_eq!(shadows.pending_bytes(), one, "over the granule's block");
     let expected = |at_part: &[u8]| {
         let mut page = [[19_u8; GRANULE], [119_u8; GRANULE]].concat();
         page.splice(GRANULE + 10..GRANULE + 14, at_part.iter().copied());
@@ -56,11 +56,45 @@ fn a_page_written_whole_takes_one_block() {
     let mut back = vec![0_u8; PAGE];
     file.read_exact_at(&mut back, 0).unwrap();
     assert_eq!(back, expected(b"part"));
-    let two = shadows.pending_bytes();
     file.write_all_at(&[30_u8; PAGE], 0).unwrap();
-    assert!(shadows.pending_bytes() > two, "the run broken, a new block");
+    assert_eq!(shadows.pending_bytes(), one, "the whole page again, over the same blocks");
     shadows.commit().unwrap();
     assert_eq!(content(&*disk), vec![30_u8; PAGE]);
+}
+
+/// Verifies: [DESIGN] RULES.md D3490. Granules written apart, out of
+/// order, then together, go over their own blocks, and the one not
+/// written before takes a block appended. Written together again, as a
+/// page written back with no lock held, they go over the same blocks. The
+/// side file holds a block for each granule, reads see the newest, and a
+/// commit copies it.
+///
+/// MC/DC of `overwrite_each`'s `!frames.is_empty() && id.0 != next`, with
+/// conditions some framed and apart. Granule 0's block, the first, has
+/// none framed (some framed false). Granule 1's block follows granule 0's
+/// end to end (some framed true, apart false). Granule 2's block lies
+/// before them (both true), so what was framed is written first.
+#[test]
+fn granules_written_apart_then_together_go_over_their_blocks() {
+    let disk = disk();
+    let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+    let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
+    for number in [2_u8, 0, 1] {
+        file.write_all_at(&[number; GRANULE], side::offset(u64::from(number))).unwrap();
+    }
+    let together = |base: u8| (0..4_u8).flat_map(|n| [base + n; GRANULE]).collect::<Vec<u8>>();
+    file.write_all_at(&together(10), 0).unwrap();
+    let block = u64::try_from(crate::disk::block::framed_len(&*hash(), side::GRANULE_PAYLOAD)).unwrap();
+    assert_eq!(shadows.pending_bytes(), 4 * block, "a block for each granule");
+    let mut back = vec![0_u8; 4 * GRANULE];
+    file.read_exact_at(&mut back, 0).unwrap();
+    assert!(back == together(10), "the newest, each granule from its block");
+    file.write_all_at(&together(20), 0).unwrap();
+    assert_eq!(shadows.pending_bytes(), 4 * block, "over the same blocks");
+    file.read_exact_at(&mut back, 0).unwrap();
+    assert!(back == together(20), "written again together");
+    shadows.commit().unwrap();
+    assert!(content(&*disk) == together(20), "committed");
 }
 
 /// Verifies: [DESIGN] RULES.md D30, D471, runs. A committed side file of
@@ -136,7 +170,7 @@ fn blocks_read_unchecked_stay_within_the_file() {
 /// Verifies: [DESIGN] RULES.md D472, pages written over with no lock
 /// held. Two writers write their pages again and again while two readers
 /// read every page, and each page read is whole, of one write. A commit
-/// after takes each page's newest. Each page still takes one block.
+/// after takes each page's newest. Each page still takes its blocks.
 #[test]
 fn pages_written_over_with_no_lock_read_whole() {
     let disk = disk();

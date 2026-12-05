@@ -70,7 +70,7 @@ pub const LOAD_LIMITS: [Mutation; 25] = [
         package: Package::Core,
         breaks: "a checkpoint's captures are held in memory until its commit, a copy of the pool's dirty pages",
         file: "src/disk/shadow/file.rs",
-        original: "        if sealed.side.append_captured(&self.0.at, first, data.to_vec()).is_err() {",
+        original: "        if sealed.side.place(&self.0.at, first, data).is_err() {",
         replacement: "        if true {",
         integration: &[],
         unit: &["disk::buffer::pool::capture::tests::captures_go_to_the_side_file"],

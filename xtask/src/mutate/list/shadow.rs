@@ -1,20 +1,37 @@
 //! The mutations of shadow files (RULES.md R-TEST-9) cover a granule held
-//! once in its side file, what recovery takes a torn block for, and the
-//! size below which a granule is read from the file.
+//! once in its side file, after a cut too, what recovery takes a torn
+//! block for, and the size below which a granule is read from the file.
 
 use super::{Mutation, Package};
 
 /// The mutations of shadow files, in the order they run.
-pub const SHADOW: [Mutation; 4] = [
+pub const SHADOW: [Mutation; 5] = [
     Mutation {
         name: "side-granule-once",
         package: Package::Core,
         breaks: "a granule of a shadow file written again is appended, so its side file grows by what is rewritten",
         file: "src/disk/shadow/side.rs",
-        original: "            (Some(spot), Some(blocks)) => blocks.overwrite(spot.block, &payload, spot.payload_len()).map(|()| spot.block)?,",
-        replacement: "            (Some(spot), Some(blocks)) if false => blocks.overwrite(spot.block, &payload, spot.payload_len()).map(|()| spot.block)?,",
+        original: "            if let Some(&block) = self.granules.get(&number).or_else(|| self.stale.get(&number)) {",
+        replacement: "            if let Some(&block) = self.stale.get(&number) {",
         integration: &[],
-        unit: &["disk::shadow::tests::a_granule_written_again_takes_its_block"],
+        unit: &[
+            "disk::shadow::tests::a_granule_written_again_takes_its_block",
+            "disk::shadow::tests::bounded::a_side_file_holds_each_granule_once_whatever_writes_cover_it",
+            "disk::shadow::tests::bounded::captures_go_over_the_blocks_of_their_granules",
+        ],
+    },
+    Mutation {
+        name: "side-stale-block-taken-again",
+        package: Package::Core,
+        breaks: "a granule of a shadow file written again after a cut is appended, so a file cut and grown again grows its side file each time",
+        file: "src/disk/shadow/side.rs",
+        original: "            if let Some(&block) = self.granules.get(&number).or_else(|| self.stale.get(&number)) {",
+        replacement: "            if let Some(&block) = self.granules.get(&number) {",
+        integration: &[],
+        unit: &[
+            "disk::shadow::tests::a_granule_written_again_takes_its_block",
+            "disk::shadow::tests::bounded::a_side_file_holds_each_granule_once_whatever_writes_cover_it",
+        ],
     },
     Mutation {
         name: "side-synced-before-commit",

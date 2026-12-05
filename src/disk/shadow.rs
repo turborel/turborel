@@ -7,13 +7,18 @@
 //! What is written goes to a side file beside the file, never to the file
 //! itself. The side file is named as the file with `.shadow0` or
 //! `.shadow1` added, and is a block file of checksummed blocks
-//! (`disk/block.rs`). A write puts the whole granules of `GRANULE` bytes it
-//! covers, as a page written back, in one block, its run. It goes over the
-//! run's block if the run has one. Each granule a write touches in part
-//! takes a block of its own. Reads see the newest content. They take it
-//! from a block with one read and no checksum, as the file's own bytes are
-//! read (RULES.md D471). So a side file holds a page once however often it
-//! is written. A side file is made at the first block appended to it.
+//! (`disk/block.rs`). Each granule of `GRANULE` bytes a write covers has
+//! one block of its own there (RULES.md D3490). The first write of a
+//! granule appends its block, and every later write goes over it, whatever
+//! else that write covers, a cut between too. A granule a write touches in
+//! part is read, changed and put whole. The blocks of granules written
+//! together lie end to end, so a page written back is one write. Reads see
+//! the newest content. They take it from a block with one read and no
+//! checksum, as the file's own bytes are read (RULES.md D471). So a side
+//! file holds a page once however often and by whatever writes it is
+//! written, and is no larger than a framed block for each granule of the
+//! largest size the file had since its last commit, besides what closes it.
+//! A side file is made at the first block appended to it.
 //! Nothing in it needs syncing until its commit, as what is not committed
 //! is thrown away.
 //!
@@ -29,9 +34,10 @@
 //!   (`seal_capturing`).
 //! * `DiskFile::write_captured_at` captures the pages a checkpoint owes, as
 //!   they were when it was taken, into the sealed batch after the seal,
-//!   while writers go on (RULES.md D590). The captures are newer than the
-//!   batch's blocks and older than anything written since, so a read finds
-//!   them only where nothing newer was written.
+//!   while writers go on (RULES.md D590), over the blocks their granules
+//!   have there. The captures are newer than what the batch held and older
+//!   than anything written since, so a read finds them only where nothing
+//!   newer was written.
 //! * `commit_sealed` appends to the sealed side file the granules a cut
 //!   made stale, the granules held in memory, its limit and its size, and
 //!   syncs it. It appends a commit

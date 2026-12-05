@@ -409,8 +409,9 @@ as the core of its verification approach (§8).
 | D409 | A shadowed file is read outside its lock, each run of the file's granules at once |
 | D410 | A log's sync tells how far the log is durable |
 | D470 | A transaction's log records are held until its commit and written with its commit record in one write |
-| D471 | A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it |
-| D472 | A page written back again is written over its side-file block with no lock held |
+| D471 | A side file's blocks are read back unchecked, and checked where a crash leaves them |
+| D472 | A page written back again is written over its side-file blocks with no lock held |
+| D3490 | A side file holds each granule in one block of its own, which every later write of it goes over, so it is bounded by its file |
 | **Kept plans, commits and collection** | |
 | D413 | MIN or MAX of a column known not null, or whose nulls the filter rejects, is read from the first row in order |
 | D414 | Every query of a kept procedure body over its variables learns its plan with slots |
@@ -3758,9 +3759,9 @@ Below every engine, log and index sit these:
 - shadow files, whose writes reach the file only a batch at a time, at
   a commit, so after a crash a file holds what the last commit left
   (`disk/shadow.rs`). Each write goes to a side file of checksummed
-  blocks beside it, a page written back whole held as one block (D471),
-  and the row store's file is shadowed so the log can be truncated
-  behind a checkpoint (D25).
+  blocks beside it, each granule held once, in a block of its own
+  (D471, D3490), and the row store's file is shadowed so the log can be
+  truncated behind a checkpoint (D25).
 
 None knows what is above it, so each layer can be tested, fault-injected
 and benchmarked alone. Turborel never maps a file into memory, since that
@@ -14255,14 +14256,12 @@ Conflicting changes are ordered by their commits (D29), and so are
 their records. A definition a transaction logs apart from its records
 writes them first.
 
-#### D471. A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it
+#### D471. A side file's blocks are read back unchecked, and checked where a crash leaves them
 
-A shadow file's side file (D30) holds a write of whole granules as one
-block, its run, written over in place while it stays one run. A granule
-written in part takes a block of its own. A block for each 4 KiB
-granule would make a page written back take two or more blocks, and a
-read of it would checksum each block apart before the pager checksums
-the page again.
+A shadow file's side file (D30) holds each granule in a block of its
+own (D3490). Checked as it was read, a page written back would have
+each of its blocks checksummed apart before the pager checksums the
+page again.
 
 The writer knows where each granule's content lies in its side file,
 so a read takes it with one positional read and no checksum
@@ -14276,7 +14275,7 @@ refused, and a side file cut short has no commit block and is thrown
 away. An overwrite takes the length it writes over from the writer, not
 from the file.
 
-#### D472. A page written back again is written over its side-file block with no lock held
+#### D472. A page written back again is written over its side-file blocks with no lock held
 
 A shadow file's writes of its side file take its lock. If a write held
 it while one page was written back, every read of the file's other
@@ -14284,13 +14283,69 @@ pages from the side file or the file would wait for it. Under a buffer
 pool smaller than its tables that wait would be the most common one of
 a statement.
 
-So a write of a run whose granules are all still in its block marks
-those granules in flight under the lock, then writes the block over
-with no lock held, and lands them (`disk/shadow/flight.rs`). A read of a
+So a write of whole granules that each have their block marks those
+granules in flight under the lock, then writes their blocks over with
+no lock held, and lands them (`disk/shadow/flight.rs`). A read of a
 granule in flight waits for it, so it sees one write or the other,
 never a mix. Any other change of the file, as a seal, a cut or a first
 write of a page, waits until none is in flight. A writer in flight
 takes no lock of the file to land, so a waiter may hold it.
+
+#### D3490. A side file holds each granule in one block of its own, which every later write of it goes over, so it is bounded by its file
+
+A shadow file's side file (D30) held a write of whole granules as one
+block, its run, written over in place only by a write of the same run.
+A write that covered the granules in another shape appended a block of
+its own, and their copies in the older blocks stayed. So did the blocks
+of granules a cut dropped, a write after it appending again, and every
+capture of a checkpoint (D1139). The pager writes a page alone, zeroes
+the pages of an extent it frees many at a time, and writes an overflow
+extent at once. A page written, freed and used again was then held
+three times, and a load that put its checkpoints off left a side file
+more than twice its file, until the disk was full. That broke the bound
+CHECKPOINT.AFTER_BYTES and the reserve of STORAGE.MAX_BYTES (D1482)
+rest on, that a side file holds a page once however often it is
+written.
+
+So each granule has one block, holding it alone (`Side::place`,
+`disk/shadow/side.rs`). Its first write appends the block, and every
+later write goes over it, whatever else that write covers. A granule a
+write touches in part is read, changed and put whole, as before. A
+granule a cut drops keeps its block, noted stale until a write after the
+cut takes it again. A capture goes over the block its granule has in
+the sealed batch, and is appended only where the batch has none. A
+side file then holds no more than a framed block for each granule of
+the largest size its file had since its last commit, beside the ops
+that close it (D811), which hold only what was written while writes
+were held.
+
+Recovery takes each granule's newest from the last block that names it.
+Each granule placed has one block in the side file, and the ops that
+close it come after every one, so that holds. The format is unchanged.
+A block of granules may still hold several, as the closing runs do, and
+a reader of any release reads both.
+
+The blocks of granules written together are appended together and lie
+end to end, so a page written again is framed in one buffer and written
+over with one write (`BlockFile::overwrite_each`). Blocks not end to end
+are written apart. A read already took a granule at a time (D409), and
+a commit copies granules in runs as before (D811). A frame for each
+granule costs its two lengths and its digest, a few dozen bytes beside
+a granule's 4 KiB.
+
+Rejected. Keeping runs and compacting a side file once its blocks no
+longer read pass a share of it. The copy of what is still read into the
+other side file would hold the file's lock as long as it ran, and need
+that much room again, which a disk near full lacks. Rejected too.
+Writing a granule of a larger block in place by reading, changing and
+framing the whole block again, which costs the block for each page
+written into it, again at every write of that page.
+
+CHECKPOINT.AFTER_BYTES counts the side file's blocks as they are on
+disk, so with each granule once it bounds the side file as it says. No
+setting is added to bound it apart. A side file is bounded by its file,
+so a load that puts its checkpoints off needs room for its file twice
+and for its log, as its settings chose.
 
 ### Kept plans, commits and collection
 
@@ -14627,8 +14682,9 @@ shut, by whoever reaches it first (`disk/buffer/pool/capture.rs`):
 - The checkpoint walks the pages owed and captures each still owed
   under its read latch, then each copy.
 
-A capture is written into the sealed batch, appended to its side file
-(D1139), newer than its blocks and older than anything written since.
+A capture is written into the sealed batch's side file (D1139), over
+the blocks its granules have there (D3490), newer than what the batch
+held and older than anything written since.
 So a read finds it only where nothing newer was written
 (`DiskFile::write_captured_at`). A capture changes nothing a write in
 flight writes over or a read waits for (D472), so it waits for none, and
@@ -23349,11 +23405,11 @@ pool is dirty. Held in memory until the batch is committed, the
 captures of one checkpoint would be a copy of most of the pool beside
 the pool, outside MEMORY.BUDGET_BYTES.
 
-So a capture is appended as a block to the sealed batch's side file
-(`Side::append_captured`, `disk/shadow/side.rs`), where the granules of
-its other blocks are. It is newer than every block before it, as a
-capture is, and the commit copies it into the file as it copies the
-others. A crash before the commit block finds a side file with no
+So a capture is written to the sealed batch's side file
+(`Side::place`, `disk/shadow/side.rs`), where the granules of its other
+blocks are, over the block a granule of it has there and appended where
+it has none (D3490). It is newer than what the batch held, as a capture
+is, and the commit copies it into the file as it copies the others. A crash before the commit block finds a side file with no
 commit, which recovery throws away.
 
 A capture the side file refuses, as one whose sync failed, is held in

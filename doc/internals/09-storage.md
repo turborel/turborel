@@ -221,7 +221,7 @@ committed. So the buffer pool may evict a dirty page at any moment.
 ```text
 writes    into side file A                   reads find the newest
 seal      A becomes the batch, writes go into B
-capture   owed pages, as they stood, appended to A
+capture   owed pages, as they stood, put into A
 commit    A synced, then its commit block synced
 copy      A's granules copied into the data file, synced, A forgotten
 ```
@@ -235,9 +235,13 @@ crash after it finds the block when the file is opened, and the copy is
 made again. At most one side file can hold a commit block, because a
 batch commits before the next is sealed.
 
-A write of whole granules is one block in its side file, written over in
-place while it stays one run, so the side file holds a page once however
-often it is written back (D471). Blocks are checked when a side file is
+Each granule has one block of its own in a side file. Its first write
+appends the block, and every later write goes over it in place, whatever
+else that write covers, a cut between too, and so does a capture. So a
+side file holds a page once however often and by whatever writes it is
+written back, and is never larger than its file with each granule
+framed (D3490). The blocks of granules written together lie end to end,
+so a page written back again is one write. Blocks are checked when a side file is
 opened after a crash. While the database runs they are read back with no
 second check, since the page they hold checks itself where it is read.
 

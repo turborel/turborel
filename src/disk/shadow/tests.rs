@@ -287,10 +287,10 @@ fn tear_first_block(disk: &Arc<dyn FileSystem>, which: usize) {
     side.write_all_at(&[0xAB_u8; 64], crate::disk::block::HEADER_LEN + 128).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files. A granule written again
-/// takes the block it had, so the side file holds it once, and reads and
-/// a commit see the newest; written after a cut, it takes a new block,
-/// and stays the file's.
+/// Verifies: [DESIGN] RULES.md D30, D3490, shadow files. A granule
+/// written again takes the block it had, so the side file holds it once,
+/// and reads and a commit see the newest; written after a cut, it takes
+/// the block it had again, and stays the file's.
 #[test]
 fn a_granule_written_again_takes_its_block() {
     let disk = disk();
@@ -308,7 +308,7 @@ fn a_granule_written_again_takes_its_block() {
     assert_eq!(back, [49]);
     file.set_size(0).unwrap();
     file.write_all_at(&[7_u8; 100], 0).unwrap();
-    assert!(shadows.pending_bytes() > once, "a cut forgot its block");
+    assert_eq!(shadows.pending_bytes(), once, "a cut kept its block");
     shadows.commit().unwrap();
     assert_eq!(content(&*disk), [7_u8; 100]);
 }
@@ -363,6 +363,8 @@ fn a_block_damaged_before_a_commit_block_is_refused() {
     assert!(disk.exists(&side_path(Path::new(PATH), 1)).unwrap(), "kept, for its operator");
 }
 
+// A side file bounded by its file, split out for size (RULES.md R-SIZE-2).
+mod bounded;
 // Files made and removed at commits, split out for size (RULES.md R-SIZE-2).
 mod made;
 // Whole granules written as runs, split out for size (RULES.md R-SIZE-2).

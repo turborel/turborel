@@ -2,7 +2,7 @@
 //! blocks they hold, and how a file is recovered from them as it is opened
 //! (see `disk/shadow.rs`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -90,11 +90,7 @@ pub(super) enum Op {
 pub(super) fn encode(op: &Op) -> Vec<u8> {
     let mut out = Vec::new();
     match op {
-        Op::Granule(number, content) => {
-            out.put_u8(KIND_GRANULE);
-            out.put_u64(*number);
-            out.extend_from_slice(content);
-        }
+        Op::Granule(number, content) => return granule_payload(*number, content),
         Op::Size(size) => {
             out.put_u8(KIND_SIZE);
             out.put_u64(*size);
@@ -153,39 +149,39 @@ pub(super) fn granule_of(position: u64) -> (u64, usize) {
 /// The bytes before a granule block's content, its kind and first number.
 const GRANULE_HEAD: usize = 9;
 
-/// Where a granule's newest content is in a side file. It names the block
-/// of the run of granules written with it, the run's first granule, and how
-/// many the run has.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Spot {
-    pub(super) block: BlockId,
-    first: u64,
-    count: u64,
+/// \[DESIGN\] The payload of the block a side file holds a granule in,
+/// written over in place by every later write of the granule (RULES.md
+/// D3490).
+pub(super) const GRANULE_PAYLOAD: usize = GRANULE_HEAD + GRANULE;
+
+/// The payload of a block of the granules `content` from granule `first`.
+pub(super) fn granule_payload(first: u64, content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(GRANULE_HEAD.saturating_add(content.len()));
+    out.put_u8(KIND_GRANULE);
+    out.put_u64(first);
+    out.extend_from_slice(content);
+    out
 }
 
-impl Spot {
-    /// Where granule `number`'s content starts in the block's payload.
-    fn within(&self, number: u64) -> usize {
-        let index = usize::try_from(number.saturating_sub(self.first)).unwrap_or(usize::MAX);
-        GRANULE_HEAD.saturating_add(index.saturating_mul(GRANULE))
-    }
-
-    /// The length of the block's payload.
-    pub(super) fn payload_len(&self) -> usize {
-        self.within(self.first.saturating_add(self.count))
-    }
+/// The payloads of the blocks of `content`, whole granules from `first`,
+/// a block for each granule.
+pub(super) fn granule_payloads(first: u64, content: &[u8]) -> Vec<Vec<u8>> {
+    (first..).zip(content.chunks(GRANULE)).map(|(number, granule)| granule_payload(number, granule)).collect()
 }
 
 /// A side file and the granules whose newest content it holds, in it or
 /// in memory. The file is made when the first block is appended.
 pub(super) struct Side {
     pub(super) blocks: Option<Arc<BlockFile>>,
-    pub(super) granules: HashMap<u64, Spot>,
+    /// The block of each granule it holds in the file. Each block holds one
+    /// granule, and each granule has one block (RULES.md D3490).
+    pub(super) granules: HashMap<u64, BlockId>,
     /// Granules written while held, newer than those of `granules`.
     pub(super) held: HashMap<u64, Vec<u8>>,
     /// Granules with a block in the file that a cut left no longer the
-    /// file's, so copying the side file after a crash skips them.
-    pub(super) stale: HashSet<u64>,
+    /// file's, so copying the side file after a crash skips them. Each
+    /// keeps its block, which a write of it after the cut takes again.
+    pub(super) stale: HashMap<u64, BlockId>,
     /// Which of the two side files it is.
     pub(super) which: usize,
     /// The least size the file had while this side file was written to.
@@ -195,7 +191,7 @@ pub(super) struct Side {
 impl Side {
     /// Side file `which`, not yet made, of a file of size `limit`.
     pub(super) fn new(which: usize, limit: u64) -> Side {
-        Side { blocks: None, granules: HashMap::new(), held: HashMap::new(), stale: HashSet::new(), which, limit }
+        Side { blocks: None, granules: HashMap::new(), held: HashMap::new(), stale: HashMap::new(), which, limit }
     }
 
     /// Whether it holds no granule.
@@ -208,65 +204,61 @@ impl Side {
         self.blocks.as_ref().map_or(0, |b| b.end().0.saturating_sub(b.first().0))
     }
 
-    /// Appends `payload`, an encoded operation, the side file made first
-    /// if it is not yet.
-    fn append_encoded(&mut self, at: &At, payload: &[u8]) -> Result<BlockId> {
-        let blocks = match self.blocks.take() {
-            Some(blocks) => blocks,
-            None => Arc::new(at.fresh_side(self.which)?),
-        };
-        let appended = blocks.append(payload);
-        self.blocks = Some(blocks);
-        appended
-    }
-
-    /// Puts `content`, a run of whole granules from `first`, in one block.
-    /// The block goes over the block of the same run if the run's granules
-    /// are all still there, so a page written back again and again takes
-    /// one block. Otherwise it is appended, because a granule of the run
-    /// written apart since has a later block, which a commit copied after a
-    /// crash would take over it. The granules' content is then that
-    /// block's.
-    pub(super) fn place(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
-        let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
-        let same = self.same_run(first, count);
-        let payload = encode(&Op::Granule(first, content));
-        let block = match (same, self.blocks.as_ref()) {
-            (Some(spot), Some(blocks)) => blocks.overwrite(spot.block, &payload, spot.payload_len()).map(|()| spot.block)?,
-            _ => self.append_encoded(at, &payload)?,
-        };
-        self.newest_in(Spot { block, first, count });
-        Ok(())
-    }
-
-    /// Makes `spot`'s block hold the newest content of each of its
-    /// granules.
-    fn newest_in(&mut self, spot: Spot) {
-        for number in spot.first..spot.first.saturating_add(spot.count) {
-            self.held.remove(&number);
-            self.stale.remove(&number);
-            self.granules.insert(number, spot);
+    /// The side file, made first if it is not yet.
+    fn made(&mut self, at: &At) -> Result<Arc<BlockFile>> {
+        if let Some(blocks) = &self.blocks {
+            return Ok(Arc::clone(blocks));
         }
+        let blocks = Arc::new(at.fresh_side(self.which)?);
+        self.blocks = Some(Arc::clone(&blocks));
+        Ok(blocks)
     }
 
-    /// Appends `content`, a run of whole granules from `first` that a
-    /// checkpoint captured, as one block. It is newer than the side file's
-    /// other blocks, so the granules' content is that block's. It is never
-    /// written over, as a capture is put once (RULES.md D1139).
-    pub(super) fn append_captured(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
-        let count = u64::try_from(content.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
-        let block = self.append_encoded(at, &encode(&Op::Granule(first, content)))?;
-        self.newest_in(Spot { block, first, count });
+    /// Puts `content`, whole granules from `first`, a block for each
+    /// granule (RULES.md D3490). A granule with a block, or one a cut made
+    /// stale, is written over in it, and the others' blocks are appended
+    /// together. So a granule has one block however often, and by whatever
+    /// writes, it is written, and the side file holds it once. The blocks
+    /// of granules next to each other written together lie end to end, so
+    /// a page written again is one write. Each granule's content is then
+    /// its block's.
+    pub(super) fn place(&mut self, at: &At, first: u64, content: &[u8]) -> Result<()> {
+        if content.is_empty() {
+            return Ok(());
+        }
+        let (mut over, mut over_blocks, mut over_payloads) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut fresh, mut fresh_payloads) = (Vec::new(), Vec::new());
+        for (number, payload) in (first..).zip(granule_payloads(first, content)) {
+            if let Some(&block) = self.granules.get(&number).or_else(|| self.stale.get(&number)) {
+                over.push(number);
+                over_blocks.push(block);
+                over_payloads.push(payload);
+            } else {
+                fresh.push(number);
+                fresh_payloads.push(payload);
+            }
+        }
+        let blocks = self.made(at)?;
+        if !over_blocks.is_empty() {
+            blocks.overwrite_each(&over_blocks, &over_payloads, GRANULE_PAYLOAD)?;
+        }
+        let appended = if fresh_payloads.is_empty() { Vec::new() } else { blocks.append_all(&fresh_payloads)? };
+        for (number, block) in over.into_iter().zip(over_blocks).chain(fresh.into_iter().zip(appended)) {
+            self.newest_in(number, block);
+        }
         Ok(())
     }
 
-    /// The spot of the run of `count` granules from `first`, if each of
-    /// them is still in that run's block.
-    pub(super) fn same_run(&self, first: u64, count: u64) -> Option<Spot> {
-        let mut numbers = first..first.saturating_add(count);
-        let spot = self.granules.get(&first).copied()?;
-        let whole = spot.first == first && spot.count == count;
-        (whole && numbers.all(|n| self.granules.get(&n) == Some(&spot))).then_some(spot)
+    /// Makes `block` hold the newest content of granule `number`.
+    fn newest_in(&mut self, number: u64, block: BlockId) {
+        self.held.remove(&number);
+        self.stale.remove(&number);
+        self.granules.insert(number, block);
+    }
+
+    /// The blocks of the `count` granules from `first`, if each has one.
+    pub(super) fn blocks_of(&self, first: u64, count: u64) -> Option<Vec<BlockId>> {
+        (first..first.saturating_add(count)).map(|number| self.granules.get(&number).copied()).collect()
     }
 
     /// Fills `out` from granule `number`'s content as it holds it, from
@@ -279,8 +271,8 @@ impl Side {
             out.copy_from_slice(content.get(within..to).ok_or_else(|| short(number))?);
             return Ok(true);
         }
-        let (Some(spot), Some(blocks)) = (self.granules.get(&number), self.blocks.as_ref()) else { return Ok(false) };
-        blocks.read_payload_at(spot.block, spot.within(number).saturating_add(within), out)?;
+        let (Some(&block), Some(blocks)) = (self.granules.get(&number), self.blocks.as_ref()) else { return Ok(false) };
+        blocks.read_payload_at(block, GRANULE_HEAD.saturating_add(within), out)?;
         Ok(true)
     }
 
@@ -294,10 +286,10 @@ impl Side {
     /// block are noted stale.
     pub(super) fn cut(&mut self, kept: u64, size: u64) {
         let stale = &mut self.stale;
-        self.granules.retain(|&n, _| {
+        self.granules.retain(|&n, &mut block| {
             let stays = n <= kept && offset(n) < size;
             if !stays {
-                stale.insert(n);
+                stale.insert(n, block);
             }
             stays
         });

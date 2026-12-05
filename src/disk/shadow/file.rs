@@ -7,7 +7,7 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use super::GRANULE;
 use super::flight::Flight;
-use super::side::{At, Op, Side, encode, granule_of, offset, recover, side_path};
+use super::side::{At, GRANULE_PAYLOAD, Op, Side, encode, granule_of, granule_payloads, offset, recover, side_path};
 use crate::disk::block::BlockFile;
 use crate::disk::io::{DiskFile, Durability, OpenMode};
 use crate::error::{Code, Result, SqlError};
@@ -52,8 +52,8 @@ pub(super) struct Pending {
 
 impl Pending {
     /// Makes `content`, whole granules from `first`, their newest. It goes
-    /// in memory if held, and otherwise in the side file as one block
-    /// (`Side::place`).
+    /// in memory if held, and otherwise in the side file, each granule in
+    /// its block (`Side::place`).
     fn put(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
         if self.holding {
             for (number, granule) in (first..).zip(content.chunks(GRANULE)) {
@@ -61,7 +61,7 @@ impl Pending {
             }
             Ok(())
         } else {
-            self.active.place(at, first, content)
+            self.active.place(at, first, &content)
         }
     }
 
@@ -184,28 +184,28 @@ impl Shadow {
         Ok(pending)
     }
 
-    /// Writes `data` at `at` over the block of its run with no lock held,
-    /// as a page written back again is (RULES.md D472), and says whether it
-    /// did. It does if `data` is whole granules within the file's size, each
-    /// still in that run's block in the side file written to, and none held
-    /// or in flight.
+    /// Writes `data` at `at` over the blocks of its granules with no lock
+    /// held, as a page written back again is (RULES.md D472, D3490), and
+    /// says whether it did. It does if `data` is whole granules within the
+    /// file's size, each with its block in the side file written to, and
+    /// none held or in flight.
     fn write_over(&self, data: &[u8], at: u64) -> Result<bool> {
         let (first, within) = granule_of(at);
         let whole = within == 0 && !data.is_empty() && data.len().checked_rem(GRANULE) == Some(0);
         let count = u64::try_from(data.len().checked_div(GRANULE).unwrap_or_default()).unwrap_or_default();
         let end = at.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
         let numbers = first..first.saturating_add(count);
-        let (spot, blocks) = {
+        let (ids, blocks) = {
             let pending = write(&self.pending)?;
-            let found = pending.active.same_run(first, count).zip(pending.active.blocks.clone());
-            let Some(found) = found.filter(|_| whole && !pending.holding && end <= pending.size) else { return Ok(false) };
+            let open = whole && !pending.holding && end <= pending.size;
+            let found = if open { pending.active.blocks_of(first, count).zip(pending.active.blocks.clone()) } else { None };
+            let Some(found) = found else { return Ok(false) };
             if !self.flight.take_off(numbers.clone()) {
                 return Ok(false);
             }
             found
         };
-        let payload = encode(&Op::Granule(first, data.to_vec()));
-        let written = blocks.overwrite(spot.block, &payload, spot.payload_len());
+        let written = blocks.overwrite_each(&ids, &granule_payloads(first, data), GRANULE_PAYLOAD);
         self.flight.land(numbers);
         written.map(|()| true)
     }
@@ -285,7 +285,7 @@ impl Shadow {
     }
 
     /// Writes `data` at `at` with the pending writes locked. Whole granules
-    /// go as one run, one block for a page. A granule written in part is
+    /// are put together, each in its block. A granule written in part is
     /// read, changed and put alone.
     fn write_locked(&self, pending: &mut Pending, data: &[u8], at: u64) -> Result<()> {
         let mut done = 0_usize;
@@ -440,8 +440,9 @@ impl DiskFile for ShadowFile {
         Ok(available)
     }
 
-    /// Whole granules written go as one run, one block for a page;
-    /// a granule written in part is read, changed and put alone.
+    /// Whole granules written are put together, each in its block, a
+    /// granule written before over its block with no lock held. A granule
+    /// written in part is read, changed and put alone.
     fn write_all_at(&self, data: &[u8], at: u64) -> Result<()> {
         if self.0.write_over(data, at)? {
             return Ok(());
@@ -452,8 +453,9 @@ impl DiskFile for ShadowFile {
 
     /// \[DESIGN\] RULES.md D590. While writes are held, a capture goes into
     /// the batch held, as any write. Once sealed, it goes into the sealed
-    /// batch, appended to its side file (D1139). There it is newer than the
-    /// batch's blocks and older than what was written since. A capture into
+    /// batch's side file (D1139), over the block a granule of it has there,
+    /// so the side file holds it once (D3490). There it is newer than what
+    /// the batch held before and older than what was written since. A capture into
     /// the sealed batch changes nothing a write in flight (D472) writes over
     /// or a read waits for, so it waits for none. The lock is held while its
     /// block is appended.
@@ -480,7 +482,7 @@ impl DiskFile for ShadowFile {
         // as a checkpoint may capture every page of the pool. A capture the
         // side file refuses is held in memory. The failure is then the
         // commit's, and a later checkpoint takes the page again.
-        if sealed.side.append_captured(&self.0.at, first, data.to_vec()).is_err() {
+        if sealed.side.place(&self.0.at, first, data).is_err() {
             sealed.side.held.extend((first..).zip(data.chunks(GRANULE).map(<[u8]>::to_vec)));
         }
         Ok(())
@@ -537,7 +539,7 @@ pub(super) const RUN_BYTES: usize = 1 << 16;
 /// then the limit and the size.
 pub(super) fn closing_ops(sealed: &Sealed) -> Vec<Op> {
     let side = &sealed.side;
-    let mut last: Vec<Op> = side.stale.iter().map(|number| Op::Stale(*number)).collect();
+    let mut last: Vec<Op> = side.stale.keys().map(|number| Op::Stale(*number)).collect();
     let mut kept: Vec<(&u64, &Vec<u8>)> = side.held.iter().collect();
     kept.sort_unstable_by_key(|(number, _)| **number);
     let mut run: Option<(u64, Vec<u8>)> = None;
