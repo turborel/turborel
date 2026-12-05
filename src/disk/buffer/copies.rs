@@ -11,11 +11,18 @@
 //! copy, never as it reads one, so no read of a copy writes a word another
 //! thread reads. A copy given way here lives on in the threads that hold
 //! it, until each lets it go.
+//!
+//! A pool keeps at most a sixteenth as many copies as it has frames, and
+//! no more than its sets hold. A pool made in a memory budget charges the
+//! bytes of each copy it keeps to a reservation of its own, so what the
+//! copies take is counted as the frames are (RULES.md D38).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::versions::Stamp;
 use super::{BufferPool, Key, PageRef};
+use crate::memory::Reservation;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The sets of copies a pool keeps. A power of two, as a set is
@@ -29,6 +36,10 @@ const SHIFT: u32 = u64::BITS - SETS.trailing_zeros();
 /// \[DESIGN\] The copies in a set. Four ways keep two hot pages whose
 /// hashes meet from taking each other's place, at a short look in a set.
 const WAYS: usize = 4;
+/// \[DESIGN\] The frames of a pool for each copy it may keep. So the
+/// copies of a small pool take at most a sixteenth beside its frames, and
+/// a large pool's are bounded by its sets alone.
+const FRAMES_A_COPY: usize = 16;
 
 /// A copy of a page, the stamp it was read with, and its bytes.
 struct Copy {
@@ -45,12 +56,58 @@ struct Set {
 }
 
 /// \[DESIGN\] The copies of a pool, made as a first thread keeps one.
-#[derive(Default)]
 pub(super) struct Copies {
     sets: OnceLock<Box<[Mutex<Set>]>>,
+    /// The most it keeps, by the frames the pool was made with.
+    most: usize,
+    /// The copies it keeps now.
+    kept: AtomicUsize,
+    /// What they are charged to, for a pool made in a memory budget.
+    charge: Mutex<Option<Reservation>>,
 }
 
 impl Copies {
+    /// The copies of a pool of `frames` frames, charged to nothing yet.
+    pub(super) fn of(frames: usize) -> Copies {
+        let most = frames.checked_div(FRAMES_A_COPY).unwrap_or_default().min(SETS.saturating_mul(WAYS));
+        Copies { sets: OnceLock::new(), most, kept: AtomicUsize::new(0), charge: Mutex::new(None) }
+    }
+
+    /// Charges the copies from now on to `reservation`, which holds the
+    /// bytes of those kept already.
+    pub(super) fn charge_to(&self, mut reservation: Reservation, page: usize) {
+        reservation.resize_anyway(self.kept.load(Ordering::Acquire).saturating_mul(page));
+        *lock_builtin(&self.charge) = Some(reservation);
+    }
+
+    /// The most bytes the copies take, for a reservation planned at that
+    /// (`Reservation::stand_up_to`), with pages of `page` bytes.
+    pub(super) fn most_bytes(&self, page: usize) -> usize {
+        self.most.saturating_mul(page)
+    }
+
+    /// Makes its reservation, if it has one, standing while the database
+    /// is open, planned at the most its copies take (RULES.md D683).
+    pub(super) fn stand(&self, page: usize) {
+        if let Some(held) = lock_builtin(&self.charge).as_mut() {
+            held.stand_up_to(self.most_bytes(page));
+        }
+    }
+
+    /// Whether one more copy of `bytes` bytes may be kept. If so it is
+    /// counted, and charged to the reservation if there is one.
+    fn admit(&self, bytes: usize) -> bool {
+        let counted = self.kept.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < self.most).then(|| n.saturating_add(1)));
+        if counted.is_err() {
+            return false;
+        }
+        if let Some(held) = lock_builtin(&self.charge).as_mut() {
+            let now = held.bytes().saturating_add(bytes);
+            held.resize_anyway(now);
+        }
+        true
+    }
+
     fn set(&self, hash: u64) -> Option<&Mutex<Set>> {
         let sets = self.sets.get_or_init(|| (0..SETS).map(|_| Mutex::default()).collect());
         sets.get(usize::try_from(hash.checked_shr(SHIFT).unwrap_or_default()).ok()?)
@@ -90,13 +147,20 @@ impl BufferPool {
         }
         let bytes: Arc<[u8]> = Arc::from(&page[..]);
         let copy = Copy { key, stamp, bytes: Arc::clone(&bytes) };
-        match set.place(key, |old| self.unchanged(old.key.file, old.key.id, old.stamp)) {
-            Some(at) => {
-                if let Some(way) = set.ways.get_mut(at) {
-                    *way = copy;
+        let at = match set.place(key, |old| self.unchanged(old.key.file, old.key.id, old.stamp)) {
+            Some(at) => at,
+            None => {
+                if self.copies.admit(bytes.len()) {
+                    set.ways.push(copy);
+                    return (bytes, stamp);
                 }
+                // At the pool's most, a set not full gives up its hand's
+                // way, and an empty one keeps nothing.
+                set.hand.checked_rem(set.ways.len()).unwrap_or(0)
             }
-            None => set.ways.push(copy),
+        };
+        if let Some(way) = set.ways.get_mut(at) {
+            *way = copy;
         }
         (bytes, stamp)
     }
@@ -112,10 +176,11 @@ impl BufferPool {
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::super::versions::tests::pool;
+    use super::super::versions::tests::{pager, pool};
     use super::*;
     use crate::disk::buffer::FileId;
     use crate::disk::pager::PageId;
+    use crate::memory::MemoryBudget;
 
     /// A copy of page `id` of the pool's file, as a thread keeps one.
     fn copy(pool: &BufferPool, file: FileId, id: u64) -> (Arc<[u8]>, Stamp) {
@@ -128,7 +193,7 @@ mod tests {
     /// bytes written, which takes the old copy's way rather than another.
     #[test]
     fn copies_at_one_stamp_are_one_buffer() {
-        let (pool, file) = pool(8);
+        let (pool, file) = pool(64);
         let id = pool.new_page(file).unwrap().0;
         let (first, stamp) = copy(&pool, file, id.0);
         let (again, same) = copy(&pool, file, id.0);
@@ -166,6 +231,27 @@ mod tests {
         for id in &ids {
             copy(&pool, file, id.0);
         }
-        assert!(pool.shared_copies() <= SETS * WAYS, "{} copies", pool.shared_copies());
+        assert_eq!(pool.shared_copies(), 2_048 / FRAMES_A_COPY, "as many as the frames allow, no more");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3706, D38. A pool made in a memory
+    /// budget charges each copy it keeps to a reservation of its own, up
+    /// to the most its frames allow, a sixteenth of them, and none past.
+    #[test]
+    fn copies_are_charged_to_the_budget_up_to_their_most() {
+        let budget = MemoryBudget::new(1 << 30);
+        let pool = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "pool").unwrap();
+        let file = pool.add_pager(Arc::new(pager()));
+        let reserved = budget.reserved();
+        let ids: Vec<u64> = (0..40_u32).map(|_| pool.new_page(file).unwrap().0.0).collect();
+        copy(&pool, file, ids[0]);
+        assert_eq!(budget.reserved(), reserved + 4_096, "one copy charged");
+        for &id in &ids {
+            copy(&pool, file, id);
+        }
+        assert_eq!(pool.shared_copies(), 64 / FRAMES_A_COPY);
+        assert_eq!(budget.reserved(), reserved + 4_096 * (64 / FRAMES_A_COPY), "charged up to the most, no more");
+        drop(pool);
+        assert_eq!(budget.reserved(), 0, "given back with the pool");
     }
 }

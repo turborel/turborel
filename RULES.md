@@ -43763,6 +43763,15 @@ each lets it go. So a thread still holds at most 256 inner copies and
 128 leaf copies (D807, D858), and threads that read the same nodes hold
 one set of bytes between them.
 
+A pool keeps no more copies than a sixteenth of the frames it was made
+with (`FRAMES_A_COPY`), so a small pool's copies stay small beside it.
+Past that a set not full gives up its hand's way, and an empty one keeps
+nothing, the thread then holding a copy of its own as before. A pool made
+in a memory budget charges the bytes of each copy it keeps to a
+reservation of its own beside its frames', standing while the database is
+open and planned at the most its copies take (D38, D683). A thread's own
+copies beyond the pool's are not counted, as they never were.
+
 #### D3707. A read by key walks to its leaf through the copies, and reads in place each node below the root it keeps no current copy of
 
 A read by key and a probe walked the thread's copies alone down to the

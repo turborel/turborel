@@ -17,7 +17,7 @@ const WALK: &str = "engine::tree::tests::admitted::a_walk_reads_the_nodes_it_has
 const ONE_BUFFER: &str = "disk::buffer::copies::tests::copies_at_one_stamp_are_one_buffer";
 
 /// The page copies' mutations, in the order they run.
-pub const PAGE_COPIES: [Mutation; 7] = [
+pub const PAGE_COPIES: [Mutation; 8] = [
     Mutation {
         name: "page-copies-first-read",
         package: Package::Core,
@@ -67,6 +67,16 @@ pub const PAGE_COPIES: [Mutation; 7] = [
         replacement: "position(|old| old.key == key)",
         integration: &[],
         unit: &["disk::buffer::copies::tests::a_stale_copy_gives_way_first_and_the_copies_are_bounded"],
+    },
+    Mutation {
+        name: "page-copies-uncapped",
+        package: Package::Core,
+        breaks: "a pool keeps copies past a sixteenth of its frames, and charges the budget for them",
+        file: COPIES,
+        original: "|n| (n < self.most).then(|| n.saturating_add(1))",
+        replacement: "|n| (n < usize::MAX).then(|| n.saturating_add(1))",
+        integration: &[],
+        unit: &["disk::buffer::copies::tests::copies_are_charged_to_the_budget_up_to_their_most"],
     },
     Mutation {
         name: "page-copies-walk-gives-up",

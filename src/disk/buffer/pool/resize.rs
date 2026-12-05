@@ -45,6 +45,12 @@ impl Sized {
     pub(in crate::disk::buffer) fn of(page_size: usize) -> Sized {
         Sized { page_size, ..Sized::default() }
     }
+
+    /// The bytes of the page each frame holds, 0 for a pool made of a
+    /// count of frames.
+    pub(in crate::disk::buffer) fn page_size(&self) -> usize {
+        self.page_size
+    }
 }
 
 impl BufferPool {
