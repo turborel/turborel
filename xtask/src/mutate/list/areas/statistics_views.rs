@@ -15,7 +15,7 @@ const KEPT: &str = "statement_plans::a_kept_plan_is_listed_again_once_the_plans_
 const BOUND: &str = "system::statements::plans::tests::a_plan_is_listed_once_within_its_bound";
 
 /// The statistics views' mutations, in the order they run.
-pub const STATISTICS_VIEWS: [Mutation; 14] = [
+pub const STATISTICS_VIEWS: [Mutation; 15] = [
     Mutation {
         name: "plans-listed-again",
         package: Package::Core,
@@ -64,6 +64,16 @@ pub const STATISTICS_VIEWS: [Mutation; 14] = [
         original: "            Some(optimized) => super::described_physical(st, optimized).explain(),",
         replacement: "            Some(_) => physical.explain(),",
         integration: &[LISTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "shown-plan-counted",
+        package: Package::Core,
+        breaks: "a plan made only to be shown, as a plan listed is described, counts as a statement's planning",
+        file: "src/physical/cardinality.rs",
+        original: "        if !self.shown {\n            super::plannings::counted();",
+        replacement: "        if true {\n            super::plannings::counted();",
+        integration: &["equated_joins::a_column_equal_to_a_parameter_gives_its_equal_the_comparison"],
         unit: &[],
     },
     Mutation {

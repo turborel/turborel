@@ -43227,7 +43227,9 @@ writes it (D2483), so it holds no value a statement was run with, cut at
 it pays nothing for EXPLAIN's text. A plan listed for the first time is
 planned again from the statement's optimized plan, to be shown, its
 identifier the same as the plan is the same. That costs a planning only
-as a plan is first listed, outside the lock. A kept plan holds no
+as a plan is first listed, outside the lock, and that planning, made
+only to be shown, is not counted among a thread's plannings (D613), as
+an EXPLAIN's is not. A kept plan holds no
 optimized plan, so its text is its operators with their tables, indexes
 and estimates, without their expressions.
 
