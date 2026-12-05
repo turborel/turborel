@@ -11,7 +11,7 @@
 //! kind of node tells its own rows (`Cluster`), in `logs/shown.rs`,
 //! `pages/shown.rs` and `compute/shown.rs`.
 //!
-//! They are shown as REPLICAS is (RULES.md D2482, D2955, D3008): to the
+//! They are shown as REPLICAS is (RULES.md D2482, D2955, D3008), to the
 //! database's owner and a holder of REPLICATION_ADMIN with every address,
 //! to a user granted MONITOR and a holder of OPERATOR with each address
 //! null, as how the cluster is reached is the owner's to know, and to no
@@ -48,7 +48,7 @@ pub const SERVING: &str = "SERVING";
 /// \[EXTENSION\] A compute node claims its range and follows its log
 /// before it writes.
 pub const CLAIMING: &str = "CLAIMING";
-/// \[EXTENSION\] The node waits: a compute node to try to serve again, a
+/// \[EXTENSION\] The node waits, a compute node to try to serve again, a
 /// page node for its range to open, a log node for a primary or a writer.
 pub const WAITING: &str = "WAITING";
 /// \[EXTENSION\] A compute node found another writer's later claim of its
@@ -207,7 +207,7 @@ impl SystemTable for ClusterNodes {
             vec![
                 Value::Char(node.kind.into()),
                 counted_value(node.number.map(u64::from)),
-                shown(Some(node.address.as_str()).filter(|_| owner)),
+                shown(owner.then_some(node.address.as_str())),
                 yes(node.is_self),
                 yes(node.is_self || node.link.up),
                 counted_value(heard),

@@ -2,7 +2,7 @@
 //! D3553), as `cluster/shown.rs` says. Its nodes are the log nodes of
 //! CLUSTER.LOG_NODES, each linked to it in every group it holds, its
 //! ranges those groups, and each group's members are as REPLICAS shows a
-//! replica group's: the epoch and view its member knows, kept by a watch of
+//! replica group's, the epoch and view its member knows, kept by a watch of
 //! the member, and the lags its member measures as primary.
 
 use std::sync::Arc;

@@ -86,7 +86,7 @@ pub struct LinkSeen {
 
 impl LinkSeen {
     /// What `self` and `other`, two links to one node, show of it
-    /// together: up if either is, heard as lately as either was.
+    /// together, up if either is and heard as lately as either was.
     #[must_use]
     pub fn and(self, other: LinkSeen) -> LinkSeen {
         LinkSeen { up: self.up || other.up, heard: self.heard.max(other.heard) }

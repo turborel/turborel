@@ -1,6 +1,6 @@
 //! What each kind of node shows of the cluster, and to whom (RULES.md
 //! D3551 to D3553), and a copy of a range refused on its compute node
-//! (RULES.md D3550): three log nodes, a page node keeping ranges 1 and 2,
+//! (RULES.md D3550), on three log nodes, a page node keeping ranges 1 and 2,
 //! and a compute node writing range 1, in one process.
 
 use turborel::db::Database;
@@ -14,7 +14,7 @@ use super::super::pages::PageNode;
 use super::nodes::{LogNodes, compute, page_node};
 use super::{addresses, eventually, listening_at, log_node, node_ports};
 
-/// A cluster started: its log nodes, its page node at its address, and the
+/// A cluster started, its log nodes, its page node at its address, and the
 /// compute node of range 1, each with its database.
 struct Started {
     log_nodes: LogNodes,
@@ -188,7 +188,7 @@ fn the_cluster_views_show_addresses_to_the_owner_alone_of_those_that_see_them() 
 /// Verifies: [EXTENSION] RULES.md D3550. CREATE DATABASE COPY on a compute
 /// node is refused with SQLCODE -900, SQLSTATE 0A000, and no copy is
 /// listed, as what the node writes is in memory and a copy made there
-/// would be lost. A regression test: before the refusal the copy was
+/// would be lost. A regression test, as before the refusal the copy was
 /// answered made and listed in DATABASE_COPIES, and no file of the
 /// cluster named it, so it was gone once the node stopped.
 #[test]

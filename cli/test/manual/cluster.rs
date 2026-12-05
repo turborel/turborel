@@ -1,5 +1,5 @@
 //! The examples of the Operator's Guide's chapter of the cluster, run as
-//! printed, on a cluster in one process: three log nodes, a page node
+//! printed, on a cluster in one process of three log nodes, a page node
 //! keeping range 1, and a compute node writing it, each started from its
 //! settings as `turboreld` starts it, linked over TCP in the clear.
 
@@ -13,7 +13,6 @@ use turborel::value::{Decimal, Value};
 use turborel_server::cluster::{self, Node};
 use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, ROLE};
 use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
-use turborel_test_support::database::rows;
 use turborel_test_support::ports::{ports, release};
 
 use super::{Client, Example, examples};
@@ -64,6 +63,12 @@ fn owned(db: &Database) {
     db.set_owner("OWNER").unwrap();
 }
 
+/// The one value the query `sql` gives as `user` on `db`, if it runs.
+fn single(db: &Database, user: &str, sql: &str) -> Option<String> {
+    let mut cursor = db.session(user).open_cursor(sql).ok()?;
+    cursor.fetch().ok()?.and_then(|row| row.first().map(ToString::to_string))
+}
+
 /// Whether `done` comes true within thirty seconds.
 fn eventually(done: impl Fn() -> bool) -> bool {
     let began = Instant::now();
@@ -78,7 +83,7 @@ fn eventually(done: impl Fn() -> bool) -> bool {
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553. The
 /// examples of the chapter of the cluster run as printed, by OWNER, each
-/// node's owner: those of CLUSTER_LOG_GROUPS on log node 1, once it knows
+/// node's owner, those of CLUSTER_LOG_GROUPS on log node 1, once it knows
 /// range 1's writer and a primary of its group, and the rest on the
 /// compute node.
 #[test]
@@ -105,7 +110,7 @@ fn the_cluster_examples_run_as_printed() {
     owned(&logs[0].db);
     let log_db = &logs[0].db;
     let settled = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE STATE = 'SERVING'";
-    assert!(eventually(|| rows(&log_db.session("OWNER"), settled).is_ok_and(|r| r == ["1"])), "log node 1 knows the writer");
+    assert!(eventually(|| single(log_db, "OWNER", settled).as_deref() == Some("1")), "log node 1 knows the writer");
 
     let page = "operator/14-cluster.md";
     let all = examples(page);

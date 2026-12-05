@@ -983,4 +983,4 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	1eeff0df53c50837	
+14-cluster	tree	server/src/cluster	15eb6963a89c62b2	the cluster's module gains the views each kind of node shows of the cluster and the refusal of a copy on a compute node's store, which the chapter does not describe, and what it says of the nodes stays true

@@ -54,7 +54,7 @@ pub const CLUSTER_VIEWS: [Mutation; 9] = [
         package: Package::Server,
         breaks: "a monitor and an operator see the nodes' addresses (RULES.md D3553)",
         file: VIEWS,
-        original: "shown(Some(node.address.as_str()).filter(|_| owner)),",
+        original: "shown(owner.then_some(node.address.as_str())),",
         replacement: "shown(Some(node.address.as_str())),",
         integration: &[],
         unit: &[SEEN],
