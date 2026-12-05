@@ -336,6 +336,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | Setting | Default | Values | Takes effect | |
 |---|---|---|---|---|
 | CLUSTER.ADDRESS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| CLUSTER.CERTIFICATES | CLOSED | ONE OF CLOSED, OPEN | at the next start | *node* |
 | CLUSTER.KEEP_SECONDS | 86400 | INTEGER FROM 1 TO 4294967295 | at the next start | *node* |
 | CLUSTER.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
@@ -343,6 +344,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| CLUSTER.RANGE_STORES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE | at the next start | *node* |
 | CLUSTER.STORE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
@@ -391,6 +393,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
+- CLUSTER.CERTIFICATES. CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
@@ -398,6 +401,7 @@ Each is described in a sentence.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
 - CLUSTER.RANGES. The ranges a page node keeps, by commas, or the one range a compute node writes, each a number from 1.
+- CLUSTER.RANGE_STORES. The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none.
 - CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range.
 - CLUSTER.STORE. The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.
 - REPLICATION.CA. The PEM file of the authorities the members' certificates are verified against, taken again for the links made after a change.

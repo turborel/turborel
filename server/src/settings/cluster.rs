@@ -3,7 +3,9 @@
 //! none, as CLUSTER.ROLE says. They are the node's own, read as it starts,
 //! as a replica's are (`cluster.rs`). A node's links are secured by the
 //! member TLS of REPLICATION.TLS, and tick as REPLICATION.TICK_MS says.
-//! Those that name a node's address or a target are seen as a replica's
+//! CLUSTER.CERTIFICATES says which of the others' certificates a node
+//! takes (RULES.md D3760), and CLUSTER.RANGE_STORES which ranges a page
+//! node keeps apart, each set in its own store (RULES.md D3762). Those that name a node's address or a target are seen as a replica's
 //! members are, and CLUSTER.ROLE by everyone (RULES.md D3520).
 
 use turborel::settings::{Definition, Kind};
@@ -36,6 +38,23 @@ pub const STORE: &str = "CLUSTER.STORE";
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
 pub const LOG_WAIT_MS: &str = "CLUSTER.LOG_WAIT_MS";
+/// \[EXTENSION\] Whether a node takes only links whose certificates name
+/// their role, and a writer's or follower's its ranges, CLOSED, or also
+/// those that name none, OPEN (RULES.md D3760).
+pub const CERTIFICATES: &str = "CLUSTER.CERTIFICATES";
+/// \[EXTENSION\] The stores a page node keeps some of its ranges in apart
+/// from CLUSTER.STORE, each ranges, =, and a target's location, by
+/// semicolons (RULES.md D3762).
+pub const RANGE_STORES: &str = "CLUSTER.RANGE_STORES";
+
+/// \[EXTENSION\] The values of CLUSTER.CERTIFICATES.
+pub const CERTIFICATE_POLICIES: &[&str] = &[CLOSED, OPEN];
+/// \[EXTENSION\] Every certificate names its role, and a writer's or
+/// follower's its ranges, and the links are secured.
+pub const CLOSED: &str = "CLOSED";
+/// \[EXTENSION\] A certificate that names no role serves as any, and one
+/// that names no range serves every range, and plain links are taken.
+pub const OPEN: &str = "OPEN";
 
 /// \[EXTENSION\] The roles of a node.
 pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE];
@@ -63,7 +82,7 @@ pub(super) fn definitions() -> impl Iterator<Item = Definition> {
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 8] {
+fn nodes() -> [Definition; 9] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -110,11 +129,17 @@ fn nodes() -> [Definition; 8] {
             whole(DEFAULT_LOG_WAIT_MS),
             "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
         ),
+        node(
+            CERTIFICATES,
+            Kind::Choice(CERTIFICATE_POLICIES),
+            Value::Char(CLOSED.into()),
+            "CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.",
+        ),
     ]
 }
 
 /// The settings of a page node's checkpoints and store.
-fn pages() -> [Definition; 2] {
+fn pages() -> [Definition; 3] {
     let empty = || Value::Char(String::new().into());
     [
         node(
@@ -128,6 +153,12 @@ fn pages() -> [Definition; 2] {
             Kind::Text { max: MAX_TEXT },
             empty(),
             "The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.",
+        ),
+        addressed(
+            RANGE_STORES,
+            Kind::Text { max: MAX_TEXT },
+            empty(),
+            "The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none.",
         ),
     ]
 }

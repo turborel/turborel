@@ -17,12 +17,14 @@ use turborel::value::{Decimal, Value};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
+mod apart;
 mod bounded;
 mod certified;
 mod early;
 mod follow;
 mod lost;
 mod nodes;
+mod roled;
 mod shown;
 mod simulated;
 mod storage;
@@ -31,7 +33,7 @@ mod views;
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
-use crate::settings::cluster::{LOG_NODES, NODE, RANGES, ROLE};
+use crate::settings::cluster::{CERTIFICATES, LOG_NODES, NODE, OPEN, RANGES, ROLE};
 use crate::settings::{self, REPLICATION_TLS};
 
 /// `s` as a value, a whole number if it is one and otherwise text.
@@ -39,11 +41,14 @@ fn value(s: &str) -> Value {
     s.parse::<i128>().map_or_else(|_| Value::Char(s.into()), |n| Value::Exact(Decimal::new(n, 0)))
 }
 
-/// A database with the node's settings declared, and `given` set.
+/// A database with the node's settings declared, CLUSTER.CERTIFICATES
+/// OPEN, as the tests of other matters take certificates naming no role
+/// and plain links (RULES.md D3760), and `given` set.
 pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
+    db.set_setting(CERTIFICATES, &Value::Char(OPEN.into())).unwrap();
     for (name, text) in given {
         // A text setting given digits takes them as text.
         db.set_setting(name, &value(text)).or_else(|_| db.set_setting(name, &Value::Char((*text).into()))).unwrap();

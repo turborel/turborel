@@ -1,0 +1,138 @@
+//! Unit tests of the roles a certificate names and of what a link takes
+//! by them (RULES.md R-TEST-1, D3760, D3761).
+
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject;
+use turborel_replication::Lsn;
+use turborel_test_support::tls::{Pki, node_certificate, pki};
+
+use super::*;
+
+/// What a certificate `authority` issued, naming `uris`, names.
+fn roles_of(authority: &Pki, name: &str, uris: &[&str]) -> Roles {
+    let uris: Vec<String> = uris.iter().map(|u| (*u).to_owned()).collect();
+    let identity = node_certificate(authority, name, &uris);
+    Roles::of(&CertificateDer::from_pem_file(&identity.chain).unwrap())
+}
+
+/// The roles `named`.
+fn named(roles: &[CertifiedRole]) -> Roles {
+    Roles::Named(roles.iter().copied().collect())
+}
+
+/// A link's admission of an asker naming `roles` and binding `peer`, of a
+/// node bound to every range, CLOSED if `closed`.
+fn admitting(roles: Roles, peer: Binding, closed: bool) -> Admission {
+    Admission { bindings: Bindings { own: Binding::Every, peer }, roles, closed }
+}
+
+/// Range 1 alone.
+fn one() -> Binding {
+    Binding::Ranges(BTreeSet::from([1]))
+}
+
+/// One request of each kind, of group 1.
+fn every_request() -> Vec<Request> {
+    vec![
+        Request::Status { group: 1 },
+        Request::Create { group: 1 },
+        Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() },
+        Request::Append { group: 1, epoch: 1, nonce: 7, records: Vec::new() },
+        Request::Sync { group: 1, through: Lsn(1), view: 1 },
+        Request::Read { group: 1, from: Lsn(1), most: 1 },
+        Request::Floor { group: 1, through: Lsn(1) },
+        Request::Pin { group: 1, holder: 7 },
+        Request::Unpin { group: 1, holder: 7 },
+        Request::Get { group: 1, name: "n".into(), offset: 0, most: 1 },
+        Request::List { group: 1, prefix: String::new() },
+        Request::Size { group: 1, name: "n".into() },
+    ]
+}
+
+/// Verifies: [EXTENSION] RULES.md D3761. A certificate naming no role
+/// serves as any. One naming roles serves as those alone, its scheme and
+/// names of any case, other URIs and range names passed over. A name of
+/// the scheme that is no role serves as nothing more, and DER that is no
+/// certificate serves as nothing.
+#[test]
+fn a_certificate_serves_as_the_roles_it_names() {
+    let authority = pki("roles-of");
+    assert_eq!(roles_of(&authority, "none", &["turborel:range:1"]), Roles::Every);
+    let two = roles_of(&authority, "two", &["turborel:role:compute", "TURBOREL:ROLE:Follower", "turborel:range:1"]);
+    assert_eq!(two, named(&[CertifiedRole::Compute, CertifiedRole::Follower]));
+    assert!(two.grants(CertifiedRole::Follower) && !two.grants(CertifiedRole::Log));
+    let wrong = roles_of(&authority, "wrong", &["turborel:role:writer", "turborel:role:"]);
+    assert_eq!(wrong, named(&[]));
+    assert!(!wrong.grants(CertifiedRole::Pages));
+    assert_eq!(Roles::of(&[0x30, 0x03, 0x02, 0x01]), named(&[]), "no certificate");
+    for role in CertifiedRole::ALL {
+        assert_eq!(role_named(&role.name().to_uppercase()), Some(role));
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3761. Each request is asked by the
+/// roles of the table and no other: a compute node's claims, appends and
+/// syncs, a page node's makes groups and tells floors, and the reads of
+/// a range's state, log and objects are a compute node's, a follower's
+/// and, of the log, a page node's. A member's link is a log node's alone.
+#[test]
+fn each_request_is_asked_by_the_roles_of_its_table() {
+    use CertifiedRole::{Compute, Follower, Log, Pages};
+    let expected: [(&str, &[CertifiedRole]); 12] = [
+        ("STATUS", &[Compute, Follower, Pages]),
+        ("CREATE", &[Pages]),
+        ("CLAIM", &[Compute]),
+        ("APPEND", &[Compute]),
+        ("SYNC", &[Compute]),
+        ("READ", &[Compute, Follower, Pages]),
+        ("FLOOR", &[Pages]),
+        ("PIN", &[Compute, Follower]),
+        ("UNPIN", &[Compute, Follower]),
+        ("GET", &[Compute, Follower]),
+        ("LIST", &[Compute, Follower]),
+        ("SIZE", &[Compute, Follower]),
+    ];
+    for (request, (name, askers)) in every_request().iter().zip(expected) {
+        assert_eq!(asked(request), (name, askers), "{request:?}");
+        for role in CertifiedRole::ALL {
+            let refused = admitting(named(&[role]), one(), true).request(request);
+            assert_eq!(refused.is_none(), askers.contains(&role), "{name} of {role:?}: {refused:?}");
+        }
+    }
+    assert_eq!(MEMBER_ASKERS.1, &[Log]);
+    assert!(admitting(named(&[Log]), Binding::Every, true).member(1).is_none());
+    let compute = admitting(named(&[Compute]), one(), true).member(1).unwrap();
+    assert!(compute.contains("role log alone"), "{compute}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3760, D3761. What a link takes, by the
+/// MC/DC pairs of its conditions. A role the request is asked by, named,
+/// passes OPEN (pair one, against a role not named, refused OPEN or
+/// CLOSED). CLOSED, a certificate naming no role is refused, which OPEN
+/// takes (pair two). CLOSED, an asker whose every role that asks acts for
+/// ranges and that binds no range is refused (pair three), passing if it
+/// binds a range, or if a role that asks does not act for ranges, a page
+/// node's. A range neither end binds is refused after the role passes.
+#[test]
+fn a_link_takes_a_request_of_a_named_role_and_closed_a_bound_range() {
+    use CertifiedRole::{Compute, Follower, Pages};
+    let status = Request::Status { group: 1 };
+    let claim = Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() };
+    assert_eq!(admitting(named(&[Compute]), Binding::Every, false).request(&claim), None, "pair one, named, OPEN");
+    for closed in [false, true] {
+        let refused = admitting(named(&[Pages]), Binding::Every, closed).request(&claim).unwrap();
+        assert!(refused.contains("CLAIM is asked by a node of role compute alone"), "{refused}");
+    }
+    assert_eq!(admitting(Roles::Every, Binding::Every, false).request(&claim), None, "pair two, OPEN");
+    let unnamed = admitting(Roles::Every, one(), true).request(&claim).unwrap();
+    assert!(unnamed.contains("names no role"), "{unnamed}");
+    let unbound = admitting(named(&[Compute, Follower]), Binding::Every, true).request(&status).unwrap();
+    assert!(unbound.contains("of role compute or follower, binds no range"), "{unbound}");
+    assert_eq!(admitting(named(&[Compute]), one(), true).request(&status), None, "pair three, bound");
+    assert_eq!(admitting(named(&[Compute, Pages]), Binding::Every, true).request(&status), None, "a page node's role asks");
+    assert_eq!(admitting(named(&[Pages]), Binding::Every, true).request(&Request::Floor { group: 9, through: Lsn(1) }), None);
+    let other = admitting(named(&[Compute]), one(), true).request(&Request::Status { group: 2 }).unwrap();
+    assert!(other.contains("other ranges than range 2"), "{other}");
+    assert_eq!(Admission::OPEN.request(&claim), None);
+    assert_eq!(Admission::OPEN.member(4), None);
+}

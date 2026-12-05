@@ -67,8 +67,14 @@ holder to ranges as URIs `turborel:range:N` (D3590). One naming none
 binds to nothing in particular. A request, and a member's link, of a
 group either certificate does not bind is refused as UNBOUND before the
 node sees it, so the check is the listener's alone and the relay and
-the page service need not know of it. A page or compute node checks its
-own certificate against its ranges once as it starts.
+the page service need not know of it. The asker's certificate names its
+roles as URIs `turborel:role:NAME` too (D3761), and the listener takes
+each request only of a role the table in `cluster/roles.rs` names for
+it, a member's link of a log node's alone, before it looks at ranges.
+Unless CLUSTER.CERTIFICATES is OPEN the listener takes no certificate
+naming no role, nor one of a compute node or follower naming no range,
+and is made over TLS alone (D3760). Each node checks its own certificate
+the same way once as it starts.
 
 A group's files lie in the directory the log node's own database opens
 from, and are kept through that database's file system made only to
@@ -135,7 +141,11 @@ floor, the start of that oldest checkpoint, so the logs keep every record
 a kept checkpoint needs and no more.
 
 It serves the store's objects of each range and pins the newest kept
-checkpoint for a compute node, answering its manifest. Killed and
+checkpoint for a compute node, answering its manifest. The store may be
+several, each set of ranges CLUSTER.RANGE_STORES names in a target of
+its own, behind one target that sends each object to the store of the
+range whose space holds it (D3762), so the page service sees one store
+and ranges of different owners share no credential. Killed and
 started again, it opens each range from its store and follows from
 there. A range's pages are durable in its store, and every change after
 the newest checkpoint is durable in the log, so neither needs the other

@@ -16,6 +16,9 @@
 //! certificate does not bind each range of its CLUSTER.RANGES refuses to
 //! start, saying so, rather than be refused at each request. With
 //! REPLICATION.TLS OFF no certificate is presented, and nothing is bound.
+//! A certificate names its role too, and unless CLUSTER.CERTIFICATES is
+//! OPEN a compute node's naming no range, and plain links, are refused
+//! (`cluster/roles.rs`, RULES.md D3760, D3761).
 
 use std::collections::BTreeSet;
 

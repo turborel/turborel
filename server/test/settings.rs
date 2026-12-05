@@ -249,10 +249,11 @@ fn appendix_g_says_each_table_option_as_declared() {
 /// The settings that name an address, a path or a target, each seen by
 /// the owner and the role that acts on it alone (RULES.md D3520), with
 /// that role's user of `seen_by`: none of the owner's alone.
-const LAYOUT: [(&str, Option<&str>); 16] = [
+const LAYOUT: [(&str, Option<&str>); 17] = [
     ("ARCHIVE.TARGET", Some("BAK")),
     ("BACKUP.TARGETS", Some("BAK")),
     ("CLUSTER.LOG_NODES", Some("REP")),
+    ("CLUSTER.RANGE_STORES", Some("REP")),
     ("CLUSTER.STORE", Some("REP")),
     ("PLUGINS.DIRECTORIES", None),
     ("PLUGINS.HOST", None),
