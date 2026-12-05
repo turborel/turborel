@@ -137,12 +137,15 @@ with what that target's newest backup holds, recovered through
 CLUSTER.SEED_ARCHIVE's records past it to their end, as a restore by
 `turboreld --restore` is ([Backups](10-backups.md)). So a database of
 its own is moved into a cluster as one of its ranges, its archive
-bringing the range to its last commit. The page node restores it into
-its store, writes the restore's own records to the range's log, and
-only then opens the range, which shows SEEDING meanwhile. A compute
+bringing the range to its last commit. The page node restores it in its
+memory, copies it into its store, writes the restore's own records to
+the range's log, and only then opens the range, which shows SEEDING meanwhile. A compute
 node waits for the range to be open before it claims it.
 
-A seed reads its backup and archive with Turborel's built-in encodings
+The page node's memory holds the restored database while it is
+copied, so a database larger than that memory is seeded on a page node
+given more memory, and the range is then moved to another page node,
+let go by the first and taken on by the other. A seed reads its backup and archive with Turborel's built-in encodings
 and targets, as a restore from a database of nothing does, so a backup
 written through a plug-in's target or under a plug-in's encryption is
 restored first and backed up again plainly. The restore claims a new

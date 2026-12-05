@@ -1,9 +1,11 @@
 //! \[EXTENSION\] A range made new from a backup and the archive (RULES.md
 //! D3600). A page node making a range new, with a seed given, restores the
-//! newest backup at the seed's location into its store, recovering it
-//! through the archive's records to their end, as `turboreld --restore`
-//! does. It restores into the seed's own path (`seeding_path`), so a seed
-//! cut short is never taken for the range.
+//! newest backup at the seed's location, recovering it through the
+//! archive's records to their end, as `turboreld --restore` does. It
+//! restores into memory, as a store takes no file before a database holds
+//! its space, and copies the database into its store at the seed's own
+//! path (`seeding_path`, `copied.rs`), so a seed cut short is never taken
+//! for the range.
 //!
 //! A restore replays the backup's and the archive's records and writes
 //! records of its own, those its recovery and its last checkpoint log, and
@@ -24,11 +26,13 @@
 //! writer claims a range while it is seeded.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::RestoreOptions;
 use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
 
@@ -104,20 +108,24 @@ impl Ranges {
 }
 
 /// Seeds `range` in `fs` from `seed`, as the module says.
-fn seed_range(fs: &std::sync::Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Result<()> {
+fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Result<()> {
     let staged = seeding_path(range.number);
     if fs.exists(&staged)? {
         fs.remove_tree(&staged)?;
     }
+    let restored = PathBuf::from(format!("/seed/range{}", range.number));
     let options = RestoreOptions {
-        dir: staged.clone(),
+        dir: restored.clone(),
         location: seed.backup.clone(),
         backup: String::new(),
         archive: seed.archive.clone(),
         target: RecoveryTarget::End,
         timeline: None,
     };
-    let (_, records) = Database::new().restore_kept(fs, &options)?;
+    let memory: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let (_, records) = Database::new().restore_kept(&memory, &options)?;
+    super::copied::copy_into((&*memory, &restored), (&**fs, &staged))?;
+    drop(memory);
     if let Err(e) = logged(range, &records) {
         // The failure is what is told; the group and the seed's path go,
         // so the next try begins again.

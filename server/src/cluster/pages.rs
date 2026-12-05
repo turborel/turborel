@@ -50,6 +50,7 @@ use super::client::LogClient;
 use super::service_log::{ServiceLog, ServiceLogs};
 use crate::replication::{Hub, Serve, client_tls};
 
+mod copied;
 mod live;
 mod seeded;
 mod serve;

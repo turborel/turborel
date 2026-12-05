@@ -278,7 +278,8 @@ A range made new may be seeded from a backup and an archive
 (`cluster/pages/seeded.rs`, D3600). The records of a backup and its
 archive cannot become the range's log, as a log's positions are its
 group's and a file log's are not one by one. So the page node restores
-the backup through the archive into the store, as a restore does,
+the backup through the archive in memory, as a restore does, and copies
+the database closed into the store, its space committed once,
 keeping in memory the records the restore writes of its own, those its
 recovery and its last checkpoint log, numbered one by one past the
 archive's last (`Database::restore_kept`). The database recovers from
