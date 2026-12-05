@@ -459,7 +459,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	4367cec4a0647b70	
+08-log	chapter	-	4c4ce23150ccd9e8	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -524,10 +524,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
-08-log	decision	D3820	0000000000000000	
-08-log	decision	D3821	0000000000000000	
-08-log	decision	D3822	0000000000000000	
-08-log	decision	D3823	0000000000000000	
+08-log	decision	D3820	34eec2d6d1a65b28	
+08-log	decision	D3821	b0eeeddd45b6249f	
+08-log	decision	D3822	687cd63db7a033f5	
+08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -548,7 +548,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
 08-log	tree	src/db/backup	b87cd81c8705600b	
-08-log	tree	src/db/checkpoint	4c3f620b07bc96de	the checkpoint tree moved only by the work merged from the release line, which left the log, its checkpoints and its backups as told
+08-log	tree	src/db/checkpoint	49f0484458448a4c	
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
@@ -626,7 +626,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
-09-storage	tree	src/files	ff7f05b045127a80	a file added to hold eviction and the order it tries files in, which leaves the account of the bound true
+09-storage	tree	src/files	eeee7dd843cef5ba	a handle now carries the mark of the service that opened it, fenced as it ends in place, and the manager can take its files as synced for a close as a crash leaves them; the chapter tells nothing these change
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 10-runtime	chapter	-	1d91b048a41c8dce	
 10-runtime	decision	D1159	f300b252b1473303	
@@ -919,7 +919,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
-12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
+12-replication	tree	src/db/standby	4a38c1ac2375172a	a database kept by no group is opened again in place by the replica code, which the log chapter tells; a replica opens again as before
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	b7e95556ba85654c	
