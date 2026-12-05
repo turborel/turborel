@@ -23,6 +23,7 @@ mod follow;
 mod lost;
 mod nodes;
 mod ranges;
+mod seeded;
 mod simulated;
 mod storage;
 mod views;

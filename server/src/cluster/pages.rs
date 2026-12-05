@@ -323,8 +323,8 @@ impl Ranges {
     fn of(store: Arc<dyn BackupTarget>, config: PagesConfig, clients: BTreeMap<u64, Arc<LogClient>>, manual: bool) -> Arc<Ranges> {
         let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range::new(number, client, config.seed.clone())));
         let kept = Mutex::new(clients.into_iter().map(made).collect());
-        let (clients, dropped, threads) = (OnceLock::new(), Mutex::default(), Mutex::default());
-        Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config, manual, clients, dropped, threads })
+        let (dropped, threads) = (Mutex::default(), Mutex::default());
+        Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config, manual, clients: OnceLock::new(), dropped, threads })
     }
 
     /// The ranges kept now.

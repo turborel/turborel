@@ -239,6 +239,36 @@ impl Groups {
     }
 }
 
+
+/// The answer of a node to `request` of a group it does not hold and does
+/// not make: a status of none, else a refusal of no such group.
+fn unheld(request: &Request) -> Answer {
+    match request {
+        Request::Status { .. } => Answer::Status(Status {
+            known: false,
+            serving: false,
+            committed: Lsn(0),
+            epoch: 0,
+            leader: String::new(),
+            nonce: 0,
+            floor: Lsn(0),
+        }),
+        Request::Create { .. }
+        | Request::CreateAt { .. }
+        | Request::Drop { .. }
+        | Request::Claim { .. }
+        | Request::Append { .. }
+        | Request::Sync { .. }
+        | Request::Read { .. }
+        | Request::Floor { .. }
+        | Request::Pin { .. }
+        | Request::Unpin { .. }
+        | Request::Get { .. }
+        | Request::List { .. }
+        | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+    }
+}
+
 impl Serve for Groups {
     fn answer(&self, request: &Request) -> Answer {
         let group = request.group();
@@ -270,30 +300,7 @@ impl Serve for Groups {
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             };
         }
-        match request {
-            Request::Status { .. } => Answer::Status(Status {
-                known: false,
-                serving: false,
-                committed: Lsn(0),
-                epoch: 0,
-                leader: String::new(),
-                nonce: 0,
-                floor: Lsn(0),
-            }),
-            Request::Create { .. }
-            | Request::CreateAt { .. }
-            | Request::Drop { .. }
-            | Request::Claim { .. }
-            | Request::Append { .. }
-            | Request::Sync { .. }
-            | Request::Read { .. }
-            | Request::Floor { .. }
-            | Request::Pin { .. }
-            | Request::Unpin { .. }
-            | Request::Get { .. }
-            | Request::List { .. }
-            | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
-        }
+        unheld(request)
     }
 
     /// The transport of a group held. A link never makes a group: the
