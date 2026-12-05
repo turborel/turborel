@@ -275,7 +275,8 @@ fn holds_all(group: &Group, port: u16, told: &Told) {
         .collect();
     drop(c.terminate());
     let told = told.lock().unwrap();
-    let lost: Vec<i64> = told.iter().copied().filter(|first| (0..ROWS).any(|i| !held.contains(&(first + i64::try_from(i).unwrap())))).collect();
+    let lost: Vec<i64> =
+        told.iter().copied().filter(|first| (0..ROWS).any(|i| !held.contains(&(first + i64::try_from(i).unwrap())))).collect();
     assert!(
         lost.is_empty(),
         "{} of {} transactions told committed are lost, the first {:?}; the primary holds {} rows\n{}",

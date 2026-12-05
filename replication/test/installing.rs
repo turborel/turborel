@@ -13,7 +13,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, ExportedFile, LogStorage, OpenOptions, OpenedLog, RECORDS_FILE, Standby, StateSource, StorePlace, decode_records};
+use turborel::db::{
+    Database, ExportedFile, LogStorage, OpenOptions, OpenedLog, RECORDS_FILE, Standby, StateSource, StorePlace, decode_records,
+};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
