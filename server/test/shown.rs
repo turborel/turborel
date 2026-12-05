@@ -197,13 +197,13 @@ fn a_server_shows_its_stores_claim_and_counts() {
     owned(&db);
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     let server = start(&db, &[]);
-    let shown = "SELECT TRIM(COALESCE(STORE_STATE, 'NONE')), \
+    let shown = "SELECT COALESCE(STORE_STATE, 'NONE'), \
                  CASE WHEN STORE_PUTS > 0 AND STORE_BYTES_PUT > 0 AND STORE_LISTS > 0 AND STORE_CACHE_BYTES >= 0 \
                       AND STORE_GETS >= 0 AND STORE_DELETES >= 0 AND STORE_CACHE_HITS >= 0 AND STORE_CACHE_MISSES >= 0 \
-                      THEN 'COUNTED' ELSE 'NULL' END FROM INFORMATION_SCHEMA.SERVER";
+                      THEN 'COUNTED' ELSE 'MISSING' END FROM INFORMATION_SCHEMA.SERVER";
     assert_eq!(rows(&server.connect("OWNER").query(shown).unwrap()), ["HOLDING,COUNTED"]);
     let plain = Database::new();
     owned(&plain);
     let off = start(&plain, &[]);
-    assert_eq!(rows(&off.connect("OWNER").query(shown).unwrap()), ["NONE,NULL"], "off a store");
+    assert_eq!(rows(&off.connect("OWNER").query(shown).unwrap()), ["NONE,MISSING"], "off a store");
 }
