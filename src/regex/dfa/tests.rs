@@ -165,24 +165,35 @@ fn a_scan_that_can_match_nothing_more_stops() {
     assert_eq!(read("^a|$", "", &format!("b{long}"), 0), 501, "the text's end may match");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1345) the automaton of a program that
-/// tells no character past ASCII from another keeps one step of them
-/// all. After a text of such characters of two, three and four octets
-/// it has kept that step, and a text of others past ASCII ends where the
-/// matcher of threads ends. One that tells them apart keeps none, and
-/// after `é` it still finds no match of `ü`.
+/// Verifies: [DESIGN] (RULES.md D1345, D3650) the automaton of a program
+/// that reads the characters past ASCII in few classes keeps a step of
+/// each class. After a text of such characters of two, three and four
+/// octets it has kept them, a text of others past ASCII ends where the
+/// matcher of threads ends, and after `é` it still finds no match of
+/// `ü`. Of the wildcard without the flag `s` a text past ASCII read twice
+/// makes no state the second time, and a newline past ASCII still ends
+/// the match. A program of a category of letters, which has no classes,
+/// keeps none.
 #[test]
-fn the_characters_past_ascii_share_a_step_where_the_program_tells_none_apart() {
-    for (pattern, blind) in [("[^/]+", true), ("[é]+", false)] {
+fn the_characters_past_ascii_share_a_step_of_their_class() {
+    for (pattern, classed) in [("[^/]+", true), ("[é]+", true), (".+", true), ("\\p{L}+", false)] {
         let regex = Regex::new(pattern, "").unwrap();
         let mut automaton = Dfa::default();
-        for text in ["é日\u{1F600}", "üé/ü", "ü"] {
+        for text in ["é日\u{1F600}", "üé/ü", "ü", "αβ\u{2028}γ"] {
             let utf8 = crate::regex::Utf8::of(text);
             let theirs = pike::search(&regex.program, &utf8, 0, true).unwrap();
             let end = theirs.map_or(Scan::None, |slots| Scan::Ends(slots[1].unwrap()));
             assert_eq!(automaton.scan(&regex.program, &utf8, 0, false).unwrap(), end, "{pattern:?} {text:?}");
         }
-        let kept = automaton.states.iter().any(|state| state.next[PAST] != UNKNOWN);
-        assert_eq!(kept, blind, "{pattern:?}");
+        let kept = automaton.states.iter().any(|state| state.next[PAST..].iter().any(|&next| next != UNKNOWN));
+        assert_eq!(kept, classed, "{pattern:?}");
     }
+    let regex = Regex::new(".+", "").unwrap();
+    let mut automaton = Dfa::default();
+    let text = crate::regex::Utf8::of("пример текста\u{85}x");
+    assert_eq!(automaton.scan(&regex.program, &text, 0, false).unwrap(), Scan::Ends("пример текста".len()));
+    let states = automaton.states.len();
+    let other = crate::regex::Utf8::of("другой текст\u{2029}");
+    assert_eq!(automaton.scan(&regex.program, &other, 0, false).unwrap(), Scan::Ends("другой текст".len()));
+    assert_eq!(automaton.states.len(), states, "no state is made anew");
 }

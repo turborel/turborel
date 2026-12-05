@@ -2,8 +2,10 @@
 //! R-TEST-9) cover the entries of a dictionary a function over its codes
 //! runs (D1291), what a searcher leaves for the next (D1292), the steps
 //! of the matcher that marks (D1311), where a search stops or keeps no
-//! mark (D1312), and the characters past ASCII a program reads as one
-//! class (D1345), the call around the matcher (D1346), and the call's
+//! mark (D1312), and the classes a program reads the characters past
+//! ASCII in (D1345, D3650), the loop that takes the rest of a text up
+//! to a character it stops at (D3651), the call around the matcher
+//! (D1346), and the call's
 //! groups read in place and its strings' ASCII read once a vector
 //! (D1347), and the patterns matched as steps (D1444).
 
@@ -22,8 +24,11 @@ const LEFT: &str = "regex::searcher::tests::a_searcher_takes_up_what_the_last_on
 
 /// The unit test of the matchers over characters past ASCII.
 const PAST_FOUND: &str = "regex::compile::past::tests::the_matchers_find_what_the_matcher_of_threads_does_past_ascii";
-/// The unit test of the automaton's one step of them.
-const PAST_STEP: &str = "regex::dfa::tests::the_characters_past_ascii_share_a_step_where_the_program_tells_none_apart";
+/// The unit test of the automaton's step of each class of them.
+const PAST_STEP: &str = "regex::dfa::tests::the_characters_past_ascii_share_a_step_of_their_class";
+
+/// The unit test of a loop that takes the rest of a text up to where it stops.
+const REST_STOPS: &str = "regex::bounded::tests::the_rest_of_a_text_is_taken_up_to_a_character_its_loop_stops_at";
 
 /// The file of the matcher that marks.
 const BOUNDED: &str = "src/regex/bounded.rs";
@@ -44,7 +49,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 36] = [
+pub const REGEX_VECTORS: [Mutation; 38] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -306,34 +311,54 @@ pub const REGEX_VECTORS: [Mutation; 36] = [
         unit: &["regex::bounded::tests::a_search_reads_no_character_past_its_last_position"],
     },
     Mutation {
-        name: "regex-past-ascii-of-a-class-apart",
+        name: "regex-past-ascii-piece-past-its-range",
         package: Package::Core,
-        breaks: "a class that holds no character past ASCII is taken to hold them all (D1345)",
+        breaks: "a piece past ASCII is held by a range that ends before it, so a class holds characters its set does not (D3650)",
         file: "src/regex/compile/past.rs",
-        original: "    if past.apart(set) {\n        return Some(false);",
-        replacement: "    if past.apart(set) {\n        return Some(true);",
+        original: "ranges.iter().any(|&(first, last)| first <= code && code <= last)",
+        replacement: "ranges.iter().any(|&(first, _)| first <= code)",
         integration: &[],
         unit: &[PAST_FOUND],
     },
     Mutation {
-        name: "regex-past-ascii-step-of-every-program",
+        name: "regex-past-ascii-step-of-every-class",
         package: Package::Core,
-        breaks: "the automaton keeps one step of the characters past ASCII of a program that tells them apart (D1345)",
+        breaks: "the automaton keeps one step of all the characters past ASCII, whatever their class (D3650)",
         file: "src/regex/dfa.rs",
-        original: "let past = || program.passed.past.as_ref().map(|_| PAST);",
-        replacement: "let past = || Some(PAST);",
+        original: "let past = || program.passed.past.as_ref().map(|past| PAST.saturating_add(past.class(u32::from(c))));",
+        replacement: "let past = || program.passed.past.as_ref().map(|_| PAST);",
         integration: &[],
         unit: &[PAST_STEP],
     },
     Mutation {
-        name: "regex-past-ascii-taken-by-every-instruction",
+        name: "regex-past-ascii-taken-as-the-first-class",
         package: Package::Core,
-        breaks: "the matcher that marks takes a character past ASCII by any instruction of a program that tells none apart (D1345)",
+        breaks: "the matcher that marks reads every character past ASCII as of the first class, so the wildcard takes a newline past ASCII (D3650)",
         file: BOUNDED,
-        original: "passed.past.as_ref().and_then(|past| past.get(pc)).copied()",
-        replacement: "passed.past.as_ref().map(|_| true)",
+        original: "Ok(self.text.at(at)?.is_some_and(|c| past.holds(pc, past.class(u32::from(c)))))",
+        replacement: "Ok(past.holds(pc, 0))",
         integration: &[],
         unit: &[PAST_FOUND],
+    },
+    Mutation {
+        name: "regex-rest-stops-at-no-ascii",
+        package: Package::Core,
+        breaks: "a loop that takes the rest of a text goes past an LF its set leaves out, so .*$ matches across lines (D3651)",
+        file: "src/regex/compile/rest.rs",
+        original: "                self.ascii & bit != 0",
+        replacement: "                false",
+        integration: &[],
+        unit: &[REST_STOPS],
+    },
+    Mutation {
+        name: "regex-rest-stops-at-nothing-past-ascii",
+        package: Package::Core,
+        breaks: "a loop that takes the rest of a text goes past a newline past ASCII its set leaves out (D3651)",
+        file: "src/regex/compile/rest.rs",
+        original: "            } else if self.leads & bit != 0 {",
+        replacement: "            } else if false {",
+        integration: &[],
+        unit: &[REST_STOPS],
     },
     Mutation {
         name: "regex-ascii-tail-unread",
