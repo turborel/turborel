@@ -1212,7 +1212,7 @@ as the core of its verification approach (§8).
 | D2908 | A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
-| D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
+| D2912 | A staged recovery replaces only the owner's verifier its member noted as it started, so one asked again never undoes a later change |
 | D2913 | A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request |
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
@@ -1404,6 +1404,7 @@ as the core of its verification approach (§8).
 | D3532 | The client library keeps connection and query attributes within the protocol's bounds, refusing them before it sends |
 | D3533 | The capability `scroll` opens a prepared query's cursor scrollable over the native protocol, and a Fetch moves it by any orientation |
 | D3534 | A commit in doubt, SQLSTATE 08007, is indefinite, and no client of Turborel's sends it again on its own |
+| D3560 | A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery |
 
 ### The project
 
@@ -39372,19 +39373,19 @@ the members trust each other's frames (D57). So the owner's password
 gives such a one nothing it lacks, and nothing more is asked. The lock's
 name is the core's one constant (`db::LOCK`).
 
-#### D2912. A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change
+#### D2912. A staged recovery replaces only the owner's verifier its member noted as it started, so one asked again never undoes a later change
 
 A request asked again after its change was logged, as by a member that
 crashed before it removed the request, must not set the owner's password
-back over one the owner set since. As the node first looks at the
-request it notes beside it the verifier its database holds for the
-owner, the one lost, written again whole. The primary sets the new
-verifier only while the owner's is that one still, and an ask whose
-change is in place, or whose noted verifier is gone, changes nothing.
-The look and the change are two steps, as only the owner, whose password
-is lost, or a command on a stopped directory changes the owner's
-verifier between. The member stopped is best the primary, which held
-every change committed, so its note is the group's.
+back over one the owner set since. As the node starts it notes beside
+the request the verifier its database holds for the owner, the one
+lost, written again whole (D3560). The primary sets the new verifier
+only while the owner's is that one still, and an ask whose change is in
+place, or whose noted verifier is gone, changes nothing. The look and
+the change are two steps, and a change logged between them stands, as
+the member's next look finds the owner's verifier changed past the one
+noted and drops the request. The member stopped is best the primary,
+which held every change committed, so its note is the group's.
 
 #### D2913. A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request
 
@@ -42868,6 +42869,38 @@ transaction under autocommit, with 08007, and finds the one request sent
 and the next statement refused as the connection lost, with nothing
 sent (`client/src/frames/tests/sent.rs`). The wire and every format stay
 at version 1.
+
+#### D3560. A member notes the owner's verifier beside its staged recovery as its node starts, before it catches up, so a password the group set while it was stopped supersedes the recovery
+
+A staged owner recovery replaces only the owner's verifier its member
+noted (D2912). The member noted it at its first look at the request, a
+tick after its node started, in a task of its own. By then the member
+might have caught up from its group's log, and if the owner had been
+given another password while the member was stopped, the member noted
+that one. The primary's compare then held, and the staged password
+replaced the later one at every member, where `owner_recovery_superseded`
+was due. It happened in three runs of twenty-six, after the other
+members signed in by the later password and held every record.
+
+So the node notes the verifier as it starts (`replication/owner.rs`
+`note`), after its database is opened from its own files and the
+committed records of its own journal and before the driver is joined to
+it, so before any record of the group reaches it. That is the verifier
+it held as it stopped, the one lost. A change the group logged while it
+was stopped is applied as it catches up, after the note, and so
+supersedes the request at the next look. A note made already, as by a
+start before a crash, is kept. A database with no owner as it starts
+notes none held, and an owner made later supersedes the request as any
+other verifier does. A change committed before the member stopped whose
+commit it had not yet learned is applied after the note too, and also
+supersedes the request, which errs toward the password the group holds,
+and the command is run again. `turboreld user recover` cannot note it as
+it stages, as it does not open the database (D2910). The request's
+format is unchanged, as the note was written already, only sooner now.
+The test stops a backup, stages a recovery in its directory, has the
+primary set the owner another password, and starts the backup again
+with ticks long enough that it catches up before its first look
+(`server/test/owner_recovery_replicated.rs`).
 
 ## 2. Project layout
 
