@@ -24,7 +24,8 @@ pub const LOG_NODES: &str = "CLUSTER.LOG_NODES";
 pub const PAGE_NODES: &str = "CLUSTER.PAGE_NODES";
 /// \[EXTENSION\] A log node's number among CLUSTER.LOG_NODES.
 pub const NODE: &str = "CLUSTER.NODE";
-/// \[EXTENSION\] The address a node takes its links at.
+/// \[EXTENSION\] The address a node takes its links at, a compute node's
+/// range links (RULES.md D3788).
 pub const LISTEN: &str = "CLUSTER.LISTEN";
 /// \[EXTENSION\] The ranges a page node serves, or the one a compute node
 /// writes.
@@ -119,7 +120,7 @@ fn nodes() -> [Definition; 8] {
             LISTEN,
             text.clone(),
             empty(),
-            "The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.",
+            "The host and port a log or page node takes links at, and a compute node its range links; empty, a log node's own in CLUSTER.LOG_NODES, and no range links.",
         ),
         live_node(
             RANGES,

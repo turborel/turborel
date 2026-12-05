@@ -321,10 +321,37 @@ catches up with. A page node reports each range it keeps as OPENING,
 SEEDING or KEPT, and CLUSTER_RANGES shows SEEDING beside the states
 D3552 gives it (D3607).
 
+## 14.10 Range links
+
+The writers of a spanning database link to each other (D3788). A
+compute node whose CLUSTER.LISTEN names an address listens there before
+it claims, and its claim names that address beside CLUSTER.ADDRESS, so
+the relay of every log node keeps both and a status tells both. The
+listener is a hub as a log or page node has, which holds no group and
+takes links whose hello is TBSPAN (`replication/spans.rs`). A link asks
+one range, which must be the writer's own and bound by the certificates
+at both ends (D3590).
+
+A link carries one branch. The node running the transaction is the
+database's `Ranger` (`span/link.rs`), which keeps the node's hybrid clock
+and its map of bounds and opens a link by asking the range's log nodes
+where its writer listens. The link's frames are a part's link's, kept
+alive by heartbeats and given up after a view timeout, long messages in
+pieces, and the messages are the core's (`span/wire.rs`), carried
+undecoded. The writer serves the branch on a blocking thread
+(`Database::serve_branch`, `db/rollback/branch/served.rs`) in a session
+of its own as the asking session's user and role, at its isolation
+level. A write changes rows found by primary key and their index entries
+alone (`served/keyed.rs`), undone whole if any change fails, since checks
+and triggers run where the statement runs. A mark begins a statement and
+an undo cancels what it did since. A branch whose link is lost before it
+prepared is rolled back, and one prepared answers with its writer's
+clock reading and waits for its decision (D3776).
+
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607 and D3642
-  in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3607, D3642
+  and D3788 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

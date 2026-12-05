@@ -5,8 +5,10 @@
 //! read as no end, a clock that does not step past its last reading, a
 //! range number past the clock's bits taken, a branch prepared ordered one
 //! way alone, a branch committed left prepared in its table, a branch that
-//! waits for none before it, a branch a crash leaves not kept again, and a
-//! commit record without its global timestamp, each broken.
+//! waits for none before it, a branch a crash leaves not kept again, a
+//! commit record without its global timestamp, a branch's failed write
+//! kept in part, a branch reading past its user's privileges, and a
+//! writer's claim naming no link address, each broken (D3788).
 
 use super::super::{Mutation, Package};
 
@@ -26,10 +28,14 @@ const ORDERED: &str = "prepared_branches::branches_commit_in_global_order";
 const CRASHED: &str = "prepared_branches::a_branch_prepared_outlasts_a_crash";
 const PROMOTED: &str = "prepared_branches::a_promoted_standby_keeps_a_branch_prepared";
 const FORMAT: &str = "log::record::tests::the_format_is_fixed";
+/// The branches served's tests.
+const SERVED: &str = "branches_served::a_branch_writes_reads_undoes_and_commits_over_its_link";
+const OWN_USER: &str = "branches_served::a_branch_reads_and_writes_only_as_its_user_may";
+const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 12] = [
+pub const SPANNING: [Mutation; 15] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -149,5 +155,35 @@ pub const SPANNING: [Mutation; 12] = [
         replacement: "    let _ = global;",
         integration: &[],
         unit: &[FORMAT],
+    },
+    Mutation {
+        name: "span-served-write-whole",
+        package: Package::Core,
+        breaks: "a branch's write that fails keeps the changes made before the failure, a row its key refused among them",
+        file: "src/db/rollback/branch/served/keyed.rs",
+        original: "            Err(e) => Err(st.undo_to(&tx, mark, &e).err().unwrap_or(e)),",
+        replacement: "            Err(e) => {\n                tx.release_mark(mark);\n                Err(e)\n            }",
+        integration: &[SERVED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-served-user",
+        package: Package::Core,
+        breaks: "a branch reads a table its user holds no privilege on",
+        file: "src/db/rollback/branch/served/keyed.rs",
+        original: "        if !privileges(st, open, table).0.select {",
+        replacement: "        if false {",
+        integration: &[OWN_USER],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-claim-link",
+        package: Package::Server,
+        breaks: "a writer's claim names no link address, so no other writer finds it",
+        file: "server/src/cluster/compute.rs",
+        original: "writer.log.claim(writer.nonce, (&writer.address, &writer.link))",
+        replacement: "writer.log.claim(writer.nonce, (&writer.address, \"\"))",
+        integration: &[],
+        unit: &[LINKED],
     },
 ];

@@ -39,7 +39,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
+| CLUSTER.LISTEN | log, page and compute nodes | the host and port it takes links at, at every address a name gives, a compute node's range links; empty, a log node's own in CLUSTER.LOG_NODES, and no range links |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |

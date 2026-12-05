@@ -8,17 +8,20 @@
 
 use std::sync::Arc;
 
-use crate::catalog::{QualifiedName, Who, applicable};
+use crate::catalog::{IndexDesc, QualifiedName, Who, applicable};
 use crate::db::session::TransactionMode;
 use crate::db::{Session, State};
 use crate::error::{Code, Result, SqlError};
 use crate::exec::Db;
+use crate::exec::RowIter;
 use crate::index::Probe;
 use crate::physical::{Plan, Watch};
 use crate::span::BranchLink;
 use crate::span::wire::{Change, Message, Open};
 use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
+use crate::value::Value;
+use crate::value::codec::put_row;
 
 /// \[DESIGN\] The most rows a rows message of a branch carries.
 const BATCH: usize = 1024;
@@ -106,20 +109,27 @@ impl Session {
         // stored before its index refused it would be left otherwise.
         let mark = tx.mark()?;
         let mut changed = 0_u64;
+        let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
             let done = match change {
                 Change::Insert(row) => {
                     if allowed.insert.is_empty() {
                         return Err(not_allowed("INSERT", table));
                     }
-                    st.insert_row(&tx, table, row).map(|_| true)?
+                    st.insert_row(&tx, table, row)?;
+                    written.push(row);
+                    true
                 }
                 Change::Update(key, row) => {
                     if allowed.update.is_empty() {
                         return Err(not_allowed("UPDATE", table));
                     }
                     let found = located(st, &tx, table, key)?;
-                    found.map(|(id, _)| st.update_row(&tx, table, id, row)).transpose()?.is_some()
+                    let done = found.map(|(id, _)| st.update_row(&tx, table, id, row)).transpose()?.is_some();
+                    if done {
+                        written.push(row);
+                    }
+                    done
                 }
                 Change::Delete(key) => {
                     if !allowed.delete {
@@ -132,6 +142,7 @@ impl Session {
             changed = changed.saturating_add(u64::from(done));
             Ok(())
         });
+        let made = made.and_then(|()| held_keys(st, &tx, table, &written));
         match made {
             Ok(()) => {
                 tx.release_mark(mark);
@@ -150,7 +161,7 @@ fn privileges(st: &State, open: &Open, table: &QualifiedName) -> (crate::catalog
 }
 
 /// Sends `rows` over `link` in batches, then their count.
-fn sent(rows: crate::exec::RowIter, link: &dyn BranchLink) -> Result<()> {
+fn sent(rows: RowIter, link: &dyn BranchLink) -> Result<()> {
     let (mut batch, mut count) = (Vec::new(), 0_u64);
     for row in rows {
         batch.push(row?);
@@ -166,23 +177,58 @@ fn sent(rows: crate::exec::RowIter, link: &dyn BranchLink) -> Result<()> {
 }
 
 /// The id and row of `table` whose primary key is `key`, as `tx` sees it,
-/// read through the key's index so its read is the key's alone.
+/// read through the key's index so its read is the key's alone. Of a
+/// table with no primary key, `key` is a whole row, and the first row
+/// equal to it in every column is found, the table read whole.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the table has no primary key, or its index is gone;
-/// the read's.
+/// SQLCODE -910 if the table is gone, or its key's index; the read's.
 pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
     let desc = st.catalog.table(table).ok_or_else(|| refused(&format!("no table {}.{}", table.auth, table.ident)))?;
     let degree = desc.columns.len();
-    let primary =
-        desc.primary_key().ok_or_else(|| refused(&format!("{}.{} has no primary key to find a row by", table.auth, table.ident)))?;
-    let index = st
-        .catalog
-        .indexes(table)
-        .into_iter()
-        .find(|ix| ix.unique && ix.columns == primary && ix.expressions.is_empty())
-        .ok_or_else(|| refused(&format!("no index of the primary key of {}.{}", table.auth, table.ident)))?;
+    let rows = match desc.primary_key() {
+        Some(primary) => {
+            let index = st
+                .catalog
+                .indexes(table)
+                .into_iter()
+                .find(|ix| ix.unique && ix.columns == primary && ix.expressions.is_empty())
+                .ok_or_else(|| refused(&format!("no index of the primary key of {}.{}", table.auth, table.ident)))?;
+            probed(st, tx, (table, degree), index, key, true)
+        }
+        None => {
+            let plan = Plan::SeqScan {
+                table: table.clone(),
+                columns: (0..degree).collect(),
+                rows: 0,
+                cost: 1.0,
+                order: Vec::new(),
+                backward: false,
+                most: None,
+                located: true,
+                watch: Watch::default(),
+            };
+            let mut whole = Vec::new();
+            put_row(&mut whole, key);
+            let equal = move |row: &Row| {
+                let mut bytes = Vec::new();
+                put_row(&mut bytes, &row[..row.len().saturating_sub(1)].to_vec());
+                bytes == whole
+            };
+            let all = crate::exec::execute(plan, &Db::of(st), tx.id);
+            Box::new(all.filter(move |row| row.as_ref().map_or(true, &equal)))
+        }
+    };
+    let mut rows = rows;
+    let Some(mut row) = rows.next().transpose()? else { return Ok(None) };
+    let id = row.pop().as_ref().map(row_id_of).transpose()?.flatten().ok_or_else(|| refused("a row read with no id"))?;
+    Ok(Some((id, row)))
+}
+
+/// The rows of `table`, of `degree` columns, whose key in `index` is
+/// `key`, as `tx` sees them, each followed by its id if `located`.
+fn probed(st: &Arc<State>, tx: &Txn, (table, degree): (&QualifiedName, usize), index: &IndexDesc, key: &Row, located: bool) -> RowIter {
     let plan = Plan::IndexScan {
         table: table.clone(),
         index: index.name.clone(),
@@ -195,12 +241,47 @@ pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Ro
         est: 1.0,
         cost: 1.0,
         covering: false,
-        located: true,
+        located,
         decided: None,
         watch: Watch::default(),
     };
-    let mut rows = crate::exec::execute(plan, &Db::of(st), tx.id);
-    let Some(mut row) = rows.next().transpose()? else { return Ok(None) };
-    let id = row.pop().as_ref().map(row_id_of).transpose()?.flatten().ok_or_else(|| refused("a row read with no id"))?;
-    Ok(Some((id, row)))
+    crate::exec::execute(plan, &Db::of(st), tx.id)
+}
+
+/// \[EXTENSION\] Checks that each of `rows`, written to `table`, holds a
+/// key of each of its unique indexes no other row holds [ISO/IEC
+/// 9075:1992 §11.7 GR2], as a statement's end checks its UNIQUE and
+/// PRIMARY KEY constraints. A key with a null is held by no row unless
+/// its index holds nulls alike. The reads are checked at commit at every
+/// isolation level, as a constraint's are, so two branches never both
+/// commit a key.
+///
+/// # Errors
+///
+/// SQLCODE -201, SQLSTATE 23000, if another row holds a key; the reads'.
+fn held_keys(st: &Arc<State>, tx: &Txn, table: &QualifiedName, rows: &[&Row]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let degree = st.catalog.table(table).map_or(0, |t| t.columns.len());
+    let unique: Vec<&IndexDesc> = st.catalog.indexes(table).into_iter().filter(|ix| ix.unique && ix.expressions.is_empty()).collect();
+    tx.check_reads(true)?;
+    let checked = unique.iter().try_for_each(|ix| {
+        rows.iter().try_for_each(|row| {
+            let key: Row = ix.columns.iter().map(|&c| row.get(c).cloned().unwrap_or(Value::Null)).collect();
+            if !ix.nulls && key.iter().any(|v| matches!(v, Value::Null)) {
+                return Ok(());
+            }
+            let holders = probed(st, tx, (table, degree), ix, &key, false).take(2).collect::<Result<Vec<_>>>()?;
+            if holders.len() > 1 {
+                return Err(SqlError::new(
+                    Code::Constraint,
+                    format!("[ISO/IEC 9075:1992 §11.7 GR2] a second row of {}.{} holds the key of {}", table.auth, table.ident, ix.name),
+                ));
+            }
+            Ok(())
+        })
+    });
+    tx.check_reads(false)?;
+    checked
 }

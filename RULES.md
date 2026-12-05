@@ -1341,6 +1341,7 @@ as the core of its verification approach (§8).
 | D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
+| D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41726,6 +41727,30 @@ reading within 64 bits for well over a century, and readings within one
 count are told apart by the clock's logical step. A wall clock in
 microseconds with fewer range bits was ruled out, as it would bound
 either the ranges or the years too tightly. `src/span/clock.rs`.
+
+#### D3788. The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users
+
+A compute node whose CLUSTER.LISTEN names an address takes range links
+there, and its claim of its range names that address beside the one it
+takes clients at, so the log nodes tell it to whoever asks the range's
+status. A node running a transaction over ranges opens one link a branch
+to each other range's writer, found so, and the link is secured by the
+member TLS and taken only if the certificates at both ends bind the
+range asked (D3590). It begins with a hello, TBSPAN version 1, then
+carries the core's messages of the branch, kept alive and given up as a
+part's link is (D1515), long ones in pieces (D3304). The writer runs the
+branch in a session of its own, as the asking session's authorization
+identifier and role and at its isolation level, so its reads and writes
+take locks and are certified as a local transaction's. Checks, triggers
+and the rest run where the statement runs, so a write on a branch
+changes rows found by primary key and their index entries alone, and is
+undone whole if any change fails. A statement's mark and undo span every
+branch it touched. A branch whose link is lost before it prepared rolls
+back, and one prepared waits for its decision link or none (D3776). A
+protocol of requests answered one at a time on the service link was
+ruled out, as a scan streams rows and a branch lives for a transaction.
+`src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
+`server/src/replication/spans.rs`.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
