@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -54,7 +54,7 @@ struct Within(ReplicaId, Arc<Net>);
 
 impl Transport for Within {
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        let cut = *self.1.cut.lock().unwrap();
+        let cut = *self.1.cut.lock().unwrap_or_else(PoisonError::into_inner);
         if cut == Some(self.0) || cut == Some(to) {
             return Ok(());
         }
