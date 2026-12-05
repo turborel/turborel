@@ -75,7 +75,24 @@ impl Database {
     /// D2810). It asks for it a second from now if a table awaits collection and the job's
     /// pass has not been asked for since its last (RULES.md D920).
     pub(super) fn maintain_if_due(&self) {
-        let Ok(st) = self.snapshot() else { return };
+        if let Ok(st) = self.snapshot() {
+            self.maintain_due(&st);
+        }
+    }
+
+    /// \[DESIGN\] `maintain_if_due`, of `st`, the snapshot of the call whose
+    /// transaction just ended. Every statement's end asks, so it takes no
+    /// snapshot of the database's own, whose lock and count every session
+    /// writes (RULES.md D3713). The coordinator it asks is the one every
+    /// snapshot of the database shares.
+    pub(super) fn maintain_if_due_in(&self, st: &State) {
+        if self.serves(st) {
+            self.maintain_due(st);
+        }
+    }
+
+    /// What `maintain_if_due` asks, of the coordinator of `st`.
+    fn maintain_due(&self, st: &State) {
         // The pass is asked for first, because a run for the maintenance
         // noted makes no pass before its second is up.
         if st.tx.ask_pass() {

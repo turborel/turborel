@@ -125,8 +125,13 @@ impl Transactions {
     }
 
     /// What holds the database's changes beside a failed sync, if anything
-    /// does (RULES.md D57).
+    /// does (RULES.md D57). Every statement asks, so while nothing holds
+    /// them it reads `holding` alone, which `hold` stores as it sets
+    /// `held`, and locks no mutex every session shares (RULES.md D3713).
     pub(crate) fn held(&self) -> Option<Held> {
+        if !self.holding.load(Ordering::Acquire) {
+            return None;
+        }
         *lock_builtin(&self.held)
     }
 

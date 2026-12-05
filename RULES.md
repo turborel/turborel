@@ -1446,6 +1446,10 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3710 | A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once |
+| D3711 | A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken |
+| D3712 | The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs |
+| D3713 | No statement writes a line every session of the database writes, while nothing holds the database |
 
 ### The project
 
@@ -43884,6 +43888,97 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3710. A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once
+
+A prepared query run alone in its transaction, as a server runs a
+statement that ends it, spends most of its work on the statement's
+lifecycle, not on its reads. Part of that was finding the same objects
+again by name. Joining a table to read it looked up the table's lock,
+then its storage, then its storage again with the name, each a hash of
+the qualified name, and cloned both shared references even when the
+transaction had joined the table already. Every statement also looked
+through every table of the catalog twice for temporary ones
+(`Session::with_temporaries`).
+
+Now the read path looks up the lock once and the storage and its name
+once (`State::storage_entry`), lent, and clones them only when it adds
+the table to the transaction's participants (`txn/access.rs`). A
+partitioned table's partitions are joined as before. A session keeps the
+last catalog it found to define no temporary table, held weakly so no
+other catalog can take its place in memory, and while a statement's
+catalog is that one it does not look again. A catalog never changes once
+published, and a session's declared tables give it a catalog of its own,
+so the answer kept holds for as long as it is kept. Instances are still
+cleared as before. Plans kept by a prepared statement are kept and
+checked as D45 and D610 say, by the catalog's identity, which is the
+revalidation a change of definitions needs.
+
+#### D3711. A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken
+
+At READ COMMITTED each statement reads at a snapshot of its own [ISO/IEC
+9075:1992 §14.1 GR5], so each took a new one as it began. That moved the
+snapshot under its stripe's lock (`Clock::moved`), told each engine the
+transaction had joined, and cloned their references, though the new
+snapshot was most often the old one. A snapshot is the durable
+timestamp read once (D29, D441), and every commit a later read would see
+moves that timestamp.
+
+Now a statement whose transaction's snapshot equals the durable
+timestamp keeps it (`Txn::renew_snapshot`), since a new one would be the
+same and read the same rows. One taken after a commit became durable is
+taken as before, so a statement still reads each commit made durable
+before it began, and a statement while a cursor is open still keeps the
+snapshot it has. The first statement of a transaction finds its snapshot
+just taken, and keeps it unless a commit ended between. Integration
+tests run prepared queries in transactions of their own at every level
+and READ COMMITTED statements around commits of another session, and
+read each commit before them and none not committed
+(`test/integration/statement_path.rs`).
+
+#### D3712. The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs
+
+A commit already ends a transaction that wrote nothing without a commit
+record, certification or a sync (D29). Around that it still asked
+whether the database was read only, which read two settings, before it
+asked whether the transaction had logged anything. It also took the
+database's published snapshot to find the graphs the transaction had
+created, which takes the snapshot's lock and its count of references.
+
+Now a commit asks first whether the transaction logged, and only a
+transaction that did asks the settings (`State::commit_admitted`). The
+refusal is the same, since a transaction that logged nothing changes
+nothing a read-only database refuses. The graphs created are looked for
+only when the transaction staged definitions, since only a change of
+definitions creates a graph (`db/graphs/adjacency.rs`). A SERIALIZABLE
+read and write transaction is certified as before, and an integration
+test has a read-only statement read between two serializable writers and
+the second writer refused, with nothing of it seen
+(`test/integration/statement_path.rs`).
+
+#### D3713. No statement writes a line every session of the database writes, while nothing holds the database
+
+Two lines every statement wrote, shared by the whole database, cost
+little on a few cores and more as cores are added. Each call asked the
+coordinator whether something held the database (D57) under a mutex
+every session takes, and each commit took the published snapshot,
+under its lock with its count of references, to ask for maintenance.
+Each transaction's end also added to one count of transactions ended
+(D334), and the maintenance asks swapped two flags each end.
+
+Now the coordinator's question first reads the flag it sets under that
+mutex as it holds the database, kept alone on its lines, as the refusal
+of a change already did (`Transactions::held`). It takes the mutex only
+while the flag is set. A call that finds the flag clear ran before the
+hold as surely as one that took the mutex before it would have. The end asks for maintenance of
+the snapshot its call already has (`Database::maintain_if_due_in`),
+after asking the closing and stopping a new snapshot would refuse. The
+flags of the pass asked for and the soon collection told are read
+before they are swapped, so an end that finds them set writes nothing.
+The counts of transactions ended are kept by stripe, a stripe for each
+processor online, each thread adding on its own and a reader summing
+them (D2640). A transaction's id still comes from one counter, which
+D844 keeps in the order transactions begin.
 
 ## 2. Project layout
 

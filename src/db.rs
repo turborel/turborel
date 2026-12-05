@@ -586,7 +586,7 @@ impl Session {
         self.temporaries_ended(st, id);
         // The transaction has ended. The garbage collected as it ended may leave maintenance due. A transaction that
         // wrote may leave due a checkpoint, a fold of kept totals, embeddings, or a sync of the log its commit did not wait for.
-        self.db.maintain_if_due();
+        self.db.maintain_if_due_in(st);
         if wrote {
             // [DESIGN] The log is counted to its commit's record, and the log itself is not asked (RULES.md D1231).
             self.db.written(&tables, self.stop.served().last_committed());

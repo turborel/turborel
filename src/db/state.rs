@@ -538,14 +538,15 @@ impl State {
         self.storage.get(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))
     }
 
-    /// The storage of `table`, with its name as the state shares it.
+    /// The storage of `table`, with its name as the state shares it, lent,
+    /// so a reader that needs them shared only at times clones them only
+    /// then (RULES.md D3710).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the table has no storage.
-    pub(crate) fn storage_named(&self, table: &QualifiedName) -> Result<(Arc<QualifiedName>, Arc<dyn TableStorage>)> {
-        let (name, storage) = self.storage.get_key_value(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))?;
-        Ok((Arc::clone(name), Arc::clone(storage)))
+    pub(crate) fn storage_entry(&self, table: &QualifiedName) -> Result<(&Arc<QualifiedName>, &Arc<dyn TableStorage>)> {
+        self.storage.get_key_value(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))
     }
 
     /// The lock of `table`.

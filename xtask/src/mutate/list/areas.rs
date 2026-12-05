@@ -160,6 +160,7 @@ mod spilled_joins;
 mod split_pairs;
 mod spread_parts;
 mod stalls;
+mod statement_path;
 mod statistics;
 mod steady;
 mod stores;
