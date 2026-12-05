@@ -125,7 +125,10 @@ impl Ranges {
     fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
         let through = open.log.committed().0;
         let began = Instant::now();
-        while !self.manual {
+        if self.manual {
+            return Ok(());
+        }
+        loop {
             let replayed = open.replayed.load(Ordering::Acquire);
             if replayed >= through {
                 return Ok(());
@@ -139,7 +142,6 @@ impl Ranges {
             }
             std::thread::sleep(self.config.tick);
         }
-        Ok(())
     }
 
     /// Readies range `to` to be made a copy: refused if it is there whole,
