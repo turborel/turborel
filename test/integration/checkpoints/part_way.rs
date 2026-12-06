@@ -43,7 +43,8 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
     s.commit().unwrap();
     assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the tables cannot be prepared");
     faults.clear();
-    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the batch waits for an opening");
+    let waits = crashed.checkpoint().unwrap_err();
+    assert!(waits.code == Code::Io && waits.msg.contains("RULES.md D4040"), "the batch waits for an opening: {waits:?}");
     s.run("DELETE FROM T WHERE K >= 900").unwrap();
     s.commit().unwrap();
     let expected = sorted(&crashed.session("APP"), "SELECT V, COUNT(*) FROM T GROUP BY V");
