@@ -137,7 +137,8 @@ pub trait LimitSource: Send + Sync {
     fn give_back(&self) {}
 }
 
-/// \[DESIGN\] The container's limit, version 2's `memory.max` on Linux
+/// \[DESIGN\] The container's limit, the least of version 2's
+/// `memory.max` and version 1's `memory.limit_in_bytes` on Linux
 /// (`contained`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Contained;

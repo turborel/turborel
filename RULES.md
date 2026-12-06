@@ -759,7 +759,7 @@ as the core of its verification approach (§8).
 | D1133 | A count over another grouping's groups crosses its partitions, each partition's counts merged by the statement's thread |
 | D1134 | A partition looks up every morsel's groups, as its morsels come to it out of their keys' order |
 | D1135 | A HAVING condition comparing a grouping's one set function with a constant is judged of that value alone |
-| D1136 | A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512 |
+| D1136 | A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512 embedded |
 | D1137 | CHECKPOINT.AFTER_BYTES counts the bytes written to the log too |
 | D1138 | The rows an execution of a load is given are held, never spilled |
 | D1139 | A checkpoint's captures go to its sealed batch's side file, not memory |
@@ -945,7 +945,7 @@ as the core of its verification approach (§8).
 | D1450 | FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written |
 | D1451 | ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction |
 | D1452 | A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them |
-| D1453 | The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins |
+| D1453 | The server has one I/O thread for every two processors it may run on as it starts, and a blocking pool for its workers, the waits of connections and its logins |
 | D1454 | CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts |
 | D1455 | `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
@@ -1238,11 +1238,11 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
-| D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
-| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
+| D2960 | A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
+| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them |
 | D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
 | D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
-| D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
+| D2964 | turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
 | D2965 | The databases a server serves each follow an equal share of the process's limit |
 | D2980 | ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages |
 | D2981 | Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it |
@@ -12291,8 +12291,10 @@ is copied once, as a second descriptor, never registered with the
 runtime and never read.
 
 While a request is lent out, the connection's task peeks at the copy's
-next byte every `LOOK_AGAIN`, 100 ms, on a thread of the blocking pool,
-as the copy shares the socket's mode and may wait a moment. No byte to
+next byte every `LOOK_AGAIN`, 100 ms. Where the system lets a peek
+return at once (`MSG_DONTWAIT`), it runs on the connection's own task
+(D3704). Elsewhere it runs on a thread of the blocking pool, as the copy
+shares the socket's mode and may wait a moment. No byte to
 read, or an error, is the client gone, and what runs is canceled as an
 operator's ending cancels it (D44). The connection then ends and its
 session rolls back.
@@ -23425,7 +23427,7 @@ makes, and the row is made only of a group kept
 (`GroupTable::finished_above`). Every group's value is finished, so a
 set function that raises as it finishes raises as it would.
 
-#### D1136. A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512
+#### D1136. A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512 embedded
 
 A log keeps a segment for each 64 MiB written since the last checkpoint,
 by default (`DEFAULT_SEGMENT_SIZE`), each open through the file manager
@@ -23436,9 +23438,11 @@ needed could not be opened.
 
 Two rules keep a database within what the system allows.
 
-- The default of FILES.MAX_OPEN is 512 (`DEFAULT_MAX_OPEN`), half the
-  usual limit of 1024, leaving the other half for connections and the
-  server's own files.
+- The default of FILES.MAX_OPEN in a program that embeds the library is
+  512 (`DEFAULT_MAX_OPEN`), half the usual limit of 1024, leaving the
+  other half for the program's own files. A server sizes it of its soft
+  limit as it starts, after two descriptors for each connection
+  (`Databases::follow_descriptors`, D3703).
 - An open the system refuses for want of a descriptor (EMFILE or ENFILE
   on Unix, ERROR_TOO_MANY_OPEN_FILES on Windows) is SQLCODE -918 from
   `OsFileSystem` (`disk/io.rs`, `not_opened`). The manager answers it
@@ -23448,9 +23452,10 @@ Two rules keep a database within what the system allows.
   is the error returned.
 
 A limit lower than FILES.MAX_OPEN then slows the work, through files
-closed and opened again, but no statement fails for it. The server does
-not raise its own limit. The engine lives within whatever the operator
-gives it.
+closed and opened again, but no statement fails for it. The engine
+lives within whatever limit it is given. A server raises its soft limit
+as it starts, to what SERVER.OPEN_FILES_LIMIT names (D3708), and the
+library never raises it.
 
 #### D1137. CHECKPOINT.AFTER_BYTES counts the bytes written to the log too
 
@@ -31480,14 +31485,14 @@ back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
 log is told of both, at most once a minute (`told.rs`).
 
-#### D1453. The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins
+#### D1453. The server has one I/O thread for every two processors it may run on as it starts, and a blocking pool for its workers, the waits of connections and its logins
 
 The server's tasks only move requests and replies, and statements run
 on blocking threads (D42). So the runtime has one I/O thread for every
-two processors of the machine online, rounded up, and leaves the
-processors to the workers (`server/src/runtime.rs`). They are the
-machine's, not those the process is allowed now, because the runtime
-cannot change them once made (D2520). A program that makes the runtime may name
+two processors the process may run on as it starts, within its quota,
+rounded up, and leaves the processors to the workers
+(`server/src/runtime.rs`, D3702). The runtime cannot change them once
+made, so an allowance that grows later goes to the workers (D2520). A program that makes the runtime may name
 another count, as the tests do. Its blocking pool may grow to twice
 MAX_WORKERS, 1,024, with MOST_LOGINS, 64, for the checks of logins, and
 4 spare threads for the steps of a session that are neither, such as its
@@ -37123,8 +37128,8 @@ count as each statement is planned (`physical::workers_of`), so the
 next statements use the count changed. A setting whose default is a
 multiple of the count is named by the program that declares it
 (`Database::follow_processors`), and its default is set again as the
-count changes. A server names SERVER.WORKERS, four for each processor
-up to MAX_WORKERS (D1453), so a value set stands over it and the
+count changes. A server names SERVER.WORKERS, eight for each processor
+up to MAX_WORKERS (D1453, D3702), so a value set stands over it and the
 permits taken next follow the new default. The blocking pool's threads
 are made as statements need them and let go when idle, so with
 SERVER.WORKERS it grows and shrinks as the count does.
@@ -37132,9 +37137,10 @@ SERVER.WORKERS it grows and shrinks as the count does.
 The runtime's I/O threads cannot be added or dropped once it is made,
 and each connection stays with the reactor it was taken on, so a
 runtime made anew could not take them over. So they are made for the
-machine's processors online, the most the process could be allowed
-(`threads::online`, D1453). An allowance that grows has them, and with
-one that shrinks those past it park on their reactor, costing no
+processors the process may run on as it starts, within its quota
+(`threads::allowed`, D1453, D3702). An allowance that grows gives its
+processors to the workers, whose default follows it, and with one that
+shrinks the I/O threads past it park on their reactor, costing no
 processor. That is the smallest mechanism that serves both directions;
 a pool of I/O threads that grows and shrinks would need a reactor that
 moves connections, which the runtime does not have. On SIGHUP the
@@ -39999,7 +40005,7 @@ remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
 
-#### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
+#### D2960. A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
 
 The budget, the buffer pool and a store's cache were sized by their
 settings alone (D38, D2521), so a server whose container was given
@@ -40007,10 +40013,12 @@ more memory or less went on with the sizes it started with. Too large,
 the container killed it; too small, the memory went unused.
 
 A program now gives a database the source of its limit
-(`Database::follow_memory`, a `LimitSource`). The core gives two. A
-container's (`Contained`) reads version 2's control groups on Linux,
-the group of `/proc/self/cgroup`'s `0::` line and each of its parents,
-taking the least `memory.max`, and `max` as none. Elsewhere, or where
+(`Database::follow_memory`, a `LimitSource`). The core gives three. A
+container's (`Contained`) reads the control groups on Linux, the group
+of `/proc/self/cgroup`'s line and each of its parents, taking the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`, and
+`max` as none. A machine's (`Machine`) is the least of the container's
+and the physical memory (D3700). Elsewhere, or where
 the files cannot be read, it is refused, SQLCODE -900, and the
 database follows no limit, its budgets keeping their settings, with
 why shown and told. A given one (`GivenLimit`) is a limit a program or
@@ -40021,12 +40029,13 @@ is followed, so a change is taken within seconds. The source is a
 plug-in, asked with no lock held. A library is followed by nothing
 until its program asks, so a test's sizes stay its own.
 
-#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them
+#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them
 
 A limit read sets the defaults of MEMORY.BUDGET_BYTES to three quarters
-of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to an eighth
-of that budget, as the built-in defaults hold the pool to an eighth of
-the budget. The quarter left is the process's own, its threads, its
+of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to a part of
+that budget, a third for the pool and a sixth for the cache, with
+MEMORY.WORK_BYTES and STORAGE.SYSTEM_CACHE_BYTES sized of it too
+(D3701). The quarter left is the process's own, its threads, its
 connections and what the allocator keeps. A value set is held to three
 quarters of the limit for the budget, and to half the budget for the
 pool and the cache, so a setting made for a larger machine never takes
@@ -40054,20 +40063,20 @@ after, so the process's resident memory falls under the limit.
 
 An operator who lowers a container's limit needs to see the server
 take it. SERVER gains MEMORY_LIMIT, null for none, MEMORY_LIMIT_SOURCE,
-SETTING, CONTAINER, PROGRAM or NONE, MEMORY_BUDGET, MEMORY_RESERVED and
+SETTING, CONTAINER, MEMORY, PROGRAM or NONE (D3700), MEMORY_BUDGET, MEMORY_RESERVED and
 POOL_BYTES. Each change of the limit is told to the diagnostics as
 `memory_limit`, information, or a warning with the message where the
 limit could not be read. `Database::memory_followed` gives the same to
 a program.
 
-#### D2964. turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
+#### D2964. turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
 
 jemalloc keeps the pages a free leaves dirty, for reuse, and returns
 them as they decay, over seconds. A fall of the limit asks them back at
 once. The allocator's crate gives `purge`, one call of `mallctl`'s
 `arena.4096.purge`, every arena's, with its SAFETY comment, so the core
 and the program stay without unsafe code (R-SAFE-1). The program's
-source reads the container's limit and purges as it gives memory back.
+source reads the machine's limit (`Machine`, D3700) and purges as it gives memory back.
 Built on the system's allocator, it gives back what that allocator
 gives back of itself.
 

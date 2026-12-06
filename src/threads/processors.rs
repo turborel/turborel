@@ -146,8 +146,9 @@ pub fn allowed() -> usize {
 
 /// \[DESIGN\] The processors of the machine online, the most the process
 /// could be allowed as its quota or affinity grows (RULES.md D2520). What
-/// cannot change size while it runs, as a server's I/O threads, is made
-/// for these. On Linux they are read of the system, elsewhere they are
+/// is sized once for the most the process might use, as the stripes of
+/// the lock activity, is made for these; what should not outrun the
+/// quota uses `allowed`. On Linux they are read of the system, elsewhere they are
 /// the standard library's count, at least 1.
 pub fn online() -> usize {
     let thread = || std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);

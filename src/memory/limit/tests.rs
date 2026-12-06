@@ -60,8 +60,8 @@ fn version_one_s_limit_is_read_too() {
 
 /// Verifies: [DESIGN] RULES.md D2960. Off Linux the container's limit is
 /// refused (SQLCODE -900), saying why and what to set instead. On Linux it
-/// is read, a limit or none, or refused only where the groups name none of
-/// version 2.
+/// is read, a limit or none, or refused only where neither version of the
+/// groups names one.
 #[test]
 fn the_container_limit_is_read_or_refused_clearly() {
     let read = contained();

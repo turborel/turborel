@@ -218,8 +218,9 @@ fn database(json: &mut Json, name: &str, change: &DatabaseChange) {
 }
 
 /// \[DESIGN\] The memory limit the budgets follow, `limit` and where it is
-/// read from, null for none, the budget and pool sized of it, and why it
-/// could not be read, if it could not (RULES.md D2963).
+/// read from, null for none, the budget, pool, work area and system's
+/// cache sized of it, and why it could not be read, if it could not
+/// (RULES.md D2963, D3701).
 fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), sized: [u64; 4], refused: Option<&str>) {
     json.text("event", "memory_limit");
     match limit {

@@ -5588,15 +5588,16 @@ in `memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
 | Setting | Default | Holds |
 |---|---|---|
 | MEMORY.BUDGET_BYTES | 1 GiB | The database's budget |
-| MEMORY.LIMIT_BYTES | 0, the node's | The bytes the process may hold, which the budget, the pool and a store's cache follow; zero follows the limit the program reads, as `turboreld` reads its container's `memory.max` of version 2's control groups on Linux, or none (RULES.md D2960) |
+| MEMORY.LIMIT_BYTES | 0, the node's | The bytes the process may hold, which the budget, the pool and a store's cache follow; zero follows the limit the program reads, as `turboreld` reads the least of its container's and its machine's memory on Linux, or none (RULES.md D2960, D3700) |
 | STORAGE.POOL_BYTES | 128 MiB | A database's buffer pool, of its data file, or for a database in memory shared by its engine and index methods and made with its first table |
 | (none) | 2 MiB | The pool of an engine or index method made in memory on its own |
 | MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted, as it starts, half of what is free of the grants' share, half of what the buffer pools leave of the budget (RULES.md D683), reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
 | SPILL.BATCH_BYTES | 16 KiB, from 4 KiB to 1 MiB | The bytes a spilled run is written in |
 
-Under a limit, the budget's default is three quarters of it and the
-pool's and the cache's an eighth of that, and a value set is held to them
-(RULES.md D2961). A limit is read again each second, so a raised one
+Under a limit, the budget's default is three quarters of it, the pool's
+a third of that, the cache's a sixth, the work area's a sixteenth up to
+256 MiB and the system's cache's the rest, and a value set is held to
+them (RULES.md D2961, D3701). A limit is read again each second, so a raised one
 grows the pool within seconds. A lowered one keeps the budget before as a
 grace for the transactions open as it fell, lets the pools' frames past
 their bound go, and gives memory back by jemalloc's purge (RULES.md D2962,

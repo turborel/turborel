@@ -77,8 +77,8 @@ gives its processors to the workers, as the I/O threads only move
 requests. The blocking workers are made as statements need them and let
 go when idle, and SERVER.WORKERS, whose default follows the processors
 counted, bounds them, so they grow and shrink with the allowance (D1453,
-D2520, D3702). Nothing the server does each moment wakes an idle thread
-of the pool, so an idle one reaches the pool's keep alive and goes, and
+D2520, D3702). Where the system lets a look at a client return at once,
+nothing the server does each moment wakes an idle thread of the pool, so an idle one reaches the pool's keep alive and goes, and
 the threads a busy moment made do not stay with what their statements
 left in them (D3704).
 
