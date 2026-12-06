@@ -339,28 +339,60 @@ impl BLinkTree {
         prefix: usize,
         change: impl FnOnce(Option<&[u8]>, &mut Vec<u8>) -> Result<Updated>,
     ) -> Result<bool> {
+        self.update_with_value(key, prefix, true, change).map(Option::unwrap_or_default)
+    }
+
+    /// \[DESIGN\] (RULES.md D3871) As `update_alone_into`, if the leaf of
+    /// `key` is owned by no other writer when it is asked for. It is none,
+    /// with nothing changed and no wait, if it is. So a change that may be
+    /// put off, as a hint's repair may, never queues behind a writer.
+    ///
+    /// # Errors
+    ///
+    /// As `update`.
+    pub fn update_alone_if_free(
+        &self,
+        key: &[u8],
+        prefix: usize,
+        change: impl FnOnce(Option<&[u8]>, &mut Vec<u8>) -> Result<Updated>,
+    ) -> Result<Option<bool>> {
+        self.update_with_value(key, prefix, false, change)
+    }
+
+    /// `updated_into` with the thread's buffer for the value, waiting for
+    /// the leaf if `wait`.
+    fn update_with_value(
+        &self,
+        key: &[u8],
+        prefix: usize,
+        wait: bool,
+        change: impl FnOnce(Option<&[u8]>, &mut Vec<u8>) -> Result<Updated>,
+    ) -> Result<Option<bool>> {
         let mut value = VALUE.take();
         value.clear();
-        let alone = self.updated_into(key, prefix, &mut value, change);
+        let alone = self.updated_into(key, (prefix, wait), &mut value, change);
         if value.capacity() <= KEPT_BYTES {
             VALUE.set(value);
         }
         alone
     }
 
-    /// `update_alone_into`, with the value put written into `value`.
+    /// `update_alone_into`, with the value put written into `value`. It is
+    /// none if not `wait` and the leaf is owned. A leaf right of it that a
+    /// split left the key to is waited for, as that is seldom.
     fn updated_into(
         &self,
         key: &[u8],
-        prefix: usize,
+        (prefix, wait): (usize, bool),
         value: &mut Vec<u8>,
         change: impl FnOnce(Option<&[u8]>, &mut Vec<u8>) -> Result<Updated>,
-    ) -> Result<bool> {
+    ) -> Result<Option<bool>> {
         let op = self.epochs.guard();
         let within = op.within();
         let mut path = Path::default();
         let leaf = self.leaf_for_write(within, key, &mut path)?;
-        let mut held = self.lock(within, leaf)?;
+        let held = if wait { Some(self.lock(within, leaf)?) } else { self.lock_if_free(within, leaf)? };
+        let Some(mut held) = held else { return Ok(None) };
         let begins = key.get(..prefix).unwrap_or(key);
         // The leaf is searched, the value shown to `change` where it lies,
         // and the entry changed under one latch (`here.rs`).
@@ -375,8 +407,8 @@ impl BLinkTree {
             (found, alone_at(&node, found, begins)?, change(old, value)?)
         };
         let slot = match (update, found) {
-            (Updated::Keep, _) | (Updated::Remove, Err(_)) => return Ok(alone),
-            (Updated::Remove, Ok(at)) => return self.removed((within, &path), held, page, (key, at)).map(|()| alone),
+            (Updated::Keep, _) | (Updated::Remove, Err(_)) => return Ok(Some(alone)),
+            (Updated::Remove, Ok(at)) => return self.removed((within, &path), held, page, (key, at)).map(|()| Some(alone)),
             (Updated::Put, Ok(at)) => Slot::Replace(at),
             (Updated::Put, Err(at)) => Slot::Insert(at),
         };
@@ -387,7 +419,7 @@ impl BLinkTree {
             Some(copy) => self.split(held.id, &copy, (key, value), slot)?,
             None => Vec::new(),
         };
-        self.posted((within, &path), held, key, splits).map(|_| alone)
+        self.posted((within, &path), held, key, splits).map(|_| Some(alone))
     }
 
     /// The leaf a writer of `key` locks, with `path` the way to it. Its page
