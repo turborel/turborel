@@ -138,10 +138,11 @@ fn restored(json: &mut Json, done: &Restored) {
     json.number("timeline", u64::from(done.timeline));
 }
 
-/// \[EXTENSION\] A page node's seed settings emptied, the ranges seeded
-/// under them, as numbers (RULES.md D3980), written to `json`.
-fn seed_settings_emptied(json: &mut Json, ranges: &[u64]) {
-    json.text("event", "seed_settings_emptied");
+/// \[EXTENSION\] A page node's seed settings or CLUSTER.DROP_RANGES
+/// emptied, the event `event`, the ranges seeded or dropped under them, as
+/// numbers (RULES.md D3980, D3981), written to `json`.
+fn settings_emptied(json: &mut Json, event: &str, ranges: &[u64]) {
+    json.text("event", event);
     let numbers: Vec<String> = ranges.iter().map(u64::to_string).collect();
     json.raw("ranges", &format!("[{}]", numbers.join(",")));
 }
@@ -183,7 +184,8 @@ fn fields(json: &mut Json, event: &Event) {
         Event::Fenced => json.text("event", "fenced"),
         Event::JournalDiscarded(journal) => json.texts(&[("event", "journal_discarded"), ("journal", journal)]),
         Event::Restored(done) => restored(json, done),
-        Event::SeedSettingsEmptied(ranges) => seed_settings_emptied(json, ranges),
+        Event::SeedSettingsEmptied(ranges) => settings_emptied(json, "seed_settings_emptied", ranges),
+        Event::DropSettingsEmptied(ranges) => settings_emptied(json, "drop_settings_emptied", ranges),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }

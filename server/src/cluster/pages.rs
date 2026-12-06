@@ -32,7 +32,8 @@
 //! store and its group from every log node. A range made new may be seeded
 //! from a backup and the archive (`pages/seeded.rs`, RULES.md D3600), and
 //! the seed settings are emptied once the seed is done (`pages/emptied.rs`,
-//! RULES.md D3980).
+//! RULES.md D3980), as CLUSTER.DROP_RANGES is once its drop is
+//! (`pages/drops.rs`, RULES.md D3981).
 //!
 //! A range is copied as of a point at its compute node's asking, the copy
 //! a range of its own that shares the parent's checkpoint in the store
@@ -68,6 +69,7 @@ use crate::replication::{Hub, Serve, client_tls};
 
 mod cached;
 mod copied;
+mod drops;
 mod emptied;
 mod live;
 mod seeded;
@@ -78,7 +80,10 @@ mod spaces;
 pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
-pub use emptied::seed_record;
+#[cfg(test)]
+pub(crate) use drops::cut as drop_cut;
+pub use drops::drops_before;
+pub use emptied::records;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
@@ -114,9 +119,10 @@ pub struct PagesConfig {
     /// The backup and archive a range it makes new is seeded from, if any
     /// (RULES.md D3600).
     pub seed: Option<RangeSeed>,
-    /// Where it records its seed, so its seed settings are emptied once
-    /// the seed is done (`seed_record`, RULES.md D3980), if it does.
-    pub seed_record: Option<PathBuf>,
+    /// The directory it records its seed and its drops in, so the
+    /// settings naming each are emptied once it is done (`records`,
+    /// RULES.md D3980, D3981), if it does.
+    pub records: Option<PathBuf>,
 }
 
 /// A range opened.
@@ -180,7 +186,7 @@ struct Ranges {
     node: OnceLock<Database>,
     /// Held while a copy of a range is made, so two are made one at a time.
     copying: Mutex<()>,
-    /// Held while the seed's record is read and written.
+    /// Held while the seed's or the drops' record is read and written.
     recording: Mutex<()>,
     /// Itself, held weakly, so a copy takes on the range it made.
     me: Weak<Ranges>,

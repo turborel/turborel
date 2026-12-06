@@ -81,7 +81,7 @@ fn page_node(
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed: None,
-        seed_record: None,
+        records: None,
     };
     let pages = PageNode::start(&page_db, runtime, store, config).unwrap();
     (page_db, pages, failures)

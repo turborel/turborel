@@ -268,6 +268,9 @@ pub enum Event {
     /// \[EXTENSION\] A page node emptied its seed settings, the seed done,
     /// naming the ranges seeded under them (RULES.md D3980).
     SeedSettingsEmptied(Vec<u64>),
+    /// \[EXTENSION\] A page node emptied its CLUSTER.DROP_RANGES, the drop
+    /// done, naming the ranges dropped (RULES.md D3981).
+    DropSettingsEmptied(Vec<u64>),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -472,6 +475,7 @@ impl Event {
             | Event::Registered { .. }
             | Event::Restored(_)
             | Event::SeedSettingsEmptied(_)
+            | Event::DropSettingsEmptied(_)
             | Event::Listening { .. }
             | Event::Stopping { .. }
             | Event::TlsReloaded { .. }

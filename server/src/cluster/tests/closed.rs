@@ -139,7 +139,7 @@ fn seeding_page_node(
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed: Some(seed),
-        seed_record: None,
+        records: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
 }

@@ -18,9 +18,12 @@
 //! CLUSTER.RANGES kept and CLUSTER.DROP_RANGES dropped. The node's watch
 //! calls it within a tick of a change of either, as SIGHUP sets them from
 //! the configuration file, and again at each tick until every drop is
-//! whole. At each tick after, the watch empties the seed settings once
-//! their seed is done (`emptied.rs`, RULES.md D3980). A range taken on or let go by a call stays so until the settings
-//! change, as the watch acts on a change, not on what it finds.
+//! whole. A drop begun is recorded first and done whole, its range named
+//! or not (`drops.rs`). At each tick after, the watch empties the seed
+//! settings once their seed is done (`emptied.rs`, RULES.md D3980), and
+//! CLUSTER.DROP_RANGES once its drop is (RULES.md D3981). A range taken
+//! on or let go by a call stays so until the settings change, as the
+//! watch acts on a change, not on what it finds.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -175,6 +178,8 @@ impl PageNode {
                 fs.remove_tree(&path)?;
             }
         }
+        #[cfg(test)]
+        super::drops::cut::here(range);
         let whole = client.drop_group()?;
         if whole {
             self.ranges.dropped.lock().unwrap_or_else(PoisonError::into_inner).insert(range);
@@ -211,23 +216,28 @@ impl PageNode {
 
     /// \[EXTENSION\] Brings the ranges kept to what `db`'s settings say, as
     /// the module says: each of CLUSTER.RANGES kept, each of
-    /// CLUSTER.DROP_RANGES dropped, and every other let go. Nothing changes
-    /// if the settings are wrong.
+    /// CLUSTER.DROP_RANGES dropped, with each of a drop begun and not done
+    /// (RULES.md D3981), and every other let go. Nothing changes if the
+    /// settings are wrong.
     ///
     /// Whether every range to drop is dropped whole.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if a setting is malformed, the seed's among them
-    /// (RULES.md D3608), or a range is both kept and dropped; as `keep` and
-    /// `drop_range`.
+    /// (RULES.md D3608), or a range is both kept and dropped; as `keep`,
+    /// `drop_range` and the drops' record.
     pub fn reconcile(&self, db: &Database) -> Result<bool> {
         let kept: BTreeSet<u64> = super::super::kept_ranges(db)?.into_iter().collect();
-        let dropped: BTreeSet<u64> = super::super::dropped_ranges(db)?.into_iter().collect();
+        let named: BTreeSet<u64> = super::super::dropped_ranges(db)?.into_iter().collect();
         let seed = super::super::seed_of(db)?;
-        if let Some(both) = kept.intersection(&dropped).next() {
+        if let Some(both) = kept.intersection(&named).next() {
             return Err(refused(&format!("range {both} is named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both, so neither is taken")));
         }
+        if let Some(both) = kept.intersection(&self.ranges.drops_unfinished()?).next() {
+            return Err(refused(&format!("range {both} is named by CLUSTER.RANGES while its drop is not done, so neither is taken")));
+        }
+        let dropped = self.ranges.drops_begin(named)?;
         let held: BTreeSet<u64> = self.ranges.all().iter().map(|range| range.number).collect();
         for range in held.difference(&kept) {
             self.let_go(*range);
@@ -250,10 +260,12 @@ impl PageNode {
         let (node, telling) = (PageNode { ranges: Arc::clone(&self.ranges), hub: None }, db.clone());
         let tick = self.ranges.config.tick;
         // The ranges named as it starts are kept already, so only a drop
-        // named then is still to do. Taken here, before any call may take on
-        // a range, so the watch never lets one go that a call took on.
+        // named then, or begun before and not done, is still to do. Taken
+        // here, before any call may take on a range, so the watch never
+        // lets one go that a call took on.
         let named = (settings::text(db, RANGES), settings::text(db, DROP_RANGES));
-        let done = Some(named).filter(|(_, dropped)| dropped.trim().is_empty());
+        let none_begun = self.ranges.drops_unfinished()?.is_empty();
+        let done = Some(named).filter(|(_, dropped)| none_begun && dropped.trim().is_empty());
         // Through the thread manager's builder, labeled and given its stack
         // (RULES.md D55, R-SAFE-5).
         let thread = turborel::threads::builder("turborel-pages-watch".to_owned())
@@ -266,7 +278,8 @@ impl PageNode {
     /// The watch's work, as `watch` says. Once the ranges kept are what the
     /// settings say, it empties the seed settings if their seed is done
     /// (`emptied.rs`, RULES.md D3980), so every range made new in the
-    /// same change is taken on under them first.
+    /// same change is taken on under them first, and CLUSTER.DROP_RANGES
+    /// if its drop is (`drops.rs`, RULES.md D3981).
     fn watching(&self, db: &Database, tick: Duration, mut done: Option<(String, String)>) {
         let mut told: Option<String> = None;
         while !self.ranges.stopping() {
@@ -276,7 +289,8 @@ impl PageNode {
             if let Ok(true) = reconciled {
                 done = Some(named);
             }
-            let failed = reconciled.and_then(|_| self.ranges.settle_seed(db)).err();
+            let settled = reconciled.and_then(|_| self.ranges.settle_seed(db));
+            let failed = settled.and_then(|()| self.ranges.settle_drops(db)).err();
             let now = failed.as_ref().map(ToString::to_string);
             if let Some(e) = failed.filter(|_| now != told) {
                 db.tell(&turborel::diagnostics::Event::Failed(e));

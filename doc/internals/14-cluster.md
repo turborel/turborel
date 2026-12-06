@@ -327,7 +327,14 @@ every log node is asked again, and every step of it is harmless twice.
 The node's watch reconciles the map with CLUSTER.RANGES and
 CLUSTER.DROP_RANGES when either changes, and the same holds across a
 start, so a range a start leaves out is let go and only a drop
-named removes one (D3744). A compute node and a follower
+named removes one (D3744). A drop is recorded in the node's directory
+before it begins and once it is whole, as the seed is below, and the
+watch then empties CLUSTER.DROP_RANGES, so a start or a reload giving
+the setting again does not drop a range made since under the same
+number (`cluster/pages/drops.rs`, D3981). A start under a drop done
+empties the setting before the node's settings are taken, and a crash
+mid-drop leaves the record saying it began, so the next start finishes
+the drop whatever the setting says. A compute node and a follower
 ask every log node, every few seconds and whenever their log fails,
 whether one holds their range, and stop once each answers that none
 does (D3605).
@@ -369,8 +376,9 @@ after the emptying, staged and renamed so a crash leaves one whole. A
 start under the settings of a seed done empties them before it takes
 on any range, and a crash during a seed leaves the record saying the
 seed began, so the next start seeds the range anew and empties the
-settings only after. The configuration file sets a seed setting again
-only as its line changes, so a seed done is not set again by a reload.
+settings only after. The configuration file sets a seed setting, or
+CLUSTER.DROP_RANGES, again only as its line changes, so a seed or drop
+done is not set again by a reload.
 
 A follower opens its range as a compute node does, from a pinned
 checkpoint over the page nodes, its log the service's, and never claims

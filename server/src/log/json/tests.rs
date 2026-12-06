@@ -262,10 +262,11 @@ fn a_range_restored_is_a_line_of_json() {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D3980. A page node's seed settings
-/// emptied are a line of JSON at the info level, the event
+/// Verifies: [EXTENSION] RULES.md D40, D3980, D3981. A page node's seed
+/// settings emptied are a line of JSON at the info level, the event
 /// `seed_settings_emptied`, with the ranges seeded under them as numbers,
-/// none as an empty list.
+/// none as an empty list. Its CLUSTER.DROP_RANGES emptied is the event
+/// `drop_settings_emptied`, with the ranges dropped.
 #[test]
 fn seed_settings_emptied_are_a_line_of_json() {
     assert_eq!(
@@ -273,6 +274,10 @@ fn seed_settings_emptied_are_a_line_of_json() {
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"seed_settings_emptied","ranges":[1,3]}"#
     );
     assert!(line(at(0, 0), &Event::SeedSettingsEmptied(Vec::new())).ends_with(r#""ranges":[]}"#));
+    assert_eq!(
+        line(at(0, 0), &Event::DropSettingsEmptied(vec![2])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"drop_settings_emptied","ranges":[2]}"#
+    );
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D1526. An index built is a line of

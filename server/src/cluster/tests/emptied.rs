@@ -18,7 +18,7 @@ use turborel_test_support::database::rows;
 use turborel_test_support::tls::{Pki, pki};
 
 use super::super::logs::LogNode;
-use super::super::pages::{PageNode, PagesConfig, RangeState, seed_held, seed_record};
+use super::super::pages::{PageNode, PagesConfig, RangeState, records, seed_held};
 use super::super::stores::RangeStores;
 use super::super::{kept_ranges, seed_of};
 use super::closed::closed_logs;
@@ -29,11 +29,12 @@ use super::{addresses, configured, eventually, listening_at, log_node, node_port
 use crate::settings::REPLICATION_TLS;
 use crate::settings::cluster::{CLOSED, RANGES, SEED_ARCHIVE, SEED_BACKUP};
 
-/// What a page node tells of its seeds, in order: `restored N` for range
-/// N seeded, `undone` for a seed cut short undone, and `emptied [N, ...]`
-/// for its seed settings emptied.
+/// What a page node tells of its seeds and drops, in order: `restored N`
+/// for range N seeded, `undone` for a seed cut short undone, `emptied [N,
+/// ...]` for its seed settings emptied, and `drops emptied [N, ...]` for
+/// its CLUSTER.DROP_RANGES emptied.
 #[derive(Clone, Default)]
-struct Told(Arc<Mutex<Vec<String>>>);
+pub(super) struct Told(Arc<Mutex<Vec<String>>>);
 
 impl Diagnostics for Told {
     fn event(&self, event: &Event) {
@@ -41,6 +42,8 @@ impl Diagnostics for Told {
             format!("restored {}", done.range)
         } else if let Event::SeedSettingsEmptied(ranges) = event {
             format!("emptied {ranges:?}")
+        } else if let Event::DropSettingsEmptied(ranges) = event {
+            format!("drops emptied {ranges:?}")
         } else if let Event::Failed(e) = event
             && e.msg.contains("seed was cut short")
         {
@@ -54,17 +57,17 @@ impl Diagnostics for Told {
 
 impl Told {
     /// What was told so far.
-    fn now(&self) -> Vec<String> {
+    pub(super) fn now(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
     }
 }
 
 /// Three log nodes, OPEN or CLOSED, the address a page node listens at,
 /// and a database of its own backed up and archived to seed from.
-struct Cluster {
-    scratch: Scratch,
+pub(super) struct Cluster {
+    pub(super) scratch: Scratch,
     runtime: Runtime,
-    logs: Vec<LogNode>,
+    pub(super) logs: Vec<LogNode>,
     nodes: LogNodes,
     listen: String,
     /// The authority of every certificate, if CLOSED.
@@ -75,7 +78,7 @@ struct Cluster {
 
 impl Cluster {
     /// The cluster of `name`, CLOSED if `closed`.
-    fn new(name: &str, closed: bool) -> Cluster {
+    pub(super) fn new(name: &str, closed: bool) -> Cluster {
         let scratch = Scratch::new(name);
         let runtime = crate::runtime::runtime(Some(2)).unwrap();
         let authority = closed.then(|| pki(name));
@@ -94,12 +97,18 @@ impl Cluster {
     /// pages if CLOSED, its settings naming `ranges` and the seed, as
     /// `--set` gives them at each start, and OWNER its owner.
     fn page_db(&self, ranges: &str) -> Database {
+        self.node_db(ranges, true)
+    }
+
+    /// The page node's database as `page_db` makes it, naming the seed
+    /// only if `seeded`.
+    pub(super) fn node_db(&self, ranges: &str, seeded: bool) -> Database {
         let db = match &self.authority {
             Some(authority) => presenting(authority, "pages", &["turborel:role:pages"], CLOSED),
             None => configured(&[(REPLICATION_TLS, "OFF")]),
         };
         db.set_setting(RANGES, &Value::Char(ranges.into())).unwrap();
-        for (name, value) in &self.seed {
+        for (name, value) in self.seed.iter().filter(|_| seeded) {
             db.set_setting(name, &Value::Char(value.as_str().into())).unwrap();
         }
         let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -110,8 +119,8 @@ impl Cluster {
     }
 
     /// A page node started over `db` as `turboreld` starts one, telling
-    /// `told`, its store and its seed's record kept across starts.
-    fn pages(&self, db: &Database, told: &Told) -> PageNode {
+    /// `told`, its store and its records kept across starts.
+    pub(super) fn pages(&self, db: &Database, told: &Told) -> PageNode {
         db.set_diagnostics(Box::new(told.clone())).unwrap();
         let store = DirectoryTarget::new("store", &self.scratch.path("store")).unwrap();
         let config = PagesConfig {
@@ -124,13 +133,18 @@ impl Cluster {
             request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
             cache_bytes: 16 << 20,
             seed: seed_of(db).unwrap(),
-            seed_record: Some(seed_record(&self.scratch.path("pages"))),
+            records: Some(self.records()),
         };
         PageNode::start(db, self.runtime.handle(), Arc::new(RangeStores::new(Arc::new(store), "store")), config).unwrap()
     }
 
+    /// The directory of the page node's records, kept across starts.
+    pub(super) fn records(&self) -> std::path::PathBuf {
+        records(&self.scratch.path("pages"))
+    }
+
     /// Stops the log nodes.
-    fn stop(&self) {
+    pub(super) fn stop(&self) {
         for node in &self.logs {
             node.stop();
         }

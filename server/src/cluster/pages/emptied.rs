@@ -9,7 +9,7 @@
 //!
 //! The seed settings are the node's, given by `--set` or the configuration
 //! file and kept nowhere (RULES.md D57), so a start would give them again.
-//! The node keeps a record of its seed in its directory (`seed_record`),
+//! The node keeps a record of its seed in its directory (`records`),
 //! one line: SEEDING or SEEDED, the seed's fingerprint, and the ranges
 //! seeded under it by commas. The fingerprint is XXH3-64 of the seed's
 //! backup, archive and target, so no location is written beside the
@@ -56,7 +56,7 @@ use super::super::logs::GROUPS_DIR;
 use super::{PagesConfig, Range, RangeSeed, Ranges};
 use crate::settings::cluster::{SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_LSN, SEED_UNTIL_POINT, SEED_UNTIL_TIME};
 
-/// \[EXTENSION\] The record's name in the node's `cluster` directory.
+/// \[EXTENSION\] The record's name in the node's records (`records`).
 const RECORD: &str = "seed";
 /// \[DESIGN\] The name the record is written at before it takes the
 /// record's place.
@@ -69,10 +69,11 @@ const SEEDED: &str = "SEEDED";
 /// The seed settings, emptied together.
 const SETTINGS: [&str; 5] = [SEED_BACKUP, SEED_ARCHIVE, SEED_UNTIL_TIME, SEED_UNTIL_LSN, SEED_UNTIL_POINT];
 
-/// \[EXTENSION\] The path of the seed's record of a page node kept in
-/// `dir`, beside its default store (`store_of`).
-pub fn seed_record(dir: &Path) -> PathBuf {
-    dir.join(GROUPS_DIR).join(RECORD)
+/// \[EXTENSION\] The directory of the records of a page node kept in
+/// `dir`, its seed's and its drops' (`drops.rs`), beside its default
+/// store (`store_of`).
+pub fn records(dir: &Path) -> PathBuf {
+    dir.join(GROUPS_DIR)
 }
 
 /// What a record says: whether its seed is done, the seed's fingerprint,
@@ -150,34 +151,46 @@ fn fingerprint(seed: &RangeSeed) -> u64 {
     xxh3_64(&bytes)
 }
 
-/// The record at `path`, if there is one.
-fn read(path: &Path) -> Result<Option<Recorded>> {
+/// The text of the record at `path`, if there is one, or `wrong` if it is
+/// no text.
+pub(super) fn read_text(path: &Path, wrong: fn(&Path) -> SqlError) -> Result<Option<String>> {
     let fs = OsFileSystem;
     if !fs.exists(path)? {
         return Ok(None);
     }
     let file = fs.open(path, OpenMode::ReadOnly)?;
-    let mut bytes = vec![0; usize::try_from(file.size()?).map_err(|_| malformed(path))?];
+    let mut bytes = vec![0; usize::try_from(file.size()?).map_err(|_| wrong(path))?];
     file.read_exact_at(&mut bytes, 0)?;
-    let text = String::from_utf8(bytes).map_err(|_| malformed(path))?;
-    Recorded::parse(&text).map(Some).ok_or_else(|| malformed(path))
+    String::from_utf8(bytes).map(Some).map_err(|_| wrong(path))
 }
 
-/// Writes `recorded` at `path`, durably, as the module says.
-fn write(path: &Path, recorded: &Recorded) -> Result<()> {
+/// Writes `text` as the record at `path`, durably, through the staged file
+/// `staged` beside it, as the module says.
+pub(super) fn write_text(path: &Path, staged: &str, text: &str) -> Result<()> {
     let fs = OsFileSystem;
-    let dir = path.parent().ok_or_else(|| refused("the seed's record has no directory"))?;
+    let dir = path.parent().ok_or_else(|| refused("a record has no directory"))?;
     fs.create_dir_durably(dir)?;
-    let staged = dir.join(STAGED);
+    let staged = dir.join(staged);
     if fs.exists(&staged)? {
         fs.remove(&staged)?;
     }
     let file = fs.open(&staged, OpenMode::CreateNew)?;
-    file.write_all_at(recorded.text().as_bytes(), 0)?;
+    file.write_all_at(text.as_bytes(), 0)?;
     file.sync(Durability::Full)?;
     drop(file);
     fs.rename(&staged, path)?;
     fs.sync_dir(dir)
+}
+
+/// The seed's record of the node's `records`, if there is one.
+fn read(records: &Path) -> Result<Option<Recorded>> {
+    let path = records.join(RECORD);
+    read_text(&path, malformed)?.map(|text| Recorded::parse(&text).ok_or_else(|| malformed(&path))).transpose()
+}
+
+/// Writes `recorded` as the seed's record of the node's `records`.
+fn write(records: &Path, recorded: &Recorded) -> Result<()> {
+    write_text(&records.join(RECORD), STAGED, &recorded.text())
 }
 
 /// Gives each seed setting of `db` set its default again, as `SET
@@ -196,7 +209,7 @@ fn emptied(db: &Database) -> Result<()> {
 ///
 /// As the record cannot be read; SQLCODE -916 if it is no record.
 pub(super) fn done_before(db: &Database, config: &mut PagesConfig) -> Result<()> {
-    let (Some(path), Some(seed)) = (&config.seed_record, &config.seed) else { return Ok(()) };
+    let (Some(path), Some(seed)) = (&config.records, &config.seed) else { return Ok(()) };
     let print = fingerprint(seed);
     let Some(recorded) = read(path)?.filter(|r| r.done && r.seed == print) else { return Ok(()) };
     config.seed = None;
@@ -214,7 +227,7 @@ impl Ranges {
     /// As the record cannot be read or written; SQLCODE -916 if it is no
     /// record.
     pub(super) fn seed_begins(&self, range: u64, seed: &RangeSeed) -> Result<()> {
-        let Some(path) = &self.config.seed_record else { return Ok(()) };
+        let Some(path) = &self.config.records else { return Ok(()) };
         let _alone = self.recording.lock().unwrap_or_else(PoisonError::into_inner);
         let print = fingerprint(seed);
         let mut ranges = read(path)?.filter(|r| !r.done && r.seed == print).map(|r| r.ranges).unwrap_or_default();
@@ -235,7 +248,7 @@ impl Ranges {
     /// SQLCODE -910 if the seed settings are wrong (RULES.md D3608); as the
     /// record cannot be read or written, or a setting emptied.
     pub(super) fn settle_seed(&self, db: &Database) -> Result<()> {
-        let Some(path) = &self.config.seed_record else { return Ok(()) };
+        let Some(path) = &self.config.records else { return Ok(()) };
         let Some(seed) = super::super::seed_of(db)? else { return Ok(()) };
         let carrying: Vec<Arc<Range>> = self.all().into_iter().filter(|r| r.seed.as_ref() == Some(&seed)).collect();
         if carrying.is_empty() || carrying.iter().any(|r| r.open.get().is_none()) {
@@ -280,20 +293,20 @@ mod tests {
     #[test]
     fn a_seeds_record_reads_back_as_written() {
         let scratch = Scratch::new("pages-seed-record");
-        let path = seed_record(&scratch.path("node"));
+        let path = records(&scratch.path("node"));
         assert_eq!(read(&path).unwrap(), None, "no record yet");
         let seeding = Recorded { done: false, seed: 0xab, ranges: [5, 1].into() };
         write(&path, &seeding).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "SEEDING 00000000000000ab 1,5\n");
+        assert_eq!(std::fs::read_to_string(path.join(RECORD)).unwrap(), "SEEDING 00000000000000ab 1,5\n");
         assert_eq!(read(&path).unwrap(), Some(seeding.clone()));
         let seeded = Recorded { done: true, ..seeding };
         write(&path, &seeded).unwrap();
         assert_eq!(read(&path).unwrap(), Some(seeded));
-        assert!(!path.with_file_name(STAGED).exists(), "no staged file left");
+        assert!(!path.join(STAGED).exists(), "no staged file left");
         for text in ["SEEDING", "DONE 00 1", "SEEDED zz 1", "SEEDED 00 1,x", "SEEDED 00 1 2", ""] {
             assert_eq!(Recorded::parse(text), None, "{text:?}");
         }
-        std::fs::write(&path, "SEEDED").unwrap();
+        std::fs::write(path.join(RECORD), "SEEDED").unwrap();
         assert_eq!(read(&path).unwrap_err().code, Code::Corrupt);
         let one = seed("dir:/b", RecoveryTarget::End);
         let others = [
