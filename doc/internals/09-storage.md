@@ -242,7 +242,9 @@ A crash after it finds the prepared block or the commit block, and the
 copy is made again. So the tables are never ahead of the image they are
 opened by, whatever definitions, loads or index builds came between. At
 most one side file can hold either block, because a batch commits before
-the next is sealed.
+the next is sealed. A batch sealed for a checkpoint that failed before
+its image was recorded is never committed nor sealed over, so no
+checkpoint is taken until the database is opened again.
 
 Each granule has one block of its own in a side file. Its first write
 appends the block, and every later write goes over it in place, whatever
