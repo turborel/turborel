@@ -104,8 +104,8 @@ fn change(rng: &mut Rng, s: &Session) {
 /// shared sums of a value and a constant among them, give of the column
 /// store by its groups' sums what a scan row by row and the row store
 /// give. They do so to the session whose changes are not yet committed,
-/// and to another, whose snapshot was taken before them, which still sees
-/// what it saw, and once they are committed, to a third. A group of the
+/// and to another at REPEATABLE READ, whose snapshot was taken before
+/// them, which still sees what it saw, and once they are committed, to a third. A group of the
 /// greatest NUMERIC(38) values, whose sum passes 128 bits, is read.
 #[test]
 fn sums_by_summaries_are_the_scans_over_random_tables() {
@@ -114,6 +114,7 @@ fn sums_by_summaries_are_the_scans_over_random_tables() {
     let mut rng = Rng::new(4020);
     for round in 0..10 {
         let older = db.session("A");
+        exec(&older, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
         let seen = alike(&older, SUMMED, "an older snapshot");
         for _ in 0..=rng.below(3) {
             change(&mut rng, &a);
