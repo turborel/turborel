@@ -145,20 +145,13 @@ fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
     json.number("at", at);
 }
 
-/// `event`'s kind and fields, written to `json`.
-/// The fields of `index_unfollowed`, the index and the log position of
-/// the change it no longer follows.
-fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
-    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-    json.number("at", at);
-}
-
 /// The fields of `connections_over_memory`, the logins refused, the bytes
 /// charged and the budget (RULES.md D3910).
 fn over_memory(json: &mut Json, [refused, charged, budget]: [u64; 3]) {
     counts(json, "connections_over_memory", &[("refused", refused), ("charged", charged), ("budget", budget)]);
 }
 
+/// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
         Event::Opened(how) => opened(json, how),
