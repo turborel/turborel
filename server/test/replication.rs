@@ -134,6 +134,18 @@ impl Node {
     }
 }
 
+/// Makes on `db` the schema `sql` makes, authorized to `name`, unless it
+/// is there already. A step `on_primary` retries may have committed it on
+/// an earlier try, before its node lost its service and the try was
+/// refused, and making it again would be refused as a schema that exists.
+pub(crate) fn schema_once(db: &Database, name: &str, sql: &str) -> Result<(), Code> {
+    let made = format!("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{name}' AND SCHEMA_OWNER = '{name}'");
+    if rows(&db.session(name), &made)?.is_empty() {
+        db.schema(sql).map_err(|e| e.code)?;
+    }
+    Ok(())
+}
+
 /// The node of `nodes` serving as primary, once one does and its writes
 /// commit, a schema of `name` and a number made there.
 pub(crate) fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
@@ -225,8 +237,11 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").map_err(|e| e.code)?;
+        schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)")?;
         let s = db.session("Y");
+        if !rows(&s, "SELECT K FROM T")?.is_empty() {
+            return Ok(());
+        }
         s.run("INSERT INTO T VALUES (1), (2)").map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
@@ -347,9 +362,7 @@ fn nodes_are_added_and_removed_by_reconfiguration() {
     // Under load a backup may miss its primary's heartbeats and another
     // node serve, so each change goes to whichever node serves as it is
     // made.
-    on_primary(&nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").map(drop).map_err(|e| e.code)
-    });
+    on_primary(&nodes, |db| schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     on_primary(&nodes, |db| {
         let s = db.session("Y");
         s.run("INSERT INTO T VALUES (1), (2)").map_err(|e| e.code)?;

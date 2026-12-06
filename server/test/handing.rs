@@ -12,7 +12,7 @@ use turborel_client::connection::{self, Connection, Trust};
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 
 use crate::common::{Running, Scratch};
-use crate::replication::{Node, eventually, on_primary, ports, primary, start, start_with};
+use crate::replication::{Node, eventually, on_primary, ports, primary, schema_once, start, start_with};
 
 /// Node `node`'s member number.
 fn me(node: &Node) -> u32 {
@@ -38,9 +38,7 @@ fn owned(nodes: &[Node]) {
     let first = primary(nodes, "X");
     first.db.create_user("OWNER", b"x").unwrap();
     first.db.set_owner("OWNER").unwrap();
-    on_primary(nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").map(drop).map_err(|e| e.code)
-    });
+    on_primary(nodes, |db| schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     insert(nodes, 1);
 }
 
