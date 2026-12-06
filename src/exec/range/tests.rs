@@ -181,8 +181,8 @@ fn distinct_over_a_range_is_read_as_its_plan_reads() {
     assert!(range.holds());
     assert!(range.rows(&at, None).unwrap().is_none(), "more rows than it holds");
     assert_eq!(range.run(&at, &mut |_| Ok(true)).unwrap(), super::Ran::Unread, "the executor's from then on");
-    let (st, plan) = distinct(&a, sorted[2], true);
-    assert!(!RangeRead::of(&plan, &st).unwrap().holds(), "streamed over a range in its order, it holds nothing");
+    let (alike_st, alike) = distinct(&a, sorted[2], true);
+    assert!(!RangeRead::of(&alike, &alike_st).unwrap().holds(), "streamed over a range in its order, it holds nothing");
 }
 
 /// Verifies: [DESIGN] RULES.md D930. A direct read asked for its first
