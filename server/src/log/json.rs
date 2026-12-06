@@ -121,12 +121,6 @@ fn user_changed(json: &mut Json, name: &str, dropped: bool) {
     json.raw("dropped", if dropped { "true" } else { "false" });
 }
 
-/// An index no longer followed from log position `at`, written to `json`.
-fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
-    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-    json.number("at", at);
-}
-
 /// \[EXTENSION\] The TLS files taken again, the chain's file and the
 /// digest of the authorities taken (RULES.md D3525), written to `json`.
 fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
