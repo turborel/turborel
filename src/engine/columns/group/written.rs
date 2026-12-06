@@ -148,7 +148,7 @@ impl Group {
             return Self::write_records(pages, types, (ids, &records), (order, bloom, named));
         }
         let mut written = Vec::new();
-        let made = Self::write_each(pages, types, ids, (order, bloom, named), column, &mut written);
+        let made = Self::write_each(pages, types, ids, (order, bloom, named), (column, &mut written));
         if made.is_err() {
             pages.free(&written);
         }
@@ -161,8 +161,7 @@ impl Group {
         types: &[DataType],
         ids: &[RowId],
         (order, bloom, named): (&[usize], &[usize], &[usize]),
-        column: &mut dyn FnMut(usize) -> Result<Records>,
-        written: &mut Vec<PageId>,
+        (column, written): (&mut dyn FnMut(usize) -> Result<Records>, &mut Vec<PageId>),
     ) -> Result<Group> {
         let (id_runs, by_id) = (write_ids(pages, ids, written)?, write_by_id(pages, ids, written)?);
         let mut parts = Parts::default();
@@ -248,8 +247,8 @@ fn column_written<S: Seal, C: Column>(
     (bloom, named): (&[usize], &[usize]),
     written: &mut Vec<PageId>,
 ) -> Result<Written> {
+    let mut zones = vec![write_column(pages, t, (f, v, bloom.contains(&c)), written)?];
     let (t, f, v) = (std::slice::from_ref(t), std::slice::from_ref(f), std::slice::from_ref(v));
-    let mut zones = vec![write_column(pages, &t[0], (&f[0], &v[0], bloom.contains(&c)), written)?];
     tabled(f, &mut zones);
     let edges = imprints::put_all(pages, (t, v), &mut zones, written)?.pop().unwrap_or_default();
     let sketched: &[usize] = if named.contains(&c) { &[0] } else { &[] };

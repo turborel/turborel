@@ -44,17 +44,19 @@ use super::Entry;
 use super::records::group_by_column;
 use crate::disk::pager::PageId;
 use crate::engine::columns::group::sink::Sink;
-use crate::engine::columns::group::{Pages, Placed, Summary};
+use crate::engine::columns::group::{Group, Pages, Placed, Summary};
 use crate::engine::columns::prepared::Prepared;
 use crate::engine::columns::scan::values;
 use crate::engine::rows::RowTable;
 use crate::engine::rows::corrupt;
 use crate::engine::rows::options::Columns;
+use crate::engine::rows::sealing::Sealing;
 use crate::engine::rows::version::{Maker, Version};
 use crate::error::Result;
 use crate::storage::lanes::{Records, set_null};
 use crate::storage::{Row, RowId};
 use crate::txn::Timestamp;
+use crate::value::DataType;
 
 /// A run merged, the entry of its group, with its pages if on the table's,
 /// if any row is left, and the tree's entries folded into it.
@@ -176,28 +178,7 @@ impl RowTable {
         }
         let ids: Vec<RowId> = places.iter().map(|&(id, _)| id).collect();
         let mut prepared = Prepared::default();
-        let mut column = |c: usize| {
-            let t = types.get(c).ok_or_else(|| corrupt("a merged column is not one of the table's"))?;
-            let mut read = Vec::with_capacity(olds.len());
-            for (old, pages) in &olds {
-                // A group's chunks are its own, so none held of the one before is read for it.
-                prepared.clear();
-                read.push(values(old, (pages, &mut prepared), (c, t), (0, old.rows))?);
-            }
-            let mut out = Records { bytes: Vec::new(), ends: Vec::with_capacity(places.len()), nulls: vec![0; places.len().div_ceil(8)] };
-            for (n, (id, place)) in places.iter().enumerate() {
-                let value = match *place {
-                    Place::Group(g, r) => read.get(g).and_then(|v| v.get(r)),
-                    Place::Tree => newest.get(id).and_then(Option::as_ref).and_then(|row| row.get(c)),
-                };
-                match value.filter(|v| !v.is_null()) {
-                    Some(v) => t.kind().encode_record_into(v, t, &mut out.bytes)?,
-                    None => set_null(&mut out.nulls, n),
-                }
-                out.ends.push(u32::try_from(out.bytes.len()).map_err(|_| corrupt("a merged column passes the octets a column holds"))?);
-            }
-            Ok(out)
-        };
+        let mut column = |c: usize| merged_column((c, types), (&olds, &places, &newest), &mut prepared);
         Ok((Some(self.merged_out(ids, &mut column, columns)?), folded))
     }
 
@@ -237,6 +218,36 @@ impl RowTable {
         self.headers.put(entry.header_key(), &entry.slot, &Arc::new(group));
         Ok((entry, Vec::new()))
     }
+}
+
+/// The records of column `c` of `types` of a run, its groups `olds` with
+/// their pages, each row at its place in `places`, those of the tree in
+/// their newest state `newest`. Each group is read with no chunk held of
+/// the one before, as its chunks are its own.
+fn merged_column(
+    (c, types): (usize, &[DataType]),
+    (olds, places, newest): (&[(Arc<Group>, Pages<'_, Sealing>)], &[(RowId, Place)], &BTreeMap<RowId, Option<Row>>),
+    prepared: &mut Prepared,
+) -> Result<Records> {
+    let t = types.get(c).ok_or_else(|| corrupt("a merged column is not one of the table's"))?;
+    let mut read = Vec::with_capacity(olds.len());
+    for (old, pages) in olds {
+        prepared.clear();
+        read.push(values(old, (pages, &mut *prepared), (c, t), (0, old.rows))?);
+    }
+    let mut out = Records { bytes: Vec::new(), ends: Vec::with_capacity(places.len()), nulls: vec![0; places.len().div_ceil(8)] };
+    for (n, (id, place)) in places.iter().enumerate() {
+        let value = match *place {
+            Place::Group(g, r) => read.get(g).and_then(|v| v.get(r)),
+            Place::Tree => newest.get(id).and_then(Option::as_ref).and_then(|row| row.get(c)),
+        };
+        match value.filter(|v| !v.is_null()) {
+            Some(v) => t.kind().encode_record_into(v, t, &mut out.bytes)?,
+            None => set_null(&mut out.nulls, n),
+        }
+        out.ends.push(u32::try_from(out.bytes.len()).map_err(|_| corrupt("a merged column passes the octets a column holds"))?);
+    }
+    Ok(out)
 }
 
 /// Where a merged row's values are, the place of a group of the run and
