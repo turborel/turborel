@@ -63,7 +63,9 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
     let waiting: Vec<_> = waiters
         .into_iter()
         .zip(1..)
-        .map(|(mut c, n)| thread::spawn(move || c.query(&change(n)).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode)))
+        .map(|(mut c, n)| {
+            thread::spawn(move || c.query(&change(n)).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode))
+        })
         .collect();
     let all = WAITERS.to_string();
     let together = until(|| waiting_on(&db, "OWNER", "LOCK") == all);

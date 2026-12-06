@@ -116,8 +116,7 @@ the threads the bounded workers need (D768).
 A commit waiting for the log's sync runs nothing and holds no lock, so
 its worker gives its permit up for the wait and takes it again after
 (D3830). A statement waiting for a lock gives it up too, as does one
-waiting for the sync of a commit it read before that was durable
-(D3832). The engine tells the thread as such a wait begins and ends,
+waiting for the sync of a commit it read while not yet durable (D3832). The engine tells the thread as such a wait begins and ends,
 the outermost of waits within each other alone, and the thread
 keeps the request's hold where those calls reach it. Without this the
 commits that wait for one sync could be no more than the workers, and
