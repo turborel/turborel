@@ -385,6 +385,8 @@ mod tests {
     /// rounded up, though fewer than the limit are held in all. One bound
     /// to the other processor, or to none, takes one still, up to the
     /// limit. A processor the limit does not know is counted in all alone.
+    /// The shares, rounded up, sum past the limit, and the limit still
+    /// holds over all.
     #[test]
     fn a_bound_thread_takes_under_its_processors_share() {
         let (limit, most) = over_two(5);
@@ -393,7 +395,9 @@ mod tests {
         assert!(limit.try_take_on(most, Some(0)).is_none(), "its share held, with room in all");
         let other = (limit.try_take_on(most, Some(1)), limit.try_take_on(most, Some(7)));
         assert!(other.0.is_some() && other.1.is_some(), "the other processor's, and one unknown");
-        assert!(limit.try_take_on(most, Some(1)).is_none(), "the limit held in all");
+        assert!(limit.try_take_on(most, Some(1)).is_none(), "the limit held in all, its share not");
+        assert!(limit.try_take_on(most, None).is_none(), "the limit binds threads free to move too");
+        assert_eq!(limit.held(), most, "the shares sum to six, past the limit of five");
         drop(first);
         assert_eq!(limit.held(), 2);
         assert!(limit.try_take_on(most, Some(0)).is_some());

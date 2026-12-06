@@ -47712,7 +47712,10 @@ cores.rs`). A thread bound to one processor alone takes a permit only
 while fewer than its processor's share are held by threads bound there,
 and fewer than the limit in all. One given back by a thread bound to a
 processor wakes a waiter bound to it if one waits, and else any waiter,
-as before. A waiter bound to a processor waits for either. So each
+as before. A waiter bound to a processor waits for either. The shares,
+rounded up, may sum past the limit, so the limit holds over every
+permit, bound or not. No more than SERVER.WORKERS are held at once, and
+no more than its share by threads bound to one processor. So each
 processor runs as many statements as its share whatever the order its
 requests came in, and a permit it gives back goes to the requests that
 can use it. A thread free to move is held to the count of all alone,
