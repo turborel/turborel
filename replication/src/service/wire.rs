@@ -438,6 +438,8 @@ impl Request {
             kinds::SIZE => Request::Size { group, name: r.str()? },
             kinds::CREATE_AT => Request::CreateAt { group, base: Lsn(r.u64()?) },
             kinds::DROP => Request::Drop { group },
+            kinds::FOLLOW => Request::Follow { group, holder: r.u64()?, address: r.str()? },
+            kinds::FOLLOWERS => Request::Followers { group, nonce: r.u64()? },
             kinds::COPY => Request::Copy { group, to: r.u64()?, point: point(&mut r)? },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
