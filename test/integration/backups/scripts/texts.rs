@@ -238,3 +238,44 @@ fn an_xml_schema_of_line_ends_is_made_again() {
     let registered = |d: &Database| texts_of(d, "").into_iter().filter(|s| s.starts_with("CREATE XML SCHEMA")).collect::<Vec<_>>();
     assert_eq!(registered(&db), registered(&copy));
 }
+
+/// What the typed views read, made in a database and its copy alike. A
+/// referenceable table S.PEOPLE of S.PERSON, the types S.VLINK and its
+/// subtype S.VLINK2 of attributes of REF(S.PERSON), and the tables the
+/// views read.
+const TYPED: [&str; 8] = [
+    "CREATE SCHEMA S",
+    "CREATE TYPE S.PERSON AS (K INTEGER, NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
+    "CREATE TABLE S.PEOPLE OF S.PERSON (REF IS ID SYSTEM GENERATED, K WITH OPTIONS UNIQUE)",
+    "CREATE TYPE S.VLINK AS (TARGET REF(S.PERSON), N INTEGER) NOT FINAL REF USING INTEGER",
+    "CREATE TYPE S.VLINK2 UNDER S.VLINK AS (OTHER REF(S.PERSON)) NOT FINAL",
+    "CREATE TABLE S.LINKS (K INTEGER PRIMARY KEY, TARGET REF(S.PERSON), N INTEGER)",
+    "CREATE TABLE S.LINKS2 (K INTEGER PRIMARY KEY, TARGET REF(S.PERSON), N INTEGER, OTHER REF(S.PERSON))",
+    "COMMIT",
+];
+
+/// Verifies: [EXTENSION] RULES.md D4174, [ISO/IEC 9075-2:2023 §11.32
+/// SR23u]. A referenceable view is made again of its type, its
+/// self-referencing column and the scope of its column of a reference
+/// type, and its subview of its superview and the scope of the column of
+/// its type's own attribute alone, as the superview's is inherited.
+#[test]
+fn typed_views_and_their_scopes_are_made_again() {
+    let db = owned();
+    run(&db, &TYPED);
+    run(
+        &db,
+        &[
+            "CREATE VIEW S.VL OF S.VLINK (REF IS LID USER GENERATED, TARGET WITH OPTIONS SCOPE S.PEOPLE) \
+             AS SELECT CAST(K AS REF(S.VLINK)), TARGET, N FROM S.LINKS",
+            "CREATE VIEW S.VL2 OF S.VLINK2 UNDER S.VL (OTHER WITH OPTIONS SCOPE S.PEOPLE) \
+             AS SELECT CAST(K AS REF(S.VLINK2)), TARGET, N, OTHER FROM S.LINKS2",
+            "COMMIT",
+        ],
+    );
+    let statements = texts_of(&db, "");
+    let sub = statements.iter().find(|s| s.starts_with("CREATE VIEW S.VL2")).expect("the subview is scripted");
+    assert!(sub.contains("UNDER S.VL (OTHER WITH OPTIONS SCOPE S.PEOPLE)") && !sub.contains("TARGET WITH"), "{sub}");
+    let copy = copied(&db, &TYPED, "");
+    same(&db, &copy, &[OWNER]);
+}
