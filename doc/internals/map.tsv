@@ -964,6 +964,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
 12-replication	decision	D926	6bf8a12bf4914104	
+12-replication	decision	D4140	0000000000000000	
+12-replication	decision	D4141	0000000000000000	
+12-replication	decision	D4142	0000000000000000	
+12-replication	decision	D4143	0000000000000000	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
 12-replication	item	replication/src/transfer.rs#StateTransfer	79573a7749725ba1	
