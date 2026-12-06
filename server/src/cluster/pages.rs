@@ -87,6 +87,7 @@ pub(crate) use copied::cut as copy_cut;
 pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
 pub use emptied::records;
+pub(crate) use copied::floor_of;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use restored::cut as restore_cut;
@@ -585,17 +586,6 @@ fn follow(range: &Range, open: &Open, keep: u64) -> Result<bool> {
         open.floor.store(floor, Ordering::Release);
     }
     Ok(any)
-}
-
-/// The floor of a range whose store keeps checkpoints `held` and whose
-/// keep is `keep` seconds: the start of the oldest taken within the keep
-/// of the newest, so a checkpoint kept past it only for a copy holds no
-/// record on the log nodes, as the copy needs none (RULES.md D3734). Zero
-/// if none is kept.
-pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
-    let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
-    let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
-    held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
 }
 
 /// The checkpoints of range `range` its store keeps, as `open` holds it.
