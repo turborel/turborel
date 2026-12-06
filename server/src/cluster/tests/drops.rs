@@ -36,6 +36,12 @@ impl Cluster {
     fn stored(&self, range: u64) -> bool {
         named_under(&self.scratch.path("store"), &format!("range{range}"))
     }
+
+    /// Whether the store keeps a directory of range `range`, as a `dir:`
+    /// store keeps one for its objects.
+    fn spaced(&self, range: u64) -> bool {
+        self.scratch.path("store").join("turborel").join(format!("range{range}")).exists()
+    }
 }
 
 /// The page node's database as it starts, naming `ranges` kept and
@@ -66,6 +72,7 @@ fn dropped_then_made_new(name: &str, closed: bool, first: u64) {
     db.set_setting(DROP_RANGES, &Value::Char(two.to_string().into())).unwrap();
     assert!(drops_emptied(&db, &told, &[two]), "emptied once dropped: {:?}", told.now());
     assert!(c.held(two, false) && !c.stored(two), "range {two} is dropped whole before");
+    assert!(!c.spaced(two), "its directories gone from the store too");
     db.set_setting(RANGES, &Value::Char(both.as_str().into())).unwrap();
     assert!(eventually(|| pages.replayed(two).is_some()), "range {two} is made new: {:?}", pages.failure(two));
     std::thread::sleep(TICK.saturating_mul(10));
@@ -86,10 +93,11 @@ fn dropped_then_made_new(name: &str, closed: bool, first: u64) {
     c.stop();
 }
 
-/// Verifies: [EXTENSION] RULES.md D3603, D3981. A page node keeping two
-/// ranges drops the second as CLUSTER.DROP_RANGES names it, and once its
-/// group is gone from every log node and its pages from the store it
-/// empties the setting and tells `drop_settings_emptied` naming it.
+/// Verifies: [EXTENSION] RULES.md D3603, D3981, D4090. A page node
+/// keeping two ranges drops the second as CLUSTER.DROP_RANGES names it,
+/// and once its group is gone from every log node and its pages from the
+/// store it empties the setting and tells `drop_settings_emptied` naming
+/// it. The directories the store kept for its pages are gone with them.
 /// Named in CLUSTER.RANGES again, the range is made new and not dropped.
 /// Started again with CLUSTER.DROP_RANGES naming it, as `--set` or its
 /// configuration file gives it at each start, the node finds in its
@@ -99,7 +107,7 @@ fn dropped_then_made_new(name: &str, closed: bool, first: u64) {
 ///
 /// Regression test (R-TEST-7). The setting kept its value after the drop,
 /// so a start dropped the range again, or refused a range made new since
-/// under its number.
+/// under its number, and the store kept the range's directories, empty.
 #[test]
 fn a_drop_done_is_emptied_and_no_start_drops_again() {
     dropped_then_made_new("drops_done", false, 101);

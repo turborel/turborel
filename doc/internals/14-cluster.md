@@ -470,7 +470,11 @@ memory, so its store target hands a copy whose directory is a range's
 to the page node by the service request COPY, naming the range, the
 copy's number and its point (`cluster/pages_target.rs`), and refuses
 any other as before, as it would be lost with the node. The hub checks the certificate's binding of
-both ranges. The page node makes the copy in its store as a store copy
+both ranges, and on a closed node the range copied alone, since the
+copy derives the new range from authority the writer holds and gives it
+no right over the new one (`Admission::derives`, D4080). The page node
+takes the copy only as a range it neither keeps, names nor drops,
+checked under the lock each copy holds until it names the range. The page node makes the copy in its store as a store copy
 is made, a descriptor and a first manifest that share the range's
 checkpoint, pinned by the range's manifest (`cluster/pages/copied.rs`).
 It first learns the range's commit from the log nodes, so the log the
@@ -484,8 +488,11 @@ checkpoint, while it keeps the records the opening wrote in memory
 (`Database::settle_copy_kept`, D3731). The copy's first manifest names
 none of the parent's member file, which is the node's own, so the copy
 is opened alone though its parent follows a group. The group is made just before
-them, and the page node claims it and appends them at their own
-positions, as for a seed (D3601). The copy's space is marked from the
+them, only if no log node holds it, and the page node claims it and
+appends them at their own positions, as for a seed (D3601). The claim
+must be the group's first, which the log nodes order, so a copy that
+fails drops the group only if it took that claim and otherwise leaves
+it to the copy that made it (D4081). The copy's space is marked from the
 first step to the last, as a restore's is (D3591), so a copy cut short
 is opened by no node, and the next asking for it drops its group and
 removes its space, through the parent's file system so the pin goes
