@@ -30702,14 +30702,18 @@ An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
 If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
-refusal says nothing of the password. A login accepted needs no such
-check, its session refused as of an earlier service (D1413) or of a user
-dropped (D43).
+refusal says nothing of the password. A login accepted is asked the
+same once its session is refused as of an earlier service (D1413). The
+reopen may fall after the session was made, and a session of an earlier
+service alone reads as a connection lost (08006), which a client does not
+wait out as it waits out a reopen. So that login too is rejected with
+08T02. A session of a user dropped is refused as D43 says.
 
 The test begins a login on a following database, opens it again in
 place, and finds the login rejected with 08T02, and one begun after it
-taken, the user there. A mutation lets a login begun before a reopen
-through.
+taken, the user there. Another opens it again in place as a login's
+session is made, and finds that login rejected with 08T02 too. A
+mutation lets a login begun before a reopen through.
 
 #### D1429. A replica whose journal failed is started again in place from its files
 
@@ -41794,9 +41798,16 @@ below the range the system gives on Linux (32768), macOS and Windows
 (49152), where no choice of the system lands. Each is held by listeners
 on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
 IPv6 loopback, until its member is about to listen there, which lets it
-go (`release`). A process tries them from a place of its own, its number
-spreading 97 places 120 ports apart, and never gives a port twice, so no
-other test of the process nor another test process takes it meanwhile.
+go (`release`). The range is cut into 100 places of 120 ports. A process
+claims a place by holding its first port for as long as it lives, and
+gives ports only from places it claimed, never one twice, so no other
+test of the process nor another test process takes one meanwhile, nor
+after its member let it go. A process tries places from one its number
+gives first. Places were once only spread by that number, which two
+processes could share, and a member stopped and started again on its
+port found it taken by the other process's next ports, "Address already
+in use". A claim held by a listener ends with its process, and so
+leaves nothing behind.
 The server's, the command-line client's and `turboreld`'s tests share
 it, where the first two had copies of their own that held 127.0.0.1
 alone. Handing each member the listener the test holds would need a way
@@ -41811,6 +41822,13 @@ in use" as it did. A compute node or a log node killed and started again
 on its port could lose it so too, free in the system's range while it
 was down and clients of the cluster connected. They now take their ports
 from the same place, each let go as its node is about to listen there.
+
+`turboreld`'s tests let a member's port go as the configuration that
+starts it is made (`release_own`), not as its command line is made. Let
+go there, a port was free for as long as a test took to reach its
+member's start, which under load was seconds, and another test process
+took it. A database made a member in place lets its port go just before
+the change of members that makes it listen there.
 
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 

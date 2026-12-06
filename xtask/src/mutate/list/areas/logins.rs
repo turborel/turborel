@@ -6,7 +6,7 @@ use super::super::{Mutation, Package};
 
 /// A login during a reopen rejected as a connection, taken away in the
 /// core and in the server's wiring of it.
-pub const LOGINS: [Mutation; 3] = [
+pub const LOGINS: [Mutation; 4] = [
     Mutation {
         name: "login-across-a-reopen-let-through",
         package: Package::Core,
@@ -35,6 +35,19 @@ pub const LOGINS: [Mutation; 3] = [
         original: "    let opened = db.login_service()?;\n",
         replacement: "    let opened = db.login_service()?.wrapping_add(1);\n",
         integration: &["reopened::rejected_across_reopens_by_change_user"],
+        unit: &[],
+    },
+    Mutation {
+        name: "login-session-across-a-reopen-lost",
+        package: Package::Server,
+        breaks: "a login whose session was made before its database was opened again in place is rejected as a connection lost",
+        file: "server/src/native.rs",
+        original: "    db.refuse_reopened_since(opened)?;\n    session.check_service()\n}",
+        replacement: "    session.check_service()\n}",
+        integration: &[
+            "reopened::a_login_whose_session_was_made_before_a_reopen_is_rejected_by_hello",
+            "reopened::a_login_whose_session_was_made_before_a_reopen_is_rejected_by_change_user",
+        ],
         unit: &[],
     },
 ];
