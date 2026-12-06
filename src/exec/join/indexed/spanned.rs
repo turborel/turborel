@@ -21,6 +21,7 @@ use crate::span::keys::Keyed;
 use crate::span::queued::{Route, route};
 use crate::storage::Row;
 use crate::txn::TxId;
+use crate::value::CompOp;
 
 /// An outer row, and of a key another range holds, the row found there,
 /// none if none was. It is probed here if it has no such key.
@@ -68,9 +69,14 @@ impl Remote {
 
     /// The key `bound`, a probe bound of an outer row, reads, and its
     /// values, if it is of the whole primary key and another range holds
-    /// it.
+    /// it. A key of one column is bound as a comparison for equality
+    /// (`JoinProbe::bind`), one of more as a prefix.
     fn remote_key(&self, bound: Option<Probe>) -> Result<Option<Asked>> {
-        let Some(Probe::Prefix { equal, then: None }) = bound else { return Ok(None) };
+        let equal = match bound {
+            Some(Probe::Prefix { equal, then: None }) => equal,
+            Some(Probe::Compare { op: CompOp::Eq, value }) => vec![value],
+            _ => return Ok(None),
+        };
         if equal.len() != self.width {
             return Ok(None);
         }
