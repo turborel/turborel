@@ -220,13 +220,17 @@ impl RowTable {
     }
 }
 
+/// A run read, its groups with their pages, where each of its rows is,
+/// and the tree's rows in their newest state.
+type Sources<'a, 'p> = (&'a [(Arc<Group>, Pages<'p, Sealing>)], &'a [(RowId, Place)], &'a BTreeMap<RowId, Option<Row>>);
+
 /// The records of column `c` of `types` of a run, its groups `olds` with
 /// their pages, each row at its place in `places`, those of the tree in
 /// their newest state `newest`. Each group is read with no chunk held of
 /// the one before, as its chunks are its own.
 fn merged_column(
     (c, types): (usize, &[DataType]),
-    (olds, places, newest): (&[(Arc<Group>, Pages<'_, Sealing>)], &[(RowId, Place)], &BTreeMap<RowId, Option<Row>>),
+    (olds, places, newest): Sources<'_, '_>,
     prepared: &mut Prepared,
 ) -> Result<Records> {
     let t = types.get(c).ok_or_else(|| corrupt("a merged column is not one of the table's"))?;
