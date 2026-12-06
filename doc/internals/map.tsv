@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	ba658de0359ae1cc	
+08-log	chapter	-	be46bc94707537e7	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -543,7 +543,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
-08-log	decision	D4040	36ea8a76b32c5096	
+08-log	decision	D4040	c2010ee3671662a7	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -568,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	bc2c8c055d7b523c	
+09-storage	chapter	-	668cb5cf8ed3ae24	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -630,7 +630,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
 09-storage	decision	D3926	0b4c25282878e69b	
-09-storage	decision	D4040	36ea8a76b32c5096	
+09-storage	decision	D4040	c2010ee3671662a7	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -952,7 +952,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3921	e78a4840494ea24e	
 12-replication	decision	D3926	0b4c25282878e69b	
 12-replication	decision	D3928	728aee65388f6c5c	
-12-replication	decision	D4040	36ea8a76b32c5096	
+12-replication	decision	D4040	c2010ee3671662a7	a checkpoint failing before its image is the log and storage chapters' matter; a follower records its images as any database does
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
