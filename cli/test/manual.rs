@@ -29,6 +29,7 @@ mod operating;
 mod partitioning;
 mod privileges;
 mod queries;
+mod ranges;
 mod replication;
 mod routines;
 mod spreading;

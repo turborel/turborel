@@ -189,9 +189,51 @@ within that time.
 
 A range is a database of its own, written by one compute node (D3108).
 Nothing on a single range's path differs from a database alone, so a
-transaction within one range commits as chapter 7 describes. Routing a
-key to its range, and connecting to that range's writer, are the
-client's (`turborel_client::ranges`).
+transaction within one range commits as chapter 7 describes.
+
+A connection reaches its range's writer through any compute node
+(D3610). A Hello that asks for the capability `range` names the range in
+its attribute `range`. A node that does not write that range asks the
+log nodes for the range's claim and refuses the connection with SQLSTATE
+08T03 before sign-in, the claim's leader, the writer's CLUSTER.ADDRESS,
+its detail (D3611). The client connects there. The node never carries
+the session on, since the range's users and the channel binding of its
+sign-in are the writer's.
+
+A compute node or a follower whose range keeps a row in a table BOUNDS
+of any schema refuses, before sign-in, a Hello that does not ask for
+`range`, with SQLSTATE 08T04 (D3619). Such a client reads no bounds and
+would write keys the range gave away. The node reads its catalog and
+the table's count of rows, so no format changes for it.
+
+A key reaches its range by the ranges' bounds (D3612, D3613). A range
+keeps one row in BOUNDS of the client's schema, its state, its lowest
+key, the key past its last, its neighbors below and above, and the
+peer of a move. Each step reads that row inside its own SERIALIZABLE
+transaction, so certification orders every step against every change
+of the bounds. A step on a key the range does not hold runs nothing and
+answers the range toward the key and the bounds the range holds, and
+the client learns them. A range that keeps no row in BOUNDS holds what its
+client's route sends it, as before bounds.
+
+A split of a range at a key (D3614) marks the target INCOMING, ends the
+source at the key with the target above it, copies the source's rows
+from the key up to the target a batch at a time, each batch removing
+rows of the same keys first, marks the target SERVING, removes the
+moved rows from the source, and tells the range above the source that
+the target is the range below it. A merge of a range into the one below it
+(D3615) marks it MERGING, copies its rows and its records to the range
+below, widens the range below over its keys, marks it FORWARDED, and
+removes its rows and records. Each step sets the bounds only if they are
+still those read, so a move run again after a failure takes up where it
+stopped. A step that conflicts with a transaction that read the
+bounds is run again by the move itself, for as long as a held step is
+asked again (D3614). A key ends at the source the moment the source is narrowed,
+and the target serves nothing until its copy is done, so a step on a
+moving key is held back by the target (D3616) and no key is served by
+two ranges. A forwarded range sends every step, a record's among them,
+to the range it merged into, and is never given keys again, since an
+intent may name it as its anchor (D3617).
 
 A transaction over several ranges is run by its client, by timestamps,
 intents and one range's record of its outcome (D3109). It takes a timestamp from the client's hybrid

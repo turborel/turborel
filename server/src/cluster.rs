@@ -28,7 +28,9 @@
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. A transaction over ranges is coordinated by its
-//! client (`turborel_client::ranges`, RULES.md D3108).
+//! client (`turborel_client::ranges`, RULES.md D3108). Any node sends a
+//! client naming a range to the range's writer (`cluster/routing.rs`,
+//! RULES.md D3610).
 //!
 //! Each node shows what it knows of the cluster in INFORMATION_SCHEMA's
 //! views CLUSTER_NODES and CLUSTER_RANGES, and a log node in
@@ -57,6 +59,7 @@ pub mod logs;
 pub mod pages;
 pub mod pages_target;
 pub mod roles;
+pub mod routing;
 mod seeding;
 pub mod service_log;
 pub mod shown;

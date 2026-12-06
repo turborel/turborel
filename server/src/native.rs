@@ -47,7 +47,9 @@
 //! serves (RULES.md D1550). The connection is then served on that
 //! database's services alone, its users, its workers and its limits, and
 //! shown by it (`databases/entered.rs`). One that names none is of the
-//! server's default.
+//! server's default. A Hello of a node of a cluster may name a range, and
+//! one naming a range another node writes is sent there
+//! (`native/routed.rs`, RULES.md D3610).
 
 mod copy;
 mod debugging;
@@ -59,6 +61,7 @@ mod notices;
 mod position;
 mod renew;
 mod requests;
+mod routed;
 mod seen;
 mod served;
 mod status;
@@ -256,6 +259,9 @@ async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: 
             Ok(None)
         }
         Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role } => {
+            // [EXTENSION] A session of a range another node writes is sent
+            // there (RULES.md D3610).
+            routed::routed(wire, services, (&capabilities, &attributes)).await?;
             let offer = Offer { capabilities, attributes, role };
             let entered = entered(services, present, database.as_deref()).inspect_err(|e| {
                 told::hello_refused(services.database(), (&user, peer, &mechanism), e);

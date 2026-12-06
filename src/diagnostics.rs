@@ -54,8 +54,7 @@ pub enum Level {
 }
 
 impl Level {
-    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order
-    /// of the levels.
+    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order of the levels.
     pub const WORDS: [&'static str; 3] = ["ERROR", "WARNING", "INFO"];
 
     /// The level `word` names, INFO for any other.
