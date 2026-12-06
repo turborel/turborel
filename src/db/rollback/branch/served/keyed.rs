@@ -134,6 +134,10 @@ impl Session {
         if let Some(away) = away(st, table, changes)? {
             return Ok(away);
         }
+        // Its changes find their rows by reading the table, which the
+        // transaction joins first, as a get does, whatever change comes
+        // first.
+        st.read_lock(&tx, table)?;
         // A write is undone whole if any of its changes fails, as a row
         // stored before its index refused it would be left otherwise.
         let mark = tx.mark()?;
