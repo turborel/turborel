@@ -144,6 +144,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D384	dfb3e16cf60c6305	
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
+03-statements	decision	D3985	a89d8d6bb86d58fc	its text says what the index join decisions now mapped to it do, and the trees under it changed by them alone
 03-statements	decision	D404	3537c06f4ad79466	
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
@@ -179,9 +180,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	35a59a21fa39cfe7	
+04-execution	chapter	-	7f13b57e2b72acbc	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
+04-execution	decision	D1114	ce7afe289d4997d4	
 04-execution	decision	D1181	136208760eee1346	
 04-execution	decision	D1241	1c270cbd75fe0229	
 04-execution	decision	D1246	5c90a414a00969e1	
@@ -235,6 +237,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
+04-execution	decision	D3985	a89d8d6bb86d58fc	
+04-execution	decision	D3986	d1a1c9419d57e0b7	
+04-execution	decision	D3987	2d52c2b730ca0d4c	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -1102,8 +1107,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	602de1264bd2d46e	
-03-statements	decision	D3985		
-04-execution	decision	D1114		
-04-execution	decision	D3985		
-04-execution	decision	D3986		
-04-execution	decision	D3987		
