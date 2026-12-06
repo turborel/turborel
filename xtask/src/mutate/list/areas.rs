@@ -376,7 +376,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 49] {
+fn grouping() -> [&'static [Mutation]; 48] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -425,7 +425,6 @@ fn grouping() -> [&'static [Mutation]; 49] {
         &cluster_followers::CLUSTER_FOLLOWERS,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
-        &journals::JOURNALS,
         &certificate_roles::CERTIFICATE_ROLES,
     ]
 }
@@ -433,8 +432,9 @@ fn grouping() -> [&'static [Mutation]; 49] {
 /// External plug-ins' areas, in order, then the routine debugger's
 /// protocol's, then a following database's history's, the store's and
 /// the retained history's, as `last` holds no more, then the measures of
-/// codes', as `second` holds no more.
-fn plugins() -> [&'static [Mutation]; 14] {
+/// codes', as `second` holds no more, and the store journal's, as
+/// `grouping` holds no more.
+fn plugins() -> [&'static [Mutation]; 15] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -450,6 +450,7 @@ fn plugins() -> [&'static [Mutation]; 14] {
         &stores::STORES,
         &retained::RETAINED,
         &vector_codes::VECTOR_CODES,
+        &journals::JOURNALS,
     ]
 }
 
