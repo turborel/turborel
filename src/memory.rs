@@ -35,8 +35,10 @@ use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
 
 mod limit;
+mod yielding;
 
 pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of};
+pub use yielding::Yields;
 pub use limit::{
     Contained, Followed, GivenLimit, LimitSource, MemoryShown, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
@@ -91,6 +93,9 @@ pub struct MemoryBudget {
     held: [Shard; SHARDS],
     /// The number of the next reservation.
     next: AtomicU64,
+    /// The holders that give back what they hold when it is short
+    /// (RULES.md D3858).
+    yielding: yielding::Yielding,
 }
 
 impl MemoryBudget {
@@ -105,6 +110,7 @@ impl MemoryBudget {
             planned: AtomicUsize::new(0),
             held: std::array::from_fn(|_| Mutex::new(BTreeMap::new())),
             next: AtomicU64::new(0),
+            yielding: yielding::Yielding::default(),
         })
     }
 
@@ -198,9 +204,28 @@ impl MemoryBudget {
         Ok(Reservation { budget: Arc::clone(self), bytes, held, id })
     }
 
+    /// \[DESIGN\] (RULES.md D3858) Registers `holder` as one that gives
+    /// back what it holds when a reservation is short (`Yields`).
+    pub fn register_yielding(&self, holder: std::sync::Weak<dyn Yields>) {
+        self.yielding.register(holder);
+    }
+
+    /// Counts `bytes` more reserved, for `what`, as `fits` does. If they do
+    /// not fit, the yielding holders are asked to give back what is short,
+    /// and they are tried once more (RULES.md D3858).
+    fn take(&self, bytes: usize, what: &str) -> Result<()> {
+        let Err(refused) = self.fits(bytes, what) else { return Ok(()) };
+        let limit = self.limit().max(self.grace());
+        let short = self.reserved.load(Ordering::Acquire).saturating_add(bytes).saturating_sub(limit);
+        if self.yielding.ask(short) == 0 {
+            return Err(refused);
+        }
+        self.fits(bytes, what)
+    }
+
     /// Counts `bytes` more reserved, for `what`, if they fit its limit, or
     /// past it while this thread undoes work (`Undoing`).
-    fn take(&self, bytes: usize, what: &str) -> Result<()> {
+    fn fits(&self, bytes: usize, what: &str) -> Result<()> {
         let (limit, undoing) = (self.limit().max(self.grace()), Undoing::active());
         let mut reserved = self.reserved.load(Ordering::Acquire);
         loop {
@@ -408,6 +433,57 @@ mod tests {
         drop(b);
         assert!(budget.reserve(30, "c").is_ok());
         assert!(budget.reserve(usize::MAX, "d").is_err(), "no overflow");
+    }
+
+    /// A cache of reservations of a budget that gives them back when asked,
+    /// unless it is busy.
+    struct Cache {
+        held: Mutex<Vec<Reservation>>,
+        busy: AtomicBool,
+    }
+
+    impl Yields for Cache {
+        fn give_back(&self, bytes: usize) -> usize {
+            if self.busy.load(Ordering::Acquire) {
+                return 0;
+            }
+            let mut held = lock_builtin(&self.held);
+            let mut given = 0_usize;
+            while given < bytes {
+                let Some(one) = held.pop() else { break };
+                given = given.saturating_add(one.bytes());
+            }
+            given
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3858. A reservation the limit refuses
+    /// asks the yielding holders to give back what it is short of and is
+    /// granted of what they gave. A holder gives back no more than it is
+    /// asked for, one busy gives nothing and the reservation is refused
+    /// (SQLCODE -918), and one dropped is passed over.
+    #[test]
+    fn a_refused_reservation_takes_what_the_caches_give_back() {
+        let budget = MemoryBudget::new(100);
+        let cache = Arc::new(Cache { held: Mutex::new(Vec::new()), busy: AtomicBool::new(false) });
+        for _ in 0_u32..4 {
+            let one = budget.reserve(20, "cached").unwrap();
+            lock_builtin(&cache.held).push(one);
+        }
+        let holder: Arc<dyn Yields> = cache.clone();
+        budget.register_yielding(Arc::downgrade(&holder));
+        let work = budget.reserve(50, "work").unwrap();
+        assert_eq!((budget.reserved(), lock_builtin(&cache.held).len()), (90, 2), "two of the cache's given back");
+        cache.busy.store(true, Ordering::Release);
+        assert_eq!(budget.reserve(30, "more").err().map(|e| e.code), Some(Code::Resources), "a busy holder gives nothing");
+        cache.busy.store(false, Ordering::Release);
+        let more = budget.reserve(30, "more").unwrap();
+        assert_eq!((budget.reserved(), lock_builtin(&cache.held).len()), (100, 1));
+        let kept = std::mem::take(&mut *lock_builtin(&cache.held));
+        drop(holder);
+        drop(cache);
+        assert!(budget.reserve(1, "past").is_err(), "a dropped holder is passed over");
+        drop((work, more, kept));
     }
 
     /// Verifies: [DESIGN] RULES.md D38, D56. A reservation grows while it
