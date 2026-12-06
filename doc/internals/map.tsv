@@ -300,7 +300,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	e319e9d1564c276a	the byte sizes of memory settings moved to settings/sizes.rs unchanged
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	d6b8cda3650cd2da	
+06-tables	chapter	-	4ba3b2cdb711a87f	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -368,7 +368,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D3705	0450bbdf6a315e41	
+06-tables	decision	D3705	1ebeffd066f88988	
 06-tables	decision	D3706	7ef7ba81b7553d40	
 06-tables	decision	D3707	0d357119c309f784	
 06-tables	decision	D3715	243d16b98b0494e8	
@@ -570,7 +570,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	7716d57c1bc1bb8f	
+09-storage	chapter	-	6e299efa0bb302dd	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -623,12 +623,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
-09-storage	decision	D3706	7ef7ba81b7553d40	
 09-storage	decision	D3592	e33eb7351c4bf550	D3592 adds that STORAGE.JOURNAL is the owner alone to see, and src/settings with it, which the chapter does not describe, and what it says of the journal stays true
 09-storage	decision	D3593	c1d5ce43579b3b05	
 09-storage	decision	D3594	564e9741fc11001b	
 09-storage	decision	D3595	608ceb9f4be688f6	
 09-storage	decision	D3596	47880a2116708e9b	
+09-storage	decision	D3706	7ef7ba81b7553d40	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
