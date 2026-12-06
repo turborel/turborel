@@ -22,8 +22,8 @@ fn each_hand_off_parses() {
     assert_eq!((range, into, key.table.ident.as_str(), key.table.auth.as_deref()), (2, 7, "T", Some("APP")));
     assert!(matches!(key.values.as_slice(), [Literal::Exact(_), Literal::Character(c)] if c == "x"));
     assert!(matches!(parsed("ALTER RANGE 3 MERGE INTO RANGE 4"), (3, RangeAction::Merge(4))));
-    let (_, RangeAction::Move(key)) = parsed("ALTER RANGE 5 MOVE BOUNDARY TO T (DATE '2026-12-06')") else { panic!() };
-    assert!(matches!(key.values.as_slice(), [Literal::Datetime(_)]));
+    let (_, RangeAction::Move(moved)) = parsed("ALTER RANGE 5 MOVE BOUNDARY TO T (DATE '2026-12-06')") else { panic!() };
+    assert!(matches!(moved.values.as_slice(), [Literal::Datetime(_)]));
     let restore = Parser::new("ALTER RANGE 3 RESTORE AS OF POSITION 9").unwrap().sql_statement().unwrap();
     assert!(matches!(restore, SqlStatement::User(UserStatement::RestoreRange { .. })));
 }

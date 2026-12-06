@@ -60,8 +60,8 @@ fn transfers(db: &Database, (stop, done): (&Arc<AtomicBool>, &Arc<AtomicU64>), s
         let s = db.session("APP");
         let mut n = seed;
         while !stop.load(Ordering::SeqCst) {
-            n = (n * 7 + 13) % ACCOUNTS;
-            let to = (n * 3 + 1) % ACCOUNTS;
+            n = n.wrapping_mul(7).wrapping_add(13).rem_euclid(ACCOUNTS);
+            let to = n.wrapping_mul(3).wrapping_add(1).rem_euclid(ACCOUNTS);
             let moved = s
                 .run(&format!("UPDATE T SET V = V - 1 WHERE K = {n}"))
                 .and_then(|_| s.run(&format!("UPDATE T SET V = V + 1 WHERE K = {to}")))
@@ -73,6 +73,28 @@ fn transfers(db: &Database, (stop, done): (&Arc<AtomicBool>, &Arc<AtomicU64>), s
             }
         }
     })
+}
+
+/// Range 1 of `writers` split at 100 into range 2 and at 150 into range
+/// 3, the boundaries between moved back and forth three times over, each
+/// range then holding the accounts of its keys.
+fn split_and_moved(writers: &[(ComputeNode, Database)]) {
+    let one = &writers[0].1;
+    handed(one, "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
+    handed(one, "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3");
+    for _ in 0..3_u32 {
+        for sql in [
+            "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (60)",
+            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (180)",
+            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (120)",
+            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (150)",
+            "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (100)",
+        ] {
+            handed(one, sql);
+        }
+    }
+    let each: Vec<usize> = writers.iter().map(|(_, db)| held(db).len()).collect();
+    assert_eq!(each, [100, 50, 50], "each range holds the accounts of its keys");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3789, D3790, D3791, D3793. Range 1's
@@ -105,21 +127,7 @@ fn keys_are_handed_between_writers_while_transfers_run() {
     handed(one, "ALTER RANGE 1 BOUND");
     let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
     let workers: Vec<_> = (0..2).map(|seed| transfers(one, (&stop, &done), seed)).collect();
-    handed(one, "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
-    handed(one, "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3");
-    for _ in 0..3 {
-        for sql in [
-            "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (60)",
-            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (180)",
-            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (120)",
-            "ALTER RANGE 3 MOVE BOUNDARY TO APP.T (150)",
-            "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (100)",
-        ] {
-            handed(one, sql);
-        }
-    }
-    let each: Vec<usize> = writers.iter().map(|(_, db)| held(db).len()).collect();
-    assert_eq!(each, [100, 50, 50], "each range holds the accounts of its keys");
+    split_and_moved(&writers);
     handed(one, "ALTER RANGE 3 MERGE INTO RANGE 2");
     handed(one, "ALTER RANGE 2 MERGE INTO RANGE 1");
     stop.store(true, Ordering::SeqCst);

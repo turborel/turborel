@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the client broken alone, and the tests that fail.
-pub const CLI: [Mutation; 22] = [
+pub const CLI: [Mutation; 21] = [
     Mutation {
         name: "cli-timing-off-screen",
         package: Package::Cli,
