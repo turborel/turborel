@@ -11,10 +11,20 @@
 //! within the client's wait is in doubt. It is told done, and every sync
 //! through it fails in doubt until the writer claims again, so the
 //! database refuses changes and its commit is answered in doubt.
+//!
+//! A sync of records appended in a view that ended is settled so too
+//! (RULES.md D3102). The primary of a later view cannot tell whether the
+//! record at a position is the writer's, as a view change keeps the
+//! records a quorum held and lets go the rest [VRR §4.2], and the next
+//! primary appends after the log it took over. But a fence's claim, once
+//! committed, fixes the log before it, as a committed record survives
+//! every later view change [VRR §4.2]. So each record stands at its
+//! position in the log read through the fence, committed, or never will.
 
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::Lsn;
 
+use super::super::client::Read;
 use super::super::clock::passed;
 use super::super::follow;
 use super::ServiceLog;
@@ -61,15 +71,61 @@ impl ServiceLog {
         Err(SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE))
     }
 
+    /// Settles the records appended in view `view` through `through` and
+    /// not yet known committed, whose sync the primary of a later view
+    /// refused. Gives the fence through which the log was read if every
+    /// one stands at its position there, so each is committed, and none
+    /// if any does not, so the sync stays in doubt.
+    ///
+    /// # Errors
+    ///
+    /// As `fence` or `LogClient::read`, if they do not answer within the
+    /// client's wait.
+    pub(super) fn view_settled(&self, view: u64, through: Lsn) -> Result<Option<Lsn>> {
+        let mut own = Vec::new();
+        {
+            let held = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let unsynced = self.unsynced.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (at, &(of, done)) in unsynced.records.range(..=through) {
+                if of != view || done {
+                    continue;
+                }
+                let Some((_, bytes)) = held.get(at) else { return Ok(None) };
+                own.push((*at, bytes.clone()));
+            }
+        }
+        let Some(&(from, _)) = own.first() else { return Ok(None) };
+        let (fence, log) = self.fenced_log(from)?;
+        Ok(standing(&log, &own).then_some(fence))
+    }
+
     /// Fences the append of `records`, asked once the log ended at
     /// `from`, and reads the log through the fence, giving their positions
     /// if the group took them.
     ///
     /// # Errors
     ///
+    /// As `fenced_log`.
+    fn looked(&self, from: Lsn, records: &[Vec<u8>]) -> Result<Option<Vec<Lsn>>> {
+        let (_, log) = self.fenced_log(from)?;
+        let Some(positions) = found(&log, records) else { return Ok(None) };
+        let mut unsynced = self.unsynced.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for at in &positions {
+            unsynced.records.insert(*at, (0, true));
+        }
+        drop(unsynced);
+        Ok(Some(positions))
+    }
+
+    /// Fences every append of the writer's claim, and reads the log from
+    /// `from` through the fence, all of it committed. Gives the fence and
+    /// the records read.
+    ///
+    /// # Errors
+    ///
     /// As `fence` or `LogClient::read`, if they do not answer within the
     /// client's wait.
-    fn looked(&self, from: Lsn, records: &[Vec<u8>]) -> Result<Option<Vec<Lsn>>> {
+    fn fenced_log(&self, from: Lsn) -> Result<Read> {
         let (clock, wait, tick) = self.client.timing();
         let began = clock.now();
         let fence = loop {
@@ -87,13 +143,7 @@ impl ServiceLog {
         };
         follow::caught_up((fence, from), (clock, wait, tick), reading, keep)?;
         self.committed_through(fence);
-        let Some(positions) = found(&log, records) else { return Ok(None) };
-        let mut unsynced = self.unsynced.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        for at in &positions {
-            unsynced.records.insert(*at, (0, true));
-        }
-        drop(unsynced);
-        Ok(Some(positions))
+        Ok((fence, log))
     }
 
     /// The position of a committed claim after which no append of its
@@ -122,6 +172,12 @@ fn found(log: &[(Lsn, Vec<u8>)], records: &[Vec<u8>]) -> Option<Vec<Lsn>> {
     window.iter().zip(records).all(|((_, bytes), record)| bytes == record).then(|| window.iter().map(|&(at, _)| at).collect())
 }
 
+/// Whether each of `own`, a position and the bytes appended there, stands
+/// at its position in `log`, read in order of position.
+fn standing(log: &[(Lsn, Vec<u8>)], own: &[(Lsn, Vec<u8>)]) -> bool {
+    own.iter().all(|(at, bytes)| log.binary_search_by_key(at, |&(p, _)| p).is_ok_and(|i| log.get(i).is_some_and(|(_, b)| b == bytes)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +197,17 @@ mod tests {
         assert_eq!(found(&log, &[b"a".to_vec(), b"c".to_vec()]), None);
         assert_eq!(found(&log, &[b"d".to_vec()]), None);
         assert_eq!(found(&log, &[b"claim".to_vec(), b"after".to_vec()]), None);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3102. Records of a view that ended
+    /// stand only where each is at its own position with its own bytes:
+    /// another's record there, or none, leaves them in doubt.
+    #[test]
+    fn records_of_an_ended_view_stand_only_at_their_positions() {
+        let log = vec![at(4_u64, b"a"), at(5_u64, b"b"), at(7_u64, b"claim")];
+        assert!(standing(&log, &[at(4_u64, b"a"), at(5_u64, b"b")]));
+        assert!(!standing(&log, &[at(5_u64, b"x")]), "another's record there");
+        assert!(!standing(&log, &[at(6_u64, b"b")]), "none there");
+        assert!(!standing(&log, &[at(4_u64, b"a"), at(8_u64, b"c")]), "one past the fence");
     }
 }
