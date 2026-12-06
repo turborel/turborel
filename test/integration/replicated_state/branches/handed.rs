@@ -173,3 +173,76 @@ fn transfers_go_on_while_keys_are_handed_off() {
     let all = rows(&dbs[0].session("APP"), "SELECT COUNT(*), COUNT(DISTINCT K), SUM(V) FROM T").unwrap();
     assert_eq!(all, [format!("{ROWS},{ROWS},{}", ROWS * 100)]);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3791, D4190. A database made new that
+/// takes another range's catalog, and then its bounds, holds both after a
+/// crash, recovery making the catalog and the bounds again from their
+/// records, as before the crash. One that holds a table takes no other
+/// catalog, SQLCODE -900.
+#[test]
+fn a_catalog_taken_and_bounds_given_outlast_a_crash() {
+    let source = Database::new();
+    source.schema(SCHEMA).unwrap();
+    let scratch = crate::common::Scratch::new("handed-adopted");
+    let dir = scratch.path("db");
+    let (made, _) = super::super::open(&dir);
+    made.adopt_catalog(&source.catalog_image().unwrap()).unwrap();
+    made.set_span_bounds(turborel::span::Bounds::serving(2, turborel::span::Interval::every(), (1, 0))).unwrap();
+    let expected = super::super::state(&made);
+    assert!(expected.iter().any(|line| line.contains("bounds: Some")), "{expected:?}");
+    let (db, opened) = super::super::open(&dir);
+    assert!(matches!(opened, turborel::db::Opened::Recovered(_)), "{opened:?}");
+    assert_eq!(super::super::state(&db), expected);
+    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T").unwrap(), ["0"], "the catalog's table is made again");
+    assert_eq!(db.adopt_catalog(&source.catalog_image().unwrap()).map_err(|e| e.code), Err(Code::Unsupported));
+    drop((db, made));
+}
+
+/// The bounds range 1 logs at the cutover of a split at key 100 into
+/// range 2 of `dbs`, cut short there: its keys below 100, handing those
+/// from 100 to range 2.
+fn handing(dbs: &[Database]) -> turborel::span::Bounds {
+    let table = turborel::catalog::QualifiedName { auth: "APP".into(), ident: "T".into() };
+    let at = dbs[0].span_key(&table, &[turborel::value::Value::Exact(turborel::value::Decimal::new(100, 0))]).unwrap();
+    let kept = turborel::span::Interval { low: Vec::new(), high: Some(at.clone()) };
+    let handed = turborel::span::Interval { low: at, high: None };
+    turborel::span::Bounds { peer: 2, handing: Some(handed), ..turborel::span::Bounds::serving(1, kept, (0, 0)) }
+}
+
+/// Range 2 of `dbs` as a split into it leaves it before the cutover:
+/// holding range 1's catalog, incoming from range 1 with no keys.
+fn incoming(dbs: &[Database], at: Vec<u8>) {
+    dbs[1].adopt_catalog(&dbs[0].catalog_image().unwrap()).unwrap();
+    let none = turborel::span::Interval { low: at.clone(), high: Some(at) };
+    let bounds = turborel::span::Bounds { state: State::Incoming, peer: 1, ..turborel::span::Bounds::serving(2, none, (1, 0)) };
+    dbs[1].set_span_bounds(bounds).unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D3789. A split cut short after its
+/// cutover logged range 1's bounds handing the keys from 100 is ended by
+/// the next hand-off range 1 runs. Its rows of those keys still there,
+/// the transaction rolled back, so range 1 takes the keys back, and the
+/// split run again moves them. Its rows gone, the transaction committed,
+/// so range 2, never told, is given the keys, and the next move goes on
+/// from there.
+#[test]
+fn a_hand_off_cut_short_is_ended_by_the_next() {
+    let (dbs, _views) = ranges(2);
+    let cut = handing(&dbs);
+    incoming(&dbs, cut.keys.high.clone().unwrap());
+    dbs[0].set_span_bounds(cut).unwrap();
+    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 100), keys(100, ROWS)), "rolled back, then split again");
+
+    let (dbs, _views) = ranges(2);
+    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    let cut = handing(&dbs);
+    let none = turborel::span::Interval { low: cut.keys.high.clone().unwrap(), high: cut.keys.high.clone() };
+    dbs[1]
+        .set_span_bounds(turborel::span::Bounds { state: State::Incoming, peer: 1, keys: none, ..dbs[1].span_bounds().unwrap() })
+        .unwrap();
+    dbs[0].set_span_bounds(cut).unwrap();
+    run(&dbs[0], "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (50)").unwrap();
+    assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 50), keys(50, ROWS)), "committed, then moved");
+    assert_eq!(dbs[0].span_bounds().map(|b| (b.state, b.peer, b.above, b.handing)), Some((State::Serving, 0, 2, None)));
+}

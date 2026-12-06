@@ -111,6 +111,40 @@ fn a_malformed_message_is_refused() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D3789. Every message of a hand-off
+/// reads back as it was written: a branch begun, the bounds asked and
+/// set, a catalog given, the bounds lock closed and opened, a neighbour
+/// renamed, keys given, and a handed answer with bytes and with none. A
+/// hand-off marked past its last is refused as malformed, SQLCODE -919.
+#[test]
+fn every_message_of_a_hand_off_reads_back_as_written() {
+    let open = Open { name: vec![1, 2], auth: "OPS".into(), role: None, level: IsolationLevel::ReadCommitted, seen: 9 };
+    let bounds = crate::span::Bounds::serving(2, Interval { low: vec![5], high: Some(vec![9]) }, (1, 3));
+    let handing = crate::span::Bounds { handing: Some(Interval { low: vec![7], high: None }), ..bounds.clone() };
+    let all = [
+        Hand::Begin(open),
+        Hand::Bounds,
+        Hand::Set(bounds),
+        Hand::Set(handing),
+        Hand::Adopt(vec![0, 1, 2]),
+        Hand::Close(u64::MAX),
+        Hand::Open,
+        Hand::Neighbour(1, 4),
+        Hand::Give(3, Interval::every()),
+    ];
+    for hand in all {
+        let (bytes, back) = again(&Message::Hand(hand.clone()));
+        let Message::Hand(read) = back else { panic!("not a hand-off: {bytes:?}") };
+        assert_eq!(read, hand);
+    }
+    for bytes in [Vec::new(), vec![3, 4]] {
+        let Message::Handed(read) = again(&Message::Handed(bytes.clone())).1 else { panic!("not handed") };
+        assert_eq!(read, bytes);
+    }
+    let malformed = Message::decode(&[HAND, 10], &TypeRegistry::builtin()).unwrap_err();
+    assert_eq!(malformed.code, Code::Connection);
+}
+
 /// Verifies: [EXTENSION] RULES.md D3788. A rows message a branch builds a
 /// row at a time reads back whole, its count little-endian as every
 /// integer of the link is: 300 rows, past what one octet counts, come

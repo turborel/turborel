@@ -61,15 +61,15 @@ fn before(own: &Bounds, keys: &Interval) -> Result<Bounds> {
 }
 
 /// The bounds of `own`'s range once its peer took `keys`, which it
-/// handed: forwarded to its peer if they were all it held, else naming its
-/// peer next to the end they were at.
+/// handed: forwarded to its peer if they were all it held, else serving
+/// with no peer, naming its peer next to the end they were at.
 fn after(own: &Bounds, keys: &Interval) -> Bounds {
     let done = Bounds { handing: None, ..own.clone() };
     if own.state == RangeState::Merging {
         Bounds { state: RangeState::Forwarded, ..done }
     } else if own.keys.high.as_deref() == Some(keys.low.as_slice()) {
-        Bounds { above: own.peer, ..done }
+        Bounds { above: own.peer, peer: 0, ..done }
     } else {
-        Bounds { below: own.peer, ..done }
+        Bounds { below: own.peer, peer: 0, ..done }
     }
 }
