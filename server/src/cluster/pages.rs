@@ -83,11 +83,11 @@ mod spaces;
 pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
+pub(crate) use copied::floor_of;
 #[cfg(test)]
 pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
 pub use emptied::records;
-pub(crate) use copied::floor_of;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use restored::cut as restore_cut;
