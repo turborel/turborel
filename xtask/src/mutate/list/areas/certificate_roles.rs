@@ -35,7 +35,7 @@ const NODE_APART: &str = "cluster::tests::apart::a_range_kept_apart_is_in_its_ow
 
 /// The mutations of roles, closed certificates and stores apart, in the
 /// order they run.
-pub const CERTIFICATE_ROLES: [Mutation; 18] = [
+pub const CERTIFICATE_ROLES: [Mutation; 20] = [
     Mutation {
         name: "roles-every-role",
         package: Package::Server,
