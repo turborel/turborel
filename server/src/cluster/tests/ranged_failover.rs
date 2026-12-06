@@ -57,10 +57,8 @@ fn one_range_fails_over_to_a_standby_while_the_other_serves() {
 
     let standby_db = configured(&[(REPLICATION_TLS, "OFF")]);
     let standby_at = format!("127.0.0.1:{}", ports[1]);
-    let config = crate::cluster::compute::ComputeConfig {
-        address: standby_at.clone(),
-        ..compute_config(1, &cluster.log_nodes, &cluster.listen)
-    };
+    let config =
+        crate::cluster::compute::ComputeConfig { address: standby_at.clone(), ..compute_config(1, &cluster.log_nodes, &cluster.listen) };
     let follow = FollowConfig { listen: None, standby: true };
     let standby = FollowerNode::start(&standby_db, &config, (&follow, Some(cluster.runtime.handle()))).unwrap();
     let mut n = 1;

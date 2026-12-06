@@ -59,7 +59,11 @@ pub(super) fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime
 
 /// The node `started` makes, each range's database of a compute node made
 /// by `maker`.
-pub(super) fn started_making(db: Database, dir: Option<&Path>, (runtime, maker): (&tokio::runtime::Runtime, Arc<dyn RangeMaker>)) -> Started {
+pub(super) fn started_making(
+    db: Database,
+    dir: Option<&Path>,
+    (runtime, maker): (&tokio::runtime::Runtime, Arc<dyn RangeMaker>),
+) -> Started {
     if let Some(dir) = dir {
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         db.open_files(&fs, dir, &OpenOptions::default()).unwrap();

@@ -30,8 +30,9 @@ pub fn links(db: &Database, config: &ComputeConfig) -> Result<Links> {
     // A page node is waited for as long as most log nodes are
     // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
     let wait = config.log_wait;
-    let client =
-        Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes));
+    let client = Arc::new(
+        LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
+    );
     let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
     Ok((client, config.page_nodes.iter().map(asked).collect()))
 }

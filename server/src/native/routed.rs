@@ -65,7 +65,8 @@ pub(super) async fn routed(
         return Ok(database.map(str::to_owned));
     };
     if database.is_some() {
-        let msg = format!("[EXTENSION] RULES.md D4122: the Hello names range {range} and a database both, and each names the database it enters");
+        let msg =
+            format!("[EXTENSION] RULES.md D4122: the Hello names range {range} and a database both, and each names the database it enters");
         return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED));
     }
     // [EXTENSION] RULES.md D4122. The database of the range served beside

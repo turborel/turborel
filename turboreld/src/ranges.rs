@@ -114,7 +114,12 @@ impl RangeMaker for RangeDatabases {
     fn served(&self, _range: u64, db: &Database, (writes, tick): Writing) {
         let Some(owner) = self.owner.clone() else { return };
         let writing = users::Writing { writes, tick };
-        users::once_serving(db, writing, &self.runtime, ("the owner of its range", move |primary| users::make_owner_unless_owned(primary, &owner)));
+        users::once_serving(
+            db,
+            writing,
+            &self.runtime,
+            ("the owner of its range", move |primary| users::make_owner_unless_owned(primary, &owner)),
+        );
     }
 
     fn closed(&self, range: u64, _db: &Database) {
