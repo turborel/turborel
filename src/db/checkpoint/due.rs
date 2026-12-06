@@ -167,7 +167,8 @@ impl Database {
     fn due(&self, at: Option<Lsn>) -> Due {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return Due::Not };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
-        let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| held_to(&current, log))));
+        let logged =
+            current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| held_to(&current, log))));
         let written = files.shadows.pending_bytes().max(logged);
         let counted = i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes;
         let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current).max(1));
