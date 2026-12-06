@@ -7,7 +7,8 @@
 //! from the batch's first run, a morsel's columns told late given late
 //! (D366), and a join's keys asked by a scan before its other columns are
 //! decoded (D1294), a Bloom filter of them asked of a vector at once
-//! (D3986).
+//! (D3986), and the rows a scan kept given to a reader with no filter
+//! (D3987).
 
 use super::super::{Mutation, Package};
 
@@ -30,7 +31,7 @@ const KEYS_TOLD: &str = "exec::table::runtime::tests::the_keys_told_a_scan_hold_
 const KEYS_SCANNED: &str = "scan_keys::a_scan_told_few_keys_gives_their_rows_alone";
 
 /// Mechanisms whose removal must fail late materialization's requirements.
-pub const LATE: [Mutation; 16] = [
+pub const LATE: [Mutation; 17] = [
     Mutation {
         name: "late-shadowed-rows-judged",
         package: Package::Core,
@@ -190,5 +191,15 @@ pub const LATE: [Mutation; 16] = [
         replacement: "        if false {",
         integration: &[],
         unit: &["storage::condition::members::tests::a_vector_asked_at_once_keeps_what_each_key_asked_keeps"],
+    },
+    Mutation {
+        name: "scan-kept-rows-dropped",
+        package: Package::Core,
+        breaks: "a reader of a scan with no filter of its own is given every row of a batch the scan kept a few of (D3987)",
+        file: "src/exec/batch/vetted.rs",
+        original: "(batch, vetted.and_then(|v| v.rows).map(Sel::of))",
+        replacement: "(batch, vetted.and_then(|_| None::<Vec<u32>>).map(Sel::of))",
+        integration: &[],
+        unit: &["exec::batch::vetted::tests::a_reader_with_no_filter_gets_the_rows_the_scan_kept"],
     },
 ];

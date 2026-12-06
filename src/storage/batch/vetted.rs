@@ -9,7 +9,10 @@
 //! It is no part of a batch. Every operator reads and passes on a batch.
 //! What a scan judged is true only of the batch as the scan gave it,
 //! against the condition that scan was told. So only the filter whose
-//! conjuncts the scan was told may read it.
+//! conjuncts the scan was told may read the conjuncts judged. The rows
+//! kept go to any reader of a scan with no filter of its own, whose scan
+//! is told no conjunct but a runtime filter's and a sort's bound (RULES.md
+//! D3987).
 
 use super::{Batch, Batches};
 use crate::error::Result;

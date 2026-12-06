@@ -1,9 +1,10 @@
-//! \[DESIGN\] (RULES.md D1266) What a scan judged of each batch
+//! \[DESIGN\] (RULES.md D1266) What a scan judged exactly of each batch
 //! (`storage::Vetted`), taken from the scan's own stream to the first
 //! filter over it and to no other operator. The rows the scan kept of a
-//! batch travel as the rows a filter before kept do, beside the batch. The
-//! conjuncts it judged exactly are said to a `Said` that only that scan's
-//! stream and that filter hold. The filter passes over those conjuncts
+//! batch travel as the rows a filter before kept do, beside the batch, to
+//! that filter or to any other reader (RULES.md D3987). The conjuncts it
+//! judged exactly are said to a `Said` that only that scan's stream and
+//! that filter hold. The filter passes over those conjuncts
 //! (`judge/vetted.rs`).
 //!
 //! Between a scan and its filter a stream may count rows or judge runtime
@@ -112,10 +113,10 @@ fn said(read: VettedBatches, said: &Arc<Said>) -> Batches {
 
 /// The batches of a scan of `what`, columns of `storage` and the conjuncts it
 /// is told, the columns `deferred` leaves unread late and those it reads for
-/// their lengths alone measured (RULES.md D361, D1267). For a filter whose
-/// conjuncts it was told, which hears `to`, each batch comes with what the scan
-/// judged of it (`TableStorage::scan_vetted`). For any other reader, every row
-/// of each kept and nothing heard.
+/// their lengths alone measured (RULES.md D361, D1267), each with the rows the
+/// scan kept of it (`TableStorage::scan_vetted`). For a filter whose
+/// conjuncts it was told, which hears `to`, what the scan judged exactly of
+/// each is said too. Any other reader hears nothing (`kept_only`).
 pub(super) fn scanned(
     storage: Arc<dyn TableStorage>,
     tx: TxId,
@@ -127,18 +128,27 @@ pub(super) fn scanned(
     let read = storage.scan_vetted(tx, what, (&late, &measured));
     match to {
         Some(to) => said(read, to),
-        None => Box::new(read.map(|b| b.map(|(b, _)| (b, None)))),
+        None => kept_only(read),
     }
 }
 
-/// As `scanned`, of morsel `n` of `split` (`Split::morsel_vetted`,
-/// `Split::morsel_measured`), or none if its engine reads no morsel by
-/// batch.
+/// \[DESIGN\] (RULES.md D3987) `read`'s batches, each with the rows its
+/// scan kept of it as the rows kept, nothing said of what it judged. A scan
+/// read by no filter of its own is told no conjunct but a join's runtime
+/// filter and a sort's bound. A row either leaves out is one its reader
+/// drops, so the rows after the scan need not see it again.
+fn kept_only(read: VettedBatches) -> Batches {
+    Box::new(read.map(|vetted| vetted.map(|(batch, vetted)| (batch, vetted.and_then(|v| v.rows).map(Sel::of)))))
+}
+
+/// As `scanned`, of morsel `n` of `split` (`Split::morsel_vetted`), or
+/// none if its engine reads no morsel by batch.
 pub(in crate::exec) fn morsel(split: &dyn Split, n: usize, asked: (&[usize], &[usize]), to: Option<&Arc<Said>>) -> Option<Batches> {
-    match to {
-        Some(to) => Some(said(split.morsel_vetted(n, asked)?, to)),
-        None => Some(Box::new(split.morsel_measured(n, asked)?.map(|b| b.map(|b| (b, None))))),
-    }
+    let read = split.morsel_vetted(n, asked)?;
+    Some(match to {
+        Some(to) => said(read, to),
+        None => kept_only(read),
+    })
 }
 
 // Unit tests of what is heard of which batch (RULES.md R-TEST-1, R-TEST-8).
@@ -171,6 +181,17 @@ mod tests {
         assert!(batches.next().unwrap().unwrap().1.is_none());
         assert_eq!(to.heard(), Heard { exact: 0b010, partly: (0, 0) });
         assert!(batches.next().is_none());
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D3987) A reader with no filter of its own
+    /// gets the rows the scan kept of each batch, every row of a batch the scan
+    /// said nothing of, and of a batch kept whole none left out.
+    #[test]
+    fn a_reader_with_no_filter_gets_the_rows_the_scan_kept() {
+        let each = vec![Some(Vetted { rows: Some(vec![0, 2]), exact: 0, partly: None }), None, Some(Vetted::default())];
+        let kept: Vec<Option<Vec<u32>>> =
+            kept_only(read(each, 4)).map(|b| b.unwrap().1.map(|r| r.as_slice().to_vec())).collect();
+        assert_eq!(kept, vec![Some(vec![0, 2]), None, None]);
     }
 
     /// Verifies: [DESIGN] (RULES.md D1266) The filter hears nothing of a batch

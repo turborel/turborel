@@ -1558,6 +1558,7 @@ as the core of its verification approach (§8).
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
 | D3985 | An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed |
 | D3986 | A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe |
+| D3987 | The rows a scan kept of a batch go to its reader though no filter of its own reads the scan |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -47021,6 +47022,33 @@ and a compare. Polychroniou, Raghavan and Ross ("Rethinking SIMD
 Vectorization for In-Memory Databases", SIGMOD 2015, §5 and §8) show a
 hash and a Bloom filter's probe gain most when done for a vector of keys
 in one pass each, with no branch per key between them.
+
+#### D3987. The rows a scan kept of a batch go to its reader though no filter of its own reads the scan
+
+A scan judges the conjuncts it is told of each batch and says which rows
+it kept (D1266). A run of which it keeps one row in a few or more is
+given whole, the rows kept said beside it (D1294,
+`rows/frozen/batches/run.rs`). Only a filter whose conjuncts the scan was
+told read those rows. Any other reader was given every row of the batch.
+A scan read by no filter of its own is still told a hash join's runtime
+filter, its range, spans and keys (D600, D1294), and a sort's bound
+(D1241). So the rows the scan had judged out of such a batch came back,
+and the join's filter step, its probe screen and its probe judged them
+again (D369, D1087), as a sort judged rows its bound had left out.
+
+So such a reader is given the rows the scan kept of each batch as the
+rows kept, and hears nothing else of it (`exec/batch/vetted.rs`,
+`kept_only`). A morsel is read through the same path
+(`Split::morsel_vetted`). The scan of a reader with no filter of its own
+is told no conjunct but a runtime filter's and a sort's bound. A row a
+runtime filter leaves out matches no built row, and the join drops it. A
+row a sort's bound leaves out is past the rows the sort keeps. So a row
+left out is one the reader drops, and the reader gives the same rows.
+The counts of rows read are of the batches as the scan read them, as
+before. This is the selection vector of a vectorized engine carried past
+the scan, so later operators touch only the rows still alive (Boncz,
+Zukowski and Nes, "MonetDB/X100: Hyper-Pipelining Query Execution",
+CIDR 2005, §4.2).
 
 ## 2. Project layout
 
