@@ -20,7 +20,8 @@ replaced, and a file is a tree of chunks of 64 KiB, each an object of
 its own. A sync puts the chunks written since, and then the next
 manifest of the directory, which names every file as it now stands. The
 manifest's put is the commit point. So a commit is acknowledged only
-once it is durable in the store, and a database whose local disk is lost
+once it is durable in the store, unless a journal acknowledges it
+([A journal for commits](#a-journal-for-commits)), and a database whose local disk is lost
 whole is opened again on another machine from the store alone, and
 recovered as after a crash.
 
@@ -68,6 +69,61 @@ The same settings in a configuration file are these.
 STORE = "dir:/mnt/store"
 CACHE_BYTES = 268_435_456
 RETAIN_SECONDS = 86_400    # keep a day of checkpoints for copies
+```
+
+## A journal for commits
+
+A commit on a store waits for the store's puts, which take far longer
+than a sync of a local disk. STORAGE.JOURNAL names a local directory,
+best a durable volume of its own, where the database keeps a journal
+that acknowledges its commits instead. A sync appends what was written
+since to the journal, syncs it and returns. The job `turborel-journal`
+brings the store up to the journal each STORAGE.JOURNAL_FLUSH_MS, a
+second by default, and at once when the journal holds
+STORAGE.JOURNAL_BYTES, 64 MiB by default, past what the store holds.
+Each flush puts the chunks written since and one manifest, and the
+journal lets go of what that manifest covers. A close puts the rest and
+removes the journal, so the store alone then holds the database.
+
+| Setting | Takes effect | What it says |
+|---|---|---|
+| STORAGE.JOURNAL | at the next start | the journal's directory; empty acknowledges a commit once the store holds it |
+| STORAGE.JOURNAL_FLUSH_MS | from the next flush | the milliseconds between two flushes |
+| STORAGE.JOURNAL_BYTES | from the next flush | the bytes the journal holds past the store before a flush is asked for |
+
+So the store lags the commits acknowledged by up to a flush. Each
+manifest put while the journal runs names the journal, by an id given as
+it is made, and the point of it the manifest covers. A crash loses
+nothing acknowledged, as the next opening with the same STORAGE.JOURNAL
+replays the journal from that point. An opener without the journal, its
+STORAGE.JOURNAL empty or another machine's, is refused with SQLCODE
+-915 and SQLSTATE TBS02, which names the journal, and changes nothing,
+rather than open the database without the commits the journal holds.
+The journal's directory is locked, so a second server with the same one
+is refused as well, and a server with another is refused for want of
+the journal. Neither takes the directory, so neither fences the first.
+A release that does not know the journal refuses the store as written
+by a newer release.
+
+A journal lost with its disk is given up by its id, which the refusal
+names, and nothing else gives it up.
+
+```
+$ turboreld --dir /srv/main --set STORAGE.STORE=dir:/mnt/store --discard-journal 5f0c9e3a1b7d4e2f8a6c0b1d3e5f7a9c
+the journal 5f0c9e3a1b7d4e2f8a6c0b1d3e5f7a9c is given up: the database opened as its newest manifest holds it
+```
+
+The database opens as the newest manifest holds it, without the
+commits the journal acknowledged since that manifest, logs the event
+`journal_discarded` with the id ([Diagnostics](08-diagnostics.md)), and
+is closed. Give up only a journal whose server is gone. One still
+running is fenced at its next flush or look at the store, and what it
+acknowledged meanwhile is lost with the journal.
+
+```toml
+[STORAGE]
+STORE = "dir:/mnt/store"
+JOURNAL = "/mnt/journal"
 ```
 
 ## Restoring into a store

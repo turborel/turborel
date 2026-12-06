@@ -18,6 +18,9 @@
 //!   what the process may use (`oltp/measure.rs`).
 //! - `TURBOREL_OLTP_MODE`, `embedded` or `protocol`, where the protocol
 //!   mode's example is built; embedded if unset.
+//! - `TURBOREL_OLTP_PREWRITE_SECS`, the seconds of an untimed phase of
+//!   writes before each scripted workload's runs, so its reads meet the
+//!   leaves the writes split (`oltp/scripted_run.rs`); none if unset.
 
 use std::env;
 use std::time::Duration;

@@ -145,10 +145,15 @@ fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
     json.number("at", at);
 }
 
-/// The fields of `connections_over_memory`, the logins refused, the bytes
-/// charged and the budget (RULES.md D3910).
+/// The logins refused for memory, the bytes charged and the budget (RULES.md D3910).
 fn over_memory(json: &mut Json, [refused, charged, budget]: [u64; 3]) {
     counts(json, "connections_over_memory", &[("refused", refused), ("charged", charged), ("budget", budget)]);
+}
+
+/// The connections not taken, `failures` in a row, and why, to `json`.
+fn accept_failed(json: &mut Json, failures: u64, message: &str) {
+    counts(json, "accept_failed", &[("failures", failures)]);
+    json.text("message", message);
 }
 
 /// `event`'s kind and fields, written to `json`.
@@ -172,6 +177,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::StorageBound { bound } => storage_bound(json, bound),
         Event::Fenced => json.text("event", "fenced"),
+        Event::JournalDiscarded(journal) => json.texts(&[("event", "journal_discarded"), ("journal", journal)]),
         Event::Restored(done) => restored(json, done),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
@@ -183,10 +189,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::Listening { addresses } => listening(json, addresses),
         Event::Stopping { connections } => counts(json, "stopping", &[("connections", *connections)]),
         Event::StopHurried { sessions } => counts(json, "stop_hurried", &[("sessions", *sessions)]),
-        Event::AcceptFailed { failures, message } => {
-            counts(json, "accept_failed", &[("failures", *failures)]);
-            json.text("message", message);
-        }
+        Event::AcceptFailed { failures, message } => accept_failed(json, *failures, message),
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
         Event::IndexUnfollowed { index, at } => index_unfollowed(json, index, *at),
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),

@@ -16,8 +16,10 @@
 //! features: requires u64 | optional u64
 //! ```
 //!
-//! Both are little-endian. This release writes both as 0 and knows no
-//! bit of either, so the bits each kind of file knows are 0 below.
+//! Both are little-endian. This release writes both as 0 but for a
+//! store's manifest of a space whose commits a journal acknowledges
+//! (`STORE_JOURNALED`), so the bits each other kind of file knows are 0
+//! below.
 
 use crate::error::{Code, Result, SqlError};
 
@@ -35,9 +37,15 @@ pub const PAGER_KNOWS: u64 = 0;
 /// \[DESIGN\] The required bits a catalog image may set that this release
 /// knows. None yet.
 pub const IMAGE_KNOWS: u64 = 0;
+/// \[DESIGN\] The required bit of a store's manifest written while a
+/// local journal acknowledges the space's commits, which names the
+/// journal and the position it covers (RULES.md D3592). A release that
+/// does not know it refuses the manifest, rather than open the space
+/// without the commits the journal holds.
+pub const STORE_JOURNALED: u64 = 1;
 /// \[DESIGN\] The required bits a store's object may set that this release
-/// knows. None yet.
-pub const STORE_KNOWS: u64 = 0;
+/// knows, the journal's alone.
+pub const STORE_KNOWS: u64 = STORE_JOURNALED;
 
 /// \[DESIGN\] The features a file declares, as the module's documentation
 /// says.

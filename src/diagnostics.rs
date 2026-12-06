@@ -4,15 +4,13 @@
 //! server gives a sink that writes them where its operators read them, and
 //! a test gives one that keeps them.
 //!
-//! Events are what an operator must know of the database's life and
-//! failures. They tell of opening and closing, of checkpoints taken, of
-//! checkpoints overdue while the log grows (RULES.md D25), and of indexes
-//! built (RULES.md D1526). They tell of changes of settings, plug-ins
-//! registered, and users and the owner changed. They tell of the threads
-//! of background work started, stopped or failing (RULES.md D55). They tell of failures beyond a statement's
-//! own making, such as a damaged table, corrupt data, an I/O error, a
-//! commit that failed, or memory refused. And they tell of statements
-//! slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
+//! Events are what an operator must know of the database's life and failures. They tell
+//! of opening and closing, of checkpoints taken, of checkpoints overdue while the log grows
+//! (RULES.md D25), and of indexes built (RULES.md D1526). They tell of changes of settings,
+//! plug-ins registered, and users and the owner changed, and of the threads of background
+//! work started, stopped or failing (RULES.md D55). They tell of failures beyond a
+//! statement's own making, such as a damaged table, corrupt data, an I/O error, a commit
+//! that failed, or memory refused, and of statements slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
 //!
 //! A failure of a statement's own SQL, such as a syntax error, a violated
 //! constraint or a conflict, is the client's. It is returned to the client
@@ -261,6 +259,8 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
+    /// \[EXTENSION\] A store journal of this id given up as it opened (RULES.md D3594).
+    JournalDiscarded(String),
     /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
@@ -472,6 +472,7 @@ impl Event {
             | Event::CheckpointOverdue { .. }
             | Event::StorageBound { .. }
             | Event::Fenced
+            | Event::JournalDiscarded(_)
             | Event::StopHurried { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
