@@ -41633,15 +41633,16 @@ The hub of a log or page node reads the asker's roles beside its ranges
 and checks each request against the table `cluster/roles.rs` holds and
 the operator's chapter prints, before the ranges. A member's link of a
 log group is a log node's alone. STATUS and READ are a compute node's, a
-follower's and a page node's. CREATE and FLOOR are a page node's. CLAIM,
-APPEND and SYNC are a compute node's. PIN, UNPIN, GET, LIST and SIZE are
-a compute node's and a follower's. The table is a match over every
-request, so a request kind added later is given its roles where it is
-added. A request asked by a role the certificate does not name is
-answered UNBOUND, and a member's link so refused is told once. A node's
-own certificate naming other roles than its own, or, CLOSED, none, or of
-a compute node naming no range, refuses its start with SQLSTATE 28T02,
-as one not binding its ranges does (D3590). The role is checked by the
+follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
+page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
+PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
+The table is a match over every request, so a request kind added later
+is given its roles where it is added. A request asked by a role the
+certificate does not name is answered UNBOUND, and a member's link so
+refused is told once. A node's own certificate naming other roles than
+its own, or, CLOSED, none, or of a compute node or follower naming no
+range, refuses its start with SQLSTATE 28T02, as one not binding its
+ranges does (D3590). The role is checked by the
 node asked, as the ranges are, and a client does not check the node it
 asks, which its authority's name check already ties to an address.
 
