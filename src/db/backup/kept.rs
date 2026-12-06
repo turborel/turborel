@@ -14,10 +14,10 @@ use crate::db::files::DatabaseFiles;
 use crate::db::image::Image;
 use crate::db::{Database, State};
 use crate::disk::io::FileSystem;
-use crate::disk::store::{Checkpointed, StoreFileSystem, StoreOptions};
+use crate::disk::store::{Checkpointed, JournalOptions, StoreFileSystem, StoreOptions};
 use crate::error::Result;
 use crate::log::Lsn;
-use crate::settings::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
+use crate::settings::{STORAGE_CACHE_BYTES, STORAGE_JOURNAL, STORAGE_JOURNAL_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 
 /// Microseconds in a second.
 const MICROS: i64 = 1_000_000;
@@ -52,7 +52,9 @@ impl State {
 
 impl Database {
     /// The file system of this database's files: `local`, or a store's
-    /// over it if STORAGE.STORE names one (RULES.md D1530, D1535).
+    /// over it if STORAGE.STORE names one (RULES.md D1530, D1535), its
+    /// spaces' journals in the directory of `local` STORAGE.JOURNAL names,
+    /// if it names one (RULES.md D3592).
     ///
     /// # Errors
     ///
@@ -66,7 +68,15 @@ impl Database {
         }
         let store = self.open_target(&location)?;
         let cache_bytes = usize::try_from(st.settings.integer(STORAGE_CACHE_BYTES)).unwrap_or(usize::MAX);
+        let dir = Some(st.settings.word(STORAGE_JOURNAL)).filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        let discard = self.background().backups.journal_given_up();
+        let journal = (dir.is_some() || discard.is_some()).then(|| JournalOptions {
+            dir,
+            fs: Arc::clone(&local),
+            discard,
+            bytes: u64::try_from(st.settings.integer(STORAGE_JOURNAL_BYTES)).unwrap_or(u64::MAX),
+        });
         let options = StoreOptions { cache_bytes, local, budget: Some(Arc::clone(&st.memory)) };
-        Ok(Arc::new(StoreFileSystem::new(store, options)?))
+        Ok(Arc::new(StoreFileSystem::journaled(store, options, journal)?))
     }
 }

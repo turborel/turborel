@@ -286,6 +286,16 @@ pub trait Index: Send + Sync {
         let _ = (key, row, retiring);
         Ok(false)
     }
+    /// \[DESIGN\] (RULES.md D3870) After a read of row `row` through its entry under `key`, the entry, if it keeps a hint and the read
+    /// went past it, stale or none, takes the leaf the read was answered in, if no writer owns its leaf then, else the repair is left
+    /// to a later read (RULES.md D3871). A change that fails leaves the hint as it was. By default it keeps no hints, and changes nothing.
+    fn mend_hint(&self, key: &Key, row: RowId) {
+        let _ = (key, row);
+    }
+    /// As `mend_hint`, of an entry whose key is the bytes `key` as the index holds them.
+    fn mend_hint_encoded(&self, key: &[u8], row: RowId) {
+        let _ = (key, row);
+    }
     /// \[DESIGN\] (RULES.md D3717) Makes the hint of the entry of `row` under `key`, if it keeps hints and holds the entry, the leaf
     /// noted for the row on this thread, its count kept. An update calls it of each entry its row kept once the row is in another leaf
     /// than its read found. By default it keeps no hints, and changes nothing.
