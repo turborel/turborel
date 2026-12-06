@@ -79,12 +79,11 @@ impl Cluster {
         let scratch = Scratch::new(name);
         let runtime = crate::runtime::runtime(Some(2)).unwrap();
         let authority = closed.then(|| pki(name));
-        let (logs, nodes) = match &authority {
-            Some(authority) => closed_logs(&scratch, &runtime, authority),
-            None => {
-                let nodes = addresses(&node_ports(3));
-                ((1..=3).map(|me| log_node(&scratch, &runtime, (me, &nodes)).0).collect(), nodes)
-            }
+        let (logs, nodes) = if let Some(authority) = &authority {
+            closed_logs(&scratch, &runtime, authority)
+        } else {
+            let nodes = addresses(&node_ports(3));
+            ((1..=3).map(|me| log_node(&scratch, &runtime, (me, &nodes)).0).collect(), nodes)
         };
         let listen = listening_at(&format!("localhost:{}", node_ports(1)[0]));
         let (backup, archive) = source(&scratch);
@@ -179,17 +178,24 @@ fn added_after_a_seed(name: &str, closed: bool, first: u64) {
     assert!(eventually(|| pages.replayed(three).is_some()), "range {three} is made: {:?}", pages.failure(three));
     assert_eq!(keys(&pages, three), None, "range {three} is made empty");
     assert_eq!(told.now().len(), 3, "nothing more told: {:?}", told.now());
-
-    let four = first.saturating_add(3);
-    for (name, value) in &c.seed {
-        db.set_setting(name, &Value::Char(value.as_str().into())).unwrap();
-    }
-    db.set_setting(RANGES, &Value::Char(format!("{one},{two},{three},{four}").into())).unwrap();
-    assert!(eventually(|| seed_settings_shown(&db).is_empty()), "emptied again: {:?}", told.now());
-    assert_eq!(keys(&pages, four).unwrap(), ALL, "set again, the seed seeds range {four}");
-    assert_eq!(told.now()[3..], [format!("restored {four}"), format!("emptied [{four}]")]);
+    seeded_again(&c, (&db, &pages, &told), first);
     pages.stop();
     c.stop();
+}
+
+/// The seed settings of `c` set again in the page node's `db`, and range
+/// `first + 3` named, which `pages` seeds, telling `told`, as
+/// `added_after_a_seed` says.
+fn seeded_again(c: &Cluster, (db, pages, told): (&Database, &PageNode, &Told), first: u64) {
+    let four = first.saturating_add(3);
+    for (setting, value) in &c.seed {
+        db.set_setting(setting, &Value::Char(value.as_str().into())).unwrap();
+    }
+    let named: Vec<String> = (first..=four).map(|range| range.to_string()).collect();
+    db.set_setting(RANGES, &Value::Char(named.join(",").into())).unwrap();
+    assert!(eventually(|| seed_settings_shown(db).is_empty()), "emptied again: {:?}", told.now());
+    assert_eq!(keys(pages, four).unwrap(), ALL, "set again, the seed seeds range {four}");
+    assert_eq!(told.now()[3..], [format!("restored {four}"), format!("emptied [{four}]")]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3600, D3980. A page node starts with
@@ -232,14 +238,14 @@ fn started_again_after_a_seed(name: &str, closed: bool, first: u64) {
     pages.stop();
     drop(pages);
 
-    let (again, told) = (c.page_db(&format!("{one},{two}")), Told::default());
-    let pages = c.pages(&again, &told);
+    let (again, heard) = (c.page_db(&format!("{one},{two}")), Told::default());
+    let restarted = c.pages(&again, &heard);
     assert_eq!(seed_settings_shown(&again), Vec::<String>::new(), "emptied as it starts");
-    assert!(eventually(|| pages.replayed(one).is_some() && pages.replayed(two).is_some()), "both opened");
-    assert_eq!(keys(&pages, one).unwrap(), ALL, "range {one} as it was");
-    assert_eq!(keys(&pages, two), None, "range {two} is made empty");
-    assert_eq!(told.now(), [format!("emptied [{one}]")], "nothing seeded again");
-    pages.stop();
+    assert!(eventually(|| restarted.replayed(one).is_some() && restarted.replayed(two).is_some()), "both opened");
+    assert_eq!(keys(&restarted, one).unwrap(), ALL, "range {one} as it was");
+    assert_eq!(keys(&restarted, two), None, "range {two} is made empty");
+    assert_eq!(heard.now(), [format!("emptied [{one}]")], "nothing seeded again");
+    restarted.stop();
     c.stop();
 }
 
@@ -283,17 +289,18 @@ fn crashed_while_seeding(name: &str, closed: bool, range: u64) {
     assert_eq!(seed_settings_shown(&db), ["CLUSTER.SEED_ARCHIVE", "CLUSTER.SEED_BACKUP"], "kept after a crash");
     assert_eq!(told.now(), Vec::<String>::new());
 
-    let (again, told) = (c.page_db(&range.to_string()), Told::default());
+    let (again, heard) = (c.page_db(&range.to_string()), Told::default());
     seed_held::hold(range);
-    let pages = c.pages(&again, &told);
-    assert!(eventually(|| pages.states() == [(range, RangeState::Seeding)]), "seeded anew: {:?}", pages.failure(range));
+    let restarted = c.pages(&again, &heard);
+    let seeding = || restarted.states() == [(range, RangeState::Seeding)];
+    assert!(eventually(seeding), "seeded anew: {:?}", restarted.failure(range));
     std::thread::sleep(TICK.saturating_mul(10));
     assert_eq!(seed_settings_shown(&again), ["CLUSTER.SEED_ARCHIVE", "CLUSTER.SEED_BACKUP"], "kept while seeded anew");
     seed_held::release(range);
-    assert!(eventually(|| seed_settings_shown(&again).is_empty()), "emptied: {:?}", told.now());
-    assert_eq!(keys(&pages, range).unwrap(), ALL, "every row, once");
-    assert_eq!(told.now(), ["undone".to_owned(), format!("restored {range}"), format!("emptied [{range}]")]);
-    pages.stop();
+    assert!(eventually(|| seed_settings_shown(&again).is_empty()), "emptied: {:?}", heard.now());
+    assert_eq!(keys(&restarted, range).unwrap(), ALL, "every row, once");
+    assert_eq!(heard.now(), ["undone".to_owned(), format!("restored {range}"), format!("emptied [{range}]")]);
+    restarted.stop();
     c.stop();
 }
 
