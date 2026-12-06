@@ -213,6 +213,7 @@ pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_mem
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
+    ddl::Staged,
     routines::run_unhosted,
     triggers::trigger_texts,
 };
@@ -572,8 +573,7 @@ impl Session {
         // Whether it committed, though its definitions failed to publish.
         let committed = Cell::new(false);
         let ended = match (&ending, staged) {
-            (Some(tx), None) => st.commit_spanning(tx),
-            (Some(tx), Some(staged)) => self.db.commit_staged(tx, &staged, &committed),
+            (Some(tx), staged) => self.db.commit_staged(tx, staged, &committed),
             (None, _) => return Ok(()),
         };
         // [DESIGN] The tables it wrote are named only for the embedders,

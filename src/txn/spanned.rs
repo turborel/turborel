@@ -8,8 +8,8 @@ mod commit;
 
 use std::sync::Arc;
 
-use super::Txn;
-use crate::db::State;
+use super::{Timestamp, Txn};
+use crate::db::{Staged, State};
 use crate::error::Result;
 use crate::span::branches::Spanned;
 
@@ -44,20 +44,28 @@ impl Txn {
 
 impl State {
     /// \[EXTENSION\] Commits `tx` as `commit` does, and with it every
-    /// branch it opened on other ranges, all or none (RULES.md D3773).
+    /// branch it opened on other ranges, all or none (RULES.md D3773). The
+    /// definitions it changed, `staged`, are published by `publish` with
+    /// its commit timestamp (RULES.md D3780).
     ///
     /// # Errors
     ///
     /// As `commit`'s. A branch's refusal, every branch and `tx` then
     /// rolled back. SQLCODE -919 if a branch's link was lost before the
     /// transaction was decided, every branch and `tx` then rolled back.
-    pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
+    pub(crate) fn commit_spanning(
+        &self,
+        tx: &Arc<Txn>,
+        staged: Option<Staged>,
+        publish: &mut dyn FnMut(&Staged, Timestamp) -> Result<()>,
+    ) -> Result<()> {
         self.jobs.ranging().ended(tx.id);
         // One that opened no branch, with nothing queued for one, as a
         // change queued opens its branch, commits as any transaction does.
-        match tx.spanned(Option::take)?.filter(|spanned| !spanned.branches.is_empty()) {
-            None => self.commit(tx),
-            Some(mut spanned) => commit::committed(self, tx, &mut spanned),
+        match (tx.spanned(Option::take)?.filter(|spanned| !spanned.branches.is_empty()), staged) {
+            (None, None) => self.commit(tx),
+            (None, Some(staged)) => self.commit_publishing(tx, &mut |at| publish(&staged, at)),
+            (Some(mut spanned), staged) => commit::committed(self, tx, &mut spanned, (staged, publish)),
         }
     }
 

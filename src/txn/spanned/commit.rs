@@ -14,19 +14,26 @@
 
 use std::sync::Arc;
 
-use super::super::Txn;
-use crate::db::State;
+use super::super::{Timestamp, Txn};
+use crate::db::{Staged, State};
 use crate::error::{Code, Result, SqlError};
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
 
-/// Commits `tx` and every branch of `spanned`, all or none.
-pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &mut Spanned) -> Result<()> {
+/// Commits `tx` and every branch of `spanned`, all or none, `tx`'s
+/// definitions, `staged`, published by `publish` as it commits.
+pub(super) fn committed(
+    st: &State,
+    tx: &Arc<Txn>,
+    spanned: &mut Spanned,
+    (staged, publish): (Option<Staged>, &mut dyn FnMut(&Staged, Timestamp) -> Result<()>),
+) -> Result<()> {
     // Held until every branch was told, so none asking is told it rolled
     // back while it may commit.
     let _committing = st.tx.branches.coordinating(&spanned.name);
     if let Err(e) = spanned.flush(st.jobs.ranging()) {
         aborted(spanned);
+        staged.iter().for_each(Staged::discard);
         st.rollback(tx)?;
         return Err(e);
     }
@@ -39,6 +46,7 @@ pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &mut Spanned) -> Res
             }
             answered => {
                 aborted(spanned);
+                staged.iter().for_each(Staged::discard);
                 st.rollback(tx)?;
                 return Err(answered.err().unwrap_or_else(|| {
                     SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch answered PREPARE with no prepare time")
@@ -48,12 +56,12 @@ pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &mut Spanned) -> Res
     }
     let time = spanned.ranger.now();
     let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
-    if let Err(e) = st.prepare(tx, (&spanned.name, time), &ranges) {
+    if let Err(e) = st.prepare((tx, staged), (&spanned.name, time), &ranges) {
         aborted(spanned);
         return Err(e);
     }
     let global = global.max(time);
-    let (_, ended) = st.commit_prepared(&spanned.name, global)?;
+    let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
     // A commit held in doubt tells no branch: each asks, and is answered
     // as this range's state stands (RULES.md D25).
     ended?;
