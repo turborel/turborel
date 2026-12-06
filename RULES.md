@@ -1535,6 +1535,7 @@ as the core of its verification approach (§8).
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
+| D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46046,6 +46047,33 @@ waiting for a worker (`server/test/activity.rs`) and of each database's
 own workers (`server/test/databases.rs`) kept a worker busy with a
 statement waiting on a row, which no longer holds it, and now keep it
 busy writing rows to a client that takes none (D232).
+
+#### D3851. Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group
+
+A scan split into morsels (D290) hands each morsel the part of the
+directory it reads, the groups wholly within its row ids, or of a split
+cut where another member cut (D1508), every group its ids touch. Each
+morsel found them by testing every group of the directory, so a scan of
+g groups in m morsels made g times m tests, and as a morsel holds about
+as many rows however large the table, m grows with g and the scan's
+cost grew with the square of the table. On a large table the
+tests took most of a scan's time and kept its workers waiting.
+
+The groups of a directory are in row id order and disjoint, so those
+within a range or touching it are a run of them. Each morsel now finds
+that run by two binary searches of the groups' first and last ids
+(`within` in `rows/split.rs`, `touching` in `split/at.rs`), as a column
+store reads the minimum and maximum of each block from a zone map
+ordered by position (Moerkotte, "Small Materialized Aggregates", VLDB
+1998), and takes the run as a slice. A morsel so takes steps that grow
+with the log of the groups, and the split's parallel fill of an index
+(D1520) finds its groups the same way. A unit test compares the groups
+each morsel finds with those a filter of all of them finds, over spans
+of several widths and gaps cut at several steps, both ways
+(`split/tests.rs`). Another counts the ids each morsel reads as the
+spans grow from a few hundred to sixteen thousand and checks that the
+reads stay within four binary searches, so a search made a scan of the
+groups again fails it.
 
 #### D3827. A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps
 
