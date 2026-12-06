@@ -1,15 +1,20 @@
 //! A group's primacy handed to a member by ALTER DATABASE REPLICATION
 //! PRIMARY TO (RULES.md D1490), the archive going on unbroken across it
 //! (RULES.md D1599), and a new member seeded from a backup and the archive
-//! (RULES.md D1492), on nodes over TCP in the clear.
+//! (RULES.md D1492), on nodes over TCP in the clear. A primary stopped
+//! archives what its group committed (RULES.md D4152).
 
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use turborel::backup::seed::RecoveryTarget;
+use turborel::db::backup::RestoreOptions;
+use turborel::db::{Database, OpenOptions};
 use turborel::error::{Code, SqlState};
 use turborel_client::connection::{self, Connection, Trust};
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
+use turborel_test_support::database::rows;
 
 use crate::common::{Running, Scratch};
 use crate::replication::{Node, eventually, on_primary, ports, primary, start, start_with};
@@ -79,7 +84,7 @@ fn the_primacy_is_handed_to_each_member_in_turn() {
     let ports = ports(3);
     let nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
     owned(&nodes);
-    let refused = |db: &turborel::db::Database, to: u32| {
+    let refused = |db: &Database, to: u32| {
         let found = db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION PRIMARY TO {to}"));
         found.err().map(|e| (e.code, e.state))
     };
@@ -211,6 +216,57 @@ fn a_member_seeded_from_a_backup_joins_without_a_copy() {
     }
     let events = nodes[3].kept.all();
     assert!(!events.iter().any(|e| e.contains("StateInstalled") || e.contains("Foreign")), "no copy taken: {events:?}");
+    for node in nodes {
+        node.stop();
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D4152, D4150, D164. A group of three
+/// archives with ARCHIVE.TIMEOUT_MS of ten minutes. The owner backs it up
+/// on the primary, row 2 is committed after, and the primary's node is
+/// stopped. It tells the records archived as it stops, and a restore of
+/// the backup through the archive holds rows 1 and 2, though the others
+/// serve on and archive nothing in the meantime.
+///
+/// Regression test (R-TEST-7). A primary's node deposed its database
+/// before it closed, so the close archived nothing, and the restore held
+/// row 1 alone.
+#[test]
+fn a_primary_stopped_archives_what_its_group_committed() {
+    let scratch = Scratch::new("replication-archived-at-stop");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let ports = ports(3);
+    let mut nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
+    owned(&nodes);
+    let archive = format!("dir:{}", scratch.path("archive").display());
+    let set = [
+        format!("SET DATABASE ARCHIVE.TARGET = '{archive}'"),
+        "SET DATABASE ARCHIVE.TIMEOUT_MS = 600000".to_owned(),
+        "SET DATABASE ARCHIVE.MODE = 'ON'".to_owned(),
+        format!("BACKUP DATABASE TO '{archive}'"),
+    ];
+    for sql in &set {
+        on_primary(&nodes, |db| db.session("OWNER").run(sql).map(drop).map_err(|e| e.code));
+    }
+    insert(&nodes, 2);
+    let stopped = nodes.remove(nodes.iter().position(Node::serves).unwrap());
+    let kept = stopped.kept.clone();
+    stopped.stop();
+    assert!(kept.all().iter().any(|e| e.starts_with("ArchivedAtStop { through: Some(")), "{:?}", kept.all());
+    let dir = scratch.path("restored");
+    let options = RestoreOptions {
+        dir: dir.clone(),
+        location: archive.clone(),
+        backup: String::new(),
+        archive: Some(archive),
+        target: RecoveryTarget::End,
+        timeline: None,
+    };
+    Database::new().restore(&options).unwrap();
+    let restored = Database::new();
+    restored.open_files(&restored.file_system().unwrap(), &dir, &OpenOptions::default()).unwrap();
+    assert_eq!(rows(&restored.session("Y"), "SELECT K FROM T ORDER BY K"), Ok(through(2)));
+    restored.close().unwrap();
     for node in nodes {
         node.stop();
     }

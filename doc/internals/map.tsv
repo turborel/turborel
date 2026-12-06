@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	5b4543244501b226	
+08-log	chapter	-	e165dc867798b2a2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -546,6 +546,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
+08-log	decision	D4150	ca683460128302d9	D4150 gains that a restore or a copy closes the database it made with no archive, which this chapter does not describe
+08-log	decision	D4151	bc73f2fa9a8f7b0e	
+08-log	decision	D4152	4448d4355b6b7b61	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -565,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	f76f27cc4df7cacf	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes or as a restore in place is decided, which chapter 9 describes, and the log, its archive and its backups are as they were
+08-log	tree	src/db/backup	1839ddf562b6cf99	
 08-log	tree	src/db/checkpoint	7e46a1c88e2bc64e	checkpoint/due.rs added, when a checkpoint comes due moved there with the period of CHECKPOINT.AFTER_MS (D3960); nothing this chapter says changes
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
