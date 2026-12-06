@@ -41267,20 +41267,34 @@ the view. It then asks for them to be committed. A primary of a later
 view may have replaced records the old primary appended and never
 committed, so a position alone does not say the record there is the
 writer's. A sync names its view, and only the primary of that view
-answers it. Any other refuses it as in doubt, and the writer's database
-holds the commit in doubt as a replica's does (D25), resolving it by
-reading the log again after it claims again. The writer knows a record
-committed only by an answer to a sync of the record's own view, never
-by the group's committed position, which a later view may have reached
-with another record in its place. A sync through a position so asks
-each view whose records it covers, at that view's last record, and one
-of a view that ended leaves the commit in doubt. Appends are asked once,
-since asked again they might be appended twice. Status, reads and syncs
-are asked again within the writer's wait, of each log node in turn,
-starting at the primary last named. The writer's wait is
+answers it. Any other refuses it as in doubt. The writer knows a record
+committed by an answer to a sync of the record's own view, never by the
+group's committed position, which a later view may have reached with
+another record in its place. A sync through a position so asks each view
+whose records it covers, at that view's last record. A sync refused as
+its view ended is settled from the log, as a lost append is (D3115). The
+writer fences its earlier appends by taking its claim again, or by the
+later claim in force when another writer's is, and reads the log through
+that claim. A view change keeps every record a quorum held, each at its
+position, may keep others, and the next primary appends after them. A
+record committed
+survives every later view change [VRR §4.2]. So the log before the
+fence's committed claim is fixed. Each record of the view that ended,
+kept with its bytes until it is known committed, is committed if it
+stands at its position there with those bytes. If one does not, or the
+fence or the read is not answered within the writer's wait, the commit
+is in doubt, and the writer's database holds it in doubt as a replica's
+does (D25), resolving it by reading the log again after it claims again.
+So a view change that kept the record, as one with no fault does, leaves
+no commit in doubt. Appends are asked once, since asked again they might
+be appended twice. Status, reads and syncs are asked again within the
+writer's wait, of each log node in turn, starting at the primary last
+named. A group's creation is asked again of a log node whose link
+failed, at least once and within the wait, since a node holding the
+group answers it done. The writer's wait is
 CLUSTER.LOG_WAIT_MS, ten seconds by default, ten view timeouts at the
-default tick, so a primary lost and replaced leaves no commit in doubt,
-and past it a commit is in doubt only when most log nodes are gone, for
+default tick, so a primary lost and replaced leaves no commit in doubt
+whose record a quorum held, and past it a commit is in doubt only when most log nodes are gone, for
 as long as the operator says a writer waits for them. A member holds a
 sync half its own CLUSTER.LOG_WAIT_MS at most and then answers with the
 log as it is, and a

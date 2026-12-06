@@ -24,6 +24,7 @@ mod certified;
 mod closed;
 mod copied;
 mod early;
+mod ended;
 mod follow;
 mod lost;
 mod nodes;
