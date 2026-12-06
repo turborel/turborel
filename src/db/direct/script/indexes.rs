@@ -46,8 +46,7 @@ fn key_parts(names: &[&str], columns: &[usize], expressions: &[(usize, &str)]) -
 fn create_index(name: &str, table: &QualifiedName, parts: &[String], (method, options): (&str, &[(String, Value)])) -> String {
     let method = ident(&method.to_ascii_uppercase());
     let mut sql = format!("CREATE INDEX {} ON {} ({}) USING {method}", ident(name), qualified(table), parts.join(", "));
-    let set: Vec<String> =
-        options.iter().filter(|(n, _)| n != STATE_OPTION).map(|(n, v)| format!("{n} = {}", v.to_literal())).collect();
+    let set: Vec<String> = options.iter().filter(|(n, _)| n != STATE_OPTION).map(|(n, v)| format!("{n} = {}", v.to_literal())).collect();
     if !set.is_empty() {
         sql.push_str(" WITH (");
         sql.push_str(&set.join(", "));
@@ -71,10 +70,8 @@ pub(super) fn embedding(cx: &Cx<'_>) -> Vec<(String, String)> {
 fn kept_beside(cx: &Cx<'_>) -> (HashSet<String>, Vec<(QualifiedName, String)>) {
     let hybrids = embedding(cx);
     let vectors = hybrids.iter().map(|(name, _)| format!("{name}{VECTORS_SUFFIX}")).collect();
-    let chunks = hybrids
-        .into_iter()
-        .map(|(name, schema)| (QualifiedName { auth: schema, ident: format!("{name}{CHUNKS_SUFFIX}") }, name))
-        .collect();
+    let chunks =
+        hybrids.into_iter().map(|(name, schema)| (QualifiedName { auth: schema, ident: format!("{name}{CHUNKS_SUFFIX}") }, name)).collect();
     (vectors, chunks)
 }
 

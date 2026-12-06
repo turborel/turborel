@@ -67,7 +67,8 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
                 .acted_by(cx.acting(&m.name.auth)),
         );
     }
-    let kept: Vec<(String, String)> = embedding(cx).into_iter().map(|(name, schema)| (schema, format!("{name}{PIPELINE_SUFFIX}"))).collect();
+    let kept: Vec<(String, String)> =
+        embedding(cx).into_iter().map(|(name, schema)| (schema, format!("{name}{PIPELINE_SUFFIX}"))).collect();
     for p in embeddings.pipelines.iter().filter(|p| cx.holds(&p.name.auth)) {
         if kept.iter().any(|(schema, name)| *schema == p.name.auth && *name == p.name.ident) {
             continue;

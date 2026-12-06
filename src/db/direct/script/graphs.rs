@@ -97,7 +97,8 @@ fn property_graph_item(cx: &Cx<'_>, g: &GraphDesc) -> Item {
 fn gql_graph(cx: &Cx<'_>, (g, typed): (&QualifiedName, Option<&QualifiedName>), script: &mut Script) -> Result<()> {
     let acting = cx.acting(&g.auth);
     let typing = typed.map_or_else(|| "ANY".to_owned(), |t| format!("TYPED {}", qualified(t)));
-    let tables: Vec<QualifiedName> = cx.st.catalog.graph(g).map(|d| d.elements.iter().map(|e| e.table.clone()).collect()).unwrap_or_default();
+    let tables: Vec<QualifiedName> =
+        cx.st.catalog.graph(g).map(|d| d.elements.iter().map(|e| e.table.clone()).collect()).unwrap_or_default();
     let sequence = QualifiedName { auth: g.auth.clone(), ident: format!("{}${SEQUENCE}", g.ident) };
     let mut made = Item::new(Phase::Before, "GRAPH", format!("CREATE GRAPH {} {typing}", qualified(g)))
         .defining(Space::Graph, g)
