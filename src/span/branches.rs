@@ -37,8 +37,30 @@ pub struct Branch {
     pub(crate) marked: bool,
     /// The changes of the statement running not yet sent, in order.
     pub(crate) queued: Vec<Queued>,
+    /// Those changes as a write carries them, one after another, each
+    /// from its `Queued::at`.
+    pub(crate) wire: Vec<u8>,
     /// How many rows it was sent to insert, which names the next.
     pub(crate) inserts: u64,
+}
+
+/// \[EXTENSION\] How large a batch to a branch grows before it is sent:
+/// its octets and its changes or keys, as CLUSTER.BATCH_BYTES and
+/// CLUSTER.BATCH_CHANGES say for the statement running.
+#[derive(Debug, Clone, Copy)]
+pub struct Batch {
+    /// The most octets.
+    pub bytes: usize,
+    /// The most changes or keys.
+    pub changes: usize,
+}
+
+impl Batch {
+    /// The batch `settings` set, at least one change.
+    pub fn of(settings: &crate::settings::Settings) -> Batch {
+        let at_least_one = |key| settings.count(key).max(1);
+        Batch { bytes: at_least_one(crate::settings::CLUSTER_BATCH_BYTES), changes: at_least_one(crate::settings::CLUSTER_BATCH_CHANGES) }
+    }
 }
 
 /// \[EXTENSION\] A change waiting to be sent to a branch.
@@ -53,6 +75,8 @@ pub struct Queued {
     pub(crate) id: Option<crate::storage::RowId>,
     /// How many ranges sent it on already.
     pub(crate) hops: usize,
+    /// Where its bytes begin in its branch's `wire`.
+    pub(crate) at: usize,
 }
 
 /// \[EXTENSION\] What a branch answered a message with: the rows it sent
@@ -84,6 +108,17 @@ impl Branch {
     /// As `ask`.
     pub fn ask_bytes(&self, bytes: Vec<u8>, types: &TypeRegistry) -> Result<Answered> {
         self.link.send(bytes)?;
+        self.answer(types)
+    }
+
+    /// The answer to the message sent last, reading rows with `types`, so
+    /// a message may go to each of several branches before any answer is
+    /// read, and they work at once.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`.
+    pub fn answer(&self, types: &TypeRegistry) -> Result<Answered> {
         let mut rows = Vec::new();
         loop {
             let Some(bytes) = self.link.recv(LOOK)? else { continue };
@@ -131,12 +166,15 @@ pub struct Spanned {
     /// The ids of rows that moved, to their ids now: a row whose key took
     /// it to another range, or sent where a range said it holds no longer.
     pub(crate) moved: std::collections::HashMap<crate::storage::RowId, crate::storage::RowId>,
+    /// How large a write to a branch grows before it is sent.
+    pub(crate) batch: Batch,
 }
 
 impl Spanned {
     /// The branches of a transaction that opens them as `open` says, on
-    /// the ranges `ranger` reaches, none open yet.
-    pub fn new(ranger: Arc<dyn Ranger>, open: Open, types: TypeRegistry) -> Spanned {
+    /// the ranges `ranger` reaches, none open yet, its writes sent in
+    /// batches as `batch` says.
+    pub fn new(ranger: Arc<dyn Ranger>, open: Open, (types, batch): (TypeRegistry, Batch)) -> Spanned {
         let name = [ranger.own().to_be_bytes(), ranger.now().to_be_bytes()].concat();
         Spanned {
             ranger,
@@ -147,6 +185,7 @@ impl Spanned {
             order: Vec::new(),
             images: std::collections::HashMap::new(),
             moved: std::collections::HashMap::new(),
+            batch,
         }
     }
 
@@ -159,7 +198,8 @@ impl Spanned {
     pub fn branch(&mut self, range: u64) -> Result<&mut Branch> {
         if !self.branches.contains_key(&range) {
             let link = self.ranger.open(range)?;
-            let branch = Branch { link, wrote: false, index: self.order.len(), marked: false, queued: Vec::new(), inserts: 0 };
+            let branch =
+                Branch { link, wrote: false, index: self.order.len(), marked: false, queued: Vec::new(), wire: Vec::new(), inserts: 0 };
             let open = Open { seen: self.ranger.now(), ..self.open.clone() };
             branch.ask(&Message::Open(open), &self.types)?;
             self.branches.insert(range, branch);

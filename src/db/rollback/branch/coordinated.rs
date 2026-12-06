@@ -11,7 +11,7 @@ use crate::catalog::QualifiedName;
 use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError};
 use crate::span::Bounds;
-use crate::span::branches::{Answered, Spanned};
+use crate::span::branches::{Answered, Batch, Spanned};
 use crate::span::wire::{Message, Open};
 use crate::txn::Txn;
 
@@ -35,7 +35,7 @@ impl Session {
         let tx = self.ensure_transaction(st);
         let open = self.open_template();
         tx.spanned(|spanned| {
-            let spanned = spanned.get_or_insert_with(|| Spanned::new(ranger, open, st.types.clone()));
+            let spanned = spanned.get_or_insert_with(|| Spanned::new(ranger, open, (st.types.clone(), Batch::of(&st.settings))));
             spanned.flush(st.jobs.ranging())?;
             let types = spanned.types.clone();
             let branch = spanned.branch(range)?;
@@ -66,7 +66,7 @@ impl Session {
             let open = self.open_template();
             // A transaction whose bookkeeping a panic poisoned fails at
             // its next use of it.
-            drop(tx.spanned(|spanned| *spanned = Some(Spanned::new(ranger, open, st.types.clone()))));
+            drop(tx.spanned(|spanned| *spanned = Some(Spanned::new(ranger, open, (st.types.clone(), Batch::of(&st.settings))))));
             st.jobs.ranging().keeps(&tx);
         }
         tx

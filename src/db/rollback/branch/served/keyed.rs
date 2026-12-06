@@ -19,16 +19,14 @@ use crate::index::Probe;
 use crate::physical::{Plan, Watch};
 use crate::span::BranchLink;
 use crate::span::bounds::{Bounds, State as RangeState};
+use crate::span::branches::Batch;
 use crate::span::keys::{Interval, Keyed};
 use crate::span::remote::INSERTED;
-use crate::span::wire::{Change, Message, Open, Scan};
+use crate::span::wire::{Change, Message, Open, RowsOut, Scan};
 use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
 use crate::value::Value;
 use crate::value::codec::put_row;
-
-/// \[DESIGN\] The most rows a rows message of a branch carries.
-const BATCH: usize = 1024;
 
 /// An error of a branch's.
 fn refused(why: &str) -> SqlError {
@@ -77,7 +75,7 @@ impl Session {
         let call = self.enter()?;
         let st = call.state();
         if let Some(bounds) = st.jobs.ranging().bounds()
-            && (bounds.state != RangeState::Serving || bounds.keys.meet(&scan.keys) != scan.keys)
+            && (bounds.state != RangeState::Serving || !bounds.keys.contains(&scan.keys))
         {
             return link.send(away_of(&bounds).encode());
         }
@@ -89,12 +87,17 @@ impl Session {
             }
             st.read_lock(&tx, &read.name)?;
         }
-        let rows = crate::exec::execute(part.plan.clone(), &part.db(st), tx.id);
-        sent(rows, link)
+        let db = part.db(st);
+        let rows = crate::exec::execute(part.plan.clone(), &db, tx.id);
+        // [EXTENSION] Judged by the runtime filters sent with it (RULES.md D3774).
+        let rows = crate::exec::judged_there(rows, &scan.told, &db)?;
+        sent(st, rows, link)
     }
 
     /// Sends the rows of `table` of each of `keys`, its primary key's
-    /// values, over `link`, then their count.
+    /// values, each followed by its id, over `link`, then their count. Of
+    /// a key its range does not hold it answers away and sends no row
+    /// (RULES.md D3772).
     pub(super) fn branch_get(&self, open: &Open, table: &QualifiedName, keys: &[Row], link: &dyn BranchLink) -> Result<()> {
         let call = self.enter()?;
         let st = call.state();
@@ -102,14 +105,22 @@ impl Session {
         if !privileges(st, open, table).0.select {
             return Err(not_allowed("SELECT", table));
         }
+        if let (Some(bounds), Some(keyed)) = (st.jobs.ranging().bounds(), st.catalog.table(table).and_then(Keyed::of)) {
+            for key in keys {
+                if !bounds.holds(&keyed.key_of(key)?) {
+                    return link.send(away_of(&bounds).encode());
+                }
+            }
+        }
         st.read_lock(&tx, table)?;
         let mut found = Vec::new();
         for key in keys {
-            if let Some((_, row)) = located(st, &tx, table, key)? {
+            if let Some((id, mut row)) = located(st, &tx, table, key)? {
+                row.push(crate::storage::located(id));
                 found.push(row);
             }
         }
-        sent(Box::new(found.into_iter().map(Ok)), link)
+        sent(st, Box::new(found.into_iter().map(Ok)), link)
     }
 
     /// Makes `changes` to `table`, and answers with the rows changed, or
@@ -207,7 +218,7 @@ impl Session {
             let row = named.held(st, &tx, table, *name)?.map(|id| st.storage_of(table)?.get(tx.id, id)).transpose()?.flatten();
             found.push(row.unwrap_or_default());
         }
-        sent(Box::new(found.into_iter().map(Ok)), link)
+        sent(st, Box::new(found.into_iter().map(Ok)), link)
     }
 }
 
@@ -280,18 +291,22 @@ fn privileges(st: &State, open: &Open, table: &QualifiedName) -> (crate::catalog
     applicable(st.catalog.as_ref(), who, table)
 }
 
-/// Sends `rows` over `link` in batches, then their count.
-fn sent(rows: RowIter, link: &dyn BranchLink) -> Result<()> {
-    let (mut batch, mut count) = (Vec::new(), 0_u64);
+/// Sends `rows` over `link` in rows messages as large as `st`'s batch
+/// lets them grow (CLUSTER.BATCH_BYTES, CLUSTER.BATCH_CHANGES), then their
+/// count.
+fn sent(st: &State, rows: RowIter, link: &dyn BranchLink) -> Result<()> {
+    let batch = Batch::of(&st.settings);
+    let (mut out, mut count) = (RowsOut::default(), 0_u64);
     for row in rows {
-        batch.push(row?);
+        out.push(&row?);
         count = count.saturating_add(1);
-        if batch.len() == BATCH {
-            link.send(Message::Rows(std::mem::take(&mut batch)).encode())?;
+        let (bytes, rows) = out.size();
+        if bytes >= batch.bytes || rows >= batch.changes {
+            link.send(std::mem::take(&mut out).finished())?;
         }
     }
-    if !batch.is_empty() {
-        link.send(Message::Rows(batch).encode())?;
+    if out.size().1 > 0 {
+        link.send(out.finished())?;
     }
     link.send(Message::Done(count).encode())
 }

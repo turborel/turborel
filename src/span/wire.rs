@@ -143,6 +143,10 @@ pub struct Scan {
     pub keys: Interval,
     /// The part's bytes.
     pub fragment: Vec<u8>,
+    /// The runtime filters its rows are judged by before they are sent,
+    /// of the columns of a row of its table, empty if none
+    /// (`exec/table/runtime/shipped.rs`).
+    pub told: Vec<u8>,
 }
 
 /// \[EXTENSION\] A message of a branch.
@@ -210,6 +214,7 @@ impl Message {
                 put_number(&mut out, SCAN, scan.tag);
                 put_keys(&mut out, &scan.keys);
                 out.put_bytes(&scan.fragment);
+                out.put_bytes(&scan.told);
             }
             Message::Get(table, keys) => {
                 out.put_u8(GET);
@@ -260,7 +265,8 @@ impl Message {
             OPEN => Message::Open(open(&mut r)?),
             SCAN => {
                 let (tag, keys) = (r.u64()?, keys(&mut r)?);
-                Message::Scan(Scan { tag, keys, fragment: r.bytes()?.to_vec() })
+                let fragment = r.bytes()?.to_vec();
+                Message::Scan(Scan { tag, keys, fragment, told: r.bytes()?.to_vec() })
             }
             GET => Message::Get(table(&mut r)?, rows(&mut r)?),
             WRITE => {
@@ -306,6 +312,17 @@ pub fn write_bytes<'c>(table: &QualifiedName, changes: impl ExactSizeIterator<It
     out
 }
 
+/// \[EXTENSION\] The bytes of a write of `count` changes of `table`,
+/// `changes` the bytes `put_change` wrote of them, one after another.
+pub fn write_encoded(table: &QualifiedName, count: usize, changes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(changes.len().saturating_add(64));
+    out.push(WRITE);
+    put_table(&mut out, table);
+    out.put_u32(count_of(count));
+    out.extend_from_slice(changes);
+    out
+}
+
 /// Writes the interval `keys`.
 fn put_keys(out: &mut Vec<u8>, keys: &Interval) {
     out.put_bytes(&keys.low);
@@ -346,6 +363,42 @@ fn table(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
 }
 
+/// \[EXTENSION\] A rows message written a row at a time, so its sender
+/// knows its octets as it grows and ends it where its batch says.
+pub struct RowsOut {
+    out: Vec<u8>,
+    count: usize,
+}
+
+impl Default for RowsOut {
+    fn default() -> RowsOut {
+        let mut out = vec![ROWS];
+        out.put_u32(0);
+        RowsOut { out, count: 0 }
+    }
+}
+
+impl RowsOut {
+    /// Adds `row`.
+    pub fn push(&mut self, row: &Row) {
+        put_row(&mut self.out, row);
+        self.count = self.count.saturating_add(1);
+    }
+
+    /// Its octets and its rows so far.
+    pub fn size(&self) -> (usize, usize) {
+        (self.out.len(), self.count)
+    }
+
+    /// Its bytes, its count in its place.
+    pub fn finished(mut self) -> Vec<u8> {
+        if let Some(at) = self.out.get_mut(1..5) {
+            at.copy_from_slice(&count_of(self.count).to_be_bytes());
+        }
+        self.out
+    }
+}
+
 /// Writes `rows`, their count first.
 fn put_rows(out: &mut Vec<u8>, rows: &[Row]) {
     out.put_u32(count_of(rows.len()));
@@ -360,8 +413,8 @@ fn rows(r: &mut Reader<'_>) -> Result<Vec<Row>> {
     (0..count).map(|_| row(r)).collect()
 }
 
-/// Writes `change`.
-fn put_change(out: &mut Vec<u8>, change: &Change) {
+/// \[EXTENSION\] Writes `change` as a write carries it.
+pub fn put_change(out: &mut Vec<u8>, change: &Change) {
     match change {
         Change::Insert(new) => {
             out.put_u8(1);

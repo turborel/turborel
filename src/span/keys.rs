@@ -61,6 +61,20 @@ impl Keyed {
         Some(Keyed { tag: desc.span, columns, types })
     }
 
+    /// \[EXTENSION\] The places of its primary key's columns in a row.
+    pub fn columns(&self) -> &[usize] {
+        &self.columns
+    }
+
+    /// \[EXTENSION\] The key of the row whose primary key holds `primary`.
+    ///
+    /// # Errors
+    ///
+    /// As `engine::key::encode_key`.
+    pub fn key_of(&self, primary: &[Value]) -> Result<Vec<u8>> {
+        row_key(self.tag, primary, &self.types)
+    }
+
     /// \[EXTENSION\] The key of `row`, a row of its table.
     ///
     /// # Errors

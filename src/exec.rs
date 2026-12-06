@@ -43,13 +43,14 @@ pub mod progress;
 mod project;
 mod ptf;
 mod range;
+pub(crate) mod reach;
 mod read;
 mod recursive;
 mod scan;
 mod set;
 mod shared;
 mod sort;
-mod spanned;
+pub(crate) mod spanned;
 mod subquery;
 mod table;
 pub(crate) use table::Seed;
@@ -59,6 +60,7 @@ mod window;
 mod work;
 
 pub(crate) use batch::bound_by;
+pub(crate) use batch::spanned::judged_there;
 pub(crate) use batch::{storage_counted, storage_summarized};
 pub(crate) use lent::Lent;
 pub use parallel::{CutPart, Recounts};
@@ -139,6 +141,9 @@ fn opened(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let run: Opened = match &plan {
         // [EXTENSION] and on the other ranges its keys reach (RULES.md D3774).
         Plan::SeqScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::scanned_plan),
+        Plan::Filter { .. } if db.jobs.ranging().spans() && spanned::sent_whole(&plan, db) => {
+            return spanned::spanned(plan, db, tx, filtered_here);
+        }
         Plan::IndexScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::indexed),
         Plan::SeqScan { .. } => scan::scanned_plan,
         Plan::IndexScan { .. } => scan::indexed,
@@ -295,6 +300,17 @@ fn filtered(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     filter(cond, rows, runner)
 }
 
+/// \[EXTENSION\] The rows of the filter `plan` its own range holds, a scan
+/// it filters read here alone, as the other ranges filter theirs
+/// (`spanned.rs`, RULES.md D3774).
+#[inline(never)]
+fn filtered_here(plan: Plan, db: &Db, tx: TxId) -> RowIter {
+    let Plan::Filter { cond, input, .. } = plan else { return failed(broken("a filter is not one")) };
+    let (input, runner) = shared::readied(&cond, *input, db, tx);
+    let rows = scan::filtered_here(input, &cond, db, tx);
+    filter(cond, rows, runner)
+}
+
 /// [X3.135-1986 §5.22, §5.8] The groups of the aggregation `plan`.
 #[inline(never)]
 fn grouped(plan: Plan, db: &Db, tx: TxId) -> RowIter {
@@ -378,11 +394,6 @@ fn projected(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 /// Whether a query reads its tables a batch at a time where it can, as the
 /// setting EXECUTOR.BATCHES says.
 pub(crate) fn batched(db: &State) -> bool {
-    // [EXTENSION] A database spanning ranges reads by rows, its scans
-    // reaching the other ranges (RULES.md D3774).
-    if db.jobs.ranging().spans() {
-        return false;
-    }
     if let Value::Char(s) = db.settings.get(crate::settings::EXECUTOR_BATCHES) { s != "OFF" } else { true }
 }
 

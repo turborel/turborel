@@ -120,9 +120,11 @@ fn scanned((table, columns, located, watch): ReadOf<'_>, condition: Option<&Conj
 /// conditions, if it has simple ones (`logical::pushed_conjuncts`).
 pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> RowIter {
     match (input, pushed_conjuncts(cond)) {
-        // [EXTENSION] A database spanning ranges scans through the executor,
-        // which reaches the other ranges (RULES.md D3774).
-        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition)) if !db.jobs.ranging().spans() => {
+        // [EXTENSION] A table whose rows lie on other ranges too is scanned
+        // through the executor, which reaches them (RULES.md D3774).
+        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition))
+            if !super::reach::table_reaches(db, &table) =>
+        {
             if order.is_empty() {
                 return scanned((&table, &columns, located, &watch), Some(&condition), db, tx);
             }
@@ -130,6 +132,22 @@ pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> Row
         }
         // [EXTENSION] a counted scan told them too (RULES.md D378).
         (Plan::Counted(c), Some(_)) => super::counted::through(*c, db, |counted| filtered_input(counted, cond, db, tx)),
+        (input, _) => execute(input, db, tx),
+    }
+}
+
+/// \[EXTENSION\] As `filtered_input`, a scan of `input` read on its own
+/// range alone (RULES.md D3774).
+pub(super) fn filtered_here(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> RowIter {
+    match (input, pushed_conjuncts(cond)) {
+        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition)) => {
+            if order.is_empty() {
+                return scanned((&table, &columns, located, &watch), Some(&condition), db, tx);
+            }
+            ordered_scan((&table, &columns, located, &watch), (&order, backward, None), Some(&condition), db, tx)
+        }
+        (scan @ Plan::SeqScan { .. }, None) => scanned_plan(scan, db, tx),
+        (scan @ Plan::IndexScan { .. }, _) => indexed(scan, db, tx),
         (input, _) => execute(input, db, tx),
     }
 }

@@ -45,7 +45,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
     ];
     let refused = SqlError::new(Code::Constraint, "a second key").with_state(SqlState::INTEGRITY_CONSTRAINT_VIOLATION);
     let all = [
-        Message::Scan(Scan { tag: 1 << 40 | 3, keys: Interval { low: vec![1], high: None }, fragment: vec![1, 2, 3] }),
+        Message::Scan(Scan { tag: 1 << 40 | 3, keys: Interval { low: vec![1], high: None }, fragment: vec![1, 2, 3], told: vec![4] }),
         Message::Get(table.clone(), vec![key.clone(), vec![int(8)]]),
         Message::Write(table.clone(), changes),
         Message::Mark,

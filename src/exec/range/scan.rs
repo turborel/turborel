@@ -132,6 +132,11 @@ impl Scan {
         let (st, tx) = (at.st, at.tx);
         let (Ok(storage), Ok(index)) = (st.storage_of(&self.table), st.index_of(&self.index)) else { return Ok(Ran::Unread) };
         let probe = placed(&self.probe, &self.slots, at.values)?;
+        // [EXTENSION] Keys of other ranges are read by the executor's scan,
+        // which reaches them (RULES.md D3774).
+        if crate::exec::reach::probe_reaches(st, (&self.table, &self.index), &probe) {
+            return Ok(Ran::Unread);
+        }
         // An index naming the region its search reads is searched.
         if self.shape.columns.len() == 1 && index.read_region(&probe).is_some() {
             return Ok(Ran::Unread);

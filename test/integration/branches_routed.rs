@@ -99,8 +99,9 @@ fn rows_go_to_the_ranges_their_keys_go_to() {
 /// Verifies: [EXTENSION] RULES.md D3775. A statement refused on one range
 /// is undone on every range: a key taken on range 2 fails the statement,
 /// SQLCODE -201, and its rows of ranges 1 and 2 are gone. A batch of
-/// 1101 rows, 1100 of range 2, sent there in writes of 1024 as the
-/// statement runs, and one of range 3, whose writer is down, fails with
+/// 1101 rows, 1100 of range 2, sent there in writes of 512 changes as
+/// CLUSTER.BATCH_CHANGES says, as the statement runs, and one of range 3,
+/// whose writer is down, fails with
 /// SQLCODE -919 and leaves nothing on any range. The transaction goes on
 /// and commits what came before.
 #[test]
@@ -111,6 +112,7 @@ fn a_statement_failing_on_a_range_is_undone_on_every_range() {
     let taken = exec(&s, "INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6), (7001, 7)").err().map(|e| e.code);
     assert_eq!(taken, Some(Code::Constraint));
     ranges.release(3);
+    exec(&s, "SET CLUSTER.BATCH_CHANGES = 512").unwrap();
     let values: Vec<String> = (1000..2100).map(|k| format!("({k}, 0)")).chain(["(41, 0)".to_owned(), "(9000, 0)".to_owned()]).collect();
     let down = exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).err().map(|e| e.code);
     assert_eq!(down, Some(Code::Connection));

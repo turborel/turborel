@@ -276,12 +276,10 @@ impl PhysicalPlanner<'_> {
             None => keys.to_vec(),
         };
         let desc = self.db.catalog.table(table)?;
-        // [EXTENSION] A table spanning ranges is probed by no join, as its
-        // rows may lie on other ranges, which its scans reach (RULES.md
-        // D3774).
-        if desc.span != 0 && self.db.jobs.ranging().spans() {
-            return None;
-        }
+        // [EXTENSION] A table whose rows lie on other ranges too is probed
+        // by its whole primary key alone, each key sent to the range
+        // holding it (`exec/join/indexed/spanned.rs`, RULES.md D3774).
+        let reaching = crate::exec::reach::table_reaches(self.db, table);
         // [EXTENSION] a partitioned table's are its partitions' and its
         // global ones (`indexed/routed.rs`, RULES.md D156).
         let (storage, candidates) = self.candidates(table, located)?;
@@ -293,6 +291,15 @@ impl PhysicalPlanner<'_> {
             let Some(kind) = self.db.methods.get(&ix.method) else { continue };
             let Some(((used, at, types), reverse)) = expand::probed(ix, &columns, (&keys, of_kind), &**kind) else { continue };
             let whole = !reverse && used.len() == ix.columns.len();
+            if reaching
+                && !(whole
+                    && routing.is_none()
+                    && Some(ix.columns.as_slice()) == desc.primary_key()
+                    && ix.expressions.is_empty()
+                    && ix.collations.iter().all(Option::is_none))
+            {
+                continue;
+            }
             let probed: Vec<usize> = at.iter().filter_map(|&k| ix.columns.get(k).copied()).collect(); // `indexed/fan_out.rs`
             let fan_out = || self.edge_fan_out(table, &probed).unwrap_or_else(|| rows / keyed::joint(&known, &probed, rows));
             let keys_counted = (whole && routing.is_none()).then(|| self.index_keys(&ix.name, &**found)).flatten();

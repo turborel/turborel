@@ -106,6 +106,11 @@ impl Direct {
         else {
             return None;
         };
+        // [EXTENSION] A table whose rows lie on other ranges too is probed
+        // through its join, which reaches them (RULES.md D3774).
+        if crate::exec::reach::table_reaches(st, table) {
+            return None;
+        }
         let types = &st.catalog.table(table)?.columns;
         let ix = st.catalog.index(index)?;
         let same =

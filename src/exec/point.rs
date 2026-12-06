@@ -13,6 +13,7 @@ use std::mem;
 mod keyed;
 
 use super::entries::{Reading, entry_row, fetch};
+use super::reach::probe_reaches;
 use super::scan::{Found, probe_index, read_row};
 use crate::catalog::QualifiedName;
 use crate::db::State;
@@ -20,18 +21,14 @@ use crate::error::Result;
 use crate::index::Probe;
 use crate::logical::Expr;
 use crate::physical::{Place, Plan, ProbeSlot, keepable, placed};
-use crate::storage::{Row, RowId};
+use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::{TxId, counted};
 use crate::value::Value;
+use std::sync::Arc;
 
 /// Whether `st` runs a kept point plan as a point operation
-/// (EXECUTOR.POINT_OPERATIONS, RULES.md D752). \[EXTENSION\] A database
-/// spanning ranges runs none, as its rows may lie on other ranges, which
-/// the executor's scans reach (RULES.md D3774).
+/// (EXECUTOR.POINT_OPERATIONS, RULES.md D752).
 pub(crate) fn point_operations(st: &State) -> bool {
-    if st.jobs.ranging().spans() {
-        return false;
-    }
     if let Value::Char(s) = st.settings.get(crate::settings::EXECUTOR_POINT_OPERATIONS) { s != crate::settings::OFF } else { true }
 }
 
@@ -57,6 +54,9 @@ pub(crate) struct PointRead {
     distinct: bool,
     /// What probes its index by a whole key, if it is read so (`keyed.rs`).
     keyed: Option<keyed::Keyed>,
+    /// \[EXTENSION\] Of a table spanning ranges, its index scan, sent to
+    /// the other ranges a key of theirs is read on (`exec/spanned.rs`).
+    spanning: Option<Box<Plan>>,
 }
 
 /// What `PointRead::read_as_is` gave.
@@ -101,6 +101,7 @@ impl PointRead {
             located: *located,
             outputs,
             distinct,
+            spanning: st.catalog.table(table).is_some_and(|d| d.span != 0).then(|| Box::new(scan.clone())),
         })
     }
 
@@ -117,7 +118,7 @@ impl PointRead {
     /// As the index scan, for a value not of its slot's type, a probe of
     /// no index, the engine's refusal of the read (SQLCODE -911) or a
     /// failed read.
-    pub(crate) fn read(&self, st: &State, tx: TxId, values: &[Value]) -> Result<Option<Row>> {
+    pub(crate) fn read(&self, st: &Arc<State>, tx: TxId, values: &[Value]) -> Result<Option<Row>> {
         self.read_by(st, tx, placed(&self.probe, &self.slots, values)?)
     }
 
@@ -131,7 +132,7 @@ impl PointRead {
     /// # Errors
     ///
     /// As `read`.
-    pub(crate) fn read_as_is(&self, st: &State, tx: TxId, values: &[Value]) -> Result<AsIs> {
+    pub(crate) fn read_as_is(&self, st: &Arc<State>, tx: TxId, values: &[Value]) -> Result<AsIs> {
         let Some(probe) = self.placed_as_is(values) else { return Ok(AsIs::Unplaced) };
         self.read_by(st, tx, Cow::Owned(probe)).map(AsIs::Read)
     }
@@ -158,7 +159,21 @@ impl PointRead {
     }
 
     /// `read`'s row, under `probe`, its slots placed.
-    fn read_by(&self, st: &State, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<Row>> {
+    fn read_by(&self, st: &Arc<State>, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<Row>> {
+        // [EXTENSION] A key of another range is read there (RULES.md D3774).
+        let Some(sent) = self.spanning.as_ref().filter(|_| probe_reaches(st, (&self.table, &self.index), &probe)) else {
+            return self.read_here(st, tx, probe);
+        };
+        let sent = self.sent(sent, probe.as_ref(), None);
+        if let Some(row) = self.read_here(st, tx, probe)? {
+            return Ok(Some(row));
+        }
+        let Some(row) = super::spanned::elsewhere(sent, st, tx)?.into_iter().next() else { return Ok(None) };
+        Ok(Some(self.given(row)))
+    }
+
+    /// `read_by`'s row of its own range.
+    fn read_here(&self, st: &State, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<Row>> {
         let probe = match self.keyed(st, tx, probe, keyed::Asked::Given)? {
             keyed::Probed::Read(found) => return Ok(found.map(|found| self.given(read_row(self.located, found)))),
             keyed::Probed::Given(row) => return Ok(row),
@@ -189,7 +204,7 @@ impl PointRead {
     /// # Errors
     ///
     /// As `read`.
-    pub(crate) fn entry(&self, st: &State, tx: TxId, values: &[Value]) -> Result<Option<(RowId, Row)>> {
+    pub(crate) fn entry(&self, st: &Arc<State>, tx: TxId, values: &[Value]) -> Result<Option<(RowId, Row)>> {
         self.entry_under(st, tx, self.placed(values)?)
     }
 
@@ -210,7 +225,7 @@ impl PointRead {
     /// # Errors
     ///
     /// As `read`.
-    pub(crate) fn entry_under(&self, st: &State, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<(RowId, Row)>> {
+    pub(crate) fn entry_under(&self, st: &Arc<State>, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<(RowId, Row)>> {
         self.entry_reading(st, tx, probe, None)
     }
 
@@ -226,11 +241,28 @@ impl PointRead {
     /// As `read`.
     pub(crate) fn entry_reading(
         &self,
-        st: &State,
+        st: &Arc<State>,
         tx: TxId,
         probe: Cow<'_, Probe>,
         columns: Option<&[usize]>,
     ) -> Result<Option<(RowId, Row)>> {
+        // [EXTENSION] A key of another range is read there, whole, with the
+        // id naming it there (RULES.md D3774, D3775).
+        let Some(sent) = self.spanning.as_ref().filter(|_| probe_reaches(st, (&self.table, &self.index), &probe)) else {
+            return self.entry_here(st, tx, probe, columns);
+        };
+        let width = st.catalog.table(&self.table).map_or(0, |t| t.columns.len());
+        let sent = self.sent(sent, probe.as_ref(), Some(width));
+        if let Some(found) = self.entry_here(st, tx, probe, columns)? {
+            return Ok(Some(found));
+        }
+        let Some(mut row) = super::spanned::elsewhere(sent, st, tx)?.into_iter().next() else { return Ok(None) };
+        let id = row.pop().map(|v| row_id_of(&v)).transpose()?.flatten();
+        Ok(id.map(|id| (id, row)))
+    }
+
+    /// `entry_reading`'s row of its own range.
+    fn entry_here(&self, st: &State, tx: TxId, probe: Cow<'_, Probe>, columns: Option<&[usize]>) -> Result<Option<(RowId, Row)>> {
         let asked = columns.filter(|columns| self.keyed_within(columns)).map_or(keyed::Asked::Whole, keyed::Asked::Of);
         let probe = match self.keyed(st, tx, probe, asked)? {
             keyed::Probed::Read(found) => return Ok(found),
@@ -249,6 +281,24 @@ impl PointRead {
             }
         }
         Ok(None)
+    }
+
+    /// \[EXTENSION\] Its index scan `scan` under `probe`, placed, to be sent
+    /// to the other ranges: of its row as it reads it, or of every column
+    /// of the table's `whole` and the row's id.
+    fn sent(&self, scan: &Plan, probe: &Probe, whole: Option<usize>) -> Plan {
+        let mut sent = scan.clone();
+        if let Plan::IndexScan { probe: at, slots, columns, covering, located, decided, .. } = &mut sent {
+            probe.clone_into(at);
+            slots.clear();
+            *decided = None;
+            if let Some(width) = whole {
+                *located = true;
+                *covering = false;
+                *columns = (0..width).collect();
+            }
+        }
+        sent
     }
 
     /// Of `row` as read, the columns given.

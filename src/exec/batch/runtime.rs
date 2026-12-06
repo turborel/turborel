@@ -27,7 +27,9 @@ use std::sync::Arc;
 use super::stream::{self, Batches};
 use super::told;
 use super::typed;
+use crate::bytes::Put;
 use crate::db::State;
+use crate::error::Result;
 use crate::exec::table::RuntimeFilter;
 use crate::logical::{Cond, Expr};
 use crate::physical::{Plan, SemiJoin, SemiMethod};
@@ -57,6 +59,48 @@ pub(in crate::exec) struct Told {
 }
 
 impl Told {
+    /// \[EXTENSION\] The bytes of those of `told` another range can judge
+    /// (`table/runtime/shipped.rs`), each with its column, empty if none.
+    pub(in crate::exec) fn put_shipped(told: &[Told]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut count = 0_u32;
+        let mut body = Vec::new();
+        for t in told {
+            let mut one = Vec::new();
+            if t.filter.put_shipped(&mut one) {
+                body.put_u64(u64::try_from(t.column).unwrap_or(u64::MAX));
+                body.put_u8(u8::from(t.moved));
+                body.extend_from_slice(&one);
+                count = count.saturating_add(1);
+            }
+        }
+        if count > 0 {
+            out.put_u32(count);
+            out.extend_from_slice(&body);
+        }
+        out
+    }
+
+    /// \[EXTENSION\] The filters `put_shipped` wrote.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if the bytes are cut short.
+    pub(in crate::exec) fn shipped(bytes: &[u8]) -> Result<Vec<Told>> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut r = crate::bytes::Reader::new(bytes, "a runtime filter");
+        (0..r.u32()?)
+            .map(|_| {
+                let column = usize::try_from(r.u64()?).unwrap_or(usize::MAX);
+                let moved = r.u8()? != 0;
+                let filter = Arc::new(RuntimeFilter::shipped(&mut r)?);
+                Ok(Told { filter, column, moved, above: false })
+            })
+            .collect()
+    }
+
     /// The filter of the join's key, told of its left column `column`.
     pub(in crate::exec) fn of(filter: Arc<RuntimeFilter>, column: usize) -> Told {
         Told { filter, column, moved: false, above: false }

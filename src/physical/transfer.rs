@@ -107,11 +107,9 @@ impl Transfer {
 
 /// `plan` with a phase of predicate transfer over each chain worth one,
 /// if PLANNER.PREDICATE_TRANSFER is ON, its leaves' statistics as the
-/// statement sees them, `seen` (RULES.md D1089). \[EXTENSION\] A database
-/// spanning ranges plans none, its leaves read through the executor's
-/// scans, which reach the other ranges (RULES.md D3774).
+/// statement sees them, `seen` (RULES.md D1089).
 pub(crate) fn transferred(db: &State, seen: &Seen, mut plan: Plan) -> Plan {
-    if db.settings.is_on(PREDICATE_TRANSFER) && !db.jobs.ranging().spans() {
+    if db.settings.is_on(PREDICATE_TRANSFER) {
         walk((db, seen), &mut plan, 0);
     }
     plan

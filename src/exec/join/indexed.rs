@@ -36,6 +36,7 @@ mod paired;
 mod preserved;
 mod refined;
 mod routed;
+mod spanned;
 
 pub(in crate::exec) use direct::{Direct, Given, Pairing};
 use preserved::Matched;
@@ -119,6 +120,8 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                 candidates: 0,
                 output,
                 refinement: None,
+                remote: spanned::Remote::of(db, tx, (&table, &probe, located)),
+                pending: None,
             };
             driven(joined, (spatial, *left, read), (inner, needed.into_vec()), db)
         }
@@ -253,6 +256,13 @@ struct IndexJoin {
     /// A single spatial conjunct can refine borrowed rows before their
     /// selected output is built. Residuals retain the full row evaluator.
     refinement: Option<(Binding, ScalarRef)>,
+    /// \[EXTENSION\] Of a table whose rows lie on other ranges too, the
+    /// outer rows read ahead and the rows their keys found there
+    /// (`indexed/spanned.rs`).
+    remote: Option<spanned::Remote>,
+    /// The row of another range the current outer row's key found, not yet
+    /// paired with it.
+    pending: Option<Row>,
 }
 
 enum Step {
@@ -270,13 +280,33 @@ impl IndexJoin {
                 return self.unmatched();
             }
             let Some((l, mut entries, found)) = self.current.take() else {
-                let Some(l) = self.left.next().transpose()? else { return self.unmatched() };
-                let entries = self.table.entries(&self.probe, &l)?;
+                let next = match &mut self.remote {
+                    Some(remote) => remote.next(&mut self.left, &self.probe)?,
+                    None => self.left.next().transpose()?.map(|l| (l, None)),
+                };
+                let Some((l, there)) = next else { return self.unmatched() };
+                let entries: Entries = match there {
+                    Some(row) => {
+                        self.pending = row;
+                        Box::new(std::iter::empty())
+                    }
+                    None => self.table.entries(&self.probe, &l)?,
+                };
                 self.prepare(&l)?;
                 self.current = Some((l, entries, false));
                 self.candidates = 0;
                 continue;
             };
+            // [EXTENSION] The row another range found for it, first.
+            if let Some(r) = self.pending.take() {
+                self.candidates = self.candidates.saturating_add(1);
+                let kept = self.paired_row(&l, r);
+                self.current = Some((l, entries, found || matches!(kept, Ok(Some(_)))));
+                if let Some(joined) = kept? {
+                    return self.decided(joined);
+                }
+                continue;
+            }
             let Some(entry) = entries.next() else {
                 self.prepared = None;
                 self.refinement = None;
@@ -320,6 +350,12 @@ impl IndexJoin {
     /// the condition is true of the pair.
     fn paired(&mut self, l: &Row, entry: Result<(Key, RowId)>) -> Result<Option<Row>> {
         let Some(r) = self.table.row(entry)? else { return Ok(None) };
+        self.paired_row(l, r)
+    }
+
+    /// `l` joined with `r`, a row of the table, if the condition is true of
+    /// the pair.
+    fn paired_row(&mut self, l: &Row, r: Row) -> Result<Option<Row>> {
         if let (Some(output), Some((binding, function))) = (&self.output, &self.refinement) {
             let kept = binding.intersects(l, &r, function, self.runner.temp_lobs())?;
             return kept.then(|| output.pair(l, &r)).transpose();

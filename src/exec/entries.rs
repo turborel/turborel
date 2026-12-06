@@ -243,10 +243,56 @@ pub fn table_entries(plan: Plan, db: &(impl Opening + ?Sized), tx: TxId) -> Resu
 /// `table_entries`' work, in `db`. Of a table access it is its entries. Of
 /// any other plan it is its rows, each id taken off its row (RULES.md D775).
 fn object_entries(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
+    // [EXTENSION] A table whose rows lie on other ranges too is read with
+    // its rows' ids through the scans that reach them (RULES.md D3774).
     if !is_table_access(&plan) {
         return Ok(located_entries(plan, db, tx));
     }
+    if reaches(&plan, db) {
+        return Ok(located_entries(with_ids(plan), db, tx));
+    }
     entries_in(plan, db, tx)
+}
+
+/// \[EXTENSION\] Whether the table access `plan` may read rows of other
+/// ranges (`reach.rs`).
+fn reaches(plan: &Plan, db: &Db) -> bool {
+    match plan {
+        Plan::SeqScan { table, .. } | Plan::IndexScan { table, .. } => super::reach::table_reaches(db, table),
+        Plan::Project { input, .. } | Plan::Filter { input, .. } => reaches(input, db),
+        Plan::Counted(c) => reaches(&c.input, db),
+        Plan::Append { left, right, .. } => reaches(left, db) || reaches(right, db),
+        _ => false,
+    }
+}
+
+/// The table access `plan` reading each row whole, as its entries are,
+/// followed by its id.
+fn with_ids(plan: Plan) -> Plan {
+    let mut plan = match plan {
+        Plan::Project { input, .. } => return with_ids(*input),
+        other => other,
+    };
+    match &mut plan {
+        Plan::SeqScan { located, .. } | Plan::IndexScan { located, .. } => *located = true,
+        Plan::Filter { input, .. } => ided(input),
+        Plan::Append { left, right, .. } => {
+            ided(left);
+            ided(right);
+        }
+        Plan::Counted(c) => {
+            let input = std::mem::replace(&mut c.input, Plan::Values { rows: Vec::new(), detail: String::new() });
+            c.input = with_ids(input);
+        }
+        _ => {}
+    }
+    plan
+}
+
+/// `input` read as `with_ids` reads it.
+fn ided(input: &mut Box<Plan>) {
+    let taken = std::mem::replace(&mut **input, Plan::Values { rows: Vec::new(), detail: String::new() });
+    **input = with_ids(taken);
 }
 
 /// The entries of `plan`, a table access, in `db`.

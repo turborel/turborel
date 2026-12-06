@@ -235,6 +235,11 @@ fn scan_branch(
     out: &mut Vec<Branch>,
 ) -> bool {
     let Ok(storage) = db.storage_of(table) else { return false };
+    // [EXTENSION] A table whose rows lie on other ranges too is read alone,
+    // through the scan that reaches them (RULES.md D3774).
+    if crate::exec::reach::table_reaches(db, table) {
+        return false;
+    }
     let mut told = cond.and_then(pushed_conjuncts);
     let ranges: Vec<Conjunct> = filters.iter().flat_map(|t| t.filter.range_conjuncts(t.column)).collect();
     if !ranges.is_empty() {
@@ -258,6 +263,11 @@ fn scan_branch(
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
     let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, watch, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
+    // [EXTENSION] Keys of other ranges are read alone, through the scan
+    // that reaches them (RULES.md D3774).
+    if crate::exec::reach::probe_reaches(db, (table, index), &placed) {
+        return Ok(false);
+    }
     let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
     let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
     out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false, read: watch.counted().cloned() });

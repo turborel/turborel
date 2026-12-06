@@ -40,10 +40,12 @@ impl PhysicalPlanner<'_> {
         let (implied, kept): (Vec<Cond>, Vec<Cond>) = conds.into_iter().partition(xml::implied);
         conds = kept;
         let best = self.best_path(read, (&conds, &implied), want);
-        // [EXTENSION] A table spanning ranges is read in the order of its
-        // primary key alone, as its ranges give their rows in the order of
-        // their keys (RULES.md D3774).
-        let in_order = best.ordered && self.db.catalog.table(read.table).is_none_or(|d| d.span == 0 || primary_order(d, &best));
+        // [EXTENSION] A table whose rows lie on other ranges too is read in
+        // the order of its primary key alone, as its ranges give their rows
+        // in the order of their keys (RULES.md D3774).
+        let in_order = best.ordered
+            && (!crate::exec::reach::table_reaches(self.db, read.table)
+                || self.db.catalog.table(read.table).is_some_and(|d| primary_order(d, &best)));
         // A scan's filter keeps its share of the table's rows, but no more
         // than the scan reads, the rows its zones or chunks may match.
         let (plan, (found, most)) = match best.index {

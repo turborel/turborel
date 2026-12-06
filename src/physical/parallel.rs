@@ -160,16 +160,11 @@ impl<'a> Asked<'a> {
 /// run in parallel as it is, so a streamed one is not chosen in its place
 /// (RULES.md D550).
 pub(super) fn runs_parallel(db: &State, seen: &Seen, plan: &Plan) -> bool {
-    !db.jobs.ranging().spans() && sides::part_degree(db, seen, plan) > 1
+    sides::part_degree(db, seen, plan) > 1
 }
 
 /// `plan` with each part worth running in parallel marked so.
 pub(crate) fn parallel(db: &State, seen: &Seen, mut plan: Plan) -> Plan {
-    // [EXTENSION] A database spanning ranges runs its scans on one thread,
-    // the other ranges' rows read through its branches (RULES.md D3774).
-    if db.jobs.ranging().spans() {
-        return plan;
-    }
     let asked = Asked::of(db, seen);
     // [EXTENSION] (RULES.md D1511, D1518) A node of one thread walks the
     // plan too if members may take its parts' morsels.

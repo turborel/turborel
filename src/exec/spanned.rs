@@ -14,22 +14,23 @@
 //! with the prefix, so a point read of a key its own range holds is read
 //! there alone, with no message.
 
+use super::reach::probed_keys;
 use super::scan::slotted;
 use super::{Db, Opened, RowIter, failed};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::physical::Plan;
-use crate::span::keys::{Interval, table, table_start};
+use crate::span::got::named;
+use crate::span::keys::table;
 use crate::span::pieces::Read;
-use crate::span::remote::{INSERTED, remote};
-use crate::storage::{Row, located, row_id_of};
+use crate::storage::Row;
 use crate::txn::TxId;
 
-/// The rows of the scan `plan`, a SeqScan or IndexScan, run with `local`
-/// on its own range, and on every other range its keys reach if its table
-/// spans ranges.
+/// The rows of `plan`, a SeqScan or IndexScan or a filter of one, run
+/// with `local` on its own range, and on every other range its keys reach
+/// if its table spans ranges, the filter judging the rows there.
 pub(super) fn spanned(plan: Plan, db: &Db, tx: TxId, local: Opened) -> RowIter {
-    match pieces(plan, db, tx) {
+    match pieces(plan, (db, tx), &[]) {
         Ok((plan, None)) => local(plan, db, tx),
         Ok((plan, Some((reads, backward, own_low)))) => {
             let mine = local(plan, db, tx);
@@ -47,6 +48,52 @@ pub(super) fn spanned(plan: Plan, db: &Db, tx: TxId, local: Opened) -> RowIter {
     }
 }
 
+/// \[EXTENSION\] The rows the index scan `plan`, its probe placed, reads
+/// on the ranges other than its own, if its keys reach them (RULES.md
+/// D3774). A point read of a key of another range reads it so.
+///
+/// # Errors
+///
+/// As a branch's read.
+pub(crate) fn elsewhere(plan: Plan, st: &std::sync::Arc<crate::db::State>, tx: TxId) -> Result<Vec<Row>> {
+    let db = Db::of(st);
+    Ok(others(plan, (&db, tx), &[])?.unwrap_or_default())
+}
+
+/// \[EXTENSION\] The rows the scan `plan` reads on the ranges other than
+/// its own, in the order of their keys, judged there by the runtime
+/// filters `told` holds, none if its keys reach none.
+///
+/// # Errors
+///
+/// As a branch's read.
+pub(crate) fn others(plan: Plan, (db, tx): (&Db, TxId), told: &[u8]) -> Result<Option<Vec<Row>>> {
+    let (_, found) = pieces(plan, (db, tx), told)?;
+    Ok(found.map(|(reads, _, _)| reads.into_iter().flat_map(|r| r.rows).collect()))
+}
+
+/// \[EXTENSION\] Every row of `table`, of every column, read by `tx`
+/// on every range holding any.
+///
+/// # Errors
+///
+/// As a scan's.
+pub(crate) fn whole(db: &Db, tx: TxId, table: &crate::catalog::QualifiedName) -> Result<Vec<Row>> {
+    let width = db.catalog.table(table).map_or(0, |t| t.columns.len());
+    let plan = Plan::SeqScan {
+        table: table.clone(),
+        columns: (0..width).collect(),
+        rows: 0,
+        cost: 0.0_f64,
+        order: Vec::new(),
+        backward: false,
+        most: None,
+        located: false,
+        watch: crate::physical::Watch::default(),
+    };
+    super::opened(plan, db, tx).collect()
+}
+
 /// An iterator of `rows`.
 fn rows_of(rows: Vec<Row>) -> RowIter {
     Box::new(rows.into_iter().map(Ok))
@@ -58,10 +105,36 @@ fn rows_of(rows: Vec<Row>) -> RowIter {
 /// range's, or its transaction keeps no branches.
 type Pieces = (Plan, Option<(Vec<Read>, bool, Vec<u8>)>);
 
-/// `spanned`'s work, but its own range's scan.
-fn pieces(mut plan: Plan, db: &Db, tx: TxId) -> Result<Pieces> {
+/// Whether the filter `plan` of a scan of a table reaching other ranges is
+/// sent to them whole, each range judging its own rows, as a fragment
+/// carries its condition. A filter a fragment cannot carry, of a subquery
+/// say, judges here the rows its scan reads on every range.
+pub(super) fn sent_whole(plan: &Plan, db: &Db) -> bool {
+    let Plan::Filter { input, .. } = plan else { return false };
+    let reaches = match &**input {
+        Plan::SeqScan { table, .. } => super::reach::table_reaches(db, table),
+        Plan::IndexScan { table, .. } => super::reach::table_reaches(db, table),
+        _ => false,
+    };
+    reaches && crate::spread::fragment::encode(plan, db, &[]).is_some()
+}
+
+/// The scan `plan` is, or a filter's of a scan is.
+fn scan_of(plan: &mut Plan) -> Option<&mut Plan> {
+    match plan {
+        Plan::SeqScan { .. } | Plan::IndexScan { .. } => Some(plan),
+        Plan::Filter { input, .. } if matches!(**input, Plan::SeqScan { .. } | Plan::IndexScan { .. }) => Some(input),
+        _ => None,
+    }
+}
+
+/// `spanned`'s work, but its own range's scan, of `plan`, a scan or a
+/// filter of one, sent whole, its rows judged there by the runtime
+/// filters `told` holds.
+fn pieces(mut plan: Plan, (db, tx): (&Db, TxId), told: &[u8]) -> Result<Pieces> {
     let ranging = db.jobs.ranging();
-    let (name, located_ids, backward) = match &plan {
+    let Some(scan) = scan_of(&mut plan) else { return Ok((plan, None)) };
+    let (name, located_ids, backward) = match &*scan {
         Plan::SeqScan { table, located, backward, .. } => (table.clone(), *located, *backward),
         Plan::IndexScan { table, located, reverse, .. } => (table.clone(), *located, *reverse),
         _ => return Ok((plan, None)),
@@ -70,14 +143,18 @@ fn pieces(mut plan: Plan, db: &Db, tx: TxId) -> Result<Pieces> {
     let Some(own) = ranging.bounds() else { return Ok((plan, None)) };
     let tag = desc.span;
     // A probe's `?` placed, so the pieces sent read the values it reads.
-    if let Plan::IndexScan { probe, slots, .. } = &mut plan
+    if let Plan::IndexScan { probe, slots, .. } = scan
         && !slots.is_empty()
     {
         *probe = slotted(std::mem::replace(probe, Probe::All), slots, db)?;
         slots.clear();
     }
-    let keys = keys_of(&plan, (db, desc)).unwrap_or_else(|| table(tag));
-    if own.keys.meet(&keys) == keys {
+    let keys = match &*scan {
+        Plan::IndexScan { index, probe, .. } => probed_keys(db, (desc, index), probe),
+        _ => None,
+    };
+    let keys = keys.unwrap_or_else(|| table(tag));
+    if own.keys.contains(&keys) {
         return Ok((plan, None));
     }
     let Some(txn) = ranging.keeper(tx) else { return Ok((plan, None)) };
@@ -88,57 +165,15 @@ fn pieces(mut plan: Plan, db: &Db, tx: TxId) -> Result<Pieces> {
         )
     })?;
     let mut reads = txn.spanned(|spanned| match spanned {
-        Some(spanned) => spanned.scanned(ranging, (tag, &keys), &fragment),
+        Some(spanned) => spanned.scanned(ranging, (tag, &keys), (&fragment, told)),
         None => Ok(Vec::new()),
     })??;
     if located_ids {
         for read in &mut reads {
             for row in &mut read.rows {
-                renamed(row, read.branch)?;
+                named(row, read.branch)?;
             }
         }
     }
     Ok((plan, Some((reads, backward, own.keys.low.clone()))))
-}
-
-/// Gives `row`, read with its id last, the id naming the branch opened
-/// `branch`th and the row there.
-fn renamed(row: &mut Row, branch: usize) -> Result<()> {
-    let Some(last) = row.last_mut() else { return Ok(()) };
-    let Some(id) = row_id_of(last)? else { return Ok(()) };
-    if id >= INSERTED {
-        return Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3775: a row id {id} of another range is past 2^54")));
-    }
-    *last = located(remote(branch, id)?);
-    Ok(())
-}
-
-/// The keys an index scan of the primary key of `desc` by a prefix of its
-/// columns reads: those that begin with the prefix. None for any other
-/// scan, which reads the whole table.
-fn keys_of(plan: &Plan, (db, desc): (&Db, &crate::catalog::TableDesc)) -> Option<Interval> {
-    let Plan::IndexScan { probe: Probe::Prefix { equal, then: None }, index, table, .. } = plan else { return None };
-    let primary = desc.primary_key()?;
-    let indexes = db.catalog.indexes(table);
-    let ix = indexes.into_iter().find(|ix| &ix.name == index)?;
-    if ix.columns.as_slice() != primary || !ix.expressions.is_empty() || equal.is_empty() || equal.len() > primary.len() {
-        return None;
-    }
-    let types: Vec<_> = primary.iter().take(equal.len()).filter_map(|c| desc.columns.get(*c)).map(|c| c.data_type.clone()).collect();
-    let mut low = table_start(desc.span);
-    crate::engine::key::encode_key(equal, &types, &mut low).ok()?;
-    let high = successor(&low);
-    Some(Interval { low, high })
-}
-
-/// The least key past every key beginning with `prefix`, none if none is.
-fn successor(prefix: &[u8]) -> Option<Vec<u8>> {
-    let mut next = prefix.to_vec();
-    while let Some(last) = next.pop() {
-        if last < u8::MAX {
-            next.push(last.saturating_add(1));
-            return Some(next);
-        }
-    }
-    None
 }

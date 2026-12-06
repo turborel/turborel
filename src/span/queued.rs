@@ -3,8 +3,9 @@
 //! node knows them: its own range's, which it holds, else those it
 //! learned (`span/map.rs`), else toward the key past its own. Its change
 //! waits with the statement's others for that range's branch and goes in
-//! one write of up to `BATCH` changes, before anything reads the branch,
-//! and at the statement's end. So a statement inserting many rows on a
+//! one write of up to CLUSTER.BATCH_BYTES octets and CLUSTER.BATCH_CHANGES
+//! changes (`settings/cluster.rs`), before anything reads the branch, and
+//! at the statement's end. So a statement inserting many rows on a
 //! range sends a few messages, not one a row, as a group of inserts is
 //! written to a log at once in group commit [Gawlick and Kinkade, "Varieties
 //! of Concurrency Control in IMS/VS Fast Path", IEEE Data Engineering
@@ -28,14 +29,9 @@ use super::keys::Interval;
 use super::link::Ranging;
 use super::map::FORWARDS;
 use super::remote::{INSERTED, remote};
-use super::wire::{Change, Message, write_bytes};
+use super::wire::{Change, Message, put_change, write_encoded};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::{Row, RowId};
-
-/// \[DESIGN\] The most changes one write to a branch carries, as many as
-/// the rows of one rows message a branch sends (`served/keyed.rs`), so a
-/// message each way holds about as much.
-pub const BATCH: usize = 1024;
 
 /// \[DESIGN\] The most rows a statement keeps as it sent them, for its
 /// checks to read with no message. A statement sending more reads the
@@ -118,8 +114,9 @@ impl Spanned {
         (table, key): (&crate::catalog::QualifiedName, Vec<u8>),
         change: Change,
     ) -> Result<Option<RowId>> {
-        self.queue_hopped(range, Queued { table: table.clone(), change, key, id: None, hops: 0 })?;
-        let full = self.branches.get(&range).is_some_and(|b| b.queued.len() >= BATCH);
+        self.queue_hopped(range, Queued { table: table.clone(), change, key, id: None, hops: 0, at: 0 })?;
+        let batch = self.batch;
+        let full = self.branches.get(&range).is_some_and(|b| b.queued.len() >= batch.changes || b.wire.len() >= batch.bytes);
         let id = self.branches.get(&range).and_then(|b| b.queued.last()).and_then(|q| q.id);
         if full {
             self.flush(ranging)?;
@@ -149,6 +146,8 @@ impl Spanned {
         };
         let image = image.map(|(id, row)| (id, row.cloned()));
         queued.id = named.or(queued.id);
+        queued.at = branch.wire.len();
+        put_change(&mut branch.wire, &queued.change);
         branch.queued.push(queued);
         match image {
             Some((id, Some(row))) if self.images.len() < IMAGES || self.images.contains_key(&id) => {
@@ -163,25 +162,34 @@ impl Spanned {
     }
 
     /// \[EXTENSION\] Sends every change queued, each branch's in writes of
-    /// `BATCH` at most, in order, sending on what a range says it does not
-    /// hold.
+    /// one table each, as large as `batch` lets them grow, in order,
+    /// sending on what a range says it does not hold.
     ///
     /// # Errors
     ///
     /// The error a branch answers with. SQLCODE -919 if a link is lost.
     /// SQLSTATE 08T03 if a key was sent on more than `FORWARDS` times.
     pub(crate) fn flush(&mut self, ranging: &Ranging) -> Result<()> {
+        let batch = self.batch;
         while let Some(range) = self.branches.iter().find(|(_, b)| !b.queued.is_empty()).map(|(r, _)| *r) {
             let branch = self.branches.get_mut(&range).ok_or_else(|| lost("a branch opened is gone"))?;
-            let queued = mem::take(&mut branch.queued);
+            let (queued, wire) = (mem::take(&mut branch.queued), mem::take(&mut branch.wire));
             branch.mark()?;
             branch.wrote = true;
+            let start = |n: usize| queued.get(n).map_or(wire.len(), |q| q.at);
             let mut from = 0;
             while from < queued.len() {
                 let table = queued.get(from).map(|q| q.table.clone()).ok_or_else(|| lost("a write is gone"))?;
-                let end = queued.iter().skip(from).take(BATCH).take_while(|q| q.table == table).count().saturating_add(from);
-                let run = queued.get(from..end).unwrap_or_default();
-                let bytes = write_bytes(&table, run.iter().map(|q| &q.change));
+                // One change at least, then as many more of its table as fit.
+                let mut end = from.saturating_add(1);
+                while end < queued.len()
+                    && end.saturating_sub(from) < batch.changes
+                    && queued.get(end).is_some_and(|q| q.table == table)
+                    && start(end.saturating_add(1)).saturating_sub(start(from)) <= batch.bytes
+                {
+                    end = end.saturating_add(1);
+                }
+                let bytes = write_encoded(&table, end.saturating_sub(from), wire.get(start(from)..start(end)).unwrap_or_default());
                 match self.branches.get(&range).ok_or_else(|| lost("a branch opened is gone"))?.ask_bytes(bytes, &self.types)?.last {
                     Message::Done(_) => from = end,
                     Message::Away(below, above, keys) => {
@@ -226,7 +234,8 @@ impl Spanned {
             let moved = match mem::replace(&mut q.change, Change::Delete(Row::new())) {
                 Change::InsertId(_, row) if to != from => Some(Change::Insert(row)),
                 Change::UpdateId(id, row) if to != from => {
-                    let deleted = Queued { change: Change::DeleteId(id), key: Vec::new(), id: None, hops: q.hops, table: q.table.clone() };
+                    let deleted =
+                        Queued { change: Change::DeleteId(id), key: Vec::new(), id: None, hops: q.hops, table: q.table.clone(), at: 0 };
                     self.queue_hopped(from, deleted)?;
                     let index = self.branches.get(&from).map_or(0, |b| b.index);
                     self.moved_from(remote(index, id)?, (to, q), Change::Insert(row))?;
@@ -279,6 +288,7 @@ impl Spanned {
         let mut undone = Ok(());
         for branch in self.branches.values_mut() {
             branch.queued.clear();
+            branch.wire.clear();
             if mem::take(&mut branch.marked) {
                 undone = undone.and(branch.ask(&Message::Undo, &self.types).map(drop));
             }
