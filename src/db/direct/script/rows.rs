@@ -147,11 +147,13 @@ pub(super) fn value_literal(v: &Value, t: &DataType) -> Result<String> {
         let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
         return Ok(match lob.kind() {
             LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
-            LobKind::Binary => octets.iter().fold("X'".to_owned(), |mut out, b| {
-                // Writing to a `String` cannot fail.
-                let _ = write!(out, "{b:02X}");
-                out
-            }) + "'",
+            LobKind::Binary => {
+                octets.iter().fold("X'".to_owned(), |mut out, b| {
+                    // Writing to a `String` cannot fail.
+                    let _ = write!(out, "{b:02X}");
+                    out
+                }) + "'"
+            }
         });
     }
     let literal = v.to_literal();
