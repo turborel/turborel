@@ -1550,6 +1550,7 @@ as the core of its verification approach (§8).
 | D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
 | D3901 | A merge asks for the slots and key rows of the keys ahead of its probes, a group of keys a call of the kernels |
 | D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
+| D3903 | A column of best strings copies a group's best of a batch once, after the batch is fed |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
@@ -28058,7 +28059,8 @@ character strings keep a column too (`Typed::Best`,
 `exec/table/states/typed/best.rs`). It holds every group's best string
 in one text, and where each group's lies in it. A row's string is
 compared with its group's best where both lie, by the order of
-`TextOrder`, and copied to the end of the text only when it wins. An
+`TextOrder`, and the best of a batch is copied to the end of the text
+only when it wins, once a batch (D3903). An
 accumulator a group on the heap would hold a value of the group's best
 string. Every batch's rows would be sorted by group to hand each
 accumulator its rows, and run in parallel every group of every morsel
@@ -30729,6 +30731,25 @@ nanosecond (Boncz, Neumann and Leis), about an eighth as fast as XXH3
 hashes them. A row not found pays the hash, the probe and the copy of
 its codes beside its decoding, so below one row found in eight the
 lookups cost more than they save.
+
+#### D3903. A column of best strings copies a group's best of a batch once, after the batch is fed
+
+A column of MAX or MIN of character strings (D1290) copied a string to
+the end of its text each time a row bettered its group's best. Of a
+batch whose rows better a group's string one after another, as rows in
+no order of the key do about the logarithm of their count times, each
+was copied, the text grew and was moved on growth, and the copies died
+at once. So of a batch the column keeps each group's pick, the place of
+its best string of the batch so far (`Best::offer`), compared with the
+pick or, of a group not yet picked, with the group's best before the
+batch. The batch's strings stay where the batch holds them. Once the
+batch is fed the pick of each group picked is copied, once
+(`Best::settle`). Its places are one word a group, kept from batch to
+batch, and the groups picked are listed so only theirs are cleared. The
+rows are offered in the batch's order, so of two strings that compare
+equal the one met first is kept, as before. A state is so written once
+a vector, as vectorized execution writes its aggregates' states (Boncz,
+Zukowski and Nes, CIDR 2005).
 
 #### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
 

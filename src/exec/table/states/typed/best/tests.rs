@@ -324,3 +324,27 @@ fn rows_of_one_code_are_one_string_to_their_group() {
         }
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D3903, a batch's best strings copied once.
+/// Of a batch whose rows better a group's string one after another, the
+/// group takes the last, copied once, no string left dead, and a batch
+/// none of whose rows betters it leaves it as it was.
+#[test]
+fn a_batch_gives_a_group_its_best_string_copied_once() {
+    let agg = collated(false, UCS_BASIC, Pad::None);
+    let Some(Typed::Best(mut best)) = Typed::best(&agg) else { panic!("MIN by octets has a column") };
+    best.grow_by(2);
+    let strings: Vec<String> = (0..100_u32).map(|n| format!("{:05}", 99_999 - n)).collect();
+    let get = |at: u32| strings.get(usize::try_from(at).unwrap()).map(String::as_str);
+    for at in 0..100 {
+        best.offer((1, at), get(at).unwrap(), get);
+    }
+    best.settle(get);
+    assert_eq!((best.get(1), best.dead, best.text.len()), (Some("99900"), 0, 5), "the last row's string, copied once");
+    assert_eq!(best.get(0), None, "a group given no string has none");
+    for at in 0..100 {
+        best.offer((1, at), get(at).unwrap(), get);
+    }
+    best.settle(get);
+    assert_eq!((best.get(1), best.dead, best.text.len()), (Some("99900"), 0, 5), "no row betters it, so none is copied");
+}
