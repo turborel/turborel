@@ -317,6 +317,17 @@ impl Wire {
         self
     }
 
+    /// \[EXTENSION\] Takes no more messages, and waits `wait` at most for
+    /// those queued to be written, so a branch's last answer reaches its
+    /// asker before the connection closes (RULES.md D3788). Dropped, the
+    /// link ends its tasks at once, and a message still queued is lost.
+    pub(super) fn drained(&mut self, runtime: &Handle, wait: Duration) {
+        let (closed, _) = queue::unbounded_channel();
+        drop(std::mem::replace(&mut self.out, closed));
+        let [writer, _] = &mut self.tasks;
+        drop(runtime.block_on(tokio::time::timeout(wait, writer)));
+    }
+
     /// \[DESIGN\] The link, speaking `spoken` (RULES.md D1681).
     fn speaking(mut self, spoken: Capabilities) -> Wire {
         self.spoken = spoken;
@@ -401,8 +412,9 @@ mod tests {
     use turborel::error::{Code, SqlError};
     use turborel::memory::MemoryBudget;
     use turborel::parts::PartLink;
+    use turborel::span::BranchLink;
 
-    use super::super::net::write_frame;
+    use super::super::net::{read_frame, write_frame};
     use super::{PIECES_RESERVATION, Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
@@ -468,6 +480,34 @@ mod tests {
         assert!(beating.is_finished(), "heartbeats keep it until the last: {then:?}");
         let held = runtime.block_on(beating).unwrap();
         assert!(held.is_some(), "the beating side wrote every heartbeat");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3788. A range link drained before it
+    /// is dropped writes every message queued before its connection
+    /// closes, so a branch's last answer reaches its asker. Regression test
+    /// (R-TEST-7). A link dropped as its branch ended stopped its writer at
+    /// once, and its asker read the connection closed for its answer.
+    #[test]
+    fn a_range_link_drained_writes_every_message_queued() {
+        const SENT: u32 = 50_000;
+        let runtime = crate::runtime::runtime(Some(1)).unwrap();
+        let timing = Timing::ticking(Duration::from_millis(200), (2, 10));
+        let (near, mut far) = tokio::io::duplex(1_usize << 12);
+        let reading = runtime.spawn(async move {
+            let mut heard = 0_u32;
+            while let Ok(frame) = read_frame(&mut far).await {
+                heard += u32::from(!frame.is_empty());
+            }
+            heard
+        });
+        let mut wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default())).spanning();
+        let done = turborel::span::wire::Message::Done(0).encode();
+        for _ in 0..SENT {
+            BranchLink::send(&wire, done.clone()).unwrap();
+        }
+        wire.drained(runtime.handle(), Duration::from_secs(30));
+        drop(wire);
+        assert_eq!(runtime.block_on(reading).unwrap(), SENT);
     }
 
     /// The bytes `budget` shows the parts' links holding, none if no

@@ -102,11 +102,13 @@ impl Spanning {
         if !self.serving.begin() {
             return Ok(());
         }
-        let wire = Wire::after(stream, (&Handle::current(), self.timing), Arc::clone(&self.serving), None).spanning();
+        let mut wire = Wire::after(stream, (&Handle::current(), self.timing), Arc::clone(&self.serving), None).spanning();
         let served = tokio::task::spawn_blocking(move || {
             // A branch that fails to serve has told the node that opened
             // it, which ends its transaction.
             drop(self.db.serve_branch(&wire, &*self));
+            // Its last answer is written before the connection closes.
+            wire.drained(&self.runtime, self.timing.lost());
             drop(wire);
             self.serving.end();
         });
