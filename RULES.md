@@ -725,7 +725,7 @@ as the core of its verification approach (§8).
 | **Planning statistics** | |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
 | **Column store reads** | |
-| D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget |
+| D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, which the memory budget bounds |
 | D1091 | A frozen row read by its id reads the one chunk of each column asked for |
 | D1092 | A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample |
 | D1093 | A table's statistics are saved with its pages at each checkpoint, sealed as its rows are, and are a table opened's from the first |
@@ -22576,7 +22576,7 @@ through a snapshot of its own.
 
 ### Column store reads
 
-#### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget
+#### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, which the memory budget bounds
 
 The headers of frozen row groups are cached (D31). One map behind one
 mutex, ordered by when each header was last read, would have every read
