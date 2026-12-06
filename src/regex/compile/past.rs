@@ -40,11 +40,12 @@ pub(in crate::regex) const MOST: usize = 8;
 /// past ASCII before they are put in classes. A class is found by a binary
 /// search of the cuts, which replaces a search of its set by each
 /// instruction that reads the character. Swept on a loop of a set of 4 to
-/// 128 ranges past ASCII, 8 to 256 cuts, over texts of its characters, the
-/// classes ran two and a half to three times as fast as reading each
-/// character alone at every count. So the bound is the most measured, 256
-/// cuts, a kilobyte that stays in the nearest cache. A program of more,
-/// as one of a category of letters, reads each character alone.
+/// 128 ranges past ASCII, 8 to 256 cuts, over texts of its characters, in
+/// runs ordered A B B A, the classes ran faster than reading each
+/// character alone at every count, with no crossover. So the bound is the
+/// most swept, 256 cuts, a kilobyte that stays in the nearest cache. A
+/// program of more, as one of a category of letters, reads each character
+/// alone.
 const MOST_CUTS: usize = 256;
 
 /// The classes of the characters past ASCII a program reads in.

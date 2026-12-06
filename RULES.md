@@ -46174,22 +46174,22 @@ code's other path, in runs ordered A B B A.
 - A class is found by a binary search of the cuts, which replaces a
   search of a set by each instruction reading the character. On a loop
   of a set of 4 to 128 ranges past ASCII, 8 to 256 cuts, the classes ran
-  two and a half to three times as fast as reading each character alone
-  at every count. `MOST_CUTS` was 64, and is now the most measured, 256
-  cuts, a kilobyte.
+  faster than reading each character alone at every count, with no
+  crossover. `MOST_CUTS` was 64, and is now the most swept, 256 cuts, a
+  kilobyte.
 - A loop crossed by a search for the octets its class leaves out (D1444)
   finds one octet by the kernels' search for bytes and more by comparing
-  each octet with each. On a loop of a few thousand octets the steps of
-  one stop ran as fast as the matchers, and those of two and three
-  slower, by a fifth and two fifths. `STOPS` in `regex/onepass.rs` is so
+  each octet with each. On a loop of a few thousand octets leaving out
+  one to six octets, the steps of one stop ran as fast as the matchers,
+  and those of two or more slower. `STOPS` in `regex/onepass.rs` is so
   one, where it was three.
 - A text that matches a pattern of optional groups ran about as fast by
   the steps as by the matchers up to three groups and faster past them.
-  One that takes every group and then fails, the worst, ran slower by the
-  steps as twice as many ways were tried for each group more, about four
-  times the matchers' time at two groups and eight at four. `MAYBES` is
-  so two, where it was four, keeping that worst within a few times the
-  matchers' time.
+  One that takes every group and then fails, the worst, is tried twice
+  as many ways by the steps for each group more, so the steps fell
+  behind the matchers from two groups on and further at each group past.
+  `MAYBES` is so two, where it was four, keeping that worst within a few
+  times the matchers' time.
 
 The one-pass tests now put the patterns of loops of two and three stops
 and of three optional groups among those the matchers take
@@ -46262,7 +46262,7 @@ ordered A B B A, over groupings of a table of two million rows by 64 to
 16,384 groups on four threads, around the counts where each value stops
 handing morsels whole. Normalized by the grouping of 16,384 groups,
 which no value hands whole, no value ran apart from the others beyond
-the spread of runs of the same value, about a seventh. So the merge's
+the spread of runs of the same value. So the merge's
 cost against a row's is not told apart by this workload, and two, the
 estimate between the values swept, stays. The constant shapes no result
 (D1407), so no test fails with another.

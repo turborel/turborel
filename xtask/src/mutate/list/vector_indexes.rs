@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 53] = [
+pub const VECTOR_INDEXES: [Mutation; 54] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -524,10 +524,10 @@ pub const VECTOR_INDEXES: [Mutation; 53] = [
     Mutation {
         name: "diskann-rowmap-probes",
         package: Package::Core,
-        breaks: "a row whose probes are each held by another of its vectors takes one more (D3933)",
+        breaks: "one collision of a row's hashes refuses its vector, with no probe left to move to (D3933)",
         file: "src/engine/diskann/rowmap.rs",
         original: "pub(super) const PROBES: u64 = 2;",
-        replacement: "pub(super) const PROBES: u64 = 3;",
+        replacement: "pub(super) const PROBES: u64 = 1;",
         integration: &[],
         unit: &["engine::diskann::tests::fresh::a_row_whose_probes_are_all_taken_refuses_another_vector"],
     },
@@ -540,5 +540,15 @@ pub const VECTOR_INDEXES: [Mutation; 53] = [
         replacement: "const SPOT_SAMPLE: usize = 8;",
         integration: &[],
         unit: &["index::vector::index::loads::tests::the_spot_sample_is_the_fewest_that_find_a_tenth_broken"],
+    },
+    Mutation {
+        name: "diskann-most-rounds",
+        package: Package::Core,
+        breaks: "a filtered search's doublings stop before a list of one could hold every node a u32 numbers (D3932)",
+        file: "src/engine/diskann/beam.rs",
+        original: "pub(crate) const MOST_ROUNDS: u32 = u32::BITS + 1;",
+        replacement: "pub(crate) const MOST_ROUNDS: u32 = u32::BITS;",
+        integration: &[],
+        unit: &["engine::diskann::tests::fresh::the_most_rounds_reach_every_node"],
     },
 ];

@@ -44,20 +44,21 @@ use super::parse::{Node, Quantity};
 /// leave out to be crossed by a search for them, the acceleration of
 /// Hyperscan (Wang et al., NSDI 2019). One octet is found by the kernels'
 /// search for bytes (`kernels/portable/find.rs`), and more by a compare of
-/// each octet with each of them. Swept on a loop of a few thousand octets,
-/// the steps of one stop ran as fast as the matchers, and those of two and
-/// three ran slower than the matchers, by a fifth and by two fifths. So
-/// a class leaving out more than one octet is the matchers'.
+/// each octet with each of them. Swept from one to six stops on a loop of
+/// a few thousand octets, in runs ordered A B B A, the steps of one stop
+/// ran as fast as the matchers, and those of two or more ran slower. So a
+/// class leaving out more than one octet is the matchers'.
 const STOPS: usize = 1;
 
 /// \[DESIGN\] (RULES.md D1444, D3938) The most optional groups of a
 /// pattern, so a text is tried at most 2^2 ways. Swept on patterns of one
-/// to nine optional groups of literals, a text that matches ran about as
-/// fast by the steps as by the matchers up to three groups and faster past
-/// them, while one that takes every group and then fails, the worst, ran
-/// slower by the steps as twice as many ways were tried for each group
-/// more, about four times the matchers' time at two and eight at four. Two
-/// keep that worst within a few times the matchers'.
+/// to nine optional groups of literals, in runs ordered A B B A, a text
+/// that matches ran about as fast by the steps as by the matchers up to
+/// three groups and faster past them. One that takes every group and then
+/// fails, the worst, is tried twice as many ways for each group more, so
+/// the steps fell behind the matchers from two groups on and further at
+/// each group past. Two keep that worst within a few times the
+/// matchers'.
 const MAYBES: usize = 2;
 
 /// One step (see the module).

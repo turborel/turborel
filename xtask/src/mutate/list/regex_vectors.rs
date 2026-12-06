@@ -49,7 +49,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 40] = [
+pub const REGEX_VECTORS: [Mutation; 41] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -449,5 +449,15 @@ pub const REGEX_VECTORS: [Mutation; 40] = [
         replacement: "const MAYBES: usize = 3;",
         integration: &[],
         unit: &["regex::onepass::tests::which_patterns_are_matched_as_steps"],
+    },
+    Mutation {
+        name: "regex-past-most-cuts",
+        package: Package::Core,
+        breaks: "a program of exactly the most cuts past ASCII reads each character alone, not in classes (D3938)",
+        file: "src/regex/compile/past.rs",
+        original: "if cuts.len() > MOST_CUTS {",
+        replacement: "if cuts.len() >= MOST_CUTS {",
+        integration: &[],
+        unit: &["regex::compile::past::tests::classes_are_found_up_to_the_most_cuts"],
     },
 ];
