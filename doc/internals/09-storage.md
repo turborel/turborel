@@ -333,8 +333,7 @@ another page (D502). A copy of a page made under the latch is the page's
 content while the version holds, so a reader may read it with no latch.
 The pool keeps such copies for the trees above it, each page's copy at a
 version once, in a bounded number of sets, and hands the same copy to
-every thread that asks for it at that version (D3706). Their bytes are
-charged to the memory budget beside the frames'. A set is locked
+every thread that asks for it at that version (D3706). A set is locked
 only to keep a copy, never to read one.
 
 Which frame gives up its page is a contract, `Eviction` (D30). The pool

@@ -151,7 +151,6 @@ impl BufferPool {
         let frames = bytes.checked_div(page_size).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a page has at least one byte"))?.max(1);
         let reservation = budget.reserve(frames.saturating_mul(page_size), what)?;
         let pool = BufferPool::new(frames, eviction(frames))?;
-        pool.copies.charge_to(budget.reserve(0, &format!("the shared copies of {what}"))?);
         Ok(BufferPool { reservation: Mutex::new(Some(reservation)), sized: Sized::of(page_size), ..pool })
     }
 
@@ -163,7 +162,6 @@ impl BufferPool {
         if let Some(held) = self.reservation.get_mut().unwrap_or_else(PoisonError::into_inner) {
             held.stand();
         }
-        self.copies.stand(self.sized.page_size());
         self
     }
 

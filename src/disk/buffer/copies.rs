@@ -13,17 +13,15 @@
 //! it, until each lets it go.
 //!
 //! A pool keeps at most a sixteenth as many copies as it has frames, and
-//! no more than its sets hold. A database's pool reserves the most its
-//! copies take in its memory budget as it stands, beside its frames, so
-//! what the copies take is counted as the frames are and moves no count
-//! as a read copies a node (RULES.md D38).
+//! no more than its sets hold. The copies are not charged to a memory
+//! budget, as the threads' own copies they stand in for never were
+//! (RULES.md D3706).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::versions::Stamp;
 use super::{BufferPool, Key, PageRef};
-use crate::memory::Reservation;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The sets of copies a pool keeps. A power of two, as a set is
@@ -63,36 +61,13 @@ pub(super) struct Copies {
     most: usize,
     /// The copies it keeps now.
     kept: AtomicUsize,
-    /// The reservation of a pool made in a memory budget, holding the
-    /// most the copies take once the pool stands.
-    charge: Mutex<Option<Reservation>>,
 }
 
 impl Copies {
-    /// The copies of a pool of `frames` frames, charged to nothing.
+    /// The copies of a pool of `frames` frames.
     pub(super) fn of(frames: usize) -> Copies {
         let most = frames.checked_div(FRAMES_A_COPY).unwrap_or_default().min(SETS.saturating_mul(WAYS));
-        Copies { sets: OnceLock::new(), most, kept: AtomicUsize::new(0), charge: Mutex::new(None) }
-    }
-
-    /// Charges the copies to `reservation`, of the pool's memory budget,
-    /// once the pool stands (`Copies::stand`).
-    pub(super) fn charge_to(&self, reservation: Reservation) {
-        *lock_builtin(&self.charge) = Some(reservation);
-    }
-
-    /// \[DESIGN\] Makes its reservation, if it has one, hold the most its
-    /// copies take, pages of `page` bytes, standing while the database is
-    /// open (RULES.md D3706, D683). It is held whole from the start, as
-    /// the frames' is, so no read that copies a node moves what the budget
-    /// holds. It is held even past the budget's limit, as the frames' bytes
-    /// beside it were granted already and a sixteenth of them at most is
-    /// asked here.
-    pub(super) fn stand(&self, page: usize) {
-        if let Some(held) = lock_builtin(&self.charge).as_mut() {
-            held.resize_anyway(self.most.saturating_mul(page));
-            held.stand();
-        }
+        Copies { sets: OnceLock::new(), most, kept: AtomicUsize::new(0) }
     }
 
     /// Whether one more copy may be kept. If so it is counted.
@@ -176,11 +151,10 @@ impl BufferPool {
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::super::versions::tests::{pager, pool};
+    use super::super::versions::tests::pool;
     use super::*;
     use crate::disk::buffer::FileId;
     use crate::disk::pager::PageId;
-    use crate::memory::MemoryBudget;
 
     /// A copy of page `id` of the pool's file, as a thread keeps one.
     fn copy(pool: &BufferPool, file: FileId, id: u64) -> (Arc<[u8]>, Stamp) {
@@ -232,31 +206,5 @@ mod tests {
             copy(&pool, file, id.0);
         }
         assert_eq!(pool.shared_copies(), 128, "as many as the frames allow, no more");
-    }
-
-    /// Verifies: [DESIGN] RULES.md D3706, D38, D683. A database's pool,
-    /// made in a memory budget and standing, reserves the most its copies
-    /// take beside its frames, a sixteenth of them, from the start. Copies
-    /// kept up to that most and past it move nothing the budget holds. A
-    /// pool that does not stand reserves nothing for its copies.
-    #[test]
-    fn copies_are_charged_to_the_budget_at_their_most() {
-        let budget = MemoryBudget::new(1 << 30);
-        let alone = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "alone").unwrap();
-        assert_eq!(budget.reserved(), 64 * 4_096, "the frames alone");
-        drop(alone);
-        let pool = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "pool").unwrap().standing();
-        let file = pool.add_pager(Arc::new(pager()));
-        let reserved = budget.reserved();
-        assert_eq!(reserved, 64 * 4_096 + 4 * 4_096, "the frames and a sixteenth of them");
-        assert_eq!(budget.standing(), reserved, "both standing");
-        let ids: Vec<u64> = (0..40_u32).map(|_| pool.new_page(file).unwrap().0.0).collect();
-        for &id in &ids {
-            copy(&pool, file, id);
-        }
-        assert_eq!(pool.shared_copies(), 4, "a sixteenth of 64 frames");
-        assert_eq!(budget.reserved(), reserved, "no copy moved it");
-        drop(pool);
-        assert_eq!(budget.reserved(), 0, "given back with the pool");
     }
 }
