@@ -6,7 +6,7 @@
 //! `ESCAPE` and the byte itself. So a value is decoded alone, by its
 //! codes. A text of many values alike in their parts, as names, addresses
 //! or paths are, takes a part of its bytes. The table is chosen once of
-//! each block of the column's texts in the group (RULES.md D3855,
+//! each block of the column's texts in the group (RULES.md D3857,
 //! `fields.rs`), about `SAMPLE` bytes of them in `BLOCKS` runs taken
 //! evenly through them, in `ROUNDS` rounds, as FSST chooses it. Each round
 //! the texts are encoded with the table so far, and the symbols and the
@@ -59,7 +59,7 @@ const ESCAPE: u8 = 255;
 const BYTE_VALUES: usize = 256;
 /// \[DESIGN\] The bytes of texts a table is chosen by. It is 16 KiB, the
 /// sample FSST takes of each 4 MB of strings (section 4.4 of the paper).
-/// A block of texts a table is chosen of is smaller (RULES.md D3855), so
+/// A block of texts a table is chosen of is smaller (RULES.md D3857), so
 /// the sample is a larger part of it.
 const SAMPLE: usize = 16 << 10;
 /// \[DESIGN\] The runs of texts a table is chosen of.

@@ -186,7 +186,7 @@ fn chunks_coded_by_a_table_their_group_does_not_hold_are_refused() {
     assert_eq!(orphan.value(&pages, (2, &TEXT), 9).unwrap().to_string(), all[9][2].to_string(), "its other columns read");
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, D3855, R-ERR-2, a header's tables of
+/// Verifies: [DESIGN] RULES.md D1342, D3857, R-ERR-2, a header's tables of
 /// symbols. A header that ends with tables, cut at any byte, is refused
 /// with SQLCODE -916, as is one with a byte after it. So is one whose
 /// layout says tables follow where none do, whose layout holds a bit of
@@ -228,7 +228,7 @@ fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
     assert!(!read_back(&bare).unwrap(), "a header of no table reads, its chunks' tables then missed as they are read");
 }
 
-/// Verifies: [DESIGN] RULES.md D3855, a table of symbols for each block
+/// Verifies: [DESIGN] RULES.md D3857, a table of symbols for each block
 /// of a column's texts. A group of texts past `BLOCK_BYTES` holds a table
 /// of each block whose chunks are coded by one, each shared by the chunks
 /// one after another that begin in its block, and its header holds each

@@ -81,12 +81,12 @@ fn width_of(cells: Cells<'_>, t: &DataType) -> Option<usize> {
 pub struct Fields<'r> {
     records: Cow<'r, Records>,
     /// The blocks of texts each table of symbols is chosen of (RULES.md
-    /// D3855), found once they are asked for.
+    /// D3857), found once they are asked for.
     blocks: OnceLock<Vec<Block>>,
     width: Option<usize>,
 }
 
-/// \[DESIGN\] (RULES.md D3855) The bytes of texts one table of symbols
+/// \[DESIGN\] (RULES.md D3857) The bytes of texts one table of symbols
 /// is chosen of, at most, and a block of texts begins past them. A table
 /// fits the texts it is chosen of, so one of a few thousand texts alike
 /// codes them shorter than one of a whole group of texts of many kinds.
@@ -97,7 +97,7 @@ pub struct Fields<'r> {
 /// there are (`fsst.rs`).
 const BLOCK_BYTES: usize = 3 << 18;
 
-/// \[DESIGN\] (RULES.md D1342, D3855) Texts from one first among those
+/// \[DESIGN\] (RULES.md D1342, D3857) Texts from one first among those
 /// of a column, as far as the next block's, and what is chosen of them.
 struct Block {
     /// The first of them.
@@ -298,7 +298,7 @@ impl<'r> Fields<'r> {
         Ok(out)
     }
 
-    /// \[DESIGN\] (RULES.md D1342, D3855) The table of symbols the chunk
+    /// \[DESIGN\] (RULES.md D1342, D3857) The table of symbols the chunk
     /// beginning at `first` was coded by, as a group holds it for the
     /// chunks of its block to be read by. Those of one block share it.
     /// None if no chunk of the block was coded by it, whatever was sized,
@@ -312,7 +312,7 @@ impl<'r> Fields<'r> {
         block.symbols.get_or_init(|| block.table.get()?.as_ref().and_then(fsst::Symbols::of).map(Arc::new)).clone()
     }
 
-    /// \[DESIGN\] (RULES.md D3855) The block of texts `from` is in. The
+    /// \[DESIGN\] (RULES.md D3857) The block of texts `from` is in. The
     /// blocks are cut once, each beginning past `BLOCK_BYTES` of the
     /// texts of the one before, so a column of short texts is one block.
     fn block(&self, from: usize) -> Option<&Block> {

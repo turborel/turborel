@@ -128,7 +128,7 @@ fn laned(group: &Group) -> bool {
     (0..group.lanes.len()).any(|c| group.lane(c).is_some())
 }
 
-/// \[DESIGN\] (RULES.md D3855) The tables of symbols `group` holds, each
+/// \[DESIGN\] (RULES.md D3857) The tables of symbols `group` holds, each
 /// with its column's place, the first of the column's chunks it is
 /// shared by and how many, in order. A table is shared by chunks one
 /// after another, those of a block of the column's texts.
@@ -185,7 +185,7 @@ fn put_lanes(out: &mut Vec<u8>, group: &Group) -> Result<()> {
     Ok(())
 }
 
-/// \[DESIGN\] (RULES.md D1342, D3855) Appends the tables of symbols of
+/// \[DESIGN\] (RULES.md D1342, D3857) Appends the tables of symbols of
 /// `group`, if it holds any. That is how many, then for each its column's
 /// place, the first chunk of the column it reads and how many, the bytes
 /// it takes, and the table as `fsst.rs` writes it. The bytes come before
@@ -311,7 +311,7 @@ impl<'a> Reader<'a> {
         Ok((byte & HYBRID != 0, byte & LANED != 0, byte & TABLED != 0))
     }
 
-    /// \[DESIGN\] (RULES.md D1342, D3855) The tables of symbols a header
+    /// \[DESIGN\] (RULES.md D1342, D3857) The tables of symbols a header
     /// ends with if its layout says they `follow`. Each is hung on the
     /// chunks of its column among `columns` it says it reads, shared by
     /// them. The table of a column the header was read without (RULES.md

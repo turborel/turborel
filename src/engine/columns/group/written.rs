@@ -18,7 +18,7 @@ use crate::storage::RowId;
 use crate::storage::lanes::Records;
 use crate::value::{DataType, Value};
 
-/// \[DESIGN\] (RULES.md D1342, D3855) Hangs on each chunk of `columns`
+/// \[DESIGN\] (RULES.md D1342, D3857) Hangs on each chunk of `columns`
 /// the table of symbols the texts of its block were coded by, of
 /// `fields`. One table is shared by the chunks of a block, for the group's
 /// header to hold once. It is asked of the fields after their chunks are

@@ -1551,7 +1551,7 @@ as the core of its verification approach (§8).
 | D3852 | A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root |
 | D3853 | One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in |
 | D3854 | Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, column by column and behind a load at its pace |
-| D3855 | A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads |
+| D3857 | A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
@@ -29870,7 +29870,7 @@ D1320 still hold the vector to `cast_at` of each value.
 #### D1342. A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none
 
 Texts coded by symbols (D31) are coded by a table chosen once of a
-column's texts in a group, of each block of them since D3855. The table is the group's, held once in the
+column's texts in a group, of each block of them since D3857. The table is the group's, held once in the
 group's header, and it holds up to 255 symbols. That is every value of
 a code's octet but the escape, the table FSST describes (Boncz, Neumann
 and Leis, VLDB 2020, section 3). A table written in every chunk, a page,
@@ -29893,7 +29893,7 @@ by it.
 The group's header holds the table (`engine/columns/group/header.rs`).
 After its sketches, and after its lengths lanes if it has any (D1319), a
 header that holds tables ends with their count and, of each, its
-column's place, the chunks it reads (D3855), the bytes it takes and the
+column's place, the chunks it reads (D3857), the bytes it takes and the
 table as `fsst.rs` writes it.
 The bytes come first, so a header read for other columns (D1173) passes
 over a table and reads none of it.
@@ -47269,7 +47269,7 @@ a column short or failing refused with nothing left written. A pool test
 (`buffer/pool/tests.rs`) finds a clean page forgotten giving up its
 frame, a dirty or pinned one keeping it, and the page read again whole.
 
-#### D3855. A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads
+#### D3857. A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads
 
 A group held one table of symbols for each column of texts (D1342),
 chosen of a sample of all the column's texts in the group. FSST fits its
