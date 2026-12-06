@@ -53,9 +53,12 @@ fn restored_keys(dir: &Path, location: &str, clock: &Arc<FixedClock>) -> Vec<Str
     keys
 }
 
-/// The positions each `ArchivedAtStop` and `ArchiveBehind` of `kept` told,
-/// and each `ArchiveBehind`'s code.
-fn told(kept: &Kept) -> (Vec<Option<u64>>, Vec<(Option<u64>, Code)>) {
+/// The positions each `ArchivedAtStop` told, and each `ArchiveBehind`'s
+/// with its code.
+type Told = (Vec<Option<u64>>, Vec<(Option<u64>, Code)>);
+
+/// What `kept` told of the archive at a stop, as `Told` says.
+fn told(kept: &Kept) -> Told {
     let (mut archived, mut behind) = (Vec::new(), Vec::new());
     for event in kept.events() {
         match event {

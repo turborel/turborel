@@ -84,7 +84,7 @@ fn the_primacy_is_handed_to_each_member_in_turn() {
     let ports = ports(3);
     let nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
     owned(&nodes);
-    let refused = |db: &turborel::db::Database, to: u32| {
+    let refused = |db: &Database, to: u32| {
         let found = db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION PRIMARY TO {to}"));
         found.err().map(|e| (e.code, e.state))
     };
