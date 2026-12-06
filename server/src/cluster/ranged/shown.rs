@@ -61,8 +61,8 @@ impl Cluster for Ranged {
     }
 }
 
-/// What a follower of several ranges' hub serves: a part of each range's
-/// queries, and no request.
+/// What a follower of several ranges' hub serves, a part of each range's
+/// queries and no request.
 struct Parts(Weak<Ranged>);
 
 impl Serve for Parts {

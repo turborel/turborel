@@ -1,5 +1,5 @@
 //! A follower of two ranges taking their parts at one hub of the node's
-//! (RULES.md D4127): each range's writer spreads its queries over it, the
+//! (RULES.md D4127). Each range's writer spreads its queries over it, the
 //! hub reading each part in the database of its range.
 
 use turborel::value::Value;

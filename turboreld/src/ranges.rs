@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The databases of the ranges a compute node or a follower
 //! of `turboreld` writes or serves (RULES.md D4121, D4125). Each is made
 //! as a database served beside the default is (`served.rs`), sharing
-//! nothing with any other: its plug-ins are registered with it, its keys
+//! nothing with any other. Its plug-ins are registered with it, its keys
 //! are a keyring of its own over `--keys`, its host plug-ins are its own,
 //! and its events go to a sink of its own writing to the `--log` the
 //! default's does, each line naming it, which SIGHUP opens again too. It

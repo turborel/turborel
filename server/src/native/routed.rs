@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A session of a cluster's range sent to the node that
 //! writes it (RULES.md D3610). A Hello that asks for `range` and names a
 //! range in its attribute `range` is served here only if this node writes
-//! that range: by the database of the range it serves beside its own, as
+//! that range, by the database of the range it serves beside its own, as
 //! a node of several ranges does (RULES.md D4122), or by its own database,
 //! as a program serving a range's database as its default does. Another
 //! node of the cluster refuses it with SQLSTATE 08T03, the writer's
@@ -42,8 +42,8 @@ fn named(capabilities: &[String], attributes: &Attributes) -> Result<Option<u64>
 }
 
 /// The database the connection over `wire` enters, by its Hello, of
-/// `capabilities`, `attributes` and the database it names: the one it
-/// names, none for the default, or the range's it names, as the module's
+/// `capabilities`, `attributes` and the database it names. That is the
+/// one it names, none for the default, or the range's it names, as the module's
 /// documentation tells. It is refused if it names a range the node of
 /// `services` does not write, or does not ask for `range` of a range that
 /// keeps bounds. The writer is looked for on a blocking thread, as a

@@ -1,5 +1,5 @@
-//! A compute node of several ranges (RULES.md D4120 to D4129): each range a
-//! database of its own served beside the node's own, entered by a Hello
+//! A compute node of several ranges (RULES.md D4120 to D4128), each range
+//! a database of its own served beside the node's own, entered by a Hello
 //! naming it, its catalog and budget its own, ranges taken and let go while
 //! the node runs, and the node's certificate binding each range it writes.
 
@@ -118,7 +118,7 @@ pub(super) fn shown(home: &Database) -> Vec<String> {
 
 /// Verifies: [EXTENSION] RULES.md D4120, D4122, D4124, D4128, D1550, D1551,
 /// D38. A compute node writing ranges 1 and 2 serves each as a database of
-/// its own: a client naming range 1 writes its table L, and one naming
+/// its own. A client naming range 1 writes its table L, and one naming
 /// range 2 its table M, neither seeing the other's, and one naming no
 /// range enters the node's own database, which holds neither. A Hello
 /// naming a range and a database both is refused, SQLSTATE 08004. Range
@@ -172,7 +172,7 @@ fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     cluster.stop();
 }
 
-/// What `opens` makes of a range: a refusal naming it, as no range is
+/// What `opens` makes of a range, a refusal naming it, as no range is
 /// opened by the test of the node's certificate.
 fn refusing() -> Opens {
     Arc::new(|_: &Database, range: u64| Err(turborel::error::SqlError::new(Code::Api, format!("[EXTENSION] opened {range}"))))

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A compute node or a follower of several ranges, each kept
 //! apart as the databases a server serves together are (RULES.md D4120 to
-//! D4129).
+//! D4128).
 //!
 //! The node's own database is the server's default. It holds the node's
 //! settings, CLUSTER.RANGES among them, and its own users, and shows the
@@ -97,9 +97,9 @@ pub trait RangeMaker: Send + Sync {
 pub type Authenticators = Arc<dyn Fn(&Database) -> Result<Vec<Arc<dyn Authenticator>>> + Send + Sync>;
 
 /// \[EXTENSION\] The maker of a program that registers nothing with a
-/// range's database: the server's settings declared, the node's given,
-/// and the authenticators it is given, none by default, as a program whose
-/// clients are its own sessions needs.
+/// range's database. It declares the server's settings, gives the
+/// node's, and gives the authenticators it is given, none by default, as a
+/// program whose clients are its own sessions needs.
 #[derive(Default)]
 pub struct Plain {
     authenticators: Option<Authenticators>,
@@ -365,9 +365,9 @@ impl RangesNode {
     }
 }
 
-/// What opens each range's database as `home`'s settings say: its writer
-/// or follower over links secured as the node's own (`links.rs`), a writer
-/// spreading its parts over its followers on `runtime`.
+/// What opens each range's database as `home`'s settings say, by its
+/// writer or follower over links secured as the node's own (`links.rs`), a
+/// writer spreading its parts over its followers on `runtime`.
 fn opens(home: &Database, runtime: &Handle) -> Opens {
     let (home, runtime) = (home.clone(), runtime.clone());
     Arc::new(move |db: &Database, range: u64| {
@@ -421,7 +421,7 @@ impl Ranged {
         Ok(())
     }
 
-    /// Lets range `range` go: served no more, its connections ended, its
+    /// Lets range `range` go, served no more, its connections ended, its
     /// node stopped and its database closed. Its claim stays in force until
     /// another writer claims the range.
     fn let_go(&self, range: u64) {
