@@ -30,6 +30,29 @@ pub struct Branch {
     /// Whether a statement wrote rows there, so it must commit with the
     /// rest, where one that only read may be validated alone.
     pub(crate) wrote: bool,
+    /// Its place in the order the transaction opened its branches, which
+    /// the ids of its rows name (`span/remote.rs`).
+    pub(crate) index: usize,
+    /// Whether the statement running was marked there.
+    pub(crate) marked: bool,
+    /// The changes of the statement running not yet sent, in order.
+    pub(crate) queued: Vec<Queued>,
+    /// How many rows it was sent to insert, which names the next.
+    pub(crate) inserts: u64,
+}
+
+/// \[EXTENSION\] A change waiting to be sent to a branch.
+pub struct Queued {
+    /// The table it changes.
+    pub(crate) table: crate::catalog::QualifiedName,
+    /// The change.
+    pub(crate) change: super::wire::Change,
+    /// The key of the row it leaves, which routed it.
+    pub(crate) key: Vec<u8>,
+    /// The id the statement was given for the row, if it inserts one.
+    pub(crate) id: Option<crate::storage::RowId>,
+    /// How many ranges sent it on already.
+    pub(crate) hops: usize,
 }
 
 /// \[EXTENSION\] What a branch answered a message with: the rows it sent
@@ -38,7 +61,7 @@ pub struct Branch {
 pub struct Answered {
     /// The rows of each ROWS before the last answer.
     pub rows: Vec<Row>,
-    /// DONE, OPENED or PREPARED.
+    /// DONE, OPENED, PREPARED or AWAY.
     pub last: Message,
 }
 
@@ -51,14 +74,25 @@ impl Branch {
     /// The error FAILED carries. SQLCODE -919 if the link is lost or an
     /// answer is malformed.
     pub fn ask(&self, message: &Message, types: &TypeRegistry) -> Result<Answered> {
-        self.link.send(message.encode())?;
+        self.ask_bytes(message.encode(), types)
+    }
+
+    /// As `ask`, of the message `bytes` encode.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`.
+    pub fn ask_bytes(&self, bytes: Vec<u8>, types: &TypeRegistry) -> Result<Answered> {
+        self.link.send(bytes)?;
         let mut rows = Vec::new();
         loop {
             let Some(bytes) = self.link.recv(LOOK)? else { continue };
             match Message::decode(&bytes, types)? {
                 Message::Rows(more) => rows.extend(more),
                 Message::Failed(e) => return Err(e),
-                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_)) => return Ok(Answered { rows, last }),
+                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_) | Message::Away(..)) => {
+                    return Ok(Answered { rows, last });
+                }
                 other @ (Message::Open(_)
                 | Message::Scan(_)
                 | Message::Get(..)
@@ -67,7 +101,8 @@ impl Branch {
                 | Message::Undo
                 | Message::Prepare(_)
                 | Message::Commit(_)
-                | Message::Abort) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Abort
+                | Message::Fetch(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }
@@ -88,6 +123,14 @@ pub struct Spanned {
     pub(crate) types: TypeRegistry,
     /// Its branches, by range.
     pub(crate) branches: BTreeMap<u64, Branch>,
+    /// The range of each branch, in the order they opened.
+    pub(crate) order: Vec<u64>,
+    /// The rows the statement running sent, by id, as it left them, so a
+    /// check reads them with no message (`span/queued.rs`).
+    pub(crate) images: std::collections::HashMap<crate::storage::RowId, Row>,
+    /// The ids of rows that moved, to their ids now: a row whose key took
+    /// it to another range, or sent where a range said it holds no longer.
+    pub(crate) moved: std::collections::HashMap<crate::storage::RowId, crate::storage::RowId>,
 }
 
 impl Spanned {
@@ -95,7 +138,16 @@ impl Spanned {
     /// the ranges `ranger` reaches, none open yet.
     pub fn new(ranger: Arc<dyn Ranger>, open: Open, types: TypeRegistry) -> Spanned {
         let name = [ranger.own().to_be_bytes(), ranger.now().to_be_bytes()].concat();
-        Spanned { ranger, open: Open { name: name.clone(), ..open }, name, types, branches: BTreeMap::new() }
+        Spanned {
+            ranger,
+            open: Open { name: name.clone(), ..open },
+            name,
+            types,
+            branches: BTreeMap::new(),
+            order: Vec::new(),
+            images: std::collections::HashMap::new(),
+            moved: std::collections::HashMap::new(),
+        }
     }
 
     /// The branch on `range`, opened if it is not yet.
@@ -107,16 +159,17 @@ impl Spanned {
     pub fn branch(&mut self, range: u64) -> Result<&mut Branch> {
         if !self.branches.contains_key(&range) {
             let link = self.ranger.open(range)?;
-            let branch = Branch { link, wrote: false };
+            let branch = Branch { link, wrote: false, index: self.order.len(), marked: false, queued: Vec::new(), inserts: 0 };
             let open = Open { seen: self.ranger.now(), ..self.open.clone() };
             branch.ask(&Message::Open(open), &self.types)?;
             self.branches.insert(range, branch);
+            self.order.push(range);
         }
         self.branches.get_mut(&range).ok_or_else(|| lost("a branch opened is gone"))
     }
 }
 
 /// A link's failure, SQLCODE -919.
-fn lost(what: &str) -> SqlError {
+pub(crate) fn lost(what: &str) -> SqlError {
     SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3788: {what}"))
 }

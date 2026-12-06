@@ -37,7 +37,7 @@ impl State {
     pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
         match tx.spanned(Option::take)? {
             None => self.commit(tx),
-            Some(spanned) => commit::committed(self, tx, &spanned),
+            Some(mut spanned) => commit::committed(self, tx, &mut spanned),
         }
     }
 
@@ -52,5 +52,37 @@ impl State {
             commit::aborted(&spanned);
         }
         self.rollback(tx)
+    }
+
+    /// \[EXTENSION\] Sends every change of rows of other ranges `tx`
+    /// queued (RULES.md D3775). A database told no bounds queues none, and
+    /// pays one load.
+    ///
+    /// # Errors
+    ///
+    /// As `Spanned::flush`.
+    pub(crate) fn flush_spanned(&self, tx: &Txn) -> Result<()> {
+        let ranging = self.jobs.ranging();
+        if !ranging.spans() {
+            return Ok(());
+        }
+        tx.spanned(|spanned| spanned.as_mut().map_or(Ok(()), |s| s.flush(ranging)))?
+    }
+
+    /// \[EXTENSION\] Undoes on every branch it marked what `tx`'s
+    /// statement did there, and drops what it queued (RULES.md D3775). A
+    /// branch that cannot undo it leaves the transaction able only to roll
+    /// back.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while holding its bookkeeping.
+    pub(crate) fn undo_spanned(&self, tx: &Txn) -> Result<()> {
+        let mut st = tx.state()?;
+        let undone = st.spanned.as_mut().map_or(Ok(()), Spanned::undo_statement);
+        if undone.is_err() {
+            st.doomed = Some("a branch on another range could not undo a statement");
+        }
+        Ok(())
     }
 }

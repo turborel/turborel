@@ -78,6 +78,7 @@ mod binary;
 mod bitemporal;
 mod blocks;
 mod booleans;
+mod branches_routed;
 mod branches_served;
 mod branches_spanned;
 mod btree_layout;

@@ -104,6 +104,9 @@ pub(crate) struct Writing<'s> {
     /// \[EXTENSION\] The rows written through it, added to the table's
     /// counts once, as it is dropped (RULES.md D2681).
     wrote: Cell<Wrote>,
+    /// \[EXTENSION\] What makes its rows' keys, if its table spans the
+    /// ranges of a database told its range's bounds (RULES.md D3775).
+    pub(super) span: Option<crate::span::keys::Keyed>,
 }
 
 /// \[DESIGN\] The columns a statement said it sets (RULES.md D875), and
@@ -302,6 +305,7 @@ impl State {
             stamped: desc.is_some_and(|desc| desc.period_columns(crate::ast::SYSTEM_TIME).is_some()),
             set: None,
             wrote: Cell::new(Wrote::default()),
+            span: desc.filter(|d| d.span != 0 && self.jobs.ranging().bounds().is_some()).and_then(crate::span::keys::Keyed::of),
         })
     }
 }

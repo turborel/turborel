@@ -16,10 +16,12 @@ fn again(message: &Message) -> (Vec<u8>, Message) {
 
 /// Verifies: [EXTENSION] RULES.md D3788. Every message of a branch reads
 /// back as it was written: an open at each isolation level with and
-/// without a role, a scan, a get of keys, a write of each change, the
-/// marks and ends, rows, counts, a prepare time and a failure whose code,
-/// SQLSTATE and message survive. A kind no message has, an isolation level
-/// past 4 and a change of kind 4 are refused as malformed, SQLCODE -919.
+/// without a role, a scan, a get of keys, a write of each change by key
+/// and by row id, the marks and ends, a fetch of row ids, rows, counts, a
+/// prepare time, a failure whose code, SQLSTATE and message survive, and
+/// an away with and without an end to the keys it names. A kind no
+/// message has, an isolation level past 4, a change of kind 7 and an away
+/// whose end is marked 2 are refused as malformed, SQLCODE -919.
 #[test]
 fn every_message_of_a_branch_reads_back_as_written() {
     let levels =
@@ -33,7 +35,14 @@ fn every_message_of_a_branch_reads_back_as_written() {
     let table = QualifiedName { auth: "APP".into(), ident: "T".into() };
     let key = vec![int(7)];
     let row = vec![int(7), Value::Char("x".into()), Value::Null];
-    let changes = vec![Change::Insert(row.clone()), Change::Update(key.clone(), row.clone()), Change::Delete(key.clone())];
+    let changes = vec![
+        Change::Insert(row.clone()),
+        Change::Update(key.clone(), row.clone()),
+        Change::Delete(key.clone()),
+        Change::UpdateId(1 << 54, row.clone()),
+        Change::DeleteId(3),
+        Change::InsertId(1 << 54 | 2, row.clone()),
+    ];
     let refused = SqlError::new(Code::Constraint, "a second key").with_state(SqlState::INTEGRITY_CONSTRAINT_VIOLATION);
     let all = [
         Message::Scan(vec![1, 2, 3]),
@@ -50,6 +59,9 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Done(3),
         Message::Prepared(17),
         Message::Failed(refused),
+        Message::Fetch(table.clone(), vec![1, u64::MAX]),
+        Message::Away(2, 5, Interval { low: vec![0, 1], high: Some(vec![9]) }),
+        Message::Away(0, 0, Interval::every()),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -67,8 +79,10 @@ fn every_message_of_a_branch_reads_back_as_written() {
     let mut bad_change = Message::Write(table, vec![Change::Delete(key)]).encode();
     let kind_at = 1 + 4 + 3 + 4 + 1 + 4;
     assert_eq!(bad_change[kind_at], 3, "the change's kind");
-    bad_change[kind_at] = 4;
-    for bad in [vec![10_u8], bad_level, bad_change] {
+    bad_change[kind_at] = 7;
+    let mut bad_away = Message::Away(1, 3, Interval::every()).encode();
+    *bad_away.last_mut().unwrap() = 2;
+    for bad in [vec![11_u8], bad_level, bad_change, bad_away] {
         let malformed = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
         assert_eq!(malformed.code, Code::Connection, "{bad:?}: {malformed}");
     }

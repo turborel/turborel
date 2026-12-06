@@ -13,11 +13,10 @@
 //! (`turborel::span::wire`) each way, kept alive and given up as a part's
 //! link is (`parts.rs`), long ones in pieces. The writer serves the branch
 //! on a blocking thread (`Database::serve_branch`). The node is the
-//! database's `Ranger`, which keeps its hybrid clock and what it learned
-//! of the ranges' bounds.
+//! database's `Ranger`, which keeps its hybrid clock.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustls::ClientConfig;
@@ -26,7 +25,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::runtime::Handle;
 use turborel::db::Database;
 use turborel::error::Result;
-use turborel::span::{BranchLink, Hybrid, RangeMap, Ranger};
+use turborel::span::{BranchLink, Hybrid, Ranger};
 use turborel_replication::ReplicaId;
 
 use super::net::host_and_port;
@@ -52,7 +51,6 @@ pub struct Spanning {
     timing: Timing,
     serving: Arc<Serving>,
     clock: Hybrid,
-    map: RwLock<Arc<RangeMap>>,
 }
 
 impl Spanning {
@@ -73,19 +71,9 @@ impl Spanning {
     ) -> Result<Arc<Spanning>> {
         let timing = Timing::of(waits.1);
         let clock = Hybrid::new(own)?;
-        let (map, serving) = (RwLock::new(Arc::new(RangeMap::default())), Arc::new(Serving::default()));
-        let spanning = Spanning {
-            db: db.clone(),
-            own,
-            log_nodes: log_nodes.clone(),
-            tls,
-            waits,
-            runtime: runtime.clone(),
-            timing,
-            serving,
-            clock,
-            map,
-        };
+        let serving = Arc::new(Serving::default());
+        let spanning =
+            Spanning { db: db.clone(), own, log_nodes: log_nodes.clone(), tls, waits, runtime: runtime.clone(), timing, serving, clock };
         Ok(Arc::new(spanning))
     }
 
@@ -166,10 +154,6 @@ fn since_epoch() -> Duration {
 impl Ranger for Spanning {
     fn own(&self) -> u64 {
         self.own
-    }
-
-    fn map(&self) -> Arc<RangeMap> {
-        Arc::clone(&self.map.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Asks the range's log nodes where its writer takes range links, and

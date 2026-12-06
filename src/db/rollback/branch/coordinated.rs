@@ -5,11 +5,15 @@
 //! transaction's end commits or rolls it back with the rest
 //! (`txn/spanned.rs`).
 
+use std::sync::Arc;
+
 use crate::catalog::QualifiedName;
-use crate::db::{Database, Session};
+use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError};
+use crate::span::Bounds;
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::{Message, Open};
+use crate::txn::Txn;
 
 impl Session {
     /// \[EXTENSION\] Sends `message` to the branch of the session's
@@ -29,20 +33,42 @@ impl Session {
             SqlError::new(Code::Api, "[EXTENSION] RULES.md D3773: the database is given no ranger, so it spans no ranges")
         })?;
         let tx = self.ensure_transaction(st);
-        let open = Open {
+        let open = self.open_template();
+        tx.spanned(|spanned| {
+            let spanned = spanned.get_or_insert_with(|| Spanned::new(ranger, open, st.types.clone()));
+            spanned.flush(st.jobs.ranging())?;
+            let types = spanned.types.clone();
+            let branch = spanned.branch(range)?;
+            branch.mark()?;
+            branch.wrote |= matches!(message, Message::Write(..));
+            branch.ask(message, &types)
+        })?
+    }
+
+    /// What each branch of its transaction opens with but the name: its
+    /// authorization identifier and role, and its transaction's isolation
+    /// level.
+    fn open_template(&self) -> Open {
+        Open {
             name: Vec::new(),
             auth: self.auth.borrow().clone(),
             role: self.role.borrow().clone(),
             level: self.mode.get().isolation,
             seen: 0,
-        };
-        tx.spanned(|spanned| {
-            let spanned = spanned.get_or_insert_with(|| Spanned::new(ranger, open, st.types.clone()));
-            let types = spanned.types.clone();
-            let branch = spanned.branch(range)?;
-            branch.wrote |= matches!(message, Message::Write(..));
-            branch.ask(message, &types)
-        })?
+        }
+    }
+
+    /// \[EXTENSION\] `tx`, just begun, given what opens its branches if
+    /// its database spans ranges, so its statements reach the rows of
+    /// other ranges (RULES.md D3775).
+    pub(super) fn spanning(&self, st: &State, tx: Arc<Txn>) -> Arc<Txn> {
+        if let Some(ranger) = st.jobs.ranging().get() {
+            let open = self.open_template();
+            // A transaction whose bookkeeping a panic poisoned fails at
+            // its next use of it.
+            drop(tx.spanned(|spanned| *spanned = Some(Spanned::new(ranger, open, st.types.clone()))));
+        }
+        tx
     }
 }
 
@@ -62,6 +88,41 @@ impl Session {
 }
 
 impl Database {
+    /// \[EXTENSION\] Tells this database the bounds of its own range, so
+    /// a row whose key they do not hold is written on the range that does
+    /// (RULES.md D3612, D3775). Told none, it holds every key it is sent.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn set_span_bounds(&self, bounds: Bounds) -> Result<()> {
+        self.snapshot()?.jobs.ranging().set_bounds(bounds);
+        Ok(())
+    }
+
+    /// \[EXTENSION\] The bounds of its own range, if it was told them.
+    pub fn span_bounds(&self) -> Option<Bounds> {
+        self.snapshot().ok().and_then(|st| st.jobs.ranging().bounds()).map(|b| (*b).clone())
+    }
+
+    /// \[EXTENSION\] The key in the keyspace of its ranges of the row of
+    /// the base table `table` whose primary key's columns hold `primary`,
+    /// as a range's bounds are given (RULES.md D3771).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed, or there is no such table,
+    /// or it spans no ranges; as the key is made.
+    pub fn span_key(&self, table: &QualifiedName, primary: &[crate::value::Value]) -> Result<Vec<u8>> {
+        let st = self.snapshot()?;
+        let desc = st.catalog.table(table).filter(|t| t.span != 0).ok_or_else(|| {
+            SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3771: {}.{} is no table spanning ranges", table.auth, table.ident))
+        })?;
+        let columns = desc.primary_key().unwrap_or_default();
+        let types: Vec<_> = columns.iter().filter_map(|c| desc.columns.get(*c)).map(|c| c.data_type.clone()).collect();
+        crate::span::keys::row_key(desc.span, primary, &types)
+    }
+
     /// \[EXTENSION\] The span tag of the base table `table`, 0 if it spans
     /// no ranges, or None if there is no such table (RULES.md D3771).
     ///

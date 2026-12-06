@@ -435,6 +435,8 @@ impl State {
             }
         }
         tx.statement_undone();
+        // [EXTENSION] Undone on every range it reached (RULES.md D3775).
+        self.undo_spanned(tx)?;
         self.report_damage(&failures, &format!("a statement that failed with \"{failure}\""))
     }
 }

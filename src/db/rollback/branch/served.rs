@@ -111,9 +111,10 @@ impl Database {
 /// Answers the messages of the branch `open` began in `session` until
 /// it prepares or ends, or its link closes, which is told as going on.
 fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
+    let mut named = keyed::Named::default();
     loop {
         let Some(message) = next(link, types)? else { return Ok(Next::On) };
-        match answered(session, (open, ranger), message, link) {
+        match answered(session, (open, ranger), (message, &mut named), link) {
             Ok(Next::On) => {}
             Ok(done) => return Ok(done),
             Err(e) => link.send(Message::Failed(e).encode())?,
@@ -149,13 +150,19 @@ fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> 
 }
 
 /// Answers `message` of the branch `open` began in `session`.
-fn answered(session: &Session, (open, ranger): (&Open, &dyn Ranger), message: Message, link: &dyn BranchLink) -> Result<Next> {
+fn answered(
+    session: &Session,
+    (open, ranger): (&Open, &dyn Ranger),
+    (message, named): (Message, &mut keyed::Named),
+    link: &dyn BranchLink,
+) -> Result<Next> {
     match message {
         Message::Scan(fragment) => session.branch_scan(open, &fragment, link).map(|()| Next::On),
         Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
+        Message::Fetch(table, names) => session.branch_fetch(open, (&table, &names), named, link).map(|()| Next::On),
         Message::Write(table, changes) => {
-            let count = session.branch_write(open, &table, &changes)?;
-            link.send(Message::Done(count).encode()).map(|()| Next::On)
+            let answer = session.branch_write(open, &table, &changes, named)?;
+            link.send(answer.encode()).map(|()| Next::On)
         }
         Message::Mark => session.branch_mark().map(|()| Next::On),
         Message::Undo => {
@@ -176,8 +183,12 @@ fn answered(session: &Session, (open, ranger): (&Open, &dyn Ranger), message: Me
             session.rollback()?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
-        Message::Open(_) | Message::Opened | Message::Rows(_) | Message::Done(_) | Message::Prepared(_) | Message::Failed(_) => {
-            Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer"))
-        }
+        Message::Open(_)
+        | Message::Opened
+        | Message::Rows(_)
+        | Message::Done(_)
+        | Message::Prepared(_)
+        | Message::Failed(_)
+        | Message::Away(..) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
     }
 }

@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError};
-use turborel::span::{BranchLink, RangeMap, Ranger};
+use turborel::span::{BranchLink, Ranger};
 
 /// \[TOOL\] One end of a link of channels.
 pub struct End {
@@ -79,10 +79,6 @@ impl Ranger for Counting {
         self.own
     }
 
-    fn map(&self) -> Arc<RangeMap> {
-        Arc::new(RangeMap::default())
-    }
-
     fn open(&self, _range: u64) -> Result<Box<dyn BranchLink>> {
         Err(lost())
     }
@@ -120,6 +116,12 @@ impl LocalRanges {
         self.ranges.lock().unwrap_or_else(PoisonError::into_inner).insert(range, db.clone());
     }
 
+    /// Lets go of range `range`'s writer, so a link to it is refused, as
+    /// one to a writer that is down is.
+    pub fn release(&self, range: u64) {
+        self.ranges.lock().unwrap_or_else(PoisonError::into_inner).remove(&range);
+    }
+
     /// Loses every link opened, as a coordinator's crash does, and gives
     /// how each branch's service ended.
     pub fn lose_links(&self) -> Vec<Result<()>> {
@@ -151,10 +153,6 @@ impl BranchLink for Shared {
 impl Ranger for LocalRanges {
     fn own(&self) -> u64 {
         self.clock.own()
-    }
-
-    fn map(&self) -> Arc<RangeMap> {
-        Arc::new(RangeMap::default())
     }
 
     fn open(&self, range: u64) -> Result<Box<dyn BranchLink>> {

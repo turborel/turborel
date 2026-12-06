@@ -26,6 +26,7 @@ pub(crate) use entries::row_logged;
 mod escrowed;
 mod noted;
 mod rehint;
+mod routed;
 
 /// What a writer refused does next (RULES.md D442, D747).
 enum Next {
@@ -204,6 +205,13 @@ impl State {
     ) -> Result<Option<Row>> {
         let table = writing.table();
         self.check_written(writing, &write)?;
+        // [EXTENSION] A row of another range, or one its key takes there,
+        // is written there (RULES.md D3775).
+        if (writing.span.is_some() || crate::span::remote::is_remote(id))
+            && let Some(done) = self.change_elsewhere(tx, (writing, id), (&write, how))?
+        {
+            return Ok(done);
+        }
         self.prepare_in(tx, writing)?;
         // [ISO/IEC 9075-2:2023 §15.14 GR10a] A row of a system-time period
         // is stamped, and of a system-versioned table is kept as it was.

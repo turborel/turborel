@@ -17,8 +17,10 @@ mod tests;
 
 use std::cmp::Ordering;
 
-use crate::engine::key::encode_key;
+use crate::catalog::TableDesc;
+use crate::engine::key::{encode_columns, encode_key};
 use crate::error::Result;
+use crate::storage::Row;
 use crate::value::{DataType, Value};
 
 /// \[EXTENSION\] The bytes of a span tag at the head of a key.
@@ -35,6 +37,40 @@ pub fn row_key(tag: u64, primary: &[Value], types: &[DataType]) -> Result<Vec<u8
     let mut key = table_start(tag);
     encode_key(primary, types, &mut key)?;
     Ok(key)
+}
+
+/// \[EXTENSION\] What makes the keys of a table's rows, found once a
+/// statement: its span tag, and its primary key's columns and their types.
+#[derive(Debug, Clone)]
+pub struct Keyed {
+    /// The table's span tag.
+    pub tag: u64,
+    columns: Vec<usize>,
+    types: Vec<DataType>,
+}
+
+impl Keyed {
+    /// \[EXTENSION\] What makes the keys of the rows of `desc`, none if it
+    /// spans no ranges, its tag 0.
+    pub fn of(desc: &TableDesc) -> Option<Keyed> {
+        if desc.span == 0 {
+            return None;
+        }
+        let columns = desc.primary_key().map(<[usize]>::to_vec).unwrap_or_default();
+        let types = columns.iter().filter_map(|c| desc.columns.get(*c)).map(|c| c.data_type.clone()).collect();
+        Some(Keyed { tag: desc.span, columns, types })
+    }
+
+    /// \[EXTENSION\] The key of `row`, a row of its table.
+    ///
+    /// # Errors
+    ///
+    /// As `engine::key::encode_columns`.
+    pub fn key(&self, row: &Row) -> Result<Vec<u8>> {
+        let mut key = table_start(self.tag);
+        encode_columns(row, &self.columns, &self.types, &mut key)?;
+        Ok(key)
+    }
 }
 
 /// \[EXTENSION\] The least key of the table of span tag `tag`.

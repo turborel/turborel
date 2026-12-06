@@ -173,7 +173,7 @@ impl Session {
         let StatementContext { st, tx } = cx;
         let id = self.positioned_row(cx, cursor, w, clause).or_at(at)?;
         let table = &w.bound.table;
-        let old = st.storage_of(table)?.get(tx.id, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
+        let old = st.row_at(tx, table, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
         let deletes = instead.trigger.event == TriggerEvent::Delete;
         if !deletes {
             for t in w.bound.set_tables() {

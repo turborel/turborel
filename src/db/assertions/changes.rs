@@ -478,7 +478,7 @@ impl State {
             }
             Some(Asserted(Made::Whole)) | None => return Ok(()),
         };
-        let Some(now) = self.storage_of(table)?.get(tx.id, id)? else { return Ok(()) };
+        let Some(now) = self.row_at(tx, table, id)? else { return Ok(()) };
         for form in forms.iter().filter(|f| f.source.tables().contains(table)) {
             if passes(&form.steps, &now, tx)? {
                 return Err(super::broken(name));

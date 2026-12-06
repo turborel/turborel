@@ -13,7 +13,12 @@ use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
 
 /// Commits `tx` and every branch of `spanned`, all or none.
-pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &Spanned) -> Result<()> {
+pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &mut Spanned) -> Result<()> {
+    if let Err(e) = spanned.flush(st.jobs.ranging()) {
+        aborted(spanned);
+        st.rollback(tx)?;
+        return Err(e);
+    }
     let mut global = 0;
     for branch in spanned.branches.values() {
         match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {

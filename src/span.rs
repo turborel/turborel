@@ -18,13 +18,17 @@
 //! no network. The server registers a `Ranger` and carries what the
 //! ranges say to each other over a `BranchLink` (`span/link.rs`).
 
+pub mod bounds;
 pub mod branches;
 pub mod clock;
 pub mod keys;
 pub mod link;
 pub mod map;
+pub mod queued;
+pub mod remote;
 pub mod wire;
 
+pub use bounds::Bounds;
 pub use clock::Hybrid;
 pub use keys::Interval;
 pub use link::{BranchLink, Ranger};

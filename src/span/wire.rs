@@ -14,24 +14,35 @@
 //!   get (3):      table (schema, name) | keys (count u32, each a row)
 //!   write (4):    table | changes (count u32, each: 1 then a row
 //!                 inserted, 2 then a key and its row's new values, 3 then
-//!                 a key deleted)
+//!                 a key deleted, 4 then a row id and its row's new
+//!                 values, 5 then a row id deleted, 6 then the id the
+//!                 asking node names it by and a row inserted)
 //!   mark (5)
 //!   undo (6)
 //!   prepare (7):  seen u64
 //!   commit (8):   global u64, 0 for a branch not prepared
 //!   abort (9)
+//!   fetch (10):   table | row ids (count u32, each u64)
 //! from the branch:
 //!   opened (20)
 //!   rows (21):    rows (count u32, each a row)
 //!   done (22):    count u64
 //!   prepared (23): time u64
 //!   failed (24):  the error
+//!   away (25):    below u64 | above u64 | the least key it holds, bytes
+//!                 | the key past its last, u8 1 then its bytes, or 0 for
+//!                 none
 //! ```
 //!
 //! A branch answers each message to it, but mark, with one message, and a
-//! scan or a get with rows messages before its done, which counts them. A
-//! write's done counts the rows it changed, a key it finds no row of
-//! changing none. Each answer that can carry the writer's hybrid clock
+//! scan, a get or a fetch with rows messages before its done, which counts
+//! them. A fetch's rows are one a row id asked, in order, a row of no
+//! values for one it finds no row of. A write's done counts the rows it
+//! changed, a key it finds no row of changing none. A row id is a branch's
+//! own (`span/remote.rs`). A write of a key the range does not hold
+//! changes nothing and answers away, naming the keys the range holds and
+//! the ranges toward lower and higher keys, or its peer both ways while
+//! keys move to or from it (RULES.md D3772). Each answer that can carry the writer's hybrid clock
 //! reading does so through the prepare time alone, and every message to
 //! the branch that begins or ends it carries what the asking node's clock
 //! saw (RULES.md D3779).
@@ -39,6 +50,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::keys::Interval;
 use crate::ast::IsolationLevel;
 use crate::bytes::{Put, Reader, count_of};
 use crate::catalog::QualifiedName;
@@ -69,6 +81,8 @@ pub const PREPARE: u8 = 7;
 pub const COMMIT: u8 = 8;
 /// \[EXTENSION\] ABORT.
 pub const ABORT: u8 = 9;
+/// \[EXTENSION\] FETCH.
+pub const FETCH: u8 = 10;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -79,6 +93,8 @@ pub const DONE: u8 = 22;
 pub const PREPARED: u8 = 23;
 /// \[EXTENSION\] FAILED.
 pub const FAILED: u8 = 24;
+/// \[EXTENSION\] AWAY.
+pub const AWAY: u8 = 25;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a branch";
@@ -107,6 +123,12 @@ pub enum Change {
     Update(Row, Row),
     /// The row of a key, deleted.
     Delete(Row),
+    /// The row of a row id, given new values.
+    UpdateId(u64, Row),
+    /// The row of a row id, deleted.
+    DeleteId(u64),
+    /// A row inserted, which later changes name by this id.
+    InsertId(u64, Row),
 }
 
 /// \[EXTENSION\] A message of a branch.
@@ -130,6 +152,8 @@ pub enum Message {
     Commit(u64),
     /// Ends the branch rolled back.
     Abort,
+    /// The rows of a table of these row ids.
+    Fetch(QualifiedName, Vec<u64>),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -140,6 +164,9 @@ pub enum Message {
     Prepared(u64),
     /// A message failed.
     Failed(SqlError),
+    /// A write's key is not the range's: the ranges toward lower and
+    /// higher keys, and the keys the range holds.
+    Away(u64, u64, Interval),
 }
 
 /// The byte of `level`.
@@ -174,19 +201,18 @@ impl Message {
                 put_table(&mut out, table);
                 put_rows(&mut out, keys);
             }
-            Message::Write(table, changes) => {
-                out.put_u8(WRITE);
-                put_table(&mut out, table);
-                out.put_u32(count_of(changes.len()));
-                for change in changes {
-                    put_change(&mut out, change);
-                }
-            }
+            Message::Write(table, changes) => return write_bytes(table, changes.iter()),
             Message::Mark => out.put_u8(MARK),
             Message::Undo => out.put_u8(UNDO),
             Message::Prepare(seen) => put_number(&mut out, PREPARE, *seen),
             Message::Commit(global) => put_number(&mut out, COMMIT, *global),
             Message::Abort => out.put_u8(ABORT),
+            Message::Fetch(table, ids) => {
+                out.put_u8(FETCH);
+                put_table(&mut out, table);
+                out.put_u32(count_of(ids.len()));
+                ids.iter().for_each(|id| out.put_u64(*id));
+            }
             Message::Opened => out.put_u8(OPENED),
             Message::Rows(rows) => {
                 out.put_u8(ROWS);
@@ -197,6 +223,18 @@ impl Message {
             Message::Failed(e) => {
                 out.put_u8(FAILED);
                 put_failure(&mut out, Some(e));
+            }
+            Message::Away(below, above, keys) => {
+                put_number(&mut out, AWAY, *below);
+                out.put_u64(*above);
+                out.put_bytes(&keys.low);
+                match &keys.high {
+                    Some(high) => {
+                        out.put_u8(1);
+                        out.put_bytes(high);
+                    }
+                    None => out.put_u8(0),
+                }
             }
         }
         out
@@ -224,16 +262,42 @@ impl Message {
             PREPARE => Message::Prepare(r.u64()?),
             COMMIT => Message::Commit(r.u64()?),
             ABORT => Message::Abort,
+            FETCH => {
+                let table = table(&mut r)?;
+                let count = r.u32()?;
+                Message::Fetch(table, (0..count).map(|_| r.u64()).collect::<Result<_>>()?)
+            }
             OPENED => Message::Opened,
             ROWS => Message::Rows(rows(&mut r)?),
             DONE => Message::Done(r.u64()?),
             PREPARED => Message::Prepared(r.u64()?),
             FAILED => Message::Failed(failure(&mut r)?.ok_or_else(|| r.corrupt("a failure with no error"))?),
+            AWAY => {
+                let (below, above, low) = (r.u64()?, r.u64()?, r.bytes()?.to_vec());
+                let high = match r.u8()? {
+                    0 => None,
+                    1 => Some(r.bytes()?.to_vec()),
+                    other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
+                };
+                Message::Away(below, above, Interval { low, high })
+            }
             other => return Err(r.corrupt(&format!("no message is of kind {other}"))),
         };
         r.finish()?;
         Ok(message)
     }
+}
+
+/// \[EXTENSION\] The bytes of a write of `changes` to `table`, as
+/// `Message::Write` encodes, made from the changes where they are held.
+pub fn write_bytes<'c>(table: &QualifiedName, changes: impl ExactSizeIterator<Item = &'c Change>) -> Vec<u8> {
+    let mut out = vec![WRITE];
+    put_table(&mut out, table);
+    out.put_u32(count_of(changes.len()));
+    for change in changes {
+        put_change(&mut out, change);
+    }
+    out
 }
 
 /// Writes `kind`, then `n`.
@@ -283,6 +347,20 @@ fn put_change(out: &mut Vec<u8>, change: &Change) {
             out.put_u8(3);
             put_row(out, key);
         }
+        Change::UpdateId(id, new) => {
+            out.put_u8(4);
+            out.put_u64(*id);
+            put_row(out, new);
+        }
+        Change::DeleteId(id) => {
+            out.put_u8(5);
+            out.put_u64(*id);
+        }
+        Change::InsertId(id, new) => {
+            out.put_u8(6);
+            out.put_u64(*id);
+            put_row(out, new);
+        }
     }
 }
 
@@ -292,6 +370,9 @@ fn change(r: &mut Reader<'_>) -> Result<Change> {
         1 => Ok(Change::Insert(row(r)?)),
         2 => Ok(Change::Update(row(r)?, row(r)?)),
         3 => Ok(Change::Delete(row(r)?)),
+        4 => Ok(Change::UpdateId(r.u64()?, row(r)?)),
+        5 => Ok(Change::DeleteId(r.u64()?)),
+        6 => Ok(Change::InsertId(r.u64()?, row(r)?)),
         other => Err(r.corrupt(&format!("no change is of kind {other}"))),
     }
 }

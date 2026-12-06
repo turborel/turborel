@@ -1,7 +1,8 @@
 //! \[EXTENSION\] What a branch does on its range (RULES.md D3788). A scan
 //! runs a fragment of the asking statement's plan. A get finds rows by
-//! their primary keys. A write inserts rows, and changes or deletes the
-//! rows of primary keys, with their index entries, as a local statement's
+//! their primary keys, a fetch by their ids. A write inserts rows, and
+//! changes or deletes the rows of primary keys or ids, with their index
+//! entries, as a local statement's
 //! row writes do (`txn/write.rs`), each refused as a local one would be,
 //! as by a key taken. A branch reads and writes only as its authorization
 //! identifier and role may.
@@ -17,6 +18,9 @@ use crate::exec::RowIter;
 use crate::index::Probe;
 use crate::physical::{Plan, Watch};
 use crate::span::BranchLink;
+use crate::span::bounds::State as RangeState;
+use crate::span::keys::{Interval, Keyed};
+use crate::span::remote::INSERTED;
 use crate::span::wire::{Change, Message, Open};
 use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
@@ -44,7 +48,10 @@ impl Session {
             return Err(refused("a branch begins with no transaction"));
         }
         self.next.set(Some(TransactionMode::of(level)));
-        Ok(())
+        // A branch writes the rows it is sent here, never on to another
+        // range, so its transaction keeps no branches of its own.
+        let call = self.enter()?;
+        self.ensure_transaction(call.state()).spanned(|spanned| *spanned = None)
     }
 
     /// Begins a statement of the branch, which `branch_undo` undoes whole.
@@ -99,31 +106,43 @@ impl Session {
         sent(Box::new(found.into_iter().map(Ok)), link)
     }
 
-    /// Makes `changes` to `table`, and gives the rows changed.
-    pub(super) fn branch_write(&self, open: &Open, table: &QualifiedName, changes: &[Change]) -> Result<u64> {
+    /// Makes `changes` to `table`, and answers with the rows changed, or
+    /// with away if a row's key is not its range's, nothing then changed.
+    /// The rows it inserts named by the asking node are noted in `named`.
+    pub(super) fn branch_write(&self, open: &Open, table: &QualifiedName, changes: &[Change], named: &mut Named) -> Result<Message> {
         let call = self.enter()?;
         let st = call.state();
         let tx = self.ensure_transaction(st);
         let (allowed, _) = privileges(st, open, table);
+        if let Some(away) = away(st, table, changes)? {
+            return Ok(away);
+        }
         // A write is undone whole if any of its changes fails, as a row
         // stored before its index refused it would be left otherwise.
         let mark = tx.mark()?;
         let mut count = 0_u64;
         let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
+            let needs = match change {
+                Change::Insert(_) | Change::InsertId(..) => allowed.insert.is_empty().then_some("INSERT"),
+                Change::Update(..) | Change::UpdateId(..) => allowed.update.is_empty().then_some("UPDATE"),
+                Change::Delete(_) | Change::DeleteId(_) => (!allowed.delete).then_some("DELETE"),
+            };
+            if let Some(what) = needs {
+                return Err(not_allowed(what, table));
+            }
             let done = match change {
                 Change::Insert(row) => {
-                    if allowed.insert.is_empty() {
-                        return Err(not_allowed("INSERT", table));
-                    }
                     st.insert_row(&tx, table, row)?;
                     written.push(row);
                     true
                 }
+                Change::InsertId(name, row) => {
+                    named.note(*name, st.insert_row(&tx, table, row)?);
+                    written.push(row);
+                    true
+                }
                 Change::Update(key, row) => {
-                    if allowed.update.is_empty() {
-                        return Err(not_allowed("UPDATE", table));
-                    }
                     let found = located(st, &tx, table, key)?;
                     let done = found.map(|(id, _)| st.update_row(&tx, table, id, row)).transpose()?.is_some();
                     if done {
@@ -131,12 +150,21 @@ impl Session {
                     }
                     done
                 }
-                Change::Delete(key) => {
-                    if !allowed.delete {
-                        return Err(not_allowed("DELETE", table));
+                Change::UpdateId(name, row) => {
+                    let found = named.held(st, &tx, table, *name)?;
+                    let done = found.map(|id| st.update_row(&tx, table, id, row)).transpose()?.is_some();
+                    if done {
+                        written.push(row);
                     }
+                    done
+                }
+                Change::Delete(key) => {
                     let found = located(st, &tx, table, key)?;
                     found.map(|(id, _)| st.delete_row(&tx, table, id)).transpose()?.is_some()
+                }
+                Change::DeleteId(name) => {
+                    let found = named.held(st, &tx, table, *name)?;
+                    found.map(|id| st.delete_row(&tx, table, id)).transpose()?.is_some()
                 }
             };
             count = count.saturating_add(u64::from(done));
@@ -146,11 +174,90 @@ impl Session {
         match made {
             Ok(()) => {
                 tx.release_mark(mark);
-                Ok(count)
+                Ok(Message::Done(count))
             }
             Err(e) => Err(st.undo_to(&tx, mark, &e).err().unwrap_or(e)),
         }
     }
+
+    /// Sends the rows of `table` the asking node names by `names` over
+    /// `link`, in order, a row of no values for one gone, then their count.
+    pub(super) fn branch_fetch(
+        &self,
+        open: &Open,
+        (table, names): (&QualifiedName, &[u64]),
+        named: &Named,
+        link: &dyn BranchLink,
+    ) -> Result<()> {
+        let call = self.enter()?;
+        let st = call.state();
+        let tx = self.ensure_transaction(st);
+        if !privileges(st, open, table).0.select {
+            return Err(not_allowed("SELECT", table));
+        }
+        st.read_lock(&tx, table)?;
+        let mut found = Vec::with_capacity(names.len());
+        for name in names {
+            let row = named.held(st, &tx, table, *name)?.map(|id| st.storage_of(table)?.get(tx.id, id)).transpose()?.flatten();
+            found.push(row.unwrap_or_default());
+        }
+        sent(Box::new(found.into_iter().map(Ok)), link)
+    }
+}
+
+/// \[EXTENSION\] The rows a branch inserted that the asking node named
+/// (`span/remote.rs`), by the names it gave them.
+#[derive(Default)]
+pub(super) struct Named {
+    /// The row id of each name, by the name's count, none for a name not
+    /// given or its row undone.
+    ids: Vec<Option<RowId>>,
+}
+
+impl Named {
+    /// Notes that the row named `name` is row `id`.
+    fn note(&mut self, name: u64, id: RowId) {
+        let Ok(at) = usize::try_from(name & !INSERTED) else { return };
+        if self.ids.len() <= at {
+            self.ids.resize(at.saturating_add(1), None);
+        }
+        if let Some(slot) = self.ids.get_mut(at) {
+            *slot = Some(id);
+        }
+    }
+
+    /// The id of the row the asking node names `name` in `table`, if it
+    /// is there as `tx` sees it: a row it inserted, or one of its own ids.
+    fn held(&self, st: &Arc<State>, tx: &Txn, table: &QualifiedName, name: u64) -> Result<Option<RowId>> {
+        let id = if name & INSERTED == 0 {
+            Some(name)
+        } else {
+            usize::try_from(name & !INSERTED).ok().and_then(|at| self.ids.get(at).copied().flatten())
+        };
+        let Some(id) = id else { return Ok(None) };
+        Ok(st.storage_of(table)?.get(tx.id, id)?.map(|_| id))
+    }
+}
+
+/// Away, if a row `changes` leave in `table` has a key the range does not
+/// hold: the ranges toward lower and higher keys, or its peer both ways
+/// while keys move to or from it, and the keys it holds (RULES.md D3772).
+fn away(st: &State, table: &QualifiedName, changes: &[Change]) -> Result<Option<Message>> {
+    let Some(bounds) = st.jobs.ranging().bounds() else { return Ok(None) };
+    let Some(keyed) = st.catalog.table(table).and_then(Keyed::of) else { return Ok(None) };
+    for change in changes {
+        let (Change::Insert(row) | Change::InsertId(_, row) | Change::Update(_, row) | Change::UpdateId(_, row)) = change else { continue };
+        if bounds.holds(&keyed.key(row)?) {
+            continue;
+        }
+        return Ok(Some(match bounds.state {
+            RangeState::Serving => Message::Away(bounds.below, bounds.above, bounds.keys.clone()),
+            RangeState::Incoming | RangeState::Merging | RangeState::Forwarded => {
+                Message::Away(bounds.peer, bounds.peer, Interval { low: bounds.keys.low.clone(), high: Some(bounds.keys.low.clone()) })
+            }
+        }));
+    }
+    Ok(None)
 }
 
 /// What the branch `open`'s authorization identifier and role may do on

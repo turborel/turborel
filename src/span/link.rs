@@ -1,18 +1,19 @@
 //! \[EXTENSION\] (RULES.md D3788) The seam between a spanning database and
 //! the server that links its ranges. The core knows no network (RULES.md
 //! D57). A server registers a `Ranger` on a compute node's database, which
-//! names the node's own range, keeps what it learned of the ranges' bounds
-//! and its hybrid clock, and opens a `BranchLink` to the writer of another
+//! names the node's own range, keeps its hybrid clock, and opens a `BranchLink` to the writer of another
 //! range. The core writes and reads the link's messages (`span/wire.rs`),
 //! and the server moves them undecoded. A writer serves a branch through
 //! `Database::serve_branch`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use super::RangeMap;
+use super::bounds::Bounds;
+use super::keys::Interval;
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 
@@ -43,9 +44,6 @@ pub trait Ranger: Send + Sync {
     /// The range the node writes.
     fn own(&self) -> u64;
 
-    /// What the node learned of the ranges' bounds.
-    fn map(&self) -> Arc<RangeMap>;
-
     /// Opens a link to the writer of `range` for one branch.
     ///
     /// # Errors
@@ -72,6 +70,14 @@ pub(crate) struct Ranging {
     /// The tags a branch was given for the tables its definitions make,
     /// by name, taken in place of drawing (`Session::set_span_tags`).
     given: Mutex<HashMap<QualifiedName, u64>>,
+    /// The keys the node's own range holds, none until it is told them,
+    /// so it holds every key it is sent (RULES.md D3612).
+    bounds: RwLock<Option<Arc<Bounds>>>,
+    /// What the node learned of the other ranges' bounds (RULES.md D3772).
+    map: RwLock<Arc<RangeMap>>,
+    /// Whether it was told bounds, read with no lock on every row read by
+    /// its id, so a database that spans no ranges pays a load alone.
+    spans: AtomicBool,
 }
 
 /// \[EXTENSION\] The bits of a span tag below its anchor range (RULES.md
@@ -109,6 +115,36 @@ impl Ranging {
                 Err(now) => last = now,
             }
         }
+    }
+
+    /// \[EXTENSION\] The keys the node's own range holds, if it was told.
+    pub(crate) fn bounds(&self) -> Option<Arc<Bounds>> {
+        self.bounds.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] Makes `bounds` the keys the node's own range holds,
+    /// and notes them in its map.
+    pub(crate) fn set_bounds(&self, bounds: Bounds) {
+        self.learn(bounds.range, bounds.keys.clone());
+        *self.bounds.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(bounds));
+        self.spans.store(true, Ordering::Release);
+    }
+
+    /// \[EXTENSION\] Whether the node was told its range's bounds, so rows
+    /// of other ranges may be named.
+    pub(crate) fn spans(&self) -> bool {
+        self.spans.load(Ordering::Acquire)
+    }
+
+    /// \[EXTENSION\] What the node learned of the ranges' bounds.
+    pub(crate) fn map(&self) -> Arc<RangeMap> {
+        Arc::clone(&self.map.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// \[EXTENSION\] Notes that `range` holds `keys`, as it said.
+    pub(crate) fn learn(&self, range: u64, keys: Interval) {
+        let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
+        Arc::make_mut(&mut map).hold(range, keys);
     }
 
     /// \[EXTENSION\] Gives the tables `tags` names the tags their

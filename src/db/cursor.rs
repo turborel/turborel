@@ -407,7 +407,7 @@ impl Session {
         let StatementContext { st, tx } = cx;
         let id = self.positioned_row(cx, cursor, w, "§8.11").or_at(at)?;
         let table = &w.bound.table;
-        let old = st.storage_of(table)?.get(tx.id, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
+        let old = st.row_at(tx, table, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
         for t in w.bound.set_tables() {
             st.read_lock(tx, &t)?;
         }
@@ -438,7 +438,7 @@ impl Session {
         let StatementContext { st, tx } = cx;
         let id = self.positioned_row(cx, cursor, w, "§8.4").or_at(at)?;
         let table = &w.bound.table;
-        let old = st.storage_of(table)?.get(tx.id, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
+        let old = st.row_at(tx, table, id)?.ok_or_else(|| api(format!("[DESIGN] row {id} of {table} vanished")))?;
         let mut effects = self.effects(st);
         // [ISO/IEC 9075-2:2023 §15.8 GR2] Its BEFORE triggers run first.
         effects.before_deleted_row(cx, table, (id, &old))?;
