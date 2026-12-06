@@ -192,11 +192,11 @@ mod tests {
         for _ in 0..64_u32 {
             yielded = stepped(yielded, (5_000, second), budget);
         }
-        assert!(yielded <= budget / 2 && yielded > budget / 2 - (budget >> 10_u32), "near half: {yielded}");
-        assert_eq!(stepped(0, (5_000, second), budget), budget / 16, "an eighth of half");
+        assert!(yielded <= budget >> 1_u32 && yielded > (budget >> 1_u32) - (budget >> 10_u32), "near half: {yielded}");
+        assert_eq!(stepped(0, (5_000, second), budget), budget >> 4_u32, "an eighth of half");
         assert_eq!(stepped(yielded, (800, second), budget), yielded, "between holds");
-        assert_eq!(stepped(yielded, (0, second), budget), yielded - budget / 64);
-        assert_eq!(stepped(budget / 128, (0, second), budget), 0);
+        assert_eq!(stepped(yielded, (0, second), budget), yielded - (budget >> 6_u32));
+        assert_eq!(stepped(budget >> 7_u32, (0, second), budget), 0);
         assert_eq!(stepped(yielded, (5_000, 0), budget), yielded, "no time elapsed");
     }
 

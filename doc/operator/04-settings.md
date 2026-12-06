@@ -609,16 +609,15 @@ OK
 (6 rows)
          MEMORY_LIMIT | MEMORY_LIMIT_SOURCE              |        MEMORY_BUDGET |           POOL_BYTES
 ----------------------+----------------------------------+----------------------+----------------------
-            268435456 | SETTING                          |            201326592 |             64662186
+            268435456 | SETTING                          |            201326592 |             65885525
 (1 row)
 ```
 
 INFORMATION_SCHEMA.SERVER shows the limit followed, null for none, where
 it is read from, SETTING, CONTAINER, MEMORY for the machine's physical
 memory, PROGRAM or NONE, the budget and the buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
-budget. The pool shown is held to the two connections logged in here
-too ([Connections and memory](#connections-and-memory)). A pool set past
-half the budget is held to half, then to them.
+budget. The pool shown is held to the connection logged in here too ([Connections and memory](#connections-and-memory)). A pool set past
+half the budget is held to half, then to it.
 
 ```sql
 COMMIT;
@@ -640,7 +639,7 @@ OK
 (1 row)
         MEMORY_BUDGET |           POOL_BYTES
 ----------------------+----------------------
-            201326592 |             96993280
+            201326592 |             98828288
 (1 row)
 OK
 OK
