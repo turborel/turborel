@@ -105,8 +105,10 @@ fn change(rng: &mut Rng, s: &Session) {
 /// store by its groups' sums what a scan row by row and the row store
 /// give. They do so to the session whose changes are not yet committed,
 /// and to another at REPEATABLE READ, whose snapshot was taken before
-/// them, which still sees what it saw, and once they are committed, to a third. A group of the
-/// greatest NUMERIC(38) values, whose sum passes 128 bits, is read.
+/// them, which still sees what it saw, and once they are committed, to a
+/// third. Last, rows enough for groups no entry shadows are frozen, and
+/// read by their sums alone. A group of the greatest NUMERIC(38) values,
+/// whose sum passes 128 bits, is read.
 #[test]
 fn sums_by_summaries_are_the_scans_over_random_tables() {
     let db = Database::new();
@@ -128,8 +130,15 @@ fn sums_by_summaries_are_the_scans_over_random_tables() {
         }
         assert_eq!(alike(&older, SUMMED, "the older snapshot, the changes committed"), seen, "round {round}");
         exec(&older, "ROLLBACK").unwrap();
+        db.maintain().unwrap();
         alike(&db.session("A"), SUMMED, &format!("round {round}, committed"));
     }
+    let fresh: Vec<String> = (0..5000).map(|_| random_row(&mut rng)).collect();
+    both(&a, &format!("INSERT INTO {{t}} VALUES {}", fresh.join(", ")));
+    a.commit().unwrap();
+    db.maintain().unwrap();
+    alike(&db.session("A"), SUMMED, "groups no entry shadows");
+    alike(&db.session("A"), SHIFTED, "groups no entry shadows, shared sums");
     for query in [SUMMED, SHIFTED] {
         let explained = a.explain(&query.replace("{t}", "C"), &Params::new()).unwrap();
         assert!(explained.contains("-- summarized by storage: A.C"), "{explained}");
