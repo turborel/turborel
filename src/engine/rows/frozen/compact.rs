@@ -45,6 +45,10 @@ use crate::error::Result;
 use crate::storage::{Row, RowId};
 use crate::txn::Timestamp;
 
+/// A run merged, its group if any row is left, and the tree's entries
+/// folded into it.
+type Merged = (Option<Group>, Vec<(RowId, Vec<u8>)>);
+
 /// The runs of `groups` to merge, each a range of their places. A group
 /// joins a run if it is committed before every snapshot and holds fewer
 /// than `most` rows, and the run's rows stay at most `most`. A run is
@@ -62,7 +66,7 @@ pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<u
             rows = more;
             end = end.saturating_add(1);
         }
-        let full = groups.get(end).is_some_and(|e| small(e));
+        let full = groups.get(end).is_some_and(&small);
         let last = end == groups.len() && quiet;
         if end.saturating_sub(at) >= 2 && (full || last) {
             found.push(at..end);
@@ -114,7 +118,7 @@ impl RowTable {
     /// The rows of the groups `run` and the tree's entries over their
     /// range committed at or before `cutoff`, written as one group, none
     /// if no row is left, and the entries folded in.
-    fn merged(&self, run: &[Arc<Entry>], cutoff: Timestamp, columns: &Columns) -> Result<(Option<Group>, Vec<(RowId, Vec<u8>)>)> {
+    fn merged(&self, run: &[Arc<Entry>], cutoff: Timestamp, columns: &Columns) -> Result<Merged> {
         let types = self.format.types();
         let all: Vec<usize> = (0..types.len()).collect();
         let mut kept: BTreeMap<RowId, Option<Row>> = BTreeMap::new();
