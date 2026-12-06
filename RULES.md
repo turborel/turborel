@@ -48179,12 +48179,12 @@ commits were answered, so the last of them may not be durable yet.
 Opened through the watermark alone it would serve less than it had
 served until its group gave it the rest. Opened through the entry
 written, it would serve a state a crash could then take. So the driver
-makes its journal durable before the database is opened again, on the
-job carrying out what the database is asked and apart from the
-driver's lock (D1635), which costs a sync as a view changes and none on
-the commit path. A driver that failed has a journal opened again from
-its files, whose entries are durable already, and makes nothing durable
-then.
+makes its journal durable before the database is opened again, if an
+entry written is not durable yet, on the job carrying out what the
+database is asked and apart from the driver's lock (D1635). That costs
+a sync as a view changes and none on the commit path. A driver started
+again has a journal opened again from its files, whose entries are
+durable already, and makes nothing durable then.
 
 The test tells a primary's driver its two rows committed and then that
 it is deposed, the inputs taken alone. Its database opened again in

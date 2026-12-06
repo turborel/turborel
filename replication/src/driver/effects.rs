@@ -236,15 +236,15 @@ impl Driver {
     /// let go first, because the database opened again is not the one it is
     /// of, and a checkpoint waits on it no more. Its fetchers begin again.
     fn stop(&self, db: &dyn Standby) -> Result<()> {
-        let failed = {
+        let unsynced = {
             let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
             core.source = None;
-            core.failed.is_some()
+            core.failed.is_none() && core.lasting < core.delivered
         };
-        // [DESIGN] RULES.md D4142. The delivered entries made durable first,
-        // apart from the lock, so the database opened again holds what it
-        // served and holds it after a crash too.
-        if !failed {
+        // [DESIGN] RULES.md D4142. A delivered entry not yet durable is made
+        // so first, apart from the lock, so the database opened again holds
+        // what it served and holds it after a crash too.
+        if unsynced {
             self.make_durable()?;
         }
         db.depose()?;
