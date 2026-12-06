@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D1444) A pattern anchored at the string's start,
 //! of literals, optional literals, loops of a class that leave it at one
-//! octet, and the rest of the string, matched as a few steps over its
-//! octets.
+//! octet, and the rest of the string, of every character or of a class,
+//! matched as a few steps over its octets.
 //!
 //! A program is run an instruction a step (`bounded.rs`, `pike.rs`), each
 //! step dispatched on what the instruction is, and a fork pushes a way to
@@ -19,12 +19,18 @@
 //! - `Run`: a greedy loop of a class that holds every character but some
 //!   octets of ASCII, at most `STOPS` of them, crossed by a search for the
 //!   first of those octets. What follows it must be a literal that begins
-//!   with one of them, or the string's end, so the loop's longest way is
-//!   its only one. A shorter one stops at a character of the class, which
-//!   no such step takes. An octet that goes on a character past ASCII is
+//!   with one of them, the string's end, or a rest that may take nothing,
+//!   so the loop's longest way is its only one. A shorter one stops at a
+//!   character of the class, which no literal such as that takes, and
+//!   leaves such a rest more to take (`alone`). An octet that goes on a character past ASCII is
 //!   none of ASCII's, so the search stops only where a character begins.
 //! - `Rest`: the wildcard's greedy loop under the flag `s`, before the
-//!   string's end, which takes every character to the end.
+//!   string's end, which takes every character to the end. \[DESIGN\]
+//!   (RULES.md D4030) So does a greedy loop of any class before the
+//!   string's `$`, the wildcard's without `s` among them, if no character
+//!   from where it begins is one the class leaves out, found by the scan
+//!   of D3651 (`compile/rest.rs`, `Stops`). Else no way through it
+//!   matches, as each stops before that character, where `$` fails.
 //! - `Save`: a group's bound, at the position.
 //!
 //! It is the one-pass matcher of RE2 (Cox, "Regular Expression Matching
@@ -36,9 +42,12 @@
 //! and `$` of each line, and a text not read by its octets leave it to
 //! those matchers too.
 
-use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
+use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST, not_newline};
+use super::compile::rest::Stops;
 use super::flags::{Flag, Flags};
 use super::parse::{Node, Quantity};
+use super::text::Text;
+use crate::error::Result;
 
 /// \[DESIGN\] (RULES.md D1444) The most octets a loop's class may leave out
 /// to be crossed by a search for them.
@@ -62,8 +71,10 @@ enum Step {
     /// A loop of every character but these octets, at least one if
     /// `least`.
     Run { stops: Vec<u8>, least: bool },
-    /// Every character to the string's end.
-    Rest,
+    /// Every character to the string's end, at least one if `least`. Of a
+    /// loop that stops at some (RULES.md D4030), `stops` holds them, and
+    /// none may lie between.
+    Rest { stops: Option<Stops>, least: bool },
     /// The position kept in this slot.
     Save(usize),
 }
@@ -76,12 +87,19 @@ pub(super) struct OnePass {
 
 impl OnePass {
     /// The steps of `node`, read under `flags`, if it is such a pattern.
-    pub(super) fn of(node: &Node, flags: Flags) -> Option<OnePass> {
+    /// Its newline is a line feed alone if `line_feeds`, as XQuery 1.0's
+    /// is.
+    pub(super) fn of(node: &Node, flags: Flags, line_feeds: bool) -> Option<OnePass> {
         if flags.has(Flag::Caseless) || flags.has(Flag::MultiLine) {
             return None;
         }
+        let wild = match (flags.has(Flag::DotAll), line_feeds) {
+            (true, _) => Wild::Every,
+            (false, true) => Wild::Of(CharSet::single('\n').complement()),
+            (false, false) => Wild::Of(not_newline()),
+        };
         let mut steps = vec![Step::Save(0)];
-        put(node, flags.has(Flag::DotAll), &mut steps)?;
+        put(node, &wild, &mut steps)?;
         steps.push(Step::Save(1));
         let start = steps.iter().position(|step| !matches!(step, Step::Save(_)));
         let anchored = start.and_then(|at| steps.get(at)) == Some(&Step::Start);
@@ -91,72 +109,118 @@ impl OnePass {
         (anchored && starts == 1 && maybes <= MAYBES && ends).then_some(OnePass { steps })
     }
 
-    /// Of `text`'s octets, whether a match begins at `from`, the only
-    /// place one may, its slots set in `slots`, those of groups it does
-    /// not take none.
-    pub(super) fn search(&self, text: &[u8], from: usize, slots: &mut [Option<usize>]) -> bool {
+    /// Of `text`, read by its octets `octets`, whether a match begins at
+    /// `from`, the only place one may, its slots set in `slots`, those of
+    /// groups it does not take none.
+    ///
+    /// # Errors
+    ///
+    /// As reading `text` fails.
+    pub(super) fn search<T: Text + ?Sized>(&self, (text, octets): (&T, &[u8]), from: usize, slots: &mut [Option<usize>]) -> Result<bool> {
         slots.fill(None);
-        from == 0 && self.from(0, (text, 0), slots)
+        Ok(from == 0 && self.from(0, (&Read { text, octets }, 0), slots)?)
     }
 
-    /// Whether the steps from `first` match `text` at `at`.
-    fn from(&self, first: usize, (text, mut at): (&[u8], usize), slots: &mut [Option<usize>]) -> bool {
+    /// Whether the steps from `first` match `read` at `at`.
+    fn from<T: Text + ?Sized>(&self, first: usize, (read, mut at): (&Read<'_, T>, usize), slots: &mut [Option<usize>]) -> Result<bool> {
+        let text = read.octets;
         for (n, step) in self.steps.iter().enumerate().skip(first) {
             match step {
                 Step::Start => {
                     if at != 0 {
-                        return false;
+                        return Ok(false);
                     }
                 }
                 Step::End => {
                     if at != text.len() {
-                        return false;
+                        return Ok(false);
                     }
                 }
                 Step::Octets(octets) => match taken(octets, text, at) {
                     Some(after) => at = after,
-                    None => return false,
+                    None => return Ok(false),
                 },
-                Step::Maybe(steps) => return self.maybe((steps, n), (text, at), slots),
+                Step::Maybe(steps) => return self.maybe((steps, n), (read, at), slots),
                 Step::Run { stops, least } => {
                     let end = run(stops, text.get(at..).unwrap_or_default()).map_or(text.len(), |past| at.saturating_add(past));
                     if *least && end == at {
-                        return false;
+                        return Ok(false);
                     }
                     at = end;
                 }
-                Step::Rest => at = text.len(),
+                Step::Rest { stops, least } => {
+                    if !rests(read, at, (stops.as_ref(), *least))? {
+                        return Ok(false);
+                    }
+                    at = text.len();
+                }
                 Step::Save(slot) => set(slots, *slot, Some(at)),
             }
         }
-        true
+        Ok(true)
     }
 
     /// Whether the optional `steps`, the `n`th, and the steps after it
-    /// match `text` at `at`. They are taken first, then passed over.
-    fn maybe(&self, (steps, n): (&[Step], usize), (text, at): (&[u8], usize), slots: &mut [Option<usize>]) -> bool {
+    /// match `read` at `at`. They are taken first, then passed over.
+    fn maybe<T: Text + ?Sized>(
+        &self,
+        (steps, n): (&[Step], usize),
+        (read, at): (&Read<'_, T>, usize),
+        slots: &mut [Option<usize>],
+    ) -> Result<bool> {
         let next = n.saturating_add(1);
         let mut after = Some(at);
         for step in steps {
             after = after.and_then(|here| match step {
-                Step::Octets(octets) => taken(octets, text, here),
+                Step::Octets(octets) => taken(octets, read.octets, here),
                 Step::Save(slot) => {
                     set(slots, *slot, Some(here));
                     Some(here)
                 }
-                Step::Start | Step::End | Step::Maybe(_) | Step::Run { .. } | Step::Rest => None,
+                Step::Start | Step::End | Step::Maybe(_) | Step::Run { .. } | Step::Rest { .. } => None,
             });
         }
-        if after.is_some_and(|after| self.from(next, (text, after), slots)) {
-            return true;
+        let taken = match after {
+            Some(after) => self.from(next, (read, after), slots)?,
+            None => false,
+        };
+        if taken {
+            return Ok(true);
         }
         for step in steps {
             if let Step::Save(slot) = step {
                 set(slots, *slot, None);
             }
         }
-        self.from(next, (text, at), slots)
+        self.from(next, (read, at), slots)
     }
+}
+
+/// A text matched, and its octets.
+struct Read<'a, T: Text + ?Sized> {
+    text: &'a T,
+    octets: &'a [u8],
+}
+
+/// What the wildcard matches, of the flags a pattern is read under.
+enum Wild {
+    /// Every character, under the flag `s`.
+    Every,
+    /// A character of the set, without it.
+    Of(CharSet),
+}
+
+/// \[DESIGN\] (RULES.md D4030) Whether the loop of a `Rest` step, which
+/// stops at `stops` if it stops at some and takes at least one character
+/// if `least`, takes the rest of `read` from `at` to its end. It does if
+/// there is a character from `at` and none of them is one it stops at.
+fn rests<T: Text + ?Sized>(read: &Read<'_, T>, at: usize, (stops, least): (Option<&Stops>, bool)) -> Result<bool> {
+    let end = read.octets.len();
+    if least && at >= end {
+        return Ok(false);
+    }
+    let Some(stops) = stops else { return Ok(true) };
+    Ok(!stops.met(read.text, at, end)?)
 }
 
 /// Sets slot `slot` of `slots` to `at`.
@@ -180,9 +244,9 @@ fn run(stops: &[u8], text: &[u8]) -> Option<usize> {
     }
 }
 
-/// Puts the steps of `node` after `steps`, `dot_all` under the flag `s`.
-/// None if it is not of such a pattern.
-fn put(node: &Node, dot_all: bool, steps: &mut Vec<Step>) -> Option<()> {
+/// Puts the steps of `node` after `steps`, `wild` what the wildcard
+/// matches. None if it is not of such a pattern.
+fn put(node: &Node, wild: &Wild, steps: &mut Vec<Step>) -> Option<()> {
     match node {
         Node::Empty => {}
         Node::Set(set) => octets(literal(set)?, steps),
@@ -191,28 +255,38 @@ fn put(node: &Node, dot_all: bool, steps: &mut Vec<Step>) -> Option<()> {
         Node::Group(inner, group) => {
             let slot = group.map(|g| g.saturating_mul(2));
             slot.inspect(|&slot| steps.push(Step::Save(slot)));
-            put(inner, dot_all, steps)?;
+            put(inner, wild, steps)?;
             slot.inspect(|&slot| steps.push(Step::Save(slot.saturating_add(1))));
         }
-        Node::Concat(nodes) => nodes.iter().try_for_each(|piece| put(piece, dot_all, steps))?,
-        Node::Repeat(atom, quantity) => steps.push(repeat(atom, *quantity, dot_all)?),
+        Node::Concat(nodes) => nodes.iter().try_for_each(|piece| put(piece, wild, steps))?,
+        Node::Repeat(atom, quantity) => steps.push(repeat(atom, *quantity, wild)?),
         Node::Dot | Node::Space | Node::Alt(_) | Node::BackRef(_) => return None,
     }
     Some(())
 }
 
-/// The step of `atom` repeated as `quantity` says, if it is one.
-fn repeat(atom: &Node, quantity: Quantity, dot_all: bool) -> Option<Step> {
+/// The step of `atom` repeated as `quantity` says, if it is one. A loop
+/// of a class that leaves out more than a few octets of ASCII, or any
+/// character past it, is a `Rest`, which only the string's end may follow
+/// (`alone`).
+fn repeat(atom: &Node, quantity: Quantity, wild: &Wild) -> Option<Step> {
     let Quantity { min, max, greedy } = quantity;
     if !greedy {
         return None;
     }
+    let least = min == 1;
     match (atom, min, max) {
-        (Node::Dot, 0, None) => dot_all.then_some(Step::Rest),
-        (Node::Set(set), 0 | 1, None) => Some(Step::Run { stops: stops(set)?, least: min == 1 }),
+        (Node::Dot, 0 | 1, None) => Some(match wild {
+            Wild::Every => Step::Rest { stops: None, least },
+            Wild::Of(set) => Step::Rest { stops: Some(Stops::of(set)), least },
+        }),
+        (Node::Set(set), 0 | 1, None) => Some(match stops(set) {
+            Some(stops) => Step::Run { stops, least },
+            None => Step::Rest { stops: Some(Stops::of(set)), least },
+        }),
         (_, 0, Some(1)) => {
             let mut steps = Vec::new();
-            put(atom, dot_all, &mut steps)?;
+            put(atom, wild, &mut steps)?;
             let literal = steps.iter().all(|step| matches!(step, Step::Octets(_) | Step::Save(_)));
             let some = steps.iter().any(|step| matches!(step, Step::Octets(_)));
             (literal && some).then_some(Step::Maybe(steps))
@@ -253,18 +327,28 @@ fn stops(set: &CharSet) -> Option<Vec<u8>> {
 
 /// Whether the step at `at` of `steps` is matched alone. A loop's longest
 /// way is its only one if it is followed, past bounds kept, by a literal
-/// that begins with an octet it stops at, the string's end, the rest, or
-/// the match. The rest is matched alone if the string's end or the match
-/// follows it.
+/// that begins with an octet it stops at, the string's end, the match, or
+/// the rest of a loop that may take nothing. A shorter way leaves that
+/// rest more characters to take, among them every one the longest left
+/// it, so it matches only where the longest does. Of a rest that must
+/// take a character, the longest way may leave it none where a shorter
+/// leaves one. The rest of every character is matched alone if the
+/// string's end or the match follows it. The rest of a loop that stops is
+/// matched alone only if the string's end follows it, as a shorter way
+/// then fails (RULES.md D4030); before the match its longest way would
+/// end at the first character it stops at, which no scan for the end
+/// finds.
 fn alone(steps: &[Step], at: usize) -> bool {
     let next = steps.iter().skip(at.saturating_add(1)).find(|step| !matches!(step, Step::Save(_)));
     match steps.get(at) {
         Some(Step::Run { stops, .. }) => match next {
             Some(Step::Octets(octets)) => octets.first().is_some_and(|first| stops.contains(first)),
-            Some(Step::End | Step::Rest) | None => true,
+            Some(Step::End) | None => true,
+            Some(Step::Rest { least, .. }) => !*least,
             Some(Step::Start | Step::Maybe(_) | Step::Run { .. } | Step::Save(_)) => false,
         },
-        Some(Step::Rest) => matches!(next, Some(Step::End) | None),
+        Some(Step::Rest { stops: None, .. }) => matches!(next, Some(Step::End) | None),
+        Some(Step::Rest { stops: Some(_), .. }) => matches!(next, Some(Step::End)),
         Some(Step::Start | Step::End | Step::Octets(_) | Step::Maybe(_) | Step::Save(_)) | None => true,
     }
 }

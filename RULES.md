@@ -1540,6 +1540,8 @@ as the core of its verification approach (§8).
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
+| D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46321,6 +46323,102 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+
+#### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
+
+D1444 matched an anchored pattern of literals, optional literals and
+loops as steps over its octets, and took the wildcard's loop under `s`
+before `$` as the rest of the text. Without `s` the wildcard leaves out
+the newlines of UTS #18 RL1.6, and a loop of it was no step. So
+`^https?://(www\.)?([^/]+)/.*$` without `s`, a link's host, ran on the
+matcher that marks (D1188, D1311), an instruction a step and its marks
+cleared for each text, where the same pattern under `s` ran as steps.
+So did a pattern ending in a loop of a class that leaves out more than
+three octets of ASCII, as `[a-z]*$`, or a character past ASCII.
+
+A greedy loop of a class before `$` of the whole string matches to the
+string's end if no character from where it begins is one the class
+leaves out. Else it matches nowhere, as each of its ways stops at or
+before that character, where `$` fails (D3651). So such a loop is now a
+step of its own, the rest of a loop that stops (`regex/onepass.rs`). The
+step scans the rest of the text's octets for a character the class
+leaves out, by the scan D3651 made (`compile/rest.rs`, `Stops`), and
+goes to the end if there is none. The wildcard's loop without `s` is
+one, of the newlines of RL1.6, or of the line feed alone as XQuery 1.0
+reads a pattern. So is a loop of a class that a loop of steps (D1444)
+does not cross. A loop of `+` is one too, and fails at the end it
+begins at.
+
+Such a rest is matched alone only before the string's end. Before the
+match, or anything else, its longest way would end at the first
+character it stops at, which a scan for the end does not find, so that
+pattern keeps the matchers. A loop of steps before a rest keeps its
+longest way as its only one only if the rest may take nothing. A
+shorter way leaves the rest more characters to take, all those the
+longest left among them, so it matches only where the longest does. But
+the longest may leave none to a rest that must take one, where a shorter
+leaves one, as `^[^/]*.+$` does of `abc`. So that pattern keeps the
+matchers too.
+
+It is the one-pass matcher of D1444 (Cox, "Regular Expression Matching
+in the Wild", 2010), whose step that loops on all but some characters is
+crossed by a search for them (Wang et al., "Hyperscan: A Fast
+Multi-pattern Regex Matcher for Modern CPUs", NSDI 2019), here a search
+of the octets that may begin one. It is decided of the pattern's tree,
+never of its text. The match and every group are the matchers'.
+
+The unit tests read which of 31 patterns are matched as steps. Among
+them are the wildcard's loop without `s` before `$`, of at least one,
+and loops of a class of many octets and of one past ASCII before `$`,
+and a pattern for each condition broken. They hold the steps' match and
+every group to the matcher of threads over links whose path holds each
+newline before its end and at it. They do the same over 3000 anchored
+patterns made at random of literals, optional groups and loops, under
+`s` and without and as XQuery 1.0 reads them, each over 40 texts made at
+random of letters, a link's marks, each kind of newline and characters
+past ASCII. Mutations take the rest past a character it stops at, let
+it stand before the match, let a loop before a rest that must take a
+character keep its longest way alone, and take a rest of no character
+where it must take one.
+
+#### D4031. The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one
+
+The scan of D3651 judged each octet of a text's rest, by a bit of the
+ASCII its loop's set leaves out, or by decoding an octet that begins a
+character past ASCII. A link's path after its host is most of its
+octets, and the matcher that marks (D3651), the automaton (D3850) and
+the steps of a pattern matched in one pass (D4030) each scan it so.
+
+The octets are now read a word of eight at a time (`compile/rest.rs`,
+`Stops::first`). The ASCII a set leaves out lies between the least such
+character and the greatest, kept with the set (`bounds`). A word none of
+whose octets is of ASCII within those, or past ASCII where the set may
+leave out a character past it, holds no character the loop stops at,
+and is passed whole. The test is Anderson's for a byte between two
+values ("Bit Twiddling Hacks"), of the processing of many bytes in one
+word that Lamport set out ("Multiple Byte Processing with Full-Word
+Instructions", CACM 1975). Each octet's seven low bits are taken apart
+from its high bit, so no borrow crosses from one octet to the next, and
+each octet is marked of itself alone. A word marked is judged an octet
+at a time as before. So a character of ASCII between the bounds that the
+set holds, or an octet past ASCII, costs a few tests and is never taken
+for a stop. The few octets past the last whole word are judged one at a
+time.
+
+Of the wildcard without `s` the bounds run from the line feed to the
+carriage return, and beside them only an octet past ASCII marks a word,
+so a path of ASCII is passed eight octets a step. Of `[^/]` they are
+`/` alone. What a search finds is unchanged.
+
+The unit tests hold the scan to one a character at a time over ten
+loops, of the wildcard as both dialects read it and of classes whose
+ASCII left out lies in one octet, a range, far apart and at ASCII's top,
+or that leave out characters past ASCII. They do so over 4000 texts made
+at random of characters of one to four octets, from each character, of
+a text read where it lies, of ASCII alone and of characters. They read
+the bounds, and which words are marked for each octet in a word.
+Mutations pass every word, pass a word whose octets are past ASCII, take
+the bounds as one octet, and pass over a stop found in a word.
 
 ## 2. Project layout
 

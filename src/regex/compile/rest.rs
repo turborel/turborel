@@ -11,7 +11,18 @@
 //! of the rest is a character the set leaves out, found by a scan of
 //! their octets (`Stops`, `regex/bounded.rs`). The automaton passes over
 //! the characters such a loop holds the same way (`regex/dfa.rs`, RULES.md
-//! D3850).
+//! D3850), and so do the steps of a pattern matched in one pass
+//! (`regex/onepass.rs`, RULES.md D4030).
+//!
+//! \[DESIGN\] (RULES.md D4031) The scan reads the octets a word of eight
+//! at a time. A word whose octets are all characters of ASCII outside the
+//! bounds of the ASCII the set leaves out holds no character it stops
+//! at, and is passed whole. That is told of the word at once by the test
+//! of Anderson's "Bit Twiddling Hacks" for a byte between two values, and
+//! of the octets past ASCII by their high bits, of a set that may leave
+//! out a character past ASCII. The octets of any other word are judged
+//! one at a time, so a word marked wrongly costs a few tests and never a
+//! character missed.
 
 use super::Inst;
 use crate::error::Result;
@@ -20,7 +31,7 @@ use crate::regex::text::{Lines, PAST_ASCII, Text};
 
 /// The characters a loop that takes the rest of a text stops at, those its
 /// set leaves out.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::regex) struct Stops {
     /// A bit of each character of ASCII the set leaves out.
     ascii: u128,
@@ -28,20 +39,39 @@ pub(in crate::regex) struct Stops {
     /// `PAST_ASCII`, of which some character the set leaves out may begin
     /// with it. A character that begins with another needs no decoding.
     leads: u128,
+    /// \[DESIGN\] (RULES.md D4031) The least character of ASCII the set
+    /// leaves out and the one past the greatest, the bounds a word's octets
+    /// are tested within at once. Both are 0 if it leaves out none.
+    bounds: (u8, u8),
     /// The loop's set.
     set: CharSet,
 }
 
+/// Each octet of a word 1.
+const ONES: u64 = u64::from_le_bytes([1; 8]);
+
+/// Each octet of a word its high bit.
+const HIGHS: u64 = u64::from_le_bytes([0x80; 8]);
+
+/// Each octet of a word its seven low bits.
+const LOWS: u64 = u64::from_le_bytes([0x7F; 8]);
+
+/// The octets of a word.
+const WORD: usize = 8;
+
+/// The greatest character of ASCII.
+const ASCII_LAST: u8 = 0x7F;
+
 impl Stops {
     /// The characters the loop of `set` stops at.
-    fn of(set: &CharSet) -> Stops {
+    pub(in crate::regex) fn of(set: &CharSet) -> Stops {
         let left = set.complement();
         let held = |first: u32, last: u32| left.ranges().iter().any(|&(f, l)| f <= last && first <= l);
         let ascii = (0..128_u32).filter(|&c| held(c, c)).fold(0_u128, |bits, c| bits | 1_u128.checked_shl(c).unwrap_or(0));
         let leads = (0xC0..=0xFF_u32)
             .filter(|&lead| lead_range(lead).is_some_and(|(first, last)| held(first, last)))
             .fold(0_u128, |bits, lead| bits | 1_u128.checked_shl(lead.saturating_sub(0x80)).unwrap_or(0));
-        Stops { ascii, leads, set: set.clone() }
+        Stops { ascii, leads, bounds: bounds(ascii), set: set.clone() }
     }
 
     /// Whether a character of `text` from `from` to `to` is one the loop
@@ -50,14 +80,48 @@ impl Stops {
         Ok(self.first(text, from, to)? < to)
     }
 
-    /// \[DESIGN\] (RULES.md D3651, D3850) Where the first character of
-    /// `text` from `from` to `to` is that the loop stops at, `to` if none
-    /// is.
+    /// \[DESIGN\] (RULES.md D3651, D3850, D4031) Where the first
+    /// character of `text` from `from` to `to` is that the loop stops at,
+    /// `to` if none is. Its octets are read a word at a time, and a word
+    /// judged an octet at a time only if it may hold one (`may_stop`).
     pub(in crate::regex) fn first<T: Text + ?Sized>(&self, text: &T, from: usize, to: usize) -> Result<usize> {
         let Some(octets) = text.octets() else { return self.first_in_characters(text, from, to) };
-        for (at, &octet) in octets.get(from..to).unwrap_or_default().iter().enumerate() {
-            let bit = 1_u128.checked_shl(u32::from(octet & 0x7F)).unwrap_or(0);
-            let at = from.saturating_add(at);
+        let (words, tail) = octets.get(from..to).unwrap_or_default().as_chunks::<WORD>();
+        for (w, word) in words.iter().enumerate() {
+            if self.may_stop(u64::from_le_bytes(*word)) {
+                let start = from.saturating_add(w.saturating_mul(WORD));
+                if let Some(at) = self.first_of(text, start, word)? {
+                    return Ok(at);
+                }
+            }
+        }
+        let start = from.saturating_add(words.len().saturating_mul(WORD));
+        Ok(self.first_of(text, start, tail)?.unwrap_or(to))
+    }
+
+    /// \[DESIGN\] (RULES.md D4031) Whether an octet of `word` may begin
+    /// a character the loop stops at. One does if it is of ASCII within
+    /// `bounds`, by Anderson's test for a byte between two values, or past
+    /// ASCII where the set may leave out a character past it. The test
+    /// takes each octet's seven low bits apart, so no borrow crosses from
+    /// one octet to the next and an octet is marked only of itself.
+    fn may_stop(&self, word: u64) -> bool {
+        let (least, past) = self.bounds;
+        let low = word & LOWS;
+        let below = ONES.wrapping_mul(u64::from(ASCII_LAST.saturating_add(past))).wrapping_sub(low);
+        let above = low.wrapping_add(ONES.wrapping_mul(u64::from(PAST_ASCII.saturating_sub(least))));
+        let within = below & above & !word & HIGHS;
+        let beyond = if self.leads == 0 { 0 } else { word & HIGHS };
+        (within | beyond) != 0
+    }
+
+    /// Where the first of `octets`, from position `start` of `text`, is
+    /// that begins a character the loop stops at, judged an octet at a
+    /// time; none if none is.
+    fn first_of<T: Text + ?Sized>(&self, text: &T, start: usize, octets: &[u8]) -> Result<Option<usize>> {
+        for (n, &octet) in octets.iter().enumerate() {
+            let at = start.saturating_add(n);
+            let bit = 1_u128.checked_shl(u32::from(octet & ASCII_LAST)).unwrap_or(0);
             let stops = if octet < PAST_ASCII {
                 self.ascii & bit != 0
             } else if self.leads & bit != 0 {
@@ -66,10 +130,10 @@ impl Stops {
                 false
             };
             if stops {
-                return Ok(at);
+                return Ok(Some(at));
             }
         }
-        Ok(to)
+        Ok(None)
     }
 
     /// `first` of a text read one character at a time.
@@ -84,6 +148,18 @@ impl Stops {
         }
         Ok(to)
     }
+}
+
+/// \[DESIGN\] (RULES.md D4031) The least of the characters of ASCII
+/// whose bits `ascii` holds and the one past the greatest, both 0 if it
+/// holds none.
+fn bounds(ascii: u128) -> (u8, u8) {
+    if ascii == 0 {
+        return (0, 0);
+    }
+    let least = u8::try_from(ascii.trailing_zeros()).unwrap_or(0);
+    let past = u8::try_from(u128::BITS.saturating_sub(ascii.leading_zeros())).unwrap_or(PAST_ASCII);
+    (least, past)
 }
 
 /// The code points a character whose first octet in UTF-8 is `lead` may
@@ -150,3 +226,8 @@ fn one_character(body: &[Inst], at: usize) -> Option<Loop> {
         _ => None,
     }
 }
+
+// Unit tests of the scan of a word at a time against one of a character
+// at a time (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;
