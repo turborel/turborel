@@ -75,7 +75,8 @@ pub fn sweep(bench: &Bench) {
     for delay in DELAYS {
         ranges.delay(Duration::from_micros(delay));
         let s = dbs[0].session("R");
-        let mut next = SPLIT;
+        // Past the keys of T the join put on range 2.
+        let mut next = SPLIT + JOINED;
         for batch in BATCHES {
             s.run(&format!("SET CLUSTER.BATCH_CHANGES = {batch}")).unwrap();
             let case = Case::new(format!("insert on range 2, {delay} us, batch {batch}"), "rows");
