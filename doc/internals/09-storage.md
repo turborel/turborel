@@ -141,9 +141,12 @@ others told of their room (D1483).
 
 What the database grows on its own is held within the limit by the same
 count. A checkpoint is owed once the log since the last and the side
-files, as the reserve counts them, take a share of the limit, since a
-checkpoint alone gives that room back and the settings that time it may
-lie past the limit (D3420). A write growing a scratch file past what the
+files, as the reserve counts them, are as much as the room the limit
+still leaves free, since a checkpoint alone gives that room back and the
+settings that time it may lie past the limit (D3420, D3926). So a
+checkpoint begins while the writes that go on as it runs have as much
+room again as those that made it due, and one whose data nearly fills
+the limit checkpoints as soon as it gives anything back. A write growing a scratch file past what the
 count holds is admitted against the database's own limit with the
 reserve, as a change is, so a recovery spilling a long log stops at the
 limit rather than past it (D3422). Its refusal is the condition a change

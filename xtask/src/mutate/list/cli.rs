@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the client broken alone, and the tests that fail.
-pub const CLI: [Mutation; 21] = [
+pub const CLI: [Mutation; 22] = [
     Mutation {
         name: "cli-timing-off-screen",
         package: Package::Cli,
@@ -214,6 +214,16 @@ pub const CLI: [Mutation; 21] = [
         original: "        let [row] = kept.rows.as_slice() else {",
         replacement: "        let [row, ..] = kept.rows.as_slice() else {",
         integration: &["scripts::results_become_variables_and_statements"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cli-batch-bytes-unbounded",
+        package: Package::Cli,
+        breaks: "turborel range takes a batch of no bytes, or one past a quarter of a message",
+        file: "cli/src/range.rs",
+        original: "    if (1..=MOST_BATCH_BYTES).contains(&bytes) { Ok(bytes) } else { Err(wrong()) }",
+        replacement: "    Ok(bytes)",
+        integration: &["subcommands::range_commands_run_as_a_process"],
         unit: &[],
     },
 ];
