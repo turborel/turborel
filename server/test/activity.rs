@@ -19,14 +19,14 @@ const NOON: i64 = 1_795_176_000_000_000;
 /// How many times a test looks for a wait, a few milliseconds apart.
 const LOOKS: usize = 2_000;
 
-/// A database whose owner is OWNER, with X's table T of the row 1, its
-/// clock standing at `NOON`.
+/// A database whose owner is OWNER, with X's table T of the row 1 and its
+/// table W empty, its clock standing at `NOON`.
 fn owned() -> Database {
     let db = Database::new();
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
     db.set_clock(Arc::new(FixedClock::at(NOON))).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER) CREATE TABLE W (S CHARACTER VARYING(1000))").unwrap();
     let x = db.session("X");
     x.run("INSERT INTO T VALUES (1)").unwrap();
     x.commit().unwrap();
@@ -130,7 +130,6 @@ impl Sink for Stalled {
 #[test]
 fn a_connection_shows_it_waits_for_a_worker() {
     let db = owned();
-    db.schema("CREATE TABLE X.W (S CHARACTER VARYING(1000))").unwrap();
     let filling = db.session("X");
     let insert = filling.prepare("INSERT INTO W VALUES (?)").unwrap();
     for _ in 0..WIDE {
