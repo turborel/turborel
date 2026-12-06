@@ -454,6 +454,31 @@ turborel> \import STAFF_COPY two.csv header
 OK, 2 rows imported
 ```
 
+`\dump FILE` writes the script of the database to FILE, the statements
+[SCRIPT DATABASE](../sql/statements/script-database.md) gives, each
+ended so the client runs it back. One that holds a semicolon, as a
+routine's body does, is set between `\delimiter` lines. After the file,
+`inserts` writes each table's rows as INSERTs in the script, and `csv`
+or `text` each table's rows to a file of its own beside it, as
+`\export` writes them with a header, the script importing each by
+`\import`. Each such file is named after the script, a number and the
+table, as `shop.sql.4.SHOP.ITEMS.csv`. `schema` and names after it
+write those schemas alone. The script and every file are read in one
+transaction, REPEATABLE READ and READ ONLY, so they are of one moment of
+the database while it goes on serving, and `\dump` is refused in a
+transaction already open. It takes the database's owner, or a holder
+of BACKUP.
+
+The script is run back by the owner of an empty database, as
+`turborel -d copy -f shop.sql` does, or by `\i`, and makes the database
+again. It writes no password. A user who signed in by one is given one
+again by `ALTER USER`.
+
+```
+turborel> \dump shop.sql csv schema SHOP
+OK, 21 statements written
+```
+
 ## Prompts
 
 PROMPT is written before a statement, `turborel> ` by default.
