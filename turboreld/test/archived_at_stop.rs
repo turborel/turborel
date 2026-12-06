@@ -180,11 +180,17 @@ fn a_restore_after_close_database_holds_every_commit() {
     let (home, sales, target) = (scratch.path("home"), scratch.path("sales"), scratch.path("t"));
     made(&home);
     made(&sales);
-    let line = format!("--dir {} --set SERVER.PORT=0 --set SERVER.TRUST_LOCAL=ON --set SERVER.DATABASES=SALES={}", home.display(), sales.display());
+    let line = format!(
+        "--dir {} --set SERVER.PORT=0 --set SERVER.TRUST_LOCAL=ON --set SERVER.DATABASES=SALES={}",
+        home.display(),
+        sales.display()
+    );
     let (at, stop, thread) = serving(&line);
     let to = |name: Option<&str>| {
         let offer = name.map_or_else(Offer::default, |n| Offer::default().database(n));
-        Connection::open_offering(TcpStream::connect(at).unwrap(), ("X", &mut Trust), offer).unwrap()
+        let mut c = Connection::open_offering(TcpStream::connect(at).unwrap(), ("X", &mut Trust), offer).unwrap();
+        c.set_autocommit(true);
+        c
     };
     let mut s = to(Some("SALES"));
     let settings = [
