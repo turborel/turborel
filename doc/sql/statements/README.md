@@ -12,6 +12,7 @@ One reference page for each statement, in alphabetical order.
 - [ALTER EXTENSION](alter-extension.md): update an extension to another version *(extension)*
 - [ALTER INDEX](alter-index.md): change an index's options *(extension)*
 - [ALTER PROPERTY GRAPH](alter-property-graph.md): add or drop a graph's element tables, labels and properties, or compile it
+- [ALTER RANGE](alter-range.md): restore a cluster's range in place as of a point *(extension)*
 - [ALTER SEQUENCE](alter-sequence.md): change a sequence generator
 - [ALTER TABLE](alter-table.md): change a base table
 - [ALTER TRANSFORM](alter-transform.md): add or drop the functions of a transform group

@@ -299,14 +299,20 @@ asked reads the part itself (D1512).
 
 A database opened to follow, or opened again in place, recovers from its
 last checkpoint alone, because the records after it in its own log may
-not be committed and a view change may replace them. It then follows at
+not be committed and a view change may replace them. Its tables hold
+that checkpoint and no more, as a later checkpoint's capture is the
+files' only once its image is recorded, whatever definitions came
+between (D4040). It then follows at
 once the records its journal says are committed and given to it, since
 no view change replaces a committed record (D1413). So a replica opened
 again holds what it held before, not an older state. Its sessions of
 the earlier service are refused as connections lost, and so is a change
 a statement of that service makes outside a transaction once the
 opening has begun its service (11.6). The state the opening begins from
-has no log, so a change made there would be logged nowhere.
+has no log, so a change made there would be logged nowhere. A follower
+of a cluster's range stops its replay at the mark of a restore in place
+and is opened again in place over the restored range's checkpoint, its
+sessions refused so too (D3753).
 
 A following database's checkpoint logs nothing, since the log is its
 replica's and not its own. It collects every table's garbage first, so no
@@ -354,8 +360,11 @@ an eighth of the budget, a checkpoint asked once the records since the
 last take a sixteenth and retention keeping no more than another before
 it. A view change holds at most three more copies beside it, so the log
 peaks at half the budget and leaves the rest to the pools and work
-areas (D3306). A member behind by more than that takes the state, as
-past the window.
+areas (D3306). A backup counts the records since the last checkpoint
+only to the last it replayed, as its checkpoint holds no more, so one
+behind takes a checkpoint for each share it replays, not one after each
+replay. A member behind by more than that takes the state, as past the
+window.
 
 The state is an export of the primary's database. It holds the last
 checkpoint's image, its durable files as that checkpoint left them, and

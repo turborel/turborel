@@ -4,21 +4,30 @@
 //! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, and STORAGE.MAX_BYTES are the
 //! node's and kept nowhere, so the file is where the operator changes them
 //! with no restart. SERVER.TLS_CLIENT_CA is the database's, logged and
-//! kept, and the file changes it as a restart would. Each database's file
-//! is its own, `--config` for the default and `turboreld.toml` in the
-//! directory of one served beside it. A value `--set` gave stays, as the
-//! command line wins at the start. A node's setting the file no longer
-//! names goes back to its default, so taking a line out lifts the hold,
-//! and a logged one stays as it is, as at a start. A file that cannot be
-//! read changes nothing, and a value refused leaves its setting as it was.
-//! Each failure is told on the database's sink.
+//! kept, and the file changes it as a restart would. So a backup or a
+//! follower, whose log another writes, leaves it as the log holds it, as
+//! it leaves one given at its start (RULES.md D3322, D4070). Each
+//! database's file is its own, `--config` for the default and
+//! `turboreld.toml` in the directory of one served beside it. A value
+//! `--set` gave stays, as the command line wins at the start. A node's
+//! setting the file no longer names goes back to its default, so taking a
+//! line out lifts the hold, and a logged one stays as it is, as at a
+//! start. A file that cannot be read changes nothing, and a value refused
+//! leaves its setting as it was. Each failure is told on the database's
+//! sink.
 //! BACKUP.TARGETS, the node's bound on where backups go, is taken again
 //! alike, a line taken out allowing every target again (RULES.md D3054),
 //! and so is USERS.PINNED, a line taken out pinning no user (D3381).
 //! So are a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 //! of a range made new, which its watch takes within a tick (D3602), and
 //! its CLUSTER.RANGE_STORES, which keeps the ranges not yet placed in the
-//! stores it names as it is taken (D3763).
+//! stores it names as it is taken (D3763). A seed setting, and
+//! CLUSTER.DROP_RANGES, is taken only as its line changes from the file
+//! read before, the start's or the last SIGHUP's. Each names an action
+//! done once, and the page node empties the setting once it is done
+//! (D3980, D3981), so a file still naming it would otherwise set it again
+//! at the next SIGHUP. A range made new after would be seeded from the
+//! same backup, or dropped.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -36,8 +45,8 @@ use crate::config_file;
 /// changes with no session, the targets backups may name, the users
 /// pinned, the ranges a page node keeps, drops and seeds, and the stores
 /// it keeps ranges apart in (RULES.md D2488, D3007, D3054, D3381, D3602,
-/// D3763).
-const RETAKEN: [&str; 11] = [
+/// D3608, D3763).
+const RETAKEN: [&str; 14] = [
     "DATABASE.HOLD",
     "DATABASE.HOLD_MESSAGE",
     "STORAGE.MAX_BYTES",
@@ -48,8 +57,27 @@ const RETAKEN: [&str; 11] = [
     "CLUSTER.DROP_RANGES",
     "CLUSTER.SEED_BACKUP",
     "CLUSTER.SEED_ARCHIVE",
+    "CLUSTER.SEED_UNTIL_TIME",
+    "CLUSTER.SEED_UNTIL_LSN",
+    "CLUSTER.SEED_UNTIL_POINT",
     "CLUSTER.RANGE_STORES",
 ];
+
+/// The settings of those retaken that name an action done once, the seed
+/// and the drop, each taken only as its line changes (RULES.md D3980,
+/// D3981).
+const ONCE: [&str; 6] = [
+    "CLUSTER.SEED_BACKUP",
+    "CLUSTER.SEED_ARCHIVE",
+    "CLUSTER.SEED_UNTIL_TIME",
+    "CLUSTER.SEED_UNTIL_LSN",
+    "CLUSTER.SEED_UNTIL_POINT",
+    "CLUSTER.DROP_RANGES",
+];
+
+/// The file's line of each setting of `ONCE` as it was last read, its
+/// value as text, none if it named none.
+type OnceLines = Arc<Mutex<Vec<(&'static str, Option<String>)>>>;
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.
@@ -64,17 +92,24 @@ pub(crate) struct Held {
     file: Option<PathBuf>,
     /// The values `--set` gave it, which a file does not change.
     set: Vec<(String, Value)>,
+    /// The file's lines of the settings of `ONCE` as last read.
+    once: OnceLines,
 }
 
 impl Held {
     /// `db`, its hold taken from `file`, but for what `set` gives.
     pub(crate) fn new(db: Database, file: Option<PathBuf>, set: &[(String, Value)]) -> Held {
         let set = set.iter().filter(|(n, _)| RETAKEN.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
-        Held { db, file, set }
+        let mut held = Held { db, file, set, once: OnceLines::default() };
+        // A file not read now names none, so its first read sets any.
+        let lines = held.entries().map_or_else(|_| once_lines(&[]), |entries| once_lines(&entries));
+        held.once = Arc::new(Mutex::new(lines));
+        held
     }
 
     /// Reads its file again and sets the hold and the other settings
-    /// retaken as the file says, each setting `--set` gave kept. Each of
+    /// retaken as the file says, each setting `--set` gave kept, and each
+    /// of the database's kept while its group holds its changes. Each of
     /// the node's the file does not name is put back to its default, and
     /// each logged one it does not name stays (`kept_unnamed`). Those the
     /// file names are set first, the message before the hold, and those it
@@ -87,7 +122,11 @@ impl Held {
             Ok(entries) => entries,
             Err(why) => return self.told(&why),
         };
-        let own = RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let unchanged = self.once_unchanged(&entries);
+        let own =
+            RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim()))).filter(|h| !unchanged.contains(*h));
+        let held = self.db.held_by_its_group().unwrap_or(false);
+        let own = own.filter(|h| !held || crate::of_the_node(&self.db, h));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
         let (mut given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
         let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| !self.kept_unnamed(name)).collect();
@@ -100,6 +139,17 @@ impl Held {
                 self.told(&format!("cannot set {name}: {e}"));
             }
         }
+    }
+
+    /// The settings of `ONCE` whose lines in `entries` are as the file's
+    /// last read had them, which are not taken, as the module says. The
+    /// lines are kept as read now.
+    fn once_unchanged(&self, entries: &[config_file::Entry]) -> Vec<&'static str> {
+        let now = once_lines(entries);
+        let mut last = self.once.lock().unwrap_or_else(PoisonError::into_inner);
+        let unchanged = now.iter().zip(last.iter()).filter(|(n, l)| n == l).map(|((name, _), _)| *name).collect();
+        *last = now;
+        unchanged
     }
 
     /// Whether the setting `name` stays as it is when the file does not
@@ -125,6 +175,12 @@ impl Held {
         let msg = format!("[DESIGN] SIGHUP kept the setting as it was: {why}");
         self.db.tell(&Event::Failed(SqlError::new(Code::Api, msg)));
     }
+}
+
+/// The line of each setting of `ONCE` in `entries`, its value as text.
+fn once_lines(entries: &[config_file::Entry]) -> Vec<(&'static str, Option<String>)> {
+    let line = |name: &str| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| e.value.to_string());
+    ONCE.iter().map(|name| (*name, line(name))).collect()
 }
 
 /// \[DESIGN\] RULES.md D2489. Held while the holds are taken again, so
@@ -312,6 +368,68 @@ mod tests {
         assert_eq!(value(&db, "STORAGE.MAX_BYTES"), "2000000000", "--set wins");
     }
 
+    /// A log storage giving one log kept in memory, as a replica's driver
+    /// or a follower's node gives its own.
+    struct Given(Arc<turborel::log::MemoryLog>);
+
+    impl turborel::db::LogStorage for Given {
+        fn name(&self) -> &'static str {
+            "given"
+        }
+        fn open(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Option<turborel::db::OpenedLog>> {
+            let given = Arc::clone(&self.0);
+            let log: Arc<dyn turborel::log::Log> = given;
+            Ok(Some(turborel::db::OpenedLog { log, cut: 0_u64 }))
+        }
+        fn exists(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<bool> {
+            Ok(false)
+        }
+        fn create(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Arc<dyn turborel::log::Log>> {
+            let given = Arc::clone(&self.0);
+            let log: Arc<dyn turborel::log::Log> = given;
+            Ok(log)
+        }
+    }
+
+    /// The failures told, as text.
+    #[derive(Clone, Default)]
+    struct Failures(Arc<Mutex<Vec<String>>>);
+
+    impl turborel::diagnostics::Diagnostics for Failures {
+        fn event(&self, event: &Event) {
+            if let Event::Failed(e) = event {
+                self.0.lock().unwrap().push(e.to_string());
+            }
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3007, D3322, D4070. A reload on a
+    /// database its group holds, as a backup's or a follower's follows a
+    /// log another writes, leaves SERVER.TLS_CLIENT_CA, the database's, as
+    /// the log holds it and tells no failure, as a start leaves it. It
+    /// still takes STORAGE.MAX_BYTES, the node's, from the file. MC/DC of a
+    /// setting retaken while the group holds the database, the database's
+    /// (kept) and the node's (taken). Regression test (R-TEST-7). A reload
+    /// set the database's there, refused with SQLCODE -917 and told on the
+    /// sink at every SIGHUP.
+    #[test]
+    fn a_reload_leaves_a_followers_database_settings_to_its_log() {
+        let scratch = Scratch::new("turboreld-held-following");
+        let file = scratch.path("turboreld.toml");
+        let (db, failures) = (Database::new(), Failures::default());
+        turborel_server::settings::declare(&db).unwrap();
+        db.set_diagnostics(Box::new(failures.clone())).unwrap();
+        db.set_log_storage(Box::new(Given(Arc::new(turborel::log::MemoryLog::new())))).unwrap();
+        let fs: Arc<dyn turborel::disk::io::FileSystem> = Arc::new(turborel::disk::memory::MemoryFileSystem::new());
+        db.open_following(&fs, std::path::Path::new("/db"), &turborel::db::OpenOptions::default()).unwrap();
+        assert!(db.held_by_its_group().unwrap(), "a database following is held");
+        std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n[SERVER]\nTLS_CLIENT_CA = 'ca.pem'\n").unwrap();
+        Held::new(db.clone(), Some(file), &[]).retake();
+        let both = (value(&db, "STORAGE.MAX_BYTES"), value(&db, "SERVER.TLS_CLIENT_CA"));
+        assert_eq!(both, ("1000000000".into(), String::new()), "the node's taken, the database's left to the log");
+        assert_eq!(*failures.0.lock().unwrap(), Vec::<String>::new(), "nothing refused");
+    }
+
     /// Verifies: [EXTENSION] RULES.md D3763. A reload takes a page node's
     /// CLUSTER.RANGE_STORES from the file as it is, and a line taken out
     /// puts it back to empty, which the page node then takes as it takes
@@ -329,5 +447,48 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         held.retake();
         assert_eq!(value(&db, "CLUSTER.RANGE_STORES"), "", "put back as the file no longer names it");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3602, D3608, D3980, D3981. A reload
+    /// takes a seed setting, and CLUSTER.DROP_RANGES, only as its line
+    /// changes from the file read before. A file naming the seed and the
+    /// drop the node started with sets neither once the page node has
+    /// emptied them, so no range made new later is seeded from the backup
+    /// or dropped, and leaves a seed set by SQL as it is. A line changed is
+    /// taken, the target CLUSTER.SEED_UNTIL_POINT and the drop among them,
+    /// and a line taken out puts its setting back to empty. MC/DC of a
+    /// setting taken as the file names it: a seed's or drop's line
+    /// unchanged (kept), one changed (taken), and another setting's line
+    /// unchanged (taken). Regression test (R-TEST-7). Every reload set the
+    /// file's seed and drop again, and the seed's target was not taken at
+    /// all.
+    #[test]
+    fn a_reload_takes_a_seed_only_as_its_line_changes() {
+        let scratch = Scratch::new("turboreld-held-seed");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        turborel_server::settings::declare_replication(&db).unwrap();
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/b'\nDROP_RANGES = '2'\n").unwrap();
+        db.set_setting("CLUSTER.SEED_BACKUP", &Value::Char("dir:/b".into())).unwrap();
+        db.set_setting("CLUSTER.DROP_RANGES", &Value::Char("2".into())).unwrap();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        db.reset_setting("CLUSTER.SEED_BACKUP").unwrap();
+        db.reset_setting("CLUSTER.DROP_RANGES").unwrap();
+        db.set_setting("CLUSTER.RANGES", &Value::Char("2".into())).unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "", "the seed emptied stays so");
+        assert_eq!(value(&db, "CLUSTER.DROP_RANGES"), "", "the drop emptied stays so");
+        assert_eq!(value(&db, "CLUSTER.RANGES"), "1", "another setting is taken as the file is");
+        db.set_setting("CLUSTER.SEED_BACKUP", &Value::Char("dir:/sql".into())).unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "dir:/sql", "a seed set by SQL stays");
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/c'\nSEED_UNTIL_POINT = 'FIVE'\nDROP_RANGES = '3'\n").unwrap();
+        held.retake();
+        assert_eq!((value(&db, "CLUSTER.SEED_BACKUP"), value(&db, "CLUSTER.SEED_UNTIL_POINT")), ("dir:/c".into(), "FIVE".into()));
+        assert_eq!(value(&db, "CLUSTER.DROP_RANGES"), "3", "a drop's line changed is taken");
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/c'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_UNTIL_POINT"), "", "a line taken out");
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "dir:/c");
     }
 }

@@ -291,7 +291,9 @@ fn unheld(request: &Request) -> Answer {
         | Request::Get { .. }
         | Request::List { .. }
         | Request::Size { .. }
-        | Request::Copy { .. } => Answer::Refused(Refusal::NoGroup),
+        | Request::Copy { .. }
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => Answer::Refused(Refusal::NoGroup),
     }
 }
 
@@ -300,6 +302,11 @@ impl Serve for Groups {
         let group = request.group();
         if let Request::Drop { .. } = request {
             return self.dropped(group).map_or_else(|e| Answer::Refused(Refusal::Failed(e.to_string())), |()| Answer::Done);
+        }
+        if let Request::Ordered { order, .. } = request {
+            // [EXTENSION] RULES.md D3750. A page node's claim by a
+            // restore's order, taken as CLAIM once the order is checked.
+            return super::roles::ordered::claimed(group, order, |asked| self.answer(asked));
         }
         if let Some(held) = self.held(group) {
             if let Some(heard) = self.followed.answer(request, (&held.member.status(), held.member.primary())) {
@@ -324,7 +331,9 @@ impl Serve for Groups {
             | Request::Drop { .. }
             | Request::Follow { .. }
             | Request::Followers { .. }
-            | Request::Copy { .. } => None,
+            | Request::Copy { .. }
+            | Request::Restore { .. }
+            | Request::Ordered { .. } => None,
         };
         if let Some(base) = made {
             return match self.open(group, Some(base)) {
