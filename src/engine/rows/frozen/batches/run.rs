@@ -25,7 +25,7 @@ use std::sync::Arc;
 use super::pending::Pending;
 use super::{Batched, measured};
 use crate::engine::columns::group::Group;
-use crate::engine::columns::judged::KEPT_SHARE;
+use crate::engine::columns::judged::kept_share;
 use crate::engine::columns::scan::{column_at, column_of_run};
 use crate::error::Result;
 use crate::storage::{BATCH_ROWS, Batch, Column, Late, Vetted};
@@ -61,7 +61,7 @@ impl Batched {
         // selects of it. But a short run, as imprints leave (RULES.md D511),
         // is gathered with others, so batches stay full.
         let whole = rows >= KEPT_ROWS || !group.imprinted();
-        if self.pending.is_empty() && whole && kept.len().saturating_mul(KEPT_SHARE) >= rows {
+        if self.pending.is_empty() && whole && kept.len().saturating_mul(kept_share()) >= rows {
             if !shadowed {
                 // Under a sort's bound the sort keeps few of the rows
                 // given, so late columns stay late (RULES.md D1241).

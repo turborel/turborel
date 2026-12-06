@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
 use super::super::tests::{INTEGER, Plain, file, pages};
-use super::super::{Judgment, KEPT_SHARE};
+use super::super::{Judgment, kept_share};
 use super::*;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Conjunction, Held, Mask, Row};
@@ -120,7 +120,7 @@ fn a_scan_stops_asking_keys_that_keep_most_rows() {
     let (pool, file) = file();
     let pages = pages(&pool, file, true);
     let group = group(&pages);
-    let share = u32::try_from(KEPT_SHARE).unwrap();
+    let share = u32::try_from(kept_share()).unwrap();
     let dense = members((0..i64::from(ROWS)).step_by(usize::try_from(share).unwrap()), 2);
     let gave = judged(&Judgment::of(Some(&Conjunction(vec![among(0, &dense)])), &TYPES), &group, &pages);
     let asked = wanted(|n| n % share == 0);

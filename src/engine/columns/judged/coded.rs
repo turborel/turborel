@@ -47,7 +47,7 @@ use super::super::group::{Group, Seal, Zone};
 use super::super::scan::{Reading, touches};
 use super::super::sketch::{Verdict, Verdicts};
 use super::super::{Chunk, padding};
-use super::{Against, KEPT_SHARE, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
+use super::{Against, kept_share, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
 use crate::error::Result;
 use crate::kernels::Kernels;
 use crate::storage::Liked;
@@ -204,8 +204,8 @@ fn reach(every: bool, unjudged: Option<u32>) -> Reach {
 /// asked are judged. Of fewer, even every one kept could leave the run
 /// short of that share.
 fn whole_by((kept, asked): (usize, usize), (all, rows): (usize, usize)) -> bool {
-    let sampled = asked.saturating_mul(KEPT_SHARE) >= all;
-    sampled && kept.saturating_mul(all).saturating_mul(KEPT_SHARE) >= asked.saturating_mul(rows)
+    let sampled = asked.saturating_mul(kept_share()) >= all;
+    sampled && kept.saturating_mul(all).saturating_mul(kept_share()) >= asked.saturating_mul(rows)
 }
 
 /// What judging a chunk gave of `these`, pushed to `out` past its first

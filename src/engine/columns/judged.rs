@@ -103,7 +103,11 @@ use crate::value::{CompOp, DataType, Decimal, Value};
 /// decoded whole as at their places, and a batch of them selected costs
 /// less than one gathered. A LIKE stops being judged of a run once the
 /// rows it keeps are seen to reach that share (`coded.rs`).
-pub const KEPT_SHARE: usize = 8;
+pub fn kept_share() -> usize {
+    static V: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var("TURBOREL_SWEEP_KEPT").ok().and_then(|v| v.parse().ok()).unwrap_or(8))
+}
+
 
 /// \[DESIGN\] A conjunct of one column the scan judges, and whether it is
 /// true of a null.

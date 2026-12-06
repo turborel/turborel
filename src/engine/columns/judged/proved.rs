@@ -27,7 +27,7 @@
 use std::cmp::Ordering;
 
 use super::super::group::{Group, PART_ROWS, Part, Zone};
-use super::{KEPT_SHARE, Pred};
+use super::{kept_share, Pred};
 use crate::error::Result;
 use crate::value::{CompOp, DataType, Value, compare};
 
@@ -43,7 +43,7 @@ impl Pred {
     ///
     /// As `proved`.
     pub(super) fn passed(&self, group: &Group, t: &DataType, (from, to): (u32, u32)) -> Result<bool> {
-        let asked = self.among().is_some_and(|members| !members.asking(KEPT_SHARE));
+        let asked = self.among().is_some_and(|members| !members.asking(kept_share()));
         Ok(asked || proved(group, (self, t), (from, to))? || super::lengths::proved(group, self, (from, to)))
     }
 }
