@@ -105,10 +105,7 @@ impl Transactions {
                 None => SqlError::new(Code::Io, why),
             });
         }
-        if !self.holding.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        lock_builtin(&self.held).map_or(Ok(()), |held| Err(held.refusal()))
+        self.held().map_or(Ok(()), |held| Err(held.refusal()))
     }
 
     /// \[DESIGN\] Stops the database taking changes, for `e`. That is a
@@ -129,10 +126,7 @@ impl Transactions {
     /// them it reads `holding` alone, which `hold` stores as it sets
     /// `held`, and locks no mutex every session shares (RULES.md D3713).
     pub(crate) fn held(&self) -> Option<Held> {
-        if !self.holding.load(Ordering::Acquire) {
-            return None;
-        }
-        *lock_builtin(&self.held)
+        self.holding.load(Ordering::Acquire).then(|| *lock_builtin(&self.held)).flatten()
     }
 
     /// Holds the database's changes for `held`, or, for none, takes them
