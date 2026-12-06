@@ -318,7 +318,9 @@ impl Session {
 /// As `Session::script_rows`.
 fn scripted(st: &Arc<State>, tx: &Txn, auth: &str, statement: &ScriptStatement) -> Result<(Vec<OutColumn>, Stream)> {
     if !holds_well_known(st, auth, BACKUP) {
-        let msg = format!("[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs SCRIPT DATABASE, and {auth} is neither");
+        let msg = format!(
+            "[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs SCRIPT DATABASE, and {auth} is neither"
+        );
         return Err(st.operator_refused(auth, "SCRIPT DATABASE").unwrap_or_else(|| SqlError::new(Code::Privilege, msg)));
     }
     let named = named_schemas(st, statement)?;
