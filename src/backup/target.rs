@@ -107,6 +107,27 @@ pub trait BackupTarget: Send + Sync {
     fn admits_copy(&self) -> Result<()> {
         Ok(())
     }
+    /// \[EXTENSION\] Makes copy `copy` of the database in directory `dir`
+    /// as of `target` elsewhere than in itself, where it lasts, if it keeps
+    /// no copy of its own but has one made so (RULES.md D3730), as a
+    /// cluster's compute node has its page node make a range of it. `None`
+    /// if it makes no copy elsewhere, as the default, so the copy is made
+    /// in it as `admits_copy` allows.
+    fn copy_elsewhere(
+        &self,
+        _dir: &std::path::Path,
+        _copy: &std::path::Path,
+        _target: &crate::backup::seed::RecoveryTarget,
+    ) -> Option<Result<crate::db::backup::CopyReport>> {
+        None
+    }
+    /// \[EXTENSION\] Whether the history of a database it keeps as a store
+    /// is kept in it, so its bytes are counted there (RULES.md D3736). The
+    /// default keeps it, as a target keeps what it is given. A cluster's
+    /// compute node's store keeps none, as its page node keeps the range's.
+    fn keeps_history(&self) -> bool {
+        true
+    }
 }
 
 pub use BackupTarget as ArchiveTarget;

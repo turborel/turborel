@@ -13,7 +13,12 @@
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
 //! FOLLOW  group holder address     FOLLOWERS group nonce
+//! COPY    group to point
 //! ```
+//!
+//! A point of COPY is its kind and then its value: 0 the log's end, 1 a
+//! position (u64), 2 a time (i64, microseconds from 1970) or 3 a restore
+//! point's name (string).
 //!
 //! A refusal says why, as a kind of its own and words for the operator,
 //! with the member the node takes for the group's primary, if it knows
@@ -25,9 +30,12 @@ use turborel::error::Result;
 use crate::Lsn;
 use crate::capabilities::service as kinds;
 
-use self::told::{put_refusal, put_status, refusal, status};
-
+mod points;
 mod told;
+
+pub use points::{Copied, CopyPoint};
+use points::{point, put_point};
+use told::{put_refusal, put_status, refusal, status};
 
 /// What a message is called in errors.
 const WHAT: &str = "a service link's message";
@@ -169,6 +177,17 @@ pub enum Request {
         /// The writer's nonce, as its claim names it.
         nonce: u64,
     },
+    /// Make range `to` a copy of range `group` as of `point`, its own group
+    /// on the log nodes and its pages shared with `group`'s in the page
+    /// node's store, which keeps it (RULES.md D3730).
+    Copy {
+        /// The range copied.
+        group: u64,
+        /// The range the copy is made as.
+        to: u64,
+        /// The point it is a copy as of.
+        point: CopyPoint,
+    },
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -268,6 +287,8 @@ pub enum Answer {
     /// The milliseconds since the writer of the claim in force was last
     /// heard, as the primary answering knows (RULES.md D3742).
     Heard(u64),
+    /// A copy of a range made (RULES.md D3730).
+    Copied(Copied),
     /// Refused.
     Refused(Refusal),
 }
@@ -291,7 +312,31 @@ impl Request {
             | Request::CreateAt { group, .. }
             | Request::Drop { group }
             | Request::Follow { group, .. }
-            | Request::Followers { group, .. } => *group,
+            | Request::Followers { group, .. }
+            | Request::Copy { group, .. } => *group,
+        }
+    }
+
+    /// The groups it acts on: its own, and the range a copy is made as.
+    pub fn groups(&self) -> Vec<u64> {
+        match self {
+            Request::Copy { group, to, .. } => vec![*group, *to],
+            Request::Status { .. }
+            | Request::Create { .. }
+            | Request::Claim { .. }
+            | Request::Append { .. }
+            | Request::Sync { .. }
+            | Request::Read { .. }
+            | Request::Floor { .. }
+            | Request::Pin { .. }
+            | Request::Unpin { .. }
+            | Request::Get { .. }
+            | Request::List { .. }
+            | Request::Size { .. }
+            | Request::CreateAt { .. }
+            | Request::Drop { .. }
+            | Request::Follow { .. }
+            | Request::Followers { .. } => vec![self.group()],
         }
     }
 
@@ -338,6 +383,10 @@ impl Request {
                 out.put_u32(*most);
             }
             Request::List { prefix: text, .. } | Request::Size { name: text, .. } => out.put_str(text),
+            Request::Copy { to, point, .. } => {
+                out.put_u64(*to);
+                put_point(&mut out, point);
+            }
         }
         Ok(out)
     }
@@ -361,6 +410,7 @@ impl Request {
             Request::Drop { .. } => kinds::DROP,
             Request::Follow { .. } => kinds::FOLLOW,
             Request::Followers { .. } => kinds::FOLLOWERS,
+            Request::Copy { .. } => kinds::COPY,
         }
     }
 
@@ -390,6 +440,7 @@ impl Request {
             kinds::DROP => Request::Drop { group },
             kinds::FOLLOW => Request::Follow { group, holder: r.u64()?, address: r.str()? },
             kinds::FOLLOWERS => Request::Followers { group, nonce: r.u64()? },
+            kinds::COPY => Request::Copy { group, to: r.u64()?, point: point(&mut r)? },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;
@@ -440,6 +491,12 @@ impl Answer {
                 }
             }
             Answer::Size(size) | Answer::Heard(size) => out.put_u64(*size),
+            Answer::Copied(copied) => {
+                out.put_u64(copied.checkpoint.0);
+                out.put_u64(copied.branch.0);
+                out.put_u64(copied.records);
+                out.put_u32(copied.timeline);
+            }
             Answer::Refused(refusal) => put_refusal(&mut out, refusal),
         }
         Ok(out)
@@ -459,6 +516,7 @@ impl Answer {
             Answer::Names(_) => kinds::NAMES,
             Answer::Size(_) => kinds::SIZE_IS,
             Answer::Heard(_) => kinds::HEARD,
+            Answer::Copied(_) => kinds::COPIED,
             Answer::Refused(_) => kinds::REFUSED,
         }
     }
@@ -489,6 +547,9 @@ impl Answer {
             }
             kinds::SIZE_IS => Answer::Size(r.u64()?),
             kinds::HEARD => Answer::Heard(r.u64()?),
+            kinds::COPIED => {
+                Answer::Copied(Copied { checkpoint: Lsn(r.u64()?), branch: Lsn(r.u64()?), records: r.u64()?, timeline: r.u32()? })
+            }
             kinds::REFUSED => Answer::Refused(refusal(&mut r)?),
             other => return Err(r.corrupt(&format!("no answer is of kind {other}"))),
         };

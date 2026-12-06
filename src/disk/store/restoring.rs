@@ -64,6 +64,15 @@ impl StoreFileSystem {
         Ok(())
     }
 
+    /// Whether the space of `dir` is marked by a restore not yet whole.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    pub(super) fn marked_restore(&self, dir: &Path) -> Result<bool> {
+        Ok(get_if(&self.shared, &keys::marked(&keys::space_name(dir), RESTORING))?.is_some())
+    }
+
     /// Removes the mark of a restore into `dir`, the database whole.
     ///
     /// # Errors
@@ -91,10 +100,10 @@ mod tests {
         StoreFileSystem::new(Arc::clone(store), options).unwrap()
     }
 
-    /// Verifies: [EXTENSION] RULES.md D3591. A space a restore marked is
-    /// claimed by the file system making it and refused to another opener
-    /// with SQLCODE -915, until the restore ends, when any opener claims
-    /// it.
+    /// Verifies: [EXTENSION] RULES.md D3591, D3731. A space a restore
+    /// marked is claimed by the file system making it and refused to
+    /// another opener with SQLCODE -915, who sees the mark, until the
+    /// restore ends, when any opener claims it.
     #[test]
     fn a_space_being_restored_is_refused_to_other_openers() {
         let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:restoring"));
@@ -105,7 +114,9 @@ mod tests {
         let refused = Space::claim(&other.shared, dir).err().unwrap();
         assert_eq!(refused.code, Code::Io);
         assert!(refused.msg.contains("cut short"), "{}", refused.msg);
+        assert!(other.marked_restore(dir).unwrap(), "another opener sees the mark");
         restorer.unmark_restore(dir).unwrap();
+        assert!(!other.marked_restore(dir).unwrap());
         Space::claim(&other.shared, dir).unwrap();
     }
 

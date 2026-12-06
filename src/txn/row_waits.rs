@@ -30,6 +30,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Map;
 use crate::storage::RowId;
 use crate::sync::{Alone, lock, lock_builtin};
+use crate::threads::{self, WaitKind};
 
 /// Shards of the registry of ends.
 const SHARDS: u64 = 64;
@@ -381,8 +382,12 @@ impl Txn {
     fn shown_waiting(&self, (table, writer): (&QualifiedName, TxId), wait: impl FnOnce(Instant) -> Result<Turn>) -> Result<Turn> {
         let began = Instant::now();
         self.stop.activity().waits_for_lock(format!("a row of {table}"), writer);
+        // [EXTENSION] RULES.md D3832. Its host is told the wait, which holds
+        // no latch, and told its end once it is shown awake.
+        threads::wait_begins(WaitKind::Lock);
         let waited = wait(began).map_err(|e| if e.code == Code::Conflict { refused(&e.msg) } else { e });
         self.stop.activity().woke();
+        threads::wait_ends(WaitKind::Lock);
         lock(&self.origin.shared.waits_for)?.remove(&self.id);
         // [DESIGN] RULES.md D240. The time waited is told to the client.
         self.stop.served().waited(began.elapsed());

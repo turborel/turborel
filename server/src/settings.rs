@@ -367,7 +367,7 @@ fn limits() -> [Definition; 8] {
             WORKERS,
             (1, i128::try_from(MAX_WORKERS).unwrap_or(most)),
             processors.saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS),
-            "Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync.",
+            "Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync or a statement waiting for a lock.",
         ),
         limit(MAX_CONNECTIONS, (1, most), DEFAULT_MAX_CONNECTIONS, "Connections the server takes at once, at most."),
         limit(
