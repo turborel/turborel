@@ -1597,6 +1597,7 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48425,6 +48426,54 @@ short for RESTORING (D4101), not a refusal of the restore. The test
 reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
+
+#### D4200. A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state
+
+A member whose directory is marked made again opens a new database
+there, empty, and awaits its group's state (D3620). Its server took
+logins meanwhile. The empty database holds no user, so a valid user was
+refused as a wrong password, SQLSTATE 28000, which clients and pools
+take as final and do not try again, and a trusted login was taken on a
+database answering nothing of the group's. A member is then in the
+place of a replica recovering, which takes part in nothing until it
+holds the state again [VRR §4.3], and that state comes whole from
+another replica [VRR §5.2]. A database opened again in place is in the
+same place for the time it is opened, and its refusal, 08T02 of its
+own, is one a client makes its round of the hosts again on (D2918).
+
+So the login is refused with that SQLSTATE, as a connection to make
+again, saying the member awaits its group's state, and no failed login
+is counted. A refusal of its own was weighed and left out, as a client
+would have to learn it, and what it asks of the client is what 08T02
+asks. The refusal holds while the database follows, or is deposed,
+having been made anew in a directory marked made again, and holds no
+record of its group's log, and while its log is lost and it awaits the
+state with its files kept (D3806). It ends as the database holds a
+record of its group's log, which an install of the state gives it, or a
+replay of the group's log from its first record, and as it is promoted.
+A database made new in an empty directory, as a new group's member is,
+and one opened again in place over a catalog that held the group's
+records, take logins as before. The check is made where a login begins
+its service (`Database::login_service`), before its user is looked up,
+so a ChangeUser and a node's recovery of its owner's password meet it
+too. Whether the database was made anew is kept with how it was first
+opened, until an opening makes its files new again, so a database
+opened again in place before it holds a record is refused still. It is
+no format's, so a node started again over the catalog made anew holds
+no such note, and is refused only if its log was lost. The cost is one
+look at the database's state as a login begins.
+
+The tests hold a member made anew back from its state transfer and log
+in to it, refused with 08T02 by a password and trusted alike and with
+no failure counted, then install the state and are taken, and open the
+member again in place, where a wrong password is refused with 28000 as
+before (`turborel-server`'s `test/made_anew.rs`). The replica's own
+tests refuse a login to a member made anew while its fetched state
+waits to be installed, take it once installed and once the group's log
+is replayed from its first record, and take one to a member made new
+(`turborel-replication`'s `test/installing/anew.rs`), and refuse one to
+a member whose log was lost until it takes the state
+(`test/installing/lost.rs`).
 
 
 ## 2. Project layout

@@ -122,6 +122,7 @@ mod liveness;
 mod load_limits;
 mod logins;
 mod long_values;
+mod made_anew;
 mod mark_joins;
 mod member_tls;
 mod miss_path;
@@ -385,7 +386,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 48] {
+fn grouping() -> [&'static [Mutation]; 49] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -435,6 +436,7 @@ fn grouping() -> [&'static [Mutation]; 48] {
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
         &certificate_roles::CERTIFICATE_ROLES,
+        &made_anew::MADE_ANEW,
     ]
 }
 
