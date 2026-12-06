@@ -159,8 +159,7 @@ mod tests {
     /// key's row made by two transactions at once and a row changed unseen
     /// are conflicts, to be run again. A connection lost as a commit is
     /// asked leaves its outcome unknown, and lost before it fails the
-    /// transaction. Any other failure is as told. A literal doubles its
-    /// quotes.
+    /// transaction. Any other failure is as told.
     #[test]
     fn failures_are_conflicts_unknowns_or_as_told() {
         assert!(matches!(of(failure("40001", -911), false), RangeError::Conflict(_)));
@@ -169,6 +168,13 @@ mod tests {
         assert!(matches!(of(failure("08006", -919), true), RangeError::Unknown(_)));
         assert!(matches!(of(failure("08006", -919), false), RangeError::Failed(_)));
         assert!(matches!(of(failure("42601", -104), true), RangeError::Failed(_)));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3792. A key or value is sent as a
+    /// literal with its quotes doubled, and a count read back as text is
+    /// its whole number, or 0 if none.
+    #[test]
+    fn literals_double_their_quotes_and_counts_read_as_numbers() {
         assert_eq!(quoted("o'k"), "'o''k'");
         assert_eq!(number(Some(&" 12 ".to_owned())), 12);
         assert_eq!(number(None), 0);

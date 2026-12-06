@@ -201,10 +201,10 @@ impl Txn {
     /// Lets its connection go, its transaction rolled back first unless
     /// it ended, and kept for the next if it is fit for one.
     fn let_go(&mut self, ended: bool) {
-        if let Some(mut c) = self.held.take() {
-            if ended || sql::run(&mut c, "ROLLBACK").is_ok() {
-                self.ranges.keep(c);
-            }
+        if let Some(mut c) = self.held.take()
+            && (ended || sql::run(&mut c, "ROLLBACK").is_ok())
+        {
+            self.ranges.keep(c);
         }
     }
 
