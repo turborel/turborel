@@ -105,14 +105,12 @@ pub(super) fn morsel_rows(pipeline: &Arc<Pipeline>, n: usize, runner: Runner) ->
             let tally = of.steps.iter().any(|s| matches!(s, Step::Count(_))).then(|| vec![0_u64; of.steps.len()]);
             // [DESIGN] (RULES.md D3989) Of a pipeline read by batch up to
             // its first index join, the rows its batches keep there.
-            let (read, start) = match pipeline.headed_rows(n, runner.running())? {
-                Some(headed) => headed,
-                None => {
-                    let rows = crate::exec::progress::told_read(of.split.morsel(at), of.read.as_ref());
-                    let read: RowIter = Box::new(rows.map(|read| read.map(|(_, row)| row)));
-                    (read, 0)
-                }
-            };
+            let headed = pipeline.headed_rows(n, runner.running())?;
+            let (read, start) = headed.unwrap_or_else(|| {
+                let rows = crate::exec::progress::told_read(of.split.morsel(at), of.read.as_ref());
+                let read: RowIter = Box::new(rows.map(|read| read.map(|(_, row)| row)));
+                (read, 0)
+            });
             let pipeline = Arc::clone(pipeline);
             let (waiting, joins) = (Vec::new(), Vec::new());
             return Ok(Box::new(MorselRows { pipeline, branch, read, start, runner, waiting, joins, tally, ended: false }));

@@ -495,7 +495,7 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // alone is a step of its left's pipeline, so what reads its rows runs
     // on the part's threads too.
     if let Plan::IndexJoin { left, .. } = plan {
-        return looped::probes_on_threads(plan).then(|| stream_in(left, db)).flatten();
+        return probes_on_threads(plan).then(|| stream_in(left, db)).flatten();
     }
     // A LEFT join's probe on its keys alone is a step of its left's
     // pipeline (RULES.md D1076).
