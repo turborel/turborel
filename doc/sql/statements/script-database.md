@@ -76,9 +76,19 @@ WITH DATA writes an INSERT of each row of each table, in phase 2. A
 generated column, or one of a period of system time, is left out, and
 computed again as the row is inserted. An identity column that is
 GENERATED ALWAYS is written with OVERRIDING SYSTEM VALUE, so its values
-stay. Each value is a literal of its type, a large object whole. A
-sequence's next value is written with it, so the copy goes on where the
-database was.
+stay. So is each value the system drew, a node's or edge's identity and
+a typed table's self-referencing column's, so the rows that refer to
+them still do. Each value is a literal of its type, a large object
+whole. A sequence's next value is written with it, and so is each
+identity's and each generator's of drawn values, so the copy goes on
+where the database was.
+
+What another statement makes is left to it, as a constraint's index to
+its constraint, a GQL graph's tables to CREATE GRAPH and a hybrid
+index's table of chunks to the index. The rows of a temporary table are
+a session's and are not written, and neither are the past rows of a
+system-versioned table, whose history in the copy begins as its rows
+are loaded.
 
 WITH DATA FILES writes, in place of the INSERTs, one row of kind ROWS
 for each table, its statement the query of the table's rows, for a
@@ -111,6 +121,9 @@ whoever's they are.
 | 42000 | -103 | A schema is named twice |
 | 3F000 | -103 | A schema named is not in the database |
 | 42000 | -103 | It is run as a statement that gives no rows |
+| 0A000 | -900 | A grant of SELECT on a table/method pair, which GRANT names by the method's name and types, the catalog keeping its specific name alone |
+| 0A000 | -900 | A role no identifier holds by the system's grant that made it, which CREATE ROLE would give to whoever runs it |
+| 0A000 | -900 | A domain constraint that is no CHECK, which no statement makes |
 
 ## EXAMPLES
 

@@ -4575,7 +4575,7 @@ SCRIPT DATABASE [SCHEMA name [, name]...] [WITH DATA [FILES]]
 | Foreign keys (D4166) | Added by ALTER TABLE after every table and its rows. |
 | Rows (D4167, D4179) | WITH DATA an INSERT of each row, WITH DATA FILES the query of each table's rows. Identities, a node's or edge's identity and a self-referencing column's keep their values by OVERRIDING SYSTEM VALUE, and each generator is restarted where it stood. |
 | Users (D4168) | Made with no password. |
-| Objects (D4170 to D4178) | Schemas, tables of every kind, constraints, collations, domains, types, casts, orderings, transforms, sequences, views, routines, modules, triggers, assertions, XML Schemas, XQuery modules, indexes of every method, property graphs, graph types, GQL graphs, embedding models, vector pipelines, settings, extensions, users, roles, spatial definitions, grants and comments. A grant of SELECT on a table/method pair is refused, SQLSTATE 0A000. |
+| Objects (D4170 to D4178) | Schemas, tables of every kind, constraints, collations, domains, types, casts, orderings, transforms, sequences, views, routines, modules, triggers, assertions, XML Schemas, XQuery modules, indexes of every method, property graphs, graph types, GQL graphs, embedding models, vector pipelines, settings, extensions, users, roles, spatial definitions, grants and comments. A grant of SELECT on a table/method pair, a role no identifier holds by the system's grant and a domain constraint that is no CHECK are refused, SQLSTATE 0A000. A temporary table's rows and a system-versioned table's past rows are not written. |
 | Client (D4169) | `\dump FILE [inserts \| csv \| text] [schema NAME...]` in a REPEATABLE READ READ ONLY transaction, its rows as INSERTs or files beside the script. |
 
 SCRIPT is no key word.
