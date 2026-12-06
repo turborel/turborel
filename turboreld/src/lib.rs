@@ -347,9 +347,7 @@ fn within_begun(
     settings::declare(&db).map_err(|e| e.to_string())?;
     turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
     // The node's own certificates, before any value given stands over them.
-    if let Store::Dir(dir) = &config.store {
-        certificates::taken(&db, dir)?;
-    }
+    certificates::taken(&db, config)?;
     let given = config_file::given(&db, config, entries)?;
     // Those read as the database is created or opened are set before it is.
     // So are the files a replica presents (RULES.md D57), set again after

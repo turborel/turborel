@@ -173,19 +173,20 @@ pub fn run_tls_init(config: &Config, init: &TlsInit, out: &mut dyn Write) -> Res
     })
 }
 
-/// \[DESIGN\] Gives `db`, kept in `dir`, the files `tls init` wrote there,
-/// if the server's chain and key are both there, as the defaults of
-/// SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY, and SERVER.TLS ON by default
-/// (RULES.md D4105). The three are the node's, logged nowhere (D4103), so
-/// the files themselves carry them from one start to the next. A value
-/// `--set` or the configuration file gives stands over each, as over any
-/// default.
+/// \[DESIGN\] Gives `db`, kept in the directory `config` names, the files
+/// `tls init` wrote there, if the server's chain and key are both there,
+/// as the defaults of SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY, and
+/// SERVER.TLS ON by default (RULES.md D4105). The three are the node's,
+/// logged nowhere (D4103), so the files themselves carry them from one
+/// start to the next. A value `--set` or the configuration file gives
+/// stands over each, as over any default.
 ///
 /// # Errors
 ///
-/// What failed, for the operator: the directory not found, or a default
-/// refused.
-pub(crate) fn taken(db: &Database, dir: &Path) -> Result<(), String> {
+/// What failed, for the operator. The directory may not be found, or a
+/// default refused.
+pub(crate) fn taken(db: &Database, config: &Config) -> Result<(), String> {
+    let Store::Dir(dir) = &config.store else { return Ok(()) };
     let dir = std::path::absolute(dir).map_err(|e| format!("cannot find {}: {e}", dir.display()))?;
     let [_, chain, key] = files(&dir);
     if !(chain.is_file() && key.is_file()) {
