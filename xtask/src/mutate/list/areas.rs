@@ -219,6 +219,7 @@ pub fn core() -> [&'static [Mutation]; 41] {
         &super::sql2023::SQL2023,
         &super::regex::REGEX,
         &super::regex_vectors::REGEX_VECTORS,
+        &super::regex_steps::REGEX_STEPS,
         &super::SHADOW,
         &super::backup::BACKUP,
         &super::backup_targets::BACKUP_TARGETS,

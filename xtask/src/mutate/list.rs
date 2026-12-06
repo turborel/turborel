@@ -88,6 +88,7 @@ mod ptf;
 mod readers;
 mod reads;
 mod regex;
+mod regex_steps;
 mod regex_vectors;
 mod rekey;
 mod rename;
