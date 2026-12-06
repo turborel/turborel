@@ -283,7 +283,7 @@ pub const SORTS: [Mutation; 27] = [
         package: Package::Core,
         breaks: "keys alike in their first sixteen bytes keep their places' order, though their rest differs",
         file: "src/exec/sort/normal/order.rs",
-        original: "            each.sort_by(|&a, &b| past(a, b));\n",
+        original: "                each.sort_by(|&a, &b| past(a, b));\n",
         replacement: "",
         integration: &[],
         unit: &["exec::sort::normal::tests::long_keys_sort_by_their_first_bytes_then_the_rest", AS_COMPARATOR],

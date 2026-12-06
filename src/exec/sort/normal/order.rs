@@ -47,10 +47,11 @@ pub(in crate::exec::sort) fn order(
     // Past its first 16 bytes, a key's rest is compared only within a run
     // of rows of equal first bytes.
     let past = |a: u32, b: u32| key(keys, width, a).get(head..).cmp(&key(keys, width, b).get(head..));
+    let long = head < width;
     let places = if rest <= size_of::<u64>() {
-        settled(&by_radix(packed::<u64, { size_of::<u64>() }>(keys, (width, skip), u64::from_be_bytes)), past, (truncates, ties))
+        settled(&by_radix(packed::<u64, { size_of::<u64>() }>(keys, (width, skip), u64::from_be_bytes)), (long, past), (truncates, ties))
     } else {
-        settled(&by_radix(packed::<u128, { size_of::<u128>() }>(keys, (width, skip), u128::from_be_bytes)), past, (truncates, ties))
+        settled(&by_radix(packed::<u128, { size_of::<u128>() }>(keys, (width, skip), u128::from_be_bytes)), (long, past), (truncates, ties))
     };
     Some(places)
 }
@@ -103,12 +104,13 @@ fn by_radix<K: radix::Key + Ord>(mut pairs: Vec<(K, u32)>) -> Vec<(K, u32)> {
 }
 
 /// The places of `pairs`, sorted by their first bytes, each run of equal
-/// first bytes sorted by the rest of their keys by `past`, stably, and if
-/// `truncates`, each run of equal keys by `ties`. A run of one row, which
-/// almost every row is of keys that differ early, is read no further.
+/// first bytes sorted by the rest of their keys by `past`, stably, if the
+/// keys are `long`, past those bytes, and if `truncates`, each run of
+/// equal keys by `ties`. A run of one row, which almost every row is of
+/// keys that differ early, is read no further.
 fn settled<K: Eq>(
     pairs: &[(K, u32)],
-    past: impl Fn(u32, u32) -> Ordering,
+    (long, past): (bool, impl Fn(u32, u32) -> Ordering),
     (truncates, mut ties): (bool, impl FnMut(u32, u32) -> Ordering),
 ) -> Vec<u32> {
     let mut places: Vec<u32> = Vec::with_capacity(pairs.len());
@@ -119,7 +121,9 @@ fn settled<K: Eq>(
         places.extend(pairs.get(from..from.saturating_add(run)).unwrap_or_default().iter().map(|&(_, place)| place));
         if let Some(each) = places.get_mut(start..).filter(|each| each.len() > 1) {
             // Its places come in order, and a stable sort keeps them so.
-            each.sort_by(|&a, &b| past(a, b));
+            if long {
+                each.sort_by(|&a, &b| past(a, b));
+            }
             if truncates {
                 tied(each, |a, b| past(a, b).is_eq(), &mut ties);
             }
