@@ -306,7 +306,9 @@ fn a_restore_cut_short_is_finished_whole() {
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
         restore_cut::at(33, step);
+        let began = std::time::Instant::now();
         let done = restore(&one.1, 33, &format!("RESTORE POINT P{n}"));
+        let answered = began.elapsed();
         if step == Step::Decided {
             let cut = done.unwrap_err();
             assert!(cut.msg.contains("cut short"), "{step:?}: {cut}");
@@ -317,7 +319,15 @@ fn a_restore_cut_short_is_finished_whole() {
         }
         c.restart_pages();
         let joined = within(JOINING, || held(&one.1) == Some(as_held(&expected)));
-        assert!(joined, "{step:?}: restored, the writer joined it: {:?}, {}, {:?}", held(&one.1), unread(&one.1), c.failed());
+        let page = c.pages.database(33).map(|p| held(&p));
+        let (failure, at) = (c.pages.failure(33), began.elapsed());
+        assert!(
+            joined,
+            "{step:?}: restored, the writer joined it: {:?}, {}, {:?}, the page node {page:?} {failure:?}, {answered:?} {at:?}",
+            held(&one.1),
+            unread(&one.1),
+            c.failed()
+        );
         assert!(within(JOINING, || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
     }
     committed(&one.1, false, &[50]);
