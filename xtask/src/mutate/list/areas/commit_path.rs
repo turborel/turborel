@@ -1,12 +1,16 @@
-//! The mutations of the commit path (RULES.md R-TEST-9, D740, D795, D796)
-//! cover group commit's reach and marks, the durable timestamp's waiters
-//! woken alone, the shared collection state an end leaves as it is, and
-//! blocks filed after a publish published by it.
+//! The mutations of the commit path (RULES.md R-TEST-9, D740, D795, D796,
+//! D3830) cover group commit's reach and marks, the durable timestamp's
+//! waiters woken alone, the shared collection state an end leaves as it
+//! is, blocks filed after a publish published by it, and the worker a
+//! commit gives up while it waits for the log's sync.
 
 use super::super::{Mutation, Package};
 
+/// The server's test of commits past its workers waiting for one sync.
+const SYNCED: &str = "synced_commits::commits_past_the_workers_wait_for_one_sync_together";
+
 /// Mechanisms whose removal must fail the commit path's requirements.
-pub const COMMIT_PATH: [Mutation; 7] = [
+pub const COMMIT_PATH: [Mutation; 10] = [
     Mutation {
         name: "commit-path-group-claims-past-its-sync",
         package: Package::Core,
@@ -75,6 +79,36 @@ pub const COMMIT_PATH: [Mutation; 7] = [
         original: "        if self.tx.awaiting.load(Ordering::Relaxed) != now {",
         replacement: "        if false && self.tx.awaiting.load(Ordering::Relaxed) != now {",
         integration: &["collection::reading_ends_leave_collection_to_the_maintenance_pass"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-path-sync-wait-begins-untold",
+        package: Package::Core,
+        breaks: "a thread's host is never told its commit's wait for the log's sync begins, so a server keeps its worker through the wait (D3830)",
+        file: "src/threads/syncing.rs",
+        original: "    (told.begins)();\n",
+        replacement: "",
+        integration: &[],
+        unit: &["threads::syncing::tests::a_thread_tells_its_host_around_a_wait_for_the_sync"],
+    },
+    Mutation {
+        name: "commit-path-sync-wait-keeps-the-worker",
+        package: Package::Server,
+        breaks: "a commit waiting for the log's sync keeps its worker, so no more commits wait for one sync than SERVER.WORKERS allows (D3830)",
+        file: "server/src/limit/syncs.rs",
+        original: "        if gives {\n            permit.release();\n        }\n",
+        replacement: "",
+        integration: &[SYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-path-sync-wait-not-asked",
+        package: Package::Server,
+        breaks: "a worker never asks the engine to tell it of its requests' waits for the log's sync, so a commit keeps its worker through the wait (D3830)",
+        file: "server/src/limit/syncs.rs",
+        original: "        set_sync_wait(Some(TOLD));\n",
+        replacement: "        set_sync_wait(Some(TOLD).filter(|_| false));\n",
+        integration: &[SYNCED],
         unit: &[],
     },
 ];

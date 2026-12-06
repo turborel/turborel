@@ -1481,6 +1481,8 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
+| D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
 
 ### The project
 
@@ -30716,14 +30718,18 @@ An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
 If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
-refusal says nothing of the password. A login accepted needs no such
-check, its session refused as of an earlier service (D1413) or of a user
-dropped (D43).
+refusal says nothing of the password. A login accepted is asked the
+same once its session is refused as of an earlier service (D1413). The
+reopen may fall after the session was made, and a session of an earlier
+service alone reads as a connection lost (08006), which a client does not
+wait out as it waits out a reopen. So that login too is rejected with
+08T02. A session of a user dropped is refused as D43 says.
 
 The test begins a login on a following database, opens it again in
 place, and finds the login rejected with 08T02, and one begun after it
-taken, the user there. A mutation lets a login begun before a reopen
-through.
+taken, the user there. Another opens it again in place as a login's
+session is made, and finds that login rejected with 08T02 too. A
+mutation lets a login begun before a reopen through.
 
 #### D1429. A replica whose journal failed is started again in place from its files
 
@@ -42058,9 +42064,16 @@ below the range the system gives on Linux (32768), macOS and Windows
 (49152), where no choice of the system lands. Each is held by listeners
 on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
 IPv6 loopback, until its member is about to listen there, which lets it
-go (`release`). A process tries them from a place of its own, its number
-spreading 97 places 120 ports apart, and never gives a port twice, so no
-other test of the process nor another test process takes it meanwhile.
+go (`release`). The range is cut into 100 places of 120 ports. A process
+claims a place by holding its first port for as long as it lives, and
+gives ports only from places it claimed, never one twice, so no other
+test of the process nor another test process takes one meanwhile, nor
+after its member let it go. A process tries places from one its number
+gives first. Places were once only spread by that number, which two
+processes could share, and a member stopped and started again on its
+port found it taken by the other process's next ports, "Address already
+in use". A claim held by a listener ends with its process, and so
+leaves nothing behind.
 The server's, the command-line client's and `turboreld`'s tests share
 it, where the first two had copies of their own that held 127.0.0.1
 alone. Handing each member the listener the test holds would need a way
@@ -42075,6 +42088,13 @@ in use" as it did. A compute node or a log node killed and started again
 on its port could lose it so too, free in the system's range while it
 was down and clients of the cluster connected. They now take their ports
 from the same place, each let go as its node is about to listen there.
+
+`turboreld`'s tests let a member's port go as the configuration that
+starts it is made (`release_own`), not as its command line is made. Let
+go there, a port was free for as long as a test took to reach its
+member's start, which under load was seconds, and another test process
+took it. A database made a member in place lets its port go just before
+the change of members that makes it listen there.
 
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 
@@ -44664,6 +44684,92 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3830. A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS
+
+Group commit (D740) syncs once for every commit that came while the
+last sync ran. But a server runs a request only while its worker holds
+one of the permits SERVER.WORKERS counts (D42), and a commit kept its
+permit through its wait for the sync. So no more commits could wait for
+a sync at once than there were permits, less those running statements.
+On a drive whose flush takes about two milliseconds, write transactions
+committed at the same rate with sixteen clients as with sixty-four,
+about seven to a sync either way, on a server of four processors and
+sixteen workers. The clients past the workers waited for a permit, not
+for the sync.
+
+A commit waiting for its group's sync runs nothing and holds no lock,
+its locks released before the sync (D441). So its wait gives the permit
+up, and another connection's statement runs in its place, and may
+commit and join the group the next sync makes durable. This is the
+log flush pipelining of Johnson et al., "Aether: A Scalable Approach to
+Logging" (VLDB 2010), where a thread waiting for its commit's flush
+leaves its processor to other work. The group then grows with the
+clients that commit, not with the workers.
+
+The engine tells the thread (`threads/syncing.rs`). A host sets a
+`SyncWait` on a thread of its own, two functions called on that thread
+as a commit's wait for the sync begins and ends (`threads::set_sync_wait`).
+The wait is the group's sync and the wait for the durable timestamp
+after it (`txn/end.rs`). A thread no host set tells nobody, so an
+embedded program's threads pay one read of a thread-local for it. The
+engine reaches no permit, so the server keeps, while a worker runs a
+connection's requests (`Loan::run`), a permit of the thread's own in a
+thread-local, made once for the loan as the loan's own permit is. Each
+request's hold moves into it as the request runs and back as it ends
+(`server/src/limit/syncs.rs`). The wait's begin gives the hold up if it
+can take it again through the runtime, and its end takes it again, once
+fewer statements run than SERVER.WORKERS says, before the request goes
+on. Its wait for a permit then is the request's wait for a worker
+(D2543). No setting chooses this. A commit's wait for the sync never
+needs a processor, whatever the workload.
+
+The hold is given up whether or not another waits for a permit. D815
+keeps a permit through a wait on the client while none waits, because
+that wait is short and a waiter that comes is let in at the next
+request. A sync's wait is a drive's flush, and a commit that comes
+during it waits for a permit for the whole flush unless the hold was
+given up as the wait began, so it is given up every time. Its cost is
+two takings of the limit's lock against a flush of the drive. The wait
+is told only for a commit whose record is synced, so a commit with
+LOG.COMMIT_SYNC OFF gives nothing up. The transaction's locks were
+released and its gate left before the wait, and the database holds no
+lock of the session's then, so a commit waiting for a permit holds back
+no statement that runs.
+
+A unit test shows a thread tells its host around the wait and another
+thread tells nobody (`threads/syncing.rs`). A server test, with one
+worker and a database whose disk holds its syncs (D1635's seam), has
+eight connections commit while the first commit's sync is held. All eight wait on the log's sync
+at once, shown waiting on IO in CONNECTIONS, then all commit
+(`server/test/synced_commits.rs`). It failed before, with one connection
+waiting on IO and seven for the worker. The durability of a commit is
+unchanged. Its answer still waits for the sync that covers its record,
+and nothing is written or synced in another order.
+
+#### D3831. A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups
+
+A group's leader (D740), once its sync ended, marked the commits it
+covered durable, woke each of them, one thread at a time, and only then
+woke the first commit left to lead the next group. Each wake is a call
+to the system. So the next sync began a wake for each commit of the last
+group late, and the larger the groups grew (D3830), the longer the drive
+stood idle between two syncs, though commits waited for it. On a drive
+whose flush is short, as one with power loss protection, the wakes can
+take as long as the flush.
+
+Now the leader wakes the next leader first, then marks its group
+durable and wakes it (`txn/group.rs`). The next sync so begins while the
+last group is woken, as Aether's leader hands the next flush on at once.
+Nothing a commit is told changes. A commit is still woken only once the
+clock marks it durable, after the sync that covers its record. The
+next leader's group is taken under the queue's lock as before, of the
+commits its sync will reach, and the clock marks timestamps in any
+order, the durable timestamp passing a commit only once every commit
+before it is marked. A failed sync stops the database's changes before
+the next leader is woken, so its group fails as before. The group
+tests show sixty-four commits queued behind a sync held all end on the
+next single sync, and three as before (`txn/group.rs`).
 
 ## 2. Project layout
 
