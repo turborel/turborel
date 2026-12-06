@@ -144,7 +144,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D384	dfb3e16cf60c6305	
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
-03-statements	decision	D4020	0000000000000000	
+03-statements	decision	D4020	06087958c42e2984	
 03-statements	decision	D404	3537c06f4ad79466	
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
@@ -236,7 +236,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
-04-execution	decision	D4020	0000000000000000	
+04-execution	decision	D4020	06087958c42e2984	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -380,7 +380,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
-06-tables	decision	D4020	0000000000000000	
+06-tables	decision	D4020	06087958c42e2984	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D500	6929f64813e348f4	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
