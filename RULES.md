@@ -46938,7 +46938,12 @@ was of the group, of the same sample and rounds. Each chunk is sized and
 coded by the table of the block it begins in, and priced by that
 block's table of `MOST_OWN` symbols, so a chunk that runs on past its
 block's end codes the rest by the same table. A column of short texts
-is one block, and its group holds one table as before. BLOCK_SWEEP
+is one block, and its group holds one table as before. `BLOCK_BYTES` is
+768 KiB, about the texts of 10,000 rows of a column of web addresses,
+the size of the groups a load sent in batches of 10,000 rows writes,
+whose tables coded those texts in the fewer bytes. A table of 255
+symbols takes 2,296 bytes at most, under a three-hundredth of a block,
+and is chosen of the same 16 KiB sample however large its block.
 
 The header holds each table once. Of each it holds its column's place,
 the first of the column's chunks it reads and how many, one after

@@ -90,6 +90,8 @@ pub struct Fields<'r> {
 /// is chosen of, at most, and a block of texts begins past them. A table
 /// fits the texts it is chosen of, so one of a few thousand texts alike
 /// codes them shorter than one of a whole group of texts of many kinds.
+/// It is about the web addresses of 10,000 rows, the groups of a load
+/// sent in batches of 10,000, whose tables coded them in fewer bytes.
 /// A table of 255 symbols takes 2,296 bytes at most, under a
 /// three-hundredth of a block's texts, and is chosen of `SAMPLE` bytes of them however many
 /// there are (`fsst.rs`).
