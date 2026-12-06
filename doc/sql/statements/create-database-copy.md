@@ -47,10 +47,13 @@ and its first opening recovers it to the point and begins its own
 timeline. INFORMATION_SCHEMA.DATABASE_COPIES shows each copy of the
 database, and DROP DATABASE COPY drops one.
 
-A range of a cluster has no copies. Its compute node keeps what it
+On a cluster's compute node, a copy of its range whose directory names
+a range, `range` and its number, beside the range's own, is that range,
+made by the page node keeping the range and kept there, with a log group
+of its own ([The Cluster](../../operator/14-cluster.md#copies-of-a-range)).
+Any other copy is refused there, as the compute node keeps what it
 writes in memory, over its page node's pages, so a copy made there would
-be lost as the node stops, and the statement is refused there
-([The Cluster](../../operator/14-cluster.md#what-a-node-shows)).
+be lost as the node stops.
 
 ## RULES
 
@@ -60,7 +63,8 @@ be lost as the node stops, and the statement is refused there
 4. Nothing is at the copy's directory in the store.
 5. A checkpoint kept and the log after it reach the point.
 6. A timestamp string writes a timestamp.
-7. The database is not a range a cluster's compute node writes.
+7. The database is not a range a cluster's compute node writes, or the
+   copy's directory names a range no node keeps.
 
 ## PRIVILEGES
 
@@ -71,11 +75,11 @@ The database's owner's, or a user's granted the role OPERATOR
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 0A000 | -900 | The database is a range a cluster's compute node writes, which keeps no copy |
+| 0A000 | -900 | The database is a range a cluster's compute node writes, and the copy's directory names no range |
 | 22007 | -301 | The timestamp string writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
-| TB910 | -910 | The database is not kept in a store, or something is at the copy's directory |
+| TB910 | -910 | The database is not kept in a store, something is at the copy's directory, or a node keeps the range it names |
 | TBB02 | -910 | No checkpoint kept and the log after it reach the point |
 | TB915 | -915 | The store cannot be read or written |
 

@@ -99,9 +99,10 @@ impl BLinkTree {
     /// latch, or in a copy of the leaf, `near`'s or the thread's. It returns
     /// what `f` makes of it, or none if `key` is not in the tree, and `f` is
     /// then not called. The leaf remembered, the leaf noted and the descent
-    /// are tried in `get_near`'s order. `near` is left for the next read as
-    /// `get_near` leaves it, but for its bytes, which are not touched. `f`
-    /// must not use the tree nor wait.
+    /// are tried in `get_near`'s order. A read that went past the hint noted
+    /// tells the leaf that answered it (`tell_stale`, RULES.md D3870).
+    /// `near` is left for the next read as `get_near` leaves it, but for its
+    /// bytes, which are not touched. `f` must not use the tree nor wait.
     ///
     /// # Errors
     ///
@@ -114,17 +115,33 @@ impl BLinkTree {
         if let Tried::Answered(found) = self.in_leaf(key, (within, stamp), near, &mut reader)? {
             return Ok(found);
         }
-        if let Tried::Answered(found) = self.hinted(key, (within, stamp), near, &mut reader)? {
+        let (tried, stale) = self.hinted(key, (within, stamp), near, &mut reader)?;
+        if let Tried::Answered(found) = tried {
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         if let Tried::Answered(found) = self.down_copies(key, (within, stamp), near, &mut reader)? {
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         let at = &mut near.at;
         let mut path = Path { tallied: true, ..Path::default() };
         let (leaf, found) = self.descend((within, Target::Key(key)), 0, &mut path, |leaf| located(leaf, key, at, &mut reader))?;
         near.leaf = Some((leaf.0, stamp));
+        self.tell_stale(key, stale, near);
         Ok(found)
+    }
+
+    /// \[DESIGN\] (RULES.md D3870) Tells the index that gave `key`'s row
+    /// its entry, if `stale`, the hint stale or none, the leaf the read
+    /// was answered in, the one `near` was left at. That is the row's leaf,
+    /// or for a row not in the tree, as one deleted and taken out is, the
+    /// leaf that holds the key's range, so a later read of the entry learns
+    /// there is no row from one leaf with no descent.
+    fn tell_stale(&self, key: &[u8], stale: bool, near: &Near) {
+        if let (true, Some(row), Some((leaf, _))) = (stale, self.row_of(key), near.leaf) {
+            hints::found_stale(row, leaf);
+        }
     }
 
     /// \[DESIGN\] What the reader makes of `key`'s value, none if it is not
@@ -243,44 +260,70 @@ fn keep(near: &mut Near, (leaf, first): (u64, u64), (page, version): (&[u8], Sta
 }
 
 impl BLinkTree {
-    /// As `in_leaf`, if the leaf noted for `key`'s row answers, or one
-    /// right of it within `HOPS` links.
-    fn hinted<R, F>(&self, key: &[u8], (within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Tried<R>>
+    /// \[DESIGN\] (RULES.md D3718) As `in_leaf`, if the leaf noted for
+    /// `key`'s row answers, or one right of it within `HOPS` links. A row
+    /// read through an index entry is noted with the entry's hint just
+    /// before (`hints.rs`). So a note of no leaf is an entry with no hint,
+    /// and a noted leaf that cannot answer is a hint gone stale. Each is
+    /// counted, so a regression of the hints shows (`TreeCounts`). A read
+    /// with no note of its row came by no index entry and counts nothing.
+    /// It tells too whether the hint was stale or none, so the read tells
+    /// the entry's index the leaf that answered it (D3870).
+    fn hinted<R, F>(
+        &self,
+        key: &[u8],
+        (within, stamp): (Within<'_>, u64),
+        near: &mut Near,
+        reader: &mut Reader<F>,
+    ) -> Result<(Tried<R>, bool)>
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        if let Some(found) = self.in_noted(key, (within, stamp), near, reader)? {
-            return Ok(Tried::Answered(Some(found)));
+        let Some(noted) = self.row_of(key).and_then(hints::noted) else { return Ok((Tried::Elsewhere, false)) };
+        if noted == hints::NO_LEAF {
+            self.counters.hint_absent.add(1);
+            return Ok((Tried::Elsewhere, true));
+        }
+        if let Some(found) = self.in_noted((key, noted), (within, stamp), near, reader)? {
+            return Ok((Tried::Answered(Some(found)), false));
         }
         let at = &mut near.at;
-        let Some((leaf, found)) = self.at_noted(within, key, |node| located(node, key, at, reader))? else { return Ok(Tried::Elsewhere) };
+        let Some((leaf, found)) = self.at_leaf(within, (key, noted), |node| located(node, key, at, reader))? else {
+            self.counters.hint_missed.add(1);
+            return Ok((Tried::Elsewhere, true));
+        };
         // The misses stay as they are. The leaf remembered did not answer,
         // so the reads are not side by side, and a hint that answers says
         // nothing else. Were they cleared here, reads of rows far apart
         // would keep trying the leaf of the last and its neighbour before
         // every hint.
         near.leaf = Some((leaf, stamp));
-        Ok(Tried::Answered(found))
+        Ok((Tried::Answered(found), leaf != noted))
     }
 
-    /// \[DESIGN\] What the reader makes of `key`'s value if the leaf noted
-    /// for `key`'s row holds `key`, read with no node made of it
-    /// (`node/lean.rs`, RULES.md D950). The leaf need only be one of this
+    /// \[DESIGN\] What the reader makes of `key`'s value if leaf `noted`,
+    /// the one noted for `key`'s row, holds `key`, read with no node made of
+    /// it (`node/lean.rs`, RULES.md D950). The leaf need only be one of this
     /// tree, in it, as it then holds no key but of its range. So neither its
     /// first key nor its high key is read. It is none for a leaf without the
-    /// key, and when no leaf is noted or a frame holds none. The caller then
-    /// reads as `at_noted` does. `near` is left as `hinted` leaves it.
-    fn in_noted<R, F>(&self, key: &[u8], (_within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Option<R>>
+    /// key, and when a frame holds none. The caller then reads as `at_leaf`
+    /// does. `near` is left as `hinted` leaves it.
+    fn in_noted<R, F>(
+        &self,
+        (key, noted): (&[u8], u64),
+        (_within, stamp): (Within<'_>, u64),
+        near: &mut Near,
+        reader: &mut Reader<F>,
+    ) -> Result<Option<R>>
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        let Some(id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
-        let Some(page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
+        let Some(page) = leaves::read_resident(&self.pool, (self.file, noted))? else { return Ok(None) };
         let Held::At(slot, value) = node::held(&page, self.meta.0, key, None) else { return Ok(None) };
         self.tally.lookup();
         self.counters.hinted.add(1);
         // The misses stay as they are, as `hinted` leaves them.
-        (near.at, near.leaf) = (Some(slot), Some((id, stamp)));
+        (near.at, near.leaf) = (Some(slot), Some((noted, stamp)));
         reader.show(value)
     }
 
@@ -288,8 +331,20 @@ impl BLinkTree {
     /// noted for `key`'s row is it, or leads to it within `HOPS` links. It
     /// is none if the tree is no table's, no leaf is noted, or the one
     /// noted may not be trusted. The caller is in its epoch.
-    pub(super) fn at_noted<R>(&self, _within: Within<'_>, key: &[u8], at: impl FnOnce(&Node<'_>) -> Result<R>) -> Result<Option<(u64, R)>> {
-        let Some(mut id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
+    pub(super) fn at_noted<R>(&self, within: Within<'_>, key: &[u8], at: impl FnOnce(&Node<'_>) -> Result<R>) -> Result<Option<(u64, R)>> {
+        let Some(id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
+        self.at_leaf(within, (key, id), at)
+    }
+
+    /// As `at_noted`, from leaf `id`, the one noted for `key`'s row. A
+    /// leaf right of it that answers is counted as a hint a split moved
+    /// past (RULES.md D3718).
+    fn at_leaf<R>(
+        &self,
+        _within: Within<'_>,
+        (key, mut id): (&[u8], u64),
+        at: impl FnOnce(&Node<'_>) -> Result<R>,
+    ) -> Result<Option<(u64, R)>> {
         // From the thread's copy of the leaf, if it keeps one (`leaves.rs`).
         let Some(mut page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
         for hop in 0..=HOPS {
@@ -303,6 +358,7 @@ impl BLinkTree {
                 if answers(&node, key)? {
                     self.tally.lookup();
                     self.counters.hinted.add(1);
+                    self.counters.hint_moved.add(u64::from(hop > 0));
                     return at(&node).map(|found| Some((id, found)));
                 }
                 node.right.filter(|_| node.level == 0 && (node.deleted || !node.covers(key)))

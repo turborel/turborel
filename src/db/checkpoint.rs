@@ -9,11 +9,11 @@
 //! 1. takes the log's end, L, so the checkpoint holds every change logged
 //!    before L;
 //! 2. has every engine capture what it holds through L
-//!    (`StorageEngine::checkpoint`). The row store marks the pages owed to
-//!    this checkpoint and copies none (RULES.md D590, D1139). What
-//!    plug-ins write to their shadowed directories is held in memory, then
-//!    sealed (RULES.md D56). Collection of every table with indexes or
-//!    large object columns is held back.
+//!    (`StorageEngine::checkpoint`). The row store marks the pages owed
+//!    to this checkpoint and copies none (RULES.md D590, D1139). What
+//!    plug-ins write to their shadowed directories is held in memory,
+//!    then sealed (RULES.md D56). Collection of every table with indexes
+//!    or large object columns is held back.
 //!
 //! It then opens the gate, and writers go on while it
 //!
@@ -62,6 +62,7 @@
 //! closed (RULES.md D56). A file left open is told as an event.
 
 mod following;
+mod given_up;
 mod imaged;
 mod overdue;
 mod record;
@@ -166,15 +167,18 @@ impl Database {
     /// instead, which logs nothing. A deposed one takes none (RULES.md D57,
     /// `close_held`).
     ///
+    /// \[DESIGN\] One whose log failed is closed with no checkpoint, as a
+    /// crash leaves it, and recovers as it opens (RULES.md D25, D3823).
+    ///
     /// # Errors
     ///
     /// SQLCODE -910 if it was not opened from files, or a transaction is
-    /// open. SQLCODE -915 once a sync of its log failed (RULES.md D25).
-    /// The errors of a checkpoint or of an index method's checkpoint. The
-    /// database is then left open.
+    /// open. The errors of a checkpoint or of an index method's checkpoint.
+    /// The database is then left open.
     pub fn close(&self) -> Result<()> {
+        let clean = self.log_failure().is_none();
         let closed = self.noted(self.close_files());
-        if closed.is_ok() {
+        if closed.is_ok() && clean {
             self.emit(&Event::Closed);
         }
         closed
@@ -199,7 +203,11 @@ impl Database {
         if matches!(current.tx.held(), Some(crate::txn::Held::Following | crate::txn::Held::Deposed)) {
             return self.close_held(&files, &current);
         }
-        self.checkpoint_closing(&files, &current)?;
+        if current.tx.stopped_by().is_some() {
+            self.close_as_left(&files, &current);
+            return Ok(());
+        }
+        self.checkpoint_closing(&files, &current).and_then(|()| super::backup::end_journal(&files))?;
         self.mark_closed();
         self.close_every_file(&current);
         // Another may open it now.
@@ -400,7 +408,7 @@ impl State {
         // more.
         let through = match self.tx.held() {
             Some(crate::txn::Held::Following) => Lsn(lock_builtin(&self.tx.following).replayed.0.saturating_add(1)),
-            Some(crate::txn::Held::Deposed | crate::txn::Held::Retired) | None => log.end(),
+            Some(crate::txn::Held::Deposed | crate::txn::Held::Retired | crate::txn::Held::Awaiting) | None => log.end(),
         };
         self.capture_engines(through)?;
         let counted = self.tx.captured(through);

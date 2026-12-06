@@ -118,7 +118,23 @@ every index whenever a row moved. The one concession is a hint. An entry
 a B-link index writes remembers the table leaf that holds its row as it
 writes, and a fetch tries that leaf first (D500). The hint is a guess,
 checked before it is trusted, so a stale one costs a page and never a
-wrong row.
+wrong row. Every path that writes an entry apart from its row's write,
+rows inserted a batch at a time, a load's index built at its end, and
+recovery's and replay's mend, notes the row's leaf first, so no entry
+is written without one (D3715, D3716). An update that keeps an entry
+and moves its row gives the entry the row's new leaf (D3717).
+TABLE_ACTIVITY counts the reads each hint answered, moved, missed or
+lacked, so hints lost show as counts and not only as time (D3718). A
+global index's entry carries its row's leaf in its partition, and an
+entry an undo puts back takes its row's leaf once the row is back
+(D3719). A split moves rows and leaves their hints stale, and it does
+not mend them, as that would cost every write that splits. A read through
+an index that goes past a stale or missing hint writes the leaf that
+answers it over the entry's hint once the index leaf is let go, unlogged as
+every index change is, so each stale hint costs one read (D3870). The
+repair is made only if no writer owns the index leaf then, and is
+otherwise left to the next read, so a read never waits on a write for
+it (D3871).
 
 Older versions of a row live apart, in an undo store that a database
 kept in a directory keeps on disk. A long reader then holds disk, not

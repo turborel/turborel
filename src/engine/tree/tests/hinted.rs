@@ -240,3 +240,28 @@ fn reads_far_apart_stop_trying_the_leaf_of_the_read_before() {
     assert_eq!(tree.counts().hinted, hinted + 10, "each from the leaf noted");
     assert!(tree.pool.counts().hits <= hits + 10, "one page a read at most");
 }
+
+/// Verifies: [DESIGN] RULES.md D3718. A read by a hint is counted by how
+/// the hint served it. At the key's own leaf it is found. At a leaf split
+/// since, within four links, it is found and moved. Past them it is missed
+/// and descends. A row noted with no leaf is absent, and descends.
+#[test]
+fn reads_by_hints_are_counted_by_how_each_hint_served() {
+    let (tree, _scratch) = rows("hinted-counted", 40);
+    let old = leaf_of(&tree, 40);
+    fill_from(&tree, 41, 400);
+    let counted = |k: u64, leaf: u64| {
+        let of = |c: TreeCounts| [c.hinted, c.hint_moved, c.hint_missed, c.hint_absent];
+        let before = of(tree.counts());
+        hints::note(k, leaf);
+        assert!(tree.get_near(&key(k), &mut Near::default()).unwrap(), "key {k}");
+        let after = of(tree.counts());
+        [0, 1, 2, 3].map(|i| after[i] - before[i])
+    };
+    assert_eq!(counted(300, leaf_of(&tree, 300).0), [1, 0, 0, 0], "found");
+    let moved = (41..=400).find(|&k| (1..=4).contains(&leaf_hops(&tree, old, k))).unwrap();
+    assert_eq!(counted(moved, old.0), [1, 1, 0, 0], "found right of its hint");
+    let far = (41..=400).find(|&k| leaf_hops(&tree, old, k) > 4).unwrap();
+    assert_eq!(counted(far, old.0), [0, 0, 1, 0], "missed");
+    assert_eq!(counted(7, hints::NO_LEAF), [0, 0, 0, 1], "absent");
+}

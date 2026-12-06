@@ -18,6 +18,9 @@
 //! its CLUSTER.RANGES refuses to start, saying so, rather than be refused
 //! at each request. With REPLICATION.TLS OFF no certificate is presented,
 //! and nothing is bound.
+//! A certificate names its role too, and unless CLUSTER.CERTIFICATES is
+//! OPEN a compute node's naming no range, and plain links, are refused
+//! (`cluster/roles.rs`, RULES.md D3760, D3761).
 
 use std::collections::BTreeSet;
 
@@ -92,10 +95,14 @@ impl Bindings {
         if !self.peer.allows(range) {
             return Some(format!("the certificate of the node asking binds it to other ranges than range {range}"));
         }
-        if !self.own.allows(range) {
-            return Some(format!("this node's certificate binds it to other ranges than range {range}"));
-        }
-        None
+        self.own_refused(range)
+    }
+
+    /// \[EXTENSION\] Why a request of `range` over the link is refused by
+    /// the node's own certificate alone, if it is, as a request of any
+    /// range is (RULES.md D3880).
+    pub fn own_refused(&self, range: u64) -> Option<String> {
+        (!self.own.allows(range)).then(|| format!("this node's certificate binds it to other ranges than range {range}"))
     }
 }
 

@@ -72,6 +72,8 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced, or a replica's journal write of it failed after it may have reached the disk; decided when the database is opened again from its log; a client never runs the commit again on its own, and the application decides |
 | 08T01 | Connection exception: refused, not to be retried, as the node's operator holds the database REFUSED; its message is the operator's, and a client tries no other host |
 | 08T02 | Connection exception: refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; made again once it is open, which a client does on its own within its connect timeout |
+| 08T03 | Connection exception: sent on, as the node of a cluster that took the connection does not write the range it names, or as no range holds a key after a step was sent on as far as it may go; a connection's detail is the host and port of the node that writes the range, which a client connects to next *(extension)* |
+| 08T04 | Connection exception: refused, not to be retried, as the range of a cluster that took the connection keeps bounds and the client did not ask for the capability `range`, as one of an earlier release does not, so it would write keys the range no longer holds *(extension)* |
 | 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
 | 0A000 | Feature not supported: valid SQL Turborel does not process |
 | 0A001 | Feature not supported: multiple server transactions |
@@ -185,7 +187,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
 | 28000 | Invalid authorization specification |
 | 28T01 | Invalid authorization specification: a client's certificate, verified and of the user named, was issued before the user's certificate cutoff, ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE. SQLCODE -919 |
-| 28T02 | Invalid authorization specification: a cluster node's certificate binds it, or binds the node asked, to other ranges than the one a request or CLUSTER.RANGES names ([Cluster](../operator/14-cluster.md#certificates-bound-to-ranges)). SQLCODE -104, so the session and its connection go on |
+| 28T02 | Invalid authorization specification: a cluster node's certificate binds it, or binds the node asked, to other ranges than the one a request or CLUSTER.RANGES names, names no role that asks the request or another role than the node's own, asks as a page node's seed a claim of a range a writer has claimed or an append or sync under a claim no seed took there, or, CLUSTER.CERTIFICATES CLOSED, names no role, or of a compute node or follower no range ([Cluster](../operator/14-cluster.md#certificates)). SQLCODE -104 |
 | 2B000 | Dependent privilege descriptors still exist |
 | 2D000 | Invalid transaction termination: COMMIT or ROLLBACK while an ATOMIC compound statement runs |
 | 2E000 | Invalid connection name |
@@ -339,6 +341,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBR03 | A hand-over of a replica group's primacy, by ALTER DATABASE REPLICATION PRIMARY TO, is refused, its member no member, this node, or not caught up within a view timeout. The primary serves on. SQLCODE -910 |
 | TBR04 | A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000. SQLCODE -917 |
 | TBS01 | A statement on a database kept in a store whose directory a newer opener took, which it learned by a commit or by its look each STORAGE.FENCE_CHECK_MS. Its database serves nothing, not even a read, until it is stopped. SQLCODE -917 |
+| TBS02 | An opening of a database kept in a store whose newest manifest names a journal that acknowledged commits since, which this opener has not, its STORAGE.JOURNAL empty or another directory. Nothing is changed. It opens with STORAGE.JOURNAL naming the journal's directory, or once `turboreld --discard-journal` gives the journal up by its id. SQLCODE -915 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

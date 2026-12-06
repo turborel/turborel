@@ -20,6 +20,9 @@ use turborel_replication::{Lsn, ReplicaId};
 use super::clock::{Clock, passed, wall};
 use crate::replication::{Ask, Asking, LinkSeen};
 
+mod changes;
+mod followed;
+
 /// An error of the client's, the service's answer `what` said.
 fn refused(what: &str) -> SqlError {
     SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3105: {what}")).with_state(SqlState::CONNECTION_FAILURE)
@@ -174,29 +177,14 @@ impl LogClient {
     }
 
     /// \[EXTENSION\] Makes the group, if every log node answers that it
-    /// holds none. One that holds it, or one not answering, leaves it to
-    /// be made by recovery or by a later call, so a node that lost its
-    /// files never makes a group anew that others hold (RULES.md D3101).
-    /// Returns whether the group is held now by some node.
+    /// holds none, as `create_at` does with its log beginning at the first
+    /// position (RULES.md D3101).
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 if a node refuses to make it.
+    /// As `create_at`.
     pub fn create(&self) -> Result<bool> {
-        let statuses = self.statuses();
-        if statuses.values().any(|s| s.as_ref().is_ok_and(|s| s.known)) {
-            return Ok(true);
-        }
-        if statuses.values().any(Result::is_err) {
-            return Ok(false);
-        }
-        for (id, asking) in &self.nodes {
-            let answer = asking.ask(&Request::Create { group: self.group })?;
-            if answer != Answer::Done {
-                return Err(unexpected(&format!("log node {id}'s creation"), &answer));
-            }
-        }
-        Ok(true)
+        self.create_at(Lsn(0))
     }
 
     /// \[EXTENSION\] The primary's status of the group.
@@ -283,7 +271,10 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Appended { .. }
         | Answer::Synced(_)
         | Answer::Refused(Refusal::Fenced(_))
-        | Answer::Refused(Refusal::Unsettled(_)) => true,
+        | Answer::Refused(Refusal::Unsettled(_))
+        // Only a primary hears a writer, so only one answers how long ago
+        // (RULES.md D3742).
+        | Answer::Heard(_) => true,
         Answer::Status(status) => status.serving,
         Answer::Done
         | Answer::Records { .. }
@@ -291,6 +282,7 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
+        | Answer::Copied(_)
         | Answer::Refused(Refusal::NoGroup)
         | Answer::Refused(Refusal::NotPrimary(_))
         | Answer::Refused(Refusal::Failed(_))
@@ -316,6 +308,8 @@ fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
+        | Answer::Heard(_)
+        | Answer::Copied(_)
         | Answer::Refused(_) => Err(unexpected("a sync", answer)),
     }
 }
@@ -378,7 +372,9 @@ fn unexpected(what: &str, answer: &Answer) -> SqlError {
         | Answer::Pinned(_)
         | Answer::Bytes(_)
         | Answer::Names(_)
-        | Answer::Size(_) => format!("{answer:?}"),
+        | Answer::Size(_)
+        | Answer::Heard(_)
+        | Answer::Copied(_) => format!("{answer:?}"),
     };
     refused(&format!("{what} was answered so: {why}"))
 }

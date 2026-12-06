@@ -352,3 +352,90 @@ fn the_kernels_registered_measure_vectors_and_checksum_files() {
     plain.open_files(&os(), &scratch.dir, &OpenOptions::default()).unwrap();
     assert_eq!(rows(&plain.session("A"), &measure).unwrap(), measured, "the portable kernels' distances, of the pages read back");
 }
+
+/// Kernels that count the runs of XXH3's loops, each the portable one's.
+struct Striping(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Kernels for Striping {
+    fn name(&self) -> &'static str {
+        "STRIPING"
+    }
+
+    fn xxh3_accumulate(&self, acc: &mut [u64; turborel::hash::xxhash::ACC_NB], stripes: &[turborel::hash::xxhash::Stripe], secret: &[u8]) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Portable.xxh3_accumulate(acc, stripes, secret);
+    }
+}
+
+/// A database of the kernels `Striping` counting in `runs`, its pool
+/// eight pages if `small`, opened in `dir` if one is given, else kept in
+/// memory.
+fn striping(runs: &Arc<std::sync::atomic::AtomicUsize>, dir: Option<&std::path::Path>, small: bool) -> Database {
+    let db = Database::new();
+    db.register_kernels(Box::new(Striping(Arc::clone(runs)))).unwrap();
+    if small {
+        db.set_setting("STORAGE.POOL_BYTES", &turborel::value::Value::Exact(turborel::value::Decimal::new(8 * 8192, 0))).unwrap();
+    }
+    if let Some(dir) = dir {
+        db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
+    }
+    db
+}
+
+/// Fills the table P of 6,000 rows of padded strings, made in `db`.
+fn padded(db: &Database) {
+    db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE P (K INTEGER PRIMARY KEY, S CHARACTER(60))").unwrap();
+    let s = db.session("S");
+    let values: Vec<String> = (0..6000).map(|k| format!("({k}, 'padded {k:05}')")).collect();
+    for chunk in values.chunks(200) {
+        exec(&s, &format!("INSERT INTO P VALUES {}", chunk.join(", "))).unwrap();
+    }
+    exec(&s, "COMMIT WORK").unwrap();
+}
+
+/// Verifies: [DESIGN] RULES.md D460, D3840 the kernels registered run
+/// XXH3's loops of the default checksum, XXH3-64, as a file's pages are
+/// written, as a spilled sort's pages are written while the table's are
+/// all in the pool, as pages missed are read and verified of a pool too
+/// small for the table, and as the pages of a database kept in memory are
+/// written and read of such a pool. The files are
+/// those the built-in function makes, so a database without the kernels
+/// reads them, and one with them reads a file written without.
+#[test]
+fn the_kernels_registered_run_xxh3_checksums() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let scratch = Scratch::new("kernels-xxh3");
+    let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let all = "SELECT K, S FROM P ORDER BY K";
+    let db = striping(&runs, Some(&scratch.dir), false);
+    padded(&db);
+    db.checkpoint().unwrap();
+    assert!(runs.load(Relaxed) > 0, "no page checksummed on the kernels registered");
+    let written = rows(&db.session("S"), all).unwrap();
+    assert_eq!(written.len(), 6000);
+    let before = runs.load(Relaxed);
+    assert_eq!(rows(&db.session("S"), all).unwrap(), written);
+    assert_eq!(runs.load(Relaxed), before, "the table's pages are all in the pool");
+    db.set_setting("MEMORY.WORK_BYTES", &turborel::value::Value::Exact(turborel::value::Decimal::new(64 << 10, 0))).unwrap();
+    let before = runs.load(Relaxed);
+    let sorted = rows(&db.session("S"), "SELECT S FROM P ORDER BY S DESC").unwrap();
+    assert_eq!((sorted.len(), sorted[0].trim_end()), (6000, "padded 05999"));
+    assert!(runs.load(Relaxed) > before, "no spilled page checksummed on the kernels registered");
+    db.close().unwrap();
+    drop(db);
+    let plain = Database::new();
+    plain.open_files(&os(), &scratch.dir, &OpenOptions::default()).unwrap();
+    assert_eq!(rows(&plain.session("S"), all).unwrap(), written, "read without the kernels");
+    plain.close().unwrap();
+    drop(plain);
+    let again = striping(&runs, Some(&scratch.dir), true);
+    let before = runs.load(Relaxed);
+    assert_eq!(rows(&again.session("S"), all).unwrap(), written, "read on the kernels again");
+    assert!(runs.load(Relaxed) > before, "no page missed verified on the kernels registered");
+    drop(again);
+    let kept = striping(&runs, None, true);
+    let before = runs.load(Relaxed);
+    padded(&kept);
+    assert_eq!(rows(&kept.session("S"), all).unwrap(), written, "kept in memory");
+    assert!(runs.load(Relaxed) > before, "no page kept in memory checksummed on the kernels registered");
+}

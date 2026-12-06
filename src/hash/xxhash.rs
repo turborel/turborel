@@ -400,13 +400,43 @@ impl HashFunction for Xxh3Hash {
         size_of::<u64>()
     }
     fn hash_parts(&self, parts: &[&[u8]]) -> Digest {
-        let value = match parts {
-            [one] => xxh3_64(one),
-            _ => parts.iter().fold(Xxh3::new(), |state, part| state.updated(part)).digest64(),
-        };
-        Digest::new(&value.to_be_bytes()).unwrap_or_default()
+        digest64_on(&Scalar, parts)
     }
 }
+
+/// \[DESIGN\] XXH3-64 of `parts`, concatenated, seed 0 and the default
+/// secret, its long inputs' stripes by `stripes`, as `Xxh3Hash` gives its
+/// digest (RULES.md D3840). One part, as a page is checksummed, is hashed
+/// at once, and more are streamed.
+pub fn digest64_on<S: Stripes + ?Sized>(stripes: &S, parts: &[&[u8]]) -> Digest {
+    let value = match parts {
+        [one] => xxh3_64_on(stripes, one, 0),
+        _ => streamed_on(stripes, parts).digest64_on(stripes),
+    };
+    Digest::new(&value.to_be_bytes()).unwrap_or_default()
+}
+
+/// \[DESIGN\] XXH3-128 of `parts`, as `digest64_on`, as `Xxh128Hash`
+/// gives its digest (RULES.md D3840).
+pub fn digest128_on<S: Stripes + ?Sized>(stripes: &S, parts: &[&[u8]]) -> Digest {
+    let value = match parts {
+        [one] => xxh3_128_on(stripes, one, 0),
+        _ => streamed_on(stripes, parts).digest128_on(stripes),
+    };
+    Digest::new(&value.to_be_bytes()).unwrap_or_default()
+}
+
+/// The state of seed 0 with `parts` added in order, by `stripes`.
+fn streamed_on<'a, S: Stripes + ?Sized>(stripes: &S, parts: &[&[u8]]) -> Xxh3<'a> {
+    let mut state = Xxh3::new();
+    for part in parts {
+        state.update_on(stripes, part);
+    }
+    state
+}
+
+/// The name of `Xxh128Hash`, as STORAGE.CHECKSUM names it.
+pub const XXH3_128_NAME: &str = "XXH3_128";
 
 /// \[DESIGN\] XXH3-128, seed 0 and the default secret, as a `HashFunction`.
 /// Its digest is 16 bytes, big-endian, its high half first, xxHash's
@@ -418,17 +448,13 @@ impl HashFunction for Xxh128Hash {
         XXH3_128
     }
     fn name(&self) -> &'static str {
-        "XXH3_128"
+        XXH3_128_NAME
     }
     fn digest_len(&self) -> usize {
         size_of::<u128>()
     }
     fn hash_parts(&self, parts: &[&[u8]]) -> Digest {
-        let value = match parts {
-            [one] => xxh3_128(one),
-            _ => parts.iter().fold(Xxh3::new(), |state, part| state.updated(part)).digest128(),
-        };
-        Digest::new(&value.to_be_bytes()).unwrap_or_default()
+        digest128_on(&Scalar, parts)
     }
 }
 

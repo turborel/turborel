@@ -15,15 +15,25 @@
 //! (`integrity/inserted.rs`). Nor does a table of foreign keys loaded by
 //! column (RULES.md D1235). So nothing reads an index held back before the
 //! load ends.
+//!
+//! An entry held back is made long after its row was written, so the
+//! thread's notes no longer hold its row's leaf. Each row's leaf is read
+//! again as its entry is given, in the rows' order, one leaf after another
+//! through one `Near`, and noted, so the entry's hint is its row's leaf
+//! (RULES.md D500, D3716). The read decodes no column and, outside any
+//! transaction, is noted as no read of the load's.
 
 use std::sync::Arc;
 
 use super::{Indexed, Together};
 use crate::catalog::ConstraintKind::ForeignKey;
 use crate::db::State;
+use crate::engine::tree::hints;
 use crate::error::Result;
+use crate::index::Key;
 use crate::params::Load;
-use crate::txn::{LockMode, Txn};
+use crate::storage::{Near, RowId, TableStorage};
+use crate::txn::{LockMode, NO_TRANSACTION, Txn};
 
 impl Indexed {
     /// Whether a load may hold back its entries. It may of an empty index
@@ -138,19 +148,44 @@ pub(in crate::db) fn end(st: &State, tx: &Txn, load: Option<Load>) -> Result<()>
         return Ok(());
     }
     let _gate = st.tx.gate.enter();
-    if let Some(table) = tx.loading_table()?
-        && let Some(loading) = st.storage_of(&table)?.loading()
-    {
+    let storage = match tx.loading_table()? {
+        Some(table) => Some(Arc::clone(st.storage_of(&table)?)),
+        None => None,
+    };
+    if let Some(loading) = storage.as_ref().and_then(|s| s.loading()) {
         loading.end_load(tx.id);
     }
     tx.end_load(&mut |index, entries| {
+        let mut near = Near::default();
+        let mut hinted = entries.map(|entry: Result<(Key, RowId)>| -> Result<(Key, RowId)> {
+            let (key, id) = entry?;
+            if let Some(storage) = &storage {
+                noted_leaf(&**storage, id, &mut near)?;
+            }
+            Ok((key, id))
+        });
         if index.holds_none() {
-            return index.load(entries, (&st.work, st.load_area()));
+            return index.load(&mut hinted, (&st.work, st.load_area()));
         }
-        for entry in entries {
+        for entry in hinted {
             let (key, id) = entry?;
             index.insert_from(&key, id, false)?;
         }
         Ok(())
     })
+}
+
+/// \[DESIGN\] (RULES.md D3716) Notes the leaf row `id` of `storage` is in,
+/// read through `near` with no column decoded, so the entry made of it
+/// next takes it as its hint. An engine that keeps no leaves notes none.
+///
+/// # Errors
+///
+/// As the read fails.
+fn noted_leaf(storage: &dyn TableStorage, id: RowId, near: &mut Near) -> Result<()> {
+    storage.get_near(NO_TRANSACTION, id, Some(&[]), near)?;
+    if let Some(leaf) = near.leaf() {
+        hints::note(id, leaf);
+    }
+    Ok(())
 }

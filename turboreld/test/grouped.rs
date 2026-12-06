@@ -77,6 +77,8 @@ fn a_program_grows_to_three_and_its_clients_connect_again() {
     client.query("INSERT INTO T VALUES (1), (2)").unwrap();
     client.query("COMMIT WORK").unwrap();
     let members = |n: usize| ports[..n].iter().enumerate().map(|(k, p)| format!("{}=localhost:{p}", k + 1)).collect::<Vec<_>>().join(",");
+    // Its port is let go as it is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[0]);
     let mut owner = connect(&first, "OWNER");
     owner.query(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(2))).unwrap();
     drop(owner.terminate());
@@ -133,6 +135,7 @@ fn a_program_made_a_group_in_place_is_taken_out_and_grows_back() {
     assert!(done_at(&first, "INSERT INTO X.T VALUES (1), (2)") && done_at(&first, "COMMIT WORK"));
     let named = |m: &[(usize, u16)]| m.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect::<Vec<_>>().join(",");
     let two = [(1, ports[0]), (2, ports[1])];
+    turborel_test_support::ports::release(ports[0]);
     let mut owner = connect(&first, "OWNER");
     owner.query(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", named(&two))).unwrap();
     drop(owner.terminate());

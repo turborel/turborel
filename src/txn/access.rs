@@ -10,6 +10,7 @@ use super::{Concurrency, Joined, LockMode, Policy, Reading, TableLock, TxCapabil
 use crate::catalog::{MAX_PARTITION_DEPTH, QualifiedName};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
+use crate::storage::TableStorage;
 
 impl State {
     /// What the engine of `table` does for transactions.
@@ -64,33 +65,40 @@ impl State {
     /// them are applied first, as for any reader of the table (RULES.md
     /// D452).
     pub(crate) fn read_lock_of(&self, tx: &Txn, (table, needed): (&QualifiedName, u64)) -> Result<()> {
-        self.reserved_read(tx, table, needed)?;
-        self.lock_to_read(tx, table, LockMode::Shared)
+        let lock = self.reserved_read(tx, table, needed)?;
+        self.lock_to_read(tx, (table, lock), LockMode::Shared)
     }
 
     /// Takes an update lock (`LockMode::Update`) before reading a table to
     /// write the rows read.
     pub(crate) fn update_lock(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
-        self.reserved_read(tx, table, u64::MAX)?;
-        self.lock_to_read(tx, table, LockMode::Update)
+        let lock = self.reserved_read(tx, table, u64::MAX)?;
+        self.lock_to_read(tx, (table, lock), LockMode::Update)
     }
 
     /// \[DESIGN\] Applies the increments `tx` reserved on any column of
     /// `needed` of `table`, before it reads them. So it reads its own sums
-    /// (RULES.md D452).
-    fn reserved_read(&self, tx: &Txn, table: &QualifiedName, needed: u64) -> Result<()> {
-        let Ok(lock) = self.lock_of(table) else { return Ok(()) };
+    /// (RULES.md D452). It gives the table's lock, if it has one, which the
+    /// read then takes without looking it up again (RULES.md D3710).
+    fn reserved_read(&self, tx: &Txn, table: &QualifiedName, needed: u64) -> Result<Option<&Arc<TableLock>>> {
+        let Ok(lock) = self.lock_of(table) else { return Ok(None) };
         if lock.escrow.any() && lock.escrow.unfolded(tx.id, needed) {
-            return self.materialize(tx, table);
+            self.materialize(tx, table)?;
         }
-        Ok(())
+        Ok(Some(lock))
     }
 
     /// Takes a lock in `mode` before reading a table, if its engine leaves
     /// concurrency to the coordinator. Otherwise the table joins the
-    /// transaction. A partitioned table's partitions are each locked too.
-    fn lock_to_read(&self, tx: &Txn, table: &QualifiedName, mode: LockMode) -> Result<()> {
-        self.lock_tree_to_read(tx, table, (mode, 0))
+    /// transaction. A partitioned table's partitions are each locked too,
+    /// first. The table's lock is `lock`, if it was found already.
+    fn lock_to_read(&self, tx: &Txn, (table, lock): (&QualifiedName, Option<&Arc<TableLock>>), mode: LockMode) -> Result<()> {
+        self.lock_partitions_to_read(tx, table, (mode, 0))?;
+        let lock = match lock {
+            Some(lock) => lock,
+            None => self.lock_of(table)?,
+        };
+        self.lock_one_to_read(tx, (table, lock), mode)
     }
 
     /// `lock_to_read` of `table`, `depth` levels below the table read. Its
@@ -105,33 +113,48 @@ impl State {
         if depth > MAX_PARTITION_DEPTH {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] the tree of {table} is deeper than {MAX_PARTITION_DEPTH}")));
         }
+        self.lock_partitions_to_read(tx, table, (mode, depth))?;
+        self.lock_one_to_read(tx, (table, self.lock_of(table)?), mode)
+    }
+
+    /// The partitions of `table`, `depth` levels below the table read, each
+    /// locked as `lock_tree_to_read` locks it.
+    fn lock_partitions_to_read(&self, tx: &Txn, table: &QualifiedName, (mode, depth): (LockMode, usize)) -> Result<()> {
         // [EXTENSION] A partitioned table's rows are read in its partitions (RULES.md D156).
         for child in self.catalog.partitioning().children(table) {
             self.lock_tree_to_read(tx, &child.table, (mode, depth.saturating_add(1)))?;
         }
-        let lock = self.lock_of(table)?;
+        Ok(())
+    }
+
+    /// The lock of `table` alone, `lock`, taken in `mode`, or the table
+    /// joined. Its storage is looked up once, for what its engine does and
+    /// for the join (RULES.md D3710).
+    fn lock_one_to_read(&self, tx: &Txn, (table, lock): (&QualifiedName, &TableLock), mode: LockMode) -> Result<()> {
         Self::check_damaged(table, lock)?;
         lock.check_generation(table, self.generation_of(table), tx)?;
-        let caps = self.capabilities(table)?;
+        let (name, storage) = self.storage_entry(table)?;
+        let caps = storage.capabilities();
         self.check_isolation(table, caps)?;
         match caps.concurrency {
             Concurrency::Coordinator => self.acquire(tx, table, mode),
-            Concurrency::Engine { .. } => self.join(tx, table),
+            Concurrency::Engine { .. } => Self::join(tx, (name, storage)),
         }
     }
 
-    /// Makes `table` a participant of `tx`, beginning the transaction in its
-    /// engine, unless it is one already. A table joins only once its engine
-    /// has begun the transaction, so commit and rollback never reach an
-    /// engine whose begin failed. The transaction's bookkeeping is not
-    /// locked across the engine's `begin` (RULES.md R-ERR-4).
-    fn join(&self, tx: &Txn, table: &QualifiedName) -> Result<()> {
-        let (name, storage) = self.storage_named(table)?;
-        if tx.state()?.joined.iter().any(|j| j.is(&storage)) {
+    /// Makes the table `name` of `storage` a participant of `tx`, beginning
+    /// the transaction in its engine, unless it is one already. A table
+    /// joins only once its engine has begun the transaction, so commit and
+    /// rollback never reach an engine whose begin failed. The transaction's
+    /// bookkeeping is not locked across the engine's `begin` (RULES.md
+    /// R-ERR-4). The storage is shared with the participant only as it
+    /// joins.
+    fn join(tx: &Txn, (name, storage): (&Arc<QualifiedName>, &Arc<dyn TableStorage>)) -> Result<()> {
+        if tx.state()?.joined.iter().any(|j| j.is(storage)) {
             return Ok(());
         }
         let native = storage.capabilities().undo == Undo::Native;
-        Self::begin_in(tx, &Joined { table: name, storage }, native)
+        Self::begin_in(tx, &Joined { table: Arc::clone(name), storage: Arc::clone(storage) }, native)
     }
 
     /// Begins `tx` in the engine of `joined`, which then joins it. An engine

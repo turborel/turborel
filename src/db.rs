@@ -301,9 +301,9 @@ struct SessionState {
     injected: Option<Arc<crate::physical::Injected>>,
     /// The procedures' bodies it keeps (`db/routines/kept.rs`).
     routines: routines::KeptRoutines,
-    /// What its transactions begin from, while its snapshots give the same
-    /// (`txn/begin.rs`, RULES.md D844).
-    origin: Option<Arc<crate::txn::Origin>>,
+    /// What its transactions begin from, while its snapshots give the same,
+    /// and the last to make the next in (`txn/reuse.rs`, RULES.md D844, D3714).
+    origin: crate::txn::Begins,
 }
 
 /// \[DESIGN\] An application program bound to a `<module>`. It holds an
@@ -360,7 +360,7 @@ pub struct Session {
     conflict: RefCell<Option<String>>,
     /// The instant of the statement running, and the session's time zone
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1], set as it begins.
-    now: Cell<crate::value::datetime::Now>,
+    now: clock::Moment,
     /// The transaction its running call runs on this thread, once it has
     /// one (`db/running.rs`).
     running: RefCell<Option<Arc<Txn>>>,
@@ -454,7 +454,7 @@ impl Session {
             stop: Arc::default(),
             temporaries: temporary::Temporaries::default(),
             conflict: RefCell::new(None),
-            now: Cell::default(),
+            now: clock::Moment::default(),
             triggering: triggers::Triggering::default(),
             nesting: nested::Nesting::default(),
             compile: RefCell::new(None),
@@ -488,7 +488,7 @@ impl Session {
         }
         match self.current_state() {
             Ok(snapshot) => {
-                self.now.set(snapshot.now(&self.own.borrow()));
+                self.now.begin(&snapshot, &self.own.borrow());
                 let millis = |key| u64::try_from(snapshot.settings.integer(key)).unwrap_or(0);
                 self.stop.set_timeout(millis(STATEMENT_TIMEOUT_MS));
                 self.stop.set_lock_timeout(millis(LOCKS_TIMEOUT_MS));
@@ -518,14 +518,14 @@ impl Session {
         }
         let reading = self.mode.get().reading();
         let SessionState { tx, origin, .. } = &mut *inner;
-        Arc::clone(tx.get_or_insert_with(|| Arc::new(st.begin_waiting((wait, reading, Arc::clone(&self.stop)), origin))))
+        Arc::clone(tx.get_or_insert_with(|| st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin)))
     }
 
     /// Take the current transaction, closing every cursor it opened
     /// [X3.135-1986 §4.12, §8.2 GR2, §8.9 GR2].
     fn end_transaction(&self) -> Option<Arc<Txn>> {
         // [ISO/IEC 9075:1992 §14.2 GR1] Its constraint modes were its own.
-        *self.deferral.borrow_mut() = Deferral::default();
+        self.deferral_ended();
         let mut inner = self.inner.borrow_mut();
         for c in inner.cursors.values_mut() {
             c.open = None;
@@ -579,14 +579,12 @@ impl Session {
         // while a column waits for them (RULES.md D922).
         let watched = wrote && st.embedders.watching();
         let tables = ending.as_ref().filter(|_| watched).map_or_else(Vec::new, |tx| tx.written_tables());
-        if let (Some(tx), true) = (ending, self.commit_ended(&ended, committed.get())) {
-            self.db.hold_in_doubt(tx);
-        }
+        self.ended_with(ending, self.commit_ended(&ended, committed.get()));
         self.locators_ended(ended.is_ok() || committed.get());
         self.temporaries_ended(st, id);
         // The transaction has ended. The garbage collected as it ended may leave maintenance due. A transaction that
         // wrote may leave due a checkpoint, a fold of kept totals, embeddings, or a sync of the log its commit did not wait for.
-        self.db.maintain_if_due();
+        self.db.maintain_if_due_in(st);
         if wrote {
             // [DESIGN] The log is counted to its commit's record, and the log itself is not asked (RULES.md D1231).
             self.db.written(&tables, self.stop.served().last_committed());

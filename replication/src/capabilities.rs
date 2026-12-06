@@ -57,10 +57,14 @@ pub const OWNER_RECOVERIES: Capability = Capability { bit: 4, name: "owner recov
 /// D3304). A link without it withholds a frame longer than one piece, as
 /// a reader of a build before it refuses one.
 pub const FRAGMENTS: Capability = Capability { bit: 5, name: "fragments" };
+/// \[DESIGN\] A fetcher's ask that the member it fetches from take a
+/// checkpoint before its next export, as the state served ended before
+/// the fetcher's journal begins (RULES.md D3805).
+pub const ASKED_CHECKPOINTS: Capability = Capability { bit: 6, name: "asked checkpoints" };
 
 /// \[DESIGN\] Every capability this build has, each once, in the order of
 /// their bits.
-pub const KNOWN: [Capability; 6] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES, FRAGMENTS];
+pub const KNOWN: [Capability; 7] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES, FRAGMENTS, ASKED_CHECKPOINTS];
 
 /// \[DESIGN\] The first bytes of the group link's frames. The consensus's
 /// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
@@ -113,6 +117,9 @@ pub mod tags {
     /// staged in its directory, which its node answers and never hands the
     /// consensus (RULES.md D2913).
     pub const OWNER_RECOVERY: u8 = 0xF4;
+    /// \[DESIGN\] A fetcher's ask that the member it fetches from take a
+    /// checkpoint before its next export (RULES.md D3805).
+    pub const CHECKPOINT_WANTED: u8 = 0xF5;
 }
 
 /// \[DESIGN\] The tags of the group link's frames that a newer frame of the
@@ -147,7 +154,8 @@ pub mod tags {
 /// PREPAREOK, since one answering a PREPARE echoes no beat, and would
 /// replace one echoing a COMMIT's, which a primary's reads wait on
 /// (RULES.md D1417). Nor is WHOLEWANTED, as asks for different runs may
-/// wait at once, nor OWNERRECOVERY, nor OFFER, which no queue holds.
+/// wait at once, nor OWNERRECOVERY, nor CHECKPOINTWANTED, nor OFFER, which
+/// no queue holds.
 pub const REPLACEABLE: [u8; 15] = [
     tags::COMMIT,
     tags::START_VIEW_CHANGE,
@@ -200,6 +208,16 @@ pub mod service {
     pub const LIST: u8 = 11;
     /// An object's size.
     pub const SIZE: u8 = 12;
+    /// Make a group new, its log beginning past a position (RULES.md D3601).
+    pub const CREATE_AT: u8 = 13;
+    /// Drop a group, its member and its files (RULES.md D3603).
+    pub const DROP: u8 = 14;
+    /// A follower taking parts, for a while (RULES.md D3740).
+    pub const FOLLOW: u8 = 15;
+    /// The followers heard lately, asked by the writer (RULES.md D3741).
+    pub const FOLLOWERS: u8 = 16;
+    /// Make a range a copy of another as of a point (RULES.md D3730).
+    pub const COPY: u8 = 17;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -222,6 +240,10 @@ pub mod service {
     pub const SIZE_IS: u8 = 0x8A;
     /// A refusal.
     pub const REFUSED: u8 = 0x8B;
+    /// How long since the writer was heard (RULES.md D3742).
+    pub const HEARD: u8 = 0x8C;
+    /// A copy of a range made (RULES.md D3730).
+    pub const COPIED: u8 = 0x8D;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
@@ -247,7 +269,7 @@ const fn gated(tag: u8, name: &'static str, needs: Capability) -> Tag {
 }
 
 /// \[DESIGN\] Every tag of the group's link (TBREPL), each once.
-pub const LINK_TAGS: [Tag; 20] = [
+pub const LINK_TAGS: [Tag; 21] = [
     base(tags::PREPARE, "PREPARE"),
     base(tags::PREPARE_OK, "PREPAREOK"),
     base(tags::COMMIT, "COMMIT"),
@@ -268,6 +290,7 @@ pub const LINK_TAGS: [Tag; 20] = [
     base(tags::ROOM, "ROOM"),
     base(tags::OFFER, "OFFER"),
     gated(tags::OWNER_RECOVERY, "OWNERRECOVERY", OWNER_RECOVERIES),
+    gated(tags::CHECKPOINT_WANTED, "CHECKPOINTWANTED", ASKED_CHECKPOINTS),
 ];
 
 /// \[DESIGN\] Every kind of a part's messages (TBPART), each once, as
@@ -284,7 +307,7 @@ pub const PART_KINDS: [Tag; 7] = [
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
-pub const SERVICE_KINDS: [Tag; 23] = [
+pub const SERVICE_KINDS: [Tag; 30] = [
     base(service::STATUS, "STATUS"),
     base(service::CREATE, "CREATE"),
     base(service::CLAIM, "CLAIM"),
@@ -297,6 +320,11 @@ pub const SERVICE_KINDS: [Tag; 23] = [
     base(service::GET, "GET"),
     base(service::LIST, "LIST"),
     base(service::SIZE, "SIZE"),
+    base(service::CREATE_AT, "CREATEAT"),
+    base(service::DROP, "DROP"),
+    base(service::FOLLOW, "FOLLOW"),
+    base(service::FOLLOWERS, "FOLLOWERS"),
+    base(service::COPY, "COPY"),
     base(service::DONE, "DONE"),
     base(service::STATUS_IS, "STATUSIS"),
     base(service::CLAIMED, "CLAIMED"),
@@ -308,6 +336,8 @@ pub const SERVICE_KINDS: [Tag; 23] = [
     base(service::NAMES, "NAMES"),
     base(service::SIZE_IS, "SIZEIS"),
     base(service::REFUSED, "REFUSED"),
+    base(service::HEARD, "HEARD"),
+    base(service::COPIED, "COPIED"),
 ];
 
 /// \[DESIGN\] A set of capabilities, as a hello carries it, a bit each.

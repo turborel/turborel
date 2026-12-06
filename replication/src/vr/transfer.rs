@@ -9,10 +9,8 @@
 //! holds the log, and the log after that is fetched as before.
 
 use super::frame::{GetState, Message, NeedState, NewState};
-use super::window::Window;
 use super::{Change, Lead, Status, Vr};
 use crate::{Lsn, Output, Record, ReplicaEvent, ReplicaId};
-use std::collections::BTreeMap;
 
 impl Vr {
     /// "To get the state the replica sends a ⟨GETSTATE v, n′, i⟩ message to
@@ -147,30 +145,36 @@ impl Vr {
     }
 
     /// \[EXTENSION\] `Input::Installed`. The database took a state transfer
-    /// whose database holds the log through `at`, so it holds the log
-    /// through it in place of what it held. The log begins again after it,
-    /// before or after where it began. It holds the exporter's `records`
-    /// after it, all committed, which the database is given again, and the
-    /// journal follows. A record in doubt through `at` has an outcome no
-    /// log can tell.
+    /// whose database holds the log through `at`, so the log through it
+    /// goes, and the log after it is kept. It holds the exporter's
+    /// `records` after it, all committed, which the database is given
+    /// again, and the journal follows. A record in doubt through `at` has
+    /// an outcome no log can tell.
     ///
     /// Fetching still, the log after the records is fetched next.
     /// Recovering, the recovery goes on from what is held now
-    /// (`vr/recovery.rs`). Moved on meanwhile, to a view change or a view,
-    /// the log after them is kept, as it may be acknowledged.
+    /// (`vr/recovery.rs`). A primary of its view not yet serving, which
+    /// took the state its database lacked, then has its database given the
+    /// log it took over, and serves.
+    ///
+    /// \[DESIGN\] A replica made again from its journal knows not which of
+    /// its records after `at` are committed, so none is cut, as a view
+    /// change may count on it [VRR §4.2]. The exporter's records, committed,
+    /// replace what differs from them. The rest stays until a NEWSTATE or a
+    /// view change replaces it. A state behind the window would leave the
+    /// records between in neither, and the window cannot begin again before
+    /// where the journal let it go without letting the log after go too
+    /// (RULES.md D3801). The driver gives the database the records before
+    /// the window itself, and tells the state from where the window begins
+    /// (RULES.md D3802). One behind all the same, of a database whose export
+    /// carries no records, leaves the log as it is, and the state is
+    /// fetched again.
     pub(super) fn installed(&mut self, at: u64, records: Vec<Record>, out: &mut Vec<Output>) {
         let fetching = self.status == Status::Transfer;
-        // \[DESIGN\] The log after `at`, if the window reaches it, is kept.
-        // A replica made again from its journal knows not which of its
-        // records are committed, so none is cut, as a view change may count
-        // on it [VRR §4.2]. The exporter's records, committed, replace what
-        // differs from them. The rest stays until a NEWSTATE or a view
-        // change replaces it.
         if at < self.log.first() {
-            self.log = Window::new(at, Vec::new(), BTreeMap::new());
-        } else {
-            self.log.retain_after(at);
+            return self.fetch_behind_window(out);
         }
+        self.log.retain_after(at);
         out.push(Output::Retain { through: Lsn(at) });
         let agree = self.log.agreeing(at, &records);
         let kept = at.saturating_add(u64::try_from(agree).unwrap_or(u64::MAX));
@@ -211,6 +215,24 @@ impl Vr {
             self.get_state(through, out);
         } else {
             self.deliver(out);
+        }
+    }
+
+    /// \[DESIGN\] The database took a state behind this log's window, so
+    /// the records between are in neither (RULES.md D3801). The log is
+    /// kept whole, and the state is fetched again, of the member it came
+    /// from, or as `opened` fetches it, by then of a later checkpoint.
+    fn fetch_behind_window(&mut self, out: &mut Vec<Output>) {
+        if matches!(self.status, Status::Recovering | Status::Leaving | Status::Removed) {
+            return;
+        }
+        let primary = self.primary_of(self.view);
+        let from = self
+            .source
+            .filter(|&source| source != self.me)
+            .or_else(|| if primary == self.me { self.others().into_iter().next() } else { Some(primary) });
+        if let Some(from) = from {
+            self.fetch_state_from(from, out);
         }
     }
 

@@ -501,12 +501,15 @@ impl BufferPool {
         let frame = self.frame(claim.frame)?;
         // [DESIGN] RULES.md D474. The buffer of the page it held is reused.
         let mut content = self.emptied(key, claim)?;
-        if fill == Fill::Read {
-            super::missed(&self.counters.misses);
-            if let Err(e) = self.read_into(key, &mut content) {
-                self.restore_empty(claim.frame, key);
-                return Err(e);
+        match fill {
+            Fill::Read => {
+                super::missed(&self.counters.misses);
+                if let Err(e) = self.read_into(key, &mut content) {
+                    self.restore_empty(claim.frame, key);
+                    return Err(e);
+                }
             }
+            Fill::Empty => content.clear(),
         }
         *frame.latched() = content;
         match fill {
@@ -519,10 +522,12 @@ impl BufferPool {
     }
 
     /// Empties `claim`'s frame, claimed for `key`, and writes back what it
-    /// held if it must. It returns the buffer that held the old page,
-    /// cleared, for the page read into the frame, unless it grew past
-    /// `REUSED_BYTES` (RULES.md D474). If writing back fails, the frame is
-    /// put back as it was and the error returned.
+    /// held if it must. It returns the buffer that held the old page for
+    /// the page read into the frame, unless it grew past `REUSED_BYTES`
+    /// (RULES.md D474). Its bytes are left, as the read overwrites them,
+    /// and only what it lacks of a page is zeroed (RULES.md D3841). If
+    /// writing back fails, the frame is put back as it was and the error
+    /// returned.
     fn emptied(&self, key: Key, claim: Claim) -> Result<Vec<u8>> {
         let frame = self.frame(claim.frame)?;
         let old_content = mem::take(&mut *frame.latched());
@@ -540,9 +545,7 @@ impl BufferPool {
                 map.remove(&old);
             }
         }
-        let mut reused = if old_content.capacity() > REUSED_BYTES { Vec::new() } else { old_content };
-        reused.clear();
-        Ok(reused)
+        Ok(if old_content.capacity() > REUSED_BYTES { Vec::new() } else { old_content })
     }
 
     /// Reads `key` from its file into `content`.

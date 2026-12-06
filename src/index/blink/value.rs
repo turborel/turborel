@@ -3,9 +3,10 @@
 //! hint is four bytes, and 0 for none or for a page past them. Its count
 //! follows, left out for one.
 
-use super::corrupt;
-use crate::engine::tree::hints;
-use crate::error::Result;
+use super::{BLinkIndex, corrupt};
+use crate::engine::tree::{Updated, hints};
+use crate::error::{Code, Result, SqlError};
+use crate::index::Key;
 use crate::storage::RowId;
 
 /// Bytes of an entry's hint, and of its count.
@@ -48,6 +49,82 @@ pub(super) fn hint_for(row: RowId, old: Option<&[u8]>) -> Result<u64> {
     match hints::leaf_of(row) {
         Some(leaf) => Ok(leaf),
         None => old.map_or(Ok(hints::NO_LEAF), hint_of),
+    }
+}
+
+impl BLinkIndex {
+    /// The tree's key of the entry of `row` under `key`; refused if the
+    /// entry would not fit a node.
+    pub(super) fn entry(&self, key: &Key, row: RowId) -> Result<Vec<u8>> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        let most = self.tree.max_key();
+        if entry.len() > most {
+            return Err(SqlError::new(
+                Code::Unsupported,
+                format!(
+                    "[DESIGN] an index entry of {} bytes is longer than the limit of {most} bytes for this database's page size; a database created with a larger STORAGE.PAGE_BYTES holds longer entries",
+                    entry.len()
+                ),
+            ));
+        }
+        Ok(entry)
+    }
+
+    /// \[DESIGN\] (RULES.md D3717) `Index::rehint`. The entry of `row` under
+    /// `key`, if there, takes the leaf noted for the row on this thread as
+    /// its hint, its count kept, written over where it lies, as a value no
+    /// longer is (RULES.md D500). One holding that hint already, or a leaf
+    /// past what four bytes hold, is left as it is. Index entries are not
+    /// logged, and a hint is only a guess, so nothing undoes it.
+    pub(super) fn rehinted(&self, key: &Key, row: RowId) -> Result<()> {
+        let Some(leaf) = hints::leaf_of(row) else { return Ok(()) };
+        self.rehint_entry(&self.entry(key, row)?, leaf, true)
+    }
+
+    /// \[DESIGN\] (RULES.md D3870) After the read of row `row`, whose entry
+    /// under the key of bytes `key` it lent, gives the entry the leaf the
+    /// read was answered in, if the read found its hint stale or none and
+    /// no writer owns the entry's leaf then, else the repair is left to a
+    /// later read (RULES.md D3871). A change that fails leaves the entry as
+    /// it was, a hint being only a guess, so no error is given.
+    pub(super) fn refreshed(&self, key: &[u8], row: RowId) {
+        let Some(leaf) = hints::take_stale(row) else { return };
+        let entry = [key, row.to_be_bytes().as_slice()].concat();
+        let _ = self.rehint_entry(&entry, leaf, false);
+    }
+
+    /// As `refreshed`, of an entry under `key`, encoded only if the read
+    /// found its hint stale.
+    pub(super) fn refreshed_of(&self, key: &Key, row: RowId) {
+        let Some(leaf) = hints::take_stale(row) else { return };
+        let _ = self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf, false));
+    }
+
+    /// The entry whose tree key is `entry`, if there, takes `leaf` as its
+    /// hint, its count kept, written over where it lies under its leaf's
+    /// latch held alone. One holding that hint already, or a leaf past
+    /// what four bytes hold, is left. So is one whose leaf another writer
+    /// owns, unless `wait`, as a repair a read makes is put off rather
+    /// than queued behind a writer (RULES.md D3871).
+    fn rehint_entry(&self, entry: &[u8], leaf: u64, wait: bool) -> Result<()> {
+        if u32::try_from(leaf).is_err() {
+            return Ok(());
+        }
+        let change = |old: Option<&[u8]>, into: &mut Vec<u8>| {
+            let Some(old) = old else { return Ok(Updated::Keep) };
+            if hint_of(old)? == leaf {
+                return Ok(Updated::Keep);
+            }
+            put_value_of(into, count_of(old)?, leaf);
+            Ok(Updated::Put)
+        };
+        if wait {
+            self.tree.update_alone_into(entry, 0, change)?;
+        } else {
+            self.tree.update_alone_if_free(entry, 0, change)?;
+        }
+        Ok(())
     }
 }
 

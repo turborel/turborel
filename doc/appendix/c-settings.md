@@ -23,7 +23,7 @@ The column *Takes effect* says when a change takes effect.
 - From the next transaction.
 - From the next connection the server takes.
 - At the next start, as the server next starts listening, or, for
-  STORAGE.STORE, as the database is next opened.
+  STORAGE.STORE and STORAGE.JOURNAL, as the database is next opened.
 - Only when the database is made.
 
 A setting taken at the next start shows the value it started with in the
@@ -191,6 +191,9 @@ SERVER.LOGIN_EVENTS, which logins the node tells of
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
 | STORAGE.ENCODINGS | (empty) | ENCODINGS, BY COMMAS | at once |  |
 | STORAGE.FENCE_CHECK_MS | 1000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
+| STORAGE.JOURNAL | (empty) | TEXT OF AT MOST 4096 CHARACTERS | at the next start |  |
+| STORAGE.JOURNAL_BYTES | 67108864 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
+| STORAGE.JOURNAL_FLUSH_MS | 1000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | STORAGE.MAX_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | STORAGE.PAGE_BYTES | 8192 | INTEGER FROM 4096 TO 65536 | when the database is made |  |
 | STORAGE.POOL_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
@@ -310,6 +313,9 @@ Each is described in a sentence.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
 - STORAGE.FENCE_CHECK_MS. The milliseconds between two looks of a database on STORAGE.STORE at its space's newest manifest, by which an opener that commits nothing learns that a newer opener claimed the space, and from then on refuses every statement with SQLSTATE TBS01. A change holds from the next look.
+- STORAGE.JOURNAL. The local directory of the journals that acknowledge a commit of a database on STORAGE.STORE once it is synced there, before the store holds it, best a durable volume of its own; the store is brought up to them each STORAGE.JOURNAL_FLUSH_MS or STORAGE.JOURNAL_BYTES, and an opener without the journal is refused with SQLSTATE TBS02. Empty, the default, acknowledges a commit once the store holds it.
+- STORAGE.JOURNAL_BYTES. The bytes a database's journal holds past what STORAGE.STORE holds, at which a flush is asked for before STORAGE.JOURNAL_FLUSH_MS ends. A change holds from the next flush.
+- STORAGE.JOURNAL_FLUSH_MS. The milliseconds between two flushes of a database's journal to STORAGE.STORE, each putting what was written since and one manifest, none if nothing was. A change holds from the next flush.
 - STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, every file in its directory, past which a change or a write growing a spill or staged file is refused with SQLSTATE 53100. Its checkpoints' room is kept within it, and one comes due once the log and side files take a quarter. Each member of a group of replicas tells the others its room, and the primary refuses a change any member lacks room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.
 - STORAGE.PAGE_BYTES. The bytes of a page of the data file, a power of two.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES, or of a database kept in memory the pool its engine and index methods share, made with its first table; a change grows or shrinks the pool at once.
@@ -338,14 +344,24 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | Setting | Default | Values | Takes effect | |
 |---|---|---|---|---|
 | CLUSTER.ADDRESS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| CLUSTER.CERTIFICATES | CLOSED | ONE OF CLOSED, OPEN | at the next start | *node* |
+| CLUSTER.DROP_RANGES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.KEEP_SECONDS | 86400 | INTEGER FROM 1 TO 4294967295 | at the next start | *node* |
 | CLUSTER.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_WAIT_MS | 10000 | INTEGER FROM 10 TO 4294967295 | at the next start | *node* |
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
-| CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
-| CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE | at the next start | *node* |
+| CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.RANGE_KEEP_SECONDS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.RANGE_STORES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE, FOLLOWER | at the next start | *node* |
+| CLUSTER.SEED_ARCHIVE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_BACKUP | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_UNTIL_LSN | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
+| CLUSTER.SEED_UNTIL_POINT | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_UNTIL_TIME | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.STANDBY | OFF | ONE OF ON, OFF | at the next start | *node* |
 | CLUSTER.STORE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | REPLICATION.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
@@ -394,14 +410,24 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
+- CLUSTER.CERTIFICATES. CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.
+- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
-- CLUSTER.LISTEN. The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.
+- CLUSTER.LISTEN. The host and port a log or page node takes links at, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
 - CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
-- CLUSTER.RANGES. The ranges a page node keeps, by commas, or the one range a compute node writes, each a number from 1.
-- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range.
+- CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
+- CLUSTER.RANGE_STORES. The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.
+- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
+- CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
+- CLUSTER.SEED_BACKUP. The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.
+- CLUSTER.SEED_UNTIL_LSN. The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.
+- CLUSTER.SEED_UNTIL_POINT. The restore point a range a page node seeds is recovered to, as turboreld --restore --until-point; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.
+- CLUSTER.SEED_UNTIL_TIME. The instant, YYYY-MM-DD HH:MM:SS of UTC unless it writes its zone, a range a page node seeds is recovered to, as turboreld --restore --until-time; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.
+- CLUSTER.STANDBY. Whether a follower takes its range's writes once the log nodes have not heard the writer for twice their view timeout, ON, fencing that writer and going on from what it replayed, or serves reads alone, OFF.
 - CLUSTER.STORE. The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.
 - REPLICATION.CA. The PEM file of the authorities the members' certificates are verified against, taken again for the links made after a change.
 - REPLICATION.LISTEN. The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.
@@ -445,7 +471,7 @@ Each is described in a sentence.
 - SERVER.TLS_KEY_EXCHANGE. The key exchange groups TLS agrees keys by, by commas, in the order the server prefers them, read as each connection is secured and each link between members is made or taken. MLKEM1024 alone agrees by ML-KEM-1024, as CNSA 2.0 asks.
 - SERVER.TLS_LEAST_VERSION. The least version of TLS a client's connection takes, 1.3 alone or 1.2 too, read as each connection is secured; a replica's links take 1.3 alone whatever it says.
 - SERVER.TRUST_LOCAL. Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).
-- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none.
+- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync or a statement waiting for a lock.
 
 Plug-ins may declare settings of their own, and they are listed alike. A
 plug-in of any kind declares its own under its name, as the column store

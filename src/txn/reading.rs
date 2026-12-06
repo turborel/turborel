@@ -57,6 +57,29 @@ impl Txn {
         joined.iter().try_for_each(|j| j.storage.read_mode(self.id, mode))
     }
 
+    /// Takes a new snapshot if the transaction reads at one for each
+    /// statement and `fresh` says so. This is done as a statement begins,
+    /// and as each statement of a procedure's body does (RULES.md D454).
+    /// One whose snapshot is the durable timestamp still keeps it, as the
+    /// new one would be the same. No commit became durable since, so the
+    /// statement sees what it would have seen, and its participants were
+    /// told it already (RULES.md D3711). The first statement of a
+    /// transaction just begun finds that, unless a commit ended between,
+    /// and so does each statement while no commit ends.
+    ///
+    /// # Errors
+    ///
+    /// A participant's, told of the new snapshot.
+    pub(crate) fn renew_snapshot(&self, fresh: impl FnOnce() -> bool) -> Result<()> {
+        let moved = || self.origin.shared.clock.durable() != self.snapshot();
+        if self.reading == Reading::Statement && self.open.load(Ordering::Acquire) && moved() && fresh() {
+            self.snapshot.store(self.origin.shared.clock.moved(self.id, self.snapshot()), Ordering::SeqCst);
+            self.stop.reads_at(self.id, self.snapshot());
+            self.tell_participants()?;
+        }
+        Ok(())
+    }
+
     /// \[EXTENSION\] Below SERIALIZABLE, makes its reads checked at commit
     /// from now if `on`, and no longer if not. Constraints are checked, and
     /// referential actions run, serializably at every level [ISO/IEC

@@ -28,6 +28,7 @@ use turborel_test_support::replication::configuration;
 use crate::common::options;
 
 mod ended;
+mod waiting;
 
 /// A transport of a group of one. It sends nothing.
 struct Alone([ReplicaId; 1]);
@@ -270,12 +271,12 @@ fn scripted(outputs: Vec<Output>, told: &Arc<Told>) -> Arc<Driver> {
     Driver::new(parts(Box::new(Scripted(outputs)), Arc::new(Stepping), watched(told)))
 }
 
-/// Verifies: [DESIGN] RULES.md D57. The driver carries out its consensus's
-/// outputs as the crate's contract says. A role begun promotes its
-/// database once it holds the log, and an end of it deposes and opens it
-/// again. Events are told. An outcome of a record it did not append, or a
-/// primary whose database lacks the log, fails it (SQLCODE -910), and it
-/// takes nothing after. A frame to a replica its transport does not link
+/// Verifies: [DESIGN] RULES.md D57, D3804. The driver carries out its
+/// consensus's outputs as the crate's contract says. A role begun
+/// promotes its database once it holds the log, and an end of it deposes
+/// and opens it again. Events are told. An outcome of a record it did not
+/// append fails it (SQLCODE -910), and it takes nothing after. A primary
+/// whose database lacks the log waits to serve, the driver going on. A frame to a replica its transport does not link
 /// is dropped. An append while it serves no primary is refused as a
 /// connection lost (SQLSTATE 08006, RULES.md D1491), so its client
 /// connects again.
@@ -305,7 +306,9 @@ fn a_driver_carries_out_its_consensus() {
         &told,
     );
     behind.turn(&standby).unwrap();
-    assert_eq!(behind.turn(&standby).err().map(|e| e.code), Some(Code::Api), "its database lacks the log");
+    behind.turn(&standby).unwrap();
+    assert!(behind.failed().is_none(), "its database lacks the log, so it waits to serve (RULES.md D3804)");
+    assert_eq!(behind.serving(), None);
     let halted = scripted(Vec::new(), &told);
     halted.halt(SqlError::new(Code::Io, "[TOOL] stopped"));
     assert_eq!((halted.serving(), halted.log().sync(Lsn(1_u64)).err().map(|e| e.code)), (None, Some(Code::Io)));

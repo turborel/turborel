@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
+use turborel::backup::seed::RecoveryTarget;
 use turborel::db::{Database, OpenOptions};
 use turborel::diagnostics::Diagnostics;
 use turborel::disk::io::FileSystem;
@@ -17,21 +18,32 @@ use turborel::value::{Decimal, Value};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
+mod apart;
 mod bounded;
 mod certified;
+mod closed;
+mod copied;
 mod early;
 mod follow;
 mod lost;
 mod nodes;
+mod ranges;
+mod restarted;
+mod roled;
+mod seeded;
 mod shown;
 mod simulated;
+mod standby;
 mod storage;
 mod views;
 
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
-use crate::settings::cluster::{LOG_NODES, NODE, RANGES, ROLE};
+use crate::settings::cluster::{
+    CERTIFICATES, DROP_RANGES, LOG_NODES, NODE, OPEN, RANGE_KEEP_SECONDS, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_LSN,
+    SEED_UNTIL_POINT, SEED_UNTIL_TIME,
+};
 use crate::settings::{self, REPLICATION_TLS};
 
 /// `s` as a value, a whole number if it is one and otherwise text.
@@ -39,16 +51,93 @@ fn value(s: &str) -> Value {
     s.parse::<i128>().map_or_else(|_| Value::Char(s.into()), |n| Value::Exact(Decimal::new(n, 0)))
 }
 
-/// A database with the node's settings declared, and `given` set.
+/// A database with the node's settings declared, CLUSTER.CERTIFICATES
+/// OPEN, as the tests of other matters take certificates naming no role
+/// and plain links (RULES.md D3760), and `given` set.
 pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
+    db.set_setting(CERTIFICATES, &Value::Char(OPEN.into())).unwrap();
     for (name, text) in given {
         // A text setting given digits takes them as text.
         db.set_setting(name, &value(text)).or_else(|_| db.set_setting(name, &Value::Char((*text).into()))).unwrap();
     }
     db
+}
+
+/// Verifies: [EXTENSION] RULES.md D3600, D3603, D3606. FOLLOWER is a
+/// role. A page node's configuration takes a seed only with a backup
+/// named, and refuses a range both kept and dropped.
+#[test]
+fn a_follower_seed_and_drop_are_what_the_settings_say() {
+    assert_eq!(role(&configured(&[(ROLE, "FOLLOWER")])), Role::Follower);
+    assert_eq!(super::seed_of(&configured(&[(SEED_ARCHIVE, "dir:/a")])).unwrap(), None);
+    let seed = super::seed_of(&configured(&[(SEED_BACKUP, "dir:/b"), (SEED_ARCHIVE, "dir:/a")])).unwrap().unwrap();
+    assert_eq!((seed.backup.as_str(), seed.archive.as_deref(), &seed.until), ("dir:/b", Some("dir:/a"), &RecoveryTarget::End));
+    let both = configured(&[(RANGES, "1,2"), (DROP_RANGES, "2")]);
+    assert_eq!(super::pages_config(&both).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(super::dropped_ranges(&both).unwrap(), [2]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3733. CLUSTER.RANGE_KEEP_SECONDS names
+/// each range's own keep, spaces apart, none when empty. A part that is no
+/// range from 1, =, and seconds from 1, or a range named twice, is
+/// refused, and a page node's configuration with it.
+#[test]
+fn each_ranges_keep_is_what_the_setting_says() {
+    assert!(super::range_keeps(&configured(&[])).unwrap().is_empty());
+    let keeps = super::range_keeps(&configured(&[(RANGE_KEEP_SECONDS, " 2=3600, 5 = 1 ")])).unwrap();
+    assert_eq!(keeps.into_iter().collect::<Vec<_>>(), [(2, 3600), (5, 1)]);
+    for wrong in ["2", "0=5", "2=0", "x=5", "2=x", "2=1,2=3", "2=4294967296"] {
+        let db = configured(&[(RANGE_KEEP_SECONDS, wrong)]);
+        assert_eq!(super::range_keeps(&db).unwrap_err().code, Code::Api, "{wrong}");
+        assert_eq!(super::pages_config(&db).err().map(|e| e.code), Some(Code::Api), "{wrong}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3730. A copy's directory names a range
+/// when it is a range's path, `range` and a number from 1 beside range 1's
+/// own, and no range otherwise, so that copy is refused as before.
+#[test]
+fn a_copy_names_a_range_by_its_path() {
+    use super::pages_target::copied_range;
+    use std::path::Path;
+    assert_eq!(copied_range(Path::new("/turborel/range7")), Some(7));
+    assert_eq!(copied_range(&super::pages::range_path(1).with_file_name("range12")), Some(12));
+    for other in
+        ["/turborel/range0", "/turborel/range07", "/turborel/copies/monday", "/turborel/range7/x", "/elsewhere/range7", "/turborel/rangex"]
+    {
+        assert_eq!(copied_range(Path::new(other)), None, "{other}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3608. A seed stops where one of
+/// CLUSTER.SEED_UNTIL_TIME, CLUSTER.SEED_UNTIL_LSN and
+/// CLUSTER.SEED_UNTIL_POINT says, read as `turboreld --restore` reads
+/// `--until-time`, `--until-lsn` and `--until-point`: a time of UTC unless
+/// it writes its zone, a position, and a point's name in capitals. Two
+/// set, a time that is no timestamp, or a time or a point with no archive
+/// is refused.
+#[test]
+fn a_seed_stops_where_its_settings_say() {
+    let until = |given: &[(&str, &str)]| {
+        let mut all = vec![(SEED_BACKUP, "dir:/b"), (SEED_ARCHIVE, "dir:/a")];
+        all.extend_from_slice(given);
+        super::seed_of(&configured(&all)).map(|seed| seed.map(|seed| seed.until))
+    };
+    let noon = 1_767_268_800_000_000_i64;
+    assert_eq!(until(&[(SEED_UNTIL_TIME, "2026-01-01 12:00:00")]).unwrap(), Some(RecoveryTarget::Time(noon)));
+    assert_eq!(until(&[(SEED_UNTIL_TIME, "2026-01-01 13:00:00+01:00")]).unwrap(), Some(RecoveryTarget::Time(noon)));
+    assert_eq!(until(&[(SEED_UNTIL_LSN, "42")]).unwrap(), Some(RecoveryTarget::Position(Lsn(42))));
+    assert_eq!(until(&[(SEED_UNTIL_POINT, "before_load")]).unwrap(), Some(RecoveryTarget::Point("BEFORE_LOAD".into())));
+    let refused = |result: turborel::error::Result<Option<RecoveryTarget>>| result.err().map(|e| e.code);
+    assert_eq!(refused(until(&[(SEED_UNTIL_LSN, "42"), (SEED_UNTIL_POINT, "p")])), Some(Code::Api), "two set");
+    assert_eq!(refused(until(&[(SEED_UNTIL_TIME, "noon")])), Some(Code::Api), "no timestamp");
+    let no_archive = configured(&[(SEED_BACKUP, "dir:/b"), (SEED_UNTIL_POINT, "p")]);
+    assert_eq!(super::seed_of(&no_archive).err().map(|e| e.code), Some(Code::Api), "a point with no archive");
+    let lsn_alone = configured(&[(SEED_BACKUP, "dir:/b"), (SEED_UNTIL_LSN, "7")]);
+    assert_eq!(super::seed_of(&lsn_alone).unwrap().map(|seed| seed.until), Some(RecoveryTarget::Position(Lsn(7))));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3104. CLUSTER.ROLE gives the node its

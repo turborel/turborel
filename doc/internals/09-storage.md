@@ -244,6 +244,9 @@ framed (D3490). The blocks of granules written together lie end to end,
 so a page written back again is one write. Blocks are checked when a side file is
 opened after a crash. While the database runs they are read back with no
 second check, since the page they hold checks itself where it is read.
+A read looks each granule up once, and reads the blocks of a page's
+granules lying end to end with one read, so a page missed while its
+granules wait in a side file costs one system call (D3842).
 
 So the log reaches the disk before the data it explains with no log
 position on any page. Eviction writes only to a side file, and 8.8 gives
@@ -301,7 +304,10 @@ Every block and page is checked by a `HashFunction` whose id the
 header names (D30, D460). A digest is bytes in a fixed order, never a
 native integer, so a file checked on one machine verifies on any other.
 Fast checksums are built in, and cryptographic and keyed ones come as
-plug-ins (D26). A keyed function names its key beside each digest, so a
+plug-ins (D26). The built-in ones run their loops on the kernels a
+database registers, the processor's vector or checksum instructions
+where it has them, with every digest unchanged, so a file checked one
+way verifies the other (D572, D3840). A keyed function names its key beside each digest, so a
 file stays readable while the key changes. A keyed digest shows who
 wrote a page, but not that it is the latest one written there (D26).
 
@@ -418,7 +424,7 @@ space's state, one per database directory, is its newest manifest
 (D1532). A sync puts the chunks written and then the next manifest, the
 one commit point, so a commit is durable in the store before it is
 acknowledged and a database whose local disk is lost is recovered from
-the store alone (D1533).
+the store alone (D1533), unless a journal acknowledges it, as below.
 
 A file of more leaves than its manifest holds is named through a root,
 and a root names at most 1,024 leaves or nodes, a file of more having
@@ -466,6 +472,25 @@ no walk of the store (D2532). After an opening, a job walks the space
 once in the background to make the first count, and a sweep's count
 made meanwhile supersedes it (D2533).
 
+A local journal may acknowledge a space's commits instead, a file log
+of the core (8.1) in the directory STORAGE.JOURNAL names, locked by its
+opener's process and taken over by a newer claim within it (D3592,
+D3595). A sync appends the space's names, when they change, and
+the file's chunks written since its last record, under the file's
+syncing turn so no put moves them, and syncs the journal. A flush, on a
+job of its own each period or once the journal holds a bound past the
+store, takes the journal's end, settles each file changed as a sync
+does but for the manifest, and puts one manifest that names the journal
+and that end, which a reader must know the store's feature
+`STORE_JOURNALED` to read. Records after the end are replayed by the
+next claim, and those before it hold nothing the settling missed. A
+claim without the journal its newest manifest names is refused before
+it puts anything, so it fences no one (D3593). Only the operator gives a
+journal up, by its id (D3594). A commit to the journal puts nothing, so
+a holder learns a claim taken at its next flush or look, and a close
+ends the journal with a manifest naming none (D3595). The periods'
+defaults are derived (D3596).
+
 A restore stages its files and renames the directory (9.2), but a store
 renames nothing, so a restore into one makes the database in its space
 in place (D3591). It marks the space first, and a claim of a marked
@@ -478,7 +503,7 @@ closed, and the next restore removes a space a crash left marked.
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720, D2721 and D3591, and rules R-ERR-4 and R-SAFE-1,
+  D1645, D2532, D2533, D2720, D2721, D3591 and D3592 to D3596, and rules R-ERR-4 and R-SAFE-1,
   in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.

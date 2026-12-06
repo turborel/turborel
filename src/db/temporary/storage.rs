@@ -280,11 +280,6 @@ fn same_index(a: &IndexDesc, b: &IndexDesc) -> bool {
     a.same_parts(b) && a.method == b.method && a.unique == b.unique
 }
 
-/// The rows of an instance whose rows are not made, which are none.
-fn no_rows() -> Rows {
-    Box::new(std::iter::empty())
-}
-
 impl TableStorage for Rows_ {
     fn insert(&self, tx: TxId, row: Row) -> Result<RowId> {
         self.write(tx)?.insert(tx, row)
@@ -308,10 +303,10 @@ impl TableStorage for Rows_ {
         self.made().map_or(Ok(None), |rows| rows.get(tx, id))
     }
     fn scan(self: Arc<Self>, tx: TxId, columns: &[usize]) -> Rows {
-        self.made().map_or_else(no_rows, |rows| rows.scan(tx, columns))
+        self.made().map_or_else(|| -> Rows { Box::new(std::iter::empty()) }, |rows| rows.scan(tx, columns))
     }
     fn scan_where(self: Arc<Self>, tx: TxId, columns: &[usize], condition: &Conjunction) -> Rows {
-        self.made().map_or_else(no_rows, |rows| rows.scan_where(tx, columns, condition))
+        self.made().map_or_else(|| -> Rows { Box::new(std::iter::empty()) }, |rows| rows.scan_where(tx, columns, condition))
     }
     fn row_count(&self) -> usize {
         self.made().map_or(0, |rows| rows.row_count())
@@ -336,6 +331,10 @@ impl TableStorage for Rows_ {
     }
     fn analyze(&self) -> Result<()> {
         self.made().map_or(Ok(()), |rows| rows.analyze())
+    }
+    /// Its rows' engine's, none before they are made (RULES.md D3719).
+    fn activity(&self) -> crate::storage::EngineCounts {
+        self.made().map_or_else(crate::storage::EngineCounts::default, |rows| rows.activity())
     }
     fn capabilities(&self) -> TxCapabilities {
         SCRATCH

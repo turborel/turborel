@@ -55,12 +55,14 @@ impl Watching {
     /// `rows` more rows done, at the end of a batch.
     pub(crate) fn add(&self, rows: u64) {
         self.rows.add(rows);
+        #[cfg(feature = "test-hooks")]
         self.paced_now();
     }
 
-    /// Runs its pace, if it has one, under `test-hooks` alone.
+    /// Runs its pace, if it has one. It is built under `test-hooks` alone,
+    /// as only a test sets a pace.
+    #[cfg(feature = "test-hooks")]
     fn paced_now(&self) {
-        #[cfg(feature = "test-hooks")]
         if let Some(pace) = &self.pace {
             pace();
         }
@@ -75,6 +77,7 @@ impl Watching {
     /// told no count.
     pub(crate) fn member_counted(&self, member: u64, rows: Option<u64>) {
         self.members.noted(member, rows);
+        #[cfg(feature = "test-hooks")]
         self.paced_now();
     }
 

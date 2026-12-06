@@ -74,6 +74,31 @@ The session that inserted the row was dropped at the end of its
 statement's line, its transaction committed as SESSION.COMMIT_AT_END
 says ([Appendix C](../appendix/c-settings.md)), so the row was kept.
 
+A write or sync of the log that fails, as on a full disk, stops the
+database's changes until it is opened again
+([Opened again after a full disk](../operator/03-databases.md#opened-again-after-a-full-disk)).
+`reopen_if_stopped` opens it again in place then, the same handle, if
+its directory has room, and tells whether it did. Sessions begun before
+are refused from then on. `reopen_when_stopped` has the database's job
+`turborel-reopen` do so each time, as the server does, run as
+JOBS.POLICY says. `close` closes a database whose log failed as a crash
+leaves it, with no checkpoint, and `close_without_checkpoint` closes any
+so. Either gives the directory up.
+
+```rust
+use turborel::db::Database;
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let dir = std::env::temp_dir().join(format!("turborel-manual-reopen-{}", std::process::id()));
+    let db = Database::open(&dir)?;
+    db.reopen_when_stopped()?;
+    assert!(!db.reopen_if_stopped()?, "its changes go on, so it is left as it is");
+    db.close()?;
+    std::fs::remove_dir_all(&dir).ok();
+    Ok(())
+}
+```
+
 ## Sessions
 
 `Database::schema` runs a `<schema definition>` unchecked, as the
@@ -107,6 +132,20 @@ commits with its statement.
 
 A session is used by one thread at a time, and may move to another
 between calls. Each thread of a program has its own sessions.
+
+A commit whose record the log syncs waits for that sync, its locks
+already released, and a statement that wants a lock another transaction
+holds waits for it. Neither runs anything meanwhile. A program that
+bounds how many of its threads run statements at once, as a server
+bounds its workers, may count such a thread out for the wait. It sets on
+the thread a `turborel::threads::LongWait`, two functions the thread
+calls with the wait's kind, `WaitKind::Sync` or `WaitKind::Lock`, as the
+wait begins and as it ends, by `turborel::threads::set_long_wait`, which
+gives back what was set before. The first must not block, and the second
+may. A thread with none set calls nothing. The server gives a worker up
+so, so more commits share each sync and a transaction others wait for
+always gets a worker to end
+([Connections](../operator/06-network.md)).
 
 `Database::set_owner` makes a user the database's owner, unchecked, as
 the program holding the database may. `Session::set_owner` does it as

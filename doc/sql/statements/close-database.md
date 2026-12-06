@@ -27,7 +27,11 @@ turborel: SQLCODE -919 (SQLSTATE 08006): the server's operator ended the connect
 ```
 
 Once every one has ended, the database is closed, cleanly, as a server
-stopping closes its own. The other databases, and the default, are
+stopping closes its own. One whose log failed, as on a full disk, is
+closed as a crash leaves it, and recovers as it is opened again. Either
+way its directory's lock is let go by the time CLOSE DATABASE returns,
+and so it is too when the close fails, the database then shown FAILED
+with why. The other databases, and the default, are
 served throughout. CLOSE DATABASE returns once the database is closed.
 
 A database the default's setting SERVER.DATABASES lists stays listed,

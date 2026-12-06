@@ -15,8 +15,11 @@ use turborel_test_support::client::{done, rows};
 #[cfg(unix)]
 use turborel_test_support::server::Raw;
 
-/// The configuration of `line`, a server's.
+/// The configuration of `line`, a server's, about to be started. The port
+/// of the member it names, if any, is let go for it to listen on
+/// (`release_own`).
 pub(crate) fn config(line: &[String]) -> Config {
+    crate::replication::release_own(line);
     match turboreld::parse(line).unwrap() {
         Command::Serve(config) => config,
         Command::Help
@@ -24,6 +27,7 @@ pub(crate) fn config(line: &[String]) -> Config {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::DiscardJournal(..)
         | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {

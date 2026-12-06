@@ -5,7 +5,9 @@
 //! none. On a replica that waits until it serves as primary, but for the
 //! node's own settings, which every member sets at once (RULES.md D3320). A database opened as
 //! itself by a server may be made a group of one in place, its node then
-//! kept until the server stops (RULES.md D2930, `Grown`).
+//! kept until the server stops (RULES.md D2930, `Grown`). One opened as
+//! itself by a server is opened again in place once its log fails, as a
+//! full disk fails it (RULES.md D3820).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -137,8 +139,13 @@ pub(crate) fn before_open(name: &str) -> bool {
 }
 
 /// Whether the setting `name` of `db` is read as a database is created or
-/// opened, and so set before it is.
+/// opened, and so set before it is. Every CLUSTER setting is, as a node
+/// starts as it opens, those a page node takes while it runs too (RULES.md
+/// D3602).
 pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
+    if name.trim().get(..8).is_some_and(|head| head.eq_ignore_ascii_case("CLUSTER.")) {
+        return true;
+    }
     let settings = db.settings().unwrap_or_default();
     settings
         .iter()
@@ -182,6 +189,8 @@ pub(crate) fn opened(
     };
     let Some(prepared) = replication::prepare(db, dir, new_group).map_err(failed)? else {
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
+        // [DESIGN] RULES.md D3820. Opened again in place once its log failed.
+        db.reopen_when_stopped().map_err(failed)?;
         offer_grouping(db, dir, runtime.handle(), (&grown, &retaken.members, ""))?;
         return Ok((Node::default(), grown));
     };
@@ -193,7 +202,8 @@ pub(crate) fn opened(
 /// \[EXTENSION\] Opens `db` as the node of a cluster its settings name
 /// (RULES.md D3104). A log or page node's own database is opened from
 /// `dir` as itself, and its node started on `runtime`. A compute node's
-/// database is the range's, opened by its node, `dir` unused.
+/// database is the range's, opened by its node, `dir` unused, and so is a
+/// follower's (RULES.md D3606).
 ///
 /// # Errors
 ///
@@ -201,14 +211,16 @@ pub(crate) fn opened(
 fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Node, String> {
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     let role = cluster::role(db);
-    if role != Role::Compute {
+    let ranged = matches!(role, Role::Compute | Role::Follower);
+    if !ranged {
         let fs = db.file_system().map_err(failed)?;
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
     }
     let Some(runtime) = runtime else {
-        if role == Role::Compute {
+        if ranged {
             return Err(
-                "the database is a compute node's: it is managed through the node, by SQL, not by a command on its directory".into()
+                "the database is a compute node's or a follower's: it is managed through the node, by SQL, not by a command on its directory"
+                    .into(),
             );
         }
         return Ok(Node::default());
