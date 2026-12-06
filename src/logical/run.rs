@@ -53,7 +53,7 @@ fn made_of(e: &Expr, depth: usize) -> bool {
 pub fn raises_of_no_row(c: &Cond) -> bool {
     let mut conjuncts = Vec::new();
     split_and(c.clone(), &mut conjuncts);
-    conjuncts.iter().all(|c| !c.can_raise() || compared_with_run(c))
+    conjuncts.iter().all(|each| !each.can_raise() || compared_with_run(each))
 }
 
 /// Whether `c` compares an operand that cannot raise with a run-time
