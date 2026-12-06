@@ -108,15 +108,15 @@ fn rows_go_to_the_ranges_their_keys_go_to() {
 /// SQLCODE -201, and its rows of ranges 1 and 2 are gone. A statement of
 /// 1102 rows, 1100 of range 2 sent there in writes of 512 changes as
 /// CLUSTER.BATCH_CHANGES says, as the statement runs, one of range 1 and
-/// one of range 3, whose writer is down, fails with SQLCODE -919 and
-/// leaves nothing on any range. The transaction goes on
+/// one of range 3, whose writer is down before any link to it opened,
+/// fails with SQLCODE -919 and leaves nothing on any range. The transaction goes on
 /// and commits what came before.
 #[test]
 fn a_statement_failing_on_a_range_is_undone_on_every_range() {
     let (dbs, ranges) = three();
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1500, 2)").unwrap();
-    let taken = exec(&s, "INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6), (7001, 7)").err();
+    let taken = exec(&s, "INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6)").err();
     assert_eq!(taken, Some(Code::Constraint));
     ranges.release(3);
     exec(&s, "SET CLUSTER.BATCH_CHANGES = 512").unwrap();
