@@ -456,8 +456,8 @@ at once and holds the others until the node writes the log, by the wait
 a replica's program runs until it serves as primary. A standby writes
 once it takes the range, and a follower that only reads never does, so
 until then its database holds the values the range committed. A reload
-leaves the database's settings of any database its group holds as the
-log holds them.
+takes the node's settings alone, so it leaves the database's as the log
+holds them (D4103).
 
 ## 14.11 Copies of a range and each range's keep
 

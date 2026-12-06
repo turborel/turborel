@@ -1591,6 +1591,12 @@ as the core of its verification approach (§8).
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
+| D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
+| D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
+| D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4103 | Every setting of where and how the server takes its connections is the node's, so none rides a database's log to another node |
+| D4104 | A node takes no node's setting from a log or an image, so a value an older build logged is left as the node gives it |
+| D4105 | The files `tls init` writes are the server's TLS by default as the node starts |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -4450,9 +4456,12 @@ options. Settings that wait for a restart show STARTED_VALUE and
 IS_PENDING in INFORMATION_SCHEMA.SETTINGS.
 
 A node setting (`Definition::node`, D57) belongs to one node. It is never
-logged or put in an image, since replicas share those. No built-in
-setting is one apart from replication's own, and adding one is a
-decision of its own.
+logged or put in an image, since replicas share those, and a value of one
+met in either is left as the node gives it (D4104). The built-in ones are
+replication's, the cluster's, the memory limit, the hold and the
+operator's bounds, the host plug-ins', and those of where and how the
+server takes its connections (D4103). Adding one is a decision of its
+own.
 
 The config file is a source of database values as a server starts, as
 `turboreld --set` is (D42). It is a subset of TOML 1.0, read by
@@ -40525,10 +40534,10 @@ serves, and `--set` still wins. A setting the file names is set to its
 value. A setting of the node's that the file no longer names goes back to
 its default, as a restart would leave it, so STORAGE.MAX_BYTES removed
 from the file is 0 again. A setting logged with the database that the
-file does not name keeps the value SQL gave it, as a start would, so
-SERVER.TLS_CLIENT_CA set by SQL is not lost to a file that never named
-it. On a group SERVER.TLS_CLIENT_CA is logged, so a node's file setting
-it changes it for the group as SET DATABASE would.
+file does not name keeps the value SQL gave it, as a start would.
+SERVER.TLS_CLIENT_CA is the node's (D4103), so one the file no longer
+names goes back to its default as well, and a file setting it changes it
+for that node alone.
 
 #### D3008. A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back
 
@@ -42958,9 +42967,10 @@ of the database's own and a server certificate it signs, of
 for the years `--valid-years` gives, two by default (D3927), from the
 day (to the 28th of the month, so a 29th of February made into a common
 year still exists). It writes PATH/tls/ca.pem,
-chain.pem and key.pem, the key readable by its owner alone on Unix, and
-sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
-kept with the database as any setting. A client trusting `ca.pem`
+chain.pem and key.pem, the key readable by its owner alone on Unix. The
+server takes them as it starts, SERVER.TLS ON with SERVER.TLS_CERTIFICATE
+and SERVER.TLS_KEY naming them, by default, as the files are the node's
+own and so are those settings (D4105). A client trusting `ca.pem`
 (`--tls`, `tls_roots`) then verifies the server by the default, by name
 or by address, from its first connection, as the README's quick start
 does.
@@ -43604,10 +43614,9 @@ The node's settings are set at once (D3320). The database's wait for
 the node to write the log (`users::once_serving`), which a replica does
 once it serves as primary and a standby once it takes the range
 (D3743), and a plain follower never does. Until then the range's
-committed values hold. A SIGHUP leaves the database's settings of a
-database its group holds as they are (`Database::held_by_its_group`),
-on a backup as on a follower, so a reload refuses nothing and tells no
-failure, and a SIGHUP after the node writes the log takes them. The
+committed values hold. A SIGHUP takes again the node's settings alone
+(D4103), so on a backup as on a follower a reload refuses nothing and
+tells no failure. The
 test starts a follower and a standby with a database's setting at
 start and in the file and a node's setting beside them, shows the
 writer's values and the node's, reloads the follower, kills the writer
@@ -48343,6 +48352,79 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
+
+#### D4103. Every setting of where and how the server takes its connections is the node's, so none rides a database's log to another node
+
+A database's settings are logged and kept in its images, and every node
+that follows the database replays them (D36, D57). The server's settings
+were the database's, so SERVER.PORT set on a range's writer was logged
+and replayed on the range's standby, whose server then could not listen,
+the port being the writer's. A member fetching its primary's database,
+or a database restored from a backup, took the primary's certificate and
+key paths in the same way, which name files of another machine. A value
+that names the node's own address or files, or says how its transport
+carries a client, is the node's and nothing another node may take.
+
+So SERVER.HOST, PORT, SOCKET, TLS, TLS_CERTIFICATE, TLS_KEY,
+TLS_CLIENT_CA, TLS_LEAST_VERSION, TLS_KEY_EXCHANGE, SCRAM_WITHOUT_TLS,
+TRUST_LOCAL, KEEPALIVE_IDLE_MS, KEEPALIVE_INTERVAL_MS, KEEPALIVE_PROBES
+and COMPRESSION_MIN_BYTES are node settings (`Definition::node`), beside
+LOGIN_EVENTS, REPLICATION's and CLUSTER's, which were already. The
+server's limits and waits, its workers, connections, statements,
+messages, batches and timeouts, stay the database's, as they bound what
+the database allows a client wherever it is served, and so does
+PASSWORD_ITERATIONS, as the verifiers it makes are logged. Each node
+setting is given as the node starts, by `--set` or the configuration
+file. SET DATABASE changes it for the running node alone, and a backup
+and a follower set it at once (D3320). Every setting SIGHUP takes again
+is the node's, the client CA among them, so a reload sets it on a backup
+or a follower too, and one the file no longer names goes back to its
+default (D3007). The SIGHUP's check of a database its group holds, which
+the client CA alone needed (D4070), is gone, and a test holds that each
+setting a reload takes is the node's.
+
+Rejected. Making every SERVER setting the node's. A limit is a rule of
+the database's that its owner sets once for the group, and a backup that
+serves after a failover must keep it.
+
+The tests are `cluster/tests/closed.rs`, whose writer and standby each
+set SERVER.PORT on their own node, `server/test/settings.rs`,
+`server/test/operator_replicated.rs`, where the primary's client CA
+stays its own, `turboreld/test/cluster/followed.rs` and
+`turboreld/src/held.rs`.
+
+#### D4104. A node takes no node's setting from a log or an image, so a value an older build logged is left as the node gives it
+
+A node setting is never logged (D57), but a build before D4103 logged the
+settings it then took for the database's, and such a log or image is
+read by every later build that opens the database or follows it. Replay
+of a setting's change (`replay_definition`), which recovery and a
+follower share, and the install of an image's settings (`install_settings`)
+both set the value through `Settings::replayed`, which leaves a node
+setting as it is. A value replayed before its setting is declared waits
+for the declaration, and a node setting's declaration drops it. So the
+value given at start stands, or the default where none is given, and the
+database's own settings in the same log hold as before. The test
+(`test/integration/settings.rs`) logs a setting as an older build would,
+in the log and in an image, then opens the database with the setting
+declared as the node's, given and not given, and before it is declared.
+
+#### D4105. The files `tls init` writes are the server's TLS by default as the node starts
+
+`tls init` set SERVER.TLS ON and SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY
+to its files, kept with the database (D3215). They are the node's
+(D4103), so nothing logged keeps them from one start to the next. The
+files are the node's too (D3510), in the database's directory `tls`, so
+the program reads them there. As a database kept in a directory is
+opened, if `tls/chain.pem` and `tls/key.pem` are both there, the two
+settings are given them as defaults kept nowhere, and SERVER.TLS ON as
+its default (`certificates::taken`). A value `--set` or the
+configuration file gives stands over each, as over any default. A
+backup, a restore and a member fetching the database take no `tls/`, so
+none of them serves by another node's certificate. `tls init` itself
+sets nothing. The test (`turboreld/test/subcommands.rs`) makes the
+certificates and serves the database with no TLS setting given, and a
+client verifies the server by them.
 
 ## 2. Project layout
 

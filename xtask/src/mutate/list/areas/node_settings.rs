@@ -3,9 +3,13 @@
 //! node's settings of the default's file, or of a database served beside
 //! it, deferred until the member serves as primary, as every other is. A
 //! follower's database settings set at start, a standby's never logged, and
-//! a reload setting the database's while its group holds it. Of the core,
-//! the node's values not carried over a reopen in place, or only those set,
-//! so a value put back to its default since returns.
+//! The settings of where and how the server takes connections not the
+//! node's, so one rides the log to another node, and the files `tls init`
+//! wrote not taken as the node starts (RULES.md D4103, D4105). Of the
+//! core, the node's values not carried over a reopen in place, or only
+//! those set, so a value put back to its default since returns, and a
+//! node's value an older build logged taken from the log or an image
+//! (D4104).
 
 use super::super::{Mutation, Package};
 
@@ -19,7 +23,13 @@ const REOPEN: &str = "src/db/standby/reopen.rs";
 /// settings.
 const FOLLOWED: &str = "cluster::followed::a_follower_and_a_standby_leave_the_databases_settings_to_the_log";
 /// The program's test of a reload while the group holds the database.
-const RELOADED: &str = "held::tests::a_reload_leaves_a_followers_database_settings_to_its_log";
+const RELOADED: &str = "held::tests::a_reload_takes_a_followers_node_settings";
+/// The program's test that every setting a reload takes is the node's.
+const RETAKEN: &str = "held::tests::every_setting_a_reload_takes_is_the_nodes";
+/// The core's test of a node's value an older build logged.
+const LOGGED: &str = "settings::a_node_setting_an_older_build_logged_is_the_nodes_own";
+/// The server's test of a standby that took its range, its port set.
+const STANDBY: &str = "cluster::tests::closed::a_standby_that_took_its_range_serves_a_client_naming_it";
 /// The values carried over.
 const CARRIED: &str = "src/settings/node.rs";
 /// The core's test of a deposition.
@@ -30,7 +40,7 @@ const TRANSFERRED: &str = "node_settings_kept::a_state_transfer_keeps_the_nodes_
 const REGROUPED: &str = "node_settings_kept::a_regroup_keeps_the_nodes_settings";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const NODE_SETTINGS: [Mutation; 7] = [
+pub const NODE_SETTINGS: [Mutation; 11] = [
     Mutation {
         name: "node-settings-deferred",
         package: Package::Turboreld,
@@ -72,14 +82,54 @@ pub const NODE_SETTINGS: [Mutation; 7] = [
         unit: &[],
     },
     Mutation {
-        name: "reload-sets-held",
+        name: "server-port-logged",
+        package: Package::Server,
+        breaks: "SERVER.PORT, HOST and SOCKET are the database's, so a writer's port rides the range's log to a standby (RULES.md D4103)",
+        file: "server/src/settings.rs",
+        original: "    Definition { seen_by: SeenBy::Owner, ..node(name, kind, default, doc) }",
+        replacement: "    Definition { seen_by: SeenBy::Owner, ..setting(name, kind, default, Effect::Start, doc) }",
+        integration: &["settings::the_servers_settings_are_the_databases"],
+        unit: &[STANDBY],
+    },
+    Mutation {
+        name: "tls-file-logged",
         package: Package::Turboreld,
-        breaks: "a reload sets the database's settings of a follower or backup, refused and told at each SIGHUP (RULES.md D4070)",
-        file: "turboreld/src/held.rs",
-        original: "own.filter(|h| !held || crate::of_the_node(&self.db, h));",
-        replacement: "own.filter(|h| !held || !h.is_empty());",
+        breaks: "the files of TLS are the database's, so a reload refuses the client CA on a follower and a writer's reaches it (RULES.md D4103)",
+        file: "server/src/settings.rs",
+        original: "    Definition { seen_by: SeenBy::Operator, ..own(file) }",
+        replacement: "    Definition { seen_by: SeenBy::Operator, ..file }",
         integration: &[FOLLOWED],
-        unit: &[RELOADED],
+        unit: &[RELOADED, RETAKEN],
+    },
+    Mutation {
+        name: "tls-init-not-taken",
+        package: Package::Turboreld,
+        breaks: "a server over a database `tls init` certified starts without TLS, its files taken by nothing (RULES.md D4105)",
+        file: "turboreld/src/certificates.rs",
+        original: "    if !(chain.is_file() && key.is_file()) {",
+        replacement: "    if !(chain.is_file() && key.is_file()) || chain.exists() {",
+        integration: &["subcommands::tls_init_lets_the_first_connection_verify_the_server"],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-setting-replayed",
+        package: Package::Core,
+        breaks: "a node's value an older build logged is replayed from the log or taken from an image over the node's own (RULES.md D4104)",
+        file: CARRIED,
+        original: "        if self.key(name).and_then(|key| self.definition(key)).is_some_and(|d| d.node) {",
+        replacement: "        if self.key(name).and_then(|key| self.definition(key)).is_some_and(|d| d.node && d.name.is_empty()) {",
+        integration: &[LOGGED],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-setting-pending-kept",
+        package: Package::Core,
+        breaks: "a node's value an older build logged, replayed before its setting is declared, is taken as it is declared (RULES.md D4104)",
+        file: "src/settings.rs",
+        original: "        let earlier = earlier.filter(|_| !definition.node);\n",
+        replacement: "",
+        integration: &[LOGGED],
+        unit: &[],
     },
     Mutation {
         name: "node-settings-not-carried",

@@ -222,6 +222,14 @@ fn node(name: &str, kind: Kind, default: Value, doc: &str) -> Definition {
     Definition { node: true, effect: Effect::Start, ..setting(name, kind, default, Effect::Start, doc) }
 }
 
+/// \[EXTENSION\] `definition` made the node's, as a setting of where and
+/// how the server takes its connections is (RULES.md D4103). Its value
+/// names this node's own address or files, or how its transport carries a
+/// client, so it never rides a database's log to another node.
+fn own(definition: Definition) -> Definition {
+    Definition { node: true, ..definition }
+}
+
 /// \[EXTENSION\] A setting of the node's that names the members of its
 /// group or the nodes of its cluster, or a file or target they are secured
 /// or seeded by, so its value is seen by the owner and a holder of
@@ -279,43 +287,45 @@ pub fn declare_replication(db: &Database) -> Result<()> {
 }
 
 /// TCP keepalive's times, read as each connection is taken
-/// (`keepalive.rs`). A change is taken for the connections after.
+/// (`keepalive.rs`). A change is taken for the connections after. They
+/// are the node's transport's, so the node's (RULES.md D4103).
 fn kept_alive() -> [Definition; 3] {
     [
-        connected(
+        own(connected(
             KEEPALIVE_IDLE_MS,
             (0, MOST_KEEPALIVE_MS),
             0,
             "The milliseconds a TCP connection is idle before the system probes whether its client is still there, rounded up to whole seconds. Zero means the system's own.",
-        ),
-        connected(
+        )),
+        own(connected(
             KEEPALIVE_INTERVAL_MS,
             (0, MOST_KEEPALIVE_MS),
             0,
             "The milliseconds between the system's probes of a TCP connection's client, unanswered, rounded up to whole seconds. Zero means the system's own.",
-        ),
-        connected(
+        )),
+        own(connected(
             KEEPALIVE_PROBES,
             (0, MOST_KEEPALIVE_PROBES),
             0,
             "The probes unanswered after which the system closes a TCP connection, its transaction rolled back. Zero means the system's own.",
-        ),
+        )),
     ]
 }
 
 /// \[EXTENSION\] A file of TLS's, one of the operator's settings, taken
 /// again for the connections after a change. It names a file, so its value
-/// is seen by the owner and a holder of OPERATOR alone (RULES.md D3520).
+/// is seen by the owner and a holder of OPERATOR alone (RULES.md D3520),
+/// and is the node's (D4103).
 fn tls_file(name: &str, doc: &str) -> Definition {
     let file = setting(name, Kind::Text { max: MAX_TEXT }, Value::Char(String::new().into()), Effect::Connection, doc);
-    Definition { seen_by: SeenBy::Operator, ..file }
+    Definition { seen_by: SeenBy::Operator, ..own(file) }
 }
 
 /// \[EXTENSION\] A setting read as the server starts that names where it
 /// listens, an address or a file, so its value is the owner's alone to
-/// see (RULES.md D3520).
+/// see (RULES.md D3520) and the node's (D4103).
 fn listened((name, kind, default): (&str, Kind, Value), doc: &str) -> Definition {
-    Definition { seen_by: SeenBy::Owner, ..setting(name, kind, default, Effect::Start, doc) }
+    Definition { seen_by: SeenBy::Owner, ..node(name, kind, default, doc) }
 }
 
 /// TLS's files and what clients prove themselves by, read as each connection
@@ -328,18 +338,19 @@ fn proofs() -> [Definition; 4] {
             TLS_CLIENT_CA,
             "The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty. SIGHUP takes it again from the configuration file if the file names it.",
         ),
-        setting(
+        own(setting(
             SCRAM_WITHOUT_TLS,
             Kind::Choice(SWITCHES),
             Value::Char(OFF.into()),
             Effect::Connection,
             "Whether SCRAM-SHA-256 is taken over plain TCP (ON), where an eavesdropper may guess the password from the exchange, or only over TLS, a Unix socket or a named pipe (OFF).",
-        ),
+        )),
     ]
 }
 
 /// The settings read as the server starts. They say where it listens, TLS,
-/// who it trusts, and its passwords' iterations.
+/// who it trusts, and its passwords' iterations. All but the iterations
+/// are the node's (RULES.md D4103).
 fn started() -> [Definition; 6] {
     let text = Kind::Text { max: MAX_TEXT };
     [
@@ -349,18 +360,11 @@ fn started() -> [Definition; 6] {
             "The TCP port connections are taken at.",
         ),
         listened((SOCKET, text, Value::Char(String::new().into())), "The Unix socket or named pipe taken at, unless empty."),
-        setting(
-            TLS,
-            Kind::Choice(TLS_MODES),
-            Value::Char(OFF.into()),
-            Effect::Start,
-            "Whether TCP connections may use TLS (ON), or must (REQUIRED).",
-        ),
-        setting(
+        node(TLS, Kind::Choice(TLS_MODES), Value::Char(OFF.into()), "Whether TCP connections may use TLS (ON), or must (REQUIRED)."),
+        node(
             TRUST_LOCAL,
             Kind::Choice(SWITCHES),
             Value::Char(OFF.into()),
-            Effect::Start,
             "Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).",
         ),
         setting(

@@ -57,9 +57,14 @@ widen ([Backups](../operator/10-backups.md#where-backups-may-go)), and
 USERS.PINNED, the users whose sign-in and protection no statement
 changes, which its owner cannot lift
 ([Users](../operator/05-users.md#pinned-users)). Of the
-server's settings, those of REPLICATION marked *node* are the node's, and
+server's settings, those of REPLICATION marked *node* are the node's,
 SERVER.LOGIN_EVENTS, which logins the node tells of
-([Diagnostics](../operator/08-diagnostics.md)).
+([Diagnostics](../operator/08-diagnostics.md)), and those of where and
+how the server takes its connections, its host, port and socket, its
+TLS and the files TLS reads, keepalive, compression, SCRAM over plain TCP
+and its trust of local clients. A node takes none of these from the
+log or an image, though a database an older build kept may hold one
+there ([Settings](../operator/04-settings.md#scopes)).
 
 ## The database's settings
 
@@ -380,14 +385,14 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | REPLICATION.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | REPLICATION.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | SERVER.BATCH_BYTES | 65536 | INTEGER FROM 1 TO 4294967295 | at once |  |
-| SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection |  |
+| SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection | *node* |
 | SERVER.DATABASES | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once |  |
-| SERVER.HOST | 127.0.0.1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start |  |
+| SERVER.HOST | 127.0.0.1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.IDLE_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
-| SERVER.KEEPALIVE_IDLE_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection |  |
-| SERVER.KEEPALIVE_INTERVAL_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection |  |
-| SERVER.KEEPALIVE_PROBES | 0 | INTEGER FROM 0 TO 127 | from the next connection |  |
+| SERVER.KEEPALIVE_IDLE_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection | *node* |
+| SERVER.KEEPALIVE_INTERVAL_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection | *node* |
+| SERVER.KEEPALIVE_PROBES | 0 | INTEGER FROM 0 TO 127 | from the next connection | *node* |
 | SERVER.LOB_INLINE_BYTES | 65536 | INTEGER FROM 0 TO 8388608 | at once |  |
 | SERVER.LOGIN_DELAY_MS | 10000 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.LOGIN_EVENTS | OFF | ONE OF ON, OFF | from the next connection | *node* |
@@ -398,17 +403,17 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.MAX_REFUSALS | 16 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.MAX_STATEMENTS | 1024 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.PASSWORD_ITERATIONS | 600000 | INTEGER FROM 10000 TO 4294967295 | at the next start |  |
-| SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start |  |
-| SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection |  |
+| SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start | *node* |
+| SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection | *node* |
 | SERVER.SHUTDOWN_TIMEOUT_MS | 30000 | INTEGER FROM 0 TO 4294967295 | at once |  |
-| SERVER.SOCKET | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start |  |
-| SERVER.TLS | OFF | ONE OF OFF, ON, REQUIRED | at the next start |  |
-| SERVER.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_CLIENT_CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection |  |
-| SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection |  |
-| SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start |  |
+| SERVER.SOCKET | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| SERVER.TLS | OFF | ONE OF OFF, ON, REQUIRED | at the next start | *node* |
+| SERVER.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_CLIENT_CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection | *node* |
+| SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection | *node* |
+| SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start | *node* |
 | SERVER.WORKERS | four per processor | INTEGER FROM 1 TO 1024 | at once |  |
 
 Each is described in a sentence.
