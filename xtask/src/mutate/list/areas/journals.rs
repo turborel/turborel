@@ -20,7 +20,7 @@ pub const JOURNALS: [Mutation; 10] = [
     Mutation {
         name: "journal-sync-to-store",
         package: Package::Core,
-        breaks: "a sync of a journaled space waits for the store's puts, so a commit fails while the store is out of reach",
+        breaks: "a sync of a journaled space waits for the store's puts, so a commit waits on a store out of reach",
         file: "src/disk/store/handle.rs",
         original: "                if self.space.journal_sync(&self.shared, &self.file)? {",
         replacement: "                if self.space.journal_sync(&self.shared, &self.file)? && false {",

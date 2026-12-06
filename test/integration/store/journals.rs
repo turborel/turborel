@@ -7,6 +7,8 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use turborel::backup::BackupTarget;
 use turborel::db::{Database, OpenOptions};
@@ -22,6 +24,9 @@ use crate::common::{Kept, Scratch};
 
 /// The most changes a flush makes here, past which a test fails.
 const MOST: u64 = 400;
+/// The longest a commit the journal acknowledges takes with the store
+/// dead, past which it waits on the store and the test fails.
+const ACK_LIMIT: Duration = Duration::from_secs(30);
 
 /// A file system over `store` whose spaces' journals are in `journals`,
 /// if it names a directory, giving up the journal `discard` names.
@@ -74,7 +79,8 @@ fn added(db: &Database, k: i64) {
 
 /// A database on `inner` at `dir`, its journals in `journals`, with T of
 /// 200 rows flushed to the store, and one row more acknowledged by the
-/// journal alone as the store dies, then the process. What T held
+/// journal alone as the store dies, then the process. The commit must
+/// return within ACK_LIMIT, not wait on the dead store. What T held
 /// flushed, and what it held acknowledged.
 fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<String>, Vec<String>) {
     let faulty = FaultStore::new(Arc::clone(inner));
@@ -84,7 +90,13 @@ fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<S
     flush(&fs, dir).unwrap();
     let flushed = state(&db);
     faulty.die_after(0);
-    added(&db, 5_000);
+    let (sent, done) = channel();
+    let adder = db.clone();
+    std::thread::spawn(move || {
+        added(&adder, 5_000);
+        sent.send(()).unwrap();
+    });
+    done.recv_timeout(ACK_LIMIT).expect("acknowledged by the journal, not waiting on the dead store");
     let acknowledged = state(&db);
     drop((db, fs));
     (flushed, acknowledged)
@@ -92,8 +104,8 @@ fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<S
 
 /// Verifies: [EXTENSION] RULES.md D3592, D3593. A commit acknowledged by
 /// the journal alone, the store dead before any flush and the process
-/// with it, is held by the database the same journal opens again, which
-/// replays it. An opener without the journal is refused with SQLCODE -915
+/// with it, returns at once and is held by the database the same journal
+/// opens again, which replays it. An opener without the journal is refused with SQLCODE -915
 /// and SQLSTATE TBS02, naming the journal, rather than open the store
 /// without it, and so is one with another journal directory; neither
 /// changes the store, so the journal still opens it.
