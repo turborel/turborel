@@ -21,7 +21,7 @@ autobenches = false
 test-hooks = []
 
 [dev-dependencies]
-turborel-test-support = { path = "support" }
+turborel-test-support = { path = "support", features = ["spans"] }
 
 [lints]
 workspace = true
