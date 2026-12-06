@@ -621,6 +621,30 @@ restarted while the group moved on finds the group's view. The asking
 changes no replica's view or status, so the view change after it is
 the paper's, and the lease's argument above is unchanged.
 
+The asking alone leaves one stall. A primary that reaches too few
+members to keep its lease would still keep a backup it reaches from
+being willing, and then a member that reaches a quorum may find too few
+willing members to form a view. So a primary that no quorum has
+answered for a view timeout of its own ticks taken in time falls
+silent. It sends no heartbeat and takes no record until a quorum's echo
+comes again or it leaves its view, as a leader steps down in Ongaro's
+thesis when a majority has not answered within an election timeout
+(D4180). The backup replica that heard only it then stops hearing it and
+becomes willing. Silence only withholds frames, so the lease's argument
+is unchanged, and a primary a quorum answers never falls silent, so one
+member cut off alone still moves nothing. Howard and Abraham showed in
+2020 that asking first without such a step down leaves exactly this
+stall.
+
+A replica sends its DOVIEWCHANGE once f others have started the view
+change, f being the threshold of the paper's quorums, the group's size
+less a quorum (D4181). In a group of an even size that is one fewer than
+a quorum's other members, so a member that reaches only one other still
+takes part, and a view forms wherever a new primary reaches a quorum
+that each reach f others. The new primary still takes a view only from
+a quorum's DOVIEWCHANGEs, which is what carries every committed record
+into it.
+
 A link between two members is a connection one makes and the other
 takes, and each end hears the other's heartbeats (D1621). Each end
 drops a link it has heard nothing on for a few of its own ticks,

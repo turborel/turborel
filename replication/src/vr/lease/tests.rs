@@ -3,7 +3,7 @@
 
 use super::super::frame::Message;
 use super::super::{Vr, VrOptions};
-use crate::{Consensus, Input, Lsn, Member, Output, ReplicaEvent, ReplicaId, Record};
+use crate::{Consensus, Input, Lsn, Member, Output, Record, ReplicaEvent, ReplicaId};
 
 /// Replica 1, the primary of view 0 of a new group of `count`, serving,
 /// its options the defaults: a view timeout of 10 ticks.

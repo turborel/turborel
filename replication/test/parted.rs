@@ -45,7 +45,9 @@ fn until_served(group: &mut Group, among: &[ReplicaId], cut: &[(u32, u32)], most
 /// Whether any of `ids` changed views since the first `from` outputs of
 /// each.
 fn changed(group: &Group, ids: &[ReplicaId], from: &[usize]) -> bool {
-    ids.iter().zip(from).any(|(&id, &at)| group.node(id).outputs[at..].iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. }))))
+    ids.iter()
+        .zip(from)
+        .any(|(&id, &at)| group.node(id).outputs[at..].iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. }))))
 }
 
 /// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §4.2]. The partition of a

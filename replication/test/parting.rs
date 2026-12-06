@@ -76,7 +76,8 @@ fn a_member_cut_off_alone_never_moves_the_group() {
     for replicas in [3, 4, 5] {
         let reports = sweep(&plans::isolating(replicas, STANDING), SEEDS_OF_ISOLATION);
         assert!(reports.iter().filter(|r| r.parted > 0).count() > 80, "members hardly cut off in groups of {replicas}");
-        let changed: Vec<(u64, u64)> = SEEDS_OF_ISOLATION.zip(&reports).filter(|(_, r)| r.view != 0).map(|(seed, r)| (seed, r.view)).collect();
+        let changed: Vec<(u64, u64)> =
+            SEEDS_OF_ISOLATION.zip(&reports).filter(|(_, r)| r.view != 0).map(|(seed, r)| (seed, r.view)).collect();
         assert!(changed.is_empty(), "the seeds and last views of the groups of {replicas} that changed views: {changed:?}");
         assert!(reports.iter().all(|r| r.committed > 0), "every group of {replicas} commits");
     }

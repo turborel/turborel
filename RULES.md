@@ -1597,6 +1597,8 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4180 | A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and taking no record |
+| D4181 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48426,6 +48428,98 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
+#### D4180. A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and taking no record
+
+A group of four lost the links between its primary and two of its
+members, and between one of those and the fourth. The primary reached
+only the fourth, so its lease lapsed and it served nothing (D1417). The
+third member reached the other two, a quorum with itself, and asked to
+change views (D1620). The second was willing, but the fourth still heard
+the primary and so held to the view, and two willing members of four
+are no quorum. No view formed for the whole of the partition, though a
+member reached a quorum. No record was wrong, and the group took none
+until the links were made again.
+
+The literature names this stall and its cure. D1620 is the pre-vote of
+Ongaro's "Consensus: Bridging Theory and Practice" (2014), section 9.6,
+with the rule of section 4.2.3 that a server which heard a current
+leader within the minimum election timeout grants no vote. H. Howard and
+I. Abraham (2020) showed that pre-vote alone leaves exactly this stall,
+a leader without a majority keeping a follower that still hears it from
+granting a pre-vote, and that it ends once the leader steps down when a
+majority has not answered it, as section 6.2 of the thesis has it, "a
+leader … steps down if an election timeout elapses without a successful
+round of heartbeats to a majority of its cluster". T. Lianza, "A
+Byzantine failure in the real world" (2020), reports a group left
+without writes while a faulty switch passed only some of its members'
+traffic, its elections never settling. [VRR §4.2] has backups time a
+primary out by its silence and no primary step down, so the step down
+is Turborel's own.
+
+So a primary normal in its view counts the ticks it took in time since
+a quorum, itself counted, last echoed a beat, or since it entered the
+view (`vr/lease.rs`). The count starts again whenever that beat moves.
+Once it reaches a view timeout the primary is silent. It sends no
+COMMIT and no PREPARE again at its heartbeats, and refuses a record
+appended, as any primary not serving does. A backup that heard only it
+then hears nothing, times out a view timeout later, holds no view, and
+is willing when asked. Late ticks count nothing, as D1624 has a backup
+count them, so a stall of the primary's own process silences it no more
+than it times a backup out. A quorum's echo of a beat it sent before
+falling silent starts the count again, and it beats again.
+
+Silence only withholds frames, so every safety argument stands. The
+lease (D1417) is confirmed only by echoes, which a silent primary
+draws none of, and it lapsed a lease before it fell silent, as the lease
+is half a view timeout. A primary a quorum answers never falls silent,
+so the rule of D1620 that one member cut off alone moves nothing still
+holds. Stepping down by a view change of its own was not chosen, as a
+primary cut off alone would then climb from view to view as D1620
+forbids. A flag in the heartbeat saying the lease lapsed was not chosen
+either, since a backup that echoed such a beat would have to hold to
+the view for the lease's sake, and one that did not echo could never let
+the primary regain its lease, so the flag buys nothing over silence and
+changes the frame.
+
+The tests are the partition above, a ring of five, a member of four cut
+off alone and a primary of three that lost one link, each with its
+members' links cut through relays (`server/test/parted.rs`) and in a
+group stepped by hand (`replication/test/parted.rs`), unit tests of the
+count (`vr/lease/tests.rs`), and the simulator's sweeps of links cut at
+random, standing and flapping, and of a member cut off alone
+(`replication/test/parting.rs`, `Faults::parting`). In the partition
+above the old primary's reads are refused, never giving rows the new
+view made stale, and once the links are made again it follows the new
+view holding each committed row once. The test of that partition failed
+before, no view forming.
+
+#### D4181. A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum
+
+[VRR §4.2 step 2] reads "When replica i receives STARTVIEWCHANGE messages
+for its view-number from f other replicas, it sends a ⟨DOVIEWCHANGE v, l,
+v′, n, k, i⟩ message to the node that will be the primary in the new
+view", and [VRR §2.2] makes f of a group of size K "the largest f such
+that 2f + 1 is less than or equal to the group size, K", a quorum being
+"of size K − f". Turborel waited for a quorum's other members instead,
+which is f in a group of an odd size and f + 1 in one of an even size.
+In the partition of D4180, with the primary silent, the second member
+heard only the third and never sent its DOVIEWCHANGE, and the old
+primary heard only the fourth. So no new primary could gather the three
+of four DOVIEWCHANGEs a view needs, and the group still formed no view.
+
+So a replica sends its DOVIEWCHANGE once f others, the group's size less
+a quorum, started the view change (`vr/view_change.rs`). Groups of an
+odd size are unchanged. The view's safety rests on the new primary's
+taking it only from a quorum's DOVIEWCHANGEs, each sent after its
+replica stopped taking the old view's PREPAREs, so a quorum that
+prepared a record committed in the old view shares a member with them,
+and the record is chosen [VRR §4.2 step 3]. The number of STARTVIEWCHANGEs
+waited on plays no part in that argument. The asking of D1620 still
+starts a view change only once a quorum is willing, so the lower count
+brings no change of views a quorum did not ask for. The simulator's
+sweeps of D4180 bound the views a group of four goes through for each
+cut of its links, standing or flapping.
+
 
 ## 2. Project layout
 
@@ -48791,6 +48885,10 @@ The decisions draw on these papers, among others they name.
   authority a copy of a range is taken by (D4080).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
+- D. Ongaro, "Consensus: Bridging Theory and Practice", 2014; H. Howard
+  and I. Abraham, on liveness under omission faults, 2020; T. Lianza, "A
+  Byzantine failure in the real world", 2020. These are for a primary
+  that falls silent once no quorum answers it (D4180).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High

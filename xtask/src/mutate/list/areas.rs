@@ -165,6 +165,7 @@ mod set_types;
 mod shared_chunks;
 mod shared_lines;
 mod shared_work;
+mod silent_primary;
 mod similar;
 mod single_spread;
 mod skipping;
