@@ -924,7 +924,12 @@ up from the log of the others as it comes back. The log's segments in
 group's view in what remains, so it never needs the others to tell it
 where it stood when every node starts again at once, and every record
 its database lacks, so a node killed with its group under load gives its
-database the changes committed past its last checkpoint as it starts. Under the node's STORAGE.MAX_BYTES it
+database the changes committed past its last checkpoint as it starts.
+A node killed after a checkpoint wrote its tables and before it recorded
+them in the catalog starts too, whatever its role was. Its database takes
+every change its log holds past the checkpoint the catalog records back
+out of the tables first, so the tables hold that checkpoint, and then
+applies the changes committed again. Under the node's STORAGE.MAX_BYTES it
 keeps at most an eighth of the limit so, whatever REPLICATION.RETAIN_BYTES
 asks, and tells a `storage_retained` event as that bound begins to hold,
 so a member further behind fetches the state instead

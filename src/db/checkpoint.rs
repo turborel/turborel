@@ -34,12 +34,12 @@
 //! 7. truncates the log before that position, or before the oldest
 //!    position an engine still needs, whichever is earlier.
 //!
-//! A crash between steps 5 and 6 leaves tables ahead of the last image.
-//! Recovery then redoes and undoes what they hold, which changes nothing,
-//! as both are idempotent. Readers never take the gate. Writers wait for
-//! steps 1 and 2 only. Checkpoints take turns for their whole lives. A
-//! close takes only the turn step 4 lets go, so a checkpoint in its sync
-//! then fails, its files closed under it.
+//! A crash between steps 5 and 6 leaves tables ahead of the last image. Recovery
+//! redoes and undoes what they hold, which changes nothing, as both are idempotent. A
+//! database opened to follow undoes every row change logged past it (RULES.md D4040).
+//! Readers never take the gate. Writers wait for steps 1 and 2 only. Checkpoints take
+//! turns for their whole lives. A close takes only the turn step 4 lets go, so a
+//! checkpoint in its sync then fails, its files closed under it.
 //!
 //! A checkpoint is taken when asked (`Database::checkpoint`), when the
 //! database is closed, and when one comes due. One is due when a

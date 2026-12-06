@@ -1546,6 +1546,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D4040 | A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46534,6 +46535,84 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+
+#### D4040. A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture
+
+A checkpoint makes its capture durable (step 5, `db/checkpoint.rs`) and
+then records its image in the catalog (step 6). A crash between the two
+leaves the tables as the new checkpoint captured them, at its position
+L2, while the catalog's last image names the one before, at L1. Recovery
+of a database that serves reads its log from the image to its end, so it
+redoes and undoes whatever the tables hold, which changes nothing it
+need not. A replica's database opened to follow did not. Its log is the
+replica's, whose records past the image a view change may yet replace,
+so it read only the records before L1 and followed from there (D57,
+D1413). The changes between L1 and L2 that the tables held went
+unread. A version of a transaction open at L2, or of one committed and
+not yet stamped, kept the transaction's id. Following, the database
+replays a transaction's changes only once its commit is read, and writes
+each as a version stamped as its primary committed it (D1502). As it
+replayed such a commit it met a newest version of a transaction it took
+to be open, and refused it with SQLCODE -916 (`rows/history.rs`). The
+replica that was primary when its group was killed whole under load
+could then never open again, on either of two restarts, though nothing
+acknowledged was lost. A backup was spared, as its tables hold only
+versions its replay stamped.
+
+The fault is recovery's and not the follower's check. ARIES (Mohan,
+Haderle, Lindsay, Pirahesh and Schwarz, ACM TODS 17(1), 1992) lets a
+page a transaction changed reach disk before the transaction commits,
+the steal policy (§1), and takes its checkpoints while updates go on
+(§5.4). So the pages may hold updates logged after the checkpoint its
+master record names, and restart scans the log from that checkpoint to
+its end (§6.1) before it undoes (§6.3). Turborel's step 4 syncs the log through
+L2 before step 5, so every change the tables hold is logged, and on a
+replicated log that sync waits for the group to commit it (D57). A
+follower's recovery that stops at its image reads less than its pages
+may hold.
+
+So a database opened to follow reads, past the record ending its image,
+every row change and checkpoint record its log holds, to the log's end
+(`replay_to_image`, `db/standby/reopen.rs`). It reads no commit, abort
+or definition there. Each change it reads then stands for no committed
+transaction, and is undone newest first by the image of the row it
+logged before (`TableStorage::apply`), with the changes of the
+transactions open at L1. A row many changes touched is left as the
+oldest of them found it, the row as of L1 whether the tables held them
+or not, as each undo writes the image the change before it left. A
+table at L1 keeps the rows it held, and one at L2 is taken back to L1. The
+checkpoint records read let the indexes be taken to hold the entries of
+the changes before them (`Analysis::may_hold`), so their entries are
+taken back and mended from the rows. The large objects no row names
+then are freed as recovery ends. The follower then follows from the
+first record of the oldest transaction open at L1, as before, and its
+replay writes every commit past L1 again with its primary's timestamp.
+No version past L1 survives the undo, so none is stamped later than the
+image names (D1607).
+
+Two other ways were weighed. Each engine could record with its capture
+the position it holds through, and recovery read through the newest of
+them, redoing the commits there. It is exact, but every engine and
+plug-in's file would carry a new field, and the follower's position,
+its covered timestamp and its stamps would all move from the image's to
+the capture's. Recording the image first and the capture after cannot
+be done, as the image names the capture's pages, and two files are
+never committed together (D30). The follower's check in
+`rows/history.rs` stays, as a version of an open transaction met there
+is a fault, and a guard there would leave the tables holding changes the
+group may replace. The undo past the image costs a follower's open one
+write of each row change logged since its last checkpoint, which the
+checkpoint's cadence bounds (D1137).
+
+A test opens a replica's database to follow from files whose tables a
+second checkpoint captured and whose catalog holds the first image,
+with a transaction open across both, one open at the second and one
+committed between. Given the log after, it replays every commit and
+holds every row (`test/integration/followed_history/ahead.rs`). A test
+of three processes kills its group whole under load, starts it twice,
+and checks every member runs again, rejoins and holds every transaction
+told committed (`turboreld/test/whole_kill.rs`). A mutation that stops
+the read at the image again is caught by the first.
 
 ## 2. Project layout
 

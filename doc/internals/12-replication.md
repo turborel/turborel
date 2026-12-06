@@ -299,7 +299,12 @@ asked reads the part itself (D1512).
 
 A database opened to follow, or opened again in place, recovers from its
 last checkpoint alone, because the records after it in its own log may
-not be committed and a view change may replace them. It then follows at
+not be committed and a view change may replace them. Its tables may
+hold more than that checkpoint, as a crash between a later checkpoint's
+capture and the recording of its image leaves them, so every row change
+its log holds past the checkpoint is undone too, newest first, by the
+images the log keeps (D4040). The tables then hold the checkpoint's
+rows whatever the crash left. It then follows at
 once the records its journal says are committed and given to it, since
 no view change replaces a committed record (D1413). So a replica opened
 again holds what it held before, not an older state. Its sessions of

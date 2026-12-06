@@ -1,12 +1,13 @@
 //! The mutations of a group killed whole and started again (RULES.md
-//! R-TEST-9, D3800 to D3806). A retention behind where a journal begins
-//! moves it back; an install of a state whose records begin before the
-//! journal is told from the state's position, or one whose records end
+//! R-TEST-9, D3800 to D3806, D4040). A retention behind where a journal
+//! begins moves it back; an install of a state whose records begin before
+//! the journal is told from the state's position, or one whose records end
 //! before it is taken; a primary whose database holds less fails its
 //! driver, is never asked to serve again, or takes no install. A fetch
 //! asked again finds no checkpoint taken for it. A database whose log was
-//! lost is made anew over its files, answers reads, is promoted, or is
-//! not made anew for the group's whole log.
+//! lost is made anew over its files, answers reads, is promoted, or is not
+//! made anew for the group's whole log. A database opened to follow stops
+//! reading its log at its image, though its tables hold more.
 
 use super::super::{Mutation, Package};
 
@@ -22,7 +23,7 @@ const WAITING: &str = "installing::a_primary_whose_database_holds_less_serves_on
 const KEPT: &str = "installing::lost::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WHOLE_KILL: [Mutation; 11] = [
+pub const WHOLE_KILL: [Mutation; 12] = [
     Mutation {
         name: "stale-retention-moves-back",
         package: Package::Replication,
@@ -131,6 +132,16 @@ pub const WHOLE_KILL: [Mutation; 11] = [
         original: "        self.take_whole_log()?;\n",
         replacement: "",
         integration: &["installing::lost::a_database_whose_log_was_lost_is_made_anew_for_the_whole_log"],
+        unit: &[],
+    },
+    Mutation {
+        name: "follower-stops-at-its-image",
+        package: Package::Core,
+        breaks: "a database opened to follow reads no row change past its image, so the versions a later capture left in its tables stay, and the replay of their commits is refused",
+        file: "src/db/standby/reopen.rs",
+        original: "            if past { undone_past_image(read) } else { of_image(read, through) }",
+        replacement: "            if past { false } else { of_image(read, through) }",
+        integration: &["followed_history::ahead::a_following_database_whose_tables_are_past_its_image_replays_every_commit"],
         unit: &[],
     },
 ];

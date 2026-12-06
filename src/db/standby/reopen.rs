@@ -5,8 +5,13 @@
 //! its last checkpoint alone [VRR §5.1]. It reads the records before the
 //! checkpoint's position, and the entries of versions awaiting collection
 //! the checkpoint logged after it (`Change::Stale`). A transaction open
-//! there is undone, as recovery undoes one. It then follows from the first
-//! record of the oldest transaction open at the checkpoint. Given again,
+//! there is undone, as recovery undoes one. Its tables may hold more than
+//! the checkpoint, as a crash after a later checkpoint made its capture
+//! durable and before it recorded its image leaves them. So every row
+//! change the log holds past the checkpoint is undone too, newest first,
+//! by the image it logged of the row before (RULES.md D4040). It then
+//! follows from the first record of the oldest transaction open at the
+//! checkpoint. Given again,
 //! the records before the checkpoint's position are applied already, but
 //! for those of the transactions it holds again (`db/standby.rs`).
 //!
@@ -292,11 +297,19 @@ impl Database {
     /// Recovery from the checkpoint holding every record before `through`
     /// alone. It reads `log` from `from`, its records before `through`, and
     /// the entries the checkpoint logged after it, up to the checkpoint
-    /// record that ends it.
+    /// record that ends it. \[DESIGN\] (RULES.md D4040) Past that record it
+    /// reads the row changes and the checkpoint records alone, to the log's
+    /// end. Their commits are not read, so each is undone, newest first,
+    /// and the tables are left as the image's position has them, whether a
+    /// later capture made durable reached them or not.
     pub(in crate::db) fn replay_to_image(&self, log: &dyn Log, from: Lsn, through: Lsn) -> Result<(RecoveryReport, Touched)> {
         let (encodings, types) = self.openers()?;
         let opened = log.read_from(from).map(|read| read.and_then(|(at, bytes)| Ok((at, sealed::open(&bytes, &encodings, &types)?))));
-        let mut kept = opened.take_while(|read| !ends_image(read, through)).filter(|read| of_image(read, through));
+        let mut past = false;
+        let mut kept = opened.filter(|read| {
+            past = past || ends_image(read, through);
+            if past { undone_past_image(read) } else { of_image(read, through) }
+        });
         self.replay_records(&mut kept, Definitions::From(through))
     }
 
@@ -465,4 +478,18 @@ fn of_image(read: &Result<(Lsn, Record)>, through: Lsn) -> bool {
         return *named == through;
     }
     false
+}
+
+/// \[DESIGN\] (RULES.md D4040) Whether recovery from a checkpoint reads
+/// `read`, met past the record that ends the checkpoint. It reads a row
+/// change, as a later checkpoint's capture made durable may hold it, and a
+/// checkpoint record, so the indexes are taken to hold the changes before
+/// it. It reads no commit, abort or definition, so each change it reads is
+/// undone and none is redone, and an error, which ends the read.
+fn undone_past_image(read: &Result<(Lsn, Record)>) -> bool {
+    let Ok((_, record)) = read else { return true };
+    matches!(
+        record.change,
+        Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } | Change::Checkpoint
+    )
 }
