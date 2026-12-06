@@ -1541,6 +1541,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
@@ -46751,6 +46752,60 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3894. Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior
+
+Five fixed values of the transaction path were set with no reason given.
+Each keeps its value, for the reason below.
+
+`PRICED_PAGE_ROWS`, the rows a page is priced as holding before a table
+has statistics (`engine/rows/frozen.rs`), stays a hundred. It is a prior,
+not a size, and it prices a table only until its tree has counted
+`LEAST_LOOKUPS` lookups or its statistics are gathered. The column types
+give no width to put in its place. Characters, fixed or varying, are
+kept varying in a record, so a record's fewest bytes leave them out and
+would price a table of text as rows of a few bytes, and a declared
+length is a bound, which would price a table of short values as rows of
+their longest. A hundred rows a page, about forty bytes a row on the
+smallest page, is the width of a short row of a few numbers and a short
+text.
+
+`MOST_COUNTED`, the most entries a built-in method counts for its
+estimate (`index.rs`), stays a thousand. An error of one over the square
+root of the count is that of a sample, and this count is not one. It is
+exact below the bound and a floor past it, which the planner prices as
+it prices an unknown count, the same thousand rows (`UNKNOWN_ROWS`). What
+it bounds is the estimate's own cost, a thousand entries of a few bytes,
+a few leaf pages of the smallest page size. A range of more rows than a
+thousand costs more than those pages to read whichever plan is chosen,
+so the estimate never costs more than a small part of the plan it
+chooses.
+
+`SWEEP_FLOOR`, the fewest hashes of shared plans kept before a sweep
+(`db/prepared/shared.rs`), stays sixty-four. A sweep runs as the hashes
+double, so each hash is visited twice in all, a cost shared by the
+places made whatever the floor. The floor only bounds what a database
+keeps of places gone, sixty-four words and their lists, a few
+kilobytes.
+
+`MOST_MEAN`, the most statements a sampling countdown's mean may be
+(`txn/stop/activity/sampling.rs`), stays 2^24. No statement takes under
+a microsecond, so a session runs under 2^20 a second, and 2^24 is the
+statements of the sixteen seconds of `WINDOW` at that rate. It never
+cuts a mean a session can learn, and a session that slows is read within
+the window its rate is averaged over.
+
+`WINDOW`, the seconds a session's rate is averaged over (D2546), stays
+sixteen. A countdown drawn uniform from 1 to twice its mean spreads by
+its mean over the square root of three, 58% of it. A burst that doubles
+a session's rate for one second moves its mean by a sixteenth, 6%, a
+tenth of the draw's own spread, so which statement is read is set by
+the draw and not by the burst. Eight would move it by an eighth, a fifth
+of the spread. Sixteen is the fewest seconds, as a power of two whose
+division is a shift, that keep it a tenth. This is the smoothing gain
+an estimator of a varying rate is set by, as Jacobson's estimator of
+round trip times sets its gains to powers of two for the same reason
+("Congestion Avoidance and Control", SIGCOMM 1988).
 
 #### D3861. A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins
 
