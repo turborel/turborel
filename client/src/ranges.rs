@@ -312,10 +312,10 @@ impl Ranges {
 }
 
 /// Whether a step that met an intent tries again, by `patience`: at once
-/// if it was `resolved` and time is left, as the next try finds the key
-/// free, or after a wait if it is pending still.
+/// if it was `resolved`, as the next try finds the key free, or after a
+/// wait if it is pending still.
 fn waited(patience: &mut Patience, resolved: bool) -> bool {
-    if resolved { patience.within() } else { patience.wait() }
+    if resolved { patience.progressed() } else { patience.wait() }
 }
 
 impl Txn {

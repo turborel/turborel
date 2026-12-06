@@ -46027,7 +46027,11 @@ past it aborts the record (`steps::expire`), so a wait of the deadline
 ends every wait that can end when the clients of a cluster share one
 deadline, and a shorter one would refuse transactions that would go on.
 The last try is made as the limit ends, so no margin is added for a
-resolve round. Clocks of the clients that differ add their difference,
+resolve round. That try aborts a record past its deadline and frees the
+key, and only a read after it finds the key free, so a step whose try
+resolved an intent reads once more even past the limit
+(`Patience::progressed`). Without it the derived default refused the
+very waits it is derived to end, which the server's test found. Clocks of the clients that differ add their difference,
 and a try that still finds the intent pending refuses the step as a
 conflict, SQLSTATE 40001, to be run again, as before. A limit of zero
 tries each once.

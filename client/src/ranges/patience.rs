@@ -34,12 +34,14 @@ pub(super) struct Patience {
     began: Instant,
     limit: Duration,
     before: Duration,
+    /// Whether the one try past the limit after a step's progress was made.
+    spent: bool,
 }
 
 impl Patience {
     /// A wait of `limit` at most, begun now.
     pub(super) fn new(limit: Duration) -> Patience {
-        Patience { began: Instant::now(), limit, before: Duration::ZERO }
+        Patience { began: Instant::now(), limit, before: Duration::ZERO, spent: false }
     }
 
     /// What of the limit is left.
@@ -51,6 +53,19 @@ impl Patience {
     /// as after a push or a hop to a range not seen before.
     pub(super) fn within(&self) -> bool {
         !self.left().is_zero()
+    }
+
+    /// Whether a try made again at once after the step's own progress, as
+    /// an intent it resolved, is made: while the limit leaves time, and
+    /// once past it. The try that resolves an intent at the limit, as its
+    /// record's deadline passes, frees the key, and only the next try reads
+    /// it, so refusing that one would refuse every wait the default limit
+    /// is derived to end.
+    pub(super) fn progressed(&mut self) -> bool {
+        if self.within() {
+            return true;
+        }
+        !std::mem::replace(&mut self.spent, true)
     }
 
     /// Waits before the next try, as `next_pause` says. False, waiting
@@ -75,7 +90,8 @@ mod tests {
     /// Verifies: [EXTENSION] RULES.md D3924. The waits of a step held by
     /// another double from 1 ms, 1, 2 and 4 ms, each cut to what the limit
     /// leaves, and none is made once nothing is left. A limit of zero ends
-    /// a wait at once, with no sleep.
+    /// a wait at once, with no sleep, and gives one try past it after the
+    /// step's own progress.
     #[test]
     fn waits_double_from_a_millisecond_within_the_limit() {
         let millis = Duration::from_millis;
@@ -89,5 +105,7 @@ mod tests {
         assert!(!none.within());
         assert!(!none.wait(), "a limit of zero waits none");
         assert_eq!(none.limit(), Duration::ZERO);
+        assert!(none.progressed(), "one try past the limit after progress");
+        assert!(!none.progressed(), "and only one");
     }
 }

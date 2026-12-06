@@ -22,7 +22,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 36] = [
+pub const CLUSTER: [Mutation; 37] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -388,5 +388,15 @@ pub const CLUSTER: [Mutation; 36] = [
         replacement: "            if false {",
         integration: &["ranges::a_clients_steps_wait_on_others_for_its_wait_limit"],
         unit: &[],
+    },
+    Mutation {
+        name: "cluster-resolved-not-read",
+        package: Package::Client,
+        breaks: "a step that resolved an intent as its wait limit ended is refused, not read once more",
+        file: "client/src/ranges/patience.rs",
+        original: "        !std::mem::replace(&mut self.spent, true)",
+        replacement: "        false",
+        integration: &[],
+        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
     },
 ];
