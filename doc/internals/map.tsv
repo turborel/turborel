@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	a049973153dff540	
+08-log	chapter	-	5b4543244501b226	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -659,7 +659,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	073abf59fdbba563	
+10-runtime	chapter	-	f60f628ca22e9134	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
