@@ -299,7 +299,7 @@ fn scanned(rows: usize) -> Plan {
 
 /// An index join of `left`, of rows kept as `outer` says, of a condition a
 /// worker evaluates alone or, not `calm`, one of a parameter's value.
-fn probing(outer: super::super::Preserved, calm: bool, left: Plan) -> Plan {
+fn probing(outer: Preserved, calm: bool, left: Plan) -> Plan {
     let integer = crate::value::DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer };
     let other = if calm { Expr::Column(1) } else { Expr::Dynamic(crate::logical::Slot { index: 0, data_type: integer, at: 0 }) };
     Plan::IndexJoin {
@@ -330,7 +330,7 @@ fn probing(outer: super::super::Preserved, calm: bool, left: Plan) -> Plan {
 /// alone (R-TEST-7).
 #[test]
 fn an_index_join_a_worker_probes_alone_is_a_step_of_its_stream() {
-    use super::super::{Preserved, Unmatched};
+    use super::super::Unmatched;
     for outer in [Preserved::Inner, Preserved::Outer, Preserved::Semi, Preserved::Anti] {
         assert_eq!(stream(&probing(outer, true, scanned(5000))), Some(5000));
     }
@@ -352,7 +352,6 @@ fn an_index_join_a_worker_probes_alone_is_a_step_of_its_stream() {
 /// true), an inner join over a bare scan (false, false).
 #[test]
 fn a_semi_join_by_an_index_filters_its_stream() {
-    use super::super::Preserved;
     let filter = |input: Plan| {
         let cond = Cond::Const(crate::logical::Truth::True);
         Plan::Filter { cond, detail: String::new(), est: 0.0_f64, of_read: false, input: Box::new(input) }
@@ -374,7 +373,6 @@ fn a_semi_join_by_an_index_filters_its_stream() {
 /// false).
 #[test]
 fn a_stream_s_probes_cost_their_share_of_its_rows() {
-    use super::super::Preserved;
     let share = crate::storage::cost_of(PROBE_SHARE);
     let half = Plan::Filter {
         cond: Cond::Const(crate::logical::Truth::True),

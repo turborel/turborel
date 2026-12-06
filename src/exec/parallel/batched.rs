@@ -483,7 +483,7 @@ mod tests {
             cond: None,
             width: 2,
             columns: vec![0, 1].into_boxed_slice(),
-            detail: String::new(),
+            detail: "".into(),
             est: 1.0_f64,
             cost: 1.0_f64,
             located: false,
