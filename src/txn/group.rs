@@ -347,7 +347,7 @@ mod tests {
     /// Whether no thread syncs for the queue and none is queued, once the
     /// flusher has looked at the queue again after its last group.
     fn settled(shared: &Transactions) -> bool {
-        for _ in 0..1000 {
+        for _ in 0..1000_u32 {
             let queue = lock_builtin(&shared.group.queue);
             if queue.queued.is_empty() && !queue.flushing {
                 return true;
