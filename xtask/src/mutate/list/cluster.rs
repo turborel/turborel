@@ -22,7 +22,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 37] = [
+pub const CLUSTER: [Mutation; 38] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
