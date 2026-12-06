@@ -24,6 +24,7 @@
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::Lsn;
 
+use super::super::client::Read;
 use super::super::clock::passed;
 use super::super::follow;
 use super::ServiceLog;
@@ -127,7 +128,7 @@ impl ServiceLog {
     ///
     /// As `fence` or `LogClient::read`, if they do not answer within the
     /// client's wait.
-    fn fenced_log(&self, from: Lsn) -> Result<(Lsn, Vec<(Lsn, Vec<u8>)>)> {
+    fn fenced_log(&self, from: Lsn) -> Result<Read> {
         let (clock, wait, tick) = self.client.timing();
         let began = clock.now();
         let fence = loop {
