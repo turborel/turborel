@@ -1511,6 +1511,8 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3825 | The job that opens a database again after its log failed waits after each failed try a time drawn evenly from 0.1 s to a ceiling that doubles from 1 s to 64 s, capped exponential back-off with full jitter |
+| D3826 | The server gives up the directory's lock of a database it opened whenever it closes it or the database fails, whatever the program's close did, and a close without a checkpoint gives the lock up whatever state the database is in |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45345,9 +45347,8 @@ records, shown by a file made there, written, synced and removed, so a
 full disk leaves it serving reads and refusing changes as before rather
 than giving its files up for a try that would fail. A program asks for
 it (`Database::reopen_when_stopped`), and the job `turborel-reopen` then
-looks each second, trying at once, then after twice as long each time
-up to 64 seconds, as a replica's driver is started again, the wait
-beginning again once the database ran that long unstopped. A failed try
+looks each second, trying at once, then after waits drawn below a
+ceiling that doubles up to 64 seconds (D3825). A failed try
 is told as a `failed` event and the try that opens it as `opened` with
 how `recovered`. It is opt in, as a test or program embedding a database
 may look at it stopped, and the server asks it for its default and for
@@ -45453,6 +45454,71 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3825. The job that opens a database again after its log failed waits after each failed try a time drawn evenly from 0.1 s to a ceiling that doubles from 1 s to 64 s, capped exponential back-off with full jitter
+
+The job of D3820 tried at once, then after one second, two, four and so
+on to 64 seconds, the same waits for every database. The databases one
+full disk stopped together, several served by one server or several
+servers on one volume, then probed the disk and gave their files up in
+step, each try of each landing in the same second as the others', which
+is the contention the published analyses of retrying clients measure
+and the reason they draw the waits.
+
+The job now draws each wait. The first try comes as soon as the job sees
+the changes stopped. After the n-th failed try in a row the ceiling is
+`BASE` times 2 to the n - 1, held to `CAP`, so 1, 2, 4, 8, 16, 32 and,
+from the seventh on, 64 seconds, and the wait is drawn evenly, to the
+millisecond, from `FLOOR`, 0.1 s, to the ceiling (`standby/alone.rs`).
+No wait is shorter than 0.1 s, so a draw near nothing does not try again
+at once, nor longer than 64 s, the most a replica's driver waits
+(D1429), and a wait is about half its ceiling on average, so a disk freed
+is found sooner than by waiting the whole ceiling. Full jitter was taken
+over drawing only the upper half of the ceiling, which spreads the tries
+less, and over a wait decorrelated from the last, whose bounds are
+harder to state. The job looks again at the time of the next try when it
+comes within a second, so the wait drawn is kept to the millisecond, and
+each second otherwise. Once the database has run 64 seconds since a try
+was last due with its changes going on, the ceiling begins again from a
+second. The draws come from SplitMix64 (`vector/random.rs`), seeded by
+the clock's nanoseconds mixed with where the job lies in memory, so two
+databases' jobs made in one instant draw apart. Nothing needs the
+sequence secret or the same on every run. Unit tests see each wait of
+two hundred seeds within its ceiling and the floor, the waits of two
+thousand seeds after the seventh failure in each eighth of the range and
+averaging about half of it, the ceiling begin again after a calm, and
+the job look again at the next try's time (`standby/alone/tests.rs`).
+The Operator's Guide gives the bounds as a table.
+
+#### D3826. The server gives up the directory's lock of a database it opened whenever it closes it or the database fails, whatever the program's close did, and a close without a checkpoint gives the lock up whatever state the database is in
+
+A database served beside the default is closed by the program's
+`Opener::close`. The server marked it FAILED when that close failed, and
+the directory's lock went only when the last handle of the database was
+dropped. A program that kept a handle, or a close that failed before its
+lock was given up, left the lock held, so OPEN DATABASE, or another
+program, was refused by the database's own lock until the handle went,
+as an operator saw a minute after a full disk.
+
+Now the server, after the program's close, whatever it returned, closes
+the database without a checkpoint (`Database::close_without_checkpoint`,
+D3823) when it is still open, and gives its lock up. It does so too for a
+database whose services could not be made as it opened. A close that
+succeeded leaves nothing for it to do. One that failed is told as before
+and the database is shown FAILED, its lock free the moment CLOSE
+DATABASE returns. `close_without_checkpoint` gives the lock up in any
+state: of a database closed already, or half closed by a close that
+failed, it gives up the lock if anything left it held, and asked within
+a checkpoint, whose turn it cannot take, it closes all the same, syncing
+nothing. A poisoned slot of the lock is taken whole, as it holds the
+lock or none. The server's tests close a database whose program refuses
+to close it and keeps a handle, and take its lock the moment CLOSE
+DATABASE returns, then open it at once. They take the lock the moment
+CLOSE DATABASE returns of a database a full disk stopped, and the moment
+an OPEN DATABASE that the full disk failed returns, and the core's test
+closes a database whose close a transaction refused and opens its
+directory with another handle at once (`server/test/databases/filled.rs`,
+`test/integration/disk_filled.rs`).
 
 ## 2. Project layout
 

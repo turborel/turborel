@@ -231,3 +231,26 @@ fn a_database_a_storage_limit_stopped_opens_again_once_there_is_room() {
     insert(&db, 2).unwrap();
     assert_eq!(keys(&db), ["1", "2"]);
 }
+
+/// Verifies: [DESIGN] RULES.md D3826. A database whose close is refused, a
+/// transaction open, is closed as a crash leaves it by
+/// `close_without_checkpoint` though that transaction and the handle live
+/// on, and its directory's lock is free to take at once: another opens it,
+/// recovered, the open transaction's row not among its rows. Asked again,
+/// it changes nothing and is not refused.
+#[test]
+fn closing_without_a_checkpoint_gives_the_lock_up_whatever_the_state() {
+    let (_disk, fs) = disk();
+    let (db, _) = opened(&fs, "MANUAL");
+    insert(&db, 1).unwrap();
+    let open = db.session("APP");
+    exec(&open, "INSERT INTO T VALUES (2)").unwrap();
+    assert_eq!(db.close().err().map(|e| e.code), Some(Code::Api), "a transaction is open");
+    db.close_without_checkpoint().unwrap();
+    assert!(fs.lock(&Path::new(DIR).join(turborel::db::LOCK)).is_ok(), "the lock free at once");
+    db.close_without_checkpoint().unwrap();
+    let (again, how) = opened(&fs, "MANUAL");
+    assert!(matches!(how, Opened::Recovered(_)), "{how:?}");
+    assert_eq!(keys(&again), ["1"]);
+    drop((open, db));
+}
