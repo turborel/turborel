@@ -116,6 +116,9 @@ impl State {
         catalog.remove_table(qn);
         catalog.partitioning_mut().remove(qn);
         self.drop_history(&mut *catalog, qn, &mut dropped);
+        if let Some(base) = self.catalog.table(qn).cloned() {
+            self.drop_entries(&mut *catalog, &base, None, &mut dropped);
+        }
         let generation = self.generation_of(qn);
         self.retired.entry(qn.clone()).and_modify(|g| *g = (*g).max(generation)).or_insert(generation);
         self.catalog = Arc::from(catalog);

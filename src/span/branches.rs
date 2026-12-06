@@ -156,7 +156,9 @@ impl Branch {
                 | Message::Fetch(..)
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
-                | Message::Outcome(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Outcome(..)
+                | Message::Match(_)
+                | Message::Next(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }

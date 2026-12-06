@@ -80,6 +80,8 @@ impl State {
         let mut with_checks = self.catalog.duplicate();
         with_checks.replace_table(checked);
         self.catalog = Arc::from(with_checks);
+        // [EXTENSION] Its entries, if it holds over ranges (RULES.md D3784).
+        built.tables = self.entries_added(qn, (made, tx))?;
         Ok(built)
     }
 
@@ -195,6 +197,10 @@ impl State {
         let removed = crate::db::constraints::periods::removed_constraint(&mut desc, at)?;
         let mut dropped = Dropped::default();
         let mut catalog = self.catalog.duplicate();
+        // [EXTENSION] Its entries, if it held over ranges (RULES.md D3784).
+        if let Some(base) = before.catalog.table(qn) {
+            self.drop_entries(&mut *catalog, base, Some(&named), &mut dropped);
+        }
         if let ConstraintKind::Unique { columns, period, .. } = &removed.kind {
             let dependent = |kind: &ConstraintKind| {
                 if let ConstraintKind::ForeignKey(fk) = kind {

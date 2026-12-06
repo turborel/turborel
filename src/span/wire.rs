@@ -27,6 +27,9 @@
 //!   savepoints (11): ids (count u32, each u64)
 //!   rollback to (12): id u64
 //!   outcome (13): name bytes | the asking range u64
+//!   match (18):   table | keys | columns (count u32, each u32) | values
+//!                 a row
+//!   next (19):    sequence generator (schema, name) | values u64
 //! from the branch:
 //!   opened (20)
 //!   rows (21):    rows (count u32, each a row)
@@ -56,10 +59,16 @@
 //! An outcome opens a link of its own, with no open before it. A branch
 //! prepared whose link was lost sends it to its transaction's anchor
 //! range, the one its name begins with, which answers decided (RULES.md
-//! D3777).
+//! D3777). A next opens a link of its own too, and is answered with a
+//! rows message of one row, the values given, then done (RULES.md D3787).
 
 #[cfg(test)]
 mod tests;
+
+mod rows;
+
+pub use rows::RowsOut;
+use rows::{put_rows, rows};
 
 use super::keys::Interval;
 use crate::ast::IsolationLevel;
@@ -100,6 +109,10 @@ pub const SAVEPOINTS: u8 = 11;
 pub const ROLLBACK_TO: u8 = 12;
 /// \[EXTENSION\] OUTCOME.
 pub const OUTCOME: u8 = 13;
+/// \[EXTENSION\] MATCH.
+pub const MATCH: u8 = 18;
+/// \[EXTENSION\] NEXT.
+pub const NEXT: u8 = 19;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -168,6 +181,23 @@ pub struct Scan {
     pub told: Vec<u8>,
 }
 
+/// \[EXTENSION\] The rows a constraint's check asks of a range: those of
+/// `table` among `keys` whose `columns` equal `values`, every row if it
+/// names no column. Its reads are checked at commit at every isolation
+/// level [ISO/IEC 9075:1992 §4.28], and need no privilege of the
+/// branch's user, as a check reads what its user may not (RULES.md D3785).
+#[derive(Debug, Clone)]
+pub struct Matched {
+    /// The table.
+    pub table: QualifiedName,
+    /// The keys it reads, all of which the range must hold.
+    pub keys: Interval,
+    /// The columns compared.
+    pub columns: Vec<usize>,
+    /// Their values, none null.
+    pub values: Row,
+}
+
 /// \[EXTENSION\] What the anchor range of a transaction over ranges
 /// answers of its decision (RULES.md D3777).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +244,12 @@ pub enum Message {
     /// Asks the decision of the transaction of this name, for a branch on
     /// this range.
     Outcome(Vec<u8>, u64),
+    /// The rows of a table among the keys of an interval whose columns
+    /// equal values, as a constraint's check reads them (RULES.md D3785).
+    Match(Matched),
+    /// The next values of a sequence generator, this many, which the
+    /// range its tag's key lies on gives (RULES.md D3787).
+    Next(QualifiedName, u64),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -270,6 +306,18 @@ impl Message {
                 out.put_u64(*range);
             }
             Message::Decided(decision) => put_decision(&mut out, decision),
+            Message::Match(m) => {
+                out.put_u8(MATCH);
+                put_table(&mut out, &m.table);
+                put_keys(&mut out, &m.keys);
+                put_ids(&mut out, &m.columns.iter().map(|&c| u64::try_from(c).unwrap_or(u64::MAX)).collect::<Vec<_>>());
+                put_row(&mut out, &m.values);
+            }
+            Message::Next(sequence, count) => {
+                out.put_u8(NEXT);
+                put_table(&mut out, sequence);
+                out.put_u64(*count);
+            }
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -327,6 +375,13 @@ impl Message {
             }
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
+            MATCH => {
+                let (table, keys) = (table(&mut r)?, keys(&mut r)?);
+                let count = r.u32()?;
+                let columns = (0..count).map(|_| r.u64().map(|c| usize::try_from(c).unwrap_or(usize::MAX))).collect::<Result<_>>()?;
+                Message::Match(Matched { table, keys, columns, values: row(&mut r)? })
+            }
+            NEXT => Message::Next(table(&mut r)?, r.u64()?),
             DECIDED => Message::Decided(match r.u8()? {
                 1 => Decision::Committed(r.u64()?),
                 2 => Decision::Aborted,
@@ -452,56 +507,6 @@ fn put_table(out: &mut Vec<u8>, table: &QualifiedName) {
 /// The table `put_table` wrote.
 fn table(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
-}
-
-/// \[EXTENSION\] A rows message written a row at a time, so its sender
-/// knows its octets as it grows and ends it where its batch says.
-pub struct RowsOut {
-    out: Vec<u8>,
-    count: usize,
-}
-
-impl Default for RowsOut {
-    fn default() -> RowsOut {
-        let mut out = vec![ROWS];
-        out.put_u32(0);
-        RowsOut { out, count: 0 }
-    }
-}
-
-impl RowsOut {
-    /// Adds `row`.
-    pub fn push(&mut self, row: &Row) {
-        put_row(&mut self.out, row);
-        self.count = self.count.saturating_add(1);
-    }
-
-    /// Its octets and its rows so far.
-    pub fn size(&self) -> (usize, usize) {
-        (self.out.len(), self.count)
-    }
-
-    /// Its bytes, its count in its place.
-    pub fn finished(mut self) -> Vec<u8> {
-        if let Some(at) = self.out.get_mut(1..5) {
-            at.copy_from_slice(&count_of(self.count).to_le_bytes());
-        }
-        self.out
-    }
-}
-
-/// Writes `rows`, their count first.
-fn put_rows(out: &mut Vec<u8>, rows: &[Row]) {
-    out.put_u32(count_of(rows.len()));
-    for r in rows {
-        put_row(out, r);
-    }
-}
-
-/// The rows `put_rows` wrote.
-fn rows(r: &mut Reader<'_>) -> Result<Vec<Row>> {
-    let count = r.u32()?;
-    (0..count).map(|_| row(r)).collect()
 }
 
 /// \[EXTENSION\] Writes `change` as a write carries it.

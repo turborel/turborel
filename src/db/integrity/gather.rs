@@ -9,6 +9,7 @@
 use super::{Check, Effect, Effects, Now};
 use crate::catalog::{ConstraintDesc, ConstraintKind, FROM_ID, QualifiedName, TO_ID, TableDesc};
 use crate::db::State;
+use crate::db::alter::entries::{entry_columns, global_uniques};
 use crate::error::Result;
 use crate::exec::HeldRows;
 use crate::storage::{Row, RowId};
@@ -37,10 +38,12 @@ impl State {
                 Effect::Inserted { table, id } => (table, Some(*id), None),
                 Effect::Updated { table, id, columns, old } => {
                     self.referenced_checks(table, Some(columns), (old, Some(*id)), &mut out)?;
+                    self.entries_left(tx, (table, old, Some(columns)))?;
                     (table, Some(*id), Some(columns.as_slice()))
                 }
                 Effect::Deleted { table, old, .. } => {
                     self.referenced_checks(table, None, (old, None), &mut out)?;
+                    self.entries_left(tx, (table, old, None))?;
                     (table, None, None)
                 }
             };
@@ -100,8 +103,11 @@ impl State {
         for desc in changed.iter().filter_map(|t| self.catalog.table(t)) {
             for c in self.constraints_of(&desc.name) {
                 let ConstraintKind::Unique { columns, period, .. } = &c.kind else { continue };
-                // [ISO/IEC 9075-2:2023 §11.7 SR6d i] The key has a period's columns too.
-                let of = desc.key_columns(columns, period.as_deref());
+                // [ISO/IEC 9075-2:2023 §11.7 SR6d i] The key has a period's
+                // columns too. [EXTENSION] One held over ranges enters the
+                // row's primary key with its key (RULES.md D3784).
+                let global = global_uniques(desc).iter().any(|(g, _)| g.name == c.name);
+                let of = if global { entry_columns(desc, columns) } else { desc.key_columns(columns, period.as_deref()) };
                 effects.done.visit(&mut |effect| match keyed(effect, desc, &of) {
                     Some(id) => out.push(Check::Unique { table: desc.name.clone(), constraint: c.name.clone(), id }),
                     None => Ok(()),

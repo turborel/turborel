@@ -27,6 +27,7 @@
 mod columns;
 mod constraints;
 mod depending;
+pub(super) mod entries;
 mod identity;
 mod nullability;
 mod periods;
