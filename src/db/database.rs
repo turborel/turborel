@@ -40,7 +40,7 @@ use crate::physical::CostModel;
 use crate::settings;
 use crate::spill::Spill;
 use crate::storage::StorageEngine;
-use crate::sync::lock;
+use crate::sync::{Alone, lock};
 use crate::txn::{Damage, LockMode, Policy, SessionEnd, Txn};
 use crate::value::Value;
 
@@ -66,8 +66,11 @@ pub struct Database(
 /// What every handle to one database shares.
 struct Shared {
     /// The current snapshot of the definitions. Held only to copy the `Arc`
-    /// or to replace it, never while a statement runs.
-    current: RwLock<Arc<State>>,
+    /// or to replace it, never while a statement runs. It is alone on its
+    /// lines, so a copy of it, which writes its lock and its count, never
+    /// takes from the sessions the line of the snapshots' count, which
+    /// every statement reads (RULES.md D4000).
+    current: Alone<RwLock<Arc<State>>>,
     /// The snapshots published, as sessions' own copies are checked
     /// against (`database/published.rs`).
     publications: AtomicU64,
@@ -157,7 +160,7 @@ impl Database {
         crate::system::backup_tables(&mut state.system, &backups);
         let background = Background::over(Arc::clone(&state.jobs), backups);
         let db = Program::over(|program| Shared {
-            current: RwLock::new(Arc::new(state)),
+            current: Alone(RwLock::new(Arc::new(state))),
             publications: AtomicU64::new(0),
             changing: Mutex::new(None),
             turn_ended: Condvar::new(),

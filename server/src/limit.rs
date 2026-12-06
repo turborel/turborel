@@ -7,18 +7,37 @@
 //! while the request it runs waits for the log's sync or for a lock
 //! (`limit/waits.rs`, RULES.md D3830, D3832), and taken again.
 //!
-//! One given back wakes one waiter, not every one, as only one can take it.
-//! A waiter woken that finds none, because another took it first, waits
-//! again. One dropped as it is woken passes the wake on
-//! (`Notify::notify_one`). One taken that leaves room wakes the next, so a
-//! limit raised lets in as many as it allows.
+//! The count held is one word, taken and given back by compare-and-swap
+//! with no lock, and the ones waiting are counted on a word of their own
+//! (RULES.md D4001). A wake goes out only while one waits, so a take and a
+//! give back with none waiting write the held count's line alone. That is
+//! the uncontended path of the futex-based locks of Drepper, "Futexes Are
+//! Tricky" (2011), and of the acquire and release of Lea, "The
+//! java.util.concurrent Synchronizer Framework" (Science of Computer
+//! Programming, 2005): one atomic word holds the state, and only a thread
+//! that must block meets the queue.
 //!
-//! The ones waiting are counted, alone on their cache line. So a worker
+//! No wake is lost. A waiter counts itself waiting and makes ready to be
+//! woken before it reads the count held, and a give back lowers the count
+//! before it reads whether one waits, each by sequentially consistent
+//! operations. So of the two, either the give back reads the waiter
+//! counted and wakes it, or the waiter reads the count the give back
+//! lowered and takes one. A wake told before the waiter is registered is
+//! kept by the `Notify` for the next to wait (`Notify::notify_one`). One
+//! given back wakes one waiter, not every one, as only one can take it. A
+//! waiter woken that finds none, because another took it first, waits
+//! again. One dropped as it is woken passes the wake on. One taken that
+//! leaves room wakes the next while one waits, so a limit raised lets in
+//! as many as it allows.
+//!
+//! The ones waiting are counted alone on their cache lines. So a worker
 //! that would give its permit up only to take it again at once keeps it
-//! while none waits (`Permit::lend`, RULES.md D815).
+//! while none waits (`Permit::lend`, RULES.md D815). The busy workers that
+//! SERVER shows are the count held, so taking a permit moves no other count
+//! every worker shares.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Handle;
@@ -28,17 +47,24 @@ use turborel::db::Database;
 use crate::settings::{WORKERS, count};
 use crate::shown::{Counted, Shown};
 
+#[cfg(test)]
+mod hammer;
 mod waits;
+mod watched;
 
 pub(crate) use waits::Waits;
+use watched::Watched;
 
 /// What is held, and who waits.
 #[derive(Default)]
 pub(crate) struct Limit {
-    held: Mutex<usize>,
+    /// How many are held.
+    held: Alone,
     freed: Notify,
     /// How many wait for one (`take`).
     waiting: Alone,
+    /// The setting the limit is read from, as last read (`setting`).
+    watched: Watched,
 }
 
 /// A count alone on its cache lines, so the workers reading it never take
@@ -71,31 +97,43 @@ pub(crate) struct Held(Arc<Limit>);
 impl Limit {
     /// One, if fewer than `limit` are held.
     pub(crate) fn try_take(self: &Arc<Self>, limit: usize) -> Option<Held> {
-        // Nothing panics while it is locked, so a poisoned lock is whole.
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if *held >= limit {
-            return None;
+        self.take_counting(limit, 0)
+    }
+
+    /// One, if fewer than `limit` are held, taken by one of `own` waiters
+    /// counted, none or the one taking it. One taken that leaves room
+    /// wakes the next, if more wait than `own`.
+    fn take_counting(self: &Arc<Self>, limit: usize, own: usize) -> Option<Held> {
+        let mut held = self.held.0.load(Ordering::SeqCst);
+        loop {
+            if held >= limit {
+                return None;
+            }
+            match self.held.0.compare_exchange_weak(held, held.saturating_add(1), Ordering::SeqCst, Ordering::SeqCst) {
+                Ok(_) => break,
+                Err(now) => held = now,
+            }
         }
-        *held = held.saturating_add(1);
-        let room = *held < limit;
-        drop(held);
-        if room {
+        let room = held.saturating_add(1) < limit;
+        if room && self.waiting.0.load(Ordering::SeqCst) > own {
             self.freed.notify_one();
         }
         Some(Held(Arc::clone(self)))
     }
 
     /// One, once fewer than `limit()` are held. The limit is read each time
-    /// one is given back.
+    /// one is given back. Dropped as it waits, it is counted waiting no
+    /// more, and a wake it was given passes to the next waiter
+    /// (`Notified`'s drop).
     pub(crate) async fn take(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
         let _waiting = Waiting::of(&self.waiting.0);
         loop {
-            // Waiting begins before the count is read, so one given back
-            // between the two is not missed.
+            // Waiting is counted, and the wake made ready, before the count
+            // is read, so one given back between the two is not missed.
             let freed = self.freed.notified();
             tokio::pin!(freed);
             freed.as_mut().enable();
-            if let Some(held) = self.try_take(limit()) {
+            if let Some(held) = self.take_counting(limit(), 1) {
                 return held;
             }
             freed.await;
@@ -109,49 +147,54 @@ impl Limit {
 
     /// How many are held.
     pub(crate) fn held(&self) -> usize {
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner)
+        self.held.0.load(Ordering::SeqCst)
+    }
+
+    /// \[DESIGN\] The whole-number setting `name` of `db`, read again only
+    /// once `db` has published a snapshot since it was last read (RULES.md
+    /// D4000). A limit reads one setting only, so the cache keeps one value.
+    pub(crate) fn setting(&self, db: &Database, name: &str) -> usize {
+        self.watched.read(db.publications(), || count(db, name))
     }
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
-        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
-        *held = held.saturating_sub(1);
-        drop(held);
-        self.0.freed.notify_one();
+        self.0.held.0.fetch_sub(1, Ordering::SeqCst);
+        if self.0.wanted() {
+            self.0.freed.notify_one();
+        }
     }
 }
 
 /// \[DESIGN\] A worker's permit to run a statement, one of SERVER.WORKERS.
-/// It is counted busy while the worker holds it. It is given up while the
-/// worker waits on its client for the next request. It is taken again for
-/// the request that came, counted waiting until it is (`native/lent.rs`).
-/// It is given up too while the request waits for the log's sync or for a
-/// lock (`Waits`, RULES.md D3830, D3832).
+/// It is counted busy while the worker holds it, as the count its limit
+/// holds. It is given up while the worker waits on its client for the next
+/// request. It is taken again for the request that came, counted waiting
+/// until it is (`native/lent.rs`). It is given up too while the request
+/// waits for the log's sync or for a lock (`Waits`, RULES.md D3830, D3832).
 pub struct Permit {
     workers: Arc<Limit>,
     shown: Arc<Shown>,
     db: Database,
-    held: Option<(Held, Counted)>,
+    held: Option<Held>,
     /// How long it waited as it was last taken, until told (`waited`).
     waited: Duration,
 }
 
 impl Permit {
     /// `held`, one of `workers`, as many as SERVER.WORKERS of `db` says,
-    /// counted busy in `shown` while it is held.
+    /// shown in `shown` while it waits.
     pub(crate) fn new(workers: &Arc<Limit>, shown: &Arc<Shown>, db: &Database, held: Held) -> Permit {
-        let busy = Counted::of(shown, |s| &s.busy);
-        Permit { workers: Arc::clone(workers), shown: Arc::clone(shown), db: db.clone(), held: Some((held, busy)), waited: Duration::ZERO }
+        Permit { workers: Arc::clone(workers), shown: Arc::clone(shown), db: db.clone(), held: Some(held), waited: Duration::ZERO }
     }
 
     /// One of `workers`, once fewer statements run than SERVER.WORKERS of
-    /// `db` says. It is counted waiting in `shown` until then, and busy
-    /// while it is held.
+    /// `db` says. It is counted waiting in `shown` until then.
     pub(crate) async fn taken(workers: &Arc<Limit>, shown: &Arc<Shown>, db: &Database) -> Permit {
         let waiting = Counted::of(shown, |s| &s.waiting);
         let began = Instant::now();
-        let held = workers.take(|| count(db, WORKERS)).await;
+        let held = workers.take(|| workers.setting(db, WORKERS)).await;
         drop(waiting);
         let mut permit = Permit::new(workers, shown, db, held);
         permit.waited = began.elapsed();
@@ -188,7 +231,7 @@ impl Permit {
         if self.held.is_some() {
             return;
         }
-        let most = || count(&self.db, WORKERS);
+        let most = || self.workers.setting(&self.db, WORKERS);
         let held = self.workers.try_take(most()).unwrap_or_else(|| {
             let _waiting = Counted::of(&self.shown, |s| &s.waiting);
             let began = Instant::now();
@@ -196,7 +239,7 @@ impl Permit {
             self.waited = began.elapsed();
             held
         });
-        self.held = Some((held, Counted::of(&self.shown, |s| &s.busy)));
+        self.held = Some(held);
     }
 }
 

@@ -154,7 +154,7 @@ impl SystemTable for Server {
         let memory = seen.memory();
         let bytes = |n: usize| count(u64::try_from(n).unwrap_or(u64::MAX));
         let mut row = vec![
-            read(&shown.busy),
+            count(u64::try_from(shown.workers.held()).unwrap_or(u64::MAX)),
             read(&shown.waiting),
             count(connections),
             read(&shown.refused),

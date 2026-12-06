@@ -55,6 +55,7 @@ use turborel::txn::Stop;
 use turborel::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, Spelled, Value};
 
 use crate::auth::Peer;
+use crate::limit::Limit;
 use crate::tls::Tls;
 
 pub(crate) use activity::{time, time_column};
@@ -96,8 +97,9 @@ fn state(place: &AtomicU8) -> &'static str {
 pub(crate) struct Shown {
     next: AtomicU64,
     connections: Mutex<BTreeMap<u64, Entry>>,
-    /// Workers running a statement.
-    pub(crate) busy: AtomicU64,
+    /// The workers' permits, held by workers running a statement, which
+    /// SERVER shows as its busy workers (RULES.md D4001).
+    pub(crate) workers: Arc<Limit>,
     /// Statements waiting for a worker.
     pub(crate) waiting: AtomicU64,
     /// Connections refused past SERVER.MAX_CONNECTIONS or their user's
