@@ -89,12 +89,27 @@ pub(crate) struct Ranging {
     next: Mutex<HashMap<u64, (u64, u64)>>,
     /// The transactions keeping branches, by id, so a scan run by a
     /// transaction's id reaches its branches.
-    keeping: Mutex<HashMap<crate::txn::TxId, Weak<crate::txn::Txn>>>,
+    keeping: Mutex<Keeping>,
+}
+
+/// \[EXTENSION\] The transactions keeping branches, and the count at
+/// which those dropped unended are next looked for.
+#[derive(Default)]
+struct Keeping {
+    /// Each transaction, by id.
+    by_id: HashMap<crate::txn::TxId, Weak<crate::txn::Txn>>,
+    /// The count at which the next look is made.
+    prune_at: usize,
 }
 
 /// \[EXTENSION\] The bits of a span tag below its anchor range (RULES.md
 /// D3771).
 const COUNTER_BITS: u32 = 40;
+
+/// \[DESIGN\] The least count of transactions kept at which those
+/// dropped unended are looked for. Fewer cost little to keep, and a look
+/// at each doubling past it costs one step a begin, amortized.
+const KEEPING_PRUNED: usize = 64;
 
 impl Ranging {
     /// Registers `ranger`, in place of any before it.
@@ -186,22 +201,29 @@ impl Ranging {
         ending.filter(|r| *r != 0).or_else(beginning).filter(|r| *r != 0).unwrap_or_else(|| own.map_or(0, |b| b.toward(&keys.low)))
     }
 
-    /// \[EXTENSION\] Notes that `tx` keeps branches, and forgets every
-    /// transaction gone.
+    /// \[EXTENSION\] Notes that `tx` keeps branches. A transaction ended
+    /// is forgotten as it ends (`ended`), so one dropped unended is all
+    /// that is left. Those are looked for once the count reaches twice
+    /// what the last look left, and `KEEPING_PRUNED` at least, so a begin
+    /// costs a constant amortized however many sessions run, as a table
+    /// that doubles as it fills does, not a look at every transaction.
     pub(crate) fn keeps(&self, tx: &Arc<crate::txn::Txn>) {
         let mut keeping = self.keeping.lock().unwrap_or_else(PoisonError::into_inner);
-        keeping.retain(|_, t| t.strong_count() > 0);
-        keeping.insert(tx.id, Arc::downgrade(tx));
+        if keeping.by_id.len() >= keeping.prune_at {
+            keeping.by_id.retain(|_, t| t.strong_count() > 0);
+            keeping.prune_at = keeping.by_id.len().saturating_mul(2).max(KEEPING_PRUNED);
+        }
+        keeping.by_id.insert(tx.id, Arc::downgrade(tx));
     }
 
     /// \[EXTENSION\] Forgets transaction `id`, ended.
     pub(crate) fn ended(&self, id: crate::txn::TxId) {
-        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).by_id.remove(&id);
     }
 
     /// \[EXTENSION\] The transaction `id`, if it keeps branches.
     pub(crate) fn keeper(&self, id: crate::txn::TxId) -> Option<Arc<crate::txn::Txn>> {
-        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).get(&id).and_then(Weak::upgrade)
+        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).by_id.get(&id).and_then(Weak::upgrade)
     }
 
     /// \[EXTENSION\] Gives the tables `tags` names the tags their

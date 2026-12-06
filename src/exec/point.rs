@@ -160,14 +160,17 @@ impl PointRead {
 
     /// `read`'s row, under `probe`, its slots placed.
     fn read_by(&self, st: &Arc<State>, tx: TxId, probe: Cow<'_, Probe>) -> Result<Option<Row>> {
-        // [EXTENSION] A key of another range is read there (RULES.md D3774).
-        let Some(sent) = self.spanning.as_ref().filter(|_| probe_reaches(st, (&self.table, &self.index), &probe)) else {
-            return self.read_here(st, tx, probe);
-        };
-        let sent = Self::sent(sent, probe.as_ref(), None);
-        if let Some(row) = self.read_here(st, tx, probe)? {
+        let Some(scan) = &self.spanning else { return self.read_here(st, tx, probe) };
+        // [EXTENSION] A key is read here first, so a row of its own range
+        // costs no look at the ranges, and one not here is read on the
+        // range holding it, if another (RULES.md D3774).
+        if let Some(row) = self.read_here(st, tx, Cow::Borrowed(probe.as_ref()))? {
             return Ok(Some(row));
         }
+        if !probe_reaches(st, (&self.table, &self.index), &probe) {
+            return Ok(None);
+        }
+        let sent = Self::sent(scan, probe.as_ref(), None);
         let Some(row) = super::spanned::elsewhere(sent, st, tx)?.into_iter().next() else { return Ok(None) };
         Ok(Some(self.given(row)))
     }
@@ -246,16 +249,18 @@ impl PointRead {
         probe: Cow<'_, Probe>,
         columns: Option<&[usize]>,
     ) -> Result<Option<(RowId, Row)>> {
-        // [EXTENSION] A key of another range is read there, whole, with the
-        // id naming it there (RULES.md D3774, D3775).
-        let Some(sent) = self.spanning.as_ref().filter(|_| probe_reaches(st, (&self.table, &self.index), &probe)) else {
-            return self.entry_here(st, tx, probe, columns);
-        };
-        let width = st.catalog.table(&self.table).map_or(0, |t| t.columns.len());
-        let sent = Self::sent(sent, probe.as_ref(), Some(width));
-        if let Some(found) = self.entry_here(st, tx, probe, columns)? {
+        let Some(scan) = &self.spanning else { return self.entry_here(st, tx, probe, columns) };
+        // [EXTENSION] A key is read here first, and one not here on the
+        // range holding it, if another, whole, with the id naming it there
+        // (RULES.md D3774, D3775).
+        if let Some(found) = self.entry_here(st, tx, Cow::Borrowed(probe.as_ref()), columns)? {
             return Ok(Some(found));
         }
+        if !probe_reaches(st, (&self.table, &self.index), &probe) {
+            return Ok(None);
+        }
+        let width = st.catalog.table(&self.table).map_or(0, |t| t.columns.len());
+        let sent = Self::sent(scan, probe.as_ref(), Some(width));
         let Some(mut row) = super::spanned::elsewhere(sent, st, tx)?.into_iter().next() else { return Ok(None) };
         let id = row.pop().map(|v| row_id_of(&v)).transpose()?.flatten();
         Ok(id.map(|id| (id, row)))
