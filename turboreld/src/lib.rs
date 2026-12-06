@@ -319,10 +319,9 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
 fn refuse_fixed_in_memory(db: &Database, config: &Config, early: &[&config_file::Given]) -> Result<(), String> {
     let fixed = early.iter().find(|g| effect_of(db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
     match fixed {
-        Some(g) => Err(format!(
-            "cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory",
-            g.name
-        )),
+        Some(g) => {
+            Err(format!("cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory", g.name))
+        }
         None => Ok(()),
     }
 }
