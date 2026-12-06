@@ -9,7 +9,7 @@
 
 use std::sync::atomic::Ordering;
 
-use super::super::shown::{CLAIMING, Cluster, FENCED, NodeRow, RangeKept, RangeRow, SERVING, WAITING, past_zero};
+use super::super::shown::{CLAIMING, Cluster, FENCED, NodeRow, RESTORING, RangeKept, RangeRow, SERVING, WAITING, past_zero};
 use super::{Phase, Writer};
 use crate::replication::LinkSeen;
 use crate::settings::cluster::{COMPUTE, LOG, PAGES};
@@ -27,7 +27,7 @@ impl Cluster for Writer {
             ranges: vec![range],
         };
         let mut rows: Vec<NodeRow> = self.log_nodes.iter().map(log_node).collect();
-        if let Some(pages) = self.pages.0.get() {
+        if let Some(pages) = self.target() {
             let page_node = |(address, link): (String, LinkSeen)| NodeRow {
                 kind: PAGES,
                 number: None,
@@ -53,6 +53,7 @@ impl Cluster for Writer {
             Phase::Serving => (SERVING, Some(self.address.clone()), own),
             Phase::Waiting => (WAITING, Some(self.address.clone()), own),
             Phase::Fenced(epoch, leader) => (FENCED, Some(leader).filter(|l| !l.is_empty()), Some(epoch)),
+            Phase::Restoring => (RESTORING, Some(self.address.clone()), own),
         };
         vec![RangeRow {
             range: client.group(),
@@ -60,7 +61,7 @@ impl Cluster for Writer {
             claim,
             log_primary,
             view,
-            page_node: self.pages.0.get().and_then(|pages| pages.page_node()),
+            page_node: self.target().and_then(|pages| pages.page_node()),
             checkpoint: Some(self.pages.1.load(Ordering::Acquire)),
             log_position: Some(self.log.known_committed().0),
             state,

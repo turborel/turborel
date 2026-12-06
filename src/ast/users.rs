@@ -150,6 +150,14 @@ pub enum UserStatement {
         /// The copy's directory, and where it begins.
         location: (String, usize),
     },
+    /// \[EXTENSION\] `<restore range statement>` ::= ALTER RANGE `<unsigned
+    /// integer>` RESTORE AS OF `<copy point>` (RULES.md D3750).
+    RestoreRange {
+        /// The range, and where its number begins.
+        range: (u64, usize),
+        /// The point it is restored as of, never the end.
+        point: CopyPoint,
+    },
 }
 
 /// \[EXTENSION\] `<copy point>` ::= POSITION `<unsigned integer>` |

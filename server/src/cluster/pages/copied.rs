@@ -34,7 +34,7 @@ use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::{CopyOptions, CopyReport};
 use turborel::disk::io::FileSystem;
-use turborel::disk::store::space_name;
+use turborel::disk::store::{KeptCheckpoint, space_name};
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::Log;
 use turborel::threads::JobPolicy;
@@ -44,7 +44,7 @@ use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
 use super::seeded::logged_from;
-use super::{Open, PageNode, Range, Ranges, range_path};
+use super::{MICROS, Open, PageNode, Range, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
 /// An error of a copy of a range.
@@ -91,6 +91,9 @@ impl Ranges {
         {
             return Err(refused(&format!("range {to} is named by CLUSTER.DROP_RANGES")));
         }
+        if self.drops_unfinished()?.contains(&to) {
+            return Err(refused(&format!("range {to} is being dropped (RULES.md D3981)")));
+        }
         if let Some(placing) = &self.placing
             && !placing.together(group, to)?
         {
@@ -130,7 +133,7 @@ impl Ranges {
     /// last record replayed may be a claim, no record of the database's, so
     /// it is replayed through once a read past it finds nothing. A node
     /// stepped by hand replays as it is stepped.
-    fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
+    pub(super) fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
         let through = open.log.committed().0;
         let began = Instant::now();
         if self.manual {
@@ -245,6 +248,17 @@ impl Ranges {
 
 /// A copy of a range cut short at a step, as a crash there leaves it, as a
 /// test cuts it (RULES.md D3731).
+/// The floor of a range whose store keeps checkpoints `held` and whose
+/// keep is `keep` seconds: the start of the oldest taken within the keep
+/// of the newest, so a checkpoint kept past it only for a copy holds no
+/// record on the log nodes, as the copy needs none (RULES.md D3734). Zero
+/// if none is kept.
+pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
+    let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
+    let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
+    held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
+}
+
 #[cfg(test)]
 pub(crate) mod cut {
     use std::collections::BTreeMap;
