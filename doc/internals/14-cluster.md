@@ -497,12 +497,15 @@ a merge (D3754).
 
 The rest is redone by the range's opening (`finish_restore` of
 `cluster/pages/restored.rs`), whether the node runs on or started again
-after a crash. It claims the log again by the order, appends the mark at its claim's first position, puts the
-space's manifest back to the checkpoint's files (`Versions::rewind`), and
+after a crash. It claims the log again by the order, appends the mark at its claim's
+first position, puts the space's manifest back to the checkpoint's files (`Versions::rewind`), and
 recovers a database of its own through the records, its log in memory
 after the mark (`Database::finish_restore_in_place`). That database
 begins the timeline and checkpoints, and its records past the mark are
-appended at their positions, as a seed's are. The intent goes last, and
+appended at their positions, as a seed's are. Its log in memory keeps
+every one, the checkpoint letting none go (`MemoryLog::whole_after`), so
+the range's log reaches the position before which the checkpoint holds
+every record and the writer's next commits land past it. The intent goes last, and
 the pin and `-j` are let go once the range is open. A crash between any
 two steps leaves the intent, and the next opening does every step again
 under a claim of its own, its mark undoing whatever a cut short opening

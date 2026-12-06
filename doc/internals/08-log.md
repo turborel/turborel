@@ -424,7 +424,9 @@ archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
 waits for. A log that holds its records in memory, as a replica's does,
 also asks one once the records since the last take a sixteenth of the
-memory budget, so the memory it holds is let go (D3306).
+memory budget, so the memory it holds is let go (D3306). The one
+that holds a range's records as it is restored in place lets none go,
+so they all reach the range's log (D3752).
 
 ## 8.9 Recovery, the one replay
 

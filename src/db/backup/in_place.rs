@@ -198,8 +198,10 @@ impl Database {
     /// nothing yet, as the module says (RULES.md D3752). Its own records,
     /// its recovery's and its checkpoint's, are kept in memory, numbered one
     /// by one past `after`, the position before which the page node holds
-    /// the range's log. The log's end and the records its checkpoint did
-    /// not let go are returned, with the intent. It is closed.
+    /// the range's log. The log's end and every one of them, none let go
+    /// by the checkpoint, are returned, with the intent, so the range's log
+    /// given them reaches the position the checkpoint holds every record
+    /// before. It is closed.
     ///
     /// # Errors
     ///
@@ -220,7 +222,9 @@ impl Database {
         let (_, reading) = self.backup_formats()?;
         let part = SeedPart { target: versions.store(), object: intent.log.clone(), upto: None };
         let seed = Arc::new(Seed::new(vec![part], reading, RecoveryTarget::End));
-        let kept = Arc::new(MemoryLog::after(after.max(Lsn(intent.branch))));
+        // Every record is kept, so its group's log, given them all, reaches
+        // the position the checkpoint holds every record before.
+        let kept = Arc::new(MemoryLog::whole_after(after.max(Lsn(intent.branch))));
         self.set_log_storage(Box::new(SeededLogs::onto(Arc::clone(&seed), Arc::<MemoryLog>::clone(&kept))))?;
         let finished = (|| {
             self.open_files_to(fs, dir, &OpenOptions::default(), Mode::Serve)?;

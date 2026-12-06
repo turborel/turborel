@@ -3,8 +3,9 @@
 //! an earlier restore undid taken, an intent passed over by the opening, a
 //! compute node that never joins the restored range, sessions kept over
 //! it, a change of bounds unseen, changed back or undone, a page node's
-//! claim taken without its order, and a journal kept over the decision or
-//! named by the space put back, each broken.
+//! claim taken without its order, a journal kept over the decision or
+//! named by the space put back, and the restored range's records let go,
+//! each broken.
 
 use super::super::{Mutation, Package};
 
@@ -21,7 +22,7 @@ const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 12] = [
+pub const CLUSTER_RESTORES: [Mutation; 13] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -141,5 +142,15 @@ pub const CLUSTER_RESTORES: [Mutation; 12] = [
         replacement: "        kept,\n        journal: last.journal.clone(),\n",
         integration: &[],
         unit: &["disk::store::in_place::tests::a_space_is_put_back_to_its_checkpoint"],
+    },
+    Mutation {
+        name: "restore-records-let-go",
+        package: Package::Server,
+        breaks: "the restored range's checkpoint lets its own records go, so the writer's next commits land below it and are passed over",
+        file: "src/db/backup/in_place.rs",
+        original: "MemoryLog::whole_after(",
+        replacement: "MemoryLog::after(",
+        integration: &[],
+        unit: &[CUT],
     },
 ];

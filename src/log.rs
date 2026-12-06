@@ -338,6 +338,8 @@ struct MemoryState {
     marks: marks::ByteMarks,
     /// The last position given.
     last: u64,
+    /// Whether it keeps every record, letting none go.
+    whole: bool,
 }
 
 impl MemoryLog {
@@ -351,6 +353,15 @@ impl MemoryLog {
     /// D3600).
     pub fn after(last: Lsn) -> MemoryLog {
         MemoryLog { state: Mutex::new(MemoryState { last: last.0, ..MemoryState::default() }) }
+    }
+
+    /// \[EXTENSION\] `after`, keeping every record it takes, so a checkpoint
+    /// lets none go. A range restored in place appends them all to its
+    /// group's log at their own positions, so the log reaches the
+    /// position its new checkpoint holds every record before (RULES.md
+    /// D3752).
+    pub fn whole_after(last: Lsn) -> MemoryLog {
+        MemoryLog { state: Mutex::new(MemoryState { last: last.0, whole: true, ..MemoryState::default() }) }
     }
 }
 
@@ -387,7 +398,7 @@ impl Log for MemoryLog {
     }
     fn truncate_before(&self, before: Lsn) -> Result<()> {
         let mut state = lock_builtin(&self.state);
-        while state.records.front().is_some_and(|(lsn, _)| *lsn < before) {
+        while !state.whole && state.records.front().is_some_and(|(lsn, _)| *lsn < before) {
             state.records.pop_front();
             state.marks.drain_front(1);
         }

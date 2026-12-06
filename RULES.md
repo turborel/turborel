@@ -42037,10 +42037,15 @@ is finished. As a shadow page table is switched by one write (R. A.
 Lorie, "Physical Integrity in a Large Segmented Database", ACM TODS
 2(1), 1977), the intent is the one write that decides, and
 the range's opening redoes everything after it. The opening claims the
-log again by the order, appends the mark, puts the manifest back to the checkpoint's
-files, recovers them to the point through the records by a database of
-its own, begins the timeline and checkpoints, appends the records past
-the mark, and takes the intent away. Each step is redone whole from the
+log again by the order, appends the mark, puts the manifest back to the
+checkpoint's files, recovers them to the point through the records by a
+database of its own, begins the timeline and checkpoints, appends the
+records past the mark, and takes the intent away. Every record that
+database wrote is appended, none let go by its checkpoint, so the log
+reaches the position before which the new checkpoint holds every
+record. Were some let go, the writer's next records would land below
+that position, and a node opened from the checkpoint would pass them
+over as applied already. Each step is redone whole from the
 intent, after a claim and a mark of its own, so a crash at any step
 leaves the range whole as it was or whole as restored, never a mix, and
 a second mark of one restore undoes nothing more. While an intent

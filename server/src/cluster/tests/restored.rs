@@ -98,29 +98,7 @@ impl Cluster {
     fn told(&self) -> String {
         let client = super::super::client::LogClient::new(self.range, &self.log_nodes, None, (std::time::Duration::from_secs(5), TICK));
         let applied = self.pages.database(self.range).map(|db| db.applied_position());
-        let records: Vec<String> = client.read(turborel_replication::Lsn(1), 1 << 20).map_or_else(
-            |e| vec![e.to_string()],
-            |(_, read)| {
-                read.iter()
-                    .map(|(at, bytes)| {
-                        use turborel::log::record::marks::{commit_wall, point_name, restored_branch};
-                        format!(
-                            "{}:{}b{:?}{:?}{:?}",
-                            at.0,
-                            bytes.len(),
-                            restored_branch(bytes),
-                            point_name(bytes),
-                            commit_wall(bytes).is_some()
-                        )
-                    })
-                    .collect()
-            },
-        );
-        format!(
-            "the log {:?} {records:?}, the page node through {:?} applied {applied:?}",
-            client.status(),
-            self.pages.replayed(self.range)
-        )
+        format!("the log {:?}, the page node through {:?} applied {applied:?}", client.status(), self.pages.replayed(self.range))
     }
 
     /// Stops every node.
@@ -318,15 +296,15 @@ fn a_restore_across_a_change_of_bounds_is_refused() {
 
 /// Checks the page node of `c` holds `values` in APP.T within the time a
 /// writer is given to join, as `what` is committed.
-fn reaches(c: &mut Cluster, values: &[i64], what: &str) {
-    let has = |c: &Cluster| c.pages.database(c.range).is_some_and(|p| held(&p) == Some(as_held(values)));
-    if within(JOINING, || has(c)) {
-        return;
-    }
-    let (rows, told) = (c.pages.database(c.range).map(|p| held(&p)), c.told());
-    c.restart_pages();
-    let again = within(JOINING, || has(c));
-    panic!("{what} reaches the page node: {rows:?}, {told}, {:?}; started again it holds them: {again}", c.failed());
+fn reaches(c: &Cluster, values: &[i64], what: &str) {
+    let has = || c.pages.database(c.range).is_some_and(|p| held(&p) == Some(as_held(values)));
+    assert!(
+        within(JOINING, has),
+        "{what} reaches the page node: {:?}, {}, {:?}",
+        c.pages.database(c.range).map(|p| held(&p)),
+        c.told(),
+        c.failed()
+    );
 }
 
 /// Verifies: [EXTENSION] RULES.md D3752. A restore cut short at each step
@@ -344,14 +322,12 @@ fn a_restore_cut_short_is_finished_whole() {
     committed(&one.1, true, &[0]);
     let mut expected = vec![0_i64];
     for (n, step) in (1_i64..).zip([Step::Decided, Step::Marked, Step::Finished, Step::Logged, Step::Ended]) {
-        let epoch = one.0.epoch();
         committed(&one.1, false, &[n]);
         expected.push(n);
-        let writer = (held(&one.1), one.1.applied_position());
-        reaches(&mut c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {} and rows {writer:?}", one.0.epoch()));
+        reaches(&c, &expected, &format!("{step:?}: {n}"));
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
-        reaches(&mut c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
+        reaches(&c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
         restore_cut::at(33, step);
         let began = std::time::Instant::now();
         let done = restore(&one.1, 33, &format!("RESTORE POINT P{n}"));
@@ -375,7 +351,7 @@ fn a_restore_cut_short_is_finished_whole() {
             unread(&one.1),
             c.failed()
         );
-        assert!(within(JOINING, || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
+        reaches(&c, &expected, &format!("{step:?}: restored"));
     }
     committed(&one.1, false, &[50]);
     expected.push(50);
