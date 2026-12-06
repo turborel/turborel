@@ -98,7 +98,29 @@ impl Cluster {
     fn told(&self) -> String {
         let client = super::super::client::LogClient::new(self.range, &self.log_nodes, None, (std::time::Duration::from_secs(5), TICK));
         let applied = self.pages.database(self.range).map(|db| db.applied_position());
-        format!("the log {:?}, the page node through {:?} applied {applied:?}", client.status(), self.pages.replayed(self.range))
+        let records: Vec<String> = client.read(turborel_replication::Lsn(1), 1 << 20).map_or_else(
+            |e| vec![e.to_string()],
+            |(_, read)| {
+                read.iter()
+                    .map(|(at, bytes)| {
+                        use turborel::log::record::marks::{commit_wall, point_name, restored_branch};
+                        format!(
+                            "{}:{}b{:?}{:?}{:?}",
+                            at.0,
+                            bytes.len(),
+                            restored_branch(bytes),
+                            point_name(bytes),
+                            commit_wall(bytes).is_some()
+                        )
+                    })
+                    .collect()
+            },
+        );
+        format!(
+            "the log {:?} {records:?}, the page node through {:?} applied {applied:?}",
+            client.status(),
+            self.pages.replayed(self.range)
+        )
     }
 
     /// Stops every node.
