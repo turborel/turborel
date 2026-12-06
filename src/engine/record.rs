@@ -416,7 +416,10 @@ impl RecordFormat {
             }
             return Ok(row);
         };
-        let mut row: Row = std::iter::repeat_with(|| Value::Null).take(self.types.len()).collect();
+        // Each null is written in place, not cloned from one (RULES.md
+        // D3892).
+        let mut row = Vec::with_capacity(self.types.len());
+        row.resize_with(self.types.len(), || Value::Null);
         for &i in columns {
             // Named again, a column already decoded is not; a null one is
             // found null again at once.
