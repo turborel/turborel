@@ -44614,10 +44614,13 @@ no thread that had a clock loses it. The id is built by the C library,
 not by Turborel of the thread's number, so the encoding of a thread's
 clock id stays the library's.
 
-Measured on a hosted Linux runner, a read of the clock took MEASURED_CLOCK
-nanoseconds and a positioned read of the file MEASURED_FILE, a million
-reads each on one thread. So a read costs a fraction of what D2542
-measured, and a connection's thread holds no descriptor for it. The
+Measured on a hosted Linux runner, a virtual machine, a read of the
+clock took 506 to 527 nanoseconds and a positioned read of the file and
+its parse 682 to 696, a million reads each on one thread, three runs.
+The kernel serves a thread's CPU clock by a system call, not from the
+page it maps for the wall clock, so the clock saves the formatting and
+the parse of a line, a quarter of the cost, not the call. The gain is
+then mostly that a connection's thread holds no descriptor for it. The
 server then counts two descriptors for each connection and none for each
 worker (D3703). macOS gives no thread's CPU clock that another thread
 reads by id, so there CPU_MICROS stays null as before.
