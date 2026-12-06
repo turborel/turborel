@@ -15,15 +15,19 @@
 //! A table another statement makes is left to it. These are the tables of
 //! DEFINITION_SCHEMA, a system-versioned table's history and an
 //! assertion's totals; the MODULE schema's declared temporary tables; a
-//! node or edge table, its graph's; a GQL graph's tables; and the table of
-//! chunks of a hybrid index that embeds its text.
+//! GQL graph's tables; and the table of chunks of a hybrid index that
+//! embeds its text. A node or edge table is made AS NODE or AS EDGE, its
+//! pseudo-columns left to that, and its rows keep their identities, the
+//! node tables' loaded before the edge tables' (RULES.md D4179).
 
 mod columns;
 mod constraints;
 
 use super::{Acting, Cx, Item, Load, Phase, Script, Space, global, ident, qualified, schema_object};
 use crate::ast::TemporaryKind;
-use crate::catalog::{Catalog, ColumnDesc, ConstraintKind, EXPRESSION_PART, Generated, PartitionKey, QualifiedName, TableDesc};
+use crate::catalog::{
+    Catalog, ColumnDesc, ConstraintKind, EXPRESSION_PART, Generated, GraphColumn, NativeKind, PartitionKey, QualifiedName, TableDesc,
+};
 use crate::error::Result;
 use crate::index::vector::hybrid::{CHUNKS_SUFFIX, embeds};
 use crate::lexer::kw;
@@ -52,8 +56,12 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     let made = Implicit::of(catalog);
     let kept: Vec<&TableDesc> = catalog.tables().into_iter().filter(|t| cx.holds(&t.name.auth) && !made.covers(t)).collect();
     let partitioning = catalog.partitioning();
-    let (mut partitions, tables): (Vec<&TableDesc>, Vec<&TableDesc>) = kept.into_iter().partition(|t| partitioning.of(&t.name).is_some());
+    let (mut partitions, mut tables): (Vec<&TableDesc>, Vec<&TableDesc>) =
+        kept.into_iter().partition(|t| partitioning.of(&t.name).is_some());
     partitions.sort_by_key(|t| partitioning.of(&t.name).map(|o| o.id));
+    // An edge's endpoints are checked as it is loaded, so the edge tables'
+    // rows come after the node tables'.
+    tables.sort_by_key(|t| t.native() == Some(NativeKind::Edge));
     for desc in tables.into_iter().chain(partitions) {
         table(cx, script, desc)?;
     }
@@ -101,10 +109,9 @@ impl Implicit {
     fn covers(&self, desc: &TableDesc) -> bool {
         let name = &desc.name;
         let graph = |g: &QualifiedName| g.auth == name.auth && name.ident.starts_with(&format!("{}$", g.ident));
-        let native = desc.columns.iter().any(|c| matches!(c.generated, Some(Generated::Graph(_))));
         let declared = desc.temporary.is_some_and(|t| t.kind == TemporaryKind::Declared);
         let made = self.chunks.contains(name) || self.graphs.iter().any(graph);
-        system_schema(&name.auth) || native || declared || made
+        system_schema(&name.auth) || declared || made
     }
 }
 
@@ -122,6 +129,7 @@ fn table(cx: &Cx<'_>, script: &mut Script, desc: &TableDesc) -> Result<()> {
     let of = catalog.partitioning().of(&desc.name);
     let placed = constraints::placed(catalog, desc, &Who { acting: &acting, names }, of.is_some());
     let mut needs = columns::needs(desc);
+    needs.extend(placed.needs.iter().cloned());
     needs.push((Space::Schema, schema_object(&desc.name.auth)));
     needs.extend(of.map(|o| (Space::Relation, o.parent.clone())));
     if let Some(typed) = &desc.typed {
@@ -139,9 +147,9 @@ fn table(cx: &Cx<'_>, script: &mut Script, desc: &TableDesc) -> Result<()> {
         restarts(cx, desc)?.into_iter().for_each(|i| script.push(i.acted_by(acting.clone())));
     }
     if desc.temporary.is_none() && !catalog.partitioning().is_partitioned(&desc.name) {
-        let (columns, always) = columns::loaded(desc);
+        let columns::Loaded { columns, always, kept } = columns::loaded(desc);
         let only = catalog.tables().iter().any(|t| t.typed.as_ref().and_then(|s| s.supertable.as_ref()) == Some(&desc.name));
-        script.loads.push(Load { table: desc.name.clone(), columns, always, only, acting });
+        script.loads.push(Load { table: desc.name.clone(), columns, always, kept, only, acting });
     }
     Ok(())
 }
@@ -169,6 +177,11 @@ fn create(cx: &Cx<'_>, desc: &TableDesc, placed: &Placed) -> String {
     };
     let mut sql = format!("CREATE {temporary}TABLE {}", qualified(&desc.name));
     sql.push_str(&contents(catalog, desc, placed));
+    match desc.native() {
+        Some(NativeKind::Node) => sql.push_str(" AS NODE"),
+        Some(NativeKind::Edge) => sql.push_str(" AS EDGE"),
+        None => {}
+    }
     if cx.st.versioned(&desc.name) {
         sql.push_str(" WITH SYSTEM VERSIONING");
     }
@@ -212,7 +225,7 @@ fn contents(catalog: &dyn Catalog, desc: &TableDesc, placed: &Placed) -> String 
 /// table constraints: its columns, then its periods.
 fn table_elements(catalog: &dyn Catalog, desc: &TableDesc, placed: &Placed) -> Vec<String> {
     let mut elements = Vec::new();
-    for (c, not_null) in desc.columns.iter().zip(&placed.not_null) {
+    for (c, not_null) in desc.columns.iter().zip(&placed.not_null).filter(|(c, _)| !c.hidden()) {
         let inherited = c.domain.as_ref().and_then(|d| catalog.domain(&d.name)).and_then(|d| d.collation.as_ref());
         elements.push(columns::definition(c, inherited, not_null));
     }
@@ -255,16 +268,36 @@ fn partition_by(desc: &TableDesc, key: &PartitionKey) -> String {
 
 /// [ISO/IEC 9075-2:2023 §11.20] The ALTER TABLE that restarts each
 /// identity column of `desc` whose generator has gone past its start, at
-/// the value it would give next, where that is within its bounds.
+/// the value it would give next, where that is within its bounds. So it
+/// does each generator the system draws a column's values from, a
+/// self-referencing column's in the maximal supertable, which its family
+/// shares, and a node's or edge's identity's (RULES.md D4179).
 ///
 /// # Errors
 ///
 /// SQLCODE -910 if a generator's counter cannot be read.
 fn restarts(cx: &Cx<'_>, desc: &TableDesc) -> Result<Vec<Item>> {
     let mut items = Vec::new();
+    let maximal = desc.typed.as_ref().is_none_or(|t| t.supertable.is_none());
     for c in &desc.columns {
-        let Some(Generated::Identity(i)) = &c.generated else { continue };
-        let s = &i.sequence;
+        let s = match &c.generated {
+            Some(Generated::Identity(i)) => &i.sequence,
+            // A subtable's is its maximal supertable's, restarted there.
+            Some(Generated::SystemReference(s)) => {
+                if !maximal {
+                    continue;
+                }
+                s
+            }
+            Some(Generated::Graph(GraphColumn::Node(s) | GraphColumn::Edge(s))) => s,
+            Some(
+                Generated::Expression(_)
+                | Generated::DerivedReference(_)
+                | Generated::SystemTime { .. }
+                | Generated::Graph(GraphColumn::From | GraphColumn::To),
+            )
+            | None => continue,
+        };
         let next = cx.st.sequences.base(s)?;
         if next == s.start || next < s.minimum || next > s.maximum {
             continue;

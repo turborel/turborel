@@ -16,7 +16,8 @@
 use super::super::{Acting, Item, Phase, Space, ident, qualified};
 use super::columns::invoked;
 use crate::catalog::{
-    Catalog, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, MatchType, QualifiedName, ReferentialAction, TableDesc,
+    Catalog, ColumnDesc, Connection, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, MatchType, QualifiedName,
+    ReferentialAction, TableDesc,
 };
 
 /// \[EXTENSION\] The kind of a statement that adds a constraint.
@@ -31,6 +32,9 @@ pub(super) struct Placed {
     pub inline: Vec<String>,
     /// The statements that add the rest.
     pub added: Vec<Item>,
+    /// What the constraints of its CREATE TABLE need defined before it,
+    /// the node tables its CONNECTION constraints name.
+    pub needs: Vec<(Space, QualifiedName)>,
 }
 
 /// Whom a table's statements are run as, and the schema its texts name.
@@ -82,7 +86,10 @@ pub(super) fn placed(catalog: &dyn Catalog, desc: &TableDesc, who: &Who<'_>, par
                 let item = added(desc, (c, &body), phase, who.acting).naming(schema).needing_all(invoked(horizon));
                 out.added.push(item.needing_all(others.into_iter().map(|r| (Space::Relation, r))));
             }
-            ConstraintKind::Connection(_) => {}
+            ConstraintKind::Connection(connection) => {
+                out.needs.extend(connection.clauses.iter().flat_map(|(f, t)| [f, t]).map(|n| (Space::Relation, n.clone())));
+                out.put(desc, (c, format!("{}{attributes}", connected(connection)), Phase::Before), who, partition);
+            }
         }
     }
     out
@@ -118,6 +125,13 @@ fn added(desc: &TableDesc, (c, body): (&ConstraintDesc, &str), phase: Phase, act
 /// table's self-referencing column [§11.3 SR11c vii, SR11d vii].
 fn implicit(desc: &TableDesc, c: &ConstraintDesc) -> bool {
     if c.domain.is_some() || desc.periods.iter().any(|p| p.constraint.as_ref() == Some(&c.name)) {
+        return true;
+    }
+    // A node's or edge's pseudo-column is NOT NULL as AS NODE or AS EDGE
+    // makes it (RULES.md D4179).
+    if let ConstraintKind::NotNull(at) = &c.kind
+        && desc.columns.get(*at).is_some_and(ColumnDesc::hidden)
+    {
         return true;
     }
     let Some(typed) = &desc.typed else { return false };
@@ -177,4 +191,11 @@ fn deferral(a: ConstraintAttributes) -> &'static str {
 /// The names of `desc`'s columns at `positions`, separated by commas.
 fn names(desc: &TableDesc, positions: &[usize]) -> String {
     positions.iter().filter_map(|p| desc.columns.get(*p)).map(|c| ident(&c.name)).collect::<Vec<_>>().join(", ")
+}
+
+/// \[EXTENSION\] The `<connection constraint>` `c`, its pairs of node
+/// tables and its delete rule (RULES.md D143).
+fn connected(c: &Connection) -> String {
+    let pairs: Vec<String> = c.clauses.iter().map(|(f, t)| format!("{} TO {}", qualified(f), qualified(t))).collect();
+    format!("CONNECTION ({}){}", pairs.join(", "), if c.cascade { " ON DELETE CASCADE" } else { "" })
 }

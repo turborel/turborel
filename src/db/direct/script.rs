@@ -216,9 +216,12 @@ pub(super) struct Load {
     pub table: QualifiedName,
     /// The positions of the columns given values.
     pub columns: Vec<usize>,
-    /// Whether an identity column GENERATED ALWAYS is among them, so its
-    /// values are given OVERRIDING SYSTEM VALUE [ISO/IEC 9075-2:2023 §14.11 SR10].
+    /// The identity columns GENERATED ALWAYS among them, whose values are
+    /// given OVERRIDING SYSTEM VALUE [ISO/IEC 9075-2:2023 §14.11 SR13b].
     pub always: Vec<usize>,
+    /// The columns among them whose values the system draws, which keep
+    /// theirs by OVERRIDING SYSTEM VALUE [§14.11 GR7e ii] (RULES.md D4179).
+    pub kept: Vec<usize>,
     /// Whether it is a typed table with subtables, whose own rows are read
     /// by ONLY [ISO/IEC 9075-2:2023 §7.6 SR18].
     pub only: bool,
