@@ -320,7 +320,7 @@ mod tests {
         let clocks = Arc::new(Clocks::default());
         let before = if cpu::TOLD { clocks.clocked() } else { None };
         let given = Arc::new(Given { names: true, ..Given::default() });
-        let registered: Arc<dyn ThreadClock> = Arc::clone(&given);
+        let registered: Arc<dyn ThreadClock> = Arc::<Given>::clone(&given);
         clocks.use_clock(registered);
         let first = clocks.clocked();
         assert!(first.is_some(), "named by the clock registered");

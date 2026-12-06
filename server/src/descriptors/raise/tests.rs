@@ -82,9 +82,9 @@ fn the_setting_asks_as_its_value_says() {
     assert_eq!(Asked::of(&Value::Char(HARD.into())), Asked::Hard);
     assert_eq!(Asked::of(&Value::Exact(Decimal::new(4096, 0))), Asked::Fixed(4096));
     assert_eq!(Asked::of(&Value::Null), Asked::Hard);
-    let db = turborel::db::Database::new();
+    let db = Database::new();
     db.declare_setting(definition(100)).unwrap();
-    assert_eq!(db.setting(OPEN_FILES_LIMIT).unwrap(), Value::Char(HARD.into()), "the default");
+    assert!(matches!(db.setting(OPEN_FILES_LIMIT).unwrap(), Value::Char(w) if w.as_str() == HARD), "the default");
     db.set_setting(OPEN_FILES_LIMIT, &Value::Char("unlimited".into())).unwrap();
     assert_eq!(Asked::of(&db.setting(OPEN_FILES_LIMIT).unwrap()), Asked::Unlimited);
     db.set_setting(OPEN_FILES_LIMIT, &Value::Exact(Decimal::new(100, 0))).unwrap();
