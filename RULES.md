@@ -1341,6 +1341,12 @@ as the core of its verification approach (§8).
 | D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
 | D3738 | A restore point no kept checkpoint names is found in the log |
 | D3739 | A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store |
+| D3750 | ALTER RANGE restores a range in place as of a point, by its page node, at its compute node's asking |
+| D3751 | A restore's mark in the range's log undoes the records from its point to the mark, and no read or point crosses it |
+| D3752 | A restore is decided by an intent in the store, and once decided it is finished whole by the range's next opening |
+| D3753 | A restore ends every session of the range's compute node and followers, which open the restored range in place |
+| D3754 | A restore across a change of the range's bounds is refused, naming the change |
+| D3755 | A restore in place ends the space's journal before its intent is put, and the space put back names none |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
@@ -1570,10 +1576,13 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
+| D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D3985 | An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed |
 | D3986 | A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe |
 | D3987 | The rows a scan kept of a batch go to its reader though no filter of its own reads the scan |
 | D3988 | A frozen row fetched by its id is priced as measured on a table of many groups, against a scan of the same table |
+| D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -1649,7 +1658,8 @@ nodes and its pages in the store, so this node or another takes it on
 later where it was. Only CLUSTER.DROP_RANGES drops a range, and a node
 started with it naming a range drops that range as it starts, its group
 on every log node and its pages in the store, as it would while running
-(D3603). So a setting mistyped at a start loses nothing.
+(D3603), unless its record says that drop is done, when the setting is
+emptied instead (D3981). So a setting mistyped at a start loses nothing.
 
 #### D3745. A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES
 
@@ -41765,7 +41775,8 @@ database refuses such a directory, so a restore whose records are kept
 for the range's log records the seeding path a member's once its own
 recovery is done. Pages in the store with no group are never seeded
 over. The seed settings are node settings taken at once, and apply to every range made
-new while they are set.
+new while they are set, until the page node empties them once their
+seed is done (D3980).
 
 #### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go
 
@@ -41790,7 +41801,8 @@ in the store and its group on the log nodes, so this node or another
 takes it on later where it was, as a page node restarted does. A range
 taken on or let go by `PageNode::keep` or `PageNode::let_go` stays so
 until the settings change. SIGHUP takes CLUSTER.RANGES, CLUSTER.DROP_RANGES
-and the seed settings again from the configuration file. CLUSTER.RANGES
+and the seed settings again from the configuration file, the last two
+only as their lines change (D3980, D3981). CLUSTER.RANGES
 of a compute node or follower is still taken as it starts. As every
 CLUSTER setting is read as the node starts, `turboreld` sets each that
 `--set` or the configuration file gives before the node opens, those
@@ -41811,7 +41823,9 @@ every log node is asked again at each tick, as every step is harmless
 twice, and once whole it is not asked again while the node runs. A range
 named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both is refused, and the
 settings are not acted on until one is put right. DROP is a new kind of
-the service link, grown within version 1.
+the service link, grown within version 1. CLUSTER.DROP_RANGES is
+emptied once its drop is done, and a drop a crash cut short is finished
+(D3981).
 
 #### D3604. A compute node pins a checkpoint before it claims its range
 
@@ -42007,6 +42021,143 @@ a range not yet placed still follows a change (D3763). Ranges in the
 default store are kept together. The test
 `ranges_are_together_only_in_one_store` holds it.
 
+#### D3750. ALTER RANGE restores a range in place as of a point, by its page node, at its compute node's asking
+
+A range gone wrong by a mistake is put back to before it. A copy of it
+(D3730) gives a new range, and the clients would have to be sent there.
+ALTER RANGE n RESTORE AS OF a point restores range n in place, keeping
+its number, its log group, its page node and its bounds. The point is a
+copy's, POSITION, TIMESTAMP or RESTORE POINT (D1539). The statement is
+run on the compute node writing the range, by the owner or a holder of
+OPERATOR, outside a transaction, as CREATE DATABASE COPY is. A database
+of no cluster refuses it with SQLSTATE 0A000, and a compute node refuses
+another range's number. The compute node fences itself first by a
+claim of the range with no address whose nonce is made of an order, 32
+bytes from the system's random source, and asks its page node by the
+request RESTORE, a compute node's alone (D3761), carrying the order.
+The page node claims the range by the request ORDERED, a page node's
+alone, carrying the order, and a log node takes it as a claim only
+while the claim in force has no address and the nonce the order makes.
+That nonce is the first eight bytes of a SHA-256 of a label, the range
+and the order, so STATUS, which tells anyone the nonce, tells nothing
+that makes the order. So a page node fences a writer only by the
+writer's own order, made by a user the compute node lets restore the
+range, and the hub takes no other claim of a page node's of a range a
+writer claimed (D3881). The intent keeps the order, so the page node
+claims by it again as it finishes the restore, and the compute node's
+own next claim ends it. The page node answers once the range is
+restored and open again. A refusal made before the intent leaves the
+range as it was, and the page node's message says so, so the compute
+node claims the range again and serves on, its sessions kept, unless
+another claimed it meanwhile. Otherwise the compute node joins the
+range again (D3753). An
+answer lost is SQLSTATE 40003, statement completion unknown [ISO/IEC
+9075-2:2023 §4.44], as the restore may have been decided. A point no kept
+checkpoint and the log after it reach, past the log's end or later than
+now is refused with SQLSTATE TBB02 (D1538). The page node restores one
+range at a time, as it copies one.
+
+#### D3751. A restore's mark in the range's log undoes the records from its point to the mark, and no read or point crosses it
+
+The range's log is the group's, and its positions only grow, so a
+restore cannot take its records back. As ARIES compensates rather than
+erases (C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh and P. Schwarz,
+"ARIES: A Transaction Recovery Method Supporting Fine-Granularity
+Locking and Partial Rollbacks Using Write-Ahead Logging", ACM TODS
+17(1), 1992), the restore appends a record, RANGE_RESTORED,
+kind 36, naming the point, its branch, and the time it was decided. The
+records after the branch up to the mark are undone, and the restored
+range's records follow the mark at their own positions. A reader of the
+log, a page node, a follower or a compute node, stops at the mark and
+opens the range again from the checkpoint the restore made. A read of
+records for a copy or a restore that crosses a mark is refused, and a
+point inside an undone stretch is refused with SQLSTATE TBB02, as the
+records on either side are of two histories. A follower that meets the
+mark is not promoted as a standby until it has opened the range again.
+
+#### D3752. A restore is decided by an intent in the store, and once decided it is finished whole by the range's next opening
+
+The page node claims the range's log by the compute node's order, the
+writer having fenced itself so no client is sent to it (D3750), and
+replays the log through the claim. It then takes the newest kept checkpoint at or before the point,
+puts the log's records from it to the point in the store as object
+`-j`, pins the checkpoint, and puts the intent, object `-i`, naming the
+checkpoint, the branch, the timeline the range begins, the time and the
+order.
+Before the intent the range is as it was. Once it is put, the restore
+is finished. As a shadow page table is switched by one write (R. A.
+Lorie, "Physical Integrity in a Large Segmented Database", ACM TODS
+2(1), 1977), the intent is the one write that decides, and
+the range's opening redoes everything after it. The opening claims the
+log again by the order, appends the mark, puts the manifest back to the
+checkpoint's files, recovers them to the point through the records by a
+database of its own, begins the timeline and checkpoints, appends the
+records past the mark, and takes the intent away. Every record that
+database wrote is appended, none let go by its checkpoint, so the log
+reaches the position before which the new checkpoint holds every
+record. Were some let go, the writer's next records would land below
+that position, and a node opened from the checkpoint would pass them
+over as applied already. Each step is redone whole from the
+intent, after a claim and a mark of its own, so a crash at any step
+leaves the range whole as it was or whole as restored, never a mix, and
+a second mark of one restore undoes nothing more. While an intent
+stands, no checkpoint of the range is pinned. CLUSTER_RANGES shows the
+range RESTORING on the page node meanwhile, and the event `restored`
+names the `branch`. The test `a_restore_cut_short_is_finished_whole`
+cuts a restore at each step and starts the page node again.
+
+#### D3753. A restore ends every session of the range's compute node and followers, which open the restored range in place
+
+The compute node's database and each follower's hold pages and
+transactions of the history undone. Each, once its page node answers or
+its replay meets the mark, pins the restored range's checkpoint, which
+the page node gives only once the range is open again, and opens its
+database again in place over a store of that checkpoint, the compute
+node claiming the range again first. The old service is ended, so every
+session, the one that ran ALTER RANGE among them once it has its answer,
+is refused from then on with SQLSTATE 08006, and a transaction it had
+open is rolled back, as a lost connection's is [ISO/IEC 9075-2:2023
+§4.43.5]. A compute node that finds its claim taken by one with no
+address joins the range again so rather than stopping, and a standby
+never takes a range whose writer has none. A transaction over ranges is
+undone only in the range restored.
+
+#### D3754. A restore across a change of the range's bounds is refused, naming the change
+
+A split or a merge changes the range's row of a table BOUNDS (D3612). A
+restore to before it would leave the range holding keys another range
+holds now, or lacking keys it holds now, and carrying the bounds over
+would keep rows the range no longer holds. So the page node reads the
+log from the branch to the claim and compares the rows of each table
+BOUNDS, of any schema, at the point with the rows as the restore
+begins, by committed changes alone. If any differ the restore is
+refused with SQLSTATE TBB02, the message naming the table and the
+position of the last change, the newest point that can be restored. The
+test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
+to before a split and restores one to after it.
+
+#### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
+
+A space on a store may have its commits acknowledged by a local journal
+(D3592), and the claim of a space replays the journal its newest
+manifest names from the point that manifest covers. A restore in place
+puts the space back to a kept checkpoint by one more manifest (D3752).
+Were that manifest to name the journal, a claim would replay over the
+checkpoint records of the history undone, past the restore's point.
+Were the journal left running past the decision, a crash would leave a
+newest manifest naming it, and an opener without it would be refused
+(D3593) though the restore undoes all it holds. So the decision ends the
+journal, as a close does (D3595), before it pins the checkpoint and puts
+the intent. What the journal acknowledged is put first and is undone
+with the rest. The manifest that puts the space back names no journal,
+so the claim of the restoring opening replays none, and a journal left
+in the directory, whose id no newest manifest names, is cleared as the
+claim takes the space (D3593). Nothing is given up by name (D3594), as
+every commit the journal held lies past the point. The test
+`a_restore_in_place_ends_the_journal_as_it_is_decided` decides a
+restore of a journaled space, crashes, and finishes it without the
+journal.
+
 #### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
 
 A database moved into a cluster may have to go back to a point before a
@@ -42056,7 +42207,7 @@ cluster refuses a connection naming a range with 08004, as one naming a
 database it does not serve. A follower of the range (D3606) sends the
 connection on too, since a client naming its range asks for the range's
 writer. The client library follows 08T03 by the
-connection setting `range`, at most two sends in a row (D3924), and by
+connection setting `range`, at most three sends in a row (D4050), and by
 `ranges::through`, which keeps the writer it found for each range.
 
 #### D3611. The range a connection names travels as a Hello attribute under the capability `range`
@@ -42273,7 +42424,9 @@ PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
 are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
 makes one range a copy of another, is a compute node's, taken only if
-the asker binds both ranges (D3730). The table is a match over every
+the asker binds both ranges (D3730). RESTORE, which restores a range in
+place, is a compute node's, and ORDERED, the page node's claim by that
+restore's order, a page node's (D3750). The table is a match over every
 request, so a request kind added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
@@ -42402,8 +42555,11 @@ So a hub takes a CLAIM, APPEND or SYNC of a certificate serving as a
 page node, of a range both ends' certificates bind, as a seed's, and
 keeps it to what a seed asks. A seed's CLAIM is taken only of a group
 whose status shows no claim in force, so a page node never fences a
-writer. The hub keeps in memory, by group, the epoch and nonce of each
-claim a seed took through it. A seed's APPEND is taken only under such a
+writer but by ORDERED, the one claim of a restore in place, taken only
+by the writer's own order (D3750). The hub keeps in memory such a claim
+as a seed's, so the restore's appends are taken under it. The hub keeps
+in memory, by group, the epoch and nonce of each claim a seed took
+through it. A seed's APPEND is taken only under such a
 claim, so a page node never writes under a writer's claim, whose nonce
 STATUS tells anyone. Once a writer claims the range the relay fences the
 seed's appends as any. A seed's SYNC, which writes nothing, is taken of
@@ -42424,7 +42580,9 @@ head of a range's log that holds nothing yet, and a claim of a group no
 writer has claimed, appends under that claim alone and syncs of it give
 exactly that. They do not give the power the compute role holds, to
 write a range a writer serves. A claim of a range already claimed is
-refused, so a page node takes no range from its writer. An append is
+refused, so a page node takes no range from its writer, but for a claim
+by ORDERED, taken only while the writer's own claim made of the order
+stands, when the writer gave the range up for its restore (D3750). An append is
 taken only under the epoch and nonce of the claim the seed itself took,
 so the writer's nonce, which STATUS tells, opens nothing. A sync only
 waits for the log to commit and tells how far, which STATUS tells too.
@@ -42433,6 +42591,136 @@ the same certificate that may already make, drop and let go below a
 checkpoint that range's group, so it reaches no range the page node
 was not given. Because what the hub keeps of a seed is lost rather than
 guessed after a restart or a primary's move, a loss can only refuse.
+
+#### D3980. A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again
+
+The seed settings apply to every range made new while they are set
+(D3600). Left set after a seed, they restore a range made new later, to
+split into or to hold a new database, from the same backup, and nothing
+tells the operator. So the page node empties them itself once its seed
+is done. Each tick, once the ranges it keeps are what CLUSTER.RANGES
+says, its watch looks at the ranges it took on under the seed the
+settings now name. Once every one is open, and its record says a seed of
+them began, it gives each seed setting set its default by
+`Database::reset_setting`, the path `SET DATABASE ... = DEFAULT` takes,
+and tells the event `seed_settings_emptied` naming the ranges seeded.
+Ranges named in one change are all taken on before the watch looks, so
+all are seeded before the settings are emptied.
+
+The seed settings are the node's, kept nowhere (D57), and `--set` or the
+configuration file gives them again at each start, so emptying them in
+memory alone would leave the next start armed again. The node therefore
+keeps a record of its seed in its directory, `cluster/seed`, one line of
+text giving SEEDING or SEEDED, the seed's fingerprint and the ranges
+seeded under it. Before a range's seed begins the record says SEEDING of
+that seed and names the range, and no seed runs without it. The emptying
+records SEEDED once the settings are emptied. A start whose seed
+settings name the seed the record says SEEDED empties them before any
+range is taken on, tells the same event and seeds nothing. The record is
+written to a staged file, synced, renamed over the record, and its
+directory synced, the order a crash-consistent replacement of a file
+needs on the common file systems (Pillai et al., "All File Systems Are
+Not Created Equal", OSDI 2014), so a crash leaves the record before or
+the record after. The fingerprint is XXH3-64 (D460) of the seed's
+backup, archive and target, each field marked and its length given, so
+no location is written beside the node's settings, and two different
+seeds share one with odds of one in two to the 64th.
+
+A crash while a range is seeded leaves its group and its seeding path,
+which the next start undoes and seeds anew (D3600), and the record
+SEEDING, so the settings are emptied only once the range is open. A
+crash after a range is renamed into place, or after the emptying and
+before SEEDED is written, leaves SEEDING too, and the next start empties
+the settings once its ranges are open, those in place not seeded again.
+A record that is no record refuses the node's start, SQLCODE -916, and
+says that, removed, the seed settings are taken as new.
+
+SIGHUP sets a seed setting from the configuration file only as its line
+changes from the file as read before, at the start or the last SIGHUP,
+and puts one back to its default only as its line is taken out.
+Otherwise a file still naming the seed done would set it again at the
+next SIGHUP, as one sent to change CLUSTER.RANGES. SIGHUP takes
+CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN and SEED_UNTIL_POINT as it takes
+the other seed settings, which it did not before. The seed settings set
+again while the node runs, by SQL or by a line changed, are a new seed.
+The record says SEEDED of it until a range made new under it begins its
+seed and records SEEDING afresh, so the ranges seeded before do not
+empty it again.
+
+Other ways were weighed. The manual telling the operator to empty the
+settings keeps the trap of a later range seeded from the same backup.
+Logging the seed settings, so an emptying lasts, would change what a
+node's settings are for every role and still lose to `--set` at the
+next start. A record
+in the store has no node to be named by, as page nodes may share a
+store, and a store's objects are not replaced in place. Rewriting the
+operator's configuration file is not the node's to do. A page node
+started in a new directory has no record, so the manual says to take
+the seed settings out of its command line and file once its ranges are
+seeded. The tests `a_range_made_new_after_a_seed_is_empty`,
+`a_page_node_started_again_after_a_seed_seeds_nothing` and
+`a_seed_cut_short_by_a_crash_is_done_before_the_settings_are_emptied`,
+each also in a cluster CLOSED, `a_seeds_record_reads_back_as_written`
+and `a_reload_takes_a_seed_only_as_its_line_changes` hold it.
+
+#### D3981. A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short
+
+CLUSTER.DROP_RANGES names an action done once, as the seed settings do
+(D3980), and had the same flaw. Left set after its drop, it is given
+again by `--set` or the configuration file at every start, which drops
+its ranges again. A range made new later under one of those numbers, as
+CLUSTER.RANGES names it, was refused at the start as named by both, and
+once taken out of CLUSTER.RANGES it was dropped, pages and log, with
+nothing told. So the page node empties the setting itself once its drop
+is done, as it empties the seed settings.
+
+The node keeps a record of its drops in its directory, `cluster/drop`,
+one line of text giving DROPPING or DROPPED and the ranges by commas,
+written as the seed's record is, staged, synced, renamed and its
+directory synced (Pillai et al., OSDI 2014). Before a drop begins the
+record says DROPPING and names the ranges to drop, with those of a drop
+begun and not done, and no drop runs without it. It is the intention
+written before an action whose steps are each harmless twice, so redoing
+them finishes it, as a log's redo does (Gray and Reuter, "Transaction
+Processing: Concepts and Techniques", 1993, chapter 10). Each tick, once
+every range the record says DROPPING is dropped whole, the watch records
+DROPPED, then gives CLUSTER.DROP_RANGES its default by
+`Database::reset_setting` if it names none but those, and tells the
+event `drop_settings_emptied` naming the ranges. A start whose
+CLUSTER.DROP_RANGES names only ranges the record says DROPPED empties it
+before the node's settings are taken, tells the same event, and drops
+nothing, so a range of such a number that CLUSTER.RANGES names is kept.
+
+A drop begun is done whole even if the setting no longer names its
+range, as its pages may be gone already. A crash mid-drop leaves the
+record DROPPING, and the node started again drops each range it names
+whatever the setting says, each step done again (D3603), and empties the
+setting only once they are dropped. A range of such a drop that
+CLUSTER.RANGES names, or that a copy would make, is refused until its
+drop is done. A record that is no record refuses the node's start,
+SQLCODE -916, and says that, removed, the setting is taken as new.
+
+SIGHUP takes CLUSTER.DROP_RANGES only as its line changes from the file
+as read before, as it takes a seed setting (D3980), so a file still
+naming a drop done does not set it again. The setting set again while
+the node runs, by SQL or by a line changed, is a new drop, recorded
+DROPPING afresh.
+
+The node's other settings were looked over for an action done once.
+REPLICATION.SEED_BACKUP and SEED_ARCHIVE seed a member only where its
+directory is not there yet, staged and renamed into place (D1492), so a
+start after the seed finds the directory and does nothing. CLUSTER.RANGES
+names the ranges kept, a state the node keeps, not an action, and a
+range it names that no log node holds is made, as it should be.
+CLUSTER.RANGE_STORES places only ranges not yet placed (D3763). A
+restore to a point is `turboreld --restore`, a command, not a setting,
+and the seed's target is a seed setting (D3980). None has the flaw.
+
+The tests `a_drop_done_is_emptied_and_no_start_drops_again`,
+`a_drop_cut_short_by_a_crash_is_finished_before_the_setting_is_emptied`,
+each also in a cluster CLOSED, `a_record_of_drops_reads_back_as_written`,
+`drop_settings_emptied_are_a_line_of_json` (with the seed's event) and
+`a_reload_takes_a_seed_only_as_its_line_changes` hold it.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
@@ -46652,22 +46940,23 @@ time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
 not sent to before goes on at once, as it comes a range nearer its key
 and a cluster has finitely many ranges. A step sent back to a range it
 met waits as above, as the bounds changed under it, and fails with
-SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A forward
-learned is followed until a range forwarded nowhere or one met before.
+SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A step a
+move held back forgets the ranges it met once it is let through, as the
+move changed their bounds. A merge sends a step held at the range merged
+away to the range below, often the one the step came from, and that hop
+follows the move's progress, not bounds changing under the step, so it
+goes on at once even when the hold took the whole limit. Counting it as
+a hop back refused the step with 08T03, not to be run again, whenever a
+merge ended in the last wait of its hold, while a hold a moment longer
+gave a conflict to be run again. A forward learned is followed until a
+range forwarded nowhere or one met before.
 A move's steps that conflict are run again with the same waits.
 
-A connection sent on to a range's writer, SQLSTATE 08T03, is sent on at
-most twice (`SENDS` in `client/src/failover.rs`, shared by
-`ranges/through.rs`). The first send reaches the writer the claim named
-as the node answered. A second is needed only if a new writer claimed
-the range while the client connected, and no node claims twice within
-one connect, as a claim follows the opening of the range from a page
-node's checkpoint, many round trips long. A third would only chase a
-writer that does not stay for one connect. `turborel range` begins no
-transaction over ranges, so its deadline only sets its wait, which is
-its connect timeout, or 30 seconds (`CONNECT_WITHIN`) with none, as long
-as a person waits for an answer, rather than a fixed 30 seconds or a
-flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
+The sends of a connection to a range's writer are counted by D4050.
+`turborel range` begins no transaction over ranges, so its deadline
+only sets its wait, which is its connect timeout, or 30 seconds
+(`CONNECT_WITHIN`) with none, as long as a person waits for an answer,
+rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
 what is left and none past it, and the hops back and held steps within
 the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
 has a client of no wait refused at once by a pending intent and by a
@@ -47457,6 +47746,38 @@ are left as they were. The price of a fetch is a calibration of the
 cost model's constants by queries run on the system it prices, as Du,
 Krishnamurthy and Shan calibrated each system under a federated
 optimizer ("Query Optimization in a Heterogeneous DBMS", VLDB 1992).
+
+#### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
+
+A node of a cluster that does not write a range sends a connection
+naming it on to the writer, SQLSTATE 08T03 (D3610). The count of sends
+a client follows in a row was three, a guess, then two, from the claim
+that no node claims twice within one connect, while the library's guide
+said three. Every client of the protocol follows the same count, so it
+is a rule of the protocol and stated in its page.
+
+Each refusal names the writer of the claim in force as the refusing node
+asked the log nodes (D3105). So the first send reaches the writer if no
+claim is made while the client goes to it, and each send past the first
+is needed only for a claim made while the client went to the node the
+last refusal named, which then no longer writes the range and refuses
+in turn. A change of writer can make two such claims. Two standbys may
+both take a range, the later claim winning (D3743), and a node started
+in a writer's place claims as it opens the range (D3107). The next
+change waits until the new writer has been unheard for twice the view
+timeout (D3743), far longer than the few round trips of a connect's
+sends. So three sends reach the writer through a change of two claims,
+and a fourth would chase a writer that does not stay for one connect.
+Past the sends the last refusal is given, and the settings' next host
+or the next node a `ranges::through` client is told is tried. Splits and
+merges move keys between ranges and change no range's writer (D3614,
+D3615), so they need no send.
+
+The count is `SENDS` in `client/src/failover/sent.rs`, and `followed`
+there is the one loop both the connection setting `range` and
+`ranges::through` follow it by. The unit test reaches a range whose
+writer changed twice during one connect in three sends and gives the
+fourth refusal as it is (`failover/sent.rs`).
 
 ## 2. Project layout
 

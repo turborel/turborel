@@ -633,7 +633,8 @@ through any of the compute nodes it is told, each node reached as a
 verified for the host its address names, and `ranges::in_the_clear`
 over plain TCP, where no password is proved. It names the range as it
 connects, and a node that does not write the range refuses with SQLSTATE
-08T03 and the writer's address, which is connected to next. The writer
+08T03 and the writer's address, which is connected to next, as far as
+three times in a row, as a connection of settings is. The writer
 found for each range is asked first the next time. A `range` setting
 does the same for a connection of settings.
 

@@ -58,7 +58,9 @@ mod alone;
 mod elsewhere;
 mod grouped;
 mod import;
+mod marked;
 mod merge;
+mod moved;
 mod reopen;
 
 use std::collections::BTreeMap;
@@ -245,6 +247,7 @@ fn scope(record: &Record) -> Scope {
         | Change::Sequence { .. }
         | Change::Checkpoint
         | Change::RestorePoint { .. }
+        | Change::RangeRestored { .. }
         | Change::Stale { .. }
         | Change::LobStale { .. }
         | Change::Trained { .. }
@@ -293,11 +296,19 @@ impl Standby for Database {
         let turn = tx.replaying.take("a replay")?;
         let (encodings, types) = self.openers()?;
         let mut taken = Vec::new();
+        let mut marked = lock_builtin(&tx.following).marked;
         for read in records {
             let (at, bytes) = read?;
+            // [EXTENSION] RULES.md D3751. A range restored in place is not
+            // followed past its mark, as what follows is the restored range's.
+            if marked::stops(at, &bytes, marked) {
+                marked = marked.or(Some(at));
+                break;
+            }
             let record = sealed::open(&bytes, &encodings, &types)?;
             taken.push((at, bytes, record));
         }
+        lock_builtin(&tx.following).marked = marked;
         tx.hold(Some(Held::Following));
         // [DESIGN] RULES.md D1580. Its indexes train nothing of their own.
         self.follow_indexes(true)?;
@@ -323,6 +334,13 @@ impl Standby for Database {
     fn promote(&self, log: Arc<dyn Log>) -> Result<()> {
         let tx = Arc::clone(&self.snapshot()?.tx);
         refuse_deposed(tx.held(), "is promoted")?;
+        // [EXTENSION] RULES.md D3751. Stopped before a restore's mark, it
+        // holds a range that no longer is.
+        if lock_builtin(&tx.following).marked.is_some() {
+            return Err(api(
+                "[EXTENSION] RULES.md D3751: a database stopped before a restore's mark is opened again before it is promoted",
+            ));
+        }
         self.join_group("promoted")?;
         let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();
         let mut ends = Vec::new();

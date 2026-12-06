@@ -314,6 +314,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 40000 | Transaction rollback |
 | 40001 | Transaction rollback: serialization failure |
 | 40002 | Transaction rollback: integrity constraint violation, at commit |
+| 40003 | Transaction rollback: statement completion unknown: ALTER RANGE lost its page node's answer, so whether the range was restored is not known until its compute node serves again |
 | 42000 | Syntax error or access rule violation: a statement breaks a rule of its form, its names, its types or its privileges, run directly or prepared alike; an exact numeric literal of more digits than the maximum precision, 38, or an approximate one beyond the range of DOUBLE PRECISION |
 | 42T01 | Syntax error or access rule violation: a holder of USER_ADMIN named a user it does not manage, the owner, a holder or itself, a user the owner protects or one that holds BACKUP, MONITOR, or a role, schema, right or privilege the holder lacks, a connection of one, or a new user's name the database knows already, or granted MONITOR or BACKUP to one; or a holder of OPERATOR ran a statement of the owner's the role does not permit. SQLCODE -104 |
 | 42T02 | Syntax error or access rule violation: BACKUP DATABASE or RESCAN BACKUP TARGET named a target the node's BACKUP.TARGETS does not allow, nor ARCHIVE.TARGET, or one with a `..` step, or SET DATABASE named such an ARCHIVE.TARGET. Nothing is written. SQLCODE -104 |
@@ -333,7 +334,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB918 | The memory budget is spent, a buffer pool has no frame free, a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS, or a user runs as many statements as its STATEMENT LIMIT allows *(extension)* |
 | TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named |
-| TBB02 | A restore's recovery target is not among the records the backup and the archive hold from the backup's end on, or a copy's point not among those the checkpoints kept and the log reach |
+| TBB02 | A restore's recovery target is not among the records the backup and the archive hold from the backup's end on, or a copy's point, or a range's restored in place, not among those the checkpoints kept and the log reach, past the log's end, on a stretch a restore in place undid or reached only across one, or a range's point before a change of its bounds |
 | TBB03 | Archiving is refused, the archive holding the database's timeline as another database's, begun apart from it. SQLCODE -910 |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, not paused in the pause a resume names, or no such breakpoint |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |

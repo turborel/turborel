@@ -4,7 +4,8 @@
 //! keeps, and itself. Its ranges are those it keeps, each with the newest
 //! checkpoint its store keeps and the position it replayed the log
 //! through, SEEDING while it is seeded from a backup (RULES.md D3607),
-//! and serving once opened. It shows no log primary or view, as it reads
+//! RESTORING while it is restored in place (RULES.md D3750), and serving
+//! once opened. It shows no log primary or view, as it reads
 //! the log from whichever log node answers, and the primary it last met
 //! may be long gone (RULES.md D3745). Of each range open it shows its
 //! keep, the bytes of its files as they stand and the bytes of its history
@@ -14,7 +15,7 @@ use std::sync::atomic::Ordering;
 
 use turborel::disk::store::HistoryCount;
 
-use super::super::shown::{Cluster, NodeRow, RangeKept, RangeRow, SEEDING, SERVING, WAITING, past_zero};
+use super::super::shown::{Cluster, NodeRow, RESTORING, RangeKept, RangeRow, SEEDING, SERVING, WAITING, past_zero};
 use super::{Open, Ranges, range_path};
 use crate::replication::LinkSeen;
 use crate::settings::cluster::{LOG, PAGES};
@@ -57,7 +58,9 @@ impl Cluster for Ranges {
                 page_node: Some(self.config.listen.clone()),
                 checkpoint: open.and_then(|o| past_zero(o.checkpoint.load(Ordering::Acquire))),
                 log_position: open.map(|o| o.replayed.load(Ordering::Acquire)),
-                state: if open.is_some() {
+                state: if range.restoring.load(Ordering::Acquire) {
+                    RESTORING
+                } else if open.is_some() {
                     SERVING
                 } else if range.seeding.load(Ordering::Acquire) {
                     SEEDING
