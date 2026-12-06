@@ -87,13 +87,12 @@ fn no_restorer(range: u64) -> SqlError {
 
 /// The refusal of a restore as of a point past the log's end, `fence`.
 fn past_fence(target: &RecoveryTarget, fence: Lsn) -> SqlError {
-    let point = match target {
-        RecoveryTarget::Position(p) => format!("position {}", p.0),
-        RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970"),
-        RecoveryTarget::End | RecoveryTarget::Point(_) => "the point".to_owned(),
+    let why = match target {
+        RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970 is later than now"),
+        RecoveryTarget::Position(p) => format!("position {} is not reached yet, the range's log ending before position {}", p.0, fence.0),
+        RecoveryTarget::End | RecoveryTarget::Point(_) => format!("the point is not reached yet, the range's log ending before position {}", fence.0),
     };
-    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3750: {point} is not reached yet, the range's log ending before position {}", fence.0))
-        .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3750: {why}")).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
 
 impl Database {
@@ -342,7 +341,17 @@ impl Changes {
 
     /// The last commit that left a row other than it was, and its table.
     fn last_differing(self) -> Option<(Lsn, QualifiedName)> {
-        self.rows.into_iter().filter(|(_, (first, now, _))| first != now).map(|((t, _), (_, _, at))| (at, t)).max_by_key(|(at, _)| *at)
+        self.rows.into_iter().filter(|(_, (first, now, _))| !same(first.as_ref(), now.as_ref())).map(|((t, _), (_, _, at))| (at, t)).max_by_key(|(at, _)| *at)
+    }
+}
+
+/// Whether rows `a` and `b` hold the same values, each as the sort order
+/// sees it, so a null is a null's same and nothing else's.
+fn same(a: Option<&Row>, b: Option<&Row>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| crate::value::sort_cmp(x, y).is_eq()),
+        _ => false,
     }
 }
 

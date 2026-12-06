@@ -6,8 +6,9 @@
 //!
 //! Once the page node answered, the node is still the writer only if the
 //! claim in force is its own, as a restore refused before the page node
-//! claimed leaves it. Otherwise it joins the range again as it was made
-//! (`rejoin`). It is deposed, pins the newest checkpoint, which no page
+//! claimed leaves it. Otherwise, the range restored, it joins the range
+//! again as it was made (`rejoin`), and a restore refused after the claim
+//! or whose answer was lost leaves it to its watch to join it so. It is deposed, pins the newest checkpoint, which no page
 //! node answers until the restored range is open, claims the range again,
 //! and opens its database again in place over a store of that checkpoint
 //! (`Database::reopen_over`), follows the log through its claim and is
@@ -69,7 +70,13 @@ impl Writer {
         self.entered(Phase::Restoring);
         let asked = store.restore_range(target);
         let own = self.log.client().status().is_ok_and(|status| status.nonce == self.nonce);
-        let joined = if own { Ok(()) } else { self.rejoin() };
+        // A restore refused once decided, or whose answer was lost, is
+        // finished by the page node later, and the watch joins it then.
+        let joined = match (&asked, own) {
+            (_, true) => Ok(()),
+            (Ok(_), false) => self.rejoin(),
+            (Err(e), false) => Err(e.clone()),
+        };
         match joined {
             Ok(()) => {
                 self.serving.store(true, Ordering::Release);
