@@ -43163,6 +43163,19 @@ as it is set, so a database whose budget is raised keeps more. The
 reservation stands up to the window's share, so the planner leaves it
 that room. The operator manual's settings chapter gives the derivation.
 
+On a following database the records since the last checkpoint are
+counted to where its checkpoint would hold the log through, the record
+after the last it replayed (D57), not to the log's end. [VRR §5.1] has
+a checkpoint hold the state through a prefix of the log "captured on
+disk", the requests after it run again from the log, so a checkpoint
+lets go nothing its database has not run. A member started again behind
+its primary holds records it has not replayed yet. Counted to the log's
+end they took the share at once, so a checkpoint came due after each
+replay, each holding only that replay's records, and the member fell
+further behind while the group wrote, catching up only once the writes
+stopped. The test counts the checkpoints a member started again takes
+as it catches up (`server/test/recovered_memory.rs`).
+
 #### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
 
 Recovery handed the window to the driver and to the consensus as

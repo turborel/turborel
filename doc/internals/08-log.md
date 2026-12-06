@@ -423,7 +423,9 @@ archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
 waits for. A log that holds its records in memory, as a replica's does,
 also asks one once the records since the last take a sixteenth of the
-memory budget, so the memory it holds is let go (D3306).
+memory budget, so the memory it holds is let go (D3306). A following
+database counts them to the last record it replayed, as its checkpoint
+holds no more.
 
 ## 8.9 Recovery, the one replay
 

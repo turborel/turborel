@@ -156,9 +156,10 @@ impl Database {
     /// Whether a checkpoint is due, or comes due by time. It is due when
     /// enough row changes were logged since the last, or enough bytes
     /// written to the side file or the log (RULES.md D1137). The log is
-    /// counted to `at`, a commit's record, or else to its end (RULES.md
-    /// D1231). A log that holds its records in memory has it due too once
-    /// they take their share of the budget (RULES.md D3306), and under
+    /// counted to `at`, a commit's record, or else to where a checkpoint
+    /// would hold it through (`held_to`, RULES.md D1231). A log that holds
+    /// its records in memory has it due too once they take their share of
+    /// the budget (RULES.md D3306), and under
     /// STORAGE.MAX_BYTES once what it gives back reaches the room the limit
     /// leaves free (RULES.md D3926). Else, with something logged since the last
     /// checkpoint's record, it comes due once CHECKPOINT.AFTER_MS has
@@ -166,7 +167,7 @@ impl Database {
     fn due(&self, at: Option<Lsn>) -> Due {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return Due::Not };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
-        let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| log.end())));
+        let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| held_to(&current, log))));
         let written = files.shadows.pending_bytes().max(logged);
         let counted = i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes;
         let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current).max(1));
@@ -186,6 +187,20 @@ impl Database {
             return Due::Now;
         }
         Due::After { left: rest, now, files }
+    }
+}
+
+/// \[DESIGN\] Where a checkpoint taken now would hold the log through, to
+/// which the log is counted when no commit names a position. A following
+/// database holds it through the record after the last it replayed, as its
+/// checkpoint does, not to the log's end (RULES.md D57, D3306). The records
+/// its replica took past that are not yet its, and no checkpoint lets them
+/// go, so counting them would find one due after every replay of a
+/// member far behind, each taking little.
+fn held_to(st: &State, log: &dyn crate::log::Log) -> Lsn {
+    match st.tx.held() {
+        Some(crate::txn::Held::Following) => Lsn(lock_builtin(&st.tx.following).replayed.0.saturating_add(1)),
+        Some(crate::txn::Held::Deposed | crate::txn::Held::Retired | crate::txn::Held::Awaiting) | None => log.end(),
     }
 }
 
