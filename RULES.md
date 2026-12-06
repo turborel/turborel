@@ -1573,6 +1573,7 @@ as the core of its verification approach (§8).
 | D3985 | An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed |
 | D3986 | A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe |
 | D3987 | The rows a scan kept of a batch go to its reader though no filter of its own reads the scan |
+| D3988 | A frozen row fetched by its id is priced as measured on a table of many groups, against a scan of the same table |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -22749,7 +22750,8 @@ through the cases of `bench/fetch.rs` that read one and four columns
 of a frozen table by scattered ids, against its case of the tree's row
 read by scattered ids. Its cases of eight and of all seventeen columns
 lie near that line, the seventeen, wide texts among them, a little
-above it. So a column's cost is taken as one whatever its type.
+above it. So a column's cost is taken as one whatever its type. D3988
+measures the two again on a table of many groups, against its scan.
 
 A table whose rows are in its tree reads them whole, and its fetch
 costs the same whatever is read. So does that of an engine that does
@@ -47427,6 +47429,34 @@ before. This is the selection vector of a vectorized engine carried past
 the scan, so later operators touch only the rows still alive (Boncz,
 Zukowski and Nes, "MonetDB/X100: Hyper-Pipelining Query Execution",
 CIDR 2005, §4.2).
+
+#### D3988. A frozen row fetched by its id is priced as measured on a table of many groups, against a scan of the same table
+
+D1097 priced a frozen fetch by the line through fetches of one and of
+four columns, against a fetch of the tree's row, measured on a table of
+two groups whose every chunk sat in the processor's caches
+(`bench/fetch.rs`). A fetch of a table of many groups finds its group
+among many headers and reads a chunk of each column that no earlier
+fetch left in a cache, and a decision between an index join and a hash
+join weighs those fetches against a scan of the same table. So the
+index join into a large table kept by column was priced several times
+too cheap, and once D3985 shared its probes among the threads of its
+left's part the planner chose it where a hash join over a scan of the
+table was several times faster.
+
+So `FROZEN_FETCH` and `FROZEN_FETCH_COLUMN` (`engine/rows/frozen.rs`) are
+the line through fetches of one and of four columns of a table of many
+groups, taken against a scan of four of its columns on the same thread
+and priced as the scan is (`FROZEN_ROW`, `FROZEN_COLUMNS`). The fetches
+are those of the row ids of a range of a secondary index, scattered over
+the table, timed with the read of the index alone taken off. The scan
+of four columns sets what a unit of cost takes, as a scan of one narrow
+number runs at a speed of its decoder the scan's price does not tell
+apart from any other column. The constants of a scan and of the tree
+are left as they were. The price of a fetch is a calibration of the
+cost model's constants by queries run on the system it prices, as Du,
+Krishnamurthy and Shan calibrated each system under a federated
+optimizer ("Query Optimization in a Heterogeneous DBMS", VLDB 1992).
 
 ## 2. Project layout
 

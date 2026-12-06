@@ -15,9 +15,10 @@
 //! and all seventeen are read by scattered row ids, and one in key order,
 //! on one thread. A frozen fetch of each count of columns against a fetch
 //! of the tree's is what the planner's `FROZEN_FETCH` and
-//! `FROZEN_FETCH_COLUMN` price (`engine/rows/frozen.rs`, RULES.md D1091,
-//! D1097). Run with `cargo xtask bench`, on the harness (RULES.md
-//! R-BENCH-1).
+//! `FROZEN_FETCH_COLUMN` priced (RULES.md D1091, D1097). Its two groups sit
+//! in the processor's caches, so the planner's price is now measured on a
+//! table of many groups (`engine/rows/frozen.rs`, RULES.md D3988). Run with
+//! `cargo xtask bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,

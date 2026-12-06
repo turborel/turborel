@@ -120,11 +120,12 @@ const FROZEN_COLUMNS: f64 = 0.75;
 /// \[DESIGN\] What fetching a frozen row costs, a row of the tree's
 /// costing 1. `FROZEN_FETCH` finds its group and place, whatever is read.
 /// `FROZEN_FETCH_COLUMN` is added for each column read, each a chunk of
-/// its own on a page of its own. The two make the line through one and
-/// four columns read by scattered row ids with every header held, against
-/// the tree's row (`bench/fetch.rs`, RULES.md D1091, D1097).
-const FROZEN_FETCH: f64 = 0.26;
-const FROZEN_FETCH_COLUMN: f64 = 0.6;
+/// its own on a page of its own (RULES.md D1091, D1097). The two make the
+/// line through one and four columns fetched by scattered row ids of a
+/// table of many groups, against a scan of its four columns on the same
+/// thread, as the scan is priced (RULES.md D3988).
+const FROZEN_FETCH: f64 = 2.75;
+const FROZEN_FETCH_COLUMN: f64 = 1.26;
 
 /// A frozen page's context for its encodings. It is the page's number with
 /// the high bit set, so it is apart from the row ids that are the contexts
