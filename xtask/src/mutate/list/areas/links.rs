@@ -3,7 +3,9 @@
 //! change only once a quorum is willing, a primary a quorum answers is
 //! not, and a member told of a later view joins it. Each end of a link
 //! hears the other, drops it once silent, and the member that made it
-//! makes it again, with TCP keepalive on.
+//! makes it again, with TCP keepalive on. A link's steps and silence take
+//! the time its round trips measure, and a link slow for the ticks is told,
+//! shown and named in a primary's refusal (D4060, D4061).
 
 use super::super::{Mutation, Package};
 
@@ -11,10 +13,14 @@ use super::super::{Mutation, Package};
 const ALONE: &str = "asking::a_backup_alone_not_hearing_its_primary_deposes_none";
 /// The test of a member in an old view, which must learn the group's.
 const LEARNS: &str = "asking::a_member_in_an_old_view_learns_the_view_from_another_member";
+/// The test of a group whose round trips outlast its ticks, which must serve.
+const SLOW_SERVES: &str = "slow_links::a_group_whose_round_trips_outlast_its_ticks_serves";
+/// The test of a group too slow for its lease, whose refusal must name its links.
+const SLOW_REFUSED: &str = "slow_links::a_refusal_of_a_group_too_slow_for_its_lease_names_its_links";
 
 /// Each mechanism of the links and the asking taken away, which its tests
 /// must then fail.
-pub const LINKS: [Mutation; 11] = [
+pub const LINKS: [Mutation; 15] = [
     Mutation {
         name: "view-change-unasked",
         package: Package::Replication,
@@ -60,7 +66,7 @@ pub const LINKS: [Mutation; 11] = [
         package: Package::Server,
         breaks: "a link this member made is never found silent, so one to an address dropping every packet lasts for good",
         file: "server/src/replication/net/alive.rs",
-        original: "        why = drain(&mut reading) => why,\n        why = only_if(beating, watch(&heard, tick)) => why,",
+        original: "        why = drain(&mut reading) => why,\n        why = only_if(beating, watch(&heard, beat)) => why,",
         replacement: "        why = drain(&mut reading) => why,",
         integration: &[],
         unit: &[
@@ -73,7 +79,7 @@ pub const LINKS: [Mutation; 11] = [
         package: Package::Server,
         breaks: "a link another member made is never found silent, so its reader waits for good",
         file: "server/src/replication/net/alive.rs",
-        original: "&mut take) => why,\n        why = only_if(beating, watch(&heard, tick)) => why,",
+        original: "&mut take) => why,\n        why = only_if(beating, watch(&heard, beat)) => why,",
         replacement: "&mut take) => why,",
         integration: &[],
         unit: &["replication::net::alive::tests::a_link_taken_beats_back_and_ends_once_silent"],
@@ -84,7 +90,7 @@ pub const LINKS: [Mutation; 11] = [
         breaks: "a link's silence is read off the clock, so a member stalled longer than a few ticks drops every link as it resumes",
         file: "server/src/replication/net/alive.rs",
         original: "        silent = if now == seen { silent.saturating_add(1) } else { 0 };",
-        replacement: "        silent = if now == seen { u64::try_from(now.elapsed().as_millis() / tick.as_millis().max(1)).unwrap_or(u64::MAX) } else { 0 };",
+        replacement: "        silent = if now == seen { u64::try_from(now.elapsed().as_millis() / beat.tick.as_millis().max(1)).unwrap_or(u64::MAX) } else { 0 };",
         integration: &[],
         unit: &["replication::net::alive::tests::a_link_counts_its_own_stall_as_one_tick"],
     },
@@ -130,5 +136,48 @@ pub const LINKS: [Mutation; 11] = [
         replacement: "        tries.spawn(TcpStream::connect(address));\n        break;\n",
         integration: &[],
         unit: &["replication::net::sockets::tests::an_address_that_never_answers_does_not_keep_the_next_from_being_tried"],
+    },
+    Mutation {
+        name: "link-step-fixed",
+        package: Package::Server,
+        breaks: "each step of making a link has three ticks however far its member is, so a group whose round trips outlast them never makes a link",
+        file: "server/src/replication/net/paced.rs",
+        original: "        doubled.min(view_timeout(tick)).max(floor)",
+        replacement: "        floor.max(doubled.min(Duration::ZERO))",
+        integration: &[SLOW_SERVES],
+        unit: &[
+            "replication::net::paced::tests::a_step_and_a_silence_follow_the_round_trip_measured",
+            "replication::net::paced::tests::an_attempt_run_out_doubles_the_next",
+        ],
+    },
+    Mutation {
+        name: "link-slow-untold",
+        package: Package::Server,
+        breaks: "a link slow for the ticks is never told, so the operator learns nothing before writes stop",
+        file: "server/src/replication/net/connecting.rs",
+        original: "        let (Some(slow), Some((_, db))) = (slow, self.serving.get()) else { return };",
+        replacement: "        let (Some(slow), Some((_, db))) = (slow.filter(|_| false), self.serving.get()) else { return };",
+        integration: &[SLOW_SERVES, SLOW_REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "refusal-cause-unnamed",
+        package: Package::Server,
+        breaks: "a primary refusing a statement unconfirmed names no cause, though its links are slower than its ticks allow",
+        file: "server/src/replication/net.rs",
+        original: "    fn slow_links(&self) -> Option<String> {\n        self.slow_cause()",
+        replacement: "    fn slow_links(&self) -> Option<String> {\n        self.slow_cause().filter(|_| false)",
+        integration: &[SLOW_REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "round-trip-unshown",
+        package: Package::Server,
+        breaks: "REPLICAS shows no member's round trip",
+        file: "server/src/replication/shown.rs",
+        original: "link.pace.round_trip().filter(|_| !me)",
+        replacement: "link.pace.round_trip().filter(|_| false)",
+        integration: &[SLOW_SERVES],
+        unit: &[],
     },
 ];
