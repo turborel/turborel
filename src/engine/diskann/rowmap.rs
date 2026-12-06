@@ -19,8 +19,14 @@ use crate::hash::xxhash::xxh3_64;
 use super::DiskAnn;
 use super::node::{corrupt, u32_at};
 
-/// Hashes tried for one row's vectors before a collision is refused.
-pub(super) const PROBES: u64 = 4;
+/// \[DESIGN\] (RULES.md D3933) Hashes tried for one row's vectors before a
+/// collision is refused. Two vectors of one row share an XXH3 hash with
+/// odds of one in 2^64, so the second probe is taken about never, and a
+/// refusal needs two such collisions in one row. Each probe is a look up
+/// of the row map that every insert of a new entry makes, as a lookup
+/// never stops at an empty probe, so a probe more costs every insert one
+/// tree search for odds below one in 2^128.
+pub(super) const PROBES: u64 = 2;
 /// Bytes of a key, the hash and then the row id.
 const KEY: usize = 16;
 /// The bytes of the hash in a key.

@@ -178,10 +178,15 @@ pub const DEFAULT_RETAIN_BYTES: usize = 256 * 1024 * 1024;
 /// ticks (`vr::HEARTBEAT_TICKS`, `vr::VIEW_TIMEOUT_TICKS`) a view change
 /// begins about a second after the primary is lost.
 pub const DEFAULT_TICK_MS: usize = 100;
-/// \[DESIGN\] The fewest `TICK_MS`. Shorter ticks would spend a processor
-/// on heartbeats.
+/// \[DESIGN\] (RULES.md D3941) The fewest `TICK_MS`. A tick is a sleep of
+/// the runtime's timer, whose granularity is a millisecond, so a tick of
+/// ten errs by a tenth at most, and a shorter one by more. Ten also leaves
+/// the view timeout (`vr::VIEW_TIMEOUT_TICKS` ticks) a tenth of a second,
+/// above a round trip and a log's flush on a local network.
 const MIN_TICK_MS: i128 = 10;
-/// \[DESIGN\] The most `TICK_MS`, a minute, so a lost primary is replaced in minutes.
+/// \[DESIGN\] (RULES.md D3941) The most `TICK_MS`, a minute, so a lost
+/// primary is replaced within `vr::VIEW_TIMEOUT_TICKS` minutes. It bounds a
+/// setting's range and no workload's best lies past it.
 const MOST_TICK_MS: i128 = 60_000;
 
 /// \[DESIGN\] The most workers, the blocking threads a server's runtime
