@@ -325,7 +325,8 @@ fn a_restore_cut_short_is_finished_whole() {
         let epoch = one.0.epoch();
         committed(&one.1, false, &[n]);
         expected.push(n);
-        reaches(&c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {}", one.0.epoch()));
+        let writer = (held(&one.1), one.1.applied_position());
+        reaches(&c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {} and rows {writer:?}", one.0.epoch()));
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
         reaches(&c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
