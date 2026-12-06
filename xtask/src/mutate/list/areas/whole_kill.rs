@@ -1,12 +1,16 @@
 //! The mutations of a group killed whole and started again (RULES.md
-//! R-TEST-9, D3800 to D3806). A retention behind where a journal begins
-//! moves it back; an install of a state whose records begin before the
-//! journal is told from the state's position, or one whose records end
+//! R-TEST-9, D3800 to D3806, D4040). A retention behind where a journal
+//! begins moves it back; an install of a state whose records begin before
+//! the journal is told from the state's position, or one whose records end
 //! before it is taken; a primary whose database holds less fails its
 //! driver, is never asked to serve again, or takes no install. A fetch
 //! asked again finds no checkpoint taken for it. A database whose log was
-//! lost is made anew over its files, answers reads, is promoted, or is
-//! not made anew for the group's whole log.
+//! lost is made anew over its files, answers reads, is promoted, or is not
+//! made anew for the group's whole log. A checkpoint's capture is the
+//! files' after a crash whatever its image, or never, or committed before
+//! its image is recorded, or its commit is let go undecided, or a database
+//! opens its files told no image, or an image not recorded is never
+//! recorded after.
 
 use super::super::{Mutation, Package};
 
@@ -18,11 +22,15 @@ const HELD: &str = "replication/src/driver/held.rs";
 const INSTALLING: &str = "installing::a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_begins";
 /// The test of a primary waiting to serve.
 const WAITING: &str = "installing::a_primary_whose_database_holds_less_serves_once_it_takes_the_state";
+/// The test of a crash in a checkpoint, before and after its image.
+const AHEAD: &str = "followed_history::ahead::a_following_database_whose_checkpoint_a_crash_cut_replays_every_commit";
+/// The test of a batch prepared, after a crash.
+const PREPARED: &str = "disk::shadow::tests::prepared::a_prepared_batch_is_the_files_only_once_its_image_is_recorded";
 /// The test of a database whose log was lost keeping its files.
 const KEPT: &str = "installing::lost::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WHOLE_KILL: [Mutation; 11] = [
+pub const WHOLE_KILL: [Mutation; 18] = [
     Mutation {
         name: "stale-retention-moves-back",
         package: Package::Replication,
@@ -131,6 +139,76 @@ pub const WHOLE_KILL: [Mutation; 11] = [
         original: "        self.take_whole_log()?;\n",
         replacement: "",
         integration: &["installing::lost::a_database_whose_log_was_lost_is_made_anew_for_the_whole_log"],
+        unit: &[],
+    },
+    Mutation {
+        name: "prepared-batch-always-the-files",
+        package: Package::Core,
+        breaks: "a batch prepared for a checkpoint whose image a crash kept from being recorded is the file's as it opens, so the tables are ahead of their image",
+        file: "src/disk/shadow/side.rs",
+        original: "            Ended::Prepared(through) => decided.is_some_and(|d| through <= d),",
+        replacement: "            Ended::Prepared(_) => true,",
+        integration: &[AHEAD],
+        unit: &[PREPARED],
+    },
+    Mutation {
+        name: "prepared-batch-never-the-files",
+        package: Package::Core,
+        breaks: "a batch prepared for a checkpoint whose image was recorded is thrown away as the file opens, so the tables are behind their image",
+        file: "src/disk/shadow/side.rs",
+        original: "            Ended::Prepared(through) => decided.is_some_and(|d| through <= d),",
+        replacement: "            Ended::Prepared(_) => false,",
+        integration: &[AHEAD],
+        unit: &[PREPARED],
+    },
+    Mutation {
+        name: "capture-committed-before-its-image",
+        package: Package::Core,
+        breaks: "the row store commits its capture before the checkpoint's image is recorded, so a crash between leaves the tables ahead of their image",
+        file: "src/engine/rows/engine.rs",
+        original: "            shadows.prepare_sealed(sealed)?;",
+        replacement: "            shadows.prepare_sealed(sealed)?;\n            shadows.decide(sealed);\n            shadows.commit_sealed()?;",
+        integration: &[AHEAD],
+        unit: &[],
+    },
+    Mutation {
+        name: "undecided-batch-committed",
+        package: Package::Core,
+        breaks: "a batch prepared and not decided is committed by the next seal or commit, so a failed image leaves the files ahead of it",
+        file: "src/disk/shadow.rs",
+        original: "            Some(through) if lock_builtin(&self.decided).is_none_or(|d| d < through) => Err(SqlError::new(",
+        replacement: "            Some(through) if through == u64::MAX => Err(SqlError::new(",
+        integration: &[],
+        unit: &["disk::shadow::tests::prepared::a_prepared_batch_waits_for_its_image"],
+    },
+    Mutation {
+        name: "files-opened-undecided",
+        package: Package::Core,
+        breaks: "a database opens its data file told no image, so a capture prepared and decided before a crash is thrown away and the tables are behind their image",
+        file: "src/db/files.rs",
+        original: "            self.shadows.decide(through);",
+        replacement: "            let _ = through;",
+        integration: &[AHEAD],
+        unit: &[],
+    },
+    Mutation {
+        name: "unrecorded-image-forgotten",
+        package: Package::Core,
+        breaks: "an image a checkpoint could not record is never recorded after, so its capture is never committed and every later checkpoint fails",
+        file: "src/db/checkpoint/imaged.rs",
+        original: "        unrecorded.map_or(Ok(()), |image| self.decided(files, image).map(|_| ()))",
+        replacement: "        unrecorded.map_or(Ok(()), |_| Ok(()))",
+        integration: &["checkpoints::a_failed_checkpoint_keeps_its_count"],
+        unit: &[],
+    },
+    Mutation {
+        name: "batch-owed-from-the-prepare",
+        package: Package::Core,
+        breaks: "a batch sealed for a checkpoint that failed before its prepare is committed by the next, so the files are ahead of the image before",
+        file: "src/disk/shadow.rs",
+        original: "        *lock_builtin(&self.prepared) = Some(through);",
+        replacement: "        let _ = through;",
+        integration: &["checkpoints::part_way::a_checkpoint_failing_part_way_loses_nothing"],
         unit: &[],
     },
 ];

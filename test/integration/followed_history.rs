@@ -17,6 +17,7 @@ use turborel::value::types::TypeRegistry;
 use crate::common::{exec, rows};
 use crate::replicated_state::committed;
 
+mod ahead;
 mod applied_position;
 mod reopened;
 mod zoned;

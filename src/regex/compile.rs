@@ -139,7 +139,7 @@ pub(super) fn compile(parsed: &Parsed, flags: Flags) -> Result<Program> {
     let (meets, ascii) = (steps::meets(&c.insts, rest), steps::tables(&c.insts));
     let ends = steps::ends(&c.insts, &runs, LOOP_TAKES);
     let ((octets, straight), few_ways) = (steps::straight(&c.insts, &meets), steps::few_ways(&c.insts, &runs, rest));
-    let (past, onepass) = (past::past(&c.insts), OnePass::of(&parsed.node, flags));
+    let (past, onepass) = (past::past(&c.insts), OnePass::of(&parsed.node, flags, parsed.line_feeds));
     let known = Box::new(Passed { rest, stops, runs, meets, ascii, ends, octets, straight, few_ways, past, onepass });
     Ok(Program { passed: known, insts: c.insts, slots, loops: c.loops })
 }

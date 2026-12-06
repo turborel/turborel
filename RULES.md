@@ -1546,6 +1546,7 @@ as the core of its verification approach (§8).
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
+| D3850 | The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
@@ -1578,6 +1579,9 @@ as the core of its verification approach (§8).
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
+| D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
+| D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
+| D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
@@ -46601,6 +46605,49 @@ own workers (`server/test/databases.rs`) kept a worker busy with a
 statement waiting on a row, which no longer holds it, and now keep it
 busy writing rows to a client that takes none (D232).
 
+#### D3850. The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at
+
+D3651 has the matcher that marks take a greedy loop of a set before `$`
+of the whole string at once, by a scan of the rest's octets for a
+character the set leaves out. A search that asks only whether there is a
+match never reaches that matcher. The automaton answers it (D1188), and
+it read the rest a character at a time, decoding each and taking its
+step, to the end where `$` holds. So a count of the texts that match a
+URL's pattern ending in `/.*$` without the flag `s` read every line to
+its end through the automaton, where with the flag its pattern is
+matched as steps (D1444) and the rest taken at once.
+
+A state whose threads are one waiting at the loop's set matches nowhere
+before the text's end, as no thread matches, and matches at it, as the
+loop's fork leads there. A character the set holds leads that thread
+back through the fork to the set and nowhere else before the end, and a
+new start adds at each later position no more than it added at the
+state's own, so the state it leads to has that one thread again and
+the same answer of whether a match was found before. A step depends on
+those alone. So the scan stays in that state and passes over the
+characters up to the first the set leaves out, found by the scan of
+D3651 (`compile/rest.rs`, `Stops::first`), and goes on stepping from
+there, or at the text's end judges the end of that state
+(`dfa.rs`, `Dfa::scan`).
+
+- A state is marked so when it is made, by its threads alone. The
+  loop's set is its third instruction. The loop of the wildcard of the
+  flag `s` has a fork there, at which no thread waits, so it is never
+  marked; its pattern is matched as steps where the text has octets.
+- A pattern begun anywhere waits at the set beside its new starts only
+  if they add nothing else, as of `[^b]*$`. One that waits beside
+  another thread, as `^a(?:\r|[^b]*$)` after its `a`, is stepped as
+  before, since the other thread may match before the end.
+- A search for what the groups captured asks the automaton first and
+  gains the same.
+
+What a search finds is unchanged. Unit tests show a URL's pattern
+without the flag read only to its host's `/` however long the line, a
+newline later in the line found as an LF, a CR before an LF and a
+newline past ASCII, read by octets and by characters, and a class begun
+anywhere passing over a character it leaves out; and the searcher held
+to the first matchers over a corpus with such patterns added.
+
 #### D3851. Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group
 
 A scan split into morsels (D290) hands each morsel the part of the
@@ -47630,6 +47677,240 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+
+#### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
+
+D1444 matched an anchored pattern of literals, optional literals and
+loops as steps over its octets, and took the wildcard's loop under `s`
+before `$` as the rest of the text. Without `s` the wildcard leaves out
+the newlines of UTS #18 RL1.6, and a loop of it was no step. So
+`^https?://(www\.)?([^/]+)/.*$` without `s`, a link's host, ran on the
+matcher that marks (D1188, D1311), an instruction a step and its marks
+cleared for each text, where the same pattern under `s` ran as steps.
+So did a pattern ending in a loop of a class that leaves out more
+octets of ASCII than a loop of steps crosses (D3938), as `[a-z]*$`, or
+a character past ASCII.
+
+A greedy loop of a class before `$` of the whole string matches to the
+string's end if no character from where it begins is one the class
+leaves out. Else it matches nowhere, as each of its ways stops at or
+before that character, where `$` fails (D3651). So such a loop is now a
+step of its own, the rest of a loop that stops (`regex/onepass.rs`). The
+step scans the rest of the text's octets for a character the class
+leaves out, by the scan D3651 made (`compile/rest.rs`, `Stops`), and
+goes to the end if there is none. That scan reads a word at a time
+(D4031) whatever octets the class leaves out, so its cost does not grow
+with their count as the compares D3938 swept do, and a rest of a class
+of many is a step though a loop of steps of it is not. The wildcard's
+loop without `s` is
+one, of the newlines of RL1.6, or of the line feed alone as XQuery 1.0
+reads a pattern. So is a loop of a class that a loop of steps (D1444)
+does not cross. A loop of `+` is one too, and fails at the end it
+begins at.
+
+Such a rest is matched alone only before the string's end. Before the
+match, or anything else, its longest way would end at the first
+character it stops at, which a scan for the end does not find, so that
+pattern keeps the matchers. A loop of steps before a rest keeps its
+longest way as its only one only if the rest may take nothing. A
+shorter way leaves the rest more characters to take, all those the
+longest left among them, so it matches only where the longest does. But
+the longest may leave none to a rest that must take one, where a shorter
+leaves one, as `^[^/]*.+$` does of `abc`. So that pattern keeps the
+matchers too.
+
+It is the one-pass matcher of D1444 (Cox, "Regular Expression Matching
+in the Wild", 2010), whose step that loops on all but some characters is
+crossed by a search for them (Wang et al., "Hyperscan: A Fast
+Multi-pattern Regex Matcher for Modern CPUs", NSDI 2019), here a search
+of the octets that may begin one. It is decided of the pattern's tree,
+never of its text. The match and every group are the matchers'.
+
+The unit tests read which of 31 patterns are matched as steps. Among
+them are the wildcard's loop without `s` before `$`, of at least one,
+and loops of a class of many octets and of one past ASCII before `$`,
+and a pattern for each condition broken. They hold the steps' match and
+every group to the matcher of threads over links whose path holds each
+newline before its end and at it. They do the same over 3000 anchored
+patterns made at random of literals, optional groups and loops, under
+`s` and without and as XQuery 1.0 reads them, each over 40 texts made at
+random of letters, a link's marks, each kind of newline and characters
+past ASCII. Mutations take the rest past a character it stops at, let
+it stand before the match, let a loop before a rest that must take a
+character keep its longest way alone, and take a rest of no character
+where it must take one.
+
+#### D4031. The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one
+
+The scan of D3651 judged each octet of a text's rest, by a bit of the
+ASCII its loop's set leaves out, or by decoding an octet that begins a
+character past ASCII. A link's path after its host is most of its
+octets, and the matcher that marks (D3651), the automaton (D3850) and
+the steps of a pattern matched in one pass (D4030) each scan it so.
+
+The octets are now read a word of eight at a time (`compile/rest.rs`,
+`Stops::first`). The ASCII a set leaves out lies between the least such
+character and the greatest, kept with the set (`bounds`). A word none of
+whose octets is of ASCII within those, or past ASCII where the set may
+leave out a character past it, holds no character the loop stops at,
+and is passed whole. The test is Anderson's for a byte between two
+values ("Bit Twiddling Hacks"), of the processing of many bytes in one
+word that Lamport set out ("Multiple Byte Processing with Full-Word
+Instructions", CACM 1975). Each octet's seven low bits are taken apart
+from its high bit, so no borrow crosses from one octet to the next, and
+each octet is marked of itself alone. A word marked is judged an octet
+at a time as before. So a character of ASCII between the bounds that the
+set holds, or an octet past ASCII, costs a few tests and is never taken
+for a stop. The few octets past the last whole word are judged one at a
+time.
+
+Of the wildcard without `s` the bounds run from the line feed to the
+carriage return, and beside them only an octet past ASCII marks a word,
+so a path of ASCII is passed eight octets a step. Of `[^/]` they are
+`/` alone. Two kinds of octet were taken before for ones that may begin
+a stop, and so marked every word past ASCII. A surrogate is no character
+a text holds, so none is a character a loop stops at, and the octet that
+would begin one in UTF-8 no longer marks a word of a set that leaves the
+surrogates out, as `[a-z]` does. And a lead was read as one of every
+code point its bits could spell, so 0xC0, 0xC1, 0xE0 and 0xF0 were
+leads of the ASCII a set leaves out, as of `/` of `[^/]`. A character of
+each length is past every one the shorter lengths hold (RFC 3629), so
+0xE0 begins none below U+0800 and 0xF0 none below U+10000, and 0xC0,
+0xC1 and the octets past 0xF4 begin none. So of a set that leaves out
+ASCII alone a word past ASCII is passed whole. What a search finds
+is unchanged.
+
+The unit tests hold the scan to one a character at a time over ten
+loops, of the wildcard as both dialects read it and of classes whose
+ASCII left out lies in one octet, a range, far apart and at ASCII's top,
+or that leave out characters past ASCII. They do so over 4000 texts made
+at random of characters of one to four octets, from each character, of
+a text read where it lies, of ASCII alone and of characters. They read
+the bounds, and which words are marked for each octet in a word.
+Mutations pass every word, pass a word whose octets are past ASCII, take
+the bounds as one octet, pass over a stop found in a word, and read a
+lead as one of every code point its bits spell.
+
+#### D4040. A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by
+
+A checkpoint made its capture durable (step 5, `db/checkpoint.rs`) and
+then recorded its image in the catalog (step 6). A crash between the two
+left the tables as the new checkpoint captured them, at its position L2,
+while the catalog's last image named the one before, at L1. A replica's
+database opened to follow reads only the records before its image, as
+those past it a view change may yet replace (D57, D1413). So the changes
+between L1 and L2 the tables held went unread. A version of a
+transaction open at L2, or of one committed and not yet stamped, kept
+the transaction's id. As the follower replayed that transaction's commit
+it met a newest version of a transaction it took to be open, and refused
+it with SQLCODE -916 (`rows/history.rs`). The replica that was primary
+when its group was killed whole under load could then never open again,
+though nothing acknowledged was lost.
+
+Row changes were not the whole of it. A table dropped, altered or
+truncated between L1 and L2 had its pages freed, and maybe given to
+another, in the capture at L2, while the image at L1 names its meta
+page. One made between them had pages the capture holds and no image
+names. Loads' groups and indexes built or dropped there were the same.
+Recovery reads the log forward, row changes and definitions alike, and
+neither it nor a follower can rebuild from the log a table whose pages
+the capture gave away. No undo can mend files ahead of their image, so
+they must never be.
+
+A shadowed file commits on its own (D30), so the data file, the plug-ins'
+shadowed directories and the catalog were committed one after another,
+with a crash possible between any two. System R made a checkpoint of
+shadowed files atomic by one write of the master record naming them
+(Lorie, Physical integrity in a large segmented database, ACM TODS 2(1),
+1977). Two-phase commit makes several writers' changes atomic by
+preparing each, durable and not yet applied, and then recording one
+decision that applies them all (Gray, Notes on data base operating
+systems, LNCS 60, 1978, §5.8.3.3). Turborel's image is that decision.
+ARIES lets pages reach disk ahead of a checkpoint only because its
+restart redoes and undoes them from the log by page (Mohan et al., ACM
+TODS 17(1), 1992, §1, §6), which a definition replayed by name cannot.
+
+So step 5 prepares. Each file the checkpoint captured ends its sealed
+side file as a commit would, synced, then appends a block naming the
+checkpoint's position, synced (`ShadowFileSystem::prepare_sealed`,
+`StorageEngine::checkpoint_finish`). Step 6 records the image, tells the
+file systems it is recorded (`ShadowFileSystem::decide`), and only then
+commits each batch, copying it in with nothing appended, as the image is
+its commit (`StorageEngine::checkpoint_commit`). A database opening reads its
+catalog first and tells its shadowing the image's position before any
+file opens. A side file ending in a prepared block is then copied in if
+it was prepared for that checkpoint or an earlier one, and thrown away
+if for a later (`side::recover`). So a crash before the image is
+recorded leaves every file as the image before left it, and one after
+has every file the image names. Definitions, loads, index builds and row
+changes past the image are then all in the log alone, and recovery and a
+follower read them as they read any.
+
+A batch prepared and not decided, as an image that failed to be recorded
+leaves it, is neither committed nor sealed over (SQLCODE -915,
+`refuse_undecided`). The image is kept, and the next checkpoint records
+it and commits its capture before it captures again
+(`record_unrecorded`), so a failed write of the catalog costs one
+checkpoint and loses nothing, as before. The tables' durable
+positions move at the prepare, as the image recorded names them. An
+engine keeping state outside the shadowed files commits it in its own
+`checkpoint_finish`, as before, and a replicated database takes no table
+of one (D57).
+
+The batch is owed to its checkpoint from the seal, not the prepare
+(`ShadowFileSystem::sealed_for`). A checkpoint failing between, as a
+side file's sync failing at the prepare, has no image to record, and a
+later checkpoint committing its batch would leave the files ahead of the
+image before. Nor is a write or sync tried again sound once a sync
+failed, as the kernel may have dropped the pages it could not write
+(Rebello et al., USENIX ATC 2020). So the batch waits, and no
+checkpoint is taken until the database is opened again and recovered
+from its last image and its log, as a capture that failed leaves it
+(D590). So that a plug-in's capture refusing leaves no batch sealed,
+an engine whose batch only the image commits captures after every other
+engine and after the plug-ins' directories are sealed
+(`StorageEngine::captures_last`). A failure after the image is recorded,
+in the copy into a file, is committed again by the next checkpoint, as
+the image decided it.
+
+Two other ways were weighed. A follower could undo every row change its
+log holds past its image, newest first by the images logged before each
+change. It mended rows only, and left a table dropped, altered or made
+past the image beyond repair. Each engine could record the position its
+capture holds through, and recovery replay definitions to the newest,
+reopening tables by locators the data file kept. Every engine and
+plug-in would carry a directory of its own beside the catalog's, and the
+follower's position, covered timestamp and stamps would move from the
+image's to the capture's. The prepared block takes the commit block's
+place, so a checkpoint syncs each side file twice, as before.
+
+A side file a build before this one left ends in a commit block or in
+neither, as no build before wrote a prepared block. One with a commit
+block is copied in whatever image is recorded, and one with neither is
+thrown away, as before, so a checkpoint such a build committed is not
+lost when a later build opens its files.
+
+A test crashes a primary in its second checkpoint, once as the image is
+recorded and once as the capture is committed, through a file system
+that copies the directory there (`test/integration/followed_history/ahead.rs`).
+Opened from those files to follow, given the log after, and recovered
+to serve, the database holds what the primary holds, for rows of
+transactions open across both checkpoints, a table made, dropped and
+made again, altered and truncated, indexes made and dropped, groups
+loaded into tables of the column store old and new, and an index of
+each built-in method built between the two
+(`ahead/defined.rs`, `ahead/methods.rs`). Unit tests check a prepared
+batch is the file's after a crash only once its image or a later one is
+decided, removals too, and that one undecided is neither committed nor
+sealed over (`disk/shadow/tests/prepared.rs`). Tests of checkpoints
+whose image cannot be recorded check the next is taken and the rows all
+recovered (`test/integration/checkpoints.rs`). A test of three processes
+kills its group whole under load, starts it twice, and checks every
+member runs again, rejoins and holds every transaction told committed
+(`turboreld/test/whole_kill.rs`). Mutations that take the decision
+away, commit the capture before the image, commit an undecided batch,
+open the files told no image or forget an image not recorded are each
+caught.
 
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
