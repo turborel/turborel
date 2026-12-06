@@ -16,8 +16,8 @@
 //! Two keys are equal as those bytes are, as `exec/group.rs` and the spill
 //! key them. Integers of the lane's scale compare by their units,
 //! approximate numbers by their bits with -0 as 0, datetimes by their
-//! instant, texts without their trailing spaces, nulls equal to each other
-//! alone. A value a lane's type cannot hold, an integer of another scale
+//! instant, texts without their trailing spaces unless the lane is grouped
+//! unpadded (RULES.md D1183), nulls equal to each other alone. A value a lane's type cannot hold, an integer of another scale
 //! or a value of another type, turns the lane into values once, its groups
 //! rewritten and its words given up, so the lanes never disagree with those
 //! bytes. A group's value is given as its first row gave it, a CHARACTER

@@ -12813,7 +12813,8 @@ morsel, partition and spill agrees which partition a group is of.
 
 The key columns are lanes (`exec/table/keys.rs`) of integers of one
 scale, numbers, datetimes, truth values or texts, each with a bit a
-group for its nulls. A lane given a value it does not hold, an integer of another
+group for its nulls. D3900 holds their words and null bits in one row a
+group, and each lane what the words do not tell. A lane given a value it does not hold, an integer of another
 scale or a value of another type, turns into a lane of values and the
 bytes `put_key` makes of them, once. Two keys are equal as those bytes
 are, so a lane decides by its own values only where they tell the same.
@@ -22836,8 +22837,8 @@ does.
 So a partition merges a morsel's groups a column at a time
 (`exec/table/made.rs`). Each group is looked up by the hash it came
 with. A morsel's groups are of distinct keys, so those not found are
-all new. They are appended lane by lane, integers in one loop, and then
-placed. Each set function's states are then merged in one loop, the
+all new. Their keys' rows are appended whole where the two tables' rows
+are of one form (D3900), and they are then placed. Each set function's states are then merged in one loop, the
 kind of the two columns and their scale compared once
 (`exec/table/states/typed/merged.rs`). Columns of different kinds, and
 accumulators, merge group by group. A table placed by keyed hashes
@@ -23189,9 +23190,10 @@ each, where the first grouping itself made none.
 
 So a table gives its groups as one batch, a group a row in the order
 the groups were made (`exec/table/given.rs`). The lanes of its keys are
-the columns as they are. Integers, approximate numbers and texts are in
-vectors of their types with their nulls a mask, and any other lane is
-its values. Each set function's results are a column after them,
+the columns, of no row of values made. Integers are read of the rows'
+words (D3900), approximate numbers and texts are in vectors of their
+types as their lanes hold them, each with its nulls a mask, and any
+other lane is its values. Each set function's results are a column after them,
 COUNT's counts as integers and every other function's as its
 accumulator finishes each group. So each value is the one the group's
 row would hold. A set function that fails raises what the rows raise,
@@ -27468,7 +27470,7 @@ columns would pay for each of its lanes, in the morsels' tables and
 again in the partitions'.
 
 So a lane of integers is compared by its words where the key gives
-words (`exec/table/keys/words.rs`). A key comes as a row of a batch or
+words (`exec/table/keys/words.rs`, `keys/equal.rs`). A key comes as a row of a batch or
 as a group of another table. Where its value of the lane is read from a
 vector of integers of the lane's scale, the two are equal as their units
 are, and nulls are equal to each other alone. No cell is made and no
@@ -27477,11 +27479,9 @@ are equal are the same keys (D356). Such a pair is an integer of another
 scale, a value, or a lane of another type.
 
 A lane also notes whether any of its groups is null
-(`exec/table/keys.rs`, `nulled`). While none is, it does not read its
-vector of nulls to learn that a group's value is not one. In a table of
-many groups a compare reads the group's place in each vector from memory
-the processor does not hold. A lane of integers with no null reads one
-word there, not two.
+(`exec/table/keys/lane.rs`, `nulled`). While none is, a count of its
+groups not null (D1391) reads no group's null bit. A group's null bits
+and words lie in one row (D3900), so a compare reads them in one place.
 
 #### D1275. A partition merges a morsel's groups in one pass, a new group given its slot as it is met
 
@@ -28855,10 +28855,11 @@ after the partitions before. Then each column is made at its size and
 each row's value written at its place. The hashes and the first rows'
 numbers are written so.
 
-- A key lane of integers of one scale is written straight from the
-  batches' vectors. A lane of any other type takes its values one at a
-  time in the order of the places, as a table's lane takes them
-  (`exec/table/keys/placed.rs`).
+- The keys' rows (D3900) are made at their size first. A key lane of
+  integers of one scale has its words written straight from the
+  batches' vectors at the places. A lane of any other type takes its
+  values one at a time in the order of the places, as a table's lane
+  takes them (`exec/table/keys/placed.rs`).
 - The states are made a set function at a time, so one function's
   states alone are being written. A row that is a group of its own gives
   its group the state of one row. COUNT(\*) and a set function of an

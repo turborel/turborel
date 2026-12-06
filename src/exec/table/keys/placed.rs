@@ -1,12 +1,14 @@
 //! \[DESIGN\] (RULES.md D1313) Key lanes written once, each row's key at
 //! the place it is given. A morsel that hands its rows on ungrouped knows
 //! where each row lies among its partition's before any key is written
-//! (`made/apart.rs`), so a lane is made at its size and each value put
-//! where it stays, with no lane appended to a row at a time and none
-//! gathered after. A lane of integers of one scale is written straight
-//! from the batches' vectors. Any other is appended a value at a time in
-//! the order of the places, as a table's lane takes its values, so it is
-//! the lane those rows appended and gathered give, of every type.
+//! (`made/apart.rs`), so the keys' rows are made at their size and each
+//! value put where it stays, with no row appended a key at a time and
+//! none gathered after. Each lane's form is set first, so the rows are
+//! laid out once (RULES.md D3900). A lane of integers of one scale has its
+//! words written straight from the batches' vectors. Any other is given
+//! its values one at a time in the order of the places, as a table's lane
+//! takes them, so it is the lane those rows appended and gathered give, of
+//! every type.
 
 use super::{Data, Keys};
 use crate::storage::mask::index;

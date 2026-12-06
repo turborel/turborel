@@ -28,9 +28,14 @@ use crate::engine::columns::fsst::{Coded, Decoder, Symbols};
 use crate::hash::xxhash::xxh3_64;
 use crate::storage::mask::index;
 
-/// \[DESIGN\] The fewest slots codes are found in, so a run of few texts
-/// costs a cache line or two.
-const LEAST_SLOTS: usize = 16;
+/// \[DESIGN\] (RULES.md D3902) The fewest slots codes are found in. A
+/// slot is a `u32`, so a 64-octet cache line holds 16, and a run of few
+/// texts probes one line. Fewer would save no line, and more would spread
+/// a few texts' slots over a second.
+const LEAST_SLOTS: usize = LINE.div_euclid(size_of::<u32>());
+
+/// The octets of a cache line.
+const LINE: usize = 64;
 
 /// \[DESIGN\] (RULES.md D3902) The codes a run met of one table of
 /// symbols, and the entry each was given. A slot holds one more than the

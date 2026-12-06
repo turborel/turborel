@@ -1,8 +1,9 @@
 //! \[DESIGN\] (RULES.md D1226) The keys of a table's groups written to a
-//! spill and read back as they were, lane by lane. That is whether the lane is
-//! grouped unpadded, its nulls, and its vector of its type, each value's
-//! bits as it holds them, a null's place too, so a lane read back is the
-//! lane written. A lane of texts writes their whole length, each one's
+//! spill and read back as they were, lane by lane. That is whether the
+//! lane is grouped unpadded, its nulls, and its values of its type, each
+//! value's bits as it holds them, a null's place too, so a lane read back
+//! is the lane written. The keys' rows (RULES.md D3900) are made again of
+//! the lanes read, so the format is that of keys held a lane a column. A lane of texts writes their whole length, each one's
 //! length, and their octets in one run, so it is read back into one
 //! buffer of that length (RULES.md D1255). A lane of values writes each
 //! with `codec::put_value` and its key's bytes. Of a large object, an XML
