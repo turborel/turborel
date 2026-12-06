@@ -518,7 +518,7 @@ impl Session {
         }
         let reading = self.mode.get().reading();
         let SessionState { tx, origin, .. } = &mut *inner;
-        Arc::clone(tx.get_or_insert_with(|| st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin)))
+        Arc::clone(tx.get_or_insert_with(|| self.spanning(st, st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin))))
     }
 
     /// Take the current transaction, closing every cursor it opened
