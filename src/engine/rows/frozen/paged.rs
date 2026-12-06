@@ -225,12 +225,12 @@ impl RowTable {
     /// leaf also put in `made`.
     fn leaves_of(&self, directory: &Directory, (stored, k): (&Stored, usize), made: &mut Vec<Leaf>) -> Result<Vec<Leaf>> {
         let starts: Xxh3Map<usize, &Leaf> =
-            stored.leaves.iter().filter(|l| l.whole).filter_map(|l| Some((l.groups.first()?.as_ptr() as usize, l))).collect();
+            stored.leaves.iter().filter(|l| l.whole).filter_map(|l| Some((l.groups.first()?.as_ptr().addr(), l))).collect();
         let mut leaves = Vec::new();
         let mut run: Vec<&Arc<Entry>> = Vec::new();
         let mut at = 0;
         while let Some(rest) = directory.groups.get(at..).filter(|r| !r.is_empty()) {
-            let kept = rest.first().and_then(|e| starts.get(&(Arc::as_ptr(e) as usize))).filter(|l| l.begins(rest));
+            let kept = rest.first().and_then(|e| starts.get(&Arc::as_ptr(e).addr())).filter(|l| l.begins(rest));
             if let Some(&leaf) = kept {
                 self.leaf_of(&mut run, k, (&mut leaves, made))?;
                 leaves.push(leaf.clone());
@@ -275,13 +275,13 @@ impl RowTable {
         let root = root(&bytes)?;
         let (mut summaries, mut leaves) = (Vec::with_capacity(root.count), Vec::with_capacity(root.leaves.len()));
         for &(page, groups) in &root.leaves {
-            let (bytes, chain) = group::read_chain(&pages, PageId(page))?;
-            let mut read = group::read_summaries(&bytes, self.format.types())?;
+            let (leaf, chain) = group::read_chain(&pages, PageId(page))?;
+            let mut read = group::read_summaries(&leaf, self.format.types())?;
             if read.len() != groups {
                 return Err(corrupt("a leaf of its groups' directory is not whole"));
             }
             summaries.append(&mut read);
-            leaves.push((chain, groups, bytes.len()));
+            leaves.push((chain, groups, leaf.len()));
         }
         Ok((root, summaries, Layout { root: root_pages, leaves }))
     }
