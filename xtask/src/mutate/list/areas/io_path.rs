@@ -1,15 +1,18 @@
 //! The mutations of the buffer pool's and pager's I/O path (RULES.md
 //! R-TEST-9, D591) cover the pages in use read with no lock, as the free
 //! list holds them through allocation, freeing, the free list's record
-//! and open; and the free runs kept by size (D1122).
+//! and open; the free runs kept by size (D1122); and the order the file
+//! manager tries files in to close one, each key read once (D3690).
 
 use super::super::{Mutation, Package};
 
 /// The pager's test of the pages in use.
 const IN_USE: &str = "pages::pages_in_use_are_those_the_free_list_holds";
+/// The file manager's test of the keys of eviction's sort.
+const READ_ONCE: &str = "files::tests::eviction_reads_each_key_once_before_it_sorts";
 
 /// Mechanisms of the I/O path whose removal must fail their tests.
-pub const IO_PATH: [Mutation; 6] = [
+pub const IO_PATH: [Mutation; 8] = [
     Mutation {
         name: "io-freed-still-in-use",
         package: Package::Core,
@@ -69,5 +72,25 @@ pub const IO_PATH: [Mutation; 6] = [
         replacement: "",
         integration: &[],
         unit: &["disk::pager::free::tests::runs_kept_by_size_stay_the_runs"],
+    },
+    Mutation {
+        name: "io-eviction-keys-read-again",
+        package: Package::Core,
+        breaks: "eviction's sort reads each file's key again at every comparison, so a use during it breaks its order and it panics",
+        file: "src/files/evicted.rs",
+        original: "    handles.sort_by_cached_key(|(id, h)| {",
+        replacement: "    handles.sort_by_key(|(id, h)| {",
+        integration: &[],
+        unit: &[READ_ONCE, "files::tests::files_used_while_another_evicts_are_sorted_whole"],
+    },
+    Mutation {
+        name: "io-eviction-unsynced-unordered",
+        package: Package::Core,
+        breaks: "a file with writes not yet synced is closed before files without",
+        file: "src/files/evicted.rs",
+        original: "        (dirty, used, *id)\n",
+        replacement: "        (!dirty, used, *id)\n",
+        integration: &[],
+        unit: &[READ_ONCE, "files::tests::files_synced_are_closed_before_files_not"],
     },
 ];

@@ -25,7 +25,7 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Map;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::settings::{Definition, Effect, Kind};
+use crate::settings::{Definition, Effect, Kind, SeenBy};
 use crate::sync::{lock_builtin, read};
 use crate::value::{Decimal, Value};
 
@@ -65,6 +65,7 @@ pub fn declared(store: &str) -> Definition {
               reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 \
               means a 64th of MEMORY.BUDGET_BYTES."
             .to_owned(),
+        seen_by: SeenBy::Everyone,
     }
 }
 

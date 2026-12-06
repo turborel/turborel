@@ -22,6 +22,7 @@ mod limits;
 mod memory;
 mod node;
 mod plugins;
+mod seen_by;
 mod spread;
 mod started;
 mod storage;
@@ -71,8 +72,9 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
+pub use seen_by::SeenBy;
 pub use spread::{EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_MORSEL_COST, EXECUTOR_SPREAD_WORKERS};
-pub use started::Started;
+pub use started::{Started, read_as_opened};
 pub use storage::{
     STORAGE_CACHE_BYTES, STORAGE_FENCE_CHECK_MS, STORAGE_JOURNAL, STORAGE_JOURNAL_BYTES, STORAGE_JOURNAL_FLUSH_MS, STORAGE_RETAIN_SECONDS,
     STORAGE_STORE,
@@ -119,6 +121,8 @@ pub struct Definition {
     pub effect: Effect,
     /// What it does, one sentence.
     pub doc: String,
+    /// \[EXTENSION\] Who sees its value in INFORMATION_SCHEMA.SETTINGS (RULES.md D3520, D3521), chosen as it is declared.
+    pub seen_by: SeenBy,
 }
 
 /// \[DESIGN\] A setting of the registry, its place found from its name once.
@@ -152,14 +156,6 @@ pub struct Listed {
     /// Of one taken as what reads it starts (`Effect::Start`), the value it
     /// started with, if it did. Any other value waits for a restart.
     pub started: Option<Value>,
-}
-
-/// \[DESIGN\] Whether a setting's value is read as a database is created or opened, so it is set before (RULES.md D36). These are
-/// the settings fixed at creation or taken at the next start, and the formats of its files. A database made takes STORAGE.ENCODINGS
-/// and STORAGE.CHECKSUM_KEY for its first files, and one opened for what it writes from then on (D48). The buffer pool is reserved
-/// of MEMORY.BUDGET_BYTES, and it and a store's cache are made of their sizes (D2521).
-pub fn read_as_opened(definition: &Definition) -> bool {
-    matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }
 
 /// The bytes a value of MEMORY.BUDGET_BYTES says.

@@ -10,7 +10,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... --discard-journal ID
        turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
                  [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
-       turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
+       turboreld [--keys DIR] [--config FILE] [--set NAME=VALUE]... --verify-backup TARGET [--backup ID]
 
   --dir PATH             serve the database kept in PATH, created if there is none
   --memory               serve a database kept nowhere, lost when the server stops
@@ -77,10 +77,11 @@ Either takes the backup --backup names. Otherwise --verify-backup takes the newe
 which and why. A point before the backup's end, or that the archive does not reach, is
 refused with SQLSTATE TBB02 and nothing is restored. Restores at once through one archive
 each begin a timeline of their own. One with no --archive claims its timeline as it first
-archives, and archives nothing where another database holds it (SQLSTATE TBB03).
-With STORAGE.STORE set by --set or --config, --restore restores into PATH's space of
-that store, and takes STORAGE.CACHE_BYTES too, and nothing of PATH is left in the store
-if it fails.
+archives, and archives nothing where another database holds it (SQLSTATE TBB03). Of the
+settings --set and --config give, --verify-backup reads PLUGINS.HOST alone, for a target's
+host plug-in. --restore reads PLUGINS.HOST too, and with STORAGE.STORE set it restores
+into PATH's space of that store, takes STORAGE.CACHE_BYTES, and leaves nothing of PATH in
+the store if it fails.
 
 The server's settings, beside the database's:
   SERVER.HOST            hosts or addresses, by commas, to take TCP connections at
@@ -130,6 +131,8 @@ The server's settings, beside the database's:
   SERVER.TRUST_LOCAL     OFF: every client proves who it is (default);
                          ON: trust a client of this machine as who it says
   SERVER.PASSWORD_ITERATIONS  PBKDF2 iterations of a password made (default 600000)
+  SERVER.LOGIN_EVENTS    ON: tell each login that succeeds as the event login;
+                         OFF: tell none (default), on this node alone
 
 The database's files, fixed when it is created: --set them as it is:
   STORAGE.PAGE_BYTES     the bytes of a page of its data file, a power of two (default 8192)

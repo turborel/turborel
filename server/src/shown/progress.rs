@@ -8,7 +8,11 @@
 //! where it made no estimate. A member of an older build tells no count,
 //! and its rows done are null. A node of a part spread to the members of a
 //! replica group has a row for each member that ran it too, beside its
-//! own. The rows are read from the counts the statement's threads keep,
+//! own. \[EXTENSION\] A member's row shows too the microseconds from the
+//! start of the node's feed of it to the last message the member sent, and
+//! the bytes its messages held (RULES.md D3575). A member's part ended keeps
+//! both as they were at its last message, so its row shows what it took
+//! while the statement runs on. The node's own row shows them null. The rows are read from the counts the statement's threads keep,
 //! with no lock they take, so reading them never stops a statement. A
 //! statement ended leaves none.
 //!
@@ -52,6 +56,8 @@ impl SystemTable for StatementProgress {
             counted_or_null("MEMBER_ID"),
             counted_or_null("ROWS_DONE"),
             counted_or_null("ROWS_ESTIMATED"),
+            counted_or_null("ELAPSED_MICROS"),
+            counted_or_null("BYTES_MOVED"),
         ]
     }
 
@@ -80,5 +86,7 @@ fn row(id: u64, p: &Progress) -> Row {
         or_null(p.member),
         or_null(p.rows),
         or_null(p.estimated),
+        or_null(p.moved.map(|(micros, _)| micros)),
+        or_null(p.moved.map(|(_, bytes)| bytes)),
     ]
 }

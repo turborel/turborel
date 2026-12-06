@@ -3,7 +3,8 @@
 //! their order, on as many threads as it gives the part. Each tells the
 //! asker it began, gives its rows a batch at a time, and ends with what its
 //! counted steps counted, then the rows the part's scans read so far
-//! (RULES.md D2645), or with the error it failed with. A thread of the
+//! (RULES.md D2645), then the CPU time the morsel took if known (RULES.md
+//! D3579), or with the error it failed with. A thread of the
 //! link takes in what the asker says meanwhile. A morsel it takes back to
 //! read itself is skipped if it has not begun, and each one released lets
 //! the run go one further. So the run leads the asker by at most twice its
@@ -99,6 +100,8 @@ fn run(
     link: &Arc<dyn PartLink>,
     told: &Arc<Told>,
 ) {
+    // [EXTENSION] It serves this database alone while the part runs (RULES.md D3570).
+    let _clocked = db.jobs.workers().clocks().clocked();
     let (asked, at) = (Arc::new(morsels.to_vec()), window(workers));
     // A part with no counted step is read as it is, not copied a morsel.
     let counting = part.recounted().1.iter().flatten().any(Option::is_some);
@@ -112,6 +115,7 @@ fn run(
             }
             // A send failing is the link lost, which its thread finds.
             drop(link.send(Message::Started(m).encode()));
+            let began = crate::threads::meter::cpu_nanos();
             let (mut counts, failed) = if counting {
                 let (copy, recounts) = part.recounted();
                 morsel((&copy, recounts), m, &link)
@@ -119,6 +123,9 @@ fn run(
                 morsel((&part, Vec::new()), m, &link)
             };
             counts.push(read.rows());
+            // [EXTENSION] Then the CPU it took here, if known, which the asker
+            // counts as its database's (RULES.md D3579).
+            counts.extend(began.and_then(|b| crate::threads::meter::cpu_nanos().map(|n| n.saturating_sub(b))));
             // [DESIGN] A tally goes beside the rows, not among them (RULES.md D1580).
             let tally = usize::try_from(m).ok().and_then(|n| part.tally(n));
             drop(link.send(Message::Done(m, counts, tally, failed).encode()));

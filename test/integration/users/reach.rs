@@ -41,14 +41,16 @@ fn refused(s: &Session, sql: &str) -> Option<(Code, String)> {
 }
 
 /// Whether ADM's ALTER USER, of a limit, and DROP USER of `user` are each
-/// refused with 42T01, and ADM does not see `user` in USERS.
+/// refused with 42T01, and ADM does not see `user` in USERS unless, a
+/// holder of MONITOR, it sees every user, the owner too (RULES.md D3524).
 fn out_of_reach(db: &Database, user: &str) -> bool {
     let a = db.session("ADM");
     let altered = refused(&a, &format!("ALTER USER {user} CONNECTION LIMIT 1"));
     let dropped = refused(&a, &format!("DROP USER {user}"));
-    let seen = rows(&a, &format!("SELECT 1 FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = '{user}'")).unwrap();
+    let seen = |name: &str| rows(&a, &format!("SELECT 1 FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = '{name}'")).unwrap().len();
+    let seen_as_the_owner = seen(user) == seen("OWNER");
     a.commit().unwrap();
-    altered == Some(not_managed()) && dropped == Some(not_managed()) && seen.is_empty() && db.is_user(user).unwrap()
+    altered == Some(not_managed()) && dropped == Some(not_managed()) && seen_as_the_owner && db.is_user(user).unwrap()
 }
 
 /// Whether ADM alters `user`'s limit, and sees it in USERS.
@@ -72,11 +74,12 @@ fn well_known(db: &Database, role: &str, to: &str) {
     committed(db, "OWNER", &[&format!("GRANT {role} TO {to}")]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D3061, D3065. A user granted BACKUP, and
+/// Verifies: [EXTENSION] RULES.md D3061, D3065, D3524. A user granted BACKUP, and
 /// one granted MONITOR, are out of a holder's reach, though the holder
 /// holds the role too: ALTER USER, ALTER USER ... PASSWORD and SIGN IN BY,
-/// and DROP USER are refused (-104, 42T01), nothing changed, and the
-/// holder does not see their rows. The owner alters both, and once it
+/// and DROP USER are refused (-104, 42T01) and nothing changed. The
+/// holder, a holder of MONITOR too, sees their rows as it sees every
+/// user's (D3524). The owner alters both, and once it
 /// revokes BACKUP the holder reaches that user again. A user that holds
 /// neither is reached.
 #[test]

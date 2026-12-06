@@ -4,9 +4,9 @@
 //! DOMAIN \[§11.21, §11.22\] (`db/domains.rs`), CREATE ASSERTION \[§11.34\]
 //! (`db/assertions.rs`), GRANT \[§11.36\] and REVOKE \[§11.37\]
 //! (`db/revoke.rs`). From ISO/IEC 9075-2:2023 they are CREATE COLLATION
-//! (`db/collations.rs`) and CREATE and ALTER SEQUENCE (`db/sequences.rs`).
-//! They also include CREATE XML SCHEMA (`definitions/xml_schemas.rs`) and
-//! CREATE and ALTER XQUERY MODULE (`definitions/xquery_modules.rs`).
+//! (`db/collations.rs`), CREATE and ALTER SEQUENCE (`db/sequences.rs`).
+//! Also CREATE XML SCHEMA, CREATE and ALTER XQUERY MODULE and COMMENT ON
+//! (`definitions/xml_schemas.rs`, `xquery_modules.rs`, `db/comments.rs`).
 //!
 //! An object is defined by the owner of its schema. Its own name, and the
 //! names in it written without a schema, are qualified by the session's
@@ -61,11 +61,9 @@ pub(super) struct Defined {
     /// The locks it needs beside its object's, on the names it reads or
     /// changes the definitions of.
     pub(super) locks: Vec<(QualifiedName, LockMode)>,
-    /// The tables whose rows must satisfy a constraint it added to them
-    /// (`db/domains.rs`).
+    /// The tables whose rows must satisfy a constraint it added (`db/domains.rs`).
     pub(super) validate: Vec<QualifiedName>,
-    /// The assertion it created, to be checked as it ends
-    /// (`db/assertions.rs`).
+    /// The assertion it created, checked as it ends (`db/assertions.rs`).
     pub(super) asserted: Option<QualifiedName>,
 }
 
@@ -234,6 +232,7 @@ impl Session {
                 self.own_object(st, v.name(), (schema, "EXTENSION"))
             }
             SchemaStatement::Extension(e) => Ok(super::extensions::extension_lock(&e.definition().name)),
+            SchemaStatement::Comment(c) => self.comment_access(st, c, schema),
             SchemaStatement::GraphType(t) => self.own_object(st, &t.name, (schema, "EXTENSION")),
             SchemaStatement::GqlGraph(g) => self.own_object(st, &g.name, (schema, "EXTENSION")),
             // [EXTENSION] Owned as CREATE COLLATION's is [ISO/IEC 9075-2:2023 §11.43 SR1].
@@ -245,27 +244,23 @@ impl Session {
             | SchemaStatement::Ordering(_)
             | SchemaStatement::Transform(_)
             | SchemaStatement::AlterTransform(_) => self.type_object(st, statement, schema),
+            // Only the owner of its schema alters a sequence generator or a domain.
             SchemaStatement::AlterSequence(a) => {
-                let qn = qualify(&a.name, schema);
-                // [ISO/IEC 9075-2:2023 §11.73 AR1] Only the owner of its
-                // schema alters a sequence generator.
-                if !self.owns_schema(st, &qn.auth) {
-                    let msg =
-                        format!("[ISO/IEC 9075-2:2023 §11.73 AR1] sequence generator {qn} is in a schema {} does not own", self.auth());
-                    return Err(SqlError::new(Code::Privilege, msg).or_at(a.name.at));
-                }
-                Ok(qn)
+                self.altered(st, (&a.name, schema), ("ISO/IEC 9075-2:2023 §11.73 AR1", "sequence generator"))
             }
-            SchemaStatement::AlterDomain(a) => {
-                let qn = qualify(&a.name, schema);
-                // [§11.22 AR1] Only the owner of its schema alters a domain.
-                if !self.owns_schema(st, &qn.auth) {
-                    let msg = format!("[ISO/IEC 9075:1992 §11.22 AR1] domain {qn} is in a schema {} does not own", self.auth());
-                    return Err(SqlError::new(Code::Privilege, msg).or_at(a.name.at));
-                }
-                Ok(qn)
-            }
+            SchemaStatement::AlterDomain(a) => self.altered(st, (&a.name, schema), ("ISO/IEC 9075:1992 §11.22 AR1", "domain")),
         }
+    }
+
+    /// The `kind` named `name`, qualified by `schema` if written without
+    /// one, in a schema the session owns, as the rule `cited` says.
+    fn altered(&self, st: &State, (name, schema): (&TableName, &str), (cited, kind): (&str, &str)) -> Result<QualifiedName> {
+        let qn = qualify(name, schema);
+        if !self.owns_schema(st, &qn.auth) {
+            let msg = format!("[{cited}] {kind} {qn} is in a schema {} does not own", self.auth());
+            return Err(SqlError::new(Code::Privilege, msg).or_at(name.at));
+        }
+        Ok(qn)
     }
 
     /// The name `name` of an object to define, qualified by the session's
@@ -314,20 +309,13 @@ impl State {
     ) -> Result<Defined> {
         self.stamp = now;
         let zone = now.zone;
-        match statement {
+        let defined = match statement {
             SchemaStatement::Table(t) => self.table_statement((schema, zone), t, (placed, made, epochs)),
             SchemaStatement::View(v) => {
                 let defined = self.create_view(schema, v)?;
                 self.with_future(SchemaObjects::Views, &qualify(&v.name, schema), defined)
             }
-            SchemaStatement::Grant(p) => {
-                let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
-                let mut defined = self.grant(&a, schema, p)?;
-                self.module_grants_upgraded();
-                // So no role is created of a grantee's name meanwhile.
-                defined.locks.push((super::roles::roles_lock(), LockMode::Shared));
-                Ok(defined)
-            }
+            SchemaStatement::Grant(p) => self.grant_statement((auth, role), schema, p),
             SchemaStatement::Revoke(r) => {
                 let a = self.cell_grantor((auth, role), r.grantor).or_at(r.table.at)?;
                 self.revoke((&a, schema), r)
@@ -362,7 +350,20 @@ impl State {
             SchemaStatement::XQueryModule(m) => self.create_xquery_module(schema, m),
             SchemaStatement::AlterXQueryModule(m) => self.alter_xquery_module(schema, m),
             SchemaStatement::SchemaPrivileges(s) => self.schema_privileges((auth, role), s),
-        }
+            SchemaStatement::Comment(c) => self.comment((auth, schema), c),
+        }?;
+        self.prune_comments();
+        Ok(defined)
+    }
+
+    /// GRANT `p` of the cell `auth` and `role`, its names in schema `schema`.
+    fn grant_statement(&mut self, (auth, role): (&str, Option<&str>), schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
+        let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
+        let mut defined = self.grant(&a, schema, p)?;
+        self.module_grants_upgraded();
+        // So no role is created of a grantee's name meanwhile.
+        defined.locks.push((super::roles::roles_lock(), LockMode::Shared));
+        Ok(defined)
     }
 
     /// [ISO/IEC 9075:1992 §11.3] CREATE TABLE `t`, its names in schema

@@ -48,6 +48,10 @@ use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, Lsn};
 use crate::sync::{read, write};
 
+mod member;
+pub use member::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_member_file, recorded_kind};
+pub(super) use member::{MEMBER_STAGED, record_if};
+
 /// \[EXTENSION\] Where a database kept in a directory is, for a plug-in
 /// keeping a part of it. It gives the file system and directory, and the
 /// formats of its files (`db/formats.rs`).
@@ -162,9 +166,11 @@ fn log_dir(place: &StorePlace<'_>) -> PathBuf {
 /// logs keep their segments in.
 pub const LOG_DIR: &str = "log";
 
-/// \[EXTENSION\] The file of a database's directory made a group in place
-/// that names the member its node took (RULES.md D2932). It is the node's
-/// own, so an export, which a new member installs, leaves it behind.
+/// \[EXTENSION\] The file of a database's directory that records what the
+/// directory holds, a database kept alone or a member, and of a directory
+/// made a group in place the member its node took (RULES.md D2932, D3670,
+/// `stores/member.rs`). It is the node's own, so an export, which a new
+/// member installs and a backup keeps, leaves it behind.
 pub const MEMBER_FILE: &str = "member";
 
 impl LogStorage for FileLogs {
@@ -271,11 +277,19 @@ pub(super) struct Storages {
     /// \[EXTENSION\] What makes it, kept by no group, a group of one in
     /// place, if set (`standby/grouped.rs`, RULES.md D2930).
     grouping: RwLock<Option<Arc<dyn Grouping>>>,
+    /// \[EXTENSION\] The kind of directory its first opening expects,
+    /// until that opening takes it (RULES.md D3670).
+    awaited: member::Awaited,
 }
 
 impl Default for Storages {
     fn default() -> Storages {
-        Storages { catalog: RwLock::new(Arc::new(CatalogFiles)), log: RwLock::new(None), grouping: RwLock::new(None) }
+        Storages {
+            catalog: RwLock::new(Arc::new(CatalogFiles)),
+            log: RwLock::new(None),
+            grouping: RwLock::new(None),
+            awaited: member::Awaited::default(),
+        }
     }
 }
 
@@ -283,6 +297,11 @@ impl Storages {
     /// Where what makes its database a group of one in place is kept.
     pub(super) fn grouping(&self) -> &RwLock<Option<Arc<dyn Grouping>>> {
         &self.grouping
+    }
+
+    /// The kind of directory its first opening expects (RULES.md D3670).
+    fn awaited(&self) -> &member::Awaited {
+        &self.awaited
     }
 }
 

@@ -19,7 +19,14 @@
 //! (RULES.md D2551). A reader sees a reset by either moving.
 //! BACKUP_TARGETS shows the node's BACKUP.TARGETS as it holds now, so a
 //! reader sees where backups may go and that a SIGHUP took the file's list
-//! (RULES.md D3055).
+//! (RULES.md D3055). It names where backups go, so it is NULL to a reader
+//! that does not take them, as SETTINGS shows the setting (RULES.md D3522).
+//!
+//! CLIENT_CA_DIGEST, CLIENT_CA_AUTHORITIES and CLIENT_CA_TAKEN show the
+//! SHA-256 of the file of SERVER.TLS_CLIENT_CA the listeners' TLS took
+//! last, the authorities it holds and when it was taken, each NULL while
+//! no client is asked for a certificate, or of a database whose settings
+//! name no listener's TLS (RULES.md D3525).
 //!
 //! It shows the memory limit the database follows, null for none, and
 //! where it is read from, with the budget and the buffer pool held to it,
@@ -29,9 +36,17 @@
 //! the space, HOLDING or FENCED (RULES.md D3541), its cache's bytes, hits
 //! and misses, and the objects it read, put, listed and removed of the
 //! store with the bytes put (RULES.md D3542). Each is null off a store.
+//!
+//! \[EXTENSION\] CPU_MICROS is the CPU time the database's own threads
+//! spent since it was made (RULES.md D3570). They are its executor's
+//! workers, its jobs' threads and the connections' homes that serve it,
+//! each clocked as it begins and ends, and each live one read as the row
+//! is (`threads/clocks.rs`). No statement reads a clock for it. A request
+//! that found no home, run on any free thread, is not counted. It is null
+//! where the system tells no thread's CPU time.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 
 use turborel::catalog::ColumnDesc;
 use turborel::db::{Counting, EndedCounts};
@@ -78,6 +93,8 @@ const STORE: [&str; STORE_COUNTS] = [
 /// \[DESIGN\] The longest word STORE_STATE is shown by, of
 /// `StoreState::word`.
 const STATE_LENGTH: u32 = 8;
+/// The characters of a SHA-256 digest in hexadecimal.
+const DIGEST_LENGTH: u32 = 64;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
 pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
@@ -105,13 +122,21 @@ impl SystemTable for Server {
         columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
         // [EXTENSION] When the counts began, the database's and the server's own (RULES.md D2551).
         columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
-        // [DESIGN] The node's targets of backups (RULES.md D3055).
-        columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
+        // [DESIGN] The node's targets of backups (RULES.md D3055, D3522).
+        columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, false));
         columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
         columns.extend(MEMORY.map(counted));
         // [EXTENSION] The claim and the counts of a store (RULES.md D3541, D3542).
         columns.push(text("STORE_STATE", STATE_LENGTH, false));
         columns.extend(STORE.map(counted_or_null));
+        // [EXTENSION] The client authorities taken (RULES.md D3525).
+        columns.extend([
+            text("CLIENT_CA_DIGEST", DIGEST_LENGTH, false),
+            counted_or_null("CLIENT_CA_AUTHORITIES"),
+            time_column("CLIENT_CA_TAKEN"),
+        ]);
+        // [EXTENSION] The CPU its own threads spent (RULES.md D3570).
+        columns.push(counted_or_null("CPU_MICROS"));
         columns
     }
 
@@ -150,7 +175,7 @@ impl SystemTable for Server {
             sessions.last_ended.map_or(Value::Null, time),
             work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
             time(utc_of_unix(shown.started.get())),
-            Value::Char(seen.state.settings().word(BACKUP_TARGETS).into()),
+            targets(seen),
             memory.followed.limit.map_or(Value::Null, bytes),
             Value::Char(memory.followed.source.into()),
             bytes(memory.budget),
@@ -159,8 +184,26 @@ impl SystemTable for Server {
             work.store_state.map_or(Value::Null, |state| Value::Char(state.word().into())),
         ];
         row.extend(store_counts(work.store));
+        row.extend(authorities(shown));
+        row.push(or_null(self.2.cpu_micros()));
         Ok(vec![row])
     }
+}
+
+/// \[DESIGN\] The node's BACKUP.TARGETS as it holds now (RULES.md D3055),
+/// or NULL to a reader that neither owns the database nor holds BACKUP, as
+/// SETTINGS shows the setting (RULES.md D3522).
+fn targets(seen: &Seen<'_>) -> Value {
+    if seen.may_back_up() { Value::Char(seen.state.settings().word(BACKUP_TARGETS).into()) } else { Value::Null }
+}
+
+/// \[EXTENSION\] The digest, the count and the time of the client
+/// authorities the listeners' TLS took last, null for none (RULES.md D3525).
+fn authorities(shown: &Shown) -> [Value; 3] {
+    let Some(a) = shown.tls.get().and_then(Weak::upgrade).and_then(|tls| tls.authorities()) else {
+        return std::array::from_fn(|_| Value::Null);
+    };
+    [Value::Char(a.digest.as_str().into()), count(a.count), time(utc_of_unix(a.taken))]
 }
 
 /// The values of STORE's columns of `counts`, null off a store.

@@ -30,8 +30,9 @@ it ran. It copies nothing of what is the node's own and not the
 database's state. That is the server's certificates and key in `tls/`,
 which `turboreld tls init` writes
 ([TLS](06-network.md#tls)), the configuration file of a database served
-beside the default, the file naming a member, and the requests an
-offline command leaves on a member, with their outcome. INCREMENTAL copies only the chunks that differ from those of the
+beside the default, the file `member` saying what the directory holds,
+and the requests an offline command leaves on a member, with their
+outcome. INCREMENTAL copies only the chunks that differ from those of the
 backup it follows, the newest in the target or the one FROM names. When
 it is restored, it takes the other chunks from the backups before it,
 back to a full one.
@@ -120,7 +121,10 @@ The line names the backup restored and why it was taken. With no
 point in time the backup that reaches the point (below). The restored
 database is then served as any other.
 
-A restore makes none of the node's own files, as no backup holds them.
+A restore makes none of the node's own files, as no backup holds them,
+but `member`, which it writes first, recording a database kept by no
+group whatever directory the backup was taken in
+([A database's directory](03-databases.md#a-databases-directory)).
 The restored database's settings are those of the database backed up,
 so with SERVER.TLS on, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY still
 name the files of the node it was backed up on. `turboreld --dir PATH
@@ -389,8 +393,10 @@ given. A program that embeds the database and calls `Database::backup`
 itself is the host, and is not held. INFORMATION_SCHEMA.SERVER shows the
 list the node holds now in its column BACKUP_TARGETS
 ([Monitoring](11-monitoring.md#the-servers-counts)), and
-INFORMATION_SCHEMA.SETTINGS shows it as every setting, VALUE_SOURCE NODE
-once given.
+INFORMATION_SCHEMA.SETTINGS shows it with VALUE_SOURCE NODE once given.
+Each shows the list to the owner and a holder of BACKUP alone, and NULL
+to every other user, a holder of MONITOR among them, as it names where
+backups go. ARCHIVE.TARGET is shown alike.
 
 ## Adding a target
 

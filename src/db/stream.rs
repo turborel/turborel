@@ -71,8 +71,10 @@ impl Stream {
     /// A lock is not granted; as `open`.
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
-        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
-        tx.stop.activity().planned_by(|| crate::physical::plan_id(&physical));
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545, D3573).
+        super::compiled::plans_listed::noted(st, tx.stop.activity(), &physical, || {
+            Some(super::compiled::described_physical(st, &optimized))
+        });
         // [DESIGN] Of the columns it reads, its increments reserved are
         // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
@@ -92,13 +94,15 @@ impl Stream {
     ///
     /// A lock is not granted; as `open`.
     pub(super) fn run(st: &Arc<State>, tx: &Txn, run: Run, (reads, slots): (Arc<[QualifiedName]>, Option<Slots>)) -> Result<Stream> {
-        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545, D3573).
         match &run {
-            Run::Plan(physical) => tx.stop.activity().planned_by(|| crate::physical::plan_id(physical)),
-            Run::Point(kept) => tx.stop.activity().planned(kept.plan_id()),
+            Run::Plan(physical, described) => {
+                super::compiled::plans_listed::noted(st, tx.stop.activity(), physical, || described.as_ref().map(|d| d.plan(st)));
+            }
+            Run::Point(kept) => super::compiled::plans_listed::noted_kept(st, tx.stop.activity(), kept),
         }
         let (physical, slots, subqueries) = match run {
-            Run::Plan(physical) => (*physical, slots, None),
+            Run::Plan(physical, _) => (*physical, slots, None),
             Run::Point(kept) => {
                 if let Some(point) = kept.point(st) {
                     for t in reads.iter() {
@@ -302,6 +306,12 @@ impl Drop for Cursor {
 }
 
 impl Cursor {
+    /// Whether its transaction ended, which closed it [X3.135-1986 §8.9
+    /// GR2]. A fetch of it fails then (RULES.md D3680).
+    pub fn ended(&self) -> bool {
+        lock_builtin(&self.rows).is_none()
+    }
+
     /// The next row, or `None` after the last.
     ///
     /// # Errors

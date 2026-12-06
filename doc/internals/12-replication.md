@@ -28,6 +28,22 @@ the node's certificates are, which no copy of the database takes. So
 nothing of the state is left behind when a replica takes the primary's
 state, and nothing of the primary's node comes with it.
 
+A member's directory and a lone database's both keep their log in
+`log/`, and nothing in the log itself tells the group's journal from a
+database's own. So the directory's member file, one of the node's own,
+records which it holds, written before anything else as the directory
+is made and renamed over whole, never written in part (D3670). A
+database's first opening from a directory checks it before anything
+there is read. A member's start over a lone database is refused before
+it could take the database's files for a member's that lost its
+journal and clear them, and a member's directory is never opened alone.
+A directory holding a database and no member file opens as it is asked
+to and is recorded then, and a member's start over one meets the
+journal's own check, which refuses a log no journal wrote (D3671,
+D3511). A restore records a lone database and a seed a member, as no
+copy of the database carries the file, and an install keeps the
+member's own (D3672).
+
 A table whose engine keeps state outside the database's directory and
 log says so through its storage contract (`TableStorage::kept_elsewhere`).
 No engine can give such state to an export, and the contract has no hook
@@ -338,10 +354,33 @@ lives, so several replicas may fetch at once and no checkpoint changes
 the files meanwhile (D57).
 
 The replica stages what it fetches in a directory of its own and
-installs it only once all of it is there. Its old files are replaced,
-and the catalog's image is written last, so a crash midway leaves no
-state that looks whole, and the next start fetches again. Its journal is
-made durable before the database installs anything.
+installs it only once all of it is there. Every staged file is checked
+whole before anything of its own goes, and an export that is not is let
+go and fetched again (D3622). Its old files are replaced, the directory
+marked made again before the first goes, and the catalog's image is
+written last, so a crash midway leaves no state that looks whole. Its
+journal is made durable before the database installs anything. The
+consensus moves on while an install runs, and a fetch it asks then
+would clear the staging the install reads, so none begins until the
+install ends, and the last one asked begins then (D3621). An install
+that fails once begun starts the replica again, and a crash midway
+leaves the same directory, so the database opened again finds the mark
+and no catalog, is made anew holding nothing, and fetches the state
+again.
+
+A database opened again in place, as its replica is deposed, started
+again or installs, is otherwise never made anew over its log (D3620).
+Its log is the group's journal, which may have let go records only its
+files held, and an empty database there would serve, or hand out, a
+state that lost them. So a directory holding a log and no catalog is
+refused unless it is marked. A replica never serves an export whose
+records end before its journal begins, as the replica installing it
+could take nothing after it (D3623). The replica serving is the one the
+replica installing takes the log after the export from, so its journal
+holds every record after the export and the export is installed at once,
+whatever the journal of the replica installing let go. Each refusal, of
+a request or of an export not whole, is told as an event with its reason
+(D3624).
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write
@@ -352,6 +391,13 @@ it begins again from the manifest. A plug-in's transfer stages through
 the same file system, its export copied out of its program as the fetch
 is done rather than at the install, so a refusal meets a fetch that can
 still wait, and it asks its last request again once it has (D3426). A
+fetch waiting for room asks again at once as its database's limit is
+raised or lifted, which the replica's job finds as it looks at the limit
+each run, so a member catches up as soon as an operator gives it room
+(D3660). As a fetch is first refused, and at most once a minute after,
+the driver tells the operator the member it fetches from, the bytes of
+the export and a limit that would admit it, its files with their reserve
+and the export twice, staged and copied (D3661). A
 staging a killed process left is removed as the database first opens
 (D3424).
 
@@ -387,8 +433,9 @@ image's let go and a state of view 0 naming the node alone, so the
 group's log goes on where the database's ended and its positions keep
 rising (D2932). The directory is changed by renames, the journal staged
 beside the log, the log set aside and the journal put in its place, and
-the member file written last. That write is the commit point, and the
-node starting settles a directory a crash left between. The database is
+the member file, which recorded a database kept alone, renamed over last
+to name the member. That rename is the commit point, and the node
+starting settles a directory a crash left between. The database is
 opened over the group's log as a follower, and its replica, the only
 member, serves after one view change alone. The node takes the member of
 the lower number named, the next epoch's primary, and the other is
@@ -471,8 +518,21 @@ halts the driver, since the consensus counted on what failed. For a
 failure of I/O, the replica's job starts it again in place from its
 files, the journal opened as a crash would leave it and the consensus
 made again from that, waiting longer between tries while the disk still
-fails (D1429). Each try deposes the database and opens it again, so a
+fails (D1429). A driver failed of a limit on resources starts again the
+same way, as when STORAGE.MAX_BYTES refuses a spill file the database
+writes to apply what the group committed or to open again. While it
+waits the job looks at the limit each tick and tries at once as it is
+raised, so a backup that met its limit resumes as soon as it has room
+(D3640). Meanwhile a login there meets the limit's refusal, which names
+the remedy, rather than the transient refusal of a reopen, as the wait
+lasts until an operator acts (D3641). A member of the log service on a
+cluster's log node is started again the same way from its files, its
+relay opening again as it is (D3642). Each try deposes the database and opens it again, so a
 replica that fails again before it moves on serves nothing meanwhile.
+A failed driver takes no ticks, but its job still looks at its room each
+run and tells it the group when due, before it tries to start again, so
+the primary judges a member that takes no part by the limit it has,
+raised or lowered while it waits (D3662).
 The job halts a primary whose database stopped taking changes, as a
 hand-over that failed leaves it, and starts it the same way, so its
 group has a writer again. A node of host plug-ins is stopped then, as a
@@ -742,8 +802,8 @@ it replaces, so only it decides and shows the outcome (D3276).
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
-  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757 and D2792
-  in RULES.md, and R-ERR-4.
+  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
+  to D3642 and D3660 to D3662 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

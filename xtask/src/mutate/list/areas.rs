@@ -17,6 +17,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod cluster_views;
 mod coded_hashes;
 mod commit_path;
 mod commit_stamps;
@@ -41,6 +42,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod layout_seen;
 mod memory_limit;
 mod mended_lookups;
 mod node_settings;
@@ -60,6 +62,7 @@ mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
 mod durable;
+mod ended_cursors;
 mod exact_waits;
 mod exports;
 mod expr;
@@ -89,6 +92,7 @@ mod implied_edges;
 mod in_place;
 mod index_cuts;
 mod insert_values;
+mod installs;
 mod ivf_logged;
 mod join_build;
 mod join_estimates;
@@ -134,6 +138,7 @@ mod range_joins;
 mod range_path;
 mod range_reads;
 mod release_fixes;
+mod remarks;
 mod reopened;
 mod retained;
 mod review_fixes;
@@ -158,6 +163,7 @@ mod split_pairs;
 mod spread_parts;
 mod stalls;
 mod statistics;
+mod statistics_views;
 mod steady;
 mod stores;
 mod sub_part_order;
@@ -290,8 +296,9 @@ fn second() -> [&'static [Mutation]; 48] {
     ]
 }
 
-/// The planner's newest areas, in the order they run.
-fn planner() -> [&'static [Mutation]; 18] {
+/// The planner's newest areas, in the order they run, then the statistics
+/// views' later ones, as `last` holds no more.
+fn planner() -> [&'static [Mutation]; 19] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -311,6 +318,7 @@ fn planner() -> [&'static [Mutation]; 18] {
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
+        &statistics_views::STATISTICS_VIEWS,
     ]
 }
 

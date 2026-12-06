@@ -189,7 +189,8 @@ fn fetch_first_stops_a_streamed_grouping() {
 
 /// The lines of `shown`, a plan, from its grouping's on.
 fn from_grouping(shown: &str) -> String {
-    let lines: Vec<&str> = shown.lines().map(str::trim).collect();
+    // The plan's identifier, its last line, differs as the plans above differ.
+    let lines: Vec<&str> = shown.lines().map(str::trim).filter(|l| !l.starts_with("-- plan id:")).collect();
     let at = lines.iter().position(|l| l.contains("Aggregate")).unwrap_or_else(|| panic!("no grouping: {shown}"));
     lines[at..].join("\n")
 }

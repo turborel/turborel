@@ -30,6 +30,9 @@ use crate::settings::JOBS_POLICY;
 use crate::threads::{BackgroundJob, JobAsker, JobHandle, JobId, JobInfo, JobPolicy, Jobs, Turn, Work};
 use crate::value::Value;
 
+/// Nanoseconds in a microsecond.
+const NANOS_PER_MICRO: u64 = 1_000;
+
 /// \[DESIGN\] What every job's label begins with (RULES.md D55).
 pub const LABEL_PREFIX: &str = "turborel-";
 
@@ -367,6 +370,22 @@ impl Database {
     /// Asks for the log sync job, `after` from now.
     pub(super) fn request_log_sync(&self, after: Duration) {
         self.background().jobs.request_after(self.background().log_sync, self, self.job_policy(), after);
+    }
+
+    /// \[EXTENSION\] Clocks this thread's CPU time as the database's, while
+    /// the value returned is held, as a server's thread that serves the
+    /// database alone does (RULES.md D3570). It is read as it begins and
+    /// as it is dropped, which it is to be on this thread, and never by a
+    /// statement. None where the system tells no thread's CPU time.
+    pub fn cpu_clocked(&self) -> Option<crate::threads::Clocked> {
+        self.background().jobs.workers().clocks().clocked()
+    }
+
+    /// \[EXTENSION\] The microseconds of CPU the database's own threads
+    /// spent, those that ended and those that run, from when it was made,
+    /// none where it is not known (RULES.md D3570).
+    pub fn cpu_micros(&self) -> Option<u64> {
+        self.background().jobs.workers().clocks().nanos().and_then(|n| n.checked_div(NANOS_PER_MICRO))
     }
 
     /// Stops and joins every job's thread, as the database closes. None

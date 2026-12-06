@@ -19,6 +19,7 @@ Each view an operator reads is told in a chapter of its own.
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
 | STATEMENT_PROGRESS | how far each running statement has gone, node by node | [How far a statement has gone](#how-far-a-statement-has-gone) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | the statements run since the database was opened, and their calls by latency | [Statement statistics](#statement-statistics) |
+| STATEMENT_PLANS | the text of each plan a statement noted, by its PLAN_ID | [Plans by their identifier](#plans-by-their-identifier) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | TABLE_ACTIVITY | the scans of each table, the rows they read and the rows written | [Table activity](#table-activity) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
@@ -26,6 +27,7 @@ Each view an operator reads is told in a chapter of its own.
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | OWNER_RECOVERY | where the latest owner recovery a member staged stands | [Where a recovery stands](09-replication.md#where-a-recovery-stands) |
+| CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | on a node of a cluster, the nodes it knows, its ranges and, on a log node, each range's group | [What a node shows](14-cluster.md#what-a-node-shows) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
 | RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
@@ -54,22 +56,48 @@ manages ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)). Any other user
 sees their own connections in CONNECTIONS and STATEMENT_PROGRESS, and in
 STATEMENT_STATISTICS every statement, other users' texts shown as NULL.
+In STATEMENT_PLANS they see every plan, the text of one another user's
+statement noted first shown as NULL.
 In TABLE_STATISTICS, TABLE_ACTIVITY and INDEX_STATISTICS they see the
 tables on which they hold a privilege, and those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
-MEMORY_RESERVATIONS, REPLICAS and OWNER_RECOVERY, which other users see
-empty. OWNER_RECOVERY tells whether a recovery of the owner's password
+MEMORY_RESERVATIONS, REPLICAS, OWNER_RECOVERY and a cluster node's
+CLUSTER_NODES, CLUSTER_RANGES and CLUSTER_LOG_GROUPS, which other users
+see empty, and every user in USERS, where another user sees itself. A
+holder of OPERATOR sees the rows of REPLICAS and the cluster's views.
+OWNER_RECOVERY tells whether a recovery of the owner's password
 was recovered or superseded, which the owner may not sign in to read. What
 would tell how the node is laid out, or how to reach it, stays the
 owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
-and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
-user granted MONITOR with no session, creating the role as the owner if
-it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
+and REPLICAS.ADDRESS, CLUSTER_NODES.ADDRESS and CLUSTER_RANGES'
+WRITER_ADDRESS and PAGE_NODE as NULL, as does an operator, and
+SERVER.BACKUP_TARGETS as NULL. `turboreld user add NAME --monitor` adds
+a user granted MONITOR with no session, as the owner would grant it, the
+role being every database's
+([Users](05-users.md#managing-users-from-turboreld)). A
 holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
-too, as it names the members' addresses, and OWNER_RECOVERY
+too, as it names the members' addresses, OWNER_RECOVERY, and the
+cluster's views with their addresses
 ([Users](05-users.md#managing-replication-without-the-owner)).
+
+SETTINGS shows every user every setting, but of one that names an
+address, a path or a target its SETTING_VALUE, DEFAULT_VALUE and
+STARTED_VALUE are NULL to all but the owner and the role that acts on
+what it names. A holder of REPLICATION_ADMIN sees those of the group's
+members and a cluster's nodes, REPLICATION.MEMBERS, REPLICATION.LISTEN,
+REPLICATION.CA and the members' certificate files, the seeding targets
+and the addresses and store of CLUSTER. A holder of OPERATOR sees
+SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, which it
+sets. A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET. The
+owner alone sees SERVER.HOST, SERVER.PORT, SERVER.SOCKET,
+SERVER.DATABASES, STORAGE.STORE, PLUGINS.DIRECTORIES,
+PLUGINS.TRUSTED_KEYS, PLUGINS.HOST and a plug-in's settings of the node.
+A monitor is no exception. Every user reads the rest, USERS.PINNED,
+DATABASE.READ_ONLY, DATABASE.HOLD, DATABASE.HOLD_MESSAGE,
+STORAGE.MAX_BYTES and CLUSTER.ROLE among them
+([Reading settings](04-settings.md#reading-settings)).
 
 A holder of MONITOR may also see the plan of any statement by
 [EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege
@@ -77,6 +105,9 @@ on. The plan is made as if it held them, and every literal in it is
 shown as `?`, the statement's and those of a view's text or a column's
 default, so it tells no value the monitor could not read. EXPLAIN
 ANALYZE runs its statement, so it needs the privileges as for any user.
+A normalized text of STATEMENT_STATISTICS, its literals written `?`, is
+explained as it is shown, by any user and by a monitor, each `?` shown
+in the plan as a value not known.
 
 ## What each session does
 
@@ -127,13 +158,18 @@ a holder of MONITOR sees every connection's.
 | MEMBER_ID | the member of the replica group whose part did these rows, or NULL for the node's own |
 | ROWS_DONE | the rows the step has done so far, or NULL for a member whose build tells no count |
 | ROWS_ESTIMATED | the rows the planner expects it to do, or NULL where it made no estimate |
+| ELAPSED_MICROS | of a member's row, the microseconds from the start of the node's feed of it to the last message the member sent, or NULL for the node's own |
+| BYTES_MOVED | of a member's row, the bytes of the messages the member sent so far, or NULL for the node's own |
 
 A sort counts the rows it takes in, and its estimate is its input's. An
 index's build counts the rows it reads across all its threads, and its
 estimate is the rows of its table. A load counts the rows it writes
 against those it holds. A part of a query spread over the members of a
 replica group ([Spreading Queries](13-spreading.md)) has a row for each
-member that read some of it, beside the node's own. Each count is told
+member that read some of it, beside the node's own. A member's
+ELAPSED_MICROS and BYTES_MOVED stop at its last message, so once its
+share is done its row still tells how long it took and what it sent,
+while the node reads on. Each count is told
 once a batch of rows, so ROWS_DONE moves in steps of about 2,048 rows.
 Reading the view takes no lock a statement takes, and never slows one.
 A statement that has ended shows no row. Read on its own, as here, the
@@ -159,7 +195,9 @@ STATEMENT_STATISTICS has a row for each statement run since the database
 was opened, by its normalized text and its user. A normalized text is the
 statement's words one space apart, each literal written `?`, so runs that
 differ in their literals alone are one statement, with a prepared
-statement's runs of the same text.
+statement's runs of the same text. Its comments are dropped, as the
+lexer reads a comment as a space, so runs that differ in their comments
+alone are one statement too.
 
 | Column | |
 |---|---|
@@ -179,8 +217,8 @@ statement's runs of the same text.
 | LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
 | IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
 | WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
-| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
-| COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
+| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by a session's first call of it and the calls that read the CPU clock |
+| COUNTING_SINCE | when the statistics began, as the database was opened or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
 fetch, not the time between, which is its client's. Its counts are of
@@ -197,11 +235,11 @@ spell does not change which. CPU_MICROS scales the time read to every
 call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
-last call read, and of a prepared statement that of its plan. A new
-session begins at the rate the database's sessions last learnt, so its
-first statements are read as seldom as theirs, and a statement run once
-in a new session shows PLAN_ID NULL unless its plan is kept or that call
-was read. A changed PLAN_ID
+first call in a session or its last call read, and of a prepared
+statement that of its plan. A new session begins at the rate the
+database's sessions last learnt, so its first statements are read as
+seldom as theirs, but each statement's first call in it notes its plan
+all the same. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.
@@ -264,6 +302,12 @@ SELECT S.CALLS,
 (1 row)
 ```
 
+The statistics are kept in memory alone, never in the database's
+files. A server started again, or the database opened again after it
+was closed, begins them anew, and COUNTING_SINCE is then the time it
+opened. Only a member's database opened again in place, as when its
+node is deposed as primary, keeps them and when they began.
+
 STATEMENTS.KEPT bounds how many statements are kept, 1000 unless set
 otherwise ([Appendix C](../appendix/c-settings.md)). Past it, a new
 statement takes the place of the one called least. Setting it to 0 keeps
@@ -283,10 +327,67 @@ OK
 OK
 ```
 
+## Plans by their identifier
+
+STATEMENT_PLANS gives the text of each plan a statement noted, by the
+PLAN_ID that STATEMENT_STATISTICS and STATEMENT_PROGRESS show. Its text
+is the physical plan [EXPLAIN](../sql/statements/explain.md) shows, each
+literal written `?`, so it holds no value a statement ran with. The plan
+a prepared statement keeps is shown so too, and has the identifier
+EXPLAIN gives of its text with literals. EXPLAIN of a query ends with a
+line giving that plan's identifier.
+
+| Column | |
+|---|---|
+| PLAN_ID | the plan's identifier, 16 hexadecimal digits |
+| USER_NAME | the user whose statement noted it first |
+| PLAN_TEXT | the plan's text, a line for each operator, or NULL if another user's statement noted it first and not shown |
+| FIRST_NOTED | when it was noted first, by the database's clock |
+
+A plan is listed as a statement notes it, a plan kept for a prepared
+statement at its first run, another by the first call of its statement
+in a session or a call that reads the CPU clock. A statement's row in
+STATEMENT_STATISTICS takes its plan from a call that listed it, so every
+PLAN_ID there has its row here. A plan is planned again to be shown once,
+as it is first listed, and no other call plans anything for it.
+STATEMENTS.KEPT bounds the plans kept as it bounds the statements. Past
+it the plans listed first that no statement's row shows are forgotten,
+and setting it to 0 forgets them all. They are kept in memory alone, as the statistics are.
+The owner and a holder of MONITOR see every text, and another user the
+text of the plans its own statements noted first.
+
+```sql
+CREATE SCHEMA PLANNED;
+CREATE TABLE PLANNED.P (K INTEGER PRIMARY KEY, V INTEGER);
+INSERT INTO PLANNED.P VALUES (1, 3), (2, 4);
+COMMIT;
+SELECT K FROM PLANNED.P WHERE V = 3;
+SELECT P.USER_NAME, P.PLAN_TEXT
+    FROM INFORMATION_SCHEMA.STATEMENT_PLANS P, INFORMATION_SCHEMA.STATEMENT_STATISTICS S
+    WHERE S.STATEMENT_TEXT LIKE 'SELECT K FROM PLANNED.P%' AND P.PLAN_ID = S.PLAN_ID;
+```
+
+```
+OK
+OK
+OK
+OK
+            K
+--------------
+            1
+(1 row)
+ USER_NAME                                                    | PLAN_TEXT
+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | Project P.K
+  Filter P.V = ?  (est. rows=1)
+    SeqScan PLANNED.P  (rows=2, cost=2.0)
+(1 row)
+```
+
 ## The server's counts
 
 SERVER has one row of the server's counts, which the database's owner
-alone sees. Beside the workers, the connections and the transactions
+and a holder of MONITOR see ([Who sees what](#who-sees-what)). Beside the workers, the connections and the transactions
 ended ([Connections](06-network.md#ending-a-connection)) it counts what
 the database and the connections did of their work. Each count is kept
 where its work is, by a session, a connection or a file's pool, and
@@ -305,7 +406,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
-| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)) |
+| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)), or NULL to a reader who neither owns the database nor holds BACKUP |
 | MEMORY_LIMIT | the memory limit the database follows, or NULL for none ([Following a memory limit](04-settings.md#following-a-memory-limit)) |
 | MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, PROGRAM, or NONE |
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
@@ -317,6 +418,10 @@ summed as SERVER is read, so no statement waits on another to count.
 | STORE_GETS, STORE_PUTS | the reads of the store's objects, and the objects put whole |
 | STORE_BYTES_PUT | the bytes written to the objects put |
 | STORE_LISTS, STORE_DELETES | the listings of the store's objects, and the objects removed, by a sweep or a copy dropped |
+| CLIENT_CA_DIGEST | the SHA-256 of the file of SERVER.TLS_CLIENT_CA as the server's TLS last took it, in hexadecimal as `sha256sum` prints it, or NULL while no client is asked for a certificate ([TLS](06-network.md#tls)) |
+| CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
+| CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
+| CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
@@ -327,7 +432,7 @@ lower than before, or one that has not moved, tells a restart from a
 quiet spell by these two. They are read by those who read SERVER. None is kept in the database's files, and none is
 reset otherwise. A database kept in memory has no data file and no log,
 and counts none of their pages and bytes. The statements above inserted
-two rows, and the clock stands at noon.
+four rows, and the clock stands at noon.
 
 ```sql
 SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,
@@ -339,13 +444,32 @@ COMMIT;
 ```
          ROWS_WRITTEN | LAST_STATEMENT_ENDED             | COUNTED
 ----------------------+----------------------------------+---------
-                    2 | 2026-11-20 12:00:00.000000+00:00 | YES
+                    4 | 2026-11-20 12:00:00.000000+00:00 | YES
 (1 row)
 OK
 ```
 
 CONNECTIONS shows each connection's own BYTES_RECEIVED and BYTES_SENT,
 counted from its first message.
+
+CPU_MICROS is the CPU time of the threads that serve the database
+alone, its executor's workers, its background jobs, and each
+connection's home, the thread that runs the connection's requests while
+it keeps it busy. A request that found no home free and ran on any free
+thread of the server is counted as it runs, and so is a login's check.
+So a server serving several databases tells which one spends the
+processors. Each thread reads its clock as it begins and as it ends,
+and a reader of SERVER reads each live one, so a statement run at home
+pays nothing for it.
+
+A part of a query spread to other members runs on their threads, which
+count it on their own rows. Each member also tells the node that asked
+the CPU each morsel took, and that node adds it to its own CPU_MICROS as
+it takes the morsel's rows. So the asking node's count holds the whole
+of its queries, and the two nodes' counts both hold the spread work. A
+morsel the asking node read itself after all, or that a member of an
+older release ran, is counted on the member alone. It is told on Linux
+alone, and is NULL elsewhere.
 
 ## Table and index statistics
 

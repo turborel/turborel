@@ -13,6 +13,14 @@
 //! in positions of the log and in milliseconds, as its driver measures them
 //! (`Driver::lags`, RULES.md D1489), and its own as none. Any other node
 //! shows them null.
+//!
+//! \[EXTENSION\] This node's own row shows too the position of the log its
+//! database applied, APPLIED_LSN, and the position it knows the log
+//! committed through, COMMITTED_LSN, as its driver keeps them
+//! (`Driver::positions`, RULES.md D3577). So each node shows where it is, a backup as a primary,
+//! and a reader of every node's REPLICAS sees how far each has come. Other
+//! members' rows show them null, as this node knows another's position
+//! only as a lag, and only as a primary.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,6 +33,7 @@ use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
 use turborel_replication::{Driver, Lag, Member, ReplicaId};
 
+use super::LinkSeen;
 use crate::shown::{count, counted, counted_or_null, text};
 
 /// \[DESIGN\] The longest address shown.
@@ -62,7 +71,7 @@ impl Links {
     }
 
     /// This node is in `epoch`, whose members are `configuration`.
-    pub(super) fn reconfigured(&self, epoch: u64, configuration: &[Member]) {
+    pub(crate) fn reconfigured(&self, epoch: u64, configuration: &[Member]) {
         *self.members.lock().unwrap_or_else(PoisonError::into_inner) = configuration.iter().map(|m| (m.id, m.address.clone())).collect();
         *self.epoch.lock().unwrap_or_else(PoisonError::into_inner) = epoch;
     }
@@ -92,13 +101,31 @@ impl Links {
     }
 
     /// This node entered `view`, whose primary is `primary`.
-    pub(super) fn entered(&self, view: u64, primary: ReplicaId) {
+    pub(crate) fn entered(&self, view: u64, primary: ReplicaId) {
         *self.view.lock().unwrap_or_else(PoisonError::into_inner) = Some((view, primary));
     }
 
     /// The view this node knows, if any, and its primary.
     pub fn view(&self) -> Option<(u64, ReplicaId)> {
         *self.view.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// This node's number.
+    pub(crate) fn me(&self) -> ReplicaId {
+        self.me
+    }
+
+    /// The epoch this node is in.
+    pub(crate) fn epoch(&self) -> u64 {
+        *self.epoch.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// \[EXTENSION\] What this node's link to `member` shows, as
+    /// INFORMATION_SCHEMA.CLUSTER_NODES tells it of a log node (RULES.md
+    /// D3551).
+    pub(crate) fn seen(&self, member: ReplicaId) -> LinkSeen {
+        let link = self.known.lock().unwrap_or_else(PoisonError::into_inner).get(&member).copied().unwrap_or_default();
+        LinkSeen { up: link.up, heard: link.heard }
     }
 }
 
@@ -125,6 +152,8 @@ impl SystemTable for Replicas {
             counted_or_null("LAST_HEARD_MS"),
             counted_or_null("LAG_LSN"),
             counted_or_null("LAG_MS"),
+            counted_or_null("APPLIED_LSN"),
+            counted_or_null("COMMITTED_LSN"),
         ]
     }
 
@@ -142,6 +171,9 @@ impl SystemTable for Replicas {
         let epoch = *self.0.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         let members = self.0.members();
         let lags = self.1.lags();
+        let (applied, committed) = self.1.positions();
+        let (applied, committed) = (applied.0, committed.0);
+        let own = |me: bool, at: u64| if me { count(at) } else { Value::Null };
         // This node, a primary that knows the others' lags, lags itself by none.
         let lag = |member: &ReplicaId, me: bool, of: fn(&Lag) -> u64| match (&lags, me) {
             (Some(_), true) => count(0),
@@ -163,6 +195,8 @@ impl SystemTable for Replicas {
                 link.heard.map_or(Value::Null, |at| count(u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX))),
                 lag(member, me, |l| l.positions),
                 lag(member, me, |l| l.millis),
+                own(me, applied),
+                own(me, committed),
             ]
         });
         Ok(rows.collect())
@@ -173,7 +207,7 @@ impl SystemTable for Replicas {
 /// if no view is known, and otherwise PRIMARY or BACKUP. This node, as the
 /// primary, is UNKNOWN too unless it serves with its reads `confirmed`
 /// (RULES.md D1417).
-fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
+pub(crate) fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
     match (primary, confirmed) {
         (Some(true), true) => "PRIMARY",
         (Some(false), _) => "BACKUP",

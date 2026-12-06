@@ -1,70 +1,82 @@
-//! Unit tests of which programs tell the characters past ASCII apart
-//! (RULES.md D1345), and of what the matchers find of such characters
-//! against the matcher of threads.
+//! Unit tests of the classes a program reads the characters past ASCII
+//! in (RULES.md D1345, D3650), and of what the matchers find of such
+//! characters against the matcher of threads.
 
 use crate::regex::bounded::{self, Scratch};
 use crate::regex::dfa::{Dfa, Scan, fits};
 use crate::regex::{Regex, Utf8, pike};
 
-/// Patterns and flags. Those before `BLIND` tell no character past ASCII
-/// from another, and the rest do.
-const PATTERNS: [(&str, &str); 14] = [
-    ("[^/]+", ""),
-    ("^https?://(www\\.)?([^/]+)/.*$", "s"),
-    (".+", "s"),
-    ("(.*)/(.*)", "s"),
-    ("[a-z]+", ""),
-    ("[^ ]+x", ""),
-    ("x[^/]?y", ""),
-    ("[é]+", ""),
-    ("[^é]+", ""),
-    (".", ""),
-    ("é|ü", ""),
-    ("\\p{L}+", ""),
-    ("k", "i"),
-    ("(.)\\1", ""),
+/// Patterns and flags, and how many classes each reads the characters
+/// past ASCII in, none if it reads each alone.
+const PATTERNS: [(&str, &str, Option<usize>); 18] = [
+    ("[^/]+", "", Some(1)),
+    ("^https?://(www\\.)?([^/]+)/.*$", "s", Some(1)),
+    (".+", "s", Some(1)),
+    ("(.*)/(.*)", "s", Some(1)),
+    ("[a-z]+", "", Some(1)),
+    ("[^ ]+x", "", Some(1)),
+    ("x[^/]?y", "", Some(1)),
+    ("[é]+", "", Some(2)),
+    ("[^é]+", "", Some(2)),
+    (".", "", Some(2)),
+    ("^https?://(www\\.)?([^/]+)/.*$", "", Some(2)),
+    ("é|ü", "", Some(3)),
+    ("[α-ω]+.|[^\u{85}]x", "", Some(4)),
+    ("k", "i", Some(2)),
+    ("é|ü|ö|ä|ß|ç|ñ|ø", "", None),
+    ("\\p{L}+", "", None),
+    ("(.)\\1", "", None),
+    ("[\u{10000}-\u{10FFFF}]", "", Some(2)),
 ];
-
-/// How many of `PATTERNS` come first and tell none of them apart.
-const BLIND: usize = 7;
 
 /// Texts with characters past ASCII of two, three and four octets, the
 /// newlines past ASCII among them.
-const TEXTS: [&str; 11] = [
+const TEXTS: [&str; 13] = [
     "é",
     "aé/b",
     "éü",
     "üé",
     "https://пример.рф/путь",
     "http://www.example.test/é",
+    "http://пример.рф/a\u{2028}b",
     "x\u{85}y",
     "a\u{2028}b",
     "日本/語x",
     "/",
     "\u{1F600}/\u{212A}",
+    "αβγ\u{85}x",
 ];
 
-/// Verifies: [DESIGN] RULES.md D1345 a program tells no character past
-/// ASCII from another where each instruction that matches a character
-/// matches all of them or none, as `[^/]`, the wildcard of the flag `s` and
-/// characters of ASCII do. A class or a character past ASCII, a
-/// category, the wildcard without the flag, which leaves out the
-/// newlines past ASCII, a letter whose case has one past ASCII under the
-/// flag `i` (K and the Kelvin sign), and a back-reference tell them
-/// apart. Of a pattern of a URL's host the class of the host and the
-/// wildcard hold every one, each character of ASCII none.
+/// Verifies: [DESIGN] RULES.md D1345, D3650 a program reads the
+/// characters past ASCII in the classes its instructions hold alike. One
+/// class where each instruction that matches a character holds all of
+/// them or none, as `[^/]`, the wildcard of the flag `s` and characters
+/// of ASCII do. Two where the wildcard without the flag leaves out the
+/// newlines past ASCII, or a class holds one character past ASCII, or a
+/// letter has a case past ASCII under the flag `i` (K and the Kelvin
+/// sign); three of two characters past ASCII. None where the classes
+/// would pass eight, the bounds of a category of letters pass their
+/// most, or a back-reference may match any character. Of a pattern of a
+/// URL's host each instruction holds a class as its set holds the
+/// characters of it, and each newline past ASCII is of one class apart
+/// from every other character past ASCII.
 #[test]
-fn which_programs_tell_the_characters_past_ascii_apart() {
-    for (n, (pattern, flag)) in PATTERNS.iter().enumerate() {
+fn the_classes_a_program_reads_the_characters_past_ascii_in() {
+    for (pattern, flag, count) in PATTERNS {
         let regex = Regex::new(pattern, flag).unwrap();
-        assert_eq!(regex.program.passed.past.is_some(), n < BLIND, "{pattern:?} {flag:?}");
+        assert_eq!(regex.program.passed.past.as_ref().map(super::Past::count), count, "{pattern:?} {flag:?}");
     }
-    let regex = Regex::new("^https?://(www\\.)?([^/]+)/.*$", "s").unwrap();
+    let regex = Regex::new("^https?://(www\\.)?([^/]+)/.*$", "").unwrap();
     let past = regex.program.passed.past.clone().unwrap();
-    for (inst, every) in regex.program.insts.iter().zip(&past) {
-        let holds_one = super::super::runs::taken_by(inst).is_some_and(|set| set.ranges().iter().any(|&(_, last)| last >= 0x80));
-        let wildcard = matches!(inst, super::Inst::AnyButCrlf);
-        assert_eq!(*every, holds_one || wildcard, "{inst:?}");
+    let newline = past.class(0x85);
+    assert!([0x2028, 0x2029].iter().all(|&c| past.class(c) == newline));
+    assert!([0x80, 0x84, 0x86, 0xE9, 0x2027, 0x202A, 0x1F600].iter().all(|&c| past.class(c) != newline));
+    for (pc, inst) in regex.program.insts.iter().enumerate() {
+        for c in ['é', '\u{85}', '\u{2028}', '\u{1F600}'] {
+            let set = super::super::runs::taken_by(inst);
+            let wanted = set.is_some_and(|set| set.contains(c));
+            assert_eq!(past.holds(pc, past.class(u32::from(c))), wanted, "{inst:?} {c:?}");
+        }
     }
 }
 
@@ -77,7 +89,7 @@ fn which_programs_tell_the_characters_past_ascii_apart() {
 /// a match, the searcher says what the matcher of threads does.
 #[test]
 fn the_matchers_find_what_the_matcher_of_threads_does_past_ascii() {
-    for (pattern, flag) in PATTERNS {
+    for (pattern, flag, _) in PATTERNS {
         let regex = Regex::new(pattern, flag).unwrap();
         if regex.back_references {
             continue;

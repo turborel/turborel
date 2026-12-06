@@ -48,7 +48,8 @@ fn catalog() -> Database {
 /// default, nullability and data type. A character string has its length,
 /// length in octets and character set. An exact numeric is of decimal
 /// precision and an approximate one of binary precision. Each type is
-/// named as written.
+/// named as written. TABLES ends in \[EXTENSION\] REMARKS (RULES.md
+/// D3585).
 #[test]
 fn tables_and_columns_are_described_21_2_7() {
     let db = catalog();
@@ -61,8 +62,8 @@ fn tables_and_columns_are_described_21_2_7() {
     let own = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'INFORMATION_SCHEMA'";
     assert_eq!(
         seen(&db.session("NOBODY"), own),
-        ["179"],
-        "24 views, ELEMENT_TYPES, FIELDS, the 6 views of user-defined types and routines, the 7 of structured types, the 9 of roles, the 6 of triggers, the 5 of modules, the 10 of usage, the 6 of what is supported, the 3 of registered XML Schemas, the 47 short name views, the 8 of property graphs, GRAPH_STATISTICS among them, the 2 of node and edge tables, the 2 of graph types and GQL graphs, GRAPH_ALGO_RUNS, TABLE_OPTIONS, PERIODS, INDEXES, INDEX_OPTIONS, ADJACENCY_INDEXES, PARTITIONED_TABLES, PARTITIONS, PARTITION_INDEXES, INFORMATION_SCHEMA_CATALOG_NAME, SETTINGS, USERS, STATEMENT_LOG, MEMORY_RESERVATIONS, JOBS, FILES, FILE_FORMATS, ASSERTION_TOTALS, STATEMENT_STATISTICS, STATEMENT_LATENCY, TABLE_STATISTICS, TABLE_ACTIVITY, INDEX_STATISTICS, COLUMN_STATISTICS, COLUMN_STORAGE, the 4 of embedding models and pipelines, the 2 of vectors, the 3 of extensions, FUTURE_PRIVILEGES, HOST_PLUGINS, the 3 of backups, ARCHIVE_STATUS, DATABASE_COPIES and RETAINED_HISTORY"
+        ["181"],
+        "24 views, ELEMENT_TYPES, FIELDS, the 6 views of user-defined types and routines, the 7 of structured types, the 9 of roles, the 6 of triggers, the 5 of modules, the 10 of usage, the 6 of what is supported, the 3 of registered XML Schemas, the 47 short name views, the 8 of property graphs, GRAPH_STATISTICS among them, the 2 of node and edge tables, the 2 of graph types and GQL graphs, GRAPH_ALGO_RUNS, TABLE_OPTIONS, PERIODS, INDEXES, INDEX_COLUMNS, INDEX_OPTIONS, ADJACENCY_INDEXES, PARTITIONED_TABLES, PARTITIONS, PARTITION_INDEXES, INFORMATION_SCHEMA_CATALOG_NAME, SETTINGS, USERS, STATEMENT_LOG, MEMORY_RESERVATIONS, JOBS, FILES, FILE_FORMATS, ASSERTION_TOTALS, STATEMENT_STATISTICS, STATEMENT_LATENCY, STATEMENT_PLANS, TABLE_STATISTICS, TABLE_ACTIVITY, INDEX_STATISTICS, COLUMN_STATISTICS, COLUMN_STORAGE, the 4 of embedding models and pipelines, the 2 of vectors, the 3 of extensions, FUTURE_PRIVILEGES, HOST_PLUGINS, the 3 of backups, ARCHIVE_STATUS, DATABASE_COPIES and RETAINED_HISTORY"
     );
     assert_eq!(
         seen(&owner, "SELECT CATALOG_NAME, SCHEMA_NAME, DEFAULT_CHARACTER_SET_NAME FROM INFORMATION_SCHEMA.SCHEMATA"),
@@ -105,6 +106,7 @@ fn tables_and_columns_are_described_21_2_7() {
             "10|IS_INSERTABLE_INTO|CHARACTER VARYING|32767",
             "11|IS_TYPED|CHARACTER VARYING|32767",
             "12|COMMIT_ACTION|CHARACTER VARYING|32767",
+            "13|REMARKS|CHARACTER VARYING|32767",
         ]
     );
 }
@@ -254,7 +256,7 @@ fn the_information_schema_is_the_databases_21_1() {
     assert_eq!(exec(&s, "DELETE FROM INFORMATION_SCHEMA.TABLES"), Err(Code::Privilege));
     assert_eq!(exec(&s, "UPDATE INFORMATION_SCHEMA.COLUMNS SET COLUMN_NAME = 'X'"), Err(Code::Privilege));
     db.set_setting("CATALOG.NAME", &Value::Char("SHOP".into())).unwrap();
-    assert_eq!(seen(&s, "SELECT * FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
+    assert_eq!(seen(&s, "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME"), ["SHOP"]);
     assert_eq!(seen(&s, "SELECT TABLE_CATALOG FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'P'"), ["SHOP"]);
     assert_eq!(
         seen(

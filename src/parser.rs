@@ -22,6 +22,7 @@ use crate::lexer::{Tok, Token, delim, kw, lexed};
 
 mod backup;
 mod charsets;
+mod comment;
 mod composite;
 mod connections;
 mod constraints;

@@ -78,6 +78,7 @@ mod character_sets;
 mod checkpoint;
 mod clock;
 mod collations;
+mod comments;
 mod compiled;
 mod completion;
 mod configured;
@@ -193,14 +194,13 @@ pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
 };
 pub(crate) use users::{logged, put_logged, statement_log_change};
-
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
 pub use database::{Counting, Database, DatabaseCounts, EndedCounts, StoreState, TransactionsEnded};
-pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
+pub use export::{ExportedFile, RECORDS_FILE, StateSource, check_whole, decode_records, records_through};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
@@ -208,6 +208,7 @@ pub use session::TransactionMode;
 pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
 pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
+pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_member_file, recorded_kind};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
@@ -372,8 +373,7 @@ pub struct Session {
     /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of the
     /// statement running, which a PTF describe component procedure reads.
     compile: RefCell<Option<crate::binder::Compile>>,
-    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators
-    /// (`db/lobs.rs`).
+    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators (`db/lobs.rs`).
     locators: RefCell<lobs::Locators>,
     /// The tables of the INSERTs it ran directly, resolved (`db/write/targets.rs`).
     targets: RefCell<write::Targets>,

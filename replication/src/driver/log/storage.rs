@@ -18,10 +18,12 @@ use crate::{LogJournal, Lsn, Recovered};
 /// `log/`, and what it holds (RULES.md D3511). A file log checks each block
 /// by its checksum as it reads it, so an entry no journal's entry is was
 /// written there by something other than a journal. That is the log of a
-/// database kept by no group, as `turboreld tls init` or a user command
-/// makes over a directory not there, and a node started as a member over
-/// such a directory is refused, saying how such a database becomes a
-/// member.
+/// database kept by no group, and a node started as a member over such a
+/// directory is refused, saying how such a database becomes a member. A
+/// directory's member file says what it holds, and the database refuses a
+/// member's start over one kept alone before this is reached (RULES.md
+/// D3670). This check stays for a directory made before the member file
+/// recorded that, which holds none.
 ///
 /// # Errors
 ///
@@ -79,10 +81,17 @@ impl LogStorage for GroupLogs {
     }
 
     /// On files, whether the directory holds the journal. Of a driver
-    /// given, it holds none, as the journal is the driver's.
+    /// given, it holds none, as the journal is the driver's. \[EXTENSION\]
+    /// Once the driver is made from the directory's journal, or a journal
+    /// plug-in's, it holds one, so a database opened again in place that
+    /// finds no catalog beside it is refused, never made anew over what
+    /// its journal let go (RULES.md D3620).
     fn exists(&self, place: &StorePlace<'_>) -> Result<bool> {
-        if self.files.is_none() || self.driver().is_some() {
+        if self.files.is_none() {
             return Ok(false);
+        }
+        if self.driver().is_some() {
+            return Ok(true);
         }
         if let Some(open) = &self.journal {
             let opened = self.plugin_journal(open)?;

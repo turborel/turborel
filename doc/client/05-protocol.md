@@ -384,7 +384,11 @@ of several hosts. 08004 and 08006 a client may retry or pass for the next
 host. 08T02 refuses a login while the database is opened again in place,
 and passes once it is open, so a client connects again on its own within
 its connect timeout, each wait twice the one before, at least as long as
-its round of the hosts took (RULES.md D2918). The server sends 08T01 while the node's operator holds the
+its round of the hosts took (RULES.md D2918). A login refused with
+53100 while the database waits for room under its STORAGE.MAX_BYTES to
+be opened again is no such moment's wait, as it lasts until an operator
+raises the limit or frees files, so a client passes to its next host and
+does not make the round again for it (RULES.md D3641). The server sends 08T01 while the node's operator holds the
 database REFUSED, once the credentials are proved, in place of Ready,
 and to a session already open in reply to its next request. The message
 is DATABASE.HOLD_MESSAGE as the operator wrote it
@@ -600,6 +604,14 @@ With `fetch-ends` granted, the transaction then ends as the cursor does,
 with the Fetch that reads its last row or the Close that closes it.
 Without it, a cursor left open leaves the transaction to the client.
 
+A transaction's end closes every cursor opened in it, scrollable or not,
+whatever ends it. That is COMMIT, ROLLBACK, a request that ends it, an
+autocommit's end or a cursor's with `fetch-ends`. The protocol has no
+cursor held past a commit. A Fetch of a cursor so closed fails (SQLSTATE
+24000), saying the cursor was closed when its transaction ended, and a
+Close of it fails as of a cursor not open. An Execute of its statement
+opens the cursor anew, with no Close before it.
+
 The cursor is number 0 unless tag 3 names another, with `cursors`
 granted. A cursor already open of that number fails (SQLSTATE 24000).
 
@@ -622,7 +634,9 @@ Fetch 'F'
 ```
 
 Sends more rows of an open cursor, then Suspended if it has more, or a
-Complete once it has none. A cursor not open fails (SQLSTATE 24000).
+Complete once it has none. A cursor not open fails (SQLSTATE 24000),
+and so does one its transaction's end closed, until an Execute opens it
+again.
 
 With `scroll` granted, tag 24 moves a scrollable cursor first as its
 orientation says, and the row it moves to is the first sent, each after
@@ -647,7 +661,8 @@ Close 'C'
 ```
 
 Closes an open cursor. Answered with a Complete, or an Error if it is
-not open.
+not open (SQLSTATE 24000). A cursor its transaction's end closed is not
+open, and its Close is answered so.
 
 ### Deallocate 'D'
 
@@ -1130,8 +1145,12 @@ Error 'E'
 
 A statement's failure, or the connection's. Its tail, tags 7 to 15, is
 written only with `diagnostics` granted. An Error of SQLSTATE class 08
-but 08003, or of class 28 as the connection is made, is the
-connection's, and the server closes the connection after it.
+but 08003 is the connection's. So is one of class 28 with SQLCODE -919,
+as the connection is made and when the session's user was dropped
+(28000), its next request but a Ping refused so. The server closes the connection
+after any of them. A statement's class 28 has another SQLCODE and
+leaves the connection, as 28000 of SET SESSION AUTHORIZATION and 28T02
+of a cluster's range a certificate does not bind do.
 
 ### Lob 'L'
 

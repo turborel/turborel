@@ -455,7 +455,8 @@ OK
      Aggregate group by [] computing [COUNT(*)]
        Filter STOPS.Y <> STOPS.X  (est. rows=409)
          IndexScan ANN.STOPS using STOPS_XY [rtree]: STOPS.X >= 100 AND STOPS.X <= 200 AND STOPS.Y >= 0 AND STOPS.Y <= 200  (est. rows=409, cost=3603.1)
-(17 rows)
+ -- plan id: c6b3b6e1da2bb093
+(18 rows)
 OK
 OK
 ```

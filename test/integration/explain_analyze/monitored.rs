@@ -2,7 +2,8 @@
 //! D2482, D2483), the views of the database's files, jobs and memory, and
 //! the plan of any statement, bound as if it held the privileges binding
 //! needs and shown with its literals hidden. And EXPLAIN refused as a
-//! prepared statement, with a message that says why (D2480).
+//! prepared statement, with a message that says why (D2480). And EXPLAIN
+//! of a text that writes `?`s (D3572).
 
 use std::sync::Arc;
 
@@ -91,6 +92,29 @@ fn a_monitor_explains_without_privileges_and_sees_no_literal() {
     x.commit().unwrap();
     let granted = direct_lines(&m, query).unwrap().join("\n");
     assert!(granted.contains("'hidden'") && granted.contains("99"), "{granted}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3572. EXPLAIN of a text that writes
+/// `?`s, as a normalized text of STATEMENT_STATISTICS does, plans it as a
+/// statement prepared of it is planned, each `?` shown as it stands. So it
+/// does for the user holding the privileges, for a monitor lacking them,
+/// and of a data change. A `?` whose context gives it no type is refused
+/// SQLSTATE 42000, as a statement prepared of it is. Regression test
+/// (R-TEST-7). Every such text was refused 42000, as a `?` was taken in a
+/// prepared statement alone.
+#[test]
+fn a_text_with_dynamic_parameters_is_explained() {
+    let scratch = Scratch::new("explain-dynamic");
+    let db = watched(&scratch.path("db"));
+    let (x, m) = (db.session("X"), db.session("M"));
+    let query = "EXPLAIN SELECT K FROM X.T WHERE K > ? AND V = ?";
+    for s in [&x, &m] {
+        let plan = direct_lines(s, query).unwrap().join("\n");
+        assert!(plan.contains("T.K > ?") && plan.contains("T.V = ?"), "{plan}");
+    }
+    let change = direct_lines(&m, "EXPLAIN UPDATE X.T SET V = ? WHERE K = ?").unwrap().join("\n");
+    assert!(change.contains("X.T") && change.contains('?'), "{change}");
+    assert_eq!(direct_lines(&x, "EXPLAIN SELECT ? FROM X.T").unwrap_err(), Code::SyntaxRule, "no type");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2483. EXPLAIN ANALYZE runs its

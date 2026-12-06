@@ -3791,7 +3791,9 @@ ALTER INDEX name SET (...)
 ```
 
 Rust has `Database::create_index` and `drop_index`, and the views are
-INFORMATION_SCHEMA.INDEXES and INDEX_OPTIONS. Index methods and other
+INFORMATION_SCHEMA.INDEXES, with the constraint an index enforces,
+INDEX_COLUMNS, a row for each key part (RULES.md D3576), and
+INDEX_OPTIONS. Index methods and other
 plug-ins declare the options (`Database::declare_index_option`).
 
 The Rust plug-in API also lets an index support a WHERE filter written as
@@ -4546,7 +4548,7 @@ RESCAN BACKUP TARGET 'target'
 | Recovery to a point in time (D164) | To a time, a position, a restore point or the archive's end. A target not reached, or reached only before the backup's own records end, or a time before the backup began, is SQLSTATE TBB02, known before any work (D1591, D1593). |
 | Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. Writing its history claims the number before the restore's work, so restores at once each take one of their own (D1592). A database restored with no archive named, or a copy made while its parent did not archive, claims its timeline as it first archives, and archives nothing under another database's history of it, SQLSTATE TBB03 (D1597). SET DATABASE refuses ARCHIVE.TIMELINE, which only a restore or a copy begins (D1597). A member promoted begins no timeline, as its log goes on with its group's, and lists the archive and claims its timeline again before it archives (D1599). A timeline taken is refused a round each, told once as an event, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS (D1615). A history names the timeline's ancestry and when it began (D1598). |
 | Targets (D166) | `BackupTarget` (and `ArchiveTarget`, the same trait) and `TargetProvider`, object-safe, of strings, integers and byte chunks. The `dir` and `memory` providers are built in. |
-| Targets allowed (D3050 to D3055) | The node's BACKUP.TARGETS lists the locations, or prefixes, BACKUP DATABASE and RESCAN BACKUP TARGET may name, the owner held too. A directory is compared resolved through its links, a scheme whole, and a `..` step is refused. Any other target is SQLSTATE 42T02 before anything is written, and so is SET DATABASE of an ARCHIVE.TARGET it does not hold. ARCHIVE.TARGET is always allowed, and an empty list allows every target. SQL never sets it, SIGHUP takes it again from the configuration file, and INFORMATION_SCHEMA.SERVER shows it. |
+| Targets allowed (D3050 to D3055) | The node's BACKUP.TARGETS lists the locations, or prefixes, BACKUP DATABASE and RESCAN BACKUP TARGET may name, the owner held too. A directory is compared resolved through its links, a scheme whole, and a `..` step is refused. Any other target is SQLSTATE 42T02 before anything is written, and so is SET DATABASE of an ARCHIVE.TARGET it does not hold. ARCHIVE.TARGET is always allowed, and an empty list allows every target. SQL never sets it, SIGHUP takes it again from the configuration file, and INFORMATION_SCHEMA.SERVER shows it to the owner and a holder of BACKUP (D3522). |
 | History (D166) | Durable, in the database's directory. INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show it to the owner, and a non-owner sees no rows. RESCAN BACKUP TARGET rebuilds it from a target. |
 
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key
@@ -4570,11 +4572,30 @@ DROP DATABASE COPY 'directory'
 | Fencing (D1534) | The newest opener of a directory takes it, and the older's next commit is refused, SQLCODE -915. |
 | Cache (D1535, D1536) | STORAGE.CACHE_BYTES of MEMORY.BUDGET_BYTES, unsynced writes put early past it. The files never synced stay local. |
 | Kept checkpoints (D1537, D1542) | Each checkpoint an immutable object, kept while the newest, taken within STORAGE.RETAIN_SECONDS, or a copy's. |
-| Copies (D1538 to D1540) | A copy shares its parent's files as of a kept checkpoint, recovers the log to the point at its first opening on a timeline of its own, and writes only its own pages. A copy may be copied. A point not reached is SQLSTATE TBB02. Also `Database::create_copy`, `drop_copy` and `copies`. |
+| Copies (D1538 to D1540) | A copy shares its parent's files as of a kept checkpoint, recovers the log to the point at its first opening on a timeline of its own, and writes only its own pages. A copy may be copied. A point not reached is SQLSTATE TBB02. A cluster's compute node, whose store keeps what it writes in memory, refuses a copy of its range, SQLCODE -900, SQLSTATE 0A000 (D3550). Also `Database::create_copy`, `drop_copy` and `copies`. |
 | Sweep (D1541) | After each checkpoint the objects no manifest kept names are removed. |
 | View (D1543) | INFORMATION_SCHEMA.DATABASE_COPIES, shown to the owner, and a non-owner sees no rows. |
 
 DATABASE and COPY are no key words here.
+
+### Remarks
+
+These are RULES.md D3580 to D3589. No standard has them. COMMENT ON keeps
+a remark on a named object, and NULL or an empty text takes it away
+(`parser/comment.rs`, `db/comments.rs`). The remarks are a part of the
+catalog (`catalog/comments.rs`), kept by the log, a checkpoint's image,
+backups and replicas, and each goes with its object. The view of the
+Information Schema that lists an object shows its remark in REMARKS
+(`system/definition/remarks.rs`). [The manual](doc/sql/statements/comment.md)
+gives every kind of object.
+
+```
+COMMENT ON TABLE name IS 'text'
+COMMENT ON COLUMN table.column IS NULL
+COMMENT ON CONSTRAINT name ON [DOMAIN] name IS 'text'
+COMMENT ON { SCHEMA | VIEW | DOMAIN | SEQUENCE | TYPE | TRIGGER | INDEX | ROLE | USER | DATABASE | ... } name IS ...
+COMMENT ON [SPECIFIC] { FUNCTION | PROCEDURE | ROUTINE | METHOD } name ... IS ...
+```
 
 ### Settings
 
@@ -4652,11 +4673,13 @@ PARTITIONS and PARTITION_INDEXES are extensions
 
 | View | Shows |
 |---|---|
-| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), the memory limit it follows with its source, budget, reserved bytes and pool (RULES.md D2963), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), the memory limit it follows with its source, budget, reserved bytes and pool (RULES.md D2963), the CPU its own threads spent, with what its spread parts took on the members (RULES.md D3570, D3579), and its replicas, each node's own row with the log position it applied and the one it knows committed (RULES.md D3577), SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
 | OWNER_RECOVERY | The outcome of the latest owner recovery staged on a member, STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and the log position by which its database held the new password, kept across restarts, shown on that member alone to the owner, a holder of REPLICATION_ADMIN and a holder of MONITOR (RULES.md D3270 to D3276) |
+| CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | On a node of a cluster alone, the nodes it knows with their links (RULES.md D3551), each range it logs, keeps or writes with its writer, claim, log primary and view, page node, checkpoint, log position and state SERVING, CLAIMING, WAITING or FENCED (RULES.md D3552), and on a log node each member of each range's group as REPLICAS shows one, all shown as REPLICAS is, their addresses NULL to a holder of MONITOR or OPERATOR (RULES.md D3553) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
+| STATEMENT_PLANS | The text of each plan a statement noted, by its PLAN_ID, each literal written `?`, with the user whose statement noted it first, its text null to another user that may not monitor, bounded by STATEMENTS.KEPT, every PLAN_ID STATEMENT_STATISTICS shows listed, a kept plan described as EXPLAIN describes it (RULES.md D3573, D3578) |
 | STATEMENT_LOG | The entries of the users' logs of statements, to the owner, and to a holder of USER_ADMIN those of the users it manages (RULES.md D2987) |
-| STATEMENT_PROGRESS | How far each running statement has gone, a row for each scan, index scan, index join and sort by its number in the plan, and for an index's build and a load, with rows done and the planner's estimate, the rows each member read of a spread part beside them, shown as CONNECTIONS is (RULES.md D2640 to D2645) |
+| STATEMENT_PROGRESS | How far each running statement has gone, a row for each scan, index scan, index join and sort by its number in the plan, and for an index's build and a load, with rows done and the planner's estimate, the rows each member read of a spread part beside them, with the time and bytes each member's feed took in (RULES.md D3575), shown as CONNECTIONS is (RULES.md D2640 to D2645) |
 | TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992), with when their counts began (RULES.md D2550) |
 | TABLE_ACTIVITY | Each table's scans and the rows they read, apart from its indexes' searches, its rows inserted, updated and deleted, and a column store's groups read, passed over and frozen, counted where the work is and summed as the view is read, with no statistics gathered (RULES.md D2680 to D2683), and when their counts began (RULES.md D2550) |
 | COLUMN_STATISTICS | What the planner's statistics hold of each column: the rows of the last pass and when it was made, the share NULL, distinct values, width, least and greatest values, most common values and their shares, and histogram bounds, each value as text, to those holding a privilege on the column (RULES.md D990, D991) |
@@ -4685,7 +4708,10 @@ SQLSTATE 42000, its message saying so (RULES.md D2480). A user granted
 the owner's MONITOR may EXPLAIN a statement without the privileges
 binding it needs. Its plan is bound as if it held them and shows each
 literal as `?`, a view's and a default's too (D2483,
-`db/explain/overseen.rs`). EXPLAIN ANALYZE needs the privileges.
+`db/explain/overseen.rs`). EXPLAIN ANALYZE needs the privileges. A text
+that writes `?`s, as a normalized text does, is explained by any user as
+a statement prepared of it is planned, each `?` shown (D3572), and EXPLAIN
+of a query ends with the identifier of its physical plan (D3574).
 
 `EXPLAIN ANALYZE <cursor specification>` runs the query in the session's
 transaction, reads its rows and drops them, and gives the physical plan

@@ -16,10 +16,12 @@
 //! each session's tallies and the merged ones. Past the bound a new
 //! statement takes the place of the one called least. 0 keeps none, and
 //! setting it to 0 forgets every tally, which is how they are reset.
-//! The tallies began as the database was made, and begin again as they
-//! are reset and as STATEMENTS.KEPT leaves 0, each by the database's clock
-//! (`Statements::since`, RULES.md D2550). Opened again in place, the
-//! database keeps them and when they began.
+//! The tallies are held in memory alone. They began as the database was
+//! opened, and begin again as they are reset and as STATEMENTS.KEPT leaves
+//! 0, each by the database's clock (`Statements::since`, RULES.md D2550).
+//! Opened again in place, the database keeps them and when they began.
+//! Opened again after a close, or by a server started again, it begins
+//! them anew.
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
 //! created (`Seen::may_monitor`, RULES.md D520), see every text. Any other
@@ -27,9 +29,12 @@
 //! value, as VIEWS hides the definitions of others' views.
 
 mod latency;
+mod plans;
 mod text;
 
 pub(super) use latency::StatementLatency;
+pub(super) use plans::StatementPlans;
+pub use plans::{Listed as ListedPlan, PLAN_LENGTH, Plans};
 pub use text::Text;
 
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -41,7 +46,8 @@ use super::{Seen, SystemTable, counted, cut_at, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::clock::{Clock, SystemClock};
 use crate::error::Result;
-use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
+use crate::hash::xxhash::Xxh3Set;
+use crate::settings::{Configurable, Definition, Effect, Kind, SeenBy, Settings};
 use crate::storage::Row;
 use crate::sync::{lock_builtin, read_builtin, write_builtin};
 use crate::txn::{CPU_EVERY, Tallies, Tally};
@@ -82,6 +88,8 @@ pub struct Statements {
     /// session to learn its rate drew, which a new session draws its first
     /// from, 0 before any (RULES.md D2892).
     cpu_learnt: AtomicU64,
+    /// \[EXTENSION\] The plans its statements noted (RULES.md D3573).
+    plans: Plans,
 }
 
 impl std::fmt::Debug for Statements {
@@ -100,6 +108,7 @@ impl Default for Statements {
             clock: RwLock::new(Arc::new(SystemClock)),
             cpu_every: AtomicU64::new(u64::try_from(CPU_EVERY.as_nanos()).unwrap_or(u64::MAX)),
             cpu_learnt: AtomicU64::new(0),
+            plans: Plans::default(),
         }
     }
 }
@@ -176,8 +185,43 @@ impl Statements {
         all
     }
 
-    /// Forgets every tally.
+    /// \[EXTENSION\] The plans its statements noted (RULES.md D3573).
+    pub fn plans(&self) -> &Plans {
+        &self.plans
+    }
+
+    /// \[EXTENSION\] Lists the plan `id`, as `make` makes its user and text,
+    /// unless it is listed, while tallies are kept, listed now by the
+    /// database's clock (RULES.md D3573).
+    pub(crate) fn list_plan(&self, id: u64, make: impl FnOnce() -> (Option<Arc<str>>, String)) {
+        let bound = self.kept();
+        // Its text is made outside the lock, and only if it is not listed,
+        // as making it may plan the statement again.
+        if bound == 0 || self.plans.holds(id) {
+            return;
+        }
+        let (user, text) = make();
+        let listed = ListedPlan { user, text, at: utc_of_unix(read_builtin(&self.clock).now()) };
+        // Past the bound, the plans no tally holds are found, outside the
+        // plans' lock, to be forgotten first (RULES.md D3578).
+        let held = self.plans.full(bound).then(|| self.held_plans());
+        self.plans.list(id, (bound, held.as_ref()), || listed);
+    }
+
+    /// \[EXTENSION\] The plans a tally holds now, of a live session or of
+    /// those ended (RULES.md D3578).
+    fn held_plans(&self) -> Xxh3Set<u64> {
+        let live = lock_builtin(&self.live);
+        let mut held: Xxh3Set<u64> = lock_builtin(&self.ended).plans().collect();
+        for tallies in live.iter() {
+            held.extend(lock_builtin(tallies).plans());
+        }
+        held
+    }
+
+    /// Forgets every tally, and every plan listed.
     fn clear(&self) {
+        self.plans.clear();
         lock_builtin(&self.ended).clear();
         for tallies in lock_builtin(&self.live).iter() {
             lock_builtin(tallies).clear();
@@ -195,6 +239,7 @@ impl Configurable for Statements {
             node: false,
             effect: Effect::Statement,
             doc: "The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all, their COUNTING_SINCE beginning again as it is set to 0 and back.".to_owned(),
+            seen_by: SeenBy::Everyone,
         }]
     }
 

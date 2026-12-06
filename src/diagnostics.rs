@@ -353,6 +353,10 @@ pub enum Event {
     TlsReloaded {
         /// The certificate chain's file.
         certificate: String,
+        /// \[EXTENSION\] The SHA-256 of the file of authorities it took, in
+        /// lower-case hexadecimal, or empty if it took none (RULES.md
+        /// D3525).
+        ca_digest: String,
     },
     /// \[DESIGN\] A server, or a replica's links, could not take the TLS
     /// files again. It keeps those it had.
@@ -372,6 +376,17 @@ pub enum Event {
         mechanism: String,
         /// Why, as the client was told.
         message: String,
+    },
+    /// \[EXTENSION\] A client logged in as `user`, told only while the node
+    /// setting SERVER.LOGIN_EVENTS is ON (RULES.md D3571). It is for an
+    /// audit of who connected, and never carries what the client proved by.
+    Login {
+        /// The authorization identifier it logged in as.
+        user: String,
+        /// Who, as an address or `local`.
+        peer: String,
+        /// The mechanism of authentication it used.
+        mechanism: String,
     },
     /// \[DESIGN\] Connections refused past SERVER.MAX_CONNECTIONS. Told at
     /// most once a minute.
@@ -513,7 +528,8 @@ impl Event {
             | Event::Registered { .. }
             | Event::Listening { .. }
             | Event::Stopping { .. }
-            | Event::TlsReloaded { .. } => Level::Info,
+            | Event::TlsReloaded { .. }
+            | Event::Login { .. } => Level::Info,
         }
     }
 

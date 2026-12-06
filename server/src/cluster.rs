@@ -21,6 +21,10 @@
 //! different compute nodes. A transaction over ranges is coordinated by its
 //! client (`turborel_client::ranges`, RULES.md D3108).
 //!
+//! Each node shows what it knows of the cluster in INFORMATION_SCHEMA's
+//! views CLUSTER_NODES and CLUSTER_RANGES, and a log node in
+//! CLUSTER_LOG_GROUPS too (`cluster/shown.rs`, RULES.md D3551 to D3553).
+//!
 //! A node's links, to a log node or a page node, are its hub's
 //! (`replication/net/hub.rs`) and are secured by the member TLS of
 //! REPLICATION.TLS. A client's requests are the log service's messages
@@ -38,6 +42,7 @@ pub mod logs;
 pub mod pages;
 pub mod pages_target;
 pub mod service_log;
+pub mod shown;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -214,7 +219,7 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; SQLCODE -919, SQLSTATE 28T02,
+/// SQLCODE -910 if the settings are wrong; SQLCODE -104, SQLSTATE 28T02,
 /// if a page or compute node's certificate does not bind its ranges
 /// (RULES.md D3590); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {

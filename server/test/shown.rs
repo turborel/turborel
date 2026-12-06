@@ -161,22 +161,63 @@ fn numbers(rows: &[String]) -> Vec<u64> {
     rows.first().map(|r| r.split(',').map(|n| n.parse().unwrap()).collect()).unwrap_or_default()
 }
 
-/// Verifies: [DESIGN] RULES.md D3055. INFORMATION_SCHEMA.SERVER shows the
-/// owner the node's BACKUP.TARGETS as it holds as the row is read, empty
-/// while every target is allowed and the list once the host gives it.
-/// Another user sees no row.
+/// Verifies: [DESIGN] RULES.md D3055, D3522. INFORMATION_SCHEMA.SERVER
+/// shows the owner the node's BACKUP.TARGETS as it holds as the row is
+/// read, empty while every target is allowed and the list once the host
+/// gives it. A holder of MONITOR sees the row with BACKUP_TARGETS NULL, as
+/// SETTINGS shows it the setting, and one holding BACKUP as well sees the
+/// list.
+/// Another user sees no row. Regression test (R-TEST-7). A holder of
+/// MONITOR read where backups may go.
 #[test]
 fn a_server_shows_the_targets_of_backups() {
     let db = Database::new();
-    db.create_user("OWNER", b"x").unwrap();
+    for user in ["OWNER", "MON", "BAK"] {
+        db.create_user(user, b"x").unwrap();
+    }
     db.set_owner("OWNER").unwrap();
+    let granting = db.session("OWNER");
+    granting.run("GRANT MONITOR TO mon").unwrap();
+    granting.run("GRANT MONITOR, BACKUP TO bak").unwrap();
+    granting.commit().unwrap();
     let server = start(&db, &[]);
     let (mut owner, mut other) = (server.connect("OWNER"), server.connect("X"));
-    let shown = "SELECT '[' || BACKUP_TARGETS || ']' FROM INFORMATION_SCHEMA.SERVER";
+    let shown = "SELECT COALESCE('[' || BACKUP_TARGETS || ']', '-') FROM INFORMATION_SCHEMA.SERVER";
     assert_eq!(rows(&owner.query(shown).unwrap()), ["[]"], "every target allowed");
     db.set_setting("BACKUP.TARGETS", &Value::Char("/srv/backups; memory:kept".into())).unwrap();
     assert_eq!(rows(&owner.query(shown).unwrap()), ["[/srv/backups; memory:kept]"], "as it holds now");
+    assert_eq!(rows(&server.connect("BAK").query(shown).unwrap()), ["[/srv/backups; memory:kept]"], "a holder of BACKUP");
+    assert_eq!(rows(&server.connect("MON").query(shown).unwrap()), ["-"], "a holder of MONITOR");
     assert_eq!(rows(&other.query(shown).unwrap()), Vec::<String>::new(), "not the owner");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3570. INFORMATION_SCHEMA.SERVER shows
+/// the database's owner the CPU time its own threads spent, which grows as
+/// a connection's statements run on its home, where the system tells a
+/// thread's CPU time, and is null where it does not. A user that may not
+/// monitor sees no row.
+#[test]
+fn a_server_shows_the_cpu_its_database_spent() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    let server = start(&db, &[]);
+    let mut owner = server.connect("OWNER");
+    let mut other = server.connect("X");
+    let cpu = "SELECT COALESCE(CPU_MICROS, -1) FROM INFORMATION_SCHEMA.SERVER";
+    let read =
+        |c: &mut connection::Connection<std::net::TcpStream>| rows(&c.query(cpu).unwrap()).first().map(|n| n.parse::<i64>().unwrap());
+    let before = read(&mut owner).unwrap();
+    other.query("INSERT INTO T SELECT A.K FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8)) AS A (K)").unwrap();
+    other.query("SELECT COUNT(*) FROM T A, T B, T C, T D, T E").unwrap();
+    let after = read(&mut owner).unwrap();
+    if cfg!(target_os = "linux") {
+        assert!(before >= 0 && after > before, "{before} {after}");
+    } else {
+        assert_eq!((before, after), (-1, -1), "not known");
+    }
+    assert_eq!(read(&mut other), None, "not the owner's");
 }
 
 /// Verifies: [DESIGN] RULES.md D3541, D3542. INFORMATION_SCHEMA.SERVER

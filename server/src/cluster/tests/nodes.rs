@@ -18,14 +18,14 @@ use super::{addresses, configured, eventually, listening_at, log_node, node_port
 use crate::settings::REPLICATION_TLS;
 
 /// The log nodes, by number.
-type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
+pub(super) type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
 
 /// The tick of the nodes.
 const TICK: Duration = Duration::from_millis(20);
 
 /// A compute node writing `range` over `log_nodes` and `page`, and its
 /// database.
-fn compute(
+pub(super) fn compute(
     range: u64,
     log_nodes: &std::collections::BTreeMap<turborel_replication::ReplicaId, String>,
     page: &str,
@@ -46,7 +46,7 @@ fn compute(
 
 /// A page node keeping ranges 1 and 2 at `listen`, its store in
 /// `scratch`, and its database.
-fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, log_nodes: &LogNodes) -> (PageNode, Database) {
+pub(super) fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, listen: &str, log_nodes: &LogNodes) -> (PageNode, Database) {
     let page_db = configured(&[(REPLICATION_TLS, "OFF")]);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
