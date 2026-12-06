@@ -78,7 +78,7 @@ impl Traversal {
         let reading = Reading::of(&ix, Some(&columns), found.key_projection());
         let told = crate::physical::Telling::to(None);
         let outer =
-            Probed { storage, index: Arc::clone(found), ix, reading, tx, stop, located, routes: None, using: Using::default(), told };
+            Probed { storage, index: Arc::clone(found), ix, reading, tx, stop, located, routes: None, using: Using::default(), told, unlooked: 0 };
         let kept = if join.nulls.is_none() { None } else { Some(Ids::new(db)?) };
         Ok(Some(Traversal { outer, filter, through, pairs, kept, columns }))
     }

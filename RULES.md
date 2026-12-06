@@ -1578,6 +1578,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3963 | An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
@@ -47945,6 +47946,36 @@ member runs again, rejoins and holds every transaction told committed
 away, commit the capture before the image, commit an undecided batch,
 open the files told no image or forget an image not recorded are each
 caught.
+
+#### D3963. An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own
+
+An index join (`exec/join/indexed.rs`) looked for a cancel as each probe
+began, and then wrapped the probe's entries in the iterator that looks
+before and after each entry is read (D44). So every probe made one more
+boxed iterator and took one more reference to the stop, and every entry
+cost two looks, each an atomic count and several loads. A join of short
+probes, a key found once or a handful of times, pays this for every row
+of its outer side. Profiles of OLTP transactions that join by index put
+a few percent of the server's time in that wrapper alone.
+
+Now the join counts the entries its probes read and looks at the stop
+once that count reaches `LOOK_EVERY`, and as each probe begins, which
+begins the count again. `LOOK_EVERY` is the rows of a batch
+(`storage::BATCH_ROWS`). D44 already lets a stream read by batch look
+once a batch, so a canceled join reads no more past the cancel than a
+batch stream does, and the bound on the time a cancel waits is the one
+already kept. It is derived from that bound, not chosen. The entries are
+read as before, with no iterator around them, and an entry's error still
+fails the join.
+
+A paired traversal of two indexes and the other readers that wrap their
+rows in that iterator are unchanged. Each reads many rows a call, where
+the wrapper's cost is small against the read.
+
+An integration test joins a row to a probe that finds 3,000 entries,
+through an index whose search cancels the statement as its second entry
+is read, and checks the join fails canceled having read no more than a
+batch's rows and two past them (`test/integration/cancel.rs`).
 
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
