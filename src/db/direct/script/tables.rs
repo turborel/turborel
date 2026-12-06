@@ -70,12 +70,12 @@ fn schema_item(cx: &Cx<'_>, schema: &str) -> Item {
     let acting = cx.acting(schema);
     let owner = cx.st.catalog.schema_owner(schema).unwrap_or(schema);
     let authorized = format!("CREATE SCHEMA {} AUTHORIZATION {}", ident(schema), ident(owner));
-    let (sql, owned) = match &acting {
+    let (sql, needed) = match &acting {
         Acting::Owner => (format!("CREATE SCHEMA {}", ident(schema)), None),
         Acting::Role(r) => (authorized, Some((Space::Role, global(r)))),
         Acting::User(u) => (authorized, Some((Space::User, global(u)))),
     };
-    Item::new(Phase::Before, SCHEMA, sql).defining(Space::Schema, &schema_object(schema)).needing_all(owned).acted_by(acting)
+    Item::new(Phase::Before, SCHEMA, sql).defining(Space::Schema, &schema_object(schema)).needing_all(needed).acted_by(acting)
 }
 
 /// The tables another statement makes, which the script leaves to it.
@@ -237,7 +237,7 @@ fn typed_elements(catalog: &dyn Catalog, desc: &TableDesc, placed: &Placed) -> (
         None => elements.push(format!("REF IS {} {}", ident(&typed.self_referencing), typed.generation.name())),
     }
     let sup = typed.supertable.as_ref().and_then(|s| catalog.table(s));
-    let original = |c: &ColumnDesc| c.name != typed.self_referencing && !sup.is_some_and(|s| s.column(&c.name).is_some());
+    let original = |c: &ColumnDesc| c.name != typed.self_referencing && sup.is_none_or(|s| s.column(&c.name).is_none());
     let written = desc.columns.iter().zip(&placed.not_null).filter(|(c, _)| original(c));
     elements.extend(written.filter_map(|(c, not_null)| columns::options(c, not_null)));
     (head, elements)
