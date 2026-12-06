@@ -150,14 +150,16 @@ fn a_member_serves_the_writer_of_its_claim() {
 /// committed. It crashes, and opened again from what the disk kept, before
 /// any turn and before it serves, it tells no less committed than it told
 /// before the crash. Regression test (R-TEST-7). Its relay's file, written
-/// as the claim was taken, named the claim's position, so the member told
-/// less committed than it had told.
+/// as it took the claim alone, named the claim's position, so the member
+/// told less committed than it had told.
 #[test]
 fn a_member_opened_again_after_a_crash_tells_no_less_committed() {
     let volatile = Arc::new(VolatileFileSystem::new());
     let fs: Arc<dyn FileSystem> = Arc::<VolatileFileSystem>::clone(&volatile);
     let member = member(&fs, true);
     let (_, epoch) = claimed(&member);
+    // Its relay takes the claim alone, and writes its file then.
+    assert_eq!(member.status().committed, Lsn(epoch));
     let records = vec![b"one".to_vec(), b"two".to_vec()];
     let appended = member.handle(&Request::Append { group: 1, epoch, nonce: 7, records }, false);
     assert!(matches!(appended, Answer::Appended { .. }), "{appended:?}");
