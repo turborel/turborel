@@ -228,11 +228,13 @@ fn budgets_apart((one, two): (&Database, &Database), c1: &mut Connection<TcpStre
 fn taken_and_let_go(home: &Database, node: &RangesNode, at: &str) {
     home.set_setting(RANGES, &Value::Char("1,2,3".into())).unwrap();
     assert!(eventually(|| node.ranges() == [1, 2, 3]), "range 3 is taken on: {:?}", node.ranges());
-    assert_eq!(connected(at, Offer::default().range(3)).map(|mut c| ran(&mut c, "VALUES 1")).ok(), Some(None), "range 3 served");
+    // A range is held as it opens, and served a moment after.
+    let three = || connected(at, Offer::default().range(3)).is_ok_and(|mut c| ran(&mut c, "VALUES 1").is_none());
+    assert!(eventually(three), "range 3 served");
     home.set_setting(RANGES, &Value::Char("2,3".into())).unwrap();
     assert!(eventually(|| node.ranges() == [2, 3]), "range 1 is let go: {:?}", node.ranges());
-    let sent = connected(at, Offer::default().range(1)).err();
-    assert_eq!(sent.map(|(state, _)| state), Some("08T03".to_owned()), "a client naming range 1 is sent on");
+    let sent = || connected(at, Offer::default().range(1)).err().is_some_and(|(state, _)| state == "08T03");
+    assert!(eventually(sent), "a client naming range 1 is sent on");
     assert_eq!(ran(&mut connected(at, Offer::default().range(2)).unwrap(), "INSERT INTO M VALUES (3)"), None, "range 2 serves on");
     assert_eq!(shown(home), ["2,SERVING", "3,SERVING"]);
 }
