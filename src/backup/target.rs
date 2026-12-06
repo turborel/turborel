@@ -128,6 +128,20 @@ pub trait BackupTarget: Send + Sync {
     fn keeps_history(&self) -> bool {
         true
     }
+    /// \[EXTENSION\] Removes what it keeps for the objects under the parts
+    /// `within` once none is left, as a page node's drop of a range
+    /// removes its space (RULES.md D4090). A target of files keeps the
+    /// directories its objects were in, and removes those holding no
+    /// object, the deepest first. A target of objects keeps nothing of a
+    /// name with no object, so the default does nothing.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `within` is no object name, or -915 if a directory
+    /// cannot be removed.
+    fn remove_emptied(&self, _within: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 pub use BackupTarget as ArchiveTarget;

@@ -1580,6 +1580,8 @@ as the core of its verification approach (§8).
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
+| D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
+| D4001 | The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests |
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
@@ -1589,6 +1591,7 @@ as the core of its verification approach (§8).
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
 | D4082 | A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short |
+| D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -42729,6 +42732,38 @@ each also in a cluster CLOSED, `a_record_of_drops_reads_back_as_written`,
 `drop_settings_emptied_are_a_line_of_json` (with the seed's event) and
 `a_reload_takes_a_seed_only_as_its_line_changes` hold it.
 
+#### D4090. A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced
+
+A `dir:` store keeps an object as a file, its name's parts its
+directories (D166). Removing the object leaves them. A range dropped
+(D3603) so left every directory of its space in the store, empty, a
+dozen or more of each range. They held nothing and cost little, but an
+operator looking for what a drop left found them, and a store of many
+ranges dropped and made again gathered them.
+
+So `BackupTarget::remove_emptied` removes what a target keeps for the
+objects under a name's parts once none is left. A directory target
+walks the directory of the parts, removes each directory that holds no
+file, the deepest first and the parts' own last, and syncs the
+directory each was in, as an object's making is synced (D166) and as
+the drop's record is written (D3981). A directory still holding a file,
+as an upload a crash left behind, is kept with it. A target of objects
+keeps nothing of a name with no object, so the default does nothing. A
+range's stores apart pass it to the range's own store (D3762). The page
+node calls it for the range's space and its seeding space, each after
+the space's objects are removed and before the log nodes are asked to
+drop the group. Like the drop's other steps it is harmless twice, so a
+drop cut short and done again (D3981) removes them too.
+
+Removing a directory as an object is removed was weighed and not taken.
+An upload begun in the same directory makes it before it makes its own
+file, so a removal between the two would fail the upload. A range's
+space has no upload once the range is let go, so the drop alone removes
+its directories. The tests
+`a_directory_target_removes_the_directories_left_empty`,
+`a_drop_done_is_emptied_and_no_start_drops_again` and, through the
+program, `a_range_dropped_is_made_new_when_named_again` hold it.
+
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
 A table made in this run had no statistics until the maintenance thread
@@ -47718,6 +47753,60 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+#### D4000. SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured
+
+A request reads SERVER.WORKERS as its worker takes its permit and as it
+takes it again, and each read takes the published snapshot under its lock
+with its count of references. Profiles of point reads at many clients
+showed that line moving between cores, beside the count of snapshots
+published that every statement reads. So the limit was made to keep the
+setting's value with the count of publications it was read at, read
+again only once that count moved, its value and count two atomic words
+read between two reads of the count as a sequence lock's reader does
+(Boehm, "Can Seqlocks Get Along with Programming Language Memory
+Models?", MSPC 2012), and the snapshot's lock was put alone on its lines
+(D782).
+
+It was measured beside D4001 against the code before it, with the
+counters of a processor's cache. The lines taken from another core's
+cache for each query did not fall, and neither the point reads nor the
+order-entry mix moved beyond the spread of runs of one build. The
+moves profiled were a small share of each query, below what a run
+shows. So the snapshot is still read as each permit is taken, and
+neither the kept value nor the lock alone on its lines is carried.
+
+#### D4001. The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests
+
+Each request takes a worker's permit and gives it back (D42, D815), and
+the limit kept its count under a mutex and woke a waiter on every give
+back. A count held in one atomic word, taken by compare-and-swap and
+given back by subtraction, with waiters counted apart and a wake sent
+only while one waits, is the fast path of a futex-based lock (Drepper,
+"Futexes Are Tricky", 2011) and of the synchronizer of Lea, "The
+java.util.concurrent Synchronizer Framework", Science of Computer
+Programming 58(3), 2005. It was built so, with no wake lost between a
+waiter's count and its registration, and a waiter dropped as it is woken
+passing the wake on.
+
+A request that gave its permit up as it waited in the engine, for the
+log's sync (D3830) or a lock (D3832), was also made to take it again
+ahead of every fresh request, as a queue ordered by class before a bound
+on the transactions running at once serves the first class first through
+the database (Schroeder et al., "How to Determine a Good
+Multi-Programming Level for External Scheduling", ICDE 2006; Schroeder
+et al., "Achieving Class-Based QoS for Transactional Workloads", ICDE
+2006). A request held its transaction's locks as it queued, so the aim
+was to let those locks go sooner.
+
+Neither was kept. Against the code before them, the lines moved between
+caches for each query stayed as they were, and the point reads and the
+order-entry mix stayed within the spread of runs of one build. And with
+two workers, the least a small machine runs, the class resuming first
+kept fresh requests waiting while requests resuming came one after
+another, so a cluster's clients moving rows between ranges committed
+far fewer transfers in a fixed time. A class served first needs a bound
+on how long the other waits, and with no gain to pay for it the limit
+stays as it was.
 
 #### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
 

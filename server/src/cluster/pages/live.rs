@@ -8,11 +8,12 @@
 //! - `let_go` stops keeping a range. Its thread ends and its database is
 //!   closed. Its pages stay in the store and its log on the log nodes, so
 //!   this node or another keeps it again later from where it was.
-//! - `drop_range` lets a range go and then removes it: its space and any
-//!   seed of it cut short from the store, then its group from every log
-//!   node. Every step is done again harmlessly, so a drop not answered by
-//!   every log node is asked again, and once whole it is asked no more
-//!   while the node runs.
+//! - `drop_range` lets a range go and then removes it, its space and any
+//!   seed of it cut short from the store with the directories a `dir:`
+//!   store kept them in, then its group from every log node. Every step
+//!   is done again harmlessly, so a drop not answered by every log node
+//!   is asked again, and once whole it is asked no more while the node
+//!   runs.
 //!
 //! `reconcile` brings the ranges kept to what the node's settings say,
 //! CLUSTER.RANGES kept and CLUSTER.DROP_RANGES dropped. The node's watch
@@ -177,6 +178,9 @@ impl PageNode {
             if fs.exists(&path)? {
                 fs.remove_tree(&path)?;
             }
+            // A `dir:` store keeps the directories its objects were in,
+            // which the drop removes too (RULES.md D4090).
+            self.ranges.store.remove_emptied(&space_name(&path))?;
         }
         // A copy as the range left by a node gone for good is cleared with
         // it (RULES.md D4082).
