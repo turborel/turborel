@@ -161,9 +161,15 @@ impl Ivf {
     /// measured them, or none untrained.
     pub fn probes_for(&self, accuracy: u8) -> Option<usize> {
         let state = read(&self.inner.state).ok()?;
-        let at = usize::from(accuracy).clamp(1, ACCURACIES).saturating_sub(1);
-        state.shape.probes.get(at).and_then(|p| usize::try_from(*p).ok())
+        measured(&state.shape.probes, accuracy)
     }
+}
+
+/// The least probes of the table `probes` that meet `accuracy`, a
+/// percentage, or none of a table not measured.
+pub(super) fn measured(probes: &[u32], accuracy: u8) -> Option<usize> {
+    let at = usize::from(accuracy).clamp(1, ACCURACIES).saturating_sub(1);
+    probes.get(at).and_then(|p| usize::try_from(*p).ok())
 }
 
 impl Scan {

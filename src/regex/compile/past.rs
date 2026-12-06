@@ -27,17 +27,22 @@ use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, LAST};
 /// The first character past ASCII.
 const FIRST_PAST: u32 = 0x80;
 
-/// \[DESIGN\] (RULES.md D3650) The most classes past ASCII a program
-/// reads in, a bit each in an instruction's mark (`Past::holds`), and the
-/// most steps past ASCII an automaton's state keeps beside ASCII's. Eight
-/// hold the wildcard, the negated sets of ASCII and a few characters or
-/// ranges past ASCII besides, while a state's steps grow by a twentieth.
+/// \[DESIGN\] (RULES.md D3650, D3938) The most classes past ASCII a
+/// program reads in, a bit each in an instruction's mark, a `u8`
+/// (`Past::holds`), so the bits of the mark and no tuning. They are also
+/// the most steps past ASCII an automaton's state keeps beside ASCII's.
+/// Eight hold the wildcard, the negated sets of ASCII and a few characters
+/// or ranges past ASCII besides, while a state's steps grow by a
+/// twentieth.
 pub(in crate::regex) const MOST: usize = 8;
 
-/// \[DESIGN\] (RULES.md D3650) The most pieces past ASCII the code points
-/// are cut into before they are put in classes. A program of more, as one
-/// of a category of letters, has too many bounds for a class to be found
-/// in a few comparisons, and reads each character alone.
+/// \[DESIGN\] (RULES.md D3650, D3938) The most pieces past ASCII the code
+/// points are cut into before they are put in classes. A class is found by
+/// a binary search of the cuts, four bytes each, so 64 of them are four
+/// lines of 64 bytes and at most seven comparisons, a search that stays in
+/// the nearest cache for each character past ASCII. A program of more, as
+/// one of a category of letters, has too many bounds for that, and reads
+/// each character alone.
 const MOST_CUTS: usize = 64;
 
 /// The classes of the characters past ASCII a program reads in.

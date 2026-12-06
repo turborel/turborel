@@ -40,8 +40,13 @@ use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 use super::flags::{Flag, Flags};
 use super::parse::{Node, Quantity};
 
-/// \[DESIGN\] (RULES.md D1444) The most octets a loop's class may leave out
-/// to be crossed by a search for them.
+/// \[DESIGN\] (RULES.md D1444, D3938) The most octets a loop's class may
+/// leave out to be crossed by a search for them, the acceleration of
+/// Hyperscan (Wang et al., NSDI 2019). The search compares each octet with
+/// each of them, so it costs in step with their count, while the matchers
+/// test an octet against a class by one load, shift and test whatever its
+/// size. Three compares cost about that test, and past them the search
+/// gains nothing over the matchers' own loop.
 const STOPS: usize = 3;
 
 /// \[DESIGN\] (RULES.md D1444) The most optional groups of a pattern, so

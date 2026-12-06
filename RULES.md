@@ -1533,6 +1533,18 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3930 | An IVF index of no NPROBE probes the lists it measured for the default accuracy, not a share of its lists |
+| D3931 | A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds |
+| D3932 | A filtered DiskANN search doubles its list for as many rounds as reach every node |
+| D3933 | DiskANN's row map tries two hashes for one row's vectors |
+| D3934 | A vector index spot-checks its metric on nine vectors |
+| D3935 | A vector candidate is counted as the bytes it holds |
+| D3936 | A wait that an event wakes looks for a cancel every STOP_POLL, and a member waiting on its log looks every 5 ms |
+| D3937 | A hash chain is held whole up to eight pages, and an R-tree's cuts read at most 4096 nodes of a level |
+| D3938 | A regular expression's classes past ASCII are at most a byte's bits, its cuts at most four cache lines, and a loop's stops at most three |
+| D3939 | A geometry constructor reads a large object as long as its parameter's type, and a table function returns as many rows as the default work area holds |
+| D3940 | The watching jobs look once a second, and the statement log's and plan text's bounds stay |
+| D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -6399,8 +6411,9 @@ the directory's records, then syncs.
 
 - IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
   (16) [vector implementation standard §10.4].
-- IVF.PROBES 0 scans one list in `AUTO_PROBE_SHARE` (8)
-  (`engine/ivf/query.rs`).
+- IVF.PROBES 0 scans the fewest lists the index measured to meet the
+  default TARGET_ACCURACY, every list if it measured none (D3930,
+  `engine/ivf/query.rs`).
 - IVF takes DOT, since it is not a graph, and no property of a metric is
   checked for it.
 
@@ -33249,7 +33262,8 @@ the member could begin them. A morsel's rows are kept as they come, and
 given whole once its done message arrives. A thread here taking a
 morsel of a member's takes its rows once they came whole, and waits for
 them while the member has the part open, looking at the statement's
-cancellation every 5 ms. It reads the morsel itself if the member
+cancellation as often as a lock wait does (`STOP_POLL`, D3936). It
+reads the morsel itself if the member
 declined the part or was lost. So every morsel is read once, here or
 on one member.
 The rows taken become the morsel's, row by row or gathered into batches
@@ -34791,7 +34805,8 @@ node, bit for bit, whichever member reads it.
 The fragment is changed in place and stays version 1. A call whose
 pattern is neither a constant nor a `?` keeps its part home, as its
 terms are not known before its rows are read, and so does a part of more
-than 16,384 terms of one index, of more than 16 indexes, of an index
+than `MOST_TERMS` terms of one index, of more than `MOST_RANKED` indexes
+(D3931), of an index
 whose ranking a plug-in registered, or of a partitioned table's index,
 whose partitions' statistics are summed as it is read. A member refuses
 bytes of more terms or indexes, of terms or indexes out of order, of a
@@ -46003,6 +46018,217 @@ of several widths and gaps cut at several steps, both ways
 spans grow from a few hundred to sixteen thousand and checks that the
 reads stay within four binary searches, so a search made a scan of the
 groups again fails it.
+
+#### D3930. An IVF index of no NPROBE probes the lists it measured for the default accuracy, not a share of its lists
+
+An IVF index whose NPROBE is 0 and that is searched with no accuracy of
+its own or the query's scanned one list in eight. A share of the lists
+fixed ahead meets an accuracy on some data and misses it on other, as
+D1580 found when it made the index measure the probes each accuracy
+needs as it trains. The fallback now takes that same table at the
+default TARGET_ACCURACY (`AUTO_ACCURACY` in `engine/ivf/query.rs`,
+`DEFAULT_ACCURACY` in `index/vector/options.rs`), and every list where
+the index measured none, as a search of an accuracy does
+(`index/vector/ask.rs`). So no IVF search probes by a guessed share. A
+unit test builds and trains an index of no NPROBE and checks that a
+search asking no probes scans the measured count, that its own count
+comes first, and that a shape of no table scans every list
+(`engine/ivf/tests/calibrated.rs`).
+
+#### D3931. A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds
+
+A part calling Rank carries the statistics its statement read of each
+index it ranks by (D1578). A member holds them in memory, unreserved,
+to rank by. `WORK_FLOOR` (`spill.rs`) is what anything apart from an
+operator holds so, so one index's statistics take at most that. A term
+takes at most its length (`u32`), its 255 bytes (`MOST_TERM_BYTES`), its
+documents (`u64`) and its most (`u32`) as sent (`MOST_TERM_ENTRY`), so
+`MOST_TERMS` in `fulltext/shipped.rs` is `WORK_FLOOR` over that, 15,477.
+A part ranks by at most `MOST_RANKED` indexes (`spread/fragment.rs`), as
+many of the most one index takes as the default work area
+(`DEFAULT_WORK_MEMORY`) holds, 64. So what a member holds to rank a part
+is no more than one operator may hold by default. Both are bounds a
+reader of the parts protocol checks, so the fragment changes in place
+and stays version 1. A unit test writes one term of the longest and
+checks it takes `MOST_TERM_ENTRY` bytes and that `MOST_TERMS` of them
+fit `WORK_FLOOR` while one more would not
+(`fulltext/shipped/tests.rs`). The fragment's test reads a part of
+`MOST_RANKED` indexes counted and one of more refused, and checks that
+the most fill the default work area (`spread/fragment/tests/ranked.rs`).
+
+#### D3932. A filtered DiskANN search doubles its list for as many rounds as reach every node
+
+A filtered or range search of DiskANN doubles its candidate list each
+round until it finds the rows asked or its list holds every node, and
+the index's own filtered search does the same (`index/diskann.rs`). The
+rounds were held to sixteen, so a selective filter on an index of more
+than a list times 2^16 nodes ended its search short and gave fewer rows
+than it could. A node is numbered by a `u32`, so a list of one doubled
+32 times holds every node, and the round after finds fewer than its
+list and ends. `MOST_ROUNDS` in `engine/diskann/beam.rs` is so
+`u32::BITS` and one, a loop bound (R-CF-6) that never ends a search
+before it could have read every node. A unit test checks that a list of
+one doubled on each round but the last passes every `u32` node number
+and one round fewer would not (`engine/diskann/tests/fresh.rs`).
+
+#### D3933. DiskANN's row map tries two hashes for one row's vectors
+
+The row map keys an entry by its stored vector's XXH3 and its row, and
+a later vector of the same row whose hash is taken moves to the next
+hash, up to `PROBES` of them (`engine/diskann/rowmap.rs`). A lookup tries
+every probe, as consolidation can empty one before a held one, so each
+insert of a new entry and each lookup of an absent one searches the
+tree once a probe. Two vectors of one row share a 64-bit hash with odds
+of one in 2^64, so the second probe is taken about never, and a refusal
+needs that twice in one row, odds below one in 2^128. Four probes cost
+every insert two tree searches more for nothing. So the probes are two,
+the least that leaves a collision room, and the row map's layout is
+changed in place and stays version 1. A unit test takes both probes of
+a row by hand and checks that another vector of the row is refused,
+SQLCODE -900, with nothing kept (`engine/diskann/tests/fresh.rs`). The
+mutation to three probes fails it.
+
+#### D3934. A vector index spot-checks its metric on nine vectors
+
+A build checks a metric's declared properties on a sample of the first
+vectors it reads (R8.3). A metric that breaks a property on a tenth of
+the pairs passes a check of p pairs with odds 0.9^p, at most one in
+twenty from 29 pairs on, the rule of three (Hanley and Lippman-Hand,
+"If nothing goes wrong, is everything all right?", JAMA 1983). Nine
+vectors make 36 pairs and eight only 28, so `SPOT_SAMPLE` in
+`index/vector/index/loads.rs` is nine. The check measures every triple,
+729 of nine, so it stays small. A unit test checks that nine reach the
+odds and eight do not.
+
+#### D3935. A vector candidate is counted as the bytes it holds
+
+A search's candidates reserve their memory of the budget at
+`CANDIDATE_BYTES` each (`index/vector/index.rs`), a round number before.
+An index's stream gives a candidate as its distance, key and row, and
+the key holds one value, an empty binary (`entry_key`). So the count is
+`size_of` of the three and of one value, worked out by the compiler on
+each platform. A round's candidates (`exec/nearest/rounds.rs`) are
+smaller and counted the same. A unit test checks the count against the
+candidate's parts and a round's candidate against it
+(`index/vector/tests.rs`).
+
+#### D3936. A wait that an event wakes looks for a cancel every STOP_POLL, and a member waiting on its log looks every 5 ms
+
+A lock wait, a thread waiting for a member's morsel and a server ending
+a closing database's connections each wait on an event and look for a
+cancel or for the end between. A cancel is to be felt at once, and a
+person reads an answer within a tenth of a second as at once (Miller,
+"Response time in man-computer conversational transactions", AFIPS
+1968). A fifth of that, 20 ms, is left to the look and the rest to the
+cancel's trip and the statement's undo. A look is one wake of a thread,
+a few microseconds (Li, Ding and Shen, "Quantifying the cost of context
+switch", ExpCS 2007), so a waiter spends a few parts in ten thousand of
+a processor on it. `STOP_POLL` in `txn/locks.rs` is that period, and
+the waits for a member's morsel (`exec/parallel/remote.rs`) and the
+server's ending of a closing database's connections (`SHUT_AGAIN`,
+`server/src/databases/served.rs`) take it in place of their own.
+
+A member waiting to have applied through a part's position
+(`parts/asked.rs`) is woken by nothing as its log is applied, so its
+look is late by up to its period and the part's start waits that long.
+It looks every 5 ms, as a READ_AFTER wait does, a thousandth of a
+processor at a few microseconds a look, and a delay within one commit's
+flush and round trip to its group.
+
+#### D3937. A hash chain is held whole up to eight pages, and an R-tree's cuts read at most 4096 nodes of a level
+
+A split or merge of a hash index's bucket holds a chain of up to
+`HELD_PAGES` pages in memory, read once, and reads a longer one again a
+page at a time (`engine/hash/rewrite.rs`). The table grows past three
+quarters of a page a bucket, so a bucket not yet split holds at most a
+page and a half on the mean (Litwin 1980), and its entries of keys
+hashed apart are about Poisson. More than eight pages is more than five
+times that mean, odds of the Poisson tail below one in thirty thousand
+at a page of one entry and below one in ten million at two or more. Only a
+key of many entries makes one. Eight pages held are a few tens of
+kilobytes, within `WORK_FLOOR`. The value is kept.
+
+An R-tree's cuts read down levels while the level above holds fewer
+centres than four a part asked, and stop at a level of more than
+`MOST_NODES` nodes (`engine/rtree/stripe.rs`), as a B-link tree's cuts
+do. A level of more nodes holds more centres, so the bound limits only a
+read asked for more than 1024 parts, as many as the most workers a
+server runs. Reading a level costs a node's least fanout's share of the
+read it cuts at most, and the bound holds what is read before the read
+starts to 4096 pages. The value is kept.
+
+EXPLAIN's test aid asks an index to cut a scan into `PARTS` parts only
+to see whether it gives cuts (`db/explain/scans.rs`), which no count
+above one changes, so that count is no tuning value.
+
+#### D3938. A regular expression's classes past ASCII are at most a byte's bits, its cuts at most four cache lines, and a loop's stops at most three
+
+The classes past ASCII a program reads in are a bit each of an
+instruction's mark, a `u8`, so `MOST` in `regex/compile/past.rs` is the
+mark's bits, a layout bound. A class is found by a binary search of the
+cuts, four bytes each, so the `MOST_CUTS` of 64 are four lines of 64
+bytes and at most seven comparisons, a search that stays in the nearest
+cache for each character past ASCII. A loop crossed by a search for the
+octets its class leaves out (D1444) compares each octet with each of
+them, so the search costs in step with their count, while the matchers
+test an octet against a class by one load, shift and test. Three
+compares cost about that test, so `STOPS` in `regex/onepass.rs` stays
+three.
+
+#### D3939. A geometry constructor reads a large object as long as its parameter's type, and a table function returns as many rows as the default work area holds
+
+A geometry constructor takes `TEXT` or `BINARY`, whose length is
+ST_MaxGeometryAsText and ST_MaxGeometryAsBinary (`MAX_REPRESENTATION`),
+so a longer value is none of its arguments. `MAX_LOB_INPUT` in
+`geometry/functions.rs` is that length, a bound of the type and no
+tuning value.
+
+A table function's rows are held in memory whole as one multiset. Their
+bound was 1024 times an array's greatest cardinality, a count with no
+tie to memory. It is now what the default work area,
+`DEFAULT_WORK_MEMORY`, holds of the least row, one value
+(`TABLE_ROWS` in `functions/builtin.rs`). A unit test checks that the
+most rows fill the default work area and one more would pass it.
+
+#### D3940. The watching jobs look once a second, and the statement log's and plan text's bounds stay
+
+The memory job reads a followed limit again once a second
+(`background::WATCH`), and a database whose log failed looks once a
+second whether its changes stopped (`standby/alone.rs`). A reading of a
+limit is a few small files' reads, tens of microseconds, and a look at
+a stop reads a flag, with the dearer check of room left to the tries,
+which back off. What each waits for, a changed limit or room freed on a
+disk, a person or an orchestrator makes at a person's pace, so a second
+is felt as at once, and a pool shrinks over many seconds of evictions,
+which a shorter pace would not hasten.
+
+STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES are settings
+(D2986), and how much audit is kept is the site's policy, so no
+measurement chooses their defaults. The bytes are a sixty-fourth of the
+default memory budget and some hundred thousand statements. The text of
+a plan kept (`PLAN_LENGTH`) is the length of the column showing it, a
+layout bound.
+
+A host plug-in's clock asks the program's time every 10 ms unless its
+declaration writes EVERY. A read is late by up to that, which is no
+coarser than the least REPLICATION.TICK_MS, the finest period a server
+runs its timers at. An ask is a call to the program, some tens of
+microseconds, under half a percent of a processor.
+
+#### D3941. REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB
+
+A tick is a sleep of the server runtime's timer, whose granularity is a
+millisecond, so a tick of 10 ms errs by a tenth at most and a shorter
+one by more. It leaves the view timeout of ten ticks a tenth of a
+second, above a round trip and a log's flush on a local network. The
+most, a minute, has a lost primary replaced within ten minutes, a range
+bound past which no deployment's best lies.
+
+SERVER.DATABASES is a setting's text whose length bounds its memory, as
+every setting's does. 64 KiB hold 56 databases of the longest name and
+directory the DATABASES table shows, 128 and 1024 characters, and some
+thousand of names and paths a few tens of characters long. It is a
+bound and no tuning value.
 
 ## 2. Project layout
 

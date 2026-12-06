@@ -70,10 +70,13 @@ const FENCE: &str = "turborel-fence";
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
 pub(super) const AGAIN: Duration = Duration::from_secs(1);
-/// \[DESIGN\] How often the memory job reads the limit again while one is
-/// followed, a second. A reading costs a few small files' reads, and a
-/// container's change is then taken within the seconds it asks (RULES.md
-/// D2960).
+/// \[DESIGN\] (RULES.md D2960, D3940) How often the memory job reads the
+/// limit again while one is followed, a second. A reading is a few small
+/// files' reads, tens of microseconds, so the job costs a few parts in a
+/// hundred thousand of a processor. A limit is changed by an operator or
+/// an orchestrator, at a person's pace, and a pool shrinks over many
+/// seconds of evictions, so a second is felt as at once, and a shorter
+/// pace gains nothing the eviction would not lose.
 pub(in crate::db) const WATCH: Duration = Duration::from_secs(1);
 
 /// A database's jobs, its snapshots' (`State::jobs`), and the turn its

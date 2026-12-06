@@ -169,3 +169,30 @@ fn the_queries_are_held_out_of_the_training_sample() {
         assert!(!sampled.contains(&query.vector.as_slice()), "row {} trained on", query.row);
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D3930. A search of an index of no NPROBE,
+/// asking no probes of its own, scans the least lists the index measured
+/// to meet the default TARGET_ACCURACY, not a share of its lists fixed
+/// ahead. An index that measured nothing scans every list.
+#[test]
+fn no_nprobe_probes_what_the_default_accuracy_measured() {
+    let dims = 16;
+    let flat = clustered(3_000, dims, 20, 3);
+    let (ivf, _budget) = built(&flat, dims, None);
+    assert!(ivf.maintain().unwrap());
+    let shape = ivf.snapshot().unwrap();
+    let lists = shape.heads.len();
+    let wanted = ivf.probes_for(query::AUTO_ACCURACY).unwrap();
+    assert_eq!(ivf.inner.probes(None, &shape), wanted.clamp(1, lists));
+    assert_eq!(ivf.inner.probes(Some(3), &shape), 3, "a search's own count first");
+    let unmeasured = Shape {
+        centroids: shape.centroids.clone(),
+        codec: shape.codec.clone(),
+        layout: shape.layout,
+        heads: shape.heads.clone(),
+        retired: Mutex::new(None),
+        fingerprint: OnceLock::new(),
+        probes: Vec::new(),
+    };
+    assert_eq!(ivf.inner.probes(None, &unmeasured), lists, "every list, none measured");
+}

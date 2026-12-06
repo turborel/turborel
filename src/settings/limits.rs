@@ -28,12 +28,17 @@ pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(110);
 pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(111);
 
 /// \[DESIGN\] The days an entry of the log of statements is kept by
-/// default, a month, as an audit is commonly read back (RULES.md D2986).
+/// default, a month, as an audit is commonly read back (RULES.md D2986,
+/// D3940). How long an audit is kept is the site's policy, so it is a
+/// setting, and no measurement chooses its default.
 const RETAIN_DAYS: i128 = 30;
 
 /// \[DESIGN\] The bytes the log of statements holds by default, 16 MiB,
 /// small beside a database's memory, as every entry is held in it
-/// (RULES.md D2986).
+/// (RULES.md D2986, D3940). It is a sixty-fourth of the default
+/// `MEMORY.BUDGET_BYTES`, below what the allocator holds apart, and some
+/// hundred thousand statements of a hundred bytes. How much audit is kept
+/// is the site's policy, so it is a setting.
 const RETAIN_BYTES: i128 = 16 << 20;
 
 /// The settings of the storage, the spreading of parts, the hold, the

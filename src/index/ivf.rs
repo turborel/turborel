@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{
-    Ask, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
+    Ask, DEFAULT_ACCURACY, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
     serves,
 };
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Round};
@@ -28,7 +28,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf, Rounded, Wanted, Widened};
+use crate::engine::ivf::{Ivf, Rounded, Wanted, Widened};
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
@@ -174,7 +174,8 @@ impl IvfEngine {
 
     /// The lists a search of `ask` probes, its own count, else the least
     /// the index measured for its accuracy (RULES.md D1580), else the
-    /// index's NPROBE, else one in eight.
+    /// index's NPROBE, else the least it measured for the default accuracy,
+    /// else every list (RULES.md D3930).
     ///
     /// # Errors
     ///
@@ -182,7 +183,7 @@ impl IvfEngine {
     fn probed(&self, ask: &Ask) -> Result<usize> {
         let (lists, _) = self.ivf.shape()?;
         let own = match self.probes.load(Ordering::Relaxed) {
-            0 => lists.div_ceil(AUTO_PROBE_SHARE),
+            0 => self.ivf.probes_for(DEFAULT_ACCURACY).unwrap_or(lists),
             set => set,
         };
         Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))

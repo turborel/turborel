@@ -173,3 +173,17 @@ fn a_member_weighs_by_the_statistics_sent() {
     assert_eq!(frozen.most_term(), 7);
     assert_eq!(frozen.language(), Some(Language::English), "the member's own language");
 }
+
+/// Verifies: [DESIGN] RULES.md D3931. A term of the longest takes
+/// `MOST_TERM_ENTRY` bytes as sent, and `MOST_TERMS` of them fit
+/// `WORK_FLOOR` while one more would not, so a part's statistics of one
+/// index never hold more than anything apart from an operator holds.
+#[test]
+fn the_most_terms_of_the_longest_fit_the_work_floor() {
+    let longest = "w".repeat(MOST_TERM_BYTES);
+    let none = bytes(&Shipped::of(&fixed(None), std::iter::empty()).unwrap().unwrap()).len();
+    let one = bytes(&Shipped::of(&fixed(None), [longest]).unwrap().unwrap()).len();
+    assert_eq!(one.saturating_sub(none), MOST_TERM_ENTRY);
+    assert!(MOST_TERMS.saturating_mul(MOST_TERM_ENTRY) <= WORK_FLOOR);
+    assert!(MOST_TERMS.saturating_add(1).saturating_mul(MOST_TERM_ENTRY) > WORK_FLOOR);
+}

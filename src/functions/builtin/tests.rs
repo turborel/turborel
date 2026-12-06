@@ -74,3 +74,13 @@ fn a_table_function_is_held_to_its_columns() {
     let bad = TableCall { function: Arc::new(Echo { width: 2 }), arguments: 0 };
     assert_eq!(bad.call(&[number(1)]).unwrap_err().code, Code::Corrupt);
 }
+
+/// Verifies: [DESIGN] RULES.md D3939. The most rows a table function may
+/// return, each of one value, fill the default work area and one more
+/// would pass it.
+#[test]
+fn a_table_functions_most_rows_fill_the_default_work_area() {
+    let row = size_of::<Vec<Value>>().saturating_add(size_of::<Value>());
+    assert!(TABLE_ROWS.saturating_mul(row) <= crate::spill::DEFAULT_WORK_MEMORY);
+    assert!(TABLE_ROWS.saturating_add(1).saturating_mul(row) > crate::spill::DEFAULT_WORK_MEMORY);
+}

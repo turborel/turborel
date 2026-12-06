@@ -44,9 +44,12 @@ use crate::threads::BackgroundJob;
 /// once its log failed (RULES.md D3820).
 const REOPEN_LABEL: &str = "turborel-reopen";
 
-/// \[DESIGN\] How often the job looks whether the database's changes
-/// stopped, a second, the pace of the database's other watching jobs
-/// (`background::WATCH`).
+/// \[DESIGN\] (RULES.md D3940) How often the job looks whether the
+/// database's changes stopped, a second, the pace of the database's other
+/// watching jobs (`background::WATCH`). What it waits for, room freed on
+/// a disk, an operator makes, so a second is felt as at once. A look reads
+/// whether the changes stopped, and the dearer check of room is made only
+/// by the tries, which back off.
 const LOOK: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The most looks the job waits between tries, as a replica's

@@ -39,7 +39,6 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use lists::{Layout, List};
 pub use parts::Wanted;
-pub(crate) use query::AUTO_PROBE_SHARE;
 pub use rounds::{Rounded, Widened};
 
 use crate::bytes::{Put, Reader};
@@ -82,7 +81,8 @@ pub struct Config {
     pub dims: usize,
     /// NLIST, the lists. 0 means sqrt(N), at least `MIN_LISTS`.
     pub lists: usize,
-    /// NPROBE, the lists a search scans. 0 means one list in eight.
+    /// NPROBE, the lists a search scans. 0 means the least it measured
+    /// to meet the default TARGET_ACCURACY (`query::AUTO_ACCURACY`).
     pub probes: usize,
     /// The vectors a list's centroid is trained on (the document's
     /// SAMPLE_PER_PARTITION).

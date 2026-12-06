@@ -438,3 +438,15 @@ fn a_parts_entries_are_inserted_in_runs() {
     assert_eq!(error.unwrap_err().code, Code::Io);
     assert_eq!(counted, 4_096, "the one run written");
 }
+
+/// Verifies: [DESIGN] RULES.md D3935. What a candidate is counted as holds
+/// one as a stream gives it, its distance, key and row and the one value
+/// of its key, with no slack, and a round's candidate fits it too.
+#[test]
+fn a_candidate_is_counted_as_the_bytes_it_holds() {
+    let key = super::entry_key();
+    let held = size_of::<(f64, crate::index::Key, RowId)>().saturating_add(key.0.len().saturating_mul(size_of::<Value>()));
+    assert_eq!(super::CANDIDATE_BYTES, held);
+    // A round's candidate, `exec/nearest/rounds.rs`.
+    assert!(size_of::<(f32, u64, usize, f32)>() <= super::CANDIDATE_BYTES);
+}

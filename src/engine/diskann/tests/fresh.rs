@@ -246,6 +246,30 @@ fn an_entry_past_an_empty_probe_is_found() {
     assert_eq!(index.rows(&a).unwrap(), Vec::<u64>::new());
 }
 
+/// Verifies: [DESIGN] RULES.md D3933. A vector of a row whose `PROBES`
+/// keys are each held by another vector of that row is refused, SQLCODE
+/// -900, and nothing of it is kept. The keys are taken here by hand, as no
+/// two test vectors share an XXH3 hash.
+#[test]
+fn a_row_whose_probes_are_all_taken_refuses_another_vector() {
+    let index = empty(4, 8, false);
+    let (a, c) = ([1.0_f32, 2.0, 3.0, 4.0], [4.0_f32, 3.0, 2.0, 1.0]);
+    index.insert(&a, 7).unwrap();
+    let stored = |v: &[f32]| {
+        let mut bytes = Vec::new();
+        index.inner.shape.vector_bytes(v, &mut bytes);
+        rowmap::hash_of(&bytes)
+    };
+    let held = index.inner.rowmap.get(&rowmap::key(stored(&a), 7)).unwrap().unwrap();
+    let hash = stored(&c);
+    for probe in 0..rowmap::PROBES {
+        assert!(index.inner.rowmap.insert(&rowmap::key(hash.wrapping_add(probe), 7), &held).unwrap());
+    }
+    let refused = index.insert(&c, 7).unwrap_err();
+    assert_eq!(refused.code, Code::Unsupported, "{refused:?}");
+    assert_eq!(index.counts().live, 1);
+}
+
 /// Verifies: [EXTENSION] (R10.10) Consolidation is due once the dead nodes
 /// exceed 20% of the nodes, not when they reach it. Two dead of ten leave
 /// it not due, and three make it due. This is a regression test. Before
@@ -287,4 +311,14 @@ fn a_free_node_skipped_is_not_counted_expanded() {
     let expanded = index.walk(&vector, (64, 4), &mut stats).unwrap();
     assert!(expanded.iter().all(|e| e.id != free));
     assert_eq!(usize::try_from(stats.expanded).unwrap(), expanded.len());
+}
+
+/// Verifies: [DESIGN] RULES.md D3932. A list of one doubled on every round
+/// but the last of `MOST_ROUNDS` holds more than any count of nodes a
+/// `u32` numbers, so the bound never ends a filtered search short.
+#[test]
+fn the_most_rounds_reach_every_node() {
+    let reached = 1_u64.checked_shl(MOST_ROUNDS.saturating_sub(1)).unwrap();
+    assert!(reached > u64::from(u32::MAX));
+    assert!(1_u64.checked_shl(MOST_ROUNDS.saturating_sub(2)).unwrap() <= u64::from(u32::MAX));
 }

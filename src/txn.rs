@@ -108,7 +108,7 @@ use clock::Clock;
 pub(crate) use collect::remove_entries;
 pub(crate) use followed::{Covered, Ended, Followed, FollowedRecords, Following};
 pub(crate) use kept::Sharing;
-pub use locks::Damage;
+pub use locks::{Damage, STOP_POLL};
 use locks::WaitsFor;
 pub(crate) use locks::{TableCounts, TableLock, Wrote, counted_stripes};
 pub(crate) use logging::Held;
