@@ -52,7 +52,7 @@ fn copied(db: &Database) -> Database {
 fn next_values(s: &Session, names: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for name in names {
-        let drawn = rows(s, &format!("VALUES (NEXT VALUE FOR {name})"));
+        let drawn = rows(s, &format!("SELECT NEXT VALUE FOR {name} FROM (VALUES (0)) AS X (Z)"));
         out.push(drawn.ok().and_then(|mut v| v.pop()).unwrap_or_else(|| "none".to_owned()));
         s.rollback().unwrap();
     }
@@ -112,7 +112,7 @@ fn typed() -> Database {
     let s = db.session(OWNER);
     for (name, draws) in [("S.UP", 4), ("S.DOWN", 7), ("S.DONE", 2)] {
         for _ in 0..draws {
-            query(&s, &format!("VALUES (NEXT VALUE FOR {name})"));
+            query(&s, &format!("SELECT NEXT VALUE FOR {name} FROM (VALUES (0)) AS X (Z)"));
             s.commit().unwrap();
         }
     }

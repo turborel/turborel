@@ -4,7 +4,7 @@
 //! RESTART WITH sets the copy's current base value to the generator's, so
 //! the copy gives next the value the generator would give next. A
 //! generator that has given its last value, of NO CYCLE, is restarted at
-//! that value and draws it once, so the copy has given its last value too.
+//! that value and a query draws it once, so the copy has given its last value too.
 //!
 //! The current base value is no transaction's [ISO/IEC 9075-2:2023
 //! §4.29.1]. It is read from its counter as the statement opens, after its
@@ -75,7 +75,7 @@ fn restarted(seq: &SequenceDesc, base: i128) -> Vec<String> {
     }
     let mut sql = vec![format!("ALTER SEQUENCE {name} RESTART WITH {from}")];
     if draw {
-        sql.push(format!("VALUES (NEXT VALUE FOR {name})"));
+        sql.push(format!("SELECT NEXT VALUE FOR {name} FROM (VALUES (0)) AS X (Z)"));
     }
     sql
 }
