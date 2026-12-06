@@ -23,17 +23,17 @@ const PIECES: &str = "span::map::tests::a_read_is_cut_into_the_pieces_each_range
 const READINGS: &str = "span::clock::tests::a_reading_is_past_every_one_taken_or_seen";
 const NAMED: &str = "span::clock::tests::a_clock_names_ranges_below_most_ranges_alone";
 /// The branches' tests.
-const KEPT_READ: &str = "prepared_branches::a_branch_prepared_keeps_what_it_read_and_wrote";
-const ORDERED: &str = "prepared_branches::branches_commit_in_global_order";
-const CRASHED: &str = "prepared_branches::a_branch_prepared_outlasts_a_crash";
-const PROMOTED: &str = "prepared_branches::a_promoted_standby_keeps_a_branch_prepared";
+const KEPT_READ: &str = "branches::prepared::a_branch_prepared_keeps_what_it_read_and_wrote";
+const ORDERED: &str = "branches::prepared::branches_commit_in_global_order";
+const CRASHED: &str = "branches::prepared::a_branch_prepared_outlasts_a_crash";
+const PROMOTED: &str = "branches::prepared::a_promoted_standby_keeps_a_branch_prepared";
 const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 /// The branches served's tests.
-const SERVED: &str = "branches_served::a_branch_writes_reads_undoes_and_commits_over_its_link";
-const OWN_USER: &str = "branches_served::a_branch_reads_and_writes_only_as_its_user_may";
+const SERVED: &str = "branches::served::a_branch_writes_reads_undoes_and_commits_over_its_link";
+const OWN_USER: &str = "branches::served::a_branch_reads_and_writes_only_as_its_user_may";
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
-const TAGGED: &str = "branches_spanned::a_base_table_takes_a_span_tag_of_its_anchor";
-const COORDINATED: &str = "branches_spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+const TAGGED: &str = "branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
+const COORDINATED: &str = "branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.

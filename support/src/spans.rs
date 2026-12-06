@@ -4,7 +4,9 @@
 //! `Database::serve_branch`, as the server's range link would. One
 //! counting clock stands for every range's hybrid clock, which keeps its
 //! readings rising across them all. A test may lose every link at once,
-//! as a coordinator's crash loses them.
+//! as a coordinator's crash loses them. The ranges count the messages the
+//! coordinator sends, and may hold each one a while before it goes, as a
+//! link of that delay would.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -103,12 +105,26 @@ pub struct LocalRanges {
     /// The near end of each link opened and not yet lost, and its
     /// serving thread.
     links: Mutex<Vec<Served>>,
+    /// The messages sent, and the microseconds each is held first.
+    sent: Arc<Sent>,
+}
+
+/// The messages a node sent its links, and their delay.
+#[derive(Default)]
+struct Sent {
+    count: AtomicU64,
+    delay_micros: AtomicU64,
 }
 
 impl LocalRanges {
     /// The ranges seen from range `own`'s writer, none held yet.
     pub fn new(own: u64) -> Arc<LocalRanges> {
-        Arc::new(LocalRanges { clock: Arc::new(Counting::new(own)), ranges: Mutex::default(), links: Mutex::default() })
+        Arc::new(LocalRanges {
+            clock: Arc::new(Counting::new(own)),
+            ranges: Mutex::default(),
+            links: Mutex::default(),
+            sent: Arc::default(),
+        })
     }
 
     /// Takes `db` as range `range`'s writer's database.
@@ -120,6 +136,18 @@ impl LocalRanges {
     /// one to a writer that is down is.
     pub fn release(&self, range: u64) {
         self.ranges.lock().unwrap_or_else(PoisonError::into_inner).remove(&range);
+    }
+
+    /// The messages sent on its links so far.
+    pub fn messages(&self) -> u64 {
+        self.sent.count.load(Ordering::SeqCst)
+    }
+
+    /// Holds each message sent from now on `delay` before it goes, so a
+    /// round trip takes that much more, as on a link of that delay.
+    pub fn delay(&self, delay: Duration) {
+        let micros = u64::try_from(delay.as_micros()).unwrap_or(u64::MAX);
+        self.sent.delay_micros.store(micros, Ordering::SeqCst);
     }
 
     /// Loses every link opened, as a coordinator's crash does, and gives
@@ -137,11 +165,17 @@ impl LocalRanges {
     }
 }
 
-/// A link's near end, shared with the ranges that keep it to lose it.
-struct Shared(Arc<End>);
+/// A link's near end, shared with the ranges that keep it to lose it,
+/// and their count of messages sent.
+struct Shared(Arc<End>, Arc<Sent>);
 
 impl BranchLink for Shared {
     fn send(&self, message: Vec<u8>) -> Result<()> {
+        self.1.count.fetch_add(1, Ordering::SeqCst);
+        let delay = self.1.delay_micros.load(Ordering::SeqCst);
+        if delay > 0 {
+            thread::sleep(Duration::from_micros(delay));
+        }
         self.0.send(message)
     }
 
@@ -162,7 +196,7 @@ impl Ranger for LocalRanges {
         let served = thread::spawn(move || db.serve_branch(&far, &*clock));
         let near = Arc::new(near);
         self.links.lock().unwrap_or_else(PoisonError::into_inner).push((Arc::clone(&near), served));
-        Ok(Box::new(Shared(near)))
+        Ok(Box::new(Shared(near, Arc::clone(&self.sent))))
     }
 
     fn now(&self) -> u64 {

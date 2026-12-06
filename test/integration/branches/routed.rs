@@ -21,7 +21,7 @@ use crate::common::{exec, rows};
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
 
-fn int(n: i128) -> Value {
+pub(super) fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
@@ -37,13 +37,13 @@ fn empty() -> Database {
 }
 
 /// T's rows as a new session of `db` reads them on its own range.
-fn table(db: &Database) -> Vec<String> {
+pub(super) fn table(db: &Database) -> Vec<String> {
     rows(&db.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap()
 }
 
 /// The three ranges, range 1's database given the ranger and T made on
 /// each with the tag range 1 drew, and each told its bounds.
-fn three() -> ([Database; 3], Arc<LocalRanges>) {
+pub(super) fn three() -> ([Database; 3], Arc<LocalRanges>) {
     let dbs = [empty(), empty(), empty()];
     let ranges = LocalRanges::new(1);
     ranges.hold(2, &dbs[1]);
@@ -71,7 +71,7 @@ fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
     [own, table(&dbs[1]), table(&dbs[2])]
 }
 
-fn strings(rows: &[&str]) -> Vec<String> {
+pub(super) fn strings(rows: &[&str]) -> Vec<String> {
     rows.iter().map(|r| (*r).to_owned()).collect()
 }
 
