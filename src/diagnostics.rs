@@ -4,15 +4,13 @@
 //! server gives a sink that writes them where its operators read them, and
 //! a test gives one that keeps them.
 //!
-//! Events are what an operator must know of the database's life and
-//! failures. They tell of opening and closing, of checkpoints taken, of
-//! checkpoints overdue while the log grows (RULES.md D25), and of indexes
-//! built (RULES.md D1526). They tell of changes of settings, plug-ins
-//! registered, and users and the owner changed. They tell of the threads
-//! of background work started, stopped or failing (RULES.md D55). They tell of failures beyond a statement's
-//! own making, such as a damaged table, corrupt data, an I/O error, a
-//! commit that failed, or memory refused. And they tell of statements
-//! slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
+//! Events are what an operator must know of the database's life and failures. They tell
+//! of opening and closing, of checkpoints taken, of checkpoints overdue while the log grows
+//! (RULES.md D25), and of indexes built (RULES.md D1526). They tell of changes of settings,
+//! plug-ins registered, and users and the owner changed, and of the threads of background
+//! work started, stopped or failing (RULES.md D55). They tell of failures beyond a
+//! statement's own making, such as a damaged table, corrupt data, an I/O error, a commit
+//! that failed, or memory refused, and of statements slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
 //!
 //! A failure of a statement's own SQL, such as a syntax error, a violated
 //! constraint or a conflict, is the client's. It is returned to the client
@@ -29,17 +27,19 @@
 
 use std::time::Duration;
 
+mod checkpoint;
 mod replica;
 mod restored;
 mod storage;
 
+pub use checkpoint::{CheckpointTook, Overdue};
 pub use replica::ReplicaChange;
 pub use restored::Restored;
 pub use storage::StorageBound;
 
 use crate::db::Opened;
 use crate::error::{Code, SqlError};
-use crate::threads::{JobPolicy, ThreadChange};
+use crate::threads::ThreadChange;
 use crate::value::Value;
 
 /// How much an event matters.
@@ -259,6 +259,8 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
+    /// \[EXTENSION\] A store journal of this id given up as it opened (RULES.md D3594).
+    JournalDiscarded(String),
     /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
@@ -440,40 +442,6 @@ impl DatabaseChange {
     }
 }
 
-/// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
-/// D810), in microseconds. It tells the whole, and the steps writers feel.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CheckpointTook {
-    /// From asked to taken.
-    pub micros: u64,
-    /// Writers held, from the gate asked shut to opened again. The engines'
-    /// capture is inside it (steps 1 and 2).
-    pub shut_micros: u64,
-    /// The checkpoint record logged and synced (step 4).
-    pub sync_micros: u64,
-    /// The captures made durable, the image recorded, the log truncated
-    /// (steps 5 to 7).
-    pub finish_micros: u64,
-    /// Pages written to the tables file while it was taken, written back
-    /// or captured.
-    pub pages: u64,
-}
-
-/// \[DESIGN\] Why checkpoints let the log grow (`Event::CheckpointOverdue`).
-#[derive(Debug, Clone)]
-pub enum Overdue {
-    /// Each is refused with this error. It is a damaged table (RULES.md
-    /// D19), a failed sync of the log (D25), or a failure of its own.
-    Refused(SqlError),
-    /// They are taken, but an open transaction keeps the log from its
-    /// first record, logged this long ago.
-    Transaction(Duration),
-    /// None is taken. JOBS.POLICY, as it is, leaves them to the program
-    /// (MANUAL) or to none (PAUSED). Or it is AUTOMATIC and its thread is
-    /// behind.
-    NotTaken(JobPolicy),
-}
-
 impl Event {
     /// How much the event matters.
     pub fn level(&self) -> Level {
@@ -484,6 +452,7 @@ impl Event {
             | Event::CheckpointOverdue { .. }
             | Event::StorageBound { .. }
             | Event::Fenced
+            | Event::JournalDiscarded(_)
             | Event::StopHurried { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
@@ -563,6 +532,17 @@ fn worth(code: Code) -> Option<Level> {
 /// (`Diagnostics::name`). No built-in setting is in this group, so what
 /// the sink declares is never taken for the database's own (RULES.md D36).
 pub const DIAGNOSTICS_PLUGIN: &str = "diagnostics_plugin";
+
+/// \[DESIGN\] The least time between two tellings of one trouble that
+/// goes on, a minute, for every such warning of the database's, its
+/// server's and its replication's (RULES.md D36, D3928). It is how often
+/// an operator hears of a trouble still there, not a pace of work, so it
+/// is fixed, not a setting, and one value serves every warning, so a log
+/// read at any pace shows each trouble at the same rhythm. A minute is the
+/// finest step of the schedules operators' tools read logs and raise
+/// alerts at, so a trouble told once a minute is seen at every look and
+/// fills no more of the log than one look reads.
+pub const TOLD_EVERY: Duration = Duration::from_secs(60);
 
 /// \[DESIGN\] Where the database's events go. It is an extension point
 /// (RULES.md D40).

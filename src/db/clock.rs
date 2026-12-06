@@ -42,8 +42,10 @@ impl Database {
 impl State {
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] What a statement begun now,
     /// under the settings `own` sets, is bound with. That is the clock's
-    /// instant, and the time zone displacement SESSION.TIME_ZONE gives, as
-    /// it was parsed when set (`settings/zone.rs`, RULES.md D3861).
+    /// instant, and the displacement the session holds, parsed when it was
+    /// set or when the session began (`settings/zone.rs`), or for a
+    /// statement of no session the database's SESSION.TIME_ZONE, parsed
+    /// now (RULES.md D3861).
     pub(crate) fn now(&self, own: &Own) -> Now {
         Now { utc: utc_of_unix(self.clock.now()), zone: own.zone().unwrap_or_else(|| self.settings.zone()) }
     }

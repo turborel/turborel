@@ -11,8 +11,12 @@
 //! A note of another table's row of the same id, or of a leaf since split
 //! or freed, costs one page looked at, never a wrong answer, as a leaf is
 //! checked before it is trusted.
+//!
+//! A read that went past its row's stale hint tells the leaf that
+//! answered it here too, and the index that lent the entry takes it as
+//! the entry's hint (RULES.md D3870).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// \[DESIGN\] The notes kept per thread. They cover the rows read or written
 /// by one statement step, with room for the reads a scan runs ahead.
@@ -29,6 +33,29 @@ struct Notes {
 
 std::thread_local! {
     static NOTES: RefCell<Notes> = const { RefCell::new(Notes { rows: [0; KEPT], leaves: [NO_LEAF; KEPT], next: 0 }) };
+    /// \[DESIGN\] (RULES.md D3870) The last row a read went past its stale
+    /// hint for, the hint it was noted with, and the leaf that answered.
+    static STALE: Cell<Option<(u64, u64, u64)>> = const { Cell::new(None) };
+}
+
+/// \[DESIGN\] (RULES.md D3870) Tells that a read of row `row` through its
+/// entry's hint found the hint stale, or none, and was answered in leaf
+/// `leaf`, which holds the row or, for a row not in the tree, its range,
+/// so the index that gave the entry may give it that leaf. The hint the
+/// row is noted with is kept beside it.
+pub(crate) fn found_stale(row: u64, leaf: u64) {
+    let was = noted(row).unwrap_or(NO_LEAF);
+    STALE.with(|stale| stale.set(Some((row, was, leaf))));
+}
+
+/// The leaf that answered a read of row `row` past its stale hint, if the
+/// last read so told was of `row` and the row is noted still with the
+/// hint it was read by. A write of the row since notes the leaf it put it
+/// in, which is newer, and then none is given. What was told is taken,
+/// whichever row it was of, so it is answered once.
+pub(crate) fn take_stale(row: u64) -> Option<u64> {
+    let (of, was, leaf) = STALE.with(|stale| if stale.get().is_some() { stale.take() } else { None })?;
+    (of == row && noted(row).unwrap_or(NO_LEAF) == was).then_some(leaf)
 }
 
 /// Notes that row `row`'s entry is in leaf `leaf`.
@@ -94,5 +121,23 @@ mod tests {
         note(32, 320);
         assert_eq!((noted(31), noted(32), noted(33)), (Some(NO_LEAF), Some(320), None));
         assert_eq!(leaf_of(31), None, "no leaf to read");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3870. A read that found its row past a
+    /// stale hint tells the leaf once, to a taker of that row alone. A take
+    /// of another row takes it all the same. A write of the row since the
+    /// read, noting the leaf it put the row in, leaves nothing to give.
+    #[test]
+    fn a_stale_hint_is_told_once_and_only_of_its_row() {
+        note(41, 4);
+        found_stale(41, 40);
+        assert_eq!((take_stale(41), take_stale(41)), (Some(40), None), "told once");
+        note(42, 4);
+        found_stale(42, 40);
+        assert_eq!((take_stale(43), take_stale(42)), (None, None), "taken by another row's take");
+        note(44, 4);
+        found_stale(44, 40);
+        note(44, 50);
+        assert_eq!(take_stale(44), None, "written since, at a newer leaf");
     }
 }

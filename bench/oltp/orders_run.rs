@@ -12,7 +12,7 @@ use turborel::db::Database;
 
 use crate::client::Connect;
 use crate::harness::{Bench, Case, note};
-use crate::measure::{Statements, Totals, index_rows, index_use, on_threads, statement_rows, statements};
+use crate::measure::{Statements, Totals, hint_shares, index_rows, index_use, on_threads, statement_rows, statements, table_hints};
 use crate::orders::{TYPES, Tally, Terminal, orders_taken};
 use crate::{orders_load, orders_procs, orders_procs_new};
 
@@ -52,6 +52,7 @@ struct Figures {
 pub fn measure<K: Connect>(bench: &Bench, connect: &K, (set, threads, store): (&str, usize, &str), secs: std::time::Duration) {
     let figures = RefCell::new(Figures::default());
     figures.borrow_mut().seen.push(statements(&mut connect.connect(USER), CALLS));
+    let hinted = table_hints(&mut connect.connect(USER));
     let label = format!("orders {set} {store} {}s", secs.as_secs_f64());
     bench.measure(Case::new(label, "transactions").threads(threads), || {
         let mut admin = connect.connect(USER);
@@ -81,6 +82,12 @@ pub fn measure<K: Connect>(bench: &Bench, connect: &K, (set, threads, store): (&
     });
     let f = figures.into_inner();
     report(&f, threads);
+    for (table, after) in table_hints(&mut connect.connect(USER)) {
+        let before = hinted.get(&table).copied().unwrap_or_default();
+        if after[0] + after[2] + after[3] > before[0] + before[2] + before[3] {
+            hint_shares(&format!("hints of {table}, every run:"), before, after);
+        }
+    }
     consistency(&mut connect.connect(USER));
     let (first, last) = (f.seen.len().min(2), f.seen.len());
     statement_rows("rows a CALL in the first, untimed, run:", &f.seen[0], &f.seen[first - 1]);

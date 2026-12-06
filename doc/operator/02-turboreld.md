@@ -12,7 +12,8 @@ turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE
 turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
 turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
 turboreld --dir PATH [--keys DIR] rekey
-turboreld --dir PATH tls init [--name NAME]...
+turboreld --dir PATH tls init [--name NAME]... [--valid-years N]
+turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... --discard-journal ID
 turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
           [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
 turboreld [--keys DIR] [--config FILE] [--set NAME=VALUE]... --verify-backup TARGET [--backup ID]
@@ -50,10 +51,17 @@ The commands do these things.
   ([The files' formats](07-encryption.md#the-files-formats)).
 - `tls init` makes the database a certificate authority of its own and
   a certificate it signs for the server, of this machine's loopback and
-  each `--name`, and turns SERVER.TLS on with them, so a client trusting
-  PATH/tls/ca.pem verifies the server by its default
+  each `--name`, valid for `--valid-years`, 2 by default, and turns
+  SERVER.TLS on with them, so a client trusting PATH/tls/ca.pem verifies
+  the server by its default
   ([TLS](06-network.md#tls)). PATH/tls is the node's own, which no
   backup or member fetching the database takes.
+- `--discard-journal ID` gives up the journal ID of a database kept in
+  a store, refused with SQLSTATE TBS02 for want of it, and opens the
+  database as its newest manifest holds it, without the commits the
+  journal acknowledged since. It logs `journal_discarded` and closes the
+  database. Nothing else gives a journal up
+  ([A journal for commits](12-stores.md#a-journal-for-commits)).
 - `--restore` restores a backup of TARGET into PATH, a directory not
   there yet. `--verify-backup` checks a backup without restoring it.
   Either takes the one `--backup` names. Otherwise `--verify-backup`

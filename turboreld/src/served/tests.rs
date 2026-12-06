@@ -9,7 +9,6 @@ use turborel::value::Value;
 use turborel_test_support::Scratch;
 
 use super::*;
-use crate::users::SERVING_POLL;
 use crate::{Command, parse};
 
 /// How long a node is given to serve, or a call to answer, before the test
@@ -20,6 +19,10 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// the definitions. A look that found its replica serving would have begun
 /// the work by then, had the work been started as the database opened.
 const LOOKS: u32 = 3;
+
+/// The time between the member's ticks, its TICK_MS, at which
+/// `once_serving` looks.
+const SERVING_POLL: Duration = Duration::from_millis(50);
 
 /// The node's settings of member 1 of a group of three at `ports`, the
 /// links in the clear, written as `dir`'s configuration file.

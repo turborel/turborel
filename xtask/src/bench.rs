@@ -2,8 +2,8 @@
 //! built optimized, keeps their results, and compares two runs. Those that
 //! need a crate the core cannot depend on are examples of that crate on
 //! the same harness (`EXAMPLES`). The server's `network` needs the server
-//! and the client, and the SIMD crate's `kernels` and `queries` need its
-//! kernels.
+//! and the client, its `catchup` the cluster's log nodes, and the SIMD
+//! crate's `kernels` and `queries` need its kernels.
 //!
 //! Each benchmark appends its results to the file named by `OUT_VAR`
 //! (`bench/harness.rs`), one line each. A line holds the benchmark, the
@@ -64,7 +64,8 @@ const SIMD_PACKAGE: &str = "turborel-simd";
 /// cannot depend on (RULES.md D3), each with its package. They are
 /// examples of that package on the same harness, run optimized as a
 /// benchmark is.
-const EXAMPLES: [(&str, &str); 3] = [("network", SERVER_PACKAGE), ("kernels", SIMD_PACKAGE), ("queries", SIMD_PACKAGE)];
+const EXAMPLES: [(&str, &str); 4] =
+    [("network", SERVER_PACKAGE), ("catchup", SERVER_PACKAGE), ("kernels", SIMD_PACKAGE), ("queries", SIMD_PACKAGE)];
 
 /// The arguments to cargo that run the example `name` of `package`.
 fn example_args<'a>(name: &'a str, package: &'a str) -> [&'a str; 7] {
@@ -348,6 +349,7 @@ mod tests {
     fn served_benchmarks_run_as_the_servers_examples() {
         assert_eq!(bench_args("pages"), ["bench", "--quiet", "--bench", "pages"]);
         assert_eq!(bench_args("network"), ["run", "--quiet", "--release", "-p", "turborel-server", "--example", "network"]);
+        assert_eq!(bench_args("catchup"), ["run", "--quiet", "--release", "-p", "turborel-server", "--example", "catchup"]);
         assert_eq!(bench_args("kernels"), ["run", "--quiet", "--release", "-p", "turborel-simd", "--example", "kernels"]);
     }
 

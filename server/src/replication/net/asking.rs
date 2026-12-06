@@ -134,7 +134,7 @@ impl Ask for Asking {
         LinkSeen { up: self.up.load(Ordering::Acquire), heard: *self.heard.lock().unwrap_or_else(PoisonError::into_inner) }
     }
     fn ask_patiently(&self, request: &Request, times: u32) -> Result<Answer> {
-        self.ask_waiting(request, self.wait.saturating_mul(times))
+        self.ask_waiting(request, self.patience(times))
     }
 }
 
@@ -164,6 +164,12 @@ impl Asking {
     /// most.
     pub fn new(address: String, tls: Option<Arc<ClientConfig>>, wait: Duration) -> Asking {
         Asking { address, tls, wait, link: Mutex::new(None), up: AtomicBool::new(false), heard: Mutex::new(None) }
+    }
+
+    /// How long an answer `ask_patiently` asks for is awaited, `times` a
+    /// request's wait (RULES.md D3730, D3923).
+    pub(crate) fn patience(&self, times: u32) -> Duration {
+        self.wait.saturating_mul(times)
     }
 
     /// \[EXTENSION\] Its node's address.

@@ -114,6 +114,16 @@ pub(crate) fn damaged(name: &str, why: &str) -> SqlError {
 /// SQLCODE -916 if it is cut short, fails its digest, is of another kind
 /// or format, or requires a feature this release does not know.
 pub(crate) fn unframe<'a>(kind: Framed, name: &str, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    unframe_declared(kind, name, bytes).map(|(_, body)| body)
+}
+
+/// The features object `name`, `bytes`, declares and its body, if it is a
+/// whole object of `kind`.
+///
+/// # Errors
+///
+/// As `unframe`.
+pub(crate) fn unframe_declared<'a>(kind: Framed, name: &str, bytes: &'a [u8]) -> Result<(Features, &'a [u8])> {
     let split = bytes.len().checked_sub(DIGEST).filter(|n| *n >= HEAD).ok_or_else(|| damaged(name, "it is cut short"))?;
     let (framed, digest) = bytes.split_at(split);
     let stored = <[u8; DIGEST]>::try_from(digest).map(u64::from_le_bytes).map_err(|_| damaged(name, "it has no digest"))?;
@@ -125,8 +135,9 @@ pub(crate) fn unframe<'a>(kind: Framed, name: &str, bytes: &'a [u8]) -> Result<&
     if kind_and_format != [kind.code(), STORE_FORMAT] {
         return Err(damaged(name, &format!("it is not {} of format {STORE_FORMAT}", kind.name())));
     }
-    Features::from_bytes(features).unwrap_or_default().check(STORE_KNOWS, &format!("the store's object {name}"))?;
-    Ok(body)
+    let declared = Features::from_bytes(features).unwrap_or_default();
+    declared.check(STORE_KNOWS, &format!("the store's object {name}"))?;
+    Ok((declared, body))
 }
 
 // Unit tests of the framing (RULES.md R-TEST-1, R-TEST-2).
@@ -155,7 +166,7 @@ mod tests {
     /// its optional set reads as framed.
     #[test]
     fn an_object_of_an_unknown_required_feature_is_refused() {
-        let later = frame_declaring(Framed::Leaf, Features { requires: 1 << 33, optional: 0 }, b"body");
+        let later = frame_declaring(Framed::Leaf, Features { requires: 1 << 33 | STORE_KNOWS, optional: 0 }, b"body");
         let refused = unframe(Framed::Leaf, "s/f/9", &later).unwrap_err();
         assert_eq!(refused.code, Code::Corrupt);
         assert!(refused.msg.contains("s/f/9") && refused.msg.contains("bit 33"), "{}", refused.msg);
