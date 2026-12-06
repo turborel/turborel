@@ -212,7 +212,9 @@ the target is the range below it. A merge of a range into the one below it
 below, widens the range below over its keys, marks it FORWARDED, and
 removes its rows and records. Each step sets the bounds only if they are
 still those read, so a move run again after a failure takes up where it
-stopped. A key ends at the source the moment the source is narrowed,
+stopped. A step that conflicts with a transaction that read the
+bounds is run again by the move itself, for as long as a held step is
+asked again (D3614). A key ends at the source the moment the source is narrowed,
 and the target serves nothing until its copy is done, so a step on a
 moving key is held back by the target (D3616) and no key is served by
 two ranges. A forwarded range sends every step, a record's among them,
