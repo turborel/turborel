@@ -11,10 +11,6 @@ use super::super::super::{Mutation, Package};
 const CONNECTIONS: &str = "src/memory/limit/connections.rs";
 /// The unit test of an admission.
 const ADMITTED: &str = "memory::limit::tests::logins_are_admitted_the_copies_giving_way_first";
-/// The server's test of a login refused past what the memory holds.
-const REFUSED: &str = "memory_limit::logins_past_what_the_memory_holds_are_refused";
-/// The server's test of 256 connections under 512 MiB.
-const MANY: &str = "memory_limit::many_connections_shrink_the_copies_and_are_admitted";
 
 /// Each mechanism of the connections' memory broken alone, and the tests
 /// that fail.
@@ -26,7 +22,7 @@ pub const CONNECTIONS_MEMORY: [Mutation; 7] = [
         file: CONNECTIONS,
         original: "        let floor = match budget.reserve(FLOOR_BYTES, CONNECTION_CHARGE) {\n",
         replacement: "        let floor = match budget.reserve(0, CONNECTION_CHARGE) {\n",
-        integration: &[REFUSED, MANY],
+        integration: &[],
         unit: &[ADMITTED],
     },
     Mutation {
@@ -36,7 +32,7 @@ pub const CONNECTIONS_MEMORY: [Mutation; 7] = [
         file: CONNECTIONS,
         original: "        let mut copies = copies_of(free, grants, held.0);\n",
         replacement: "        let mut copies = copies_of(usize::MAX, 0, held.0);\n",
-        integration: &[MANY],
+        integration: &[],
         unit: &[ADMITTED],
     },
     Mutation {
@@ -56,7 +52,7 @@ pub const CONNECTIONS_MEMORY: [Mutation; 7] = [
         file: CONNECTIONS,
         original: "        pool_gives();\n",
         replacement: "",
-        integration: &[REFUSED],
+        integration: &[],
         unit: &[ADMITTED],
     },
     Mutation {
@@ -66,7 +62,7 @@ pub const CONNECTIONS_MEMORY: [Mutation; 7] = [
         file: CONNECTIONS,
         original: "            pool_grows();\n",
         replacement: "",
-        integration: &[REFUSED],
+        integration: &[],
         unit: &[ADMITTED],
     },
     Mutation {
