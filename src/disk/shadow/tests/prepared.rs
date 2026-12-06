@@ -54,8 +54,8 @@ fn a_prepared_batch_is_the_files_only_once_its_image_is_recorded() {
 /// Verifies: [DESIGN] RULES.md D4040. A batch prepared is neither committed
 /// nor sealed over until the file system is told its checkpoint's image is
 /// recorded, each refused with SQLCODE -915 and the file left as it was;
-/// once told, its commit appends the commit block alone, its side file
-/// ended whole and synced as it was prepared, and the file holds the batch.
+/// once told, its commit appends nothing to its side file, ended whole and
+/// synced as it was prepared, and the file holds the batch.
 #[test]
 fn a_prepared_batch_waits_for_its_image() {
     let disk = disk();
@@ -76,7 +76,39 @@ fn a_prepared_batch_waits_for_its_image() {
     assert!(content(&*disk).is_empty(), "the file as it was");
     shadows.decide(AT);
     shadows.commit_sealed().unwrap();
-    assert_eq!(syncs(), prepared + 1, "the commit block alone");
+    assert_eq!(syncs(), prepared, "the image its commit, nothing appended");
     assert_eq!(content(&*disk), vec![3_u8; 100]);
     shadows.seal().unwrap();
+}
+
+/// Verifies: [DESIGN] RULES.md D4040, files a build before it left. A
+/// side file ended in a commit block and no prepared block, as a checkpoint
+/// of such a build crashed after its commit block leaves it, is copied in
+/// whatever image is decided, an earlier one or none, so the checkpoint it
+/// committed is not lost; one ended in neither is thrown away, as before.
+#[test]
+fn a_batch_committed_by_an_earlier_build_is_kept() {
+    for decided in [None, Some(0), Some(AT)] {
+        for committed in [true, false] {
+            let disk = disk();
+            {
+                let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+                let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
+                file.write_all_at(&[1_u8; 100], 0).unwrap();
+                shadows.commit().unwrap();
+                file.write_all_at(&[4_u8; 100], 0).unwrap();
+                shadows.seal().unwrap();
+                if committed {
+                    crash_after_commit_block(&shadows, PATH, file::closing_ops);
+                }
+            }
+            let again = ShadowFileSystem::new(Arc::clone(&disk), hash());
+            if let Some(through) = decided {
+                again.decide(through);
+            }
+            drop(again.open(Path::new(PATH), OpenMode::ReadWrite).unwrap());
+            let want = if committed { [4_u8; 100] } else { [1_u8; 100] };
+            assert_eq!(content(&*disk), want, "{decided:?} {committed}");
+        }
+    }
 }

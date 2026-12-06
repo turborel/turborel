@@ -49,9 +49,11 @@
 //!   opening.
 //! * `prepare_sealed` ends the sealed side file as `commit_sealed` would,
 //!   synced, then appends a prepared block naming the checkpoint's
-//!   position, synced (RULES.md D4040). `commit_sealed` then appends only
-//!   the commit block. It does so only once told the checkpoint's image
-//!   is recorded (`decide`). A crash after the prepared block leaves a batch
+//!   position, synced (RULES.md D4040). `commit_sealed` then copies it in,
+//!   appending nothing, as the image recorded is its commit, and does so
+//!   only once told that image is recorded (`decide`). So a checkpoint
+//!   syncs each side file as often as before. A crash after the prepared
+//!   block leaves a batch
 //!   that is the file's if the image the database opens by is of that
 //!   checkpoint or a later one, and is thrown away if not. So the files
 //!   and the image a checkpoint records are committed as one.

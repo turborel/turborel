@@ -226,8 +226,7 @@ writes    into side file A                   reads find the newest
 seal      A becomes the batch, writes go into B
 capture   owed pages, as they stood, put into A
 prepare   A synced, then a block naming the checkpoint synced
-image     the catalog records the checkpoint's image
-commit    A's commit block synced
+image     the catalog records the checkpoint's image, A's commit
 copy      A's granules copied into the data file, synced, A forgotten
 ```
 

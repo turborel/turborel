@@ -407,17 +407,17 @@ impl Shadow {
         Ok(blocks)
     }
 
-    /// Ends the side file of `sealed` with `last`, synced, unless it was
-    /// prepared and so ended already, then a commit block, synced. From
-    /// then on the batch is the file's, after a crash too. Because the side
-    /// file is synced first, a commit block found says every block before
-    /// it is whole, whichever were written over.
+    /// Ends the side file of `sealed` with `last`, synced, then a commit
+    /// block, synced. From then on the batch is the file's, after a crash
+    /// too. Because the side file is synced first, a commit block found
+    /// says every block before it is whole, whichever were written over.
+    /// \[DESIGN\] (RULES.md D4040) A batch prepared is ended already, and
+    /// the image recorded is its commit, so nothing is appended or synced.
     pub(super) fn end_side(&self, sealed: &Sealed, last: &[Op]) -> Result<()> {
-        let prepared = read(&self.pending)?.prepared.clone();
-        let blocks = match prepared {
-            Some(blocks) => blocks,
-            None => self.ended_with(sealed, last)?,
-        };
+        if read(&self.pending)?.prepared.is_some() {
+            return Ok(());
+        }
+        let blocks = self.ended_with(sealed, last)?;
         blocks.append(&encode(&Op::Commit))?;
         blocks.sync(Durability::Full)
     }

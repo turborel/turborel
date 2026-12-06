@@ -47006,8 +47006,8 @@ side file as a commit would, synced, then appends a block naming the
 checkpoint's position, synced (`ShadowFileSystem::prepare_sealed`,
 `StorageEngine::checkpoint_finish`). Step 6 records the image, tells the
 file systems it is recorded (`ShadowFileSystem::decide`), and only then
-commits each batch, which appends the commit block alone and copies it
-in (`StorageEngine::checkpoint_commit`). A database opening reads its
+commits each batch, copying it in with nothing appended, as the image is
+its commit (`StorageEngine::checkpoint_commit`). A database opening reads its
 catalog first and tells its shadowing the image's position before any
 file opens. A side file ending in a prepared block is then copied in if
 it was prepared for that checkpoint or an earlier one, and thrown away
@@ -47036,8 +47036,14 @@ capture holds through, and recovery replay definitions to the newest,
 reopening tables by locators the data file kept. Every engine and
 plug-in would carry a directory of its own beside the catalog's, and the
 follower's position, covered timestamp and stamps would move from the
-image's to the capture's. The prepared block costs each file one block
-and one sync per checkpoint.
+image's to the capture's. The prepared block takes the commit block's
+place, so a checkpoint syncs each side file twice, as before.
+
+A side file a build before this one left ends in a commit block or in
+neither, as no build before wrote a prepared block. One with a commit
+block is copied in whatever image is recorded, and one with neither is
+thrown away, as before, so a checkpoint such a build committed is not
+lost when a later build opens its files.
 
 A test crashes a primary in its second checkpoint, once as the image is
 recorded and once as the capture is committed, through a file system
