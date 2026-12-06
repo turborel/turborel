@@ -230,9 +230,11 @@ pub struct MemoryShown {
     pub grace: usize,
     /// The buffer pool's bytes, STORAGE.POOL_BYTES as held to the limit.
     pub pool: usize,
-    /// The bytes the connections' charges hold of the budget (RULES.md
-    /// D3910).
+    /// The bytes the connections' floors and copies hold of the budget
+    /// (RULES.md D3910).
     pub connections: usize,
+    /// The copies of pages each connection's thread may keep now.
+    pub copies: usize,
 }
 
 /// What follows a database's memory limit while it runs, kept with its
@@ -253,6 +255,8 @@ pub(crate) struct Follow {
     claims: Mutex<Vec<ThreadId>>,
     /// Told as a claim ends.
     ended: Condvar,
+    /// What admits a server's connections (RULES.md D3910).
+    pub(crate) admission: Admission,
 }
 
 /// \[DESIGN\] A thread's claim to follow the limit, ended as it is
@@ -427,8 +431,8 @@ fn refused(why: &str) -> SqlError {
 mod connections;
 mod machine;
 
-pub use connections::{CONNECTION_BYTES, CONNECTION_CHARGE};
-pub(crate) use connections::{Connected, connections_of, pool_beside};
+pub(crate) use connections::{Admission, pool_beside};
+pub use connections::{CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, FLOOR_BYTES};
 pub use machine::Machine;
 
 #[cfg(test)]

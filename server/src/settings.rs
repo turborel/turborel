@@ -443,8 +443,7 @@ fn waits() -> [Definition; 5] {
 }
 
 /// Declares the server's settings on `db` that are not declared already,
-/// as a database may be served again, with SERVER.WORKERS following (D2520)
-/// and SERVER.MAX_CONNECTIONS the memory limit (D3910).
+/// as a database may be served again, with SERVER.WORKERS following (D2520).
 /// Its threads clocked from then are read of the system's clock of each
 /// thread where it is read, which holds no file (RULES.md D3709).
 ///
@@ -458,8 +457,7 @@ pub fn declare(db: &Database) -> Result<()> {
         }
     }
     crate::thread_clock::register(db);
-    db.follow_processors(WORKERS, WORKERS_PER_PROCESSOR, MAX_WORKERS)?;
-    db.follow_connections(MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS)
+    db.follow_processors(WORKERS, WORKERS_PER_PROCESSOR, MAX_WORKERS)
 }
 
 /// `db`'s value of the setting `name`, declared by `declare`. It is its

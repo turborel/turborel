@@ -72,9 +72,8 @@ use lent::{Lent, Loan, Running, Slot};
 use next::{Next, next_work};
 use requests::{Held, Serves};
 use served::Served;
-use turborel::db::{Database, Session};
+use turborel::db::{self as core_db, Database, Session};
 use turborel::error::{Code, Result, SqlError, SqlState};
-use turborel::memory::{CONNECTION_BYTES, CONNECTION_CHARGE, Reservation};
 use turborel::value::types::TypeRegistry;
 use turborel_protocol::capability::{COMPRESSION, DIAGNOSTICS, STATUS};
 use turborel_protocol::{Attributes, Capabilities, Reply, Request, VERSION, broken};
@@ -184,9 +183,9 @@ struct Admitted {
     /// What the login told of the session's settings, held so a statement
     /// sends only what it changes.
     told: status::Status,
-    /// Its connection's memory, charged against the budget while it lasts
-    /// (RULES.md D3910).
-    charged: Reservation,
+    /// Its connection's floor of memory, charged against the budget while
+    /// it lasts (RULES.md D3910).
+    charged: core_db::Admitted,
 }
 
 /// What a Hello offers beside its credentials, the capabilities it asks
@@ -335,7 +334,8 @@ async fn authenticate(
     present.stoppable(session.canceller());
     // [EXTENSION] Refused past its user's CONNECTION LIMIT (RULES.md D1486).
     present.authenticated(&authorization, db.user_limits(&authorization)?.connections)?;
-    // [DESIGN] Its memory charged, refused past the budget (RULES.md D3910).
+    // [DESIGN] Its floor of memory charged, refused only past what the
+    // budget holds once the copies and the pool gave way (RULES.md D3910).
     let charged = charge(services, db)?;
     present.attributed(offer.attributes);
     let threshold = settings::count(db, settings::COMPRESSION_MIN_BYTES);
@@ -356,12 +356,13 @@ async fn authenticate(
     Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told, charged })
 }
 
-/// \[DESIGN\] `db`'s budget charged a connection's memory as it logs in,
-/// held while the connection lasts. A budget that cannot hold it refuses
-/// the login (SQLSTATE 08004), as one past SERVER.MAX_CONNECTIONS is,
-/// counted and told (RULES.md D3910).
-fn charge(services: &Services, db: &Database) -> Result<Reservation> {
-    db.memory_budget()?.reserve(CONNECTION_BYTES, CONNECTION_CHARGE).map_err(|e| {
+/// \[DESIGN\] A connection admitted to `db`, its floor of memory charged
+/// against the budget as it logs in and held while it lasts. A budget
+/// that cannot hold the floor once the copies of the connections' threads
+/// and the pool have given way refuses the login (SQLSTATE 08004), as one
+/// past SERVER.MAX_CONNECTIONS is, counted and told (RULES.md D3910).
+fn charge(services: &Services, db: &Database) -> Result<core_db::Admitted> {
+    db.admit().map_err(|e| {
         services.over_memory(db);
         rejected(format!(
             "[DESIGN] RULES.md D3910: the server has as many connections as its memory holds; {}",

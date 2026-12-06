@@ -28,6 +28,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::inner::Read;
 use super::node::{Node, Parsed};
@@ -38,11 +39,13 @@ use crate::error::Result;
 /// every tree it reads. That is at most 1 MiB of copies of 8 KiB pages. It
 /// is a power of two, as a place is the top bits of a hash.
 pub(super) const KEPT: usize = 128;
-/// \[DESIGN\] The most bytes of copies a thread keeps of pages of the
-/// default size, 8 KiB, its inner nodes' and its leaves', 3 MiB, what a
-/// server charges each connection's thread for them (RULES.md D502, D858,
-/// D3910).
-pub(crate) const COPIES_BYTES: usize = super::inner::KEPT.saturating_add(KEPT).saturating_mul(8 << 10_u32);
+/// \[DESIGN\] The most copies a thread keeps, its inner nodes' and its
+/// leaves', 3 MiB of 8 KiB pages (RULES.md D502, D858, D3910).
+pub(crate) const MOST_COPIES: usize = super::inner::KEPT.saturating_add(KEPT);
+/// \[DESIGN\] The copies every thread may keep now, at most `MOST_COPIES`.
+/// A server lowers it as its connections' memory runs short (RULES.md
+/// D3910), and a thread keeping more drops the rest at its next read.
+static COPIES: AtomicUsize = AtomicUsize::new(MOST_COPIES);
 /// The bits of a hash that are not a place.
 const SHIFT: u32 = u64::BITS - KEPT.trailing_zeros();
 /// \[DESIGN\] The latched reads in a row that must find a leaf unchanged
@@ -99,6 +102,29 @@ thread_local! {
     static LEAVES: RefCell<Vec<Option<Leaf>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// \[DESIGN\] Has every thread keep at most `copies` copies from its
+/// next read on, a third of them leaves (RULES.md D3910).
+pub(crate) fn keep_copies(copies: usize) {
+    COPIES.store(copies.min(MOST_COPIES), Ordering::Relaxed);
+}
+
+/// The copies every thread may keep now.
+fn copies_kept() -> usize {
+    COPIES.load(Ordering::Relaxed)
+}
+
+/// The leaves' places a thread may use now, a third of the copies it may
+/// keep, all of them by default.
+fn places() -> usize {
+    copies_kept().checked_div(3).unwrap_or(0).min(KEPT)
+}
+
+/// The inner nodes a thread may keep copies of now, the copies it may
+/// keep less its leaves' places.
+pub(super) fn inner_kept() -> usize {
+    copies_kept().saturating_sub(places()).min(super::inner::KEPT)
+}
+
 /// The place among a thread's leaves of the page whose hash is `hash`
 /// (`BufferPool::page_hash`, XXH3-64 of its file and number, RULES.md
 /// D460). It is the hash's top bits. The pool places the page by the same
@@ -112,6 +138,11 @@ fn place(hash: u64) -> usize {
 pub(super) fn current_at(pool: &BufferPool, (file, id): (FileId, u64), hash: u64) -> Option<(Rc<[u8]>, Parsed)> {
     LEAVES.with(|leaves| {
         let mut leaves = leaves.try_borrow_mut().ok()?;
+        // Fewer places than the thread may use now are read latched, so
+        // `seen_at` drops the rest.
+        if leaves.len() > places() {
+            return None;
+        }
         let leaf = leaves.get_mut(place(hash))?.as_mut().filter(|leaf| (leaf.file, leaf.id) == (file, id))?;
         let (bytes, parsed) = leaf.copy.as_ref().filter(|_| pool.unchanged(file, id, leaf.stamp))?;
         let found = (Rc::clone(bytes), *parsed);
@@ -126,8 +157,9 @@ pub(super) fn current_at(pool: &BufferPool, (file, id): (FileId, u64), hash: u64
 pub(super) fn seen_at((file, id, stamp): (FileId, u64, Stamp), page: &[u8], hash: u64) {
     LEAVES.with(|leaves| {
         let Ok(mut leaves) = leaves.try_borrow_mut() else { return };
-        if leaves.is_empty() {
-            leaves.resize_with(KEPT, || None);
+        let places = places();
+        if leaves.len() != places {
+            leaves.resize_with(places, || None);
         }
         let Some(slot) = leaves.get_mut(place(hash)) else { return };
         if let Some(leaf) = slot.as_mut() {

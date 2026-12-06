@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use super::connections::copies_of;
 use super::*;
 
 /// What `files` holds at a path, as a system's file reads.
@@ -143,30 +144,80 @@ fn a_limit_falls_below_the_one_before() {
     assert_eq!((given.limit().unwrap(), given.given_back()), (None, 1));
 }
 
-/// Verifies: [DESIGN] RULES.md D3910. A connection is charged its thread's
-/// copies of pages of the default size, 3 MiB, and its buffers, 256 KiB.
-/// The default of the server's limit of connections is those whose charges
-/// half the budget holds, at least 4 and at most the server's own default,
-/// which it is under no limit. The pool keeps its quarter of the limit
-/// beside that many, and shrinks beside more, to a sixteenth of the budget
-/// at least. Under no limit it is as given.
+/// Verifies: [DESIGN] RULES.md D3910. A connection's floor is 512 KiB and
+/// a copy is charged 8 KiB, 384 of them at most. The pool keeps its size
+/// beside the floors and 32 copies of the connections in and a sixth of
+/// the budget, and shrinks beside more, to a sixteenth of the budget at
+/// least. Under no limit it is as given. Each connection may keep the
+/// copies that what is left beside a room holds, at most 384.
 #[test]
 fn the_connections_the_memory_holds_are_sized_of_it() {
     const MIB: usize = 1 << 20;
-    const GIB: usize = 1 << 30;
+    const KIB: usize = 1 << 10;
     let page = usize::try_from(crate::disk::pager::DEFAULT_PAGE_SIZE).unwrap();
-    assert_eq!(crate::engine::tree::leaves::COPIES_BYTES, page.saturating_mul(384), "256 inner nodes and 128 leaves");
-    assert_eq!(CONNECTION_BYTES, 3 * MIB + 256 * 1024);
-    assert_eq!(connections_of(Some(1024), 100), 4, "the fewest");
-    let shapes = [(128 * MIB, 14), (512 * MIB, 59), (GIB, 100), (8 * GIB, 100)];
-    for (limit, connections) in shapes {
-        assert_eq!(connections_of(Some(limit), 100), connections, "{limit}");
-        let defaults = defaults_of(Some(limit));
-        assert_eq!(pool_beside(Some(limit), defaults.budget, defaults.pool, connections), defaults.pool, "{limit}: a quarter");
-    }
-    assert_eq!(connections_of(None, 100), 100);
-    assert_eq!(connections_of(Some(512 * MIB), 10), 10, "at most the server's own");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 100), 24 * MIB, "a sixteenth of the budget beside 100");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 80), 384 * MIB - 80 * CONNECTION_BYTES - 64 * MIB, "what is left");
+    assert_eq!((FLOOR_BYTES, COPY_BYTES, page), (512 * KIB, 8 * KIB, 8 * KIB));
+    assert_eq!(crate::engine::tree::leaves::MOST_COPIES, 384, "256 inner nodes and 128 leaves");
+    let defaults = defaults_of(Some(512 * MIB));
+    assert_eq!(pool_beside(Some(512 * MIB), defaults.budget, defaults.pool, 100), defaults.pool, "a third of the budget beside 100");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 400), 24 * MIB, "a sixteenth of the budget beside 400");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 300), 384 * MIB - 300 * 768 * KIB - 64 * MIB, "what is left");
     assert_eq!(pool_beside(None, 384 * MIB, 128 * MIB, 1000), 128 * MIB, "under no limit");
+    assert_eq!(copies_of(64 * MIB, 0, 256), 32, "64 MiB among 256");
+    assert_eq!(copies_of(80 * MIB, 16 * MIB, 256), 32, "beside the room");
+    assert_eq!(copies_of(MIB, 16 * MIB, 4), 0, "none past the room");
+    assert_eq!(copies_of(usize::MAX, 0, 1), 384, "at most 384");
+    assert_eq!(copies_of(0, 0, 0), 384, "with no connection in");
+}
+
+/// Verifies: [DESIGN] RULES.md D3910. A login reserves its floor, and the
+/// copies of the connections in take what the budget leaves beside a sixth
+/// of it. A floor that does not fit takes the copies' room first, then asks
+/// the pool to give way, and is refused only if it still does not fit,
+/// the copies sized again for those in. A connection leaving gives its
+/// floor back and the copies grow again.
+#[test]
+fn logins_are_admitted_the_copies_giving_way_first() {
+    const MIB: usize = 1 << 20;
+    let budget = crate::memory::MemoryBudget::new(12 * MIB);
+    let pool = std::sync::Mutex::new(Some(budget.reserve(6 * MIB, "pool").unwrap()));
+    let admission = Admission::default();
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let gives = || {
+        asked.fetch_add(1, Ordering::Relaxed);
+        if let Some(pool) = pool.lock().unwrap().as_mut() {
+            pool.resize_anyway(4 * MIB);
+        }
+    };
+    let (first, fell) = admission.admit(&budget, &gives).unwrap();
+    assert_eq!((first.bytes(), budget.connections()), (FLOOR_BYTES, 1));
+    // 12 MiB less the pool's 6, the floor and a room of 2 leave 3.5 MiB,
+    // 448 copies, held to 384, as many as before.
+    assert_eq!((budget.copies(), fell), (384, false));
+    assert_eq!(budget.reserved_for(COPIES_CHARGE), 384 * COPY_BYTES);
+    let mut floors = vec![first];
+    for _ in 0..5 {
+        floors.push(admission.admit(&budget, &gives).unwrap().0);
+    }
+    // Six floors take 3 MiB, leaving 1 MiB beside the room, 21 copies each.
+    assert_eq!((budget.copies(), asked.load(Ordering::Relaxed)), (21, 0));
+    while let Ok((floor, _)) = admission.admit(&budget, &gives) {
+        floors.push(floor);
+    }
+    assert!(asked.load(Ordering::Relaxed) > 0, "the pool was asked to give way");
+    // With the pool at 4 MiB, 16 floors fill the 12 MiB, and none copies.
+    assert_eq!((floors.len(), budget.connections(), budget.copies()), (16, 16, 0));
+    assert_eq!(budget.reserved(), 12 * MIB);
+    drop(floors.split_off(4));
+    let grows = || {
+        if let Some(pool) = pool.lock().unwrap().as_mut() {
+            pool.resize_anyway(6 * MIB);
+        }
+    };
+    for _ in 0..12 {
+        admission.leave(&budget, &grows);
+    }
+    assert_eq!(budget.connections(), 4);
+    // The pool grew back to 6 MiB, which leaves 4 MiB, 2 beside the room,
+    // 64 copies each.
+    assert_eq!(budget.copies(), 64);
 }

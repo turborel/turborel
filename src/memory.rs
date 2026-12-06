@@ -36,11 +36,11 @@ use crate::sync::lock_builtin;
 
 mod limit;
 
+pub(crate) use limit::{Admission, Claim, Follow, Sizes, applied, defaults_of, pool_beside};
 pub use limit::{
-    CONNECTION_BYTES, CONNECTION_CHARGE, Contained, Followed, GivenLimit, LimitSource, Machine, MemoryShown, SOURCE_CONTAINER,
-    SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
+    CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, Contained, FLOOR_BYTES, Followed, GivenLimit, LimitSource, Machine, MemoryShown,
+    SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
-pub(crate) use limit::{Claim, Connected, Follow, Sizes, applied, connections_of, defaults_of, pool_beside};
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several
@@ -92,9 +92,11 @@ pub struct MemoryBudget {
     held: [Shard; SHARDS],
     /// The number of the next reservation.
     next: AtomicU64,
-    /// The server's limit of connections whose default the limit it follows
-    /// sets, if a server named it (RULES.md D3910).
-    connected: Mutex<Option<Connected>>,
+    /// The connections of a server counted in, whose floors and least
+    /// copies the pool is held beside (RULES.md D3910).
+    pub(crate) connections: AtomicUsize,
+    /// The copies of pages each of those connections' threads may keep.
+    pub(crate) copies: AtomicUsize,
 }
 
 impl MemoryBudget {
@@ -109,7 +111,8 @@ impl MemoryBudget {
             planned: AtomicUsize::new(0),
             held: std::array::from_fn(|_| Mutex::new(BTreeMap::new())),
             next: AtomicU64::new(0),
-            connected: Mutex::new(None),
+            connections: AtomicUsize::new(0),
+            copies: AtomicUsize::new(crate::engine::tree::leaves::MOST_COPIES),
         })
     }
 
@@ -137,14 +140,15 @@ impl MemoryBudget {
         bytes
     }
 
-    /// The setting of the connections charged against it, if named.
-    pub(crate) fn connected(&self) -> Option<Connected> {
-        lock_builtin(&self.connected).clone()
+    /// The connections of a server counted in (RULES.md D3910).
+    pub fn connections(&self) -> usize {
+        self.connections.load(Ordering::Acquire)
     }
 
-    /// Names `connected` the setting of the connections charged against it.
-    pub(crate) fn connect(&self, connected: Connected) {
-        *lock_builtin(&self.connected) = Some(connected);
+    /// The copies of pages each of its connections' threads may keep
+    /// (RULES.md D3910).
+    pub fn copies(&self) -> usize {
+        self.copies.load(Ordering::Acquire)
     }
 
     /// The shard reservation `id`'s entry is kept in.

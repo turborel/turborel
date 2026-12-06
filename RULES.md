@@ -1469,6 +1469,8 @@ as the core of its verification approach (§8).
 | D3704 | A look for a client gone returns at once where the system allows, made by the connection's task, so idle threads of the blocking pool retire |
 | D3708 | A server raises its soft limit of open files as it starts, to the hard limit by default, by SERVER.OPEN_FILES_LIMIT, through its own crate of the system's calls |
 | D3709 | A server reads each thread's CPU time of the system's clock of the thread, with no file, and the core alone of the file of scheduling counts |
+| D3910 | A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused |
+| D3911 | A commit of a shadowed file reads its runs from the side file together before it writes them, so past FILES.MAX_OPEN each file opens once for every 4 MiB |
 
 ### The project
 
@@ -44570,7 +44572,174 @@ one past the hard limit told as a warning by a process without
 privilege, the server serving each time (`turboreld/test/open_files.rs`).
 A test of the server reads OPEN_FILES_LIMIT as the process's
 (`server/test/shown.rs`).
-PLACEHOLDER_D3709
+
+#### D3709. A server reads each thread's CPU time of the system's clock of the thread, with no file, and the core alone of the file of scheduling counts
+
+A thread's CPU time was read of its file of scheduling counts in
+`/proc` (D2542), opened once by each thread clocked (D3570) and each
+that read it for a statement, and kept open for its life, a descriptor
+for each connection's thread and each worker's (D3703). Each read is a
+system call and the kernel's formatting of the line as text. POSIX gives
+each thread a CPU clock, whose id `pthread_getcpuclockid` of
+`pthread_self` gives the thread, and `clock_gettime` of that id reads
+the time the thread ran from any thread of the process while it runs
+[IEEE Std 1003.1-2017, pthread_getcpuclockid, clock_getres]. On Linux
+both read the scheduler's count of the thread's time, `sum_exec_runtime`.
+The clock reads it with the slice under way added, the file as it was
+last brought up to date, at a switch or a tick, so the file lags the
+clock by less than a tick.
+
+The core takes nothing beyond the standard library and has no unsafe
+code, so it keeps the file, and a program that embeds it alone reads
+its threads' time as before. It gives a program a way to read them
+instead (`ThreadClock`, `Database::register_thread_clock`), as the
+SIMD kernels are registered (D460). A server registers the clock of
+`turborel-os` (D3708) on each database it declares, where the system
+crate reads one, on 64-bit Linux. A thread a database clocks from then
+asks the clock for its id as it begins and keeps it, and a reader of
+SERVER reads its time by that id. Its statements read their CPU time
+of the same id, and the file the thread had open, if any, is closed. A
+thread the clock cannot name is read of its file, as with no clock, so
+no thread that had a clock loses it. The id is built by the C library,
+not by Turborel of the thread's number, so the encoding of a thread's
+clock id stays the library's.
+
+Measured on a hosted Linux runner, a read of the clock took MEASURED_CLOCK
+nanoseconds and a positioned read of the file MEASURED_FILE, a million
+reads each on one thread. So a read costs a fraction of what D2542
+measured, and a connection's thread holds no descriptor for it. The
+server then counts two descriptors for each connection and none for each
+worker (D3703). macOS gives no thread's CPU clock that another thread
+reads by id, so there CPU_MICROS stays null as before.
+
+The crate's test reads a thread's clock from another while it spins,
+and reads the clock and the file after a spin, finding the file never
+past the clock and behind it by no more than a tick, so CPU_MICROS
+means the same by either (`os/src/tests.rs`). A unit test registers a
+clock and finds the threads clocked after read of it, and those before
+of their files (`threads/clocks.rs`), and one finds a thread's
+statements read the clock it was given (`threads/meter.rs`). A test of
+the server finds a database it serves read of the system's clock
+(`server/src/thread_clock.rs`).
+
+#### D3910. A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused
+
+A server under a container's limit of 512 MB with one processor took
+256 clients and was killed by the container, the branch's pool of a
+quarter of the limit (D3701) and the main line's alike. The budget
+counted the pool, the caches and the work areas, but no connection, so
+nothing held the connections to what the limit left.
+
+What a connection takes was measured with 256 clients of a server
+program on a hosted Linux runner, each logged in, then each running a
+few keyed reads. Logged in and idle, each took 231 KiB of the process's
+resident memory with the system's allocator and 237 KiB with jemalloc,
+its session, its buffers and its task. Once its thread ran, each took
+200 to 320 KiB more, the thread's stack and allocator cache and the few
+copies of pages such reads keep. The rest of what a busy connection
+takes is its thread's copies of the pages it reads, of 256 inner nodes
+(D502) and 128 leaves (D858), up to 3 MiB of pages of 8 KiB, which
+longer runs of 256 clients filled. So a connection's fixed part is
+small and its elastic part large.
+
+The published work on memory under contention divides memory among
+classes of work, shrinks what each may hold before it turns work away,
+and admits work only as its least memory is there. Brown, Carey and
+Livny ("Managing Memory to Meet Multiclass Workload Response Time
+Goals", VLDB 1993) allot memory to each class of a workload and move it
+between classes as their goals ask. Mehta and DeWitt ("Dynamic Memory
+Allocation for Multiple-Query Workloads", VLDB 1993) admit a query only
+when its least memory is free. Davison and Graefe ("Memory-Contention
+Responsive Hash Joins", VLDB 1994, and "Dynamic Resource Brokering for
+Multi-User Query Execution", SIGMOD 1995) have operators take memory
+from a broker above their least and give it back under contention.
+Turborel's budget is that broker for its pools and work areas (D38,
+D3701). The connections are now a class of their own in it, with a
+least and an elastic share (`memory/limit/connections.rs`).
+
+A connection's floor, `FLOOR_BYTES`, 512 KiB, the measured fixed part
+rounded up, is reserved of the budget of the database it logs in to as
+`connection`, once its user is authenticated and before Ready, and held
+while it lasts (`Database::admit`, `native.rs`). The copies are the
+elastic share. Every thread may keep the same number of copies, a third
+of them leaves, set process-wide, and a thread keeping more drops the
+rest at its next read (`engine/tree/leaves.rs`, `inner.rs`). The copies
+of a database's connections are one reservation, `connections' copies`,
+of that number of 8 KiB pages for each connection. As each connection
+logs in or ends, the number is sized again to what the budget leaves
+beside its other reservations and a sixth of it kept for work areas, at
+most 384. A thread serves any database, so every thread keeps the least
+number any database's connections may.
+
+A login whose floor does not fit takes the copies' room first. If it
+still does not fit, the buffer pool gives way. The pool is held beside
+the floors and 32 copies of each connection counted in and a sixth of
+the budget, down to a sixteenth of the budget, and it is resized then.
+It grows back as the connections leave, before their copies are sized
+again. Only a floor that does not fit after both is refused (SQLSTATE
+08004), as a login past SERVER.MAX_CONNECTIONS is, its message naming
+the memory, counted in SERVER's REFUSED and REFUSED_OVER_MEMORY, and
+told as the warning `connections_over_memory` at most once a minute. As
+the copies fall, the program's allocator is asked to give back what it
+freed (D2964). A statement's work areas stay governed by the budget as
+before, so a connection's memory and its statements' are both within the
+budget, and the budget within three quarters of the limit.
+
+SERVER.MAX_CONNECTIONS keeps its default of 100 under every limit. A
+default derived of the memory was considered, and lost, since the
+benches and the suite run 256 clients near the defaults and a lower
+default would refuse them where memory alone now holds them. Under 512
+MiB, 256 connections log in with the pool at its 128 MiB and some 8 to
+32 copies a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
+the bytes of the floors and copies, and COPIES_PER_THREAD.
+
+A thread idle since the copies fell keeps its copies until its next
+read, so the process may hold more than the budget counts for that
+while. Making each idle thread drop them at once would need a message
+to every connection's thread, and was left, as an idle connection's
+copies are freed by its first read.
+
+A unit test sizes the pool beside the connections and the copies of the
+room left (`memory/limit/tests.rs`). Another admits logins to a budget of
+12 MiB with a pool of 6, finds the copies shrink, the pool asked to give
+way once they are gone, a login refused once the floors fill the budget,
+and the pool and copies grow back as connections leave. A test of the
+server under a limit of 512 MiB logs 256 connections in, none refused,
+the pool kept and the copies shrunk. One under 128 MiB finds the copies
+shrink, then the pool give way, then a login refused, counted and told,
+and the copies and pool grow back as connections end
+(`server/test/memory_limit.rs`).
+
+#### D3911. A commit of a shadowed file reads its runs from the side file together before it writes them, so past FILES.MAX_OPEN each file opens once for every 4 MiB
+
+A database past FILES.MAX_OPEN closes a file, syncing it if it was
+written, to open another (D56). Its close at a bound of one, measured by
+counting opens, opened its files 57 times where it opened them once with
+no bound. D3703 had sorted the buffer pool's flush by file, but the
+checkpoint's commit of the shadowed data file (D811) copied each run of
+granules, 64 KiB at most, from the side file into the file in turn, a
+read of the one and a write of the other, so at a bound of one each run
+closed and synced the file and opened the side file again. A server's
+stop at FILES.MAX_OPEN of 1 took minutes.
+
+A commit now reads its runs from the side file together, up to 4 MiB,
+64 runs, and then writes them into the file together (`disk/shadow/
+gather.rs`). Each file is opened once for every 4 MiB a commit copies,
+whatever the bound, the file synced once for each. 4 MiB is a millisecond
+or two of one open and one sync against its write, and it is the memory
+a commit holds beside its batch. The flush of the pool, sorted by file,
+and the commit of each batch are then the only work of a close that
+writes, each opening its files a few times. Batching the I/O of each file
+together is the grouping the I/O scheduling literature recommends for a
+small set of open files, as an operating system's write-back clusters a
+file's pages before it moves to the next.
+
+The integration test writes four keyed and indexed tables, closes the
+database at FILES.MAX_OPEN 1 and with no bound, counting the opens of
+its files as it closes, and finds the bounded close open each file no
+more than twice beyond the unbounded one (`file_manager.rs`). It opened
+57 against 1 before.
+
 ## 2. Project layout
 
 ```

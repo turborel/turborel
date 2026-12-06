@@ -31,7 +31,7 @@ use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
 use crate::memory::{
-    CONNECTION_CHARGE, Claim, Connected, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, connections_of,
+    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes, applied,
     defaults_of, pool_beside,
 };
 use crate::settings::{
@@ -62,20 +62,19 @@ impl State {
         (pool_beside(limit, held.budget, held.pool, self.connections_counted()), held.cache)
     }
 
-    /// The connections a server's limit of them allows, set or by default,
-    /// whose charges the pool is held beside, none if no server named it
-    /// (RULES.md D3910).
+    /// The connections of a server counted in, whose floors and least
+    /// copies the pool is held beside (RULES.md D3910).
     fn connections_counted(&self) -> usize {
-        let connected = self.memory.connected();
-        connected.and_then(|c| self.settings.known(&c.setting).ok()).map_or(0, |key| self.settings.count(key))
+        self.memory.connections()
     }
 
     /// The limit followed and what is sized of it now (RULES.md D2963).
     pub(crate) fn memory_shown(&self) -> MemoryShown {
         let memory = &self.memory;
         let (budget, reserved, grace) = (memory.limit(), memory.reserved(), memory.grace());
-        let connections = memory.reserved_for(CONNECTION_CHARGE);
-        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool, connections }
+        let connections = memory.reserved_for(CONNECTION_CHARGE).saturating_add(memory.reserved_for(COPIES_CHARGE));
+        let (pool, copies) = (self.memory_sizes().pool, memory.copies());
+        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool, connections, copies }
     }
 
     /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES,
@@ -90,12 +89,7 @@ impl State {
     ///
     /// As `Settings::set_default`.
     pub(in crate::db) fn follow_defaults(&mut self) -> Result<()> {
-        let limit = self.memory.followed().limit;
-        if let Some(connected) = self.memory.connected() {
-            let key = self.settings.known(&connected.setting)?;
-            self.settings.set_default(key, &whole(connections_of(limit, connected.most)))?;
-        }
-        let defaults = defaults_of(limit);
+        let defaults = defaults_of(self.memory.followed().limit);
         self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
         self.settings.set_default(POOL_BYTES, &whole(defaults.pool))?;
         self.settings.set_default(STORAGE_CACHE_BYTES, &whole(defaults.cache))?;
@@ -146,21 +140,43 @@ impl Database {
         self.apply_settings()
     }
 
-    /// \[DESIGN\] Has the default of the whole-number setting `setting`,
-    /// a server's limit of connections whose default under no memory limit
-    /// is `most`, follow the memory limit from now on, and the pool held
-    /// beside the charges of the connections it allows, each
-    /// `CONNECTION_BYTES` (RULES.md D3910).
+    /// \[DESIGN\] Admits a server's connection, its floor reserved of the
+    /// budget, the copies of every connection's thread and then the pool
+    /// giving way to it first (RULES.md D3910). Memory is given back once
+    /// the copies fell.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is closed; as applying the settings
-    /// fails, or if no setting of the name is declared.
-    pub fn follow_connections(&self, setting: &str, most: usize) -> Result<()> {
+    /// SQLCODE -910 if the database is closed; -918 if the floor does not
+    /// fit after the copies and the pool gave way.
+    pub fn admit(&self) -> Result<Admitted> {
+        let budget = Arc::clone(&self.snapshot()?.memory);
+        let pool_gives = || {
+            // A failure leaves the floor refused.
+            let _held = self.hold_pool();
+        };
+        let (floor, fell) = self.background().follow.admission.admit(&budget, &pool_gives)?;
+        if fell {
+            self.give_back();
+        }
+        Ok(Admitted { floor: Some(floor), db: self.clone() })
+    }
+
+    /// \[DESIGN\] Sizes the buffer pools as the settings and the
+    /// connections counted in now hold them (RULES.md D2521, D3910).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; -918 if the budget refuses
+    /// a growth, which leaves the pools as they were.
+    fn hold_pool(&self) -> Result<()> {
         let st = self.snapshot()?;
-        st.memory.connect(Connected { setting: setting.to_owned(), most });
-        self.change(State::follow_defaults)?;
-        self.apply_settings()
+        let pool = st.memory_sizes().pool;
+        st.pages.resize(pool)?;
+        if let Some((data, _)) = st.rekey.data() {
+            data.resize(pool)?;
+        }
+        Ok(())
     }
 
     /// \[DESIGN\] The memory limit followed and what is sized of it now
@@ -416,4 +432,28 @@ pub mod hook {
 /// The value of the whole number `n`.
 fn whole(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
+}
+
+/// \[DESIGN\] A connection admitted, its floor held until it is dropped
+/// (`Database::admit`, RULES.md D3910). The copies of the connections left
+/// are sized again as it is.
+pub struct Admitted {
+    floor: Option<Reservation>,
+    db: Database,
+}
+
+impl Admitted {
+    /// The bytes of its floor.
+    pub fn bytes(&self) -> usize {
+        self.floor.as_ref().map_or(0, Reservation::bytes)
+    }
+}
+
+impl Drop for Admitted {
+    fn drop(&mut self) {
+        drop(self.floor.take());
+        if let Ok(st) = self.db.snapshot() {
+            self.db.background().follow.admission.leave(&st.memory);
+        }
+    }
 }

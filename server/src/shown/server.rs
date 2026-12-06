@@ -50,11 +50,13 @@
 //! SERVER.OPEN_FILES_LIMIT (RULES.md D3708). It is null for no limit, and
 //! where the system bounds no files by such a limit, as Windows.
 //!
-//! \[DESIGN\] MAX_CONNECTIONS is SERVER.MAX_CONNECTIONS as set, or by
-//! default as the memory limit allows (RULES.md D3910). CONNECTIONS_CHARGED
+//! \[DESIGN\] MAX_CONNECTIONS is SERVER.MAX_CONNECTIONS. CONNECTIONS_CHARGED
 //! is the bytes the connections logged in to the database hold of its
-//! budget, each charged its footprint, and REFUSED_OVER_MEMORY the logins
-//! refused as the budget could not hold another, counted in REFUSED too.
+//! budget, their floors and their threads' copies of pages (RULES.md D3910).
+//! COPIES_PER_THREAD is the copies each thread may keep now, fewer as the
+//! connections' memory runs short. REFUSED_OVER_MEMORY counts the logins
+//! refused as the budget could not hold another floor even then, counted in
+//! REFUSED too.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -152,7 +154,7 @@ impl SystemTable for Server {
         // [DESIGN] The process's limit of open files (RULES.md D3708).
         columns.push(counted_or_null("OPEN_FILES_LIMIT"));
         // [DESIGN] The connections' memory (RULES.md D3910).
-        columns.extend([counted("MAX_CONNECTIONS"), counted("CONNECTIONS_CHARGED"), counted("REFUSED_OVER_MEMORY")]);
+        columns.extend(["MAX_CONNECTIONS", "CONNECTIONS_CHARGED", "COPIES_PER_THREAD", "REFUSED_OVER_MEMORY"].map(counted));
         columns
     }
 
@@ -204,7 +206,7 @@ impl SystemTable for Server {
         row.push(or_null(self.2.cpu_micros()));
         row.push(or_null(turborel_os::open_files().ok().and_then(|limits| limits.soft.finite())));
         let most = seen.state.settings().known(MAX_CONNECTIONS).map_or(0, |key| seen.state.settings().count(key));
-        row.extend([bytes(most), bytes(memory.connections), read(&shown.over_memory)]);
+        row.extend([bytes(most), bytes(memory.connections), bytes(memory.copies), read(&shown.over_memory)]);
         Ok(vec![row])
     }
 }

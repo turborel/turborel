@@ -124,6 +124,7 @@ pub use files::opened_stamped;
 pub use linked::{cut_next_run, scramble_before_replay};
 #[cfg(feature = "test-hooks")]
 pub use settings::memory::hook as memory_hook;
+pub use settings::memory::Admitted;
 mod lobs;
 mod log_sync;
 mod long_texts;

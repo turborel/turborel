@@ -423,9 +423,10 @@ summed as SERVER is read, so no statement waits on another to count.
 | CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
 | CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
 | OPEN_FILES_LIMIT | the soft limit of open files the server's process holds, read as the row is, as the server took it by SERVER.OPEN_FILES_LIMIT, or NULL for none and where the system has no such limit ([Open files](03-databases.md#open-files)) |
-| MAX_CONNECTIONS | SERVER.MAX_CONNECTIONS as set, or by default as the memory limit allows ([Connections and memory](04-settings.md#connections-and-memory)) |
-| CONNECTIONS_CHARGED | the bytes the connections logged in to the database hold of its budget, each charged its footprint as it logs in |
-| REFUSED_OVER_MEMORY | the logins refused as the budget could not hold another connection, counted in REFUSED too |
+| MAX_CONNECTIONS | SERVER.MAX_CONNECTIONS |
+| CONNECTIONS_CHARGED | the bytes the connections logged in to the database hold of its budget, their floors and their threads' copies of pages ([Connections and memory](04-settings.md#connections-and-memory)) |
+| COPIES_PER_THREAD | the copies of pages each connection's thread may keep now, 384 at most, fewer as the connections' memory runs short |
+| REFUSED_OVER_MEMORY | the logins refused as the budget could not hold another connection's floor once the copies and the pool gave way, counted in REFUSED too |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
