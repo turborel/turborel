@@ -79,8 +79,8 @@ impl Session {
     /// its staged definitions made or gave new storage, whose rows they
     /// carry (RULES.md D3780).
     pub(in crate::db) fn wrote_rows(&self, st: &Arc<State>, tx: &Txn) -> bool {
-        let staged = self.inner.borrow().staged.is_some();
-        let seen = if staged { self.definitions(Arc::clone(st)).ok() } else { None };
+        let defining = self.inner.borrow().staged.is_some();
+        let seen = if defining { self.definitions(Arc::clone(st)).ok() } else { None };
         tx.written_tables().iter().any(|t| match (st.catalog.table(t), seen.as_ref().map_or(st.catalog.table(t), |s| s.catalog.table(t))) {
             (Some(published), Some(staged)) => published.generation == staged.generation,
             (Some(_), None) => true,
