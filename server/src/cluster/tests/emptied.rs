@@ -143,6 +143,12 @@ fn seed_settings_shown(db: &Database) -> Vec<String> {
     rows(&db.session("OWNER"), sql).unwrap()
 }
 
+/// Whether `db` comes to show its seed settings empty and `told` to end
+/// with their emptying told, which follows it.
+fn emptied(db: &Database, told: &Told) -> bool {
+    eventually(|| seed_settings_shown(db).is_empty() && told.now().last().is_some_and(|last| last.starts_with("emptied")))
+}
+
 /// The rows of T in range `range` of `pages`, or none if it holds no T.
 fn keys(pages: &PageNode, range: u64) -> Option<Vec<String>> {
     rows(&pages.database(range)?.session("APP"), "SELECT K FROM T ORDER BY K").ok()
@@ -166,7 +172,7 @@ fn added_after_a_seed(name: &str, closed: bool, first: u64) {
     std::thread::sleep(TICK.saturating_mul(10));
     assert_eq!(seed_settings_shown(&db), ["CLUSTER.SEED_ARCHIVE", "CLUSTER.SEED_BACKUP"], "kept while range {two} is seeded");
     seed_held::release(two);
-    assert!(eventually(|| seed_settings_shown(&db).is_empty()), "emptied once both are seeded");
+    assert!(emptied(&db, &told), "emptied once both are seeded: {:?}", told.now());
     assert_eq!(keys(&pages, one).unwrap(), ALL, "range {one} seeded");
     assert_eq!(keys(&pages, two).unwrap(), ALL, "range {two} seeded");
     let mut seeded = told.now();
@@ -193,7 +199,7 @@ fn seeded_again(c: &Cluster, (db, pages, told): (&Database, &PageNode, &Told), f
     }
     let named: Vec<String> = (first..=four).map(|range| range.to_string()).collect();
     db.set_setting(RANGES, &Value::Char(named.join(",").into())).unwrap();
-    assert!(eventually(|| seed_settings_shown(db).is_empty()), "emptied again: {:?}", told.now());
+    assert!(emptied(db, told) && eventually(|| told.now().len() == 5), "emptied again: {:?}", told.now());
     assert_eq!(keys(pages, four).unwrap(), ALL, "set again, the seed seeds range {four}");
     assert_eq!(told.now()[3..], [format!("restored {four}"), format!("emptied [{four}]")]);
 }
@@ -233,7 +239,7 @@ fn started_again_after_a_seed(name: &str, closed: bool, first: u64) {
     let c = Cluster::new(name, closed);
     let (db, told) = (c.page_db(&one.to_string()), Told::default());
     let pages = c.pages(&db, &told);
-    assert!(eventually(|| seed_settings_shown(&db).is_empty()), "emptied: {:?}", told.now());
+    assert!(emptied(&db, &told), "emptied: {:?}", told.now());
     assert_eq!(told.now(), [format!("restored {one}"), format!("emptied [{one}]")]);
     pages.stop();
     drop(pages);
@@ -297,7 +303,7 @@ fn crashed_while_seeding(name: &str, closed: bool, range: u64) {
     std::thread::sleep(TICK.saturating_mul(10));
     assert_eq!(seed_settings_shown(&again), ["CLUSTER.SEED_ARCHIVE", "CLUSTER.SEED_BACKUP"], "kept while seeded anew");
     seed_held::release(range);
-    assert!(eventually(|| seed_settings_shown(&again).is_empty()), "emptied: {:?}", heard.now());
+    assert!(emptied(&again, &heard), "emptied: {:?}", heard.now());
     assert_eq!(keys(&restarted, range).unwrap(), ALL, "every row, once");
     assert_eq!(heard.now(), ["undone".to_owned(), format!("restored {range}"), format!("emptied [{range}]")]);
     restarted.stop();
