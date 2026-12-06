@@ -127,6 +127,11 @@ impl FileSystem for MeasuredFileSystem {
         self.inner.lock(path)
     }
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
+        if std::env::var_os("TRACE_OPENS").is_some() {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let frames: Vec<&str> = bt.lines().filter(|l| l.contains("turborel::") && !l.contains("measured")).take(14).map(str::trim).collect();
+            eprintln!("OPEN {} <- {}", path.display(), frames.join(" < "));
+        }
         let file = self.stats.record(self.inner.open(path, mode), |s, _| add(&s.opens, 1))?;
         Ok(Box::new(MeasuredFile { inner: file, stats: Arc::clone(&self.stats) }))
     }

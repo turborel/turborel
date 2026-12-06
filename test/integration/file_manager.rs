@@ -267,7 +267,9 @@ fn opens_closing(dir: &std::path::Path, limit: i128) -> (u64, usize) {
     owner.commit().unwrap();
     drop((a, owner));
     let before = stats.snapshot();
+    eprintln!("CLOSING {limit}");
     db.close().unwrap();
+    eprintln!("CLOSED {limit}");
     (stats.snapshot().since(&before).opens, files)
 }
 
