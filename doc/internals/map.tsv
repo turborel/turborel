@@ -571,7 +571,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	064b79fa70a16ee0	
+09-storage	chapter	-	36c1ccf1fb0524e5	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	f06ae8524f8b0bbe	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -657,10 +657,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
-09-storage	tree	src/disk/shadow	22bc21c025072e48	
+09-storage	tree	src/disk/shadow	14ce52cca965d856	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	412370d578751213	
+10-runtime	chapter	-	155d92259e58fd7f	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -704,7 +704,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3709	09a4468723234de6	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D3910	c3d13e8eba428b7b	
-10-runtime	decision	D3912	6008a16fcca8d0d8	
+10-runtime	decision	D3912	1ed7aa0cfab0cecf	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -719,7 +719,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	5d06c18cf3320aaa	
+10-runtime	item	src/memory.rs#MemoryBudget	59887472bc0c0c13	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
