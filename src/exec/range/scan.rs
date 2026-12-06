@@ -217,7 +217,10 @@ impl Reading<'_> {
             return Ok(placed_in(wide, &scan.shape.columns, decode_key(entry.key, entry.types)?));
         }
         listed.clear();
-        if !self.storage.get_listed(self.tx, entry.row, &scan.fetched, (near, listed))? {
+        let seen = self.storage.get_listed(self.tx, entry.row, &scan.fetched, (near, listed))?;
+        // A hint the read found stale is mended (RULES.md D3870).
+        self.index.mend_hint_encoded(entry.key, entry.row);
+        if !seen {
             // A row gone for every reader has its entry taken back
             // (RULES.md D837), its key decoded only then.
             if let Some(gone) = near.gone.take() {

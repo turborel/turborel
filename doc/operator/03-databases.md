@@ -508,6 +508,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
 | `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
 | `turborel-fence` | looking whether a newer opener claimed the database's directory in its store, each STORAGE.FENCE_CHECK_MS ([Files in a store](12-stores.md#files-in-a-store)) |
+| `turborel-journal` | bringing the store up to the journal that acknowledges the database's commits, each STORAGE.JOURNAL_FLUSH_MS and once the journal holds STORAGE.JOURNAL_BYTES past it ([A journal for commits](12-stores.md#a-journal-for-commits)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in
