@@ -402,6 +402,50 @@ SELECT COUNT(*) FROM NEW_ORDER WHERE W = 1 AND D = 1 AND O < (SELECT NEXT_O FROM
 EXPLAIN SELECT COUNT(*) FROM NEW_ORDER WHERE W = 1 AND D = 1 AND O < (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) AND O >= (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) - 20;
 ```
 
+```
+OK
+OK
+
+----------------------
+                   20
+(1 row)
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter NEW_ORDER.W = 1 AND NEW_ORDER.D = 1 AND NEW_ORDER.O < (<subquery>).1 AND NEW_ORDER.O >= ((<subquery>).1 - 20)
+       Scan ANN.NEW_ORDER
+       Subquery
+         Project DISTRICT.NEXT_O
+           Filter DISTRICT.W = 1 AND DISTRICT.D = 1
+             Scan ANN.DISTRICT
+       Subquery
+         Project DISTRICT.NEXT_O
+           Filter DISTRICT.W = 1 AND DISTRICT.D = 1
+             Scan ANN.DISTRICT
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter NEW_ORDER.W = 1 AND NEW_ORDER.D = 1 AND NEW_ORDER.O < (<subquery>).1 AND NEW_ORDER.O >= ((<subquery>).1 - 20)
+       Scan ANN.NEW_ORDER
+       Subquery
+         Project DISTRICT.NEXT_O
+           Filter DISTRICT.W = 1 AND DISTRICT.D = 1
+             Scan ANN.DISTRICT
+       Subquery
+         Project DISTRICT.NEXT_O
+           Filter DISTRICT.W = 1 AND DISTRICT.D = 1
+             Scan ANN.DISTRICT
+ -- physical:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     IndexOnlyScan ANN.NEW_ORDER using ANN.NEW_ORDER.UNIQUE1 [btree]: NEW_ORDER.W = 1 AND NEW_ORDER.D = 1 AND NEW_ORDER.O < (<subquery>).1 AND NEW_ORDER.O >= ((<subquery>).1 - 20)  (est. rows=0, cost=69.4)
+ -- plan id: 15b731ab04fc8699
+(32 rows)
+```
+
 A query whose select list is MIN and MAX alone, with no GROUP BY, needs
 the values of the columns those functions read, not how often a join
 repeats them. Once its joins are ordered, each join of a table nothing
