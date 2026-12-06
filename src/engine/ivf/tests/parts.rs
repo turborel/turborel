@@ -134,9 +134,9 @@ fn the_parts_merged_are_the_serial_search() {
         assert_eq!(in_rounds(&ivf, q, (10, probes, 1)), Some((alone.clone(), 1)), "query {n}");
         assert_eq!(round(&ivf, q, (10, probes, 1), &cuts), round(&copy, q, (10, probes, 1), &cuts), "the copy's round, query {n}");
         let ranged = alone.last().map_or(0.0, |(d, _)| *d);
-        let within = ivf.range(q, ranged, Search { probes: Some(probes), ..Search::default() }).unwrap();
+        let within = ivf.range(q, (ranged, Reach::All), Search { probes: Some(probes), ..Search::default() }).unwrap();
         for most in 2..=5 {
-            let runs = ivf.part_cuts(q, (Wanted::Within(ranged), Some(probes)), most).unwrap().unwrap();
+            let runs = ivf.part_cuts(q, (Wanted::Within(ranged, Reach::All), Some(probes)), most).unwrap().unwrap();
             assert_eq!(runs.len(), most.checked_sub(1).unwrap(), "query {n}, {most} parts");
             assert!(runs.windows(2).all(|pair| pair[0] < pair[1]), "the cuts ascend, query {n}");
             let inside = parts(&ivf, q, (ranged, probes), &runs);
@@ -174,9 +174,9 @@ fn rounds_widen_as_the_serial_search_does() {
         Widened::Stop { lists, wanted: 10, kept: 10 },
         "refusing all reads every list"
     );
-    let cuts = ivf.part_cuts(q, (Wanted::Within(0.5), Some(6)), 3).unwrap().unwrap();
+    let cuts = ivf.part_cuts(q, (Wanted::Within(0.5, Reach::All), Some(6)), 3).unwrap().unwrap();
     let mut keep = taking(2);
-    let alone = ivf.range(q, 0.5, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }).unwrap();
+    let alone = ivf.range(q, (0.5, Reach::All), Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }).unwrap();
     let inside: Vec<_> = (0..3)
         .map(|n| {
             let mut kept_by = taking(2);
@@ -199,7 +199,7 @@ fn a_search_is_cut_only_into_two_parts_or_more() {
     let (ivf, _) = pair(&flat, dims, None, true);
     let q = &flat[..dims];
     let near = Wanted::Nearest(10);
-    assert_eq!(ivf.part_cuts(q, (Wanted::Within(0.5), Some(6)), 1).unwrap(), None, "one part");
+    assert_eq!(ivf.part_cuts(q, (Wanted::Within(0.5, Reach::All), Some(6)), 1).unwrap(), None, "one part");
     assert_eq!(ivf.part_cuts(q, (near, Some(1)), 4).unwrap(), None, "one list probed");
     assert_eq!(ivf.part_cuts(q, (near, Some(3)), 8).unwrap().map(|c| c.len()), Some(3), "a part a list");
     let budget = MemoryBudget::new(usize::MAX);
@@ -353,7 +353,7 @@ fn a_round_part_is_one_list() {
     let flat = clustered(3_000, dims, 20, 101);
     let (ivf, _) = pair(&flat, dims, None, true);
     let q = &flat[..dims];
-    let within = ivf.part_cuts(q, (Wanted::Within(0.5), Some(6)), 2).unwrap().unwrap();
+    let within = ivf.part_cuts(q, (Wanted::Within(0.5, Reach::All), Some(6)), 2).unwrap().unwrap();
     assert_eq!(round(&ivf, q, (10, 6, 1), &within).first().cloned().flatten(), None, "a part of three lists");
     let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(6)), 2).unwrap().unwrap();
     let parts = round(&ivf, q, (10, 6, 1), &cuts);
@@ -381,7 +381,7 @@ fn a_copy_of_another_fingerprint_declines_the_parts() {
     }
     let q = &flat[..dims];
     let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(6)), 3).unwrap().unwrap();
-    let within = ivf.part_cuts(q, (Wanted::Within(0.5), Some(6)), 3).unwrap().unwrap();
+    let within = ivf.part_cuts(q, (Wanted::Within(0.5, Reach::All), Some(6)), 3).unwrap().unwrap();
     assert!(round(&behind, q, (10, 6, 1), &cuts).iter().all(Option::is_none), "behind");
     assert!(parts(&behind, q, (0.5, 6), &within).iter().all(Option::is_none), "behind, within a radius");
     assert!(round(&copy, q, (10, 6, 1), &cuts).iter().all(Option::is_some), "caught up");

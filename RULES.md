@@ -1568,7 +1568,7 @@ as the core of its verification approach (§8).
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
-| D3930 | An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured |
+| D3930 | An IVF range search reads every list its covering radii leave open by a metric, and at least one list in eight by any other, and the probes an index measures count the entries deleted since |
 | D3931 | A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds |
 | D3932 | A filtered DiskANN search doubles its list for as many rounds as reach every node |
 | D3933 | DiskANN's row map tries two hashes for one row's vectors |
@@ -1582,6 +1582,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3963 | An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
@@ -6461,16 +6462,20 @@ worked out once, as an insert's search always does.
 #### D98. An IVF index writes its lists through, its centroids and directory held in budgeted memory
 
 Lists are pages written through as each change is made
-(`engine/ivf.rs`). Only the centroids, the lists' directory and a map of
-entries are in memory reserved from the budget (D38). A checkpoint writes
+(`engine/ivf.rs`). Only the centroids, each list's covering radius
+(D3930), the lists' directory and a map of entries are in memory
+reserved from the budget (D38). A checkpoint writes
 the directory's records, then syncs.
 
 - IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
   (16) [vector implementation standard §10.4].
-- IVF.PROBES 0 scans one list in `AUTO_PROBE_SHARE` (8)
-  (D3930, `engine/ivf/query.rs`).
-- IVF takes DOT, since it is not a graph, and no property of a metric is
-  checked for it.
+- IVF.PROBES 0 leaves the index its TARGET_ACCURACY, so a search scans
+  the fewest lists the index measured to meet it (D1580). Within a
+  radius it reads every list its covering radius leaves open by a
+  metric, and by DOT at least one list in `AUTO_PROBE_SHARE` (8) (D3930,
+  `engine/ivf/covered.rs`, `index/ivf.rs`).
+- IVF takes DOT, since it is not a graph. A metric's properties decide
+  only whether its covering radii bound a range search (D3930).
 
 After its row, count and hash, an entry keeps the squared norm of the
 vector that a scan reads, its code's decoded values if it is coded. A
@@ -47522,41 +47527,104 @@ and another the option parsed and its wrong values refused
 refused years of 0 and makes no file (`turboreld`'s
 `test/subcommands.rs`).
 
-#### D3930. An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured
+#### D3930. An IVF range search reads every list its covering radii leave open by a metric, and at least one list in eight by any other, and the probes an index measures count the entries deleted since
 
-An IVF index whose NPROBE is 0 and that is searched with no accuracy of
-its own or the query's scans one list in eight (`AUTO_PROBE_SHARE` in
-`engine/ivf/query.rs`). A share of the lists fixed ahead meets an
-accuracy on some data and misses it on other, as D1580 found when it
-made the index measure, as it trains, the probes each accuracy needs to
-find the ten nearest rows. So the fallback was made the count measured
-for the default TARGET_ACCURACY, and the tests of the index then
-checked it against brute force.
+The audit of guessed values found `AUTO_PROBE_SHARE` in
+`engine/ivf/query.rs`, the one list in eight an IVF index of no NPROBE
+scans, a share of the lists fixed ahead. Such a share meets an accuracy
+on some data and misses it on other, as D1580 found when it made the
+index measure, as it trains, the probes each accuracy needs to find the
+ten nearest rows.
 
-It held for a search of the nearest rows. It did not hold for a range
-search, which probes the same count for every row its radius holds. A
-radius about a point of a cluster holds many more rows than ten, spread
-over more of the cluster's lists, so the count that finds nine in ten of
-the ten nearest found fewer than nine in ten of the rows within the
-radius. The table measures the ten nearest and no range, as the radius
-and the rows it holds are the query's, not the index's. So the share
-stays the fallback, and a search asking an accuracy probes what was
-measured for it.
+A search through an index never reaches that share for the nearest
+rows. While NPROBE is 0 the index keeps its TARGET_ACCURACY, 90 unless
+set (`index/vector/options.rs`), and a search of no count or accuracy of
+its own aims at it (`index/vector/ask.rs`), so it probes the count
+measured for it. Taking that count in the engine too was built and
+measured on the in-repo vector bench at the index's default, in runs
+ordered A B B A, and probed the same lists as before at the same
+recall. It changed nothing a query reaches and was dropped. The share
+stays the count of the engine's own callers that ask none.
 
-The same test showed a second fault, which is fixed. The table is
-measured on lists of live entries alone, as training writes them, and a
-deleted entry stays in its list until maintenance writes the lists anew
-past a fifth of them dead (R10.10). With three rows in ten deleted, the
-count measured for an accuracy then found fewer than nine in ten of the
-live nearest rows. A list gives `live` live entries of every
-`live + dead` it holds, so a search reads as many live entries as were
-measured by probing that many times more lists, rounded up
-(`calibrate::thinned`), and at most every list. A unit test deletes
-three rows in ten and checks the count is the measured one so scaled,
-that a search of it finds nine in ten of the live nearest rows, and
-that once maintenance writes the lists anew the count is the one
-measured again (`engine/ivf/tests/calibrated.rs`). The mutation that
-drops the deleted entries from the count fails it.
+A search within a radius took the same count, and that is wrong. A
+radius about a point of a cluster may hold many more rows than ten,
+spread over more of the cluster's lists, so the count that finds nine in
+ten of the ten nearest found fewer than nine in ten of the rows within
+the radius. The table measures the ten nearest and no range, as the
+radius and the rows it holds are the query's, not the index's.
+
+So each list keeps a covering radius, the greatest distance from its
+centroid to any entry it holds, as a metric ball tree prunes by (Uhlmann
+1991, "Satisfying general proximity/similarity queries with metric
+trees", Information Processing Letters 40(4)). An insert grows it. A
+remove leaves it, which stays a bound, and training writes the lists
+anew and measures it anew. Opening reads every list already, to map its
+entries, and measures it then, so no page holds it, the format is
+unchanged, and an index written before opens as any other
+(`engine/ivf/covered.rs`). Where the metric meets the triangle
+inequality, no entry of a list of centroid c and radius R lies nearer a
+query q than d(q, c) − R, so a search within r reads only the lists
+where d(q, c) − R ≤ r, nearest centroid first, and every row within r
+lies in one of them. EUCLIDEAN, MANHATTAN, HAMMING, JACCARD, and a
+user's metric that promises the triangle and symmetry, bound on their
+distances. EUCLIDEAN_SQUARED and COSINE bound on their square roots,
+which are EUCLIDEAN's distances and, but for a factor, those of the
+vectors taken to the unit sphere (`ball` in `index/vector/adapt.rs`).
+Each distance is first widened by its rounding, four times the n·u of a
+sum of n terms in `f32` (Higham, "Accuracy and Stability of Numerical
+Algorithms", 2002, §3.1), and COSINE's by as much again in whole units,
+as it is one less a quotient. So the bound never rules out a list where
+a rounded distance would have kept a row.
+
+A search of no probes or accuracy of its own reads every open list, and
+finds every row within the radius of the vectors the index stores. The
+index's TARGET_ACCURACY and NPROBE are of the nearest rows and do not
+narrow it. A query's own accuracy below 100 reads that share of the
+open lists, rounded up, nearest first, and its own probes at most that
+many of them (`Ask::reach` in `index/vector/ask.rs`). A search cut into
+parts ends each run at an open list, and each part reads the open lists
+of its run, so its parts' rows together are the serial search's
+(`engine/ivf/parts.rs`).
+
+DOT meets no triangle inequality, nor does a metric that promises none,
+so their lists bound nothing. A range search by one probes at least
+one list in eight, and the count measured for its accuracy where that
+is more (`IvfEngine::probed` in `index/ivf.rs`). An NPROBE set or a
+query's own count is probed as before.
+
+The table is measured on lists of live entries alone, as training
+writes them, and a deleted entry stays in its list until maintenance
+writes the lists anew past a fifth of them dead (R10.10). With three
+rows in ten deleted, a count measured for an accuracy found fewer than
+nine in ten of the live nearest rows. A list gives `live` live entries of
+every `live + dead` it holds, so a search reads as many live entries as
+were measured by probing that many times more lists, rounded up
+(`calibrate::thinned`), and at most every list.
+
+Unit tests through the index's engine, by a metric that bounds nothing,
+check that a query of the nearest rows probes the measured count and one within a radius the
+share, fewer and more on their data, the measured count where an
+accuracy asks more, and an NPROBE set by either, and that a query of no
+count finds nine in ten of the nearest rows and of the rows within a
+radius against brute force (`index/ivf/tests.rs`). Another deletes three
+rows in ten and checks the count is the measured one so scaled, that a
+search of it finds nine in ten of the live nearest rows, and that once
+maintenance writes the lists anew the count is the one measured again
+(`engine/ivf/tests/calibrated.rs`). The mutations that give a range the
+measured count alone, or drop the deleted entries from the count, fail
+them.
+
+The tests of covering radii (`engine/ivf/tests/covered.rs`) check, by
+EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN and COSINE, that a search within
+radii holding one row, ten and two hundred, about points of the clusters
+and far from them, finds exactly the rows brute force finds and reads
+fewer lists than all. They check it still does once three rows in ten
+are deleted and rows are inserted past their lists' radii, opened again,
+trained again, and opened again. They check that an accuracy of 50 or
+90 finds at least that share of the rows within, and that the bound
+rules a list out only past the triangle, widened by rounding. The
+mutation that drops the covering radius from the bound fails them. A
+unit test of `Ask::reach` checks which asks read every open list.
 
 #### D3931. A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds
 
@@ -48159,6 +48227,36 @@ member runs again, rejoins and holds every transaction told committed
 away, commit the capture before the image, commit an undecided batch,
 open the files told no image or forget an image not recorded are each
 caught.
+
+#### D3963. An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own
+
+An index join (`exec/join/indexed.rs`) looked for a cancel as each probe
+began, and then wrapped the probe's entries in the iterator that looks
+before and after each entry is read (D44). So every probe made one more
+boxed iterator and took one more reference to the stop, and every entry
+cost two looks, each an atomic count and several loads. A join of short
+probes, a key found once or a handful of times, pays this for every row
+of its outer side. Profiles of OLTP transactions that join by index put
+a few percent of the server's time in that wrapper alone.
+
+Now the join counts the entries its probes read and looks at the stop
+once that count reaches `LOOK_EVERY`, and as each probe begins, which
+begins the count again. `LOOK_EVERY` is the rows of a batch
+(`storage::BATCH_ROWS`). D44 already lets a stream read by batch look
+once a batch, so a canceled join reads no more past the cancel than a
+batch stream does, and the bound on the time a cancel waits is the one
+already kept. It is derived from that bound, not chosen. The entries are
+read as before, with no iterator around them, and an entry's error still
+fails the join.
+
+A paired traversal of two indexes and the other readers that wrap their
+rows in that iterator are unchanged. Each reads many rows a call, where
+the wrapper's cost is small against the read.
+
+An integration test joins a row to a probe that finds 3,000 entries,
+through an index whose search cancels the statement as its second entry
+is read, and checks the join fails canceled having read no more than a
+batch's rows and two past them (`test/integration/cancel.rs`).
 
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
