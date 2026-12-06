@@ -1054,7 +1054,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3600	39a71ee70bee9f39	
 14-cluster	decision	D3601	baf797fc7bb2681b	the chapter cited the seeding decisions already, and only their rows were missing
-14-cluster	decision	D3602	c4adc7ee02d529d3	
+14-cluster	decision	D3602	acbc197f884ead08	D3602 and D3744 now name the drop record, which the chapter tells already
 14-cluster	decision	D3603	4f8ed40a9a091e55	
 14-cluster	decision	D3604	71962578683c674b	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3605	5d41da6741e99988	
@@ -1087,7 +1087,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3741	a10060903c98db19	
 14-cluster	decision	D3742	3023b794c3864290	
 14-cluster	decision	D3743	f1b5d615c3a12d28	
-14-cluster	decision	D3744	444e59e5019859ae	
+14-cluster	decision	D3744	9306e30233e18b76	D3602 and D3744 now name the drop record, which the chapter tells already
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	cc3d7bc6241fbbc3	
