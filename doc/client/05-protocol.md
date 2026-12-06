@@ -536,8 +536,13 @@ number from 1, names the range of a cluster the connection is for
 A compute node that writes the range serves the connection. Any other
 node of the cluster refuses it before the user is proved, with an
 Error of SQLSTATE 08T03 whose detail, tag 8, is the host and port of
-the node that writes the range, and closes the connection. A server
-that is no node of a cluster refuses it with SQLSTATE 08004. The
+the node that writes the range, and closes the connection. The client
+connects there next. The node named may in turn refuse, if a new writer
+claimed the range meanwhile, and a client follows such refusals as far
+as three times in a row, which reaches the writer through a change of
+writer of two claims, and then tries its next host, the last refusal its
+failure if none is left. A server that is no node of a cluster refuses
+it with SQLSTATE 08004. The
 attribute alone, `range` not asked, is an attribute like any other.
 
 Asking for `range` says too that the client reads the bounds a range

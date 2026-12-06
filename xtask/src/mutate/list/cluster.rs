@@ -280,6 +280,16 @@ pub const CLUSTER: [Mutation; 38] = [
         unit: &["failover::sent::tests::a_refusal_sends_a_connection_on_to_the_writer"],
     },
     Mutation {
+        name: "cluster-sends-two",
+        package: Package::Client,
+        breaks: "a connection is sent on twice at most, short of a writer that changed by two claims during one connect",
+        file: "client/src/failover/sent.rs",
+        original: "pub(crate) const SENDS: u32 = 3;",
+        replacement: "pub(crate) const SENDS: u32 = 2;",
+        integration: &[],
+        unit: &["failover::sent::tests::a_connection_is_sent_on_through_a_change_of_two_claims"],
+    },
+    Mutation {
         name: "cluster-bounds-ignored",
         package: Package::Client,
         breaks: "a range serving runs a step on a key past its bounds",
