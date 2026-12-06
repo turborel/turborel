@@ -42274,8 +42274,12 @@ status. A node running a transaction over ranges opens one link a branch
 to each other range's writer, found so, and the link is secured by the
 member TLS and taken only if the certificates at both ends bind the
 range asked (D3590) and the asker's names the compute role (D3761). A
-standby follower that takes its range claims it naming no such address,
-as its listener takes a part's links alone. It begins with a hello, TBSPAN version 1, then
+standby follower that takes its range takes its range links before it
+claims, at the hub its CLUSTER.LISTEN names, where it took a part's
+links, or listening there anew if it had none, and its claim names that
+address, so a branch opened
+after the change finds the new writer as a client does. A link begins
+with a hello, TBSPAN version 1, then
 carries the core's messages of the branch, kept alive and given up as a
 part's link is (D1515), long ones in pieces (D3304). The writer runs the
 branch in a session of its own, as the asking session's authorization

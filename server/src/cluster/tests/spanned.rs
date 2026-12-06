@@ -1,7 +1,8 @@
 //! Range links between compute nodes in one process (RULES.md D3788):
 //! the writer of range 1 opens branches on the writer of range 2 at the
 //! link address its claim tells, over TCP, and they write, read, prepare
-//! and commit there.
+//! and commit there. A standby of range 2 that takes the range takes its
+//! range links too, at the hub it takes parts at.
 
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use turborel_test_support::database::rows;
 use super::super::client::LogClient;
 use super::super::compute::ComputeNode;
 use super::super::compute::linked::Links;
+use super::super::follower::{FollowConfig, FollowerNode};
 use super::nodes::{LogNodes, TICK, compute_config, page_node};
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::replication::Spanning;
@@ -133,4 +135,47 @@ fn decided(ranges: &Spanning, two: &Database) {
     assert!(matches!(asked(&*second, &Message::Commit(time.saturating_add(16))), Message::Done(0)));
     assert!(eventually(|| two.prepared_branches().is_empty()));
     assert_eq!(rows(&two.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,11", "2,20"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788, D3743. A standby of range 2
+/// taking parts at its hub takes range 2 once its writer stops, and with
+/// it range 2's links: its claim tells its hub's address, and a branch
+/// range 1 opens there writes and commits on the standby's database.
+#[test]
+fn a_standby_that_takes_its_range_takes_its_range_links() {
+    let scratch = Scratch::new("range_links_standby");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let ports = node_ports(7);
+    let log_nodes = addresses(&ports[..3]);
+    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
+    let (pages, _page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
+    assert!(eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()), "both ranges are opened");
+    let link_of = |n: usize| format!("127.0.0.1:{}", ports[n]);
+    let (one, one_db) = linked(1, (&log_nodes, &listen, &link_of(4)), &runtime);
+    let (two, two_db) = linked(2, (&log_nodes, &listen, &link_of(5)), &runtime);
+    two_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    let standby_db = configured(&[(REPLICATION_TLS, "OFF")]);
+    let hub = listening_at(&link_of(6));
+    let follow = FollowConfig { listen: Some(hub.clone()), standby: true };
+    let standby = FollowerNode::start(&standby_db, &compute_config(2, &log_nodes, &listen), (&follow, Some(runtime.handle()))).unwrap();
+    assert!(eventually(|| standby_db.session("APP").run("SELECT COUNT(*) FROM T").is_ok()), "the standby follows range 2");
+    two.stop();
+    assert!(eventually(|| standby.epoch().is_some()), "the standby takes range 2");
+    let client = LogClient::new(2, &log_nodes, None, (TICK.saturating_mul(100), TICK));
+    assert_eq!(client.status().unwrap().link, hub, "the claim tells the standby's hub");
+    assert_eq!(standby_db.ranger().map(|r| r.own()), Some(2), "the standby's database is given its ranges");
+
+    let ranges = Spanning::new(&one_db, 1, (&log_nodes, None), (TICK.saturating_mul(100), TICK), runtime.handle()).unwrap();
+    committed(&ranges, &standby_db);
+
+    one.stop();
+    standby.stop();
+    drop(one_db.close());
+    drop(two_db.close());
+    drop(standby_db.close());
+    for (node, _) in &logs {
+        node.stop();
+    }
+    pages.stop();
 }

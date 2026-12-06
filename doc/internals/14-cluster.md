@@ -399,8 +399,9 @@ takes links whose hello is TBSPAN (`replication/spans.rs`). A link asks
 one range, which must be the writer's own and bound by the certificates
 at both ends (D3590), and the asker's certificate must name the compute
 role (D3761, `Admission::span`). A standby follower that takes its range
-claims it naming no link address, as its hub takes a part's links
-alone.
+takes its range links before it claims, at the hub where it took a
+part's links (`cluster/follower.rs`, `Links::on_hub`), and its claim
+names that address.
 
 A link carries one branch. The node running the transaction is the
 database's `Ranger` (`span/link.rs`), which keeps the node's hybrid clock

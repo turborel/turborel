@@ -322,7 +322,8 @@ impl Writer {
     /// \[EXTENSION\] Takes range `config.range` for `db`, a follower's
     /// database open over `log` and `target`, its checkpoint holding the
     /// log through `through`, and replayed through `replayed` (RULES.md
-    /// D3743). It claims the range, which fences the writer before it,
+    /// D3743), taking range links at `link` if it is not empty. It claims
+    /// the range, which fences the writer before it,
     /// replays from where it stands through its claim and is promoted, as a
     /// compute node is, with nothing opened again. A replay or promotion
     /// that fails leaves it to serve again at its next watch, as a failed
@@ -336,15 +337,15 @@ impl Writer {
         db: &Database,
         config: &ComputeConfig,
         (log, target, through): (Arc<ServiceLog>, Arc<PagesTarget>, u64),
-        (clock, replayed): (&Arc<dyn Clock>, Lsn),
+        (clock, replayed, link): (&Arc<dyn Clock>, Lsn, &str),
     ) -> Result<Arc<Writer>> {
         let writer = Arc::new(Writer::made(db, config, log, clock));
         // Made once, as the node takes the range.
         let _first = writer.pages.0.set(target);
         writer.pages.1.store(through, Ordering::Release);
-        // A follower's hub takes no range links yet, so its claim tells none
-        // (RULES.md D3788).
-        patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, (&writer.address, "")))?;
+        // Its claim tells where it takes range links, if it does (RULES.md
+        // D3788).
+        patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, (&writer.address, link)))?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
             writer.entered(Phase::Waiting);

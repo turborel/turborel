@@ -44,6 +44,7 @@ use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::client::LogClient;
 use super::clock::{Clock, wall};
+use super::compute::linked::Links;
 use super::compute::{ComputeConfig, Writer, dropped, patiently};
 use super::follow;
 use super::pages::range_path;
@@ -101,6 +102,11 @@ struct Follower {
     runtime: Option<Handle>,
     /// The writer it became, once it took the range.
     taken: OnceLock<Arc<Writer>>,
+    /// Its hub, if it takes parts, which takes its range links too once it
+    /// takes the range.
+    hub: OnceLock<Arc<Hub>>,
+    /// Its range links, once it took the range (RULES.md D3788).
+    links: Mutex<Option<Links>>,
 }
 
 /// An error of the follower's.
@@ -141,7 +147,11 @@ impl FollowerNode {
     ) -> Result<FollowerNode> {
         let follower = Arc::new(Follower::open(db, (config, follow, runtime), nodes, &wall())?);
         let hub = match (&follow.listen, runtime) {
-            (Some(listen), Some(runtime)) => Some(parts_hub(db, (listen, config.tick), &follower, runtime)?),
+            (Some(listen), Some(runtime)) => {
+                let hub = parts_hub(db, (listen, config.tick), &follower, runtime)?;
+                let _first = follower.hub.set(Arc::clone(&hub));
+                Some(hub)
+            }
             (Some(_), None) => return Err(refused("a follower taking parts needs a runtime for its hub")),
             (None, _) => None,
         };
@@ -179,6 +189,9 @@ impl FollowerNode {
         }
         if let Some(writer) = self.follower.taken.get() {
             writer.unspread();
+        }
+        if let Some(links) = self.follower.links.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            links.stop();
         }
     }
 }
@@ -245,6 +258,8 @@ impl Follower {
             holder: turborel_replication::nonce(),
             runtime: runtime.cloned(),
             taken: OnceLock::new(),
+            hub: OnceLock::new(),
+            links: Mutex::new(None),
         };
         let read = |next: Lsn| follower.client.read(next, FOLLOW_BYTES);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| follower.replay(records);
@@ -311,13 +326,21 @@ impl Follower {
         }
     }
 
-    /// Takes the range, as the module's documentation tells. A claim that
-    /// fails leaves it following, to stand by again.
+    /// Takes the range, as the module's documentation tells, its range
+    /// links taken first so its claim tells where. A claim that fails
+    /// leaves it following, to stand by again.
     fn take(&self) {
         let (log, target, through) = &self.kept;
         let kept = (Arc::clone(log), Arc::clone(target), *through);
         let replayed = Lsn(self.replayed.load(Ordering::Acquire));
-        let writer = match Writer::take_over(&self.db, &self.config, kept, (&wall(), replayed)) {
+        let link = match self.linked() {
+            Ok(link) => link,
+            Err(e) => {
+                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+                return;
+            }
+        };
+        let writer = match Writer::take_over(&self.db, &self.config, kept, (&wall(), replayed, &link)) {
             Ok(writer) => writer,
             Err(e) => {
                 self.db.tell(&turborel::diagnostics::Event::Failed(e));
@@ -331,5 +354,30 @@ impl Follower {
         }
         // Taken once, by the watch's one thread.
         let _first = self.taken.set(writer);
+    }
+
+    /// \[EXTENSION\] Takes its range links, at its hub if it takes parts,
+    /// else listening at CLUSTER.LISTEN if it names an address, and gives the address its
+    /// claim tells, empty if it takes none (RULES.md D3788). Taken once,
+    /// so a claim tried again tells the same address.
+    fn linked(&self) -> Result<String> {
+        let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(runtime) = &self.runtime else { return Ok(String::new()) };
+        let hub = self.hub.get().filter(|_| self.follow.listen.is_some());
+        let link = match (hub, &self.follow.listen) {
+            (Some(_), Some(listen)) => listen.clone(),
+            _ => self.config.link.clone(),
+        };
+        if links.is_none() && !link.is_empty() {
+            let taken = match hub {
+                Some(hub) => Links::on_hub(&self.db, &self.config, Arc::clone(hub), runtime)?,
+                None => match Links::listen(&self.db, &self.config, runtime)? {
+                    Some(taken) => taken,
+                    None => return Ok(String::new()),
+                },
+            };
+            *links = Some(taken);
+        }
+        Ok(link)
     }
 }
