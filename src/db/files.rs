@@ -81,11 +81,14 @@ use crate::index::{
 use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
 use crate::value::Value;
 
+mod found;
 mod reopened;
 #[cfg(feature = "test-hooks")]
 pub use reopened::opened_stamped;
+mod remade;
 mod reopening;
 mod running;
+pub(in crate::db) use remade::mark as mark_remade;
 use reopening::{segment_place, undo_log};
 
 const DATA: &str = "data";
@@ -259,6 +262,12 @@ impl<'a> Place<'a> {
         Place { database: image.map_or(self.database, |image| image.database), ..self }
     }
 
+    /// It, of the database `id` whose files its directory gave up, if its
+    /// mark names one, so the log it keeps names it still (RULES.md D3620).
+    fn remade(self, id: Option<[u8; DATABASE_ID_BYTES]>) -> Place<'a> {
+        Place { database: id.unwrap_or(self.database), ..self }
+    }
+
     /// It as its stores see it, its log its database's.
     fn store(&self) -> StorePlace<'_> {
         StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events).owned_by(Owner::log_of(self.database))
@@ -344,8 +353,13 @@ impl Database {
         registry.count_in(fs, dir);
         let managed: Arc<dyn FileSystem> = Arc::new(FileManager::over(Arc::clone(fs), registry));
         reopening::clear_staged(fs, dir)?;
-        self.keep_opening(FirstOpening { fs: Arc::clone(&managed), dir: dir.to_path_buf(), options: options.clone(), state })?;
-        self.open_managed(&managed, dir, options, mode)
+        self.keep_opening(FirstOpening::first(Arc::clone(&managed), dir.to_path_buf(), options.clone(), state))?;
+        let opened = self.open_managed(&managed, dir, options, mode)?;
+        // Every opening of it after is one in place (RULES.md D3620).
+        if let Some(first) = self.opening()? {
+            first.opened.store(true, std::sync::atomic::Ordering::Release);
+        }
+        Ok(opened)
     }
 
     /// `open_files`' work, through `fs`, the database's file manager, told
@@ -395,7 +409,7 @@ impl Database {
             record_if(&**fs, dir, unrecorded)?;
             let place = Place::new(fs, dir, snapshot.layout(&snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
-            return self.create_files(&place, &started, mode);
+            return self.create_files(place, &started, mode);
         };
         let image = running::as_left(fs, dir, found.last().map(|record| Image::decode(&record, &snapshot.types)).transpose()?)?;
         let recorded = |name: &str| image.as_ref().and_then(|i| i.snapshot.setting(name)).cloned();
@@ -485,67 +499,6 @@ impl Database {
             }
         }
         self.apply_settings()
-    }
-
-    /// The log at `place`, of the database's log storage, known durable
-    /// through `through`, and the bytes opening it cut.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if it finds none, though a catalog is there, as the log
-    /// is kept by another storage. The storage's errors.
-    fn log_at(&self, place: &Place<'_>, through: Lsn) -> Result<OpenedLog> {
-        let logs = self.log_storage(&place.log_options())?;
-        logs.open(&place.store().through(through))?.ok_or_else(|| {
-            api(format!(
-                "[DESIGN] {} holds a catalog, but its log storage, {}, finds no log: open it with the storage that keeps its log (`Database::set_log_storage`)",
-                place.dir.display(),
-                logs.name()
-            ))
-        })
-    }
-
-    /// The catalog store at `place`, of the database's catalog storage, if
-    /// it finds one.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if it finds none, but a database's log is there, as the
-    /// catalog is kept by another storage. The storage's errors.
-    fn catalog_at(&self, place: &StorePlace<'_>) -> Result<Option<Box<dyn CatalogStore>>> {
-        let storage = self.catalog_storage()?;
-        let found = storage.open(place)?;
-        let logs = self.log_storage(&FileLogOptions::default())?;
-        // Only looked for, because opening it would recover it.
-        if found.is_none() && logs.exists(place)? {
-            return Err(api(format!(
-                "[DESIGN] {} holds a database's log, but its catalog storage, {}, finds no catalog: open it with the storage that keeps its catalog (`Database::set_catalog_storage`)",
-                place.dir.display(),
-                storage.name()
-            )));
-        }
-        Ok(found)
-    }
-
-    /// New files for a database at `place`. Its first image records its
-    /// settings, those fixed at its creation among them.
-    fn create_files(&self, place: &Place<'_>, given: &[(String, Value)], mode: Mode) -> Result<Opened> {
-        let catalog = self.catalog_storage()?.create(&place.store())?;
-        self.attach_pager(place, Pagers::Create)?;
-        place.shadows.commit()?;
-        // [DESIGN] RULES.md D1641. Its id is recorded before its log is
-        // made, so a log is never found with no image to name whose it is.
-        let (snapshot, compact) = (Snapshot::of(&*self.snapshot()?)?, self.snapshot()?.compact_after());
-        let named = Image { snapshot, database: place.database, ..Image::default() };
-        catalog.record(&named.encode()?, compact)?;
-        let log = self.log_storage(&place.log_options())?.create(&place.store())?;
-        catalog.record(&Image { through: mode.end(&*log), start: mode.end(&*log), ..named }.encode()?, compact)?;
-        let first = mode.end(&*log);
-        self.set_log(log)?;
-        self.attach_files(place.files(catalog))?;
-        self.opened(given, mode)?;
-        self.follow_if(mode, (first, first), &crate::txn::Covered::default())?;
-        Ok(Opened::Created)
     }
 
     /// Makes or opens the data file at `place`, as `how` says, in a buffer

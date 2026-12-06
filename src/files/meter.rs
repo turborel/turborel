@@ -63,6 +63,7 @@ impl Part {
             | FileKind::Groups
             | FileKind::Spill
             | FileKind::Opened
+            | FileKind::Remade
             | FileKind::Plugin
             | FileKind::Server
             | FileKind::Other => Part::Other,

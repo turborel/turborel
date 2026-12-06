@@ -81,10 +81,17 @@ impl LogStorage for GroupLogs {
     }
 
     /// On files, whether the directory holds the journal. Of a driver
-    /// given, it holds none, as the journal is the driver's.
+    /// given, it holds none, as the journal is the driver's. \[EXTENSION\]
+    /// Once the driver is made from the directory's journal, or a journal
+    /// plug-in's, it holds one, so a database opened again in place that
+    /// finds no catalog beside it is refused, never made anew over what
+    /// its journal let go (RULES.md D3620).
     fn exists(&self, place: &StorePlace<'_>) -> Result<bool> {
-        if self.files.is_none() || self.driver().is_some() {
+        if self.files.is_none() {
             return Ok(false);
+        }
+        if self.driver().is_some() {
+            return Ok(true);
         }
         if let Some(open) = &self.journal {
             let opened = self.plugin_journal(open)?;

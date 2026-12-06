@@ -91,6 +91,7 @@ mod implied_edges;
 mod in_place;
 mod index_cuts;
 mod insert_values;
+mod installs;
 mod ivf_logged;
 mod join_build;
 mod join_estimates;
