@@ -4,11 +4,12 @@
 //! restore point, with its name. Neither is ever sealed (`log/sealed.rs`),
 //! because neither holds a row. So a restore reads them from a record's
 //! bytes without the database's types or keys (`commit_wall`,
-//! `point_name`). The third is a branch's prepare record, which no
-//! recovery stops at (RULES.md D3776).
+//! `point_name`). The third is a branch's prepare record, and the fourth
+//! the end of a decision kept for branches, its name alone. No recovery
+//! stops at either (RULES.md D3776, D3777).
 
 use super::fields::{put_table, table};
-use super::kinds::{COMMIT, RESTORE_POINT};
+use super::kinds::{COMMIT, FORGOTTEN, RESTORE_POINT};
 use super::{Change, RECORD_VERSION};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
@@ -52,9 +53,13 @@ pub(super) fn put_prepared(out: &mut Vec<u8>, (name, time): (&[u8], u64), joined
     }
 }
 
-/// A prepare record, as `put_prepared` wrote it.
-pub(super) fn prepared(r: &mut Reader<'_>) -> Result<Change> {
+/// A record of a branch of kind `tag`: a prepare, as `put_prepared` wrote
+/// it, or a decision forgotten, of its name alone.
+pub(super) fn branched(r: &mut Reader<'_>, tag: u8) -> Result<Change> {
     let name = r.bytes()?.to_vec();
+    if tag == FORGOTTEN {
+        return Ok(Change::Forgotten { name });
+    }
     let time = r.u64()?;
     let count = r.u32()?;
     let mut joined = Vec::new();

@@ -6,7 +6,7 @@
 //! primary key reads the keys its values begin with, or lie between, so a
 //! read of a key its own range holds stays on its fast paths too.
 
-use crate::catalog::{QualifiedName, TableDesc};
+use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::index::Probe;
 use crate::span::keys::{Interval, table, table_start};
@@ -39,6 +39,15 @@ pub(crate) fn probe_reaches(st: &State, (name, index): (&QualifiedName, &str), p
     keys_reach(st, &keys)
 }
 
+/// \[EXTENSION\] Whether `ix` orders the rows of `desc` as its span keys
+/// do: by its primary key's columns, of no collation or expression.
+pub(crate) fn keys_primary(desc: &TableDesc, ix: &IndexDesc) -> bool {
+    Some(ix.columns.as_slice()) == desc.primary_key() && ix.expressions.is_empty() && ix.collations.iter().all(Option::is_none)
+}
+
+/// A bound a probe sets on a key column: its comparison and value.
+type Bound<'a> = Option<(CompOp, &'a Value)>;
+
 /// \[EXTENSION\] The keys a read of `desc` through `index` under `probe`
 /// reads, if `index` is its primary key's, of no collation or expression,
 /// and `probe` bounds its first columns: those its equal values begin
@@ -47,10 +56,10 @@ pub(crate) fn probe_reaches(st: &State, (name, index): (&QualifiedName, &str), p
 pub(crate) fn probed_keys(st: &State, (desc, index): (&TableDesc, &str), probe: &Probe) -> Option<Interval> {
     let primary = desc.primary_key()?;
     let ix = st.catalog.index(index).filter(|ix| ix.table == desc.name)?;
-    if ix.columns.as_slice() != primary || !ix.expressions.is_empty() || ix.collations.iter().any(Option::is_some) {
+    if !keys_primary(desc, ix) {
         return None;
     }
-    let (equal, low, high): (&[Value], Option<(CompOp, &Value)>, Option<(CompOp, &Value)>) = match probe {
+    let (equal, low, high): (&[Value], Bound<'_>, Bound<'_>) = match probe {
         Probe::Compare { op, value } => (&[], Some((*op, value)), Some((*op, value))),
         Probe::Prefix { equal, then } => (equal, then.as_ref().map(|(op, v)| (*op, v)), then.as_ref().map(|(op, v)| (*op, v))),
         Probe::Range { equal, low, high } => (equal, Some((low.0, &low.1)), Some((high.0, &high.1))),
@@ -66,9 +75,8 @@ pub(crate) fn probed_keys(st: &State, (desc, index): (&TableDesc, &str), probe: 
     let whole = table(desc.span);
     let prefix = key(&[])?;
     let mut keys = Interval { high: successor(&prefix).or(whole.high.clone()), low: prefix };
-    match low {
-        Some((CompOp::Eq | CompOp::Gt | CompOp::Ge, v)) => keys.low = key(&[v])?,
-        Some(_) | None => {}
+    if let Some((CompOp::Eq | CompOp::Gt | CompOp::Ge, v)) = low {
+        keys.low = key(&[v])?;
     }
     match high {
         Some((CompOp::Lt, v)) => keys.high = Some(key(&[v])?),

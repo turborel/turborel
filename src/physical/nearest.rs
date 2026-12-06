@@ -243,10 +243,7 @@ impl PhysicalPlanner<'_> {
         let LogicalPlan::Scan { table, needed, located, .. } = scan else { return None };
         // [EXTENSION] A table whose rows lie on other ranges too is read
         // through its scans, which reach them, and sorted (RULES.md D3774).
-        if crate::exec::reach::table_reaches(self.db, table) {
-            return None;
-        }
-        let desc = self.db.catalog.table(table)?;
+        let desc = self.db.catalog.table(table).filter(|_| !crate::exec::reach::table_reaches(self.db, table))?;
         if !safe::projection(exprs, key.column, desc) || condition.is_some_and(|c| !safe::condition(c, desc)) {
             return None;
         }

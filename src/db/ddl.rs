@@ -218,48 +218,7 @@ impl State {
             // Statements and transactions that began before no longer see a
             // table altered or created, whose rows their snapshots do not
             // see (`TableLock::check_generation`).
-            let renewed: Vec<QualifiedName> = match change {
-                // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
-                Change::AlterTable { table, action, .. } => renamed_by(table, action),
-                Change::Defined { schema, sql, placed: Some(_), .. } => super::definitions::created(schema, sql).into_iter().collect(),
-                Change::Schema { sql, engines, .. } => super::staged_schema::schema_tables(sql, engines),
-                Change::Insert { .. }
-                | Change::InsertRows { .. }
-                | Change::GroupLoaded(_)
-                | Change::Update { .. }
-                | Change::Delete { .. }
-                | Change::Commit { .. }
-                | Change::Abort { .. }
-                | Change::Prepared { .. }
-                | Change::Forgotten { .. }
-                | Change::StatementUndone { .. }
-                | Change::Checkpoint
-                | Change::RestorePoint { .. }
-                | Change::Stale { .. }
-                | Change::LobPut { .. }
-                | Change::LobStale { .. }
-                | Change::Defined { placed: None, .. }
-                | Change::CreateIndex { .. }
-                | Change::DropIndex { .. }
-                | Change::AlterIndex { .. }
-                | Change::Drop { .. }
-                | Change::Setting { .. }
-                | Change::User { .. }
-                | Change::Owner { .. }
-                | Change::RoleCreator { .. }
-                | Change::UserLimits { .. }
-                | Change::UserRole { .. }
-                | Change::UserSignIn { .. }
-                | Change::UserProtected { .. }
-                | Change::UserStatementLog { .. }
-                | Change::StatementLogged(_)
-                | Change::Sequence { .. }
-                | Change::Spatial(_)
-                | Change::Trained { .. }
-                | Change::Linked { .. }
-                | Change::Reconfiguration { .. } => Vec::new(),
-            };
-            for table in renewed {
+            for table in renewed_by(change) {
                 self.lock_of(&table)?.replaced(self.generation_of(&table), at);
                 // [DESIGN] So is each session's instance of a temporary one
                 // (RULES.md D49).
@@ -269,6 +228,52 @@ impl State {
             }
         }
         Ok(dropped)
+    }
+}
+
+/// The tables `change` renews: those it alters or creates, whose rows
+/// the snapshots of statements and transactions begun before do not see.
+fn renewed_by(change: &Change) -> Vec<QualifiedName> {
+    match change {
+        // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
+        Change::AlterTable { table, action, .. } => renamed_by(table, action),
+        Change::Defined { schema, sql, placed: Some(_), .. } => super::definitions::created(schema, sql).into_iter().collect(),
+        Change::Schema { sql, engines, .. } => super::staged_schema::schema_tables(sql, engines),
+        Change::Insert { .. }
+        | Change::InsertRows { .. }
+        | Change::GroupLoaded(_)
+        | Change::Update { .. }
+        | Change::Delete { .. }
+        | Change::Commit { .. }
+        | Change::Abort { .. }
+        | Change::Prepared { .. }
+        | Change::Forgotten { .. }
+        | Change::StatementUndone { .. }
+        | Change::Checkpoint
+        | Change::RestorePoint { .. }
+        | Change::Stale { .. }
+        | Change::LobPut { .. }
+        | Change::LobStale { .. }
+        | Change::Defined { placed: None, .. }
+        | Change::CreateIndex { .. }
+        | Change::DropIndex { .. }
+        | Change::AlterIndex { .. }
+        | Change::Drop { .. }
+        | Change::Setting { .. }
+        | Change::User { .. }
+        | Change::Owner { .. }
+        | Change::RoleCreator { .. }
+        | Change::UserLimits { .. }
+        | Change::UserRole { .. }
+        | Change::UserSignIn { .. }
+        | Change::UserProtected { .. }
+        | Change::UserStatementLog { .. }
+        | Change::StatementLogged(_)
+        | Change::Sequence { .. }
+        | Change::Spatial(_)
+        | Change::Trained { .. }
+        | Change::Linked { .. }
+        | Change::Reconfiguration { .. } => Vec::new(),
     }
 }
 

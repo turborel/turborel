@@ -29,10 +29,10 @@ const BATCH_BYTES: i128 = 1 << 20_i32;
 
 /// \[DESIGN\] The default of CLUSTER.BATCH_CHANGES. A change of a narrow row,
 /// its kind, its id and a few numbers, takes about 64 octets on the link,
-/// so a mebibyte holds 16,384 of them. The bound keeps a batch of many
+/// so a mebibyte holds 16,384 of them (the bytes shifted down by six). The bound keeps a batch of many
 /// small changes as large as BATCH_BYTES makes one of wide rows, and no
 /// larger, as the range applies and undoes a batch whole.
-const BATCH_CHANGES: i128 = BATCH_BYTES / 64;
+const BATCH_CHANGES: i128 = BATCH_BYTES >> 6_i32;
 
 /// The settings of a batch to another range, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 2] {

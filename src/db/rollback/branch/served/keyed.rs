@@ -140,50 +140,8 @@ impl Session {
         let mut count = 0_u64;
         let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
-            let needs = match change {
-                Change::Insert(_) | Change::InsertId(..) => allowed.insert.is_empty().then_some("INSERT"),
-                Change::Update(..) | Change::UpdateId(..) => allowed.update.is_empty().then_some("UPDATE"),
-                Change::Delete(_) | Change::DeleteId(_) => (!allowed.delete).then_some("DELETE"),
-            };
-            if let Some(what) = needs {
-                return Err(not_allowed(what, table));
-            }
-            let done = match change {
-                Change::Insert(row) => {
-                    st.insert_row(&tx, table, row)?;
-                    written.push(row);
-                    true
-                }
-                Change::InsertId(name, row) => {
-                    named.note(*name, st.insert_row(&tx, table, row)?);
-                    written.push(row);
-                    true
-                }
-                Change::Update(key, row) => {
-                    let found = located(st, &tx, table, key)?;
-                    let done = found.map(|(id, _)| st.update_row(&tx, table, id, row)).transpose()?.is_some();
-                    if done {
-                        written.push(row);
-                    }
-                    done
-                }
-                Change::UpdateId(name, row) => {
-                    let found = named.held(st, &tx, table, *name)?;
-                    let done = found.map(|id| st.update_row(&tx, table, id, row)).transpose()?.is_some();
-                    if done {
-                        written.push(row);
-                    }
-                    done
-                }
-                Change::Delete(key) => {
-                    let found = located(st, &tx, table, key)?;
-                    found.map(|(id, _)| st.delete_row(&tx, table, id)).transpose()?.is_some()
-                }
-                Change::DeleteId(name) => {
-                    let found = named.held(st, &tx, table, *name)?;
-                    found.map(|id| st.delete_row(&tx, table, id)).transpose()?.is_some()
-                }
-            };
+            let (done, wrote) = make_change(st, (tx.as_ref(), table), (change, &allowed), named)?;
+            written.extend(wrote);
             count = count.saturating_add(u64::from(done));
             Ok(())
         });
@@ -284,6 +242,53 @@ fn away(st: &State, table: &QualifiedName, changes: &[Change]) -> Result<Option<
     Ok(None)
 }
 
+/// Makes `change` to `table` in `tx`, refused if `allowed` does not let
+/// it. A row it inserts named by the asking node is noted in `named`. It
+/// gives whether it changed a row, and the row it wrote, if it wrote one.
+fn make_change<'c>(
+    st: &Arc<State>,
+    (tx, table): (&Txn, &QualifiedName),
+    (change, allowed): (&'c Change, &crate::catalog::Actions),
+    named: &mut Named,
+) -> Result<(bool, Option<&'c Row>)> {
+    let needs = match change {
+        Change::Insert(_) | Change::InsertId(..) => allowed.insert.is_empty().then_some("INSERT"),
+        Change::Update(..) | Change::UpdateId(..) => allowed.update.is_empty().then_some("UPDATE"),
+        Change::Delete(_) | Change::DeleteId(_) => (!allowed.delete).then_some("DELETE"),
+    };
+    if let Some(what) = needs {
+        return Err(not_allowed(what, table));
+    }
+    Ok(match change {
+        Change::Insert(row) => {
+            st.insert_row(tx, table, row)?;
+            (true, Some(row))
+        }
+        Change::InsertId(name, row) => {
+            named.note(*name, st.insert_row(tx, table, row)?);
+            (true, Some(row))
+        }
+        Change::Update(key, row) => {
+            let found = located(st, tx, table, key)?;
+            let done = found.map(|(id, _)| st.update_row(tx, table, id, row)).transpose()?.is_some();
+            (done, done.then_some(row))
+        }
+        Change::UpdateId(name, row) => {
+            let found = named.held(st, tx, table, *name)?;
+            let done = found.map(|id| st.update_row(tx, table, id, row)).transpose()?.is_some();
+            (done, done.then_some(row))
+        }
+        Change::Delete(key) => {
+            let found = located(st, tx, table, key)?;
+            (found.map(|(id, _)| st.delete_row(tx, table, id)).transpose()?.is_some(), None)
+        }
+        Change::DeleteId(name) => {
+            let found = named.held(st, tx, table, *name)?;
+            (found.map(|id| st.delete_row(tx, table, id)).transpose()?.is_some(), None)
+        }
+    })
+}
+
 /// What the branch `open`'s authorization identifier and role may do on
 /// `table`, never the writer's own.
 fn privileges(st: &State, open: &Open, table: &QualifiedName) -> (crate::catalog::Actions, crate::catalog::Actions) {
@@ -300,8 +305,8 @@ fn sent(st: &State, rows: RowIter, link: &dyn BranchLink) -> Result<()> {
     for row in rows {
         out.push(&row?);
         count = count.saturating_add(1);
-        let (bytes, rows) = out.size();
-        if bytes >= batch.bytes || rows >= batch.changes {
+        let (bytes, changes) = out.size();
+        if bytes >= batch.bytes || changes >= batch.changes {
             link.send(std::mem::take(&mut out).finished())?;
         }
     }

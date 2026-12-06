@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use super::{How, Write};
+use super::{How, Recheck, Write};
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
@@ -31,7 +31,33 @@ fn no_branches() -> SqlError {
     SqlError::new(Code::Api, "[EXTENSION] RULES.md D3775: a row of another range is written by a session's transaction alone")
 }
 
+/// \[EXTENSION\] Where `change_elsewhere` left a write.
+enum Elsewhere {
+    /// On its own range, for the write to be made here.
+    Here,
+    /// On another range, giving the row it replaced, none if it found
+    /// none.
+    Made(Option<Row>),
+}
+
 impl State {
+    /// Makes `write` of row `id` once `check_written` lets it: on the range
+    /// the row lies on or its new key takes it to, if another (RULES.md
+    /// D3775), else here as `change_here` makes it.
+    pub(super) fn change_row(
+        &self,
+        tx: &Txn,
+        (writing, id): (&Writing<'_>, RowId),
+        (write, how): (Write<'_>, How),
+        recheck: Option<Recheck<'_>>,
+    ) -> Result<Option<Row>> {
+        self.check_written(writing, &write)?;
+        if let Elsewhere::Made(done) = self.change_elsewhere(tx, (writing, id), (&write, how))? {
+            return Ok(done);
+        }
+        self.change_here(tx, (writing, id), (write, how), recheck)
+    }
+
     /// \[EXTENSION\] Sends `row`, to be inserted into the table of
     /// `writing`, to the range its key goes to, and gives the id naming
     /// it there. None if its key is its own range's, or its transaction
@@ -54,46 +80,48 @@ impl State {
 
     /// \[EXTENSION\] Makes `write` of row `id` of the table of `writing`,
     /// if the row lies on another range or its new key takes it to one,
-    /// and gives the row it replaced, none if it found none. None if the
-    /// row stays on its own range, for the write to be made here.
-    pub(super) fn change_elsewhere(
-        &self,
-        tx: &Txn,
-        (writing, id): (&Writing<'_>, RowId),
-        (write, how): (&Write<'_>, How),
-    ) -> Result<Option<Option<Row>>> {
-        let ranging = self.jobs.ranging();
-        let table = writing.table();
-        if !is_remote(id) {
-            // A row of its own range leaves only if its new key is
-            // another's.
-            let (Some(keyed), Write::Update(row)) = (&writing.span, write) else { return Ok(None) };
-            let key = keyed.key(row)?;
-            let Route::Range(range) = route(ranging, &key)? else { return Ok(None) };
-            if tx.spanned(|s| s.is_none())? {
-                return Ok(None);
-            }
-            let Some(old) = self.change_row(tx, (writing, id), (Write::Delete, How::Whole), None)? else { return Ok(Some(None)) };
-            let new = whole_of(writing, (&old, row), how);
-            let new = held_whole(&new)?.unwrap_or(new);
-            tx.spanned(|spanned| -> Result<()> {
-                let spanned = spanned.as_mut().ok_or_else(no_branches)?;
-                if let Some(moved) = spanned.queue(ranging, range, (table, key), Change::Insert(new))? {
-                    spanned.moved.insert(id, moved);
-                }
-                Ok(())
-            })??;
-            return Ok(Some(Some(old)));
+    /// and gives the row it replaced. `Here` if the row stays on its own
+    /// range, for the write to be made here.
+    fn change_elsewhere(&self, tx: &Txn, (writing, id): (&Writing<'_>, RowId), (write, how): (&Write<'_>, How)) -> Result<Elsewhere> {
+        if !is_remote(id) { self.leave_range(tx, (writing, id), (write, how)) } else { self.change_remote(tx, (writing, id), (write, how)) }
+    }
+
+    /// `change_elsewhere`'s work for row `id` of its own range, which
+    /// leaves only if its new key is another's.
+    fn leave_range(&self, tx: &Txn, (writing, id): (&Writing<'_>, RowId), (write, how): (&Write<'_>, How)) -> Result<Elsewhere> {
+        let (Some(keyed), Write::Update(row)) = (&writing.span, write) else { return Ok(Elsewhere::Here) };
+        let (ranging, table) = (self.jobs.ranging(), writing.table());
+        let key = keyed.key(row)?;
+        let Route::Range(range) = route(ranging, &key)? else { return Ok(Elsewhere::Here) };
+        if tx.spanned(|s| s.is_none())? {
+            return Ok(Elsewhere::Here);
         }
-        tx.spanned(|spanned| -> Result<Option<Option<Row>>> {
+        let Some(old) = self.change_row(tx, (writing, id), (Write::Delete, How::Whole), None)? else { return Ok(Elsewhere::Made(None)) };
+        let new = whole_of(writing, (&old, row), how);
+        let new = held_whole(&new)?.unwrap_or(new);
+        tx.spanned(|spanned| -> Result<()> {
+            let spanned = spanned.as_mut().ok_or_else(no_branches)?;
+            if let Some(moved) = spanned.queue(ranging, range, (table, key), Change::Insert(new))? {
+                spanned.moved.insert(id, moved);
+            }
+            Ok(())
+        })??;
+        Ok(Elsewhere::Made(Some(old)))
+    }
+
+    /// `change_elsewhere`'s work for row `id` of another range, made on
+    /// its branch, or deleted there and inserted where its new key goes.
+    fn change_remote(&self, tx: &Txn, (writing, id): (&Writing<'_>, RowId), (write, how): (&Write<'_>, How)) -> Result<Elsewhere> {
+        let (ranging, table) = (self.jobs.ranging(), writing.table());
+        tx.spanned(|spanned| -> Result<Elsewhere> {
             let spanned = spanned.as_mut().ok_or_else(no_branches)?;
             let id = spanned.now_named(id);
-            let Some(old) = read_remote(spanned, ranging, table, id)? else { return Ok(Some(None)) };
-            let (branch, handle) = parts(id);
-            let at = spanned.order.get(branch).copied().ok_or_else(no_branches)?;
+            let Some(old) = read_remote(spanned, ranging, table, id)? else { return Ok(Elsewhere::Made(None)) };
+            let (order, handle) = parts(id);
+            let at = spanned.order.get(order).copied().ok_or_else(no_branches)?;
             let Write::Update(row) = write else {
                 spanned.queue(ranging, at, (table, Vec::new()), Change::DeleteId(handle))?;
-                return Ok(Some(Some(old)));
+                return Ok(Elsewhere::Made(Some(old)));
             };
             let new = whole_of(writing, (&old, row), how);
             let new = held_whole(&new)?.unwrap_or(new);
@@ -115,7 +143,7 @@ impl State {
                     ));
                 }
             }
-            Ok(Some(Some(old)))
+            Ok(Elsewhere::Made(Some(old)))
         })?
     }
 
@@ -154,8 +182,8 @@ fn read_remote(spanned: &mut Spanned, ranging: &crate::span::link::Ranging, tabl
         return Ok(Some(row.clone()));
     }
     spanned.flush(ranging)?;
-    let (branch, handle) = parts(id);
-    let range = spanned.order.get(branch).copied().ok_or_else(no_branches)?;
+    let (order, handle) = parts(id);
+    let range = spanned.order.get(order).copied().ok_or_else(no_branches)?;
     let types = spanned.types.clone();
     let branch = spanned.branch(range)?;
     branch.mark()?;

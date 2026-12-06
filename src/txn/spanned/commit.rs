@@ -60,7 +60,7 @@ pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &mut Spanned) -> Res
     let mut all = false;
     for (range, branch) in &spanned.branches {
         if let Ok(Answered { last: Message::Done(_), .. }) = branch.ask(&Message::Commit(global), &spanned.types) {
-            all = st.tx.branches.learned(&spanned.name, *range).is_some_and(|(_, all)| all);
+            all = st.tx.branches.learned(&spanned.name, *range).is_some_and(|(_, every)| every);
         }
     }
     if all {

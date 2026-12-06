@@ -69,14 +69,7 @@ impl Analysis {
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
         self.highest.0 = self.highest.0.max(record.tx);
         match &record.change {
-            Change::Commit { at, wall, floor, global } => {
-                self.global = self.global.max(*global);
-                self.highest.1 = self.highest.1.max(*at);
-                self.wall = self.wall.max(*wall);
-                self.committed.insert(record.tx, lsn);
-                self.stamps.insert(record.tx, (*at, *floor));
-                self.transactions.insert(record.tx);
-            }
+            Change::Commit { at, wall, floor, global } => self.note_commit((record.tx, lsn), (*at, *wall, *floor, *global)),
             Change::Checkpoint => self.checkpointed = Some(lsn),
             prepared @ Change::Prepared { .. } => {
                 self.prepared.insert(record.tx, (lsn, prepared.clone()));
@@ -120,6 +113,18 @@ impl Analysis {
             | Change::Trained { .. }
             | Change::Linked { .. } => {}
         }
+    }
+
+    /// Notes the commit of transaction `tx`, logged at `lsn`, at `at`, by
+    /// the wall clock at `wall`, under the floor `floor` and the global
+    /// timestamp `global`.
+    fn note_commit(&mut self, (tx, lsn): (TxId, Lsn), (at, wall, floor, global): (Timestamp, i64, Timestamp, Timestamp)) {
+        self.global = self.global.max(global);
+        self.highest.1 = self.highest.1.max(at);
+        self.wall = self.wall.max(wall);
+        self.committed.insert(tx, lsn);
+        self.stamps.insert(tx, (at, floor));
+        self.transactions.insert(tx);
     }
 
     /// Notes the abort of transaction `tx`, logged at `lsn`, which took the

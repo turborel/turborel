@@ -33,7 +33,6 @@
 use std::sync::Arc;
 
 use super::cut::Cutting;
-use super::indexed::Scanned;
 use super::passes::Passes;
 use super::probe::spilled::{Keep, Passed};
 use super::probe::{Built, Table, built_within};
@@ -243,11 +242,9 @@ fn scan_branch(
         told.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(ranges);
     }
     let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return Ok(false) };
-    let mut split = super::tallied::tallied(split, db.lock_of(table).ok());
-    if reaching {
-        let reaching = Reaching { plan: super::spanned::seq_scan(table, columns, read), cond, told: filters };
-        split = super::spanned::ranged(split, reaching, (db, tx), (columns, rows.size().unwrap_or(1)))?;
-    }
+    let split = super::tallied::tallied(split, db.lock_of(table).ok());
+    let reached = reaching.then(|| Reaching { plan: super::spanned::seq_scan(table, columns, read), cond, told: filters });
+    let split = super::spanned::ranged(split, reached, (db, tx), (columns, rows.size().unwrap_or(1)))?;
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).
@@ -262,18 +259,8 @@ fn scan_branch(
 /// (RULES.md D610), judged by the runtime filters `told`. It returns
 /// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
-    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, watch, .. } = plan else { return Ok(false) };
-    let placed = db.probe(probe, slots)?;
-    // [EXTENSION] Keys of other ranges are more morsels (RULES.md D3774).
-    let Some(reaching) = super::spanned::reaching(crate::exec::reach::probe_reaches(db, (table, index), &placed), rows) else {
-        return Ok(false);
-    };
-    let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
-    let Some(mut split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
-    if reaching {
-        let reaching = Reaching { plan: plan.clone(), cond: None, told };
-        split = super::spanned::ranged(split, reaching, (db, tx), (columns, rows.size().unwrap_or(1)))?;
-    }
+    let Plan::IndexScan { watch, .. } = plan else { return Ok(false) };
+    let Some(split) = super::spanned::index_split(plan, (db, tx, rows), told, out.len())? else { return Ok(false) };
     out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false, read: watch.counted().cloned() });
     Ok(true)
 }

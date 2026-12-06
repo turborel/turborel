@@ -23,19 +23,29 @@ pub(super) fn with_ranges(st: &State, physical: &Plan, text: String) -> String {
     format!("{text}-- reaches other ranges: {}\n", found.join(", "))
 }
 
+/// The line naming `plan`'s own read, if it is one that may reach other
+/// ranges.
+fn reach_of(st: &State, plan: &Plan) -> Option<String> {
+    if let Plan::SeqScan { table, .. } = plan {
+        return table_reaches(st, table).then(|| format!("{table} (scan, pieces sent)"));
+    }
+    if let Plan::IndexScan { table, index, probe, slots, .. } = plan {
+        if slots.is_empty() {
+            return probe_reaches(st, (table, index), probe).then(|| format!("{table} (index scan, pieces sent)"));
+        }
+        return table_reaches(st, table).then(|| format!("{table} (index scan, pieces sent where its keys reach)"));
+    }
+    if let Plan::IndexJoin { table, .. } = plan {
+        return table_reaches(st, table).then(|| format!("{table} (index join, keys sent a batch a range)"));
+    }
+    None
+}
+
 /// Adds to `found` each read of `plan` and its inputs that may reach
 /// other ranges.
 fn reached(st: &State, plan: &mut Plan, found: &mut Vec<String>) {
-    match &*plan {
-        Plan::SeqScan { table, .. } if table_reaches(st, table) => found.push(format!("{table} (scan, pieces sent)")),
-        Plan::IndexScan { table, index, probe, slots, .. } if slots.is_empty() && probe_reaches(st, (table, index), probe) => {
-            found.push(format!("{table} (index scan, pieces sent)"));
-        }
-        Plan::IndexScan { table, slots, .. } if !slots.is_empty() && table_reaches(st, table) => {
-            found.push(format!("{table} (index scan, pieces sent where its keys reach)"));
-        }
-        Plan::IndexJoin { table, .. } if table_reaches(st, table) => found.push(format!("{table} (index join, keys sent a batch a range)")),
-        _ => {}
+    if let Some(read) = reach_of(st, plan) {
+        found.push(read);
     }
     plan.each_input(&mut |input| reached(st, input, found));
 }

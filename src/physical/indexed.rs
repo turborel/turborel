@@ -291,13 +291,7 @@ impl PhysicalPlanner<'_> {
             let Some(kind) = self.db.methods.get(&ix.method) else { continue };
             let Some(((used, at, types), reverse)) = expand::probed(ix, &columns, (&keys, of_kind), &**kind) else { continue };
             let whole = !reverse && used.len() == ix.columns.len();
-            if reaching
-                && !(whole
-                    && routing.is_none()
-                    && Some(ix.columns.as_slice()) == desc.primary_key()
-                    && ix.expressions.is_empty()
-                    && ix.collations.iter().all(Option::is_none))
-            {
+            if reaching && !(whole && routing.is_none() && crate::exec::reach::keys_primary(desc, ix)) {
                 continue;
             }
             let probed: Vec<usize> = at.iter().filter_map(|&k| ix.columns.get(k).copied()).collect(); // `indexed/fan_out.rs`

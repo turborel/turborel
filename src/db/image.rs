@@ -145,7 +145,7 @@ pub(super) struct Image {
     /// \[EXTENSION\] The decisions of transactions over ranges anchored
     /// here, kept for branches yet to learn them: each one's name, global
     /// timestamp and those branches' ranges (RULES.md D3777).
-    pub(super) decided: Vec<(Vec<u8>, Timestamp, Vec<u64>)>,
+    pub(super) decided: Decisions,
 }
 
 impl Image {
@@ -201,13 +201,7 @@ impl Image {
         crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
         crate::catalog::comments::put_comments(&mut out, &self.snapshot.comments);
         out.put_u64(self.global);
-        out.put_u32(count_of(self.decided.len()));
-        for (name, global, ranges) in &self.decided {
-            out.put_bytes(name);
-            out.put_u64(*global);
-            out.put_u32(count_of(ranges.len()));
-            ranges.iter().for_each(|range| out.put_u64(*range));
-        }
+        put_decisions(&mut out, &self.decided);
         Ok(out)
     }
 
@@ -295,8 +289,7 @@ impl Image {
         snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
         snapshot.comments = crate::catalog::comments::comments(&mut r)?;
-        let global = if r.at_end() { 0 } else { r.u64()? };
-        let decided = if r.at_end() { Vec::new() } else { decisions(&mut r)? };
+        let (global, decided) = over_ranges(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -319,8 +312,33 @@ impl Image {
     }
 }
 
-/// \[EXTENSION\] The decisions kept that `Image::encode` wrote.
-fn decisions(r: &mut Reader<'_>) -> Result<Vec<(Vec<u8>, Timestamp, Vec<u64>)>> {
+/// \[EXTENSION\] Decisions kept of transactions over ranges: each one's
+/// name, global timestamp and the ranges not yet sure of it (RULES.md D3777).
+pub(super) type Decisions = Vec<(Vec<u8>, Timestamp, Vec<u64>)>;
+
+/// \[EXTENSION\] Writes the decisions kept `decided`.
+fn put_decisions(out: &mut Vec<u8>, decided: &Decisions) {
+    out.put_u32(count_of(decided.len()));
+    for (name, global, ranges) in decided {
+        out.put_bytes(name);
+        out.put_u64(*global);
+        out.put_u32(count_of(ranges.len()));
+        for range in ranges {
+            out.put_u64(*range);
+        }
+    }
+}
+
+/// \[EXTENSION\] The global timestamp and the decisions kept that end an
+/// image, 0 and none of an image that ends before them.
+fn over_ranges(r: &mut Reader<'_>) -> Result<(Timestamp, Decisions)> {
+    let global = if r.at_end() { 0 } else { r.u64()? };
+    let decided = if r.at_end() { Vec::new() } else { decisions(r)? };
+    Ok((global, decided))
+}
+
+/// \[EXTENSION\] The decisions kept that `put_decisions` wrote.
+fn decisions(r: &mut Reader<'_>) -> Result<Decisions> {
     (0..r.u32()?)
         .map(|_| {
             let (name, global) = (r.bytes()?.to_vec(), r.u64()?);

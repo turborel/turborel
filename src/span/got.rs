@@ -50,7 +50,7 @@ impl Spanned {
                 let Route::Range(range) = route(ranging, &key)? else { return Err(nowhere()) };
                 by_range.entry(range).or_default().push((key, values));
             }
-            let mut chunks: Vec<(u64, Vec<Vec<Asked>>)> = by_range.into_iter().map(|(r, keys)| (r, self.chunked(keys))).collect();
+            let mut chunks: Vec<(u64, Vec<Vec<Asked>>)> = by_range.into_iter().map(|(r, wanted)| (r, self.chunked(wanted))).collect();
             // A chunk of each range at once, until every chunk is asked.
             while chunks.iter().any(|(_, c)| !c.is_empty()) {
                 let asked: Vec<(u64, Vec<Asked>)> = chunks.iter_mut().filter_map(|(r, c)| c.pop().map(|chunk| (*r, chunk))).collect();
@@ -103,26 +103,24 @@ impl Spanned {
         }
         for (range, keys) in sent {
             let branch = self.branches.get(&range).ok_or_else(|| lost("a branch opened is gone"))?;
-            match branch.answer(&types) {
-                Ok(answered) => match answered.last {
-                    Message::Done(_) => {
-                        for mut row in answered.rows {
-                            named(&mut row, branch.index)?;
-                            out.push(row);
-                        }
-                    }
-                    Message::Away(below, above, held) => {
-                        ranging.learn(range, held);
-                        ranging.learn_next(range, (below, above));
-                        todo.extend(keys);
-                    }
-                    other => {
-                        failed.get_or_insert_with(|| lost(&format!("a branch answered a get with {other:?}")));
-                    }
-                },
+            let answered = match branch.answer(&types) {
+                Ok(answered) => answered,
                 Err(e) => {
                     failed.get_or_insert(e);
+                    continue;
                 }
+            };
+            if let Message::Done(_) = answered.last {
+                for mut row in answered.rows {
+                    named(&mut row, branch.index)?;
+                    out.push(row);
+                }
+            } else if let Message::Away(below, above, held) = answered.last {
+                ranging.learn(range, held);
+                ranging.learn_next(range, (below, above));
+                todo.extend(keys);
+            } else {
+                failed.get_or_insert_with(|| lost(&format!("a branch answered a get with {:?}", answered.last)));
             }
         }
         failed.map_or(Ok(()), Err)

@@ -120,7 +120,7 @@ impl Spanned {
         self.queue_hopped(range, Queued { table: table.clone(), change, key, id: None, hops: 0, at: 0 })?;
         let batch = self.batch;
         let full = self.branches.get(&range).is_some_and(|b| b.queued.len() >= batch.changes || b.wire.len() >= batch.bytes);
-        let id = self.branches.get(&range).and_then(|b| b.queued.last()).and_then(|q| q.id);
+        let id = self.branches.get(&range).and_then(|b| b.queued.last()).and_then(|last| last.id);
         if full {
             self.flush(ranging)?;
         }
@@ -197,16 +197,17 @@ impl Spanned {
                     end = end.saturating_add(1);
                 }
                 let bytes = write_encoded(&table, end.saturating_sub(from), wire.get(start(from)..start(end)).unwrap_or_default());
-                match self.branches.get(&range).ok_or_else(|| lost("a branch opened is gone"))?.ask_bytes(bytes, &self.types)?.last {
-                    Message::Done(_) => from = end,
-                    Message::Away(below, above, keys) => {
-                        ranging.learn(range, keys.clone());
-                        ranging.learn_next(range, (below, above));
-                        let rest = queued.into_iter().skip(from).collect();
-                        self.sent_on(ranging, range, (below, above, &keys), rest)?;
-                        break;
-                    }
-                    other => return Err(lost(&format!("a branch answered a write with {other:?}"))),
+                let last = self.branches.get(&range).ok_or_else(|| lost("a branch opened is gone"))?.ask_bytes(bytes, &self.types)?.last;
+                if let Message::Done(_) = last {
+                    from = end;
+                } else if let Message::Away(below, above, keys) = last {
+                    ranging.learn(range, keys.clone());
+                    ranging.learn_next(range, (below, above));
+                    let rest = queued.into_iter().skip(from).collect();
+                    self.sent_on(ranging, range, (below, above, &keys), rest)?;
+                    break;
+                } else {
+                    return Err(lost(&format!("a branch answered a write with {last:?}")));
                 }
             }
         }
@@ -238,24 +239,24 @@ impl Spanned {
                 return Err(nowhere());
             }
             let old = q.id;
-            let moved = match mem::replace(&mut q.change, Change::Delete(Row::new())) {
-                Change::InsertId(_, row) if to != from => Some(Change::Insert(row)),
-                Change::UpdateId(id, row) if to != from => {
-                    let deleted =
-                        Queued { change: Change::DeleteId(id), key: Vec::new(), id: None, hops: q.hops, table: q.table.clone(), at: 0 };
-                    self.queue_hopped(from, deleted)?;
-                    let index = self.branches.get(&from).map_or(0, |b| b.index);
-                    self.moved_from(remote(index, id)?, (to, q), Change::Insert(row))?;
-                    continue;
+            if to == from {
+                self.queue_hopped(to, q)?;
+                continue;
+            }
+            let change = mem::replace(&mut q.change, Change::Delete(Row::new()));
+            if let Change::InsertId(_, row) = change {
+                if let Some(old) = old {
+                    self.moved_from(old, (to, q), Change::Insert(row))?;
                 }
-                change => {
-                    q.change = change;
-                    self.queue_hopped(to, q)?;
-                    continue;
-                }
-            };
-            if let (Some(change), Some(old)) = (moved, old) {
-                self.moved_from(old, (to, q), change)?;
+            } else if let Change::UpdateId(id, row) = change {
+                let deleted =
+                    Queued { change: Change::DeleteId(id), key: Vec::new(), id: None, hops: q.hops, table: q.table.clone(), at: 0 };
+                self.queue_hopped(from, deleted)?;
+                let index = self.branches.get(&from).map_or(0, |b| b.index);
+                self.moved_from(remote(index, id)?, (to, q), Change::Insert(row))?;
+            } else {
+                q.change = change;
+                self.queue_hopped(to, q)?;
             }
         }
         Ok(())
@@ -266,7 +267,7 @@ impl Spanned {
         q.change = change;
         q.id = None;
         self.queue_hopped(to, q)?;
-        if let Some(new) = self.branches.get(&to).and_then(|b| b.queued.last()).and_then(|q| q.id) {
+        if let Some(new) = self.branches.get(&to).and_then(|b| b.queued.last()).and_then(|last| last.id) {
             self.moved.insert(old, new);
         }
         Ok(())

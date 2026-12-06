@@ -114,21 +114,17 @@ type Pieces = (Plan, Option<(Vec<Read>, bool, Vec<u8>)>);
 /// say, judges here the rows its scan reads on every range.
 pub(super) fn sent_whole(plan: &Plan, db: &Db) -> bool {
     let Plan::Filter { input, .. } = plan else { return false };
-    let reaches = match &**input {
-        Plan::SeqScan { table, .. } => super::reach::table_reaches(db, table),
-        Plan::IndexScan { table, .. } => super::reach::table_reaches(db, table),
-        _ => false,
-    };
+    let reaches = matches!(&**input, Plan::SeqScan { table, .. } | Plan::IndexScan { table, .. } if super::reach::table_reaches(db, table));
     reaches && crate::spread::fragment::encode(plan, db, &[]).is_some()
 }
 
 /// The scan `plan` is, or a filter's of a scan is.
 fn scan_of(plan: &mut Plan) -> Option<&mut Plan> {
-    match plan {
-        Plan::SeqScan { .. } | Plan::IndexScan { .. } => Some(plan),
-        Plan::Filter { input, .. } if matches!(**input, Plan::SeqScan { .. } | Plan::IndexScan { .. }) => Some(input),
-        _ => None,
+    if matches!(plan, Plan::SeqScan { .. } | Plan::IndexScan { .. }) {
+        return Some(plan);
     }
+    let Plan::Filter { input, .. } = plan else { return None };
+    matches!(**input, Plan::SeqScan { .. } | Plan::IndexScan { .. }).then_some(&mut **input)
 }
 
 /// `spanned`'s work, but its own range's scan, of `plan`, a scan or a
@@ -137,10 +133,12 @@ fn scan_of(plan: &mut Plan) -> Option<&mut Plan> {
 fn pieces(mut plan: Plan, (db, tx): (&Db, TxId), told: &[u8]) -> Result<Pieces> {
     let ranging = db.jobs.ranging();
     let Some(scan) = scan_of(&mut plan) else { return Ok((plan, None)) };
-    let (name, located_ids, backward) = match &*scan {
-        Plan::SeqScan { table, located, backward, .. } => (table.clone(), *located, *backward),
-        Plan::IndexScan { table, located, reverse, .. } => (table.clone(), *located, *reverse),
-        _ => return Ok((plan, None)),
+    let (name, located_ids, backward) = if let Plan::SeqScan { table, located, backward, .. } = &*scan {
+        (table.clone(), *located, *backward)
+    } else if let Plan::IndexScan { table, located, reverse, .. } = &*scan {
+        (table.clone(), *located, *reverse)
+    } else {
+        return Ok((plan, None));
     };
     let Some(desc) = db.catalog.table(&name).filter(|d| d.span != 0) else { return Ok((plan, None)) };
     let Some(own) = ranging.bounds() else { return Ok((plan, None)) };
@@ -152,11 +150,8 @@ fn pieces(mut plan: Plan, (db, tx): (&Db, TxId), told: &[u8]) -> Result<Pieces> 
         *probe = slotted(std::mem::replace(probe, Probe::All), slots, db)?;
         slots.clear();
     }
-    let keys = match &*scan {
-        Plan::IndexScan { index, probe, .. } => probed_keys(db, (desc, index), probe),
-        _ => None,
-    };
-    let keys = keys.unwrap_or_else(|| table(tag));
+    let probed = if let Plan::IndexScan { index, probe, .. } = &*scan { probed_keys(db, (desc, index), probe) } else { None };
+    let keys = probed.unwrap_or_else(|| table(tag));
     if own.keys.contains(&keys) {
         return Ok((plan, None));
     }

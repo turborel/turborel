@@ -164,7 +164,7 @@ impl PointRead {
         let Some(sent) = self.spanning.as_ref().filter(|_| probe_reaches(st, (&self.table, &self.index), &probe)) else {
             return self.read_here(st, tx, probe);
         };
-        let sent = self.sent(sent, probe.as_ref(), None);
+        let sent = Self::sent(sent, probe.as_ref(), None);
         if let Some(row) = self.read_here(st, tx, probe)? {
             return Ok(Some(row));
         }
@@ -252,7 +252,7 @@ impl PointRead {
             return self.entry_here(st, tx, probe, columns);
         };
         let width = st.catalog.table(&self.table).map_or(0, |t| t.columns.len());
-        let sent = self.sent(sent, probe.as_ref(), Some(width));
+        let sent = Self::sent(sent, probe.as_ref(), Some(width));
         if let Some(found) = self.entry_here(st, tx, probe, columns)? {
             return Ok(Some(found));
         }
@@ -286,7 +286,7 @@ impl PointRead {
     /// \[EXTENSION\] Its index scan `scan` under `probe`, placed, to be sent
     /// to the other ranges: of its row as it reads it, or of every column
     /// of the table's `whole` and the row's id.
-    fn sent(&self, scan: &Plan, probe: &Probe, whole: Option<usize>) -> Plan {
+    fn sent(scan: &Plan, probe: &Probe, whole: Option<usize>) -> Plan {
         let mut sent = scan.clone();
         if let Plan::IndexScan { probe: at, slots, columns, covering, located, decided, .. } = &mut sent {
             probe.clone_into(at);

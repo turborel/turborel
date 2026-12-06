@@ -272,6 +272,26 @@ enum Step {
 }
 
 impl IndexJoin {
+    /// The next outer row and its index's entries here, none past the
+    /// last. \[EXTENSION\] Of a table whose rows lie on other ranges too,
+    /// an outer row whose key another range holds has none here, and the
+    /// row found there waits in `pending` (RULES.md D3774).
+    fn next_outer(&mut self) -> Result<Option<(Row, Entries)>> {
+        let next = match &mut self.remote {
+            Some(remote) => remote.next(&mut self.left, &self.probe)?,
+            None => self.left.next().transpose()?.map(|l| (l, None)),
+        };
+        let Some((l, there)) = next else { return Ok(None) };
+        let entries: Entries = match there {
+            Some(row) => {
+                self.pending = row;
+                Box::new(std::iter::empty())
+            }
+            None => self.table.entries(&self.probe, &l)?,
+        };
+        Ok(Some((l, entries)))
+    }
+
     /// Probe boundaries let adaptive execution change the remaining work
     /// without repeating any outer row whose results have been emitted.
     fn advance(&mut self) -> Result<Step> {
@@ -280,18 +300,7 @@ impl IndexJoin {
                 return self.unmatched();
             }
             let Some((l, mut entries, found)) = self.current.take() else {
-                let next = match &mut self.remote {
-                    Some(remote) => remote.next(&mut self.left, &self.probe)?,
-                    None => self.left.next().transpose()?.map(|l| (l, None)),
-                };
-                let Some((l, there)) = next else { return self.unmatched() };
-                let entries: Entries = match there {
-                    Some(row) => {
-                        self.pending = row;
-                        Box::new(std::iter::empty())
-                    }
-                    None => self.table.entries(&self.probe, &l)?,
-                };
+                let Some((l, entries)) = self.next_outer()? else { return self.unmatched() };
                 self.prepare(&l)?;
                 self.current = Some((l, entries, false));
                 self.candidates = 0;

@@ -35,7 +35,7 @@ const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_anothe
 const TAGGED: &str = "branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 /// The decisions' tests.
-const LEARNED: &str = "branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
+const TOLD_BY_ANCHOR: &str = "branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
 const ANCHORED: &str = "branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
@@ -228,7 +228,7 @@ pub const SPANNING: [Mutation; 20] = [
         file: "src/txn/branches.rs",
         original: "                self.decide(name, global, &branch.ranges);\n",
         replacement: "",
-        integration: &[LEARNED, ANCHORED],
+        integration: &[TOLD_BY_ANCHOR, ANCHORED],
         unit: &[],
     },
     Mutation {

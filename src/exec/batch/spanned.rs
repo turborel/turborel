@@ -32,11 +32,13 @@ pub(super) fn reaches(db: &State, table: &QualifiedName) -> bool {
 /// in no order, which it tells the filter's simple conjuncts, or a counted
 /// operator, whose rows it counts, of a table whose rows lie here alone.
 pub(super) fn told_scan(plan: &Plan, db: &State) -> bool {
-    match plan {
-        Plan::SeqScan { table, order, .. } => order.is_empty() && !reaches(db, table),
-        Plan::Counted(c) => !matches!(&c.input, Plan::SeqScan { table, .. } if reaches(db, table)),
-        _ => false,
+    if let Plan::SeqScan { table, order, .. } = plan {
+        return order.is_empty() && !reaches(db, table);
     }
+    if let Plan::Counted(c) = plan {
+        return !matches!(&c.input, Plan::SeqScan { table, .. } if reaches(db, table));
+    }
+    false
 }
 
 /// The batches of `scan`, a table's scan: its own range's, then, if it
@@ -98,13 +100,11 @@ impl Judged {
     fn judged(&mut self) -> Result<()> {
         let mut chunk = Vec::with_capacity(BATCH_ROWS);
         while chunk.len() < BATCH_ROWS {
-            match self.rows.next() {
-                Some(row) => chunk.push(row?),
-                None => {
-                    self.done = true;
-                    break;
-                }
-            }
+            let Some(row) = self.rows.next() else {
+                self.done = true;
+                break;
+            };
+            chunk.push(row?);
         }
         let batches = gathered(Box::new(chunk.clone().into_iter().map(Ok)), &self.columns);
         let mut at = 0_usize;

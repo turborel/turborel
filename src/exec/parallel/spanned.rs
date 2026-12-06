@@ -15,6 +15,8 @@
 
 use std::sync::Arc;
 
+use super::cut::Cutting;
+use super::indexed::Scanned;
 use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::batch::Told;
@@ -73,19 +75,19 @@ pub(super) struct Reaching<'a> {
 }
 
 /// `split`, a scan's of its own range's rows, with the rows `reaching`
-/// reads on the other ranges after it in morsels of about `size` rows.
-/// None if they are none.
+/// reads on the other ranges, if it is some, after it in morsels of about
+/// `size` rows. `split` alone if they are none.
 ///
 /// # Errors
 ///
 /// A branch's, as of a link lost.
 pub(super) fn ranged(
     split: Arc<dyn Split>,
-    reaching: Reaching<'_>,
+    reaching: Option<Reaching<'_>>,
     (db, tx): (&Db, TxId),
     (columns, size): (&[usize], usize),
 ) -> Result<Arc<dyn Split>> {
-    let Reaching { plan, cond, told } = reaching;
+    let Some(Reaching { plan, cond, told }) = reaching else { return Ok(split) };
     let filtered =
         cond.map(|c| Plan::Filter { cond: c.clone(), detail: String::new(), est: 0.0_f64, of_read: false, input: Box::new(plan.clone()) });
     let sent = match filtered {
@@ -97,10 +99,34 @@ pub(super) fn ranged(
     Ok(Arc::new(Ranged { split, other, columns: columns.to_vec() }))
 }
 
+/// The split of `plan`, an index scan, its probe placed with its
+/// statement's slots (RULES.md D610), in morsels of about `rows` rows, the
+/// `at`th branch of its pipeline. \[EXTENSION\] Keys of other ranges are
+/// more morsels, judged there by the runtime filters `told`. None if it
+/// cannot be split.
+///
+/// # Errors
+///
+/// A probe's slot that cannot be placed, the index's read, or a branch's.
+pub(super) fn index_split(
+    plan: &Plan,
+    (db, tx, rows): (&Db, TxId, Cutting<'_>),
+    told: &[Told],
+    at: usize,
+) -> Result<Option<Arc<dyn Split>>> {
+    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, .. } = plan else { return Ok(None) };
+    let placed = db.probe(probe, slots)?;
+    let Some(reaching) = reaching(crate::exec::reach::probe_reaches(db, (table, index), &placed), rows) else { return Ok(None) };
+    let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
+    let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), at))? else { return Ok(None) };
+    let reached = reaching.then(|| Reaching { plan: plan.clone(), cond: None, told });
+    ranged(split, reached, (db, tx), (columns, rows.size().unwrap_or(1))).map(Some)
+}
+
 /// Whether a scan that may read other ranges' rows, as `reaches` says,
 /// does, if it can be split by `rows`; none if it cannot, as a part cut
 /// where a member cut its own, whose cuts name its own range's rows alone.
-pub(super) fn reaching(reaches: bool, rows: super::cut::Cutting<'_>) -> Option<bool> {
+pub(super) fn reaching(reaches: bool, rows: Cutting<'_>) -> Option<bool> {
     (!reaches || rows.size().is_some()).then_some(reaches)
 }
 

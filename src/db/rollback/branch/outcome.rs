@@ -93,8 +93,8 @@ impl Database {
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
         }
-        let st = self.snapshot()?;
-        let branches = &st.tx.branches;
+        let now = self.snapshot()?;
+        let branches = &now.tx.branches;
         if !undecided {
             branches.calm();
             return Ok(None);

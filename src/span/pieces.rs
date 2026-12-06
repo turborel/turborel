@@ -80,7 +80,7 @@ impl Spanned {
             if rounds > FORWARDS.saturating_mul(2) {
                 return Err(nowhere());
             }
-            let (asked, later) = self.round(ranging, (own.range, todo))?;
+            let (asked, later) = Self::round(ranging, (own.range, todo))?;
             todo = later;
             let types = self.types.clone();
             // Each sent before any answer is read, and every answer read
@@ -126,7 +126,7 @@ impl Spanned {
     /// The pieces of `todo` asked in a round, one a range, each of a range
     /// the map says holds it or else of the one next to the node's own
     /// toward it, and those left for the next round.
-    fn round(&self, ranging: &Ranging, (own, todo): (u64, Vec<Interval>)) -> Result<(Vec<Asked>, Vec<Interval>)> {
+    fn round(ranging: &Ranging, (own, todo): (u64, Vec<Interval>)) -> Result<(Vec<Asked>, Vec<Interval>)> {
         let map = ranging.map();
         let (mut asked, mut later): (Vec<Asked>, Vec<Interval>) = (Vec::new(), Vec::new());
         for want in todo {

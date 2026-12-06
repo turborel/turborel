@@ -246,20 +246,8 @@ impl Message {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {
-            Message::Open(open) => {
-                out.put_u8(OPEN);
-                out.put_bytes(&open.name);
-                out.put_str(&open.auth);
-                put_optional(&mut out, open.role.as_deref());
-                out.put_u8(level_byte(open.level));
-                out.put_u64(open.seen);
-            }
-            Message::Scan(scan) => {
-                put_number(&mut out, SCAN, scan.tag);
-                put_keys(&mut out, &scan.keys);
-                out.put_bytes(&scan.fragment);
-                out.put_bytes(&scan.told);
-            }
+            Message::Open(open) => put_open(&mut out, open),
+            Message::Scan(scan) => put_scan(&mut out, scan),
             Message::Get(table, keys) => {
                 out.put_u8(GET);
                 put_table(&mut out, table);
@@ -273,8 +261,7 @@ impl Message {
             Message::Abort => out.put_u8(ABORT),
             Message::Savepoints(ids) => {
                 out.put_u8(SAVEPOINTS);
-                out.put_u32(count_of(ids.len()));
-                ids.iter().for_each(|id| out.put_u64(*id));
+                put_ids(&mut out, ids);
             }
             Message::RollbackTo(id) => put_number(&mut out, ROLLBACK_TO, *id),
             Message::Outcome(name, range) => {
@@ -282,19 +269,11 @@ impl Message {
                 out.put_bytes(name);
                 out.put_u64(*range);
             }
-            Message::Decided(decision) => {
-                out.put_u8(DECIDED);
-                match decision {
-                    Decision::Committed(global) => put_number(&mut out, 1, *global),
-                    Decision::Aborted => out.put_u8(2),
-                    Decision::Undecided => out.put_u8(3),
-                }
-            }
+            Message::Decided(decision) => put_decision(&mut out, decision),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
-                out.put_u32(count_of(ids.len()));
-                ids.iter().for_each(|id| out.put_u64(*id));
+                put_ids(&mut out, ids);
             }
             Message::Opened => out.put_u8(OPENED),
             Message::Rows(rows) => {
@@ -419,6 +398,43 @@ fn keys(r: &mut Reader<'_>) -> Result<Interval> {
         other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
     };
     Ok(Interval { low, high })
+}
+
+/// Writes an open message.
+fn put_open(out: &mut Vec<u8>, open: &Open) {
+    out.put_u8(OPEN);
+    out.put_bytes(&open.name);
+    out.put_str(&open.auth);
+    put_optional(out, open.role.as_deref());
+    out.put_u8(level_byte(open.level));
+    out.put_u64(open.seen);
+}
+
+/// Writes a scan message.
+fn put_scan(out: &mut Vec<u8>, scan: &Scan) {
+    put_number(out, SCAN, scan.tag);
+    put_keys(out, &scan.keys);
+    out.put_bytes(&scan.fragment);
+    out.put_bytes(&scan.told);
+}
+
+/// Writes a decided message: its decision's mark, 1 committed with its
+/// global timestamp after, 2 aborted, 3 undecided.
+fn put_decision(out: &mut Vec<u8>, decision: &Decision) {
+    out.put_u8(DECIDED);
+    match decision {
+        Decision::Committed(global) => put_number(out, 1, *global),
+        Decision::Aborted => out.put_u8(2),
+        Decision::Undecided => out.put_u8(3),
+    }
+}
+
+/// Writes `ids`, savepoints' or rows', after their count.
+fn put_ids(out: &mut Vec<u8>, ids: &[u64]) {
+    out.put_u32(count_of(ids.len()));
+    for id in ids {
+        out.put_u64(*id);
+    }
 }
 
 /// Writes `kind`, then `n`.

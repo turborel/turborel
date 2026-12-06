@@ -23,6 +23,23 @@ impl Txn {
     pub(crate) fn spanned<R>(&self, f: impl FnOnce(&mut Option<Spanned>) -> R) -> Result<R> {
         Ok(f(&mut self.state()?.spanned))
     }
+
+    /// \[EXTENSION\] Undoes on every branch it marked what its
+    /// statement did there, and drops what it queued (RULES.md D3775). A
+    /// branch that cannot undo it leaves the transaction able only to roll
+    /// back.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while holding its bookkeeping.
+    pub(crate) fn undo_spanned(&self) -> Result<()> {
+        let mut st = self.state()?;
+        let undone = st.spanned.as_mut().map_or(Ok(()), Spanned::undo_statement);
+        if undone.is_err() {
+            st.doomed = Some("a branch on another range could not undo a statement");
+        }
+        Ok(())
+    }
 }
 
 impl State {
@@ -69,22 +86,5 @@ impl State {
             return Ok(());
         }
         tx.spanned(|spanned| spanned.as_mut().map_or(Ok(()), |s| s.flush(ranging)))?
-    }
-
-    /// \[EXTENSION\] Undoes on every branch it marked what `tx`'s
-    /// statement did there, and drops what it queued (RULES.md D3775). A
-    /// branch that cannot undo it leaves the transaction able only to roll
-    /// back.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if a thread panicked while holding its bookkeeping.
-    pub(crate) fn undo_spanned(&self, tx: &Txn) -> Result<()> {
-        let mut st = tx.state()?;
-        let undone = st.spanned.as_mut().map_or(Ok(()), Spanned::undo_statement);
-        if undone.is_err() {
-            st.doomed = Some("a branch on another range could not undo a statement");
-        }
-        Ok(())
     }
 }

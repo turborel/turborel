@@ -26,7 +26,9 @@ fn put_words(out: &mut Vec<u8>, words: Option<&[u64]>) {
     out.put_u8(u8::from(words.is_some()));
     if let Some(words) = words {
         out.put_u32(u32::try_from(words.len()).unwrap_or(u32::MAX));
-        words.iter().for_each(|w| out.put_u64(*w));
+        for w in words {
+            out.put_u64(*w);
+        }
     }
 }
 

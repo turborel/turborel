@@ -257,34 +257,37 @@ fn object_entries(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
 /// \[EXTENSION\] Whether the table access `plan` may read rows of other
 /// ranges (`reach.rs`).
 fn reaches(plan: &Plan, db: &Db) -> bool {
-    match plan {
-        Plan::SeqScan { table, .. } | Plan::IndexScan { table, .. } => super::reach::table_reaches(db, table),
-        Plan::Project { input, .. } | Plan::Filter { input, .. } => reaches(input, db),
-        Plan::Counted(c) => reaches(&c.input, db),
-        Plan::Append { left, right, .. } => reaches(left, db) || reaches(right, db),
-        _ => false,
+    if let Plan::SeqScan { table, .. } | Plan::IndexScan { table, .. } = plan {
+        return super::reach::table_reaches(db, table);
     }
+    if let Plan::Project { input, .. } | Plan::Filter { input, .. } = plan {
+        return reaches(input, db);
+    }
+    if let Plan::Counted(c) = plan {
+        return reaches(&c.input, db);
+    }
+    if let Plan::Append { left, right, .. } = plan {
+        return reaches(left, db) || reaches(right, db);
+    }
+    false
 }
 
 /// The table access `plan` reading each row whole, as its entries are,
 /// followed by its id.
-fn with_ids(plan: Plan) -> Plan {
-    let mut plan = match plan {
-        Plan::Project { input, .. } => return with_ids(*input),
-        other => other,
-    };
-    match &mut plan {
-        Plan::SeqScan { located, .. } | Plan::IndexScan { located, .. } => *located = true,
-        Plan::Filter { input, .. } => ided(input),
-        Plan::Append { left, right, .. } => {
-            ided(left);
-            ided(right);
-        }
-        Plan::Counted(c) => {
-            let input = std::mem::replace(&mut c.input, Plan::Values { rows: Vec::new(), detail: String::new() });
-            c.input = with_ids(input);
-        }
-        _ => {}
+fn with_ids(mut plan: Plan) -> Plan {
+    if let Plan::Project { input, .. } = plan {
+        return with_ids(*input);
+    }
+    if let Plan::SeqScan { located, .. } | Plan::IndexScan { located, .. } = &mut plan {
+        *located = true;
+    } else if let Plan::Filter { input, .. } = &mut plan {
+        ided(input);
+    } else if let Plan::Append { left, right, .. } = &mut plan {
+        ided(left);
+        ided(right);
+    } else if let Plan::Counted(c) = &mut plan {
+        let input = std::mem::replace(&mut c.input, Plan::Values { rows: Vec::new(), detail: String::new() });
+        c.input = with_ids(input);
     }
     plan
 }
