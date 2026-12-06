@@ -547,7 +547,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	dbc2567e509bdfc5	
+09-storage	chapter	-	6df74d18191385ee	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -601,13 +601,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
 09-storage	decision	D38	2274628ff1bacfe1	
-09-storage	decision	D3840	0000000000000000	
+09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D56	450b654a7fedc868	
-09-storage	decision	D572	0000000000000000	
+09-storage	decision	D572	3476f3798a5ea78a	
 09-storage	decision	D590	270b09d7907b30fd	
 09-storage	decision	D683	2e4a04c49c8a1791	
 09-storage	item	src/disk/buffer/eviction.rs#Eviction	db9f40619718a6d3	
