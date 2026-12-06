@@ -11,6 +11,10 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Scratch, after_crash, count, locking_setup, os, setup};
 use turborel::value::Spelled;
 
+/// The time zone a session sets (RULES.md D3861), nested here as a setting
+/// a session changes, so the binary's module list stays in its length.
+mod time_zone_set;
+
 fn word(s: &str) -> Value {
     Value::Char(s.into())
 }

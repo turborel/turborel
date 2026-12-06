@@ -298,7 +298,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	14eed9eeb6c464f0	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
+05-catalog	tree	src/settings	3380f41179deabce	a session's time zone displacement is parsed as it is set, and its original kept as its first statement begins (D3861), which the chapter does not describe, so what it says stays true
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	aa5ce1fcf79d8d04	
 06-tables	decision	D100	843615caa252f0ff	
@@ -465,7 +465,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	7545561ead65d273	
+08-log	chapter	-	d4c5aec0c92fe57d	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -530,11 +530,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
-08-log	decision	D3820	34eec2d6d1a65b28	
+08-log	decision	D3820	33b6d6cffc4089b1	
 08-log	decision	D3821	b0eeeddd45b6249f	
 08-log	decision	D3822	687cd63db7a033f5	
 08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D3824	b9bd9c389525deb1	
+08-log	decision	D3825	2b24cd1b1de97f5c	
+08-log	decision	D3826	61a9065288f20a6a	
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
@@ -1018,7 +1020,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	380f0bd8c9628d87	
+14-cluster	chapter	-	54dc7ba3b5db2a9b	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1077,9 +1079,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	648156998a43e72f	
+14-cluster	decision	D3761	cc3d7bc6241fbbc3	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
+14-cluster	decision	D3880	4e623b0074d3142d	
+14-cluster	decision	D3881	603cba3a5739f789	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	

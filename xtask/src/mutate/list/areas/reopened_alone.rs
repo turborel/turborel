@@ -1,13 +1,15 @@
 //! The mutations of a database kept by no group opened again in place once
 //! its log failed (RULES.md R-TEST-9, D3820, D3821, D3823). Its changes
 //! stopped are what owe the opening again, a try waits for room in its
-//! directory, its job's waits double and begin again after a calm, the
-//! handles of the service ended are fenced, and a database whose log
-//! failed closes as a crash leaves it and gives its directory's lock up.
+//! directory, its job's waits are drawn below a ceiling that doubles and
+//! begins again after a calm (D3825), the handles of the service ended are
+//! fenced, and a database whose log failed closes as a crash leaves it and
+//! gives its directory's lock up.
 //! A service ended, or whose changes stopped, makes none of the database's
-//! own files (D3824). No statement but the opening's own takes the state
-//! of a database being opened again, and one asks its service again once
-//! it has taken its state (D3827).
+//! own files (D3824). The server gives up the lock of a database it closes
+//! whatever the program's close did (D3826). No statement but the
+//! opening's own takes the state of a database being opened again, and
+//! one asks its service again once it has taken its state (D3827).
 
 use super::super::{Mutation, Package};
 
@@ -21,7 +23,7 @@ const TRIED: &str = "disk_reopening::no_commit_is_told_done_while_its_database_i
 
 /// Mechanisms of opening a database again in place whose removal must fail
 /// their tests.
-pub const REOPENED_ALONE: [Mutation; 12] = [
+pub const REOPENED_ALONE: [Mutation; 14] = [
     Mutation {
         name: "alone-stop-owes-nothing",
         package: Package::Core,
@@ -43,24 +45,34 @@ pub const REOPENED_ALONE: [Mutation; 12] = [
         unit: &[],
     },
     Mutation {
-        name: "alone-waits-not-doubled",
+        name: "alone-ceiling-not-doubled",
         package: Package::Core,
-        breaks: "the job tries a database each look however often it failed",
+        breaks: "the ceiling of the job's waits never grows, so a database the disk keeps stopped is probed each second for good",
         file: "src/db/standby/alone.rs",
-        original: "wait: wait.saturating_mul(2).min(most) };",
-        replacement: "wait: wait.min(most) };",
+        original: "tries.ceiling = ceiling.saturating_mul(2).min(CAP);",
+        replacement: "tries.ceiling = ceiling.min(CAP);",
         integration: &[],
-        unit: &["db::standby::alone::tests::tries_wait_twice_as_long_each_time"],
+        unit: &["db::standby::alone::tests::the_ceiling_begins_again_after_a_calm"],
     },
     Mutation {
         name: "alone-calm-kept-waiting",
         package: Package::Core,
-        breaks: "the job's wait never begins again after a calm, so a later failure waits as long as the last",
+        breaks: "the ceiling never begins again after a calm, so a later failure waits as long as the last",
         file: "src/db/standby/alone.rs",
-        original: "                *tries = Tries::new(now);\n",
+        original: "                tries.ceiling = BASE;\n",
         replacement: "",
         integration: &[],
-        unit: &["db::standby::alone::tests::waits_begin_again_after_a_calm"],
+        unit: &["db::standby::alone::tests::the_ceiling_begins_again_after_a_calm"],
+    },
+    Mutation {
+        name: "alone-waits-not-jittered",
+        package: Package::Core,
+        breaks: "every wait is its ceiling, so the databases one full disk stopped try again in step",
+        file: "src/db/standby/alone.rs",
+        original: "let drawn = random.below(usize::try_from(span.saturating_add(1)).unwrap_or(usize::MAX));",
+        replacement: "let drawn = usize::try_from(span).unwrap_or(usize::MAX);",
+        integration: &[],
+        unit: &["db::standby::alone::tests::waits_are_spread_over_their_range"],
     },
     Mutation {
         name: "fence-open-unmarked",
@@ -77,7 +89,7 @@ pub const REOPENED_ALONE: [Mutation; 12] = [
         package: Package::Core,
         breaks: "a database whose log failed tries a checkpoint as it closes, fails, and stays open with its lock held",
         file: "src/db/checkpoint.rs",
-        original: "        if current.tx.stopped_by().is_some() {\n            return self.close_as_left(&files, &current);\n        }\n",
+        original: "        if current.tx.stopped_by().is_some() {\n            self.close_as_left(&files, &current);\n            return Ok(());\n        }\n",
         replacement: "",
         integration: &[CLOSED, "durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered"],
         unit: &[],
@@ -87,7 +99,7 @@ pub const REOPENED_ALONE: [Mutation; 12] = [
         package: Package::Core,
         breaks: "a database closed as a crash leaves it keeps its directory's lock while a handle lives, so no other opens it",
         file: "src/db/checkpoint/given_up.rs",
-        original: "        lock(&files.held)?.take();\n",
+        original: "    drop(files.held.lock().unwrap_or_else(PoisonError::into_inner).take());\n",
         replacement: "",
         integration: &[CLOSED],
         unit: &[],
@@ -121,6 +133,16 @@ pub const REOPENED_ALONE: [Mutation; 12] = [
         replacement: "",
         integration: &[],
         unit: &["txn::service::tests::a_service_ends_as_its_changes_stop"],
+    },
+    Mutation {
+        name: "server-close-keeps-lock",
+        package: Package::Server,
+        breaks: "a database whose program's close fails keeps its directory's lock while a handle lives, so OPEN DATABASE is refused by it",
+        file: "server/src/databases.rs",
+        original: "                let given_up = served.db.close_without_checkpoint();\n                closed.and(given_up)\n",
+        replacement: "                closed\n",
+        integration: &["databases::filled::a_database_whose_close_fails_gives_its_lock_up_at_once"],
+        unit: &[],
     },
     Mutation {
         name: "statements-served-while-opened",
