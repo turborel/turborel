@@ -32,10 +32,11 @@ const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 const SERVED: &str = "branches_served::a_branch_writes_reads_undoes_and_commits_over_its_link";
 const OWN_USER: &str = "branches_served::a_branch_reads_and_writes_only_as_its_user_may";
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
+const COORDINATED: &str = "branches_spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 15] = [
+pub const SPANNING: [Mutation; 16] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -185,5 +186,15 @@ pub const SPANNING: [Mutation; 15] = [
         replacement: "writer.log.claim(writer.nonce, (&writer.address, \"\"))",
         integration: &[],
         unit: &[LINKED],
+    },
+    Mutation {
+        name: "span-commit-branches",
+        package: Package::Core,
+        breaks: "a transaction with branches commits on its own range alone, its branches rolled back as their links close",
+        file: "src/txn/spanned.rs",
+        original: "            Some(spanned) => commit::committed(self, tx, spanned),",
+        replacement: "            Some(_) => self.commit(tx),",
+        integration: &[COORDINATED],
+        unit: &[],
     },
 ];

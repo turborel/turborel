@@ -1,0 +1,114 @@
+//! \[EXTENSION\] (RULES.md D3773) A transaction's branches on the other
+//! ranges of its spanning database, kept by the transaction on the node
+//! that runs it, its coordinator. Its own range is the anchor, and its
+//! branch there is the transaction itself. A branch on another range is
+//! opened over a link at the first statement that reads or writes there,
+//! as the transaction's user and role at its isolation level, and lives
+//! until the transaction ends (`db/rollback/branch/served.rs` serves it).
+//! The transaction's end commits or rolls back every branch with it
+//! (`txn/spanned.rs`).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use super::link::{BranchLink, Ranger};
+use super::wire::{Message, Open};
+use crate::error::{Code, Result, SqlError};
+use crate::storage::Row;
+use crate::value::types::TypeRegistry;
+
+/// \[DESIGN\] How long the coordinator waits for one answer of a branch
+/// between two tries of its link. A link lost is told by the link itself,
+/// within its own timeout.
+const LOOK: Duration = Duration::from_millis(100);
+
+/// \[EXTENSION\] A branch of the transaction on another range.
+pub struct Branch {
+    /// The link to the range's writer, which carries the branch alone.
+    pub(crate) link: Box<dyn BranchLink>,
+    /// Whether a statement wrote rows there, so it must commit with the
+    /// rest, where one that only read may be validated alone.
+    pub(crate) wrote: bool,
+}
+
+/// \[EXTENSION\] What a branch answered a message with: the rows it sent
+/// first, if any, and its last answer, never FAILED, which is returned as
+/// the error it carries.
+pub struct Answered {
+    /// The rows of each ROWS before the last answer.
+    pub rows: Vec<Row>,
+    /// DONE, OPENED or PREPARED.
+    pub last: Message,
+}
+
+impl Branch {
+    /// Sends `message` and waits for its answer, reading rows with
+    /// `types`.
+    ///
+    /// # Errors
+    ///
+    /// The error FAILED carries. SQLCODE -919 if the link is lost or an
+    /// answer is malformed.
+    pub fn ask(&self, message: &Message, types: &TypeRegistry) -> Result<Answered> {
+        self.link.send(message.encode())?;
+        let mut rows = Vec::new();
+        loop {
+            let Some(bytes) = self.link.recv(LOOK)? else { continue };
+            match Message::decode(&bytes, types)? {
+                Message::Rows(more) => rows.extend(more),
+                Message::Failed(e) => return Err(e),
+                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_)) => return Ok(Answered { rows, last }),
+                other => return Err(lost(&format!("a branch answered with {other:?}"))),
+            }
+        }
+    }
+}
+
+/// \[EXTENSION\] Every branch a transaction opened on other ranges, by
+/// range, and how it reaches them.
+pub struct Spanned {
+    /// The node's ranges and clock.
+    pub(crate) ranger: Arc<dyn Ranger>,
+    /// The transaction's name, which every branch and its record carry:
+    /// its anchor range and the anchor's clock reading as it began, each
+    /// eight bytes big-endian, so no two are alike (RULES.md D3779).
+    pub(crate) name: Vec<u8>,
+    /// What each branch opens with but its name.
+    pub(crate) open: Open,
+    /// The types its rows are read with.
+    pub(crate) types: TypeRegistry,
+    /// Its branches, by range.
+    pub(crate) branches: BTreeMap<u64, Branch>,
+}
+
+impl Spanned {
+    /// The branches of a transaction that opens them as `open` says, on
+    /// the ranges `ranger` reaches, none open yet.
+    pub fn new(ranger: Arc<dyn Ranger>, open: Open, types: TypeRegistry) -> Spanned {
+        let name = [ranger.own().to_be_bytes(), ranger.now().to_be_bytes()].concat();
+        Spanned { ranger, open: Open { name: name.clone(), ..open }, name, types, branches: BTreeMap::new() }
+    }
+
+    /// The branch on `range`, opened if it is not yet.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if no writer of `range` can be reached; the error the
+    /// writer refused the branch with.
+    pub fn branch(&mut self, range: u64) -> Result<&mut Branch> {
+        if !self.branches.contains_key(&range) {
+            let link = self.ranger.open(range)?;
+            let branch = Branch { link, wrote: false };
+            let open = Open { seen: self.ranger.now(), ..self.open.clone() };
+            branch.ask(&Message::Open(open), &self.types)?;
+            self.branches.insert(range, branch);
+        }
+        self.branches.get_mut(&range).ok_or_else(|| lost("a branch opened is gone"))
+    }
+}
+
+/// A link's failure, SQLCODE -919.
+fn lost(what: &str) -> SqlError {
+    SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3788: {what}"))
+}

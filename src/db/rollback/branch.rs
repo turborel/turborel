@@ -3,6 +3,7 @@
 //! server's range link calls these for the branches its ranges run. No
 //! statement does.
 
+mod coordinated;
 mod served;
 
 use std::sync::Arc;

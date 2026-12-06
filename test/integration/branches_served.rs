@@ -3,79 +3,22 @@
 //! the transaction, sending a branch's messages over a link of channels,
 //! as the server's range link would carry them.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use turborel::ast::IsolationLevel;
 use turborel::db::Database;
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result};
 use turborel::log::MemoryLog;
 use turborel::span::wire::{Change, Message, Open};
-use turborel::span::{BranchLink, RangeMap, Ranger};
+use turborel::span::{BranchLink, Ranger};
 use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
 
+use turborel_test_support::spans::{Counting, End, link};
+
 use crate::common::{exec, rows};
-
-/// One end of a link of channels.
-struct End {
-    out: Mutex<mpsc::Sender<Vec<u8>>>,
-    heard: Mutex<mpsc::Receiver<Vec<u8>>>,
-}
-
-/// The error of a link lost.
-fn lost() -> SqlError {
-    SqlError::new(Code::Connection, "the link closed")
-}
-
-impl BranchLink for End {
-    fn send(&self, message: Vec<u8>) -> Result<()> {
-        self.out.lock().unwrap().send(message).map_err(|_| lost())
-    }
-
-    fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
-        match self.heard.lock().unwrap().recv_timeout(wait) {
-            Ok(message) => Ok(Some(message)),
-            Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(lost()),
-        }
-    }
-}
-
-/// The two ends of a link.
-fn link() -> (End, End) {
-    let (to_b, from_a) = mpsc::channel();
-    let (to_a, from_b) = mpsc::channel();
-    (End { out: Mutex::new(to_b), heard: Mutex::new(from_b) }, End { out: Mutex::new(to_a), heard: Mutex::new(from_a) })
-}
-
-/// A ranger of one range whose clock counts.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Ranger for Counting {
-    fn own(&self) -> u64 {
-        1
-    }
-
-    fn map(&self) -> Arc<RangeMap> {
-        Arc::new(RangeMap::default())
-    }
-
-    fn open(&self, _range: u64) -> Result<Box<dyn BranchLink>> {
-        Err(lost())
-    }
-
-    fn now(&self) -> u64 {
-        self.0.fetch_add(1, Ordering::SeqCst).saturating_add(1)
-    }
-
-    fn saw(&self, at: u64) {
-        self.0.fetch_max(at, Ordering::SeqCst);
-    }
-}
 
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
@@ -93,7 +36,7 @@ impl Branch {
     /// A branch of `db` opened as `auth` at `level`, its clock seen at 100.
     fn open(db: &Database, auth: &str, level: IsolationLevel) -> (Branch, Message) {
         let (end, far) = link();
-        let clock = Arc::new(Counting::default());
+        let clock = Arc::new(Counting::new(1));
         let (db, ranger) = (db.clone(), Arc::clone(&clock));
         let served = thread::spawn(move || db.serve_branch(&far, &*ranger));
         let branch = Branch { end, served, clock };
@@ -164,7 +107,7 @@ fn a_branch_writes_reads_undoes_and_commits_over_its_link() {
     let t = turborel::catalog::QualifiedName { auth: "APP".into(), ident: "T".into() };
     let (branch, opened) = Branch::open(&db, "APP", IsolationLevel::Serializable);
     assert!(matches!(opened, Message::Opened), "{opened:?}");
-    assert!(branch.clock.0.load(Ordering::SeqCst) >= 100, "the writer's clock moved past what the node saw");
+    assert!(branch.clock.now() > 100, "the writer's clock moved past what the node saw");
     let changes = vec![
         Change::Insert(vec![int(3), int(30)]),
         Change::Update(vec![int(1)], vec![int(1), int(11)]),

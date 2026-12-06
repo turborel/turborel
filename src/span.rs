@@ -12,11 +12,13 @@
 //! what a node has learned of which range holds which keys
 //! (`span/map.rs`, RULES.md D3772), the hybrid clock that orders the
 //! commits of transactions over ranges (`span/clock.rs`, RULES.md D3779),
-//! and the messages of a branch (`span/wire.rs`, RULES.md D3788). As for
-//! parts of a query (`parts.rs`), the core knows no network. The server
-//! registers a `Ranger` and carries what the ranges say to each other over
-//! a `BranchLink` (`span/link.rs`).
+//! the messages of a branch (`span/wire.rs`, RULES.md D3788), and the
+//! branches a transaction keeps on other ranges (`span/branches.rs`,
+//! RULES.md D3773). As for parts of a query (`parts.rs`), the core knows
+//! no network. The server registers a `Ranger` and carries what the
+//! ranges say to each other over a `BranchLink` (`span/link.rs`).
 
+pub mod branches;
 pub mod clock;
 pub mod keys;
 pub mod link;

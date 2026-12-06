@@ -94,6 +94,7 @@ mod reuse;
 mod row_waits;
 mod savepoints;
 mod service;
+mod spanned;
 mod stop;
 mod undo;
 mod write;
@@ -199,6 +200,8 @@ pub(crate) struct TxState {
     abandoned: Timestamp,
     /// \[EXTENSION\] Of a branch prepared, the global timestamp of its transaction's commit, which its commit record names (RULES.md D3777).
     global: Timestamp,
+    /// \[EXTENSION\] Its branches on other ranges, once a statement opens one (`txn/spanned.rs`).
+    spanned: Option<crate::span::branches::Spanned>,
     /// The state of the first unrecoverable error a statement of it failed
     /// with, such as a refused conflict (RULES.md D1415). Its session's end
     /// then rolls it back.

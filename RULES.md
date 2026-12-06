@@ -1345,6 +1345,7 @@ as the core of its verification approach (§8).
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
 | D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
+| D3773 | A transaction of a spanning database is coordinated by the node of its session, which keeps a branch on each other range it reaches and ends every branch with it |
 | D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
@@ -42019,6 +42020,27 @@ and a part no range is known to hold is asked of a range first. A range
 merged away is forwarded to the range that took its keys (D3617), and a
 chain of forwards longer than a bound, or one that comes round, says the
 map is wrong and the range is asked. `src/span/map.rs`.
+
+#### D3773. A transaction of a spanning database is coordinated by the node of its session, which keeps a branch on each other range it reaches and ends every branch with it
+
+The node a session reached runs the session's statements, and its own
+range is the anchor of each transaction the session runs. A statement
+that reads or writes another range does so through a branch of the
+transaction there, opened over a range link at its first message
+(D3788) as the session's authorization identifier and role at the
+transaction's isolation level, and kept by the transaction until it
+ends. The transaction's name, which every branch carries, is its anchor
+range and the anchor's clock reading as it opened its first branch
+(D3779), so no two are alike. A commit prepares every branch and then
+the transaction itself on the anchor, as a branch (D3776), and commits
+each at the greatest of their prepare times, its global timestamp
+(D3777). A refusal or a link lost before every branch prepared rolls
+back every branch and the transaction. A rollback tells every branch to
+roll back, and a branch not told rolls back as its link closes. A
+transaction with no branch ends as any transaction does. Coordinating on
+the client, as the ranges client did (D3109), was ruled out, as every
+driver would need its own coordinator. `src/span/branches.rs`,
+`src/txn/spanned.rs`, `src/db/rollback/branch/coordinated.rs`.
 
 #### D3776. A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends
 

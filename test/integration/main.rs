@@ -79,6 +79,7 @@ mod bitemporal;
 mod blocks;
 mod booleans;
 mod branches_served;
+mod branches_spanned;
 mod btree_layout;
 mod buffer;
 mod buffer_claims;

@@ -78,7 +78,7 @@ impl Session {
         let ending = self.end_transaction();
         let id = ending.as_ref().map(|tx| tx.id);
         let ended = match (ending, self.take_staged()) {
-            (Some(tx), None) => st.rollback(&tx),
+            (Some(tx), None) => st.rollback_spanning(&tx),
             (Some(tx), Some(staged)) => {
                 staged.discard();
                 self.db.snapshot().and_then(|published| published.rollback(&tx))

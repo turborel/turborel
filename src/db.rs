@@ -571,7 +571,7 @@ impl Session {
         // Whether it committed, though its definitions failed to publish.
         let committed = Cell::new(false);
         let ended = match (&ending, staged) {
-            (Some(tx), None) => st.commit(tx),
+            (Some(tx), None) => st.commit_spanning(tx),
             (Some(tx), Some(staged)) => self.db.commit_staged(tx, &staged, &committed),
             (None, _) => return Ok(()),
         };

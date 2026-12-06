@@ -418,10 +418,18 @@ an undo cancels what it did since. A branch whose link is lost before it
 prepared is rolled back, and one prepared answers with its writer's
 clock reading and waits for its decision (D3776).
 
+The node a session reached coordinates the session's transactions
+(D3773). A transaction keeps its branches in its bookkeeping
+(`span/branches.rs`), each opened at its first message
+(`Session::ask_branch`). Its commit (`txn/spanned.rs`) prepares every
+branch and then the transaction itself as a branch of its anchor range,
+and commits each at the greatest prepare time. A refusal or a lost link
+before every branch prepared rolls them all back.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3740 to D3745 and D3788 in RULES.md.
+  D3670, D3740 to D3745, D3773 and D3788 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

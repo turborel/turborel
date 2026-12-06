@@ -92,6 +92,8 @@ pub mod rng;
 #[cfg(feature = "server")]
 pub mod server;
 #[cfg(feature = "database")]
+pub mod spans;
+#[cfg(feature = "database")]
 pub mod stack;
 #[cfg(feature = "tls")]
 pub mod tls;

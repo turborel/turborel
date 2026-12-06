@@ -88,6 +88,7 @@ impl TxState {
             alone,
             kept_rows,
             global,
+            spanned,
         } = self;
         (*undo, *savepoints) = (UndoLog::default(), Savepoints::default());
         joined.clear();
@@ -100,6 +101,6 @@ impl TxState {
         alone.clear();
         kept_rows.clear();
         (*statement_start, *abandoned, *global, *logged, *wrote, *forced) = (0, 0, 0, false, false, false);
-        (*statement_from, *doomed, *unrecoverable, *first_write_external) = (None, None, None, None);
+        (*statement_from, *doomed, *unrecoverable, *first_write_external, *spanned) = (None, None, None, None, None);
     }
 }
