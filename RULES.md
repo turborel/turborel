@@ -47415,8 +47415,12 @@ failed, as the kernel may have dropped the pages it could not write
 (Rebello et al., USENIX ATC 2020). So the batch waits, and no
 checkpoint is taken until the database is opened again and recovered
 from its last image and its log, as a capture that failed leaves it
-(D590). A failure after the image is recorded, in the copy into a file,
-is committed again by the next checkpoint, as the image decided it.
+(D590). So that a plug-in's capture refusing leaves no batch sealed,
+an engine whose batch only the image commits captures after every other
+engine and after the plug-ins' directories are sealed
+(`StorageEngine::captures_last`). A failure after the image is recorded,
+in the copy into a file, is committed again by the next checkpoint, as
+the image decided it.
 
 Two other ways were weighed. A follower could undo every row change its
 log holds past its image, newest first by the images logged before each
