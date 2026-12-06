@@ -96,6 +96,9 @@ impl Ranger for Counting {
     }
 }
 
+/// A link's near end and the thread serving its far end's branch.
+type Served = (Arc<End>, thread::JoinHandle<Result<()>>);
+
 /// \[TOOL\] The ranges of one spanning database in this process, as the
 /// module's documentation says, seen from the node writing range `own`.
 pub struct LocalRanges {
@@ -103,7 +106,7 @@ pub struct LocalRanges {
     ranges: Mutex<BTreeMap<u64, Database>>,
     /// The near end of each link opened and not yet lost, and its
     /// serving thread.
-    links: Mutex<Vec<(Arc<End>, thread::JoinHandle<Result<()>>)>>,
+    links: Mutex<Vec<Served>>,
 }
 
 impl LocalRanges {
