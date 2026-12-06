@@ -453,7 +453,9 @@ hold the same rows on every member as its training is logged (D1580).
 The count it probes for a target accuracy is the least it measured to
 meet that accuracy on its own entries each time it trained, logged with
 its centroids, and grows in step with the deleted entries its lists
-still hold (D3930). A search of the k nearest goes in rounds of a list a
+still hold (D3930). A search that names no count takes, of the nearest
+rows, the count measured for the default accuracy, and within a radius
+a share of the lists, as the table measures no range. A search of the k nearest goes in rounds of a list a
 part, each part telling its list's tally beside its rows, until the
 asker finds the serial search's stop (D1580). Such a read is priced by
 its lists' entries, measured, and is cut only to spread, where that

@@ -2,7 +2,8 @@
 //! apart from SQL. Each is built of the same clustered vectors one insert
 //! at a time, as CREATE INDEX fills one while writers go on, then searched
 //! approximately with a sweep of each method's knob. These are DiskANN's
-//! search list L and beam width W, HNSW's efSearch and IVF's NPROBE. Each
+//! search list L and beam width W, HNSW's efSearch and IVF's NPROBE, the
+//! last also at the index's own default (RULES.md D3930). Each
 //! sweep point reports its queries a second and, as a note, its recall@10
 //! against the exact ten nearest by COSINE. Set TURBOREL_VECTOR_ROWS for
 //! scale (default 20000) and TURBOREL_VECTOR_METHOD to one method. The
@@ -57,7 +58,11 @@ pub fn workloads(bench: &Bench) {
                 .flat_map(|l| DISKANN_WIDTHS.iter().map(move |w| (format!("L={l} W={w}"), asked(Some(*l), Some(*w), None))))
                 .collect(),
             "hnsw" => HNSW_EF.iter().map(|ef| (format!("ef={ef}"), asked(Some(*ef), None, None))).collect(),
-            _ => IVF_PROBES.iter().map(|p| (format!("probes={p}"), asked(None, None, Some(*p)))).collect(),
+            _ => IVF_PROBES
+                .iter()
+                .map(|p| (format!("probes={p}"), asked(None, None, Some(*p))))
+                .chain([("probes=default".to_owned(), asked(None, None, None))])
+                .collect(),
         };
         for (label, approximation) in sweep {
             let recall = search(&index, &queries, approximation, Some(&exact));

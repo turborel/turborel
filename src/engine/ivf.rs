@@ -82,7 +82,9 @@ pub struct Config {
     pub dims: usize,
     /// NLIST, the lists. 0 means sqrt(N), at least `MIN_LISTS`.
     pub lists: usize,
-    /// NPROBE, the lists a search scans. 0 means one list in eight.
+    /// NPROBE, the lists a search scans. 0 means, of the nearest rows,
+    /// the least it measured to meet the default TARGET_ACCURACY
+    /// (`query::AUTO_ACCURACY`), and within a radius one list in eight.
     pub probes: usize,
     /// The vectors a list's centroid is trained on (the document's
     /// SAMPLE_PER_PARTITION).

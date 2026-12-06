@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use super::lists;
 use super::write::floats_of;
-use super::{Ivf, State};
+use super::{Inner, Ivf, State};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
 use crate::engine::hnsw::{Codec, Metric, SAMPLE_MOST};
@@ -161,7 +161,14 @@ impl Ivf {
     /// measured them, counting the entries deleted since (`thinned`), or
     /// none untrained.
     pub fn probes_for(&self, accuracy: u8) -> Option<usize> {
-        let state = read(&self.inner.state).ok()?;
+        self.inner.probes_for(accuracy)
+    }
+}
+
+impl Inner {
+    /// As `Ivf::probes_for`, for a search that finds its own count.
+    pub(super) fn probes_for(&self, accuracy: u8) -> Option<usize> {
+        let state = read(&self.state).ok()?;
         let lists = state.shape.heads.len().max(1);
         measured(&state.shape.probes, accuracy).map(|probes| thinned(probes, (state.live, state.dead)).min(lists))
     }

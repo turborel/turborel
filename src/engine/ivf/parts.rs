@@ -50,7 +50,7 @@ impl Ivf {
         if state.centroids.is_empty() {
             return Ok(None);
         }
-        let probes = inner.probes(probes, state.heads.len());
+        let probes = inner.probes(probes, state.heads.len(), wanted);
         let parts = match wanted {
             Wanted::Within(_) => most.min(probes),
             Wanted::Nearest(_) => probes,

@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 54] = [
+pub const VECTOR_INDEXES: [Mutation; 57] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -550,5 +550,38 @@ pub const VECTOR_INDEXES: [Mutation; 54] = [
         replacement: "pub(crate) const MOST_ROUNDS: u32 = u32::BITS;",
         integration: &[],
         unit: &["engine::diskann::tests::fresh::the_most_rounds_reach_every_node"],
+    },
+    Mutation {
+        name: "ivf-nearest-probes-measured",
+        package: Package::Core,
+        breaks: "a search of the nearest rows of an index of no NPROBE scans one list in eight, not the lists it measured for the default accuracy (D3930)",
+        file: "src/engine/ivf/query.rs",
+        original: "Wanted::Nearest(_) => self.probes_for(AUTO_ACCURACY).unwrap_or(lists),",
+        replacement: "Wanted::Nearest(_) => lists.div_ceil(AUTO_PROBE_SHARE),",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::no_nprobe_probes_the_measured_count_near_and_a_share_within"],
+    },
+    Mutation {
+        name: "ivf-range-probes-share",
+        package: Package::Core,
+        breaks: "a range search of an index of no NPROBE scans the lists measured for the ten nearest, which miss rows its radius holds (D3930)",
+        file: "src/engine/ivf/query.rs",
+        original: "Wanted::Within(_) => lists.div_ceil(AUTO_PROBE_SHARE),",
+        replacement: "Wanted::Within(_) => self.probes_for(AUTO_ACCURACY).unwrap_or(lists),",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::calibrated::no_nprobe_probes_the_measured_count_near_and_a_share_within",
+            "engine::ivf::tests::ivf_range_search",
+        ],
+    },
+    Mutation {
+        name: "ivf-index-nearest-probes-measured",
+        package: Package::Core,
+        breaks: "a query of the nearest rows through an IVF index of no NPROBE probes one list in eight, not the lists it measured (D3930)",
+        file: "src/index/ivf.rs",
+        original: "None => self.ivf.probes_for(DEFAULT_ACCURACY).unwrap_or(lists),",
+        replacement: "None => lists.div_ceil(AUTO_PROBE_SHARE),",
+        integration: &[],
+        unit: &["index::ivf::tests::an_index_of_no_nprobe_probes_the_measured_count_near_and_a_share_within"],
     },
 ];
