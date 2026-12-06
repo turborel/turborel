@@ -17,6 +17,11 @@
 //! D3730). Any other copy is refused, as it would be made in the node's
 //! memory (RULES.md D3550). The store keeps none of the range's history,
 //! so the node counts none (RULES.md D3736).
+//!
+//! The range restored in place is asked of the page node keeping it by
+//! RESTORE (RULES.md D3750). The node then pins the restored range's
+//! checkpoint and opens its database again over a store of it (`again`),
+//! as the checkpoint this one pinned is of a range that no longer is.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -74,6 +79,21 @@ impl PagesTarget {
     pub fn new(range: u64, pages: Vec<Arc<dyn Ask>>, pinned: u64, wait: (Duration, Duration)) -> PagesTarget {
         let own = MemoryTarget::new(&format!("pages:{range}"));
         PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own, wait, clock: wall() }
+    }
+
+    /// \[EXTENSION\] A store like it, of the same page nodes and waits, as
+    /// of manifest `pinned`, as a node pins the range's checkpoint again
+    /// once it was restored in place (RULES.md D3753).
+    #[must_use]
+    pub fn again(&self, pinned: u64) -> PagesTarget {
+        let own = MemoryTarget::new(&format!("pages:{}", self.range));
+        let (range, pages, wait, clock) = (self.range, self.pages.clone(), self.wait, Arc::clone(&self.clock));
+        PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own, wait, clock }
+    }
+
+    /// \[EXTENSION\] The page nodes it asks.
+    pub fn pages(&self) -> &[Arc<dyn Ask>] {
+        &self.pages
     }
 
     /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
@@ -317,5 +337,45 @@ impl PagesTarget {
             return Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused });
         }
         Err(refusal("a copy", &answer))
+    }
+
+    /// \[EXTENSION\] Has the page node keeping the range restore it in
+    /// place as of `target`, by `order`, which the node's own claim was
+    /// made of (`roles/ordered.rs`), asked once of each page node until one keeping
+    /// the range answers, as a restore asked again might be done twice
+    /// (RULES.md D3750).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it was refused, with SQLSTATE TBB02 if its point is
+    /// not reached; SQLCODE -919 (SQLSTATE 40003) if no answer came, so
+    /// whether it was restored is not known.
+    pub fn restore_range(&self, target: &RecoveryTarget, order: &[u8]) -> Result<CopyReport> {
+        let answer = self.ask_patiently(&Request::Restore { group: self.range, point: point_of(target), order: order.to_vec() }).map_err(|e| {
+            SqlError::new(
+                Code::Connection,
+                format!(
+                    "[EXTENSION] RULES.md D3750: the page node's answer to the restore of range {} was lost, so whether it was restored is not known: {}",
+                    self.range, e.msg
+                ),
+            )
+            .with_state(SqlState::STATEMENT_COMPLETION_UNKNOWN)
+        })?;
+        if let Answer::Copied(made) = answer {
+            return Ok(CopyReport {
+                checkpoint: Lsn(made.checkpoint.0),
+                branch: Lsn(made.branch.0),
+                records: made.records,
+                timeline: made.timeline,
+            });
+        }
+        if let Answer::Refused(Refusal::Failed(why)) = &answer {
+            // The page node's refusal, its own SQLCODE and SQLSTATE left off.
+            let told = why.split_once("): ").filter(|(head, _)| head.starts_with("SQLCODE")).map_or(why.as_str(), |(_, rest)| rest);
+            let msg = format!("[EXTENSION] RULES.md D3750: the page node refused the restore of range {}, as {told}", self.range);
+            let refused = SqlError::new(Code::Api, msg);
+            return Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused });
+        }
+        Err(refusal("a restore", &answer))
     }
 }

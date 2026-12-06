@@ -5,6 +5,8 @@
 //! CLUSTER.SEED_UNTIL_POINT says, as `turboreld --restore` stops at
 //! `--until-time`, `--until-lsn` or `--until-point`. At most one of them
 //! is set, and a time or a point is reached through the archive alone.
+//! The page node empties the settings once their seed is done
+//! (`pages/emptied.rs`, RULES.md D3980).
 
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;

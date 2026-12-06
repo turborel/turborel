@@ -16,7 +16,7 @@
 pub(crate) mod again;
 mod sent;
 
-pub(crate) use sent::{host_of, sent_on};
+pub(crate) use sent::{followed, host_of};
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -45,16 +45,6 @@ const INCREMENT: u64 = 1_442_695_040_888_963_407;
 /// \[DESIGN\] The high bits of its state taken for each draw, the low
 /// bits of a linear congruential generator being the weakest.
 const DRAW_SHIFT: u32 = 33;
-/// \[DESIGN\] The most times one connection is sent on to another node,
-/// as a node sends a client to the writer its range's claim names
-/// (RULES.md D3924). The first send reaches the writer the claim named
-/// as the node answered. A second is needed only if a new writer claimed
-/// the range while the client connected, and no node claims twice within
-/// one connect, as a claim follows the opening of the range from a
-/// checkpoint, many round trips long. So two sends reach any writer
-/// that stays for one connect, and a third would only chase one that
-/// does not.
-pub(crate) const SENDS: u32 = 2;
 
 /// What gives the ways to reach a host, each with what it is called.
 type Targets<'a> = dyn Fn(&Host) -> Vec<(String, Result<Target>)> + 'a;
@@ -185,20 +175,21 @@ impl Settings {
 
     /// \[EXTENSION\] A connection to the node `failure` sends it on to, if
     /// it is a refusal of SQLSTATE 08T03 naming one, sent on again as far
-    /// as `SENDS` times; else `failure` (RULES.md D3610). The node is
-    /// reached over its `targets`, as a host of the settings is.
+    /// as `SENDS` times in a row; else `failure` (RULES.md D3610, D4050).
+    /// The node is reached over its `targets`, as a host of the settings
+    /// is.
     fn sent(&self, failure: Failure, targets: &Targets<'_>) -> Result<Connected> {
-        let mut failure = failure;
-        for _ in 0..SENDS {
-            let Some(host) = sent_on(&failure).and_then(|address| host_of(&address)) else { return Err(failure) };
+        followed(failure, |address| {
+            let host = host_of(address)?;
+            let mut last = None;
             for (_, target) in targets(&host) {
                 match target.and_then(|t| self.attempt(&host, &t)) {
-                    Ok(connection) => return Ok(connection),
-                    Err(next) => failure = next,
+                    Ok(connection) => return Some(Ok(connection)),
+                    Err(next) => last = Some(next),
                 }
             }
-        }
-        Err(failure)
+            last.map(Err)
+        })
     }
 
     /// The TLS the settings' mode makes, if any.

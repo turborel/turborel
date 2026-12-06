@@ -55,6 +55,7 @@ mod handle;
 mod history;
 #[cfg(feature = "test-hooks")]
 mod hooks;
+mod in_place;
 mod journal;
 pub(crate) mod keys;
 mod manifest;
