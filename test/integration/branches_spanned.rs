@@ -38,8 +38,8 @@ fn ranges() -> (Database, Database, Arc<LocalRanges>) {
     let (one, two) = (database(), database());
     let ranges = LocalRanges::new(1);
     ranges.hold(2, &two);
-    let ranger: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
-    one.set_ranger(Some(ranger)).unwrap();
+    let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
+    one.set_ranger(Some(given)).unwrap();
     (one, two, ranges)
 }
 

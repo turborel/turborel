@@ -128,6 +128,7 @@ fn loaded(bench: &Bench) -> (RowStore, Arc<dyn TableStorage>, RTree) {
         options: vec![],
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let table: Arc<dyn TableStorage> = store.create_table(&desc).unwrap().into();
     for n in 0..harness::geometry::ROWS {
