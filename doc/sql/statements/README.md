@@ -132,6 +132,7 @@ One reference page for each statement, in alphabetical order.
 - [REVOKE](revoke.md): take privileges, or roles, away
 - [ROLLBACK](rollback.md): end a transaction, undoing its changes, or undo them back to a savepoint
 - [SAVEPOINT](savepoint.md): mark a place in a transaction to roll back to
+- [SCRIPT DATABASE](script-database.md): write the SQL that makes the database again *(extension)*
 - [SELECT](select.md): read rows
 - [SET](set-setting.md): change a session setting *(extension)*
 - [SET (assignment)](set-variable.md): assign a value to an SQL variable or parameter *(in a compound statement)*
