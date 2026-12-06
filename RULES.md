@@ -46622,8 +46622,14 @@ Multi-Programming Level for External Scheduling", ICDE 2006, and
 Schroeder et al., "Achieving Class-Based QoS for Transactional
 Workloads", ICDE 2006, which find that the class served first in that
 queue is served first through the database as a whole. Those resuming
-are few, at most one for each request under way, so fresh requests
-wait only while some are. The last of those resuming to leave wakes a
+never starve a fresh request. Each is a request under way, admitted
+fresh before, and it resumes only once its lock is granted or its
+commit made durable, so it waits on no fresh request. While a fresh
+request waits no new request is admitted, so those resuming are the
+requests under way as it began to wait, each with a finite number of
+waits left, and it is let in once they have been. A test checks that a
+fresh taker is let in within as many give backs as the requests
+resuming ahead of it. The last of those resuming to leave wakes a
 fresh taker. It counts itself gone before it reads the fresh takers, as
 a fresh taker counts itself before it reads those resuming, so of the
 two one sees the other and no wake is lost between the classes.

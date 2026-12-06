@@ -189,3 +189,40 @@ fn one_resuming_is_let_in_ahead_of_fresh_takers() {
     assert!(!limit.wanted());
     drop(second);
 }
+
+/// The requests under way that resume in the test of the bound on a fresh
+/// taker's wait.
+const UNDER_WAY: usize = 3;
+
+/// Verifies: [DESIGN] RULES.md D4001. Those resuming never starve a fresh
+/// taker. Each is a request under way, admitted fresh before, so while a
+/// fresh taker waits no new one comes, and it is let in once those under
+/// way are let in, within as many give backs as there are of them.
+#[test]
+fn a_fresh_taker_is_let_in_once_those_under_way_have_resumed() {
+    let limit = Arc::new(Limit::default());
+    let fresh_woken = Arc::new(Woken::default());
+    let fresh_waker = waker(&fresh_woken);
+    let mut held = limit.try_take(1).unwrap();
+    let mut fresh = Box::pin(limit.take(|| 1));
+    assert!(fresh.as_mut().poll(&mut Context::from_waker(&fresh_waker)).is_pending());
+    let woken: Vec<Arc<Woken>> = (0..UNDER_WAY).map(|_| Arc::new(Woken::default())).collect();
+    let mut resuming: Vec<_> = woken
+        .iter()
+        .map(|w| {
+            let mut one = Box::pin(limit.resume(|| 1));
+            assert!(one.as_mut().poll(&mut Context::from_waker(&waker(w))).is_pending());
+            one
+        })
+        .collect();
+    for (one, w) in resuming.iter_mut().zip(&woken) {
+        drop(held);
+        assert!(!fresh_woken.taken(), "one resuming goes first");
+        assert!(w.taken());
+        let Poll::Ready(next) = one.as_mut().poll(&mut Context::from_waker(&waker(w))) else { panic!("not let in") };
+        held = next;
+    }
+    drop(held);
+    assert!(fresh_woken.taken(), "let in after as many give backs as were under way");
+    assert!(fresh.as_mut().poll(&mut Context::from_waker(&fresh_waker)).is_ready());
+}
