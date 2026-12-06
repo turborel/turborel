@@ -80,7 +80,7 @@ fn tables_of_every_kind_are_remade_with_their_rows() {
     let db = made();
     let copy = remade(&db, "WITH DATA");
     same(&db, &copy, &[OWNER]);
-    let next = "INSERT INTO S.KINDS (NAME, VALID_FROM, VALID_TO) VALUES ('c', DATE '2027-01-01', DATE '2028-01-01')";
+    let next = "INSERT INTO S.KINDS (NAME, CODE, VALID_FROM, VALID_TO) VALUES ('c', 'CCC', DATE '2027-01-01', DATE '2028-01-01')";
     for d in [&db, &copy] {
         committed_each(&d.session(OWNER), &[next]);
     }
