@@ -242,8 +242,14 @@ impl PageNode {
         for range in held.difference(&kept) {
             self.let_go(*range);
         }
-        for range in kept.difference(&held) {
-            self.keep(db, *range, seed.clone())?;
+        {
+            // A range is taken on under the lock a copy makes its range
+            // under, so neither makes a range the other does (RULES.md
+            // D4080).
+            let _ordered = self.ranges.copying.lock().unwrap_or_else(PoisonError::into_inner);
+            for range in kept.difference(&held) {
+                self.keep(db, *range, seed.clone())?;
+            }
         }
         let mut whole = true;
         for range in &dropped {
