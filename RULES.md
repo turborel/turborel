@@ -1547,7 +1547,7 @@ as the core of its verification approach (§8).
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 | D4000 | A request reads SERVER.WORKERS from a value its limit keeps while no snapshot is published, and the published snapshot's lock is alone on its lines |
-| D4001 | A worker's permit is taken and given back by compare-and-swap of one count, and a wake goes out only while one waits |
+| D4001 | A worker's permit is taken and given back by compare-and-swap of one count, a wake goes out only while one waits, and a request taking its permit again after a wait in the engine goes first |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46572,7 +46572,7 @@ A test reads a setting through the kept value, once while the count
 holds and again once it moves, and checks that the count no publication
 reaches keeps nothing.
 
-#### D4001. A worker's permit is taken and given back by compare-and-swap of one count, and a wake goes out only while one waits
+#### D4001. A worker's permit is taken and given back by compare-and-swap of one count, a wake goes out only while one waits, and a request taking its permit again after a wait in the engine goes first
 
 The limit of the workers (D42) kept its count held under a mutex, and
 every give back woke a waiter through the limit's `Notify`, whether one
@@ -46606,13 +46606,37 @@ connection ended, passes its wake to the next waiter, which the
 `Notify` does as its `Notified` is dropped, and its count of waiting
 goes with it.
 
-Tests hammer the limit from many threads, each taking and giving back
-and waiting when none is free, and check that no more are ever held
+A request that gave its permit up as it waited in the engine, for the
+log's sync (D3830) or for a lock (D3832), took it again in the same
+queue as fresh requests, behind those come meanwhile. It holds its
+transaction's state as it queues, and after a lock wait the row locks
+it took, so a hot row stayed locked through a whole queue of fresh
+requests, and every request that wanted the row waited the longer. Now
+such a request resumes (`Permit::resume`), counted on a word of its own
+and woken by a `Notify` of its own. A fresh taker takes no permit while
+one resumes, and one given back, or the room a take leaves, wakes one
+resuming before any fresh taker. A queue in front of a bound on the
+transactions running at once, ordered by class, is the external
+scheduling of Schroeder et al., "How to Determine a Good
+Multi-Programming Level for External Scheduling", ICDE 2006, and
+Schroeder et al., "Achieving Class-Based QoS for Transactional
+Workloads", ICDE 2006, which find that the class served first in that
+queue is served first through the database as a whole. Those resuming
+are few, at most one for each request under way, so fresh requests
+wait only while some are. The last of those resuming to leave wakes a
+fresh taker. It counts itself gone before it reads the fresh takers, as
+a fresh taker counts itself before it reads those resuming, so of the
+two one sees the other and no wake is lost between the classes.
+
+Tests hammer the limit from many threads, half taking afresh and half
+resuming, each taking and giving back and waiting when none is free, and check that no more are ever held
 than the limit and that every thread ends, so that no wake went
 missing. Others poll waiters by hand. A give back as a waiter waits wakes
 it, a give back with none waiting wakes none, a waiter dropped as it is
 woken passes the wake on, and a take that leaves room wakes the next
-only while one waits.
+only while one waits. Another checks that one resuming is let in ahead
+of a fresh taker that waited longer, that a fresh take is refused while
+one resumes, and that the last resuming to leave wakes a fresh taker.
 
 ## 2. Project layout
 

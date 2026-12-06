@@ -78,7 +78,8 @@ fn wait_begins(_: WaitKind) {
 }
 
 /// A wait ends, of either kind. The permit it gave up is taken again, once
-/// fewer statements run than SERVER.WORKERS says, before the request goes
+/// fewer statements run than SERVER.WORKERS says, ahead of every fresh
+/// request (`Permit::resume`, RULES.md D4001), before the request goes
 /// on, the connection shown waiting for a worker meanwhile. The engine has
 /// shown the wait itself ended, so WAITING_ON tells LOCK or IO while the
 /// thread waits in the engine, and WORKER after.
@@ -87,7 +88,7 @@ fn wait_ends(_: WaitKind) {
     let Some(handle) = gave_up.then(Handle::try_current).and_then(Result::ok) else { return };
     with_threads(|kept| {
         kept.present.queued();
-        kept.permit.retake(&handle);
+        kept.permit.resume(&handle);
         kept.present.running(true);
     });
 }

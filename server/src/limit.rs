@@ -30,6 +30,23 @@
 //! leaves room wakes the next while one waits, so a limit raised lets in
 //! as many as it allows.
 //!
+//! A request that gave its permit up as it waited in the engine, for the
+//! log's sync or for a lock, takes it again ahead of every fresh request
+//! (`Permit::resume`). It holds its transaction's state meanwhile, and
+//! after a lock wait the row locks it took, so each fresh request let in
+//! before it would keep those rows locked the longer. A bound on the
+//! transactions running at once, with the queue before it ordered by
+//! class, is the external scheduling of Schroeder et al., "How to
+//! Determine a Good Multi-Programming Level for External Scheduling",
+//! ICDE 2006, and Schroeder et al., "Achieving Class-Based QoS for
+//! Transactional Workloads", ICDE 2006, where the class served first in
+//! that queue is served first through the database. Those resuming are counted apart and woken by a
+//! `Notify` of their own. A fresh taker takes none while one resumes, and
+//! one given back wakes one resuming first. The last of those resuming to
+//! leave wakes a fresh taker, counted gone before it reads the fresh
+//! takers, as a fresh taker counts itself before it reads those resuming,
+//! so no wake is lost between the classes either.
+//!
 //! The ones waiting are counted alone on their cache lines. So a worker
 //! that would give its permit up only to take it again at once keeps it
 //! while none waits (`Permit::lend`, RULES.md D815). The busy workers that
@@ -60,11 +77,24 @@ use watched::Watched;
 pub(crate) struct Limit {
     /// How many are held.
     held: Alone,
+    /// Wakes a fresh taker (`take`).
     freed: Notify,
-    /// How many wait for one (`take`).
+    /// How many fresh takers wait (`take`).
     waiting: Alone,
+    /// Wakes one taking again what it gave up mid-request (`resume`).
+    resumed: Notify,
+    /// How many take again what they gave up mid-request (`resume`).
+    resuming: Alone,
     /// The setting the limit is read from, as last read (`setting`).
     watched: Watched,
+}
+
+/// Who takes one: a fresh taker, or one taking again what it gave up in
+/// the middle of its work, which goes first (RULES.md D4001).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Class {
+    Fresh,
+    Resuming,
 }
 
 /// A count alone on its cache lines, so the workers reading it never take
@@ -74,20 +104,28 @@ pub(crate) struct Limit {
 #[derive(Default)]
 struct Alone(AtomicUsize);
 
-/// One waiting, counted until it is dropped, once it has taken one or given
-/// its wait up.
-struct Waiting<'a>(&'a AtomicUsize);
+/// One waiting of `class`, counted until it is dropped, once it has taken
+/// one or given its wait up.
+struct Waiting<'a>(&'a Limit, Class);
 
 impl<'a> Waiting<'a> {
-    fn of(waiting: &'a AtomicUsize) -> Waiting<'a> {
-        waiting.fetch_add(1, Ordering::SeqCst);
-        Waiting(waiting)
+    fn of(limit: &'a Limit, class: Class) -> Waiting<'a> {
+        limit.count(class).fetch_add(1, Ordering::SeqCst);
+        Waiting(limit, class)
     }
 }
 
 impl Drop for Waiting<'_> {
+    /// The last of those resuming to leave wakes a fresh taker, which none
+    /// may take for while one resumes. It is counted gone before the fresh
+    /// takers are read, as a fresh taker counts itself before it reads
+    /// those resuming, so one of the two sees the other.
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        let before = self.0.count(self.1).fetch_sub(1, Ordering::SeqCst);
+        let last = self.1 == Class::Resuming && before == 1;
+        if last && self.0.waiting.0.load(Ordering::SeqCst) > 0 {
+            self.0.freed.notify_one();
+        }
     }
 }
 
@@ -95,15 +133,27 @@ impl Drop for Waiting<'_> {
 pub(crate) struct Held(Arc<Limit>);
 
 impl Limit {
-    /// One, if fewer than `limit` are held.
-    pub(crate) fn try_take(self: &Arc<Self>, limit: usize) -> Option<Held> {
-        self.take_counting(limit, 0)
+    /// The count of those of `class` waiting.
+    fn count(&self, class: Class) -> &AtomicUsize {
+        match class {
+            Class::Fresh => &self.waiting.0,
+            Class::Resuming => &self.resuming.0,
+        }
     }
 
-    /// One, if fewer than `limit` are held, taken by one of `own` waiters
-    /// counted, none or the one taking it. One taken that leaves room
-    /// wakes the next, if more wait than `own`.
-    fn take_counting(self: &Arc<Self>, limit: usize, own: usize) -> Option<Held> {
+    /// One, if fewer than `limit` are held and none resumes.
+    pub(crate) fn try_take(self: &Arc<Self>, limit: usize) -> Option<Held> {
+        self.take_as(limit, Class::Fresh, 0)
+    }
+
+    /// One taken by `class`, of which `own` waiters are counted, none or
+    /// the one taking it, if fewer than `limit` are held. A fresh taker
+    /// takes none while one resumes. One taken that leaves room wakes the
+    /// next, if more wait than the taker.
+    fn take_as(self: &Arc<Self>, limit: usize, class: Class, own: usize) -> Option<Held> {
+        if class == Class::Fresh && self.resuming.0.load(Ordering::SeqCst) > 0 {
+            return None;
+        }
         let mut held = self.held.0.load(Ordering::SeqCst);
         loop {
             if held >= limit {
@@ -114,35 +164,61 @@ impl Limit {
                 Err(now) => held = now,
             }
         }
-        let room = held.saturating_add(1) < limit;
-        if room && self.waiting.0.load(Ordering::SeqCst) > own {
-            self.freed.notify_one();
+        if held.saturating_add(1) < limit {
+            let mine = |of: Class| if of == class { own } else { 0 };
+            self.wake((mine(Class::Fresh), mine(Class::Resuming)));
         }
         Some(Held(Arc::clone(self)))
     }
 
-    /// One, once fewer than `limit()` are held. The limit is read each time
-    /// one is given back. Dropped as it waits, it is counted waiting no
-    /// more, and a wake it was given passes to the next waiter
-    /// (`Notified`'s drop).
-    pub(crate) async fn take(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
-        let _waiting = Waiting::of(&self.waiting.0);
-        loop {
-            // Waiting is counted, and the wake made ready, before the count
-            // is read, so one given back between the two is not missed.
-            let freed = self.freed.notified();
-            tokio::pin!(freed);
-            freed.as_mut().enable();
-            if let Some(held) = self.take_counting(limit(), 1) {
-                return held;
-            }
-            freed.await;
+    /// Wakes the next waiter, one resuming first, if more of its class wait
+    /// than `own` (fresh, resuming), the waiters that are the caller.
+    fn wake(&self, (fresh, resuming): (usize, usize)) {
+        if self.resuming.0.load(Ordering::SeqCst) > resuming {
+            self.resumed.notify_one();
+        } else if self.waiting.0.load(Ordering::SeqCst) > fresh {
+            self.freed.notify_one();
         }
     }
 
-    /// Whether one waits for one to be given back.
+    /// One, once fewer than `limit()` are held and none resumes. The limit
+    /// is read each time one is given back. Dropped as it waits, it is
+    /// counted waiting no more, and a wake it was given passes to the next
+    /// waiter (`Notified`'s drop).
+    pub(crate) async fn take(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
+        self.wait_as(limit, Class::Fresh).await
+    }
+
+    /// One, once fewer than `limit()` are held, taken ahead of every fresh
+    /// taker by one that gave its own up in the middle of a request
+    /// (RULES.md D4001).
+    pub(crate) async fn resume(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
+        self.wait_as(limit, Class::Resuming).await
+    }
+
+    /// One, taken by `class` once it may.
+    async fn wait_as(self: &Arc<Self>, limit: impl Fn() -> usize, class: Class) -> Held {
+        let _waiting = Waiting::of(self, class);
+        let woken = match class {
+            Class::Fresh => &self.freed,
+            Class::Resuming => &self.resumed,
+        };
+        loop {
+            // Waiting is counted, and the wake made ready, before the count
+            // is read, so one given back between the two is not missed.
+            let notified = woken.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if let Some(held) = self.take_as(limit(), class, 1) {
+                return held;
+            }
+            notified.await;
+        }
+    }
+
+    /// Whether one waits for one to be given back, of either class.
     pub(crate) fn wanted(&self) -> bool {
-        self.waiting.0.load(Ordering::SeqCst) > 0
+        self.waiting.0.load(Ordering::SeqCst) > 0 || self.resuming.0.load(Ordering::SeqCst) > 0
     }
 
     /// How many are held.
@@ -161,9 +237,7 @@ impl Limit {
 impl Drop for Held {
     fn drop(&mut self) {
         self.0.held.0.fetch_sub(1, Ordering::SeqCst);
-        if self.0.wanted() {
-            self.0.freed.notify_one();
-        }
+        self.0.wake((0, 0));
     }
 }
 
@@ -224,18 +298,32 @@ impl Permit {
         }
     }
 
-    /// Takes a permit again, once fewer statements run than SERVER.WORKERS
-    /// says. It waits on `handle`, the runtime's, from a thread apart from
-    /// it.
+    /// Takes a permit again for a request that came, once fewer statements
+    /// run than SERVER.WORKERS says and none resumes. It waits on
+    /// `handle`, the runtime's, from a thread apart from it.
     pub fn retake(&mut self, handle: &Handle) {
+        self.taken_again(handle, Class::Fresh);
+    }
+
+    /// Takes the permit again that a request gave up as it waited in the
+    /// engine (`Waits`), once fewer statements run than SERVER.WORKERS
+    /// says, ahead of every fresh request (RULES.md D4001). The request
+    /// holds its transaction's state meanwhile, after a lock wait the row
+    /// locks it took, so it is let in first.
+    pub(crate) fn resume(&mut self, handle: &Handle) {
+        self.taken_again(handle, Class::Resuming);
+    }
+
+    /// Takes a permit again as `class`, waiting on `handle`.
+    fn taken_again(&mut self, handle: &Handle, class: Class) {
         if self.held.is_some() {
             return;
         }
         let most = || self.workers.setting(&self.db, WORKERS);
-        let held = self.workers.try_take(most()).unwrap_or_else(|| {
+        let held = self.workers.take_as(most(), class, 0).unwrap_or_else(|| {
             let _waiting = Counted::of(&self.shown, |s| &s.waiting);
             let began = Instant::now();
-            let held = handle.block_on(self.workers.take(most));
+            let held = handle.block_on(self.workers.wait_as(most, class));
             self.waited = began.elapsed();
             held
         });
