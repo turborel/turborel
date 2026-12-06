@@ -371,6 +371,8 @@ mod made;
 mod runs;
 // Granules read from side files, split out for size (RULES.md R-SIZE-2).
 mod reads;
+// Batches prepared for a checkpoint, split out for size (RULES.md R-SIZE-2).
+mod prepared;
 
 /// Verifies: [DESIGN] RULES.md D30, shadow files. A granule written in
 /// part after a commit keeps the rest the file holds, read from the file

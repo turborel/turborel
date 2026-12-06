@@ -7,10 +7,9 @@
 //! write failed once the consensus gave its position is in doubt too
 //! (SQLSTATE 08007, RULES.md D3401). Its records are the
 //! journal's as written. The database, opened to follow, reads them
-//! through its last checkpoint, and takes the row changes past it back
-//! out of its tables (RULES.md D4040), then follows them through the
-//! position the log knows committed (`Log::committed`,
-//! `Database::open_following`, RULES.md D1413).
+//! through its last checkpoint, then follows them through the position
+//! the log knows committed (`Log::committed`, `Database::open_following`,
+//! RULES.md D1413).
 //!
 //! `GroupLogs` is the log storage giving the database this log as it is
 //! opened from its files. The log is of a driver made before, or, on

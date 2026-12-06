@@ -47,13 +47,17 @@ impl State {
         })
     }
 
-    /// Steps 5 and 6. The plug-ins' sealed batch is committed, every
-    /// engine's capture is made durable, and `image` is recorded with the
-    /// tables' locators and the database's id. Returns the image recorded.
+    /// \[DESIGN\] Steps 5 and 6 (RULES.md D4040). The plug-ins' sealed
+    /// batch and every engine's capture are prepared, then `image` is
+    /// recorded with the tables' locators and the database's id, and only
+    /// then are they committed. A crash before the image is recorded leaves
+    /// the files as the last image left them, and one after has what was
+    /// prepared committed as the database opens. Returns the image
+    /// recorded.
     pub(in crate::db) fn record_image(&self, files: &DatabaseFiles, mut image: Image) -> Result<Image> {
         // The plug-ins' shadowed directories first, so an engine's capture
-        // is durable as its `checkpoint_finish` is called (RULES.md D56).
-        self.plugins.commit_sealed()?;
+        // is prepared as its `checkpoint_finish` is called (RULES.md D56).
+        self.plugins.prepare_sealed(image.through.0)?;
         for engine in self.engines.values() {
             engine.checkpoint_finish()?;
         }
@@ -67,6 +71,12 @@ impl State {
         let recorded = files.catalog.formats_behind() == 0 && files.catalog.last().is_some_and(|last| image.recorded_in(&last));
         if !recorded {
             files.catalog.record(&image.encode()?, self.compact_after())?;
+        }
+        files.shadows.decide(image.through.0);
+        self.plugins.decide(image.through.0);
+        self.plugins.commit_sealed()?;
+        for engine in self.engines.values() {
+            engine.checkpoint_commit()?;
         }
         Ok(image)
     }

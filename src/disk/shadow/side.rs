@@ -24,6 +24,7 @@ const KIND_COMMIT: u8 = 2;
 const KIND_LIMIT: u8 = 3;
 const KIND_REMOVE: u8 = 4;
 const KIND_STALE: u8 = 5;
+const KIND_PREPARED: u8 = 6;
 
 /// \[DESIGN\] The endings of the names of a file's two side files. Each is
 /// named as the file with one of these added.
@@ -52,6 +53,10 @@ pub(super) struct At {
     pub(super) fs: Arc<dyn FileSystem>,
     pub(super) path: PathBuf,
     pub(super) hash: Arc<dyn HashFunction>,
+    /// The newest checkpoint whose image is recorded, by the position its
+    /// capture holds through, if one is. A batch prepared for one at or
+    /// before it is the file's (RULES.md D4040).
+    pub(super) decided: Option<u64>,
 }
 
 impl At {
@@ -86,6 +91,10 @@ pub(super) enum Op {
     /// A granule's blocks before this one no longer count, because a cut
     /// dropped it and nothing rewrote it.
     Stale(u64),
+    /// The batch is whole and synced, for the checkpoint whose capture
+    /// holds through this position. It is the file's once that
+    /// checkpoint's image is recorded (RULES.md D4040).
+    Prepared(u64),
 }
 
 pub(super) fn encode(op: &Op) -> Vec<u8> {
@@ -105,6 +114,10 @@ pub(super) fn encode(op: &Op) -> Vec<u8> {
         Op::Stale(number) => {
             out.put_u8(KIND_STALE);
             out.put_u64(*number);
+        }
+        Op::Prepared(through) => {
+            out.put_u8(KIND_PREPARED);
+            out.put_u64(*through);
         }
     }
     out
@@ -126,6 +139,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Op> {
         KIND_LIMIT => Op::Limit(r.u64()?),
         KIND_REMOVE => Op::Remove,
         KIND_STALE => Op::Stale(r.u64()?),
+        KIND_PREPARED => Op::Prepared(r.u64()?),
         _ => return Err(r.corrupt("its kind is not known")),
     };
     r.finish()?;
@@ -356,11 +370,13 @@ impl Side {
 
 /// Recovers the file at `at` from its side files. One ending in a commit
 /// block is copied into it, the file made if it is not there, or the file
-/// is removed if the batch removed it. The side files are then thrown away.
-/// A crash can tear a block written over, so invalid bytes before valid
-/// blocks are no damage in a side file with no commit block. One with a
-/// commit block was synced whole before it, so there they are damage,
-/// whatever they look like, and it is refused (SQLCODE -916).
+/// is removed if the batch removed it. So is one ending in a block saying
+/// it was prepared for a checkpoint whose image `at` names as recorded
+/// (RULES.md D4040). The side files are then thrown away. A crash can tear
+/// a block written over, so invalid bytes before valid blocks are no
+/// damage in a side file with neither block. One with either was synced
+/// whole before it, so there they are damage, whatever they look like, and
+/// it is refused (SQLCODE -916).
 pub(super) fn recover(at: &At) -> Result<()> {
     for which in 0..SIDES.len() {
         let side = side_path(&at.path, which);
@@ -369,14 +385,14 @@ pub(super) fn recover(at: &At) -> Result<()> {
         }
         let formats = (&[Arc::clone(&at.hash)][..], &[][..]);
         let (blocks, found) = BlockFile::open_uncut(&*at.fs, &side, formats, BlockOptions::default(), BlockId(0))?;
-        let (ops, committed) = read_ops(&blocks)?;
+        let (ops, ended) = read_ops(&blocks)?;
         if let Some(next) = found.follows
-            && (committed || ends_committed(&blocks)?)
+            && (ended != Ended::Open || ends_whole(&blocks)?)
         {
             return Err(damaged(&side, &found, next));
         }
         drop(blocks);
-        if committed {
+        if ended.is_committed(at.decided) {
             apply(at, ops)?;
         }
         at.fs.remove(&side)?;
@@ -384,9 +400,36 @@ pub(super) fn recover(at: &At) -> Result<()> {
     Ok(())
 }
 
-/// Whether the block that ends `blocks` is a commit block.
-fn ends_committed(blocks: &BlockFile) -> Result<bool> {
-    Ok(blocks.last_block()?.is_some_and(|last| matches!(decode(&last), Ok(Op::Commit))))
+/// Whether the block that ends `blocks` is a commit block or one saying
+/// the batch was prepared.
+fn ends_whole(blocks: &BlockFile) -> Result<bool> {
+    Ok(blocks.last_block()?.is_some_and(|last| matches!(decode(&last), Ok(Op::Commit | Op::Prepared(_)))))
+}
+
+/// How a side file ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// In neither a commit block nor a prepared one.
+    Open,
+    /// In a block saying it was prepared for the checkpoint whose capture
+    /// holds through the position, and no commit block.
+    Prepared(u64),
+    /// In a commit block.
+    Committed,
+}
+
+impl Ended {
+    /// \[DESIGN\] (RULES.md D4040) Whether the batch is the file's, the
+    /// newest checkpoint whose image is recorded holding through `decided`,
+    /// if one is. A batch prepared for a later checkpoint is not, as a
+    /// crash came before that checkpoint's image was recorded.
+    pub(super) fn is_committed(self, decided: Option<u64>) -> bool {
+        match self {
+            Ended::Open => false,
+            Ended::Prepared(through) => decided.is_some_and(|d| through <= d),
+            Ended::Committed => true,
+        }
+    }
 }
 
 /// Copies the operations of a committed side file into the file at `at`.
@@ -418,7 +461,7 @@ fn apply(at: &At, ops: Vec<Op>) -> Result<()> {
                 newest.remove(&number);
             }
             Op::Size(to) => size = Some(to),
-            Op::Commit | Op::Limit(_) | Op::Remove => {}
+            Op::Commit | Op::Limit(_) | Op::Remove | Op::Prepared(_) => {}
         }
     }
     for (number, content) in newest {
@@ -431,16 +474,18 @@ fn apply(at: &At, ops: Vec<Op>) -> Result<()> {
     if exists { Ok(()) } else { at.sync_dir() }
 }
 
-/// The operations of a side file up to its commit, and whether it has one.
-pub(super) fn read_ops(blocks: &BlockFile) -> Result<(Vec<Op>, bool)> {
+/// The operations of a side file up to its commit, and how it ends.
+pub(super) fn read_ops(blocks: &BlockFile) -> Result<(Vec<Op>, Ended)> {
     let mut cursor = blocks.cursor(blocks.first());
     let mut payload = Vec::new();
     let mut ops = Vec::new();
+    let mut ended = Ended::Open;
     while cursor.next(&mut payload)?.is_some() {
         match decode(&payload)? {
-            Op::Commit => return Ok((ops, true)),
+            Op::Commit => return Ok((ops, Ended::Committed)),
+            Op::Prepared(through) => ended = Ended::Prepared(through),
             op @ (Op::Granule(..) | Op::Size(_) | Op::Limit(_) | Op::Remove | Op::Stale(_)) => ops.push(op),
         }
     }
-    Ok((ops, false))
+    Ok((ops, ended))
 }

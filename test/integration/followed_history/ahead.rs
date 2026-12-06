@@ -1,8 +1,9 @@
-//! A replica's database opened to follow from files a later checkpoint's
-//! capture reached, as a crash after the capture was made durable and
-//! before its image was recorded leaves them (RULES.md D57, D4040). The
-//! changes between the two checkpoints are rows, definitions, a load's
-//! groups and the build of an index of each built-in method.
+//! A replica's database opened to follow, and one recovered to serve, from
+//! files a crash in a checkpoint left, as its capture was prepared and
+//! before its image was recorded, or after (RULES.md D57, D4040). The
+//! changes between that checkpoint and the one before are rows,
+//! definitions, a load's groups and the build of an index of each built-in
+//! method.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +20,10 @@ use crate::common::{exec, rows};
 use crate::replicated_state::committed;
 
 mod defined;
+mod halting;
 mod methods;
+
+use halting::{Halt, Halted, Halting};
 
 /// The directory each database is kept in.
 const DIR: &str = "/db";
@@ -49,14 +53,9 @@ fn copied(from: &dyn FileSystem, to: &dyn FileSystem, dir: &Path) {
     }
 }
 
-/// Whether `path` names one of the catalog's files.
-fn of_catalog(path: &Path) -> bool {
-    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(CATALOG))
-}
-
 /// A database opened from `fs` to follow `log`, the replica's log its
 /// files name, with no job run but when asked.
-pub(super) fn opened(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Database, Lsn) {
+fn opened(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Database, Lsn) {
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     db.set_log_storage(Box::new(Given(Arc::clone(log)))).unwrap();
@@ -64,33 +63,28 @@ pub(super) fn opened(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Databas
     (db, holds)
 }
 
-/// A replica's database at a new directory of `fs`, serving as primary
-/// and logging to `log`.
-pub(super) fn primary(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Database {
-    let (db, _) = opened(fs, log);
+/// A replica's database at a new directory of a file system a crash
+/// halts, serving as primary and logging to `log`.
+pub(super) fn primary(log: &Arc<MemoryLog>) -> (Database, Arc<Halting>) {
+    let halting = Halting::new();
+    let fs: Arc<dyn FileSystem> = Arc::new(Halted(Arc::clone(&halting)));
+    let (db, _) = opened(&fs, log);
     db.promote(Arc::clone(log) as Arc<dyn Log>).unwrap();
-    db
+    (db, halting)
 }
 
-/// What a crash leaves of `primary`'s files in `fs` once it checkpoints,
-/// runs `window` and checkpoints again, the second capture made durable
-/// and its image not recorded. Those are the tables as the second left
-/// them and the catalog as the first did.
-pub(super) fn crashed_across(primary: &Database, fs: &Arc<dyn FileSystem>, window: impl FnOnce()) -> Arc<dyn FileSystem> {
+/// Both points a crash in a checkpoint may come at.
+pub(super) const HALTS: [Halt; 2] = [Halt::BeforeImage, Halt::AfterImage];
+
+/// What a crash at `halt` leaves of `primary`'s files once it checkpoints,
+/// runs `window` and checkpoints again, the crash in the second. That
+/// checkpoint fails, and the primary goes on.
+pub(super) fn crashed_across(primary: &Database, halting: &Halting, halt: Halt, window: impl FnOnce()) -> Arc<dyn FileSystem> {
     primary.checkpoint().unwrap();
-    let imaged = MemoryFileSystem::new();
-    copied(&**fs, &imaged, Path::new(DIR));
     window();
-    primary.checkpoint().unwrap();
-    let crashed = MemoryFileSystem::new();
-    copied(&**fs, &crashed, Path::new(DIR));
-    for catalog in crashed.read_dir(Path::new(DIR)).unwrap().into_iter().filter(|p| of_catalog(p)) {
-        crashed.remove(&catalog).unwrap();
-    }
-    for catalog in imaged.read_dir(Path::new(DIR)).unwrap().into_iter().filter(|p| of_catalog(p)) {
-        assert!(copy_file(&imaged, &crashed, &catalog));
-    }
-    Arc::new(crashed)
+    halting.arm(halt);
+    assert!(primary.checkpoint().is_err(), "{halt:?}: the checkpoint halted");
+    halting.crashed()
 }
 
 /// A database opened from `fs` to follow `log`, given every record after
@@ -130,36 +124,40 @@ pub(super) fn ran(db: &Database, auth: &str, statements: &[&str]) {
 
 /// Verifies: [DESIGN] RULES.md D57, D4040. A replica's database serving as
 /// primary checkpoints with a transaction open, then checkpoints again
-/// with another open and one committed between. Its files are taken as
-/// the second checkpoint left its tables and the first its catalog, as a
-/// crash after the second made its capture durable and before it recorded
-/// its image leaves them. Both open transactions then commit. Opened from
-/// those files to follow, given the log after where it holds it, the
-/// database replays every commit and holds every row. Regression test
-/// (R-TEST-7). It recovered from the first image alone and left in its
-/// tables the version of the transaction open at the second, so the
-/// replay of that transaction's commit was refused with SQLCODE -916, a
-/// row's newest version being of a transaction open on a following
-/// database, and the database never opened.
+/// with another open and one committed between. A crash comes in the
+/// second, its capture prepared and its image not yet recorded, or
+/// recorded and its capture not yet committed. Both open transactions then
+/// commit. Opened from the files the crash left to follow, given the log
+/// after where it holds it, the database replays every commit and holds
+/// every row, and so does one recovered from them to serve. Regression
+/// test (R-TEST-7). The second checkpoint's capture was made durable
+/// before its image was recorded, so a crash between left the tables
+/// ahead of their image. A database following recovered from the first
+/// image alone and left in its tables the version of the transaction open
+/// at the second, so the replay of that transaction's commit was refused
+/// with SQLCODE -916, a row's newest version being of a transaction open
+/// on a following database, and the database never opened.
 #[test]
-fn a_following_database_whose_tables_are_past_its_image_replays_every_commit() {
-    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let log = Arc::new(MemoryLog::new());
-    let primary = primary(&fs, &log);
-    primary.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V CHAR(6))").unwrap();
-    committed(&primary, &["INSERT INTO T VALUES (1, 'one')"]);
-    let early = primary.session("APP");
-    exec(&early, "INSERT INTO T VALUES (2, 'two')").unwrap();
-    let late = primary.session("APP");
-    let crashed = crashed_across(&primary, &fs, || {
-        exec(&late, "INSERT INTO T VALUES (3, 'three')").unwrap();
-        exec(&late, "UPDATE T SET V = 'uno' WHERE K = 1").unwrap();
-        committed(&primary, &["INSERT INTO T VALUES (4, 'four')"]);
-    });
-    late.commit().unwrap();
-    early.commit().unwrap();
-    let follower = followed(&crashed, &log);
-    assert_eq!(keys(&follower), ["1", "2", "3", "4"]);
-    let s = follower.session("APP");
-    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1").unwrap(), ["uno   "]);
+fn a_following_database_whose_checkpoint_a_crash_cut_replays_every_commit() {
+    for halt in HALTS {
+        let log = Arc::new(MemoryLog::new());
+        let (primary, halting) = primary(&log);
+        primary.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V CHAR(6))").unwrap();
+        committed(&primary, &["INSERT INTO T VALUES (1, 'one')"]);
+        let early = primary.session("APP");
+        exec(&early, "INSERT INTO T VALUES (2, 'two')").unwrap();
+        let late = primary.session("APP");
+        let crashed = crashed_across(&primary, &halting, halt, || {
+            exec(&late, "INSERT INTO T VALUES (3, 'three')").unwrap();
+            exec(&late, "UPDATE T SET V = 'uno' WHERE K = 1").unwrap();
+            committed(&primary, &["INSERT INTO T VALUES (4, 'four')"]);
+        });
+        late.commit().unwrap();
+        early.commit().unwrap();
+        for db in [followed(&crashed, &log), recovered(&crashed, &log)] {
+            assert_eq!(keys(&db), ["1", "2", "3", "4"], "{halt:?}");
+            let s = db.session("APP");
+            assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1").unwrap(), ["uno   "], "{halt:?}");
+        }
+    }
 }

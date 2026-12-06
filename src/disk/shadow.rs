@@ -47,13 +47,22 @@
 //!   into the other side file. A crash before the commit block is durable
 //!   leaves the file as it was. A crash after it has the copy made again on
 //!   opening.
+//! * `prepare_sealed` ends the sealed side file as `commit_sealed` would,
+//!   synced, then appends a prepared block naming the checkpoint's
+//!   position, synced (RULES.md D4040). `commit_sealed` then appends only
+//!   the commit block. It does so only once told the checkpoint's image
+//!   is recorded (`decide`). A crash after the prepared block leaves a batch
+//!   that is the file's if the image the database opens by is of that
+//!   checkpoint or a later one, and is thrown away if not. So the files
+//!   and the image a checkpoint records are committed as one.
 //! * A file made (`OpenMode::CreateNew`) is made at its first commit, and
 //!   synced in its directory. A file removed reads as gone at once, and is
 //!   removed at the next commit. Its batch is a removal block and a commit
 //!   block, so a crash before leaves it as the last commit did. Directories
 //!   are made at once, and never removed.
 //! * On opening, a side file ending in a commit block is copied into the
-//!   file, or removes it. The others are thrown away, among them one with a
+//!   file, or removes it, and so is one ending in a prepared block of a
+//!   checkpoint decided. The others are thrown away, among them one with a
 //!   block a crash tore as it was written over. Only a sealed side file is
 //!   ever committed, and a batch is committed before the next is sealed, so
 //!   at most one has a commit block. A file is recovered as it is first
@@ -76,10 +85,12 @@
 //!   3 limit:    size u64
 //!   4 remove:   (nothing)
 //!   5 stale:    number u64
+//!   6 prepared: position u64
 //! ```
 
 mod file;
 mod flight;
+mod runs;
 mod side;
 
 use std::collections::HashMap;
@@ -108,12 +119,18 @@ pub struct ShadowFileSystem {
     files: Mutex<HashMap<PathBuf, Arc<Shadow>>>,
     /// Whether writes are held, files opened meanwhile too.
     holding: AtomicBool,
+    /// The newest checkpoint whose image is recorded, by the position its
+    /// capture holds through, if one is (RULES.md D4040).
+    decided: Mutex<Option<u64>>,
+    /// The checkpoint the batch sealed was prepared for, until committed.
+    prepared: Mutex<Option<u64>>,
 }
 
 impl ShadowFileSystem {
     /// Shadows the files of `inner`, side files checksummed with `hash`.
     pub fn new(inner: Arc<dyn FileSystem>, hash: Arc<dyn HashFunction>) -> ShadowFileSystem {
-        ShadowFileSystem { inner, hash: Mutex::new(hash), files: Mutex::new(HashMap::new()), holding: AtomicBool::new(false) }
+        let (decided, prepared) = (Mutex::new(None), Mutex::new(None));
+        ShadowFileSystem { inner, hash: Mutex::new(hash), files: Mutex::new(HashMap::new()), holding: AtomicBool::new(false), decided, prepared }
     }
 
     /// Side files made from now on are checksummed with `hash` (RULES.md
@@ -124,7 +141,8 @@ impl ShadowFileSystem {
 
     /// Where the file at `path` is.
     fn at(&self, path: &Path) -> At {
-        At { fs: Arc::clone(&self.inner), path: path.to_path_buf(), hash: Arc::clone(&lock_builtin(&self.hash)) }
+        let (hash, decided) = (Arc::clone(&lock_builtin(&self.hash)), *lock_builtin(&self.decided));
+        At { fs: Arc::clone(&self.inner), path: path.to_path_buf(), hash, decided }
     }
 
     /// The file at `path` opened as `mode` says, known from now on.
@@ -195,6 +213,7 @@ impl ShadowFileSystem {
     ///
     /// SQLCODE -915 if a batch sealed before cannot be committed.
     pub fn seal(&self) -> Result<()> {
+        self.refuse_undecided()?;
         self.holding.store(false, Ordering::Release);
         self.known().iter().try_for_each(|s| s.seal(false))
     }
@@ -207,6 +226,7 @@ impl ShadowFileSystem {
     ///
     /// As `seal`.
     pub fn seal_capturing(&self) -> Result<()> {
+        self.refuse_undecided()?;
         self.holding.store(false, Ordering::Release);
         self.known().iter().try_for_each(|s| s.seal(true))
     }
@@ -218,11 +238,55 @@ impl ShadowFileSystem {
     ///
     /// SQLCODE -915 if a side file or a file cannot be written or synced. A
     /// file whose commit block was made durable is then committed when
-    /// opened, and one whose was not by the next commit.
+    /// opened, and one whose was not by the next commit. SQLCODE -915 too
+    /// if the batch was prepared for a checkpoint whose image is not known
+    /// recorded (`decide`).
     pub fn commit_sealed(&self) -> Result<()> {
+        self.refuse_undecided()?;
         self.known().iter().try_for_each(|s| s.commit_sealed())?;
+        *lock_builtin(&self.prepared) = None;
         lock_builtin(&self.files).retain(|_, s| Arc::strong_count(s) > 1 || !s.clean());
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D4040) Prepares the batch every file known
+    /// sealed for the checkpoint whose capture holds through `through`.
+    /// Each side file is ended whole and synced, and says so. After a crash
+    /// each batch is then the file's only if that checkpoint's image was
+    /// recorded, as the database's next opening tells (`decide`). The batch
+    /// is committed, by `commit_sealed`, only once it is told so.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if a side file cannot be written or synced. Then no
+    /// file's batch is the file's until it is committed.
+    pub fn prepare_sealed(&self, through: u64) -> Result<()> {
+        *lock_builtin(&self.prepared) = Some(through);
+        self.known().iter().try_for_each(|s| s.prepare_sealed(through))
+    }
+
+    /// \[DESIGN\] (RULES.md D4040) Tells it the image of the checkpoint
+    /// whose capture holds through `through` is recorded, as the newest.
+    /// A file opened from now on is recovered from a side file prepared for
+    /// that checkpoint or an earlier one, and a batch so prepared may be
+    /// committed.
+    pub fn decide(&self, through: u64) {
+        let mut decided = lock_builtin(&self.decided);
+        *decided = Some(decided.map_or(through, |d| d.max(through)));
+    }
+
+    /// Refuses to seal or commit while the batch sealed was prepared for a
+    /// checkpoint whose image is not known recorded. Committing it could
+    /// leave the files past the image a crash then opens them by.
+    fn refuse_undecided(&self) -> Result<()> {
+        let prepared = *lock_builtin(&self.prepared);
+        match prepared {
+            Some(through) if lock_builtin(&self.decided).is_none_or(|d| d < through) => Err(SqlError::new(
+                Code::Io,
+                "[DESIGN] RULES.md D4040: a checkpoint's batch was prepared and its image not recorded, so it waits for the database to be opened again",
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Seals and commits what every file known has written.

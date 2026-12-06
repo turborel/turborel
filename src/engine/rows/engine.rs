@@ -98,8 +98,9 @@ impl StorageEngine for RowStore {
         Ok(())
     }
 
-    /// Commits the batch sealed, so after a crash the file holds exactly
-    /// what the checkpoint captured.
+    /// \[DESIGN\] (RULES.md D4040) Prepares the batch sealed, so after a
+    /// crash the file holds exactly what the checkpoint captured if its
+    /// image was recorded, and what the one before captured if not.
     fn checkpoint_finish(&self) -> Result<()> {
         if !self.checkpoints {
             return Ok(());
@@ -110,8 +111,23 @@ impl StorageEngine for RowStore {
             capture.map_or(Ok(()), |capture| ended(&files, capture))?;
             // Their extents durable before a directory naming them is.
             files.segments.as_ref().map_or(Ok(()), |p| p.sync(Durability::Full))?;
+            let sealed = files.sealed.load(Ordering::Acquire);
+            shadows.prepare_sealed(sealed)?;
+            // Its locators name it, for the image recorded before the commit.
+            files.durable.fetch_max(sealed, Ordering::AcqRel);
+        }
+        Ok(())
+    }
+
+    /// Commits the batch prepared, the checkpoint's image recorded, and
+    /// removes the segments no directory names.
+    fn checkpoint_commit(&self) -> Result<()> {
+        if !self.checkpoints {
+            return Ok(());
+        }
+        let files = self.files()?;
+        if let Some(shadows) = &files.shadows {
             shadows.commit_sealed()?;
-            files.durable.fetch_max(files.sealed.load(Ordering::Acquire), Ordering::AcqRel);
         }
         if let Some(place) = &files.segments {
             place.sweep();

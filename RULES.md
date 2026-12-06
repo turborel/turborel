@@ -1556,7 +1556,7 @@ as the core of its verification approach (§8).
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
-| D4040 | A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture |
+| D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46962,83 +46962,99 @@ and another the option parsed and its wrong values refused
 refused years of 0 and makes no file (`turboreld`'s
 `test/subcommands.rs`).
 
-#### D4040. A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture
+#### D4040. A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by
 
-A checkpoint makes its capture durable (step 5, `db/checkpoint.rs`) and
-then records its image in the catalog (step 6). A crash between the two
-leaves the tables as the new checkpoint captured them, at its position
-L2, while the catalog's last image names the one before, at L1. Recovery
-of a database that serves reads its log from the image to its end, so it
-redoes and undoes whatever the tables hold, which changes nothing it
-need not. A replica's database opened to follow did not. Its log is the
-replica's, whose records past the image a view change may yet replace,
-so it read only the records before L1 and followed from there (D57,
-D1413). The changes between L1 and L2 that the tables held went
-unread. A version of a transaction open at L2, or of one committed and
-not yet stamped, kept the transaction's id. Following, the database
-replays a transaction's changes only once its commit is read, and writes
-each as a version stamped as its primary committed it (D1502). As it
-replayed such a commit it met a newest version of a transaction it took
-to be open, and refused it with SQLCODE -916 (`rows/history.rs`). The
-replica that was primary when its group was killed whole under load
-could then never open again, on either of two restarts, though nothing
-acknowledged was lost. A backup was spared, as its tables hold only
-versions its replay stamped.
+A checkpoint made its capture durable (step 5, `db/checkpoint.rs`) and
+then recorded its image in the catalog (step 6). A crash between the two
+left the tables as the new checkpoint captured them, at its position L2,
+while the catalog's last image named the one before, at L1. A replica's
+database opened to follow reads only the records before its image, as
+those past it a view change may yet replace (D57, D1413). So the changes
+between L1 and L2 the tables held went unread. A version of a
+transaction open at L2, or of one committed and not yet stamped, kept
+the transaction's id. As the follower replayed that transaction's commit
+it met a newest version of a transaction it took to be open, and refused
+it with SQLCODE -916 (`rows/history.rs`). The replica that was primary
+when its group was killed whole under load could then never open again,
+though nothing acknowledged was lost.
 
-The fault is recovery's and not the follower's check. ARIES (Mohan,
-Haderle, Lindsay, Pirahesh and Schwarz, ACM TODS 17(1), 1992) lets a
-page a transaction changed reach disk before the transaction commits,
-the steal policy (§1), and takes its checkpoints while updates go on
-(§5.4). So the pages may hold updates logged after the checkpoint its
-master record names, and restart scans the log from that checkpoint to
-its end (§6.1) before it undoes (§6.3). Turborel's step 4 syncs the log through
-L2 before step 5, so every change the tables hold is logged, and on a
-replicated log that sync waits for the group to commit it (D57). A
-follower's recovery that stops at its image reads less than its pages
-may hold.
+Row changes were not the whole of it. A table dropped, altered or
+truncated between L1 and L2 had its pages freed, and maybe given to
+another, in the capture at L2, while the image at L1 names its meta
+page. One made between them had pages the capture holds and no image
+names. Loads' groups and indexes built or dropped there were the same.
+Recovery reads the log forward, row changes and definitions alike, and
+neither it nor a follower can rebuild from the log a table whose pages
+the capture gave away. No undo can mend files ahead of their image, so
+they must never be.
 
-So a database opened to follow reads, past the record ending its image,
-every row change and checkpoint record its log holds, to the log's end
-(`replay_to_image`, `db/standby/reopen.rs`). It reads no commit, abort
-or definition there. Each change it reads then stands for no committed
-transaction, and is undone newest first by the image of the row it
-logged before (`TableStorage::apply`), with the changes of the
-transactions open at L1. A row many changes touched is left as the
-oldest of them found it, the row as of L1 whether the tables held them
-or not, as each undo writes the image the change before it left. A
-table at L1 keeps the rows it held, and one at L2 is taken back to L1. The
-checkpoint records read let the indexes be taken to hold the entries of
-the changes before them (`Analysis::may_hold`), so their entries are
-taken back and mended from the rows. The large objects no row names
-then are freed as recovery ends. The follower then follows from the
-first record of the oldest transaction open at L1, as before, and its
-replay writes every commit past L1 again with its primary's timestamp.
-No version past L1 survives the undo, so none is stamped later than the
-image names (D1607).
+A shadowed file commits on its own (D30), so the data file, the plug-ins'
+shadowed directories and the catalog were committed one after another,
+with a crash possible between any two. System R made a checkpoint of
+shadowed files atomic by one write of the master record naming them
+(Lorie, Physical integrity in a large segmented database, ACM TODS 2(1),
+1977). Two-phase commit makes several writers' changes atomic by
+preparing each, durable and not yet applied, and then recording one
+decision that applies them all (Gray, Notes on data base operating
+systems, LNCS 60, 1978, §5.8.3.3). Turborel's image is that decision.
+ARIES lets pages reach disk ahead of a checkpoint only because its
+restart redoes and undoes them from the log by page (Mohan et al., ACM
+TODS 17(1), 1992, §1, §6), which a definition replayed by name cannot.
 
-Two other ways were weighed. Each engine could record with its capture
-the position it holds through, and recovery read through the newest of
-them, redoing the commits there. It is exact, but every engine and
-plug-in's file would carry a new field, and the follower's position,
-its covered timestamp and its stamps would all move from the image's to
-the capture's. Recording the image first and the capture after cannot
-be done, as the image names the capture's pages, and two files are
-never committed together (D30). The follower's check in
-`rows/history.rs` stays, as a version of an open transaction met there
-is a fault, and a guard there would leave the tables holding changes the
-group may replace. The undo past the image costs a follower's open one
-write of each row change logged since its last checkpoint, which the
-checkpoint's cadence bounds (D1137).
+So step 5 prepares. Each file the checkpoint captured ends its sealed
+side file as a commit would, synced, then appends a block naming the
+checkpoint's position, synced (`ShadowFileSystem::prepare_sealed`,
+`StorageEngine::checkpoint_finish`). Step 6 records the image, tells the
+file systems it is recorded (`ShadowFileSystem::decide`), and only then
+commits each batch, which appends the commit block alone and copies it
+in (`StorageEngine::checkpoint_commit`). A database opening reads its
+catalog first and tells its shadowing the image's position before any
+file opens. A side file ending in a prepared block is then copied in if
+it was prepared for that checkpoint or an earlier one, and thrown away
+if for a later (`side::recover`). So a crash before the image is
+recorded leaves every file as the image before left it, and one after
+has every file the image names. Definitions, loads, index builds and row
+changes past the image are then all in the log alone, and recovery and a
+follower read them as they read any.
 
-A test opens a replica's database to follow from files whose tables a
-second checkpoint captured and whose catalog holds the first image,
-with a transaction open across both, one open at the second and one
-committed between. Given the log after, it replays every commit and
-holds every row (`test/integration/followed_history/ahead.rs`). A test
-of three processes kills its group whole under load, starts it twice,
-and checks every member runs again, rejoins and holds every transaction
-told committed (`turboreld/test/whole_kill.rs`). A mutation that stops
-the read at the image again is caught by the first.
+A batch prepared and not decided, as an image that failed to be recorded
+leaves it, is neither committed nor sealed over (SQLCODE -915,
+`refuse_undecided`), so checkpoints fail until the database opens again,
+as they do once a capture is spoiled (D590). The tables' durable
+positions move at the prepare, as the image recorded names them. An
+engine keeping state outside the shadowed files commits it in its own
+`checkpoint_finish`, as before, and a replicated database takes no table
+of one (D57).
+
+Two other ways were weighed. A follower could undo every row change its
+log holds past its image, newest first by the images logged before each
+change. It mended rows only, and left a table dropped, altered or made
+past the image beyond repair. Each engine could record the position its
+capture holds through, and recovery replay definitions to the newest,
+reopening tables by locators the data file kept. Every engine and
+plug-in would carry a directory of its own beside the catalog's, and the
+follower's position, covered timestamp and stamps would move from the
+image's to the capture's. The prepared block costs each file one block
+and one sync per checkpoint.
+
+A test crashes a primary in its second checkpoint, once as the image is
+recorded and once as the capture is committed, through a file system
+that copies the directory there (`test/integration/followed_history/ahead.rs`).
+Opened from those files to follow, given the log after, and recovered
+to serve, the database holds what the primary holds, for rows of
+transactions open across both checkpoints, a table made, dropped and
+made again, altered and truncated, indexes made and dropped, groups
+loaded into tables of the column store old and new, and an index of
+each built-in method built between the two
+(`ahead/defined.rs`, `ahead/methods.rs`). Unit tests check a prepared
+batch is the file's after a crash only once its image or a later one is
+decided, removals too, and that one undecided is neither committed nor
+sealed over (`disk/shadow/tests/prepared.rs`). A test of three processes
+kills its group whole under load, starts it twice, and checks every
+member runs again, rejoins and holds every transaction told committed
+(`turboreld/test/whole_kill.rs`). Mutations that take the decision
+away, commit the capture before the image, commit an undecided batch or
+open the files told no image are each caught.
 
 ## 2. Project layout
 

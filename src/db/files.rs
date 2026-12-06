@@ -242,6 +242,10 @@ struct Place<'a> {
     /// The database's id, its image's, or one made as it is created
     /// (RULES.md D1641).
     database: [u8; DATABASE_ID_BYTES],
+    /// The position its image's capture holds through, if it has one. A
+    /// batch prepared for a later checkpoint is not its files' (RULES.md
+    /// D4040).
+    decided: Option<u64>,
 }
 
 impl<'a> Place<'a> {
@@ -250,16 +254,21 @@ impl<'a> Place<'a> {
     fn new(fs: &'a Arc<dyn FileSystem>, dir: &'a Path, layout: FileLayout, opened: Opening<'a>) -> Place<'a> {
         let shadows = Arc::new(ShadowFileSystem::new(Arc::clone(fs), Arc::clone(&layout.formats.hash)));
         let (options, held, events) = opened;
-        Place { fs, dir, layout, shadows, data: OnceLock::new(), options, held, events, database: made_id() }
+        Place { fs, dir, layout, shadows, data: OnceLock::new(), options, held, events, database: made_id(), decided: None }
     }
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
 
-    /// It, of the database `image` names, if one does.
+    /// It, of the database `image` names, if one does, its files those
+    /// the image's checkpoint left (RULES.md D4040).
     fn named(self, image: Option<&Image>) -> Place<'a> {
-        Place { database: image.map_or(self.database, |image| image.database), ..self }
+        let decided = image.map(|image| image.through.0);
+        if let Some(through) = decided {
+            self.shadows.decide(through);
+        }
+        Place { database: image.map_or(self.database, |image| image.database), decided, ..self }
     }
 
     /// It, of the database `id` whose files its directory gave up, if its

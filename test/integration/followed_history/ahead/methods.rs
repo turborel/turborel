@@ -1,16 +1,13 @@
-//! An index of each built-in method built between the checkpoint a
-//! replica's catalog names and the later one its tables were captured by
-//! (RULES.md D1584, D4040).
+//! An index of each built-in method built between a checkpoint and the
+//! next, which a crash cuts (RULES.md D1584, D4040).
 
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel::disk::io::FileSystem;
-use turborel::disk::memory::MemoryFileSystem;
 use turborel::log::MemoryLog;
 use turborel::params::Params;
 
-use super::{crashed_across, followed, primary, recovered};
+use super::{HALTS, crashed_across, followed, primary, recovered};
 use crate::common::rows;
 use crate::parallel::builds::cases::{Case, cases};
 
@@ -57,35 +54,37 @@ fn held(case: &Case, db: &Database) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1584, D4040. The index of each built-in
-/// method built between the two checkpoints, of a table written before,
-/// between and after, is followed and recovered as the primary holds it,
-/// sound, read by the queries it answers, and of a method answering
-/// exactly holding the primary's entries and answers.
+/// method built between a checkpoint and the next, which a crash cuts at
+/// each point it may, of a table written before, between and after, is
+/// followed and recovered as the primary holds it, sound, read by the
+/// queries it answers, and of a method answering exactly holding the
+/// primary's entries and answers.
 #[test]
-fn an_index_of_each_method_built_past_the_image_is_followed_whole() {
+fn an_index_of_each_method_built_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
     let mut failed = Vec::new();
     for case in cases() {
-        let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let log = Arc::new(MemoryLog::new());
-        let primary = primary(&fs, &log);
-        (case.define)(&primary);
-        inserted(&case, &primary, STEPS[0].clone());
-        let crashed = crashed_across(&primary, &fs, || {
-            let s = primary.session("S");
-            for sql in &case.create {
-                s.run(sql).unwrap_or_else(|e| panic!("{}: {sql}: {e}", case.method));
-                s.commit().unwrap();
+        for halt in HALTS {
+            let log = Arc::new(MemoryLog::new());
+            let (primary, halting) = primary(&log);
+            (case.define)(&primary);
+            inserted(&case, &primary, STEPS[0].clone());
+            let crashed = crashed_across(&primary, &halting, halt, || {
+                let s = primary.session("S");
+                for sql in &case.create {
+                    s.run(sql).unwrap_or_else(|e| panic!("{}: {sql}: {e}", case.method));
+                    s.commit().unwrap();
+                }
+                inserted(&case, &primary, STEPS[1].clone());
+            });
+            inserted(&case, &primary, STEPS[2].clone());
+            let want = held(&case, &primary);
+            let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                assert_eq!(held(&case, &followed(&crashed, &log)), want, "{} {halt:?}: followed", case.method);
+                assert_eq!(held(&case, &recovered(&crashed, &log)), want, "{} {halt:?}: recovered", case.method);
+            }));
+            if checked.is_err() {
+                failed.push(format!("{} {halt:?}", case.method));
             }
-            inserted(&case, &primary, STEPS[1].clone());
-        });
-        inserted(&case, &primary, STEPS[2].clone());
-        let want = held(&case, &primary);
-        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assert_eq!(held(&case, &followed(&crashed, &log)), want, "{}: followed", case.method);
-            assert_eq!(held(&case, &recovered(&crashed, &log)), want, "{}: recovered", case.method);
-        }));
-        if checked.is_err() {
-            failed.push(case.method);
         }
     }
     assert!(failed.is_empty(), "methods not followed whole: {failed:?}");
