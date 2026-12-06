@@ -7,10 +7,14 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, OpenFilesLimit, Overdue, ReplicaChange, Restored, StorageBound};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, Restored, StorageBound};
 use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
+
+use limits::{memory_limit, open_files, over_memory};
+
+mod limits;
 
 /// `event`, taken at `at`, as a line of JSON.
 pub fn line(at: SystemTime, event: &Event) -> String {
@@ -157,11 +161,6 @@ fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
     json.number("at", at);
 }
 
-/// The logins refused for memory, the bytes charged and the budget (RULES.md D3910).
-fn over_memory(json: &mut Json, [refused, charged, budget]: [u64; 3]) {
-    counts(json, "connections_over_memory", &[("refused", refused), ("charged", charged), ("budget", budget)]);
-}
-
 /// The connections not taken, `failures` in a row, and why, to `json`.
 fn accept_failed(json: &mut Json, failures: u64, message: &str) {
     counts(json, "accept_failed", &[("failures", failures)]);
@@ -242,41 +241,6 @@ fn database(json: &mut Json, name: &str, change: &DatabaseChange) {
     };
     json.texts(&[("event", event), ("name", name)]);
     if let Some(why) = why {
-        json.text("message", why);
-    }
-}
-
-/// \[DESIGN\] The memory limit the budgets follow, `limit` and where it is
-/// read from, null for none, the budget, pool, work area and system's
-/// cache sized of it, and why it could not be read, if it could not
-/// (RULES.md D2963, D3701).
-fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), sized: [u64; 4], refused: Option<&str>) {
-    json.text("event", "memory_limit");
-    match limit {
-        Some(bytes) => json.number("limit", bytes),
-        None => json.raw("limit", "null"),
-    }
-    json.text("source", source);
-    for (name, bytes) in ["budget", "pool", "work", "system_cache"].into_iter().zip(sized) {
-        json.number(name, bytes);
-    }
-    if let Some(why) = refused {
-        json.text("message", why);
-    }
-}
-
-/// \[DESIGN\] The limit of open files the server took as it started, and
-/// why what was asked was refused if it was (RULES.md D3708). A limit of
-/// none is null.
-fn open_files(json: &mut Json, limit: &OpenFilesLimit) {
-    json.texts(&[("event", "open_files"), ("asked", &limit.asked)]);
-    for (name, bound) in [("soft", limit.soft), ("hard", limit.hard)] {
-        match bound {
-            Some(n) => json.number(name, n),
-            None => json.raw(name, "null"),
-        }
-    }
-    if let Some(why) = &limit.refused {
         json.text("message", why);
     }
 }
