@@ -57,6 +57,12 @@ program's last handle dropped closes it. As a database closes, its jobs'
 threads are stopped and joined before its files and lock are released
 (D55).
 
+The log's flusher, which syncs for the commits waiting on the log, is
+no job (D3964, 8.5). It holds the database's transactions weakly and is
+not joined. It syncs only for a commit queued, which waits on it, so it
+holds nothing once the last commit is answered, and it ends once idle
+ten seconds or once its database is gone.
+
 Work that must not run twice at once takes a turn. A turn refuses the
 thread that already holds it, so a plug-in that calls back into the
 database inside such work fails at once instead of waiting for itself
@@ -324,7 +330,7 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460 and D3858, and
+  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3858 and D3964, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
