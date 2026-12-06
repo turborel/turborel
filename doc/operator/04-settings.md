@@ -9,9 +9,8 @@ a session's own. A session's value of a setting a session may set stays
 above the database's for that session alone. The server's limits and
 waits, SERVER.*, are the database's too, and are kept with it. Where and
 how the server takes its connections is the node's own instead, its
-host, port and socket, its TLS and the files TLS reads, keepalive,
-compression, SCRAM over plain TCP and its trust of local clients. Each
-is given as the node starts and never kept with the database, so no
+host, port and socket, its TLS and the files TLS reads, keepalive and
+compression. Each is given as the node starts and never kept with the database, so no
 other node that serves the database takes it.
 [Appendix C](../appendix/c-settings.md) lists every setting, its default,
 what values it takes, and when a change takes effect.

@@ -338,19 +338,20 @@ fn proofs() -> [Definition; 4] {
             TLS_CLIENT_CA,
             "The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty. SIGHUP takes it again from the configuration file if the file names it.",
         ),
-        own(setting(
+        setting(
             SCRAM_WITHOUT_TLS,
             Kind::Choice(SWITCHES),
             Value::Char(OFF.into()),
             Effect::Connection,
             "Whether SCRAM-SHA-256 is taken over plain TCP (ON), where an eavesdropper may guess the password from the exchange, or only over TLS, a Unix socket or a named pipe (OFF).",
-        )),
+        ),
     ]
 }
 
 /// The settings read as the server starts. They say where it listens, TLS,
-/// who it trusts, and its passwords' iterations. All but the iterations
-/// are the node's (RULES.md D4103).
+/// who it trusts, and its passwords' iterations. Where it listens and its
+/// TLS are the node's (RULES.md D4103). Who it trusts and the iterations
+/// are the database's, as its users are.
 fn started() -> [Definition; 6] {
     let text = Kind::Text { max: MAX_TEXT };
     [
@@ -361,10 +362,11 @@ fn started() -> [Definition; 6] {
         ),
         listened((SOCKET, text, Value::Char(String::new().into())), "The Unix socket or named pipe taken at, unless empty."),
         node(TLS, Kind::Choice(TLS_MODES), Value::Char(OFF.into()), "Whether TCP connections may use TLS (ON), or must (REQUIRED)."),
-        node(
+        setting(
             TRUST_LOCAL,
             Kind::Choice(SWITCHES),
             Value::Char(OFF.into()),
+            Effect::Start,
             "Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).",
         ),
         setting(

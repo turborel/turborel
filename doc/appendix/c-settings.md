@@ -61,8 +61,7 @@ server's settings, those of REPLICATION marked *node* are the node's,
 SERVER.LOGIN_EVENTS, which logins the node tells of
 ([Diagnostics](../operator/08-diagnostics.md)), and those of where and
 how the server takes its connections, its host, port and socket, its
-TLS and the files TLS reads, keepalive, compression, SCRAM over plain TCP
-and its trust of local clients. A node takes none of these from the
+TLS and the files TLS reads, keepalive and compression. A node takes none of these from the
 log or an image, though a database an older build kept may hold one
 there ([Settings](../operator/04-settings.md#scopes)).
 
@@ -404,7 +403,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.MAX_STATEMENTS | 1024 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.PASSWORD_ITERATIONS | 600000 | INTEGER FROM 10000 TO 4294967295 | at the next start |  |
 | SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start | *node* |
-| SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection | *node* |
+| SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection |  |
 | SERVER.SHUTDOWN_TIMEOUT_MS | 30000 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.SOCKET | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | SERVER.TLS | OFF | ONE OF OFF, ON, REQUIRED | at the next start | *node* |
@@ -413,7 +412,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection | *node* |
 | SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection | *node* |
-| SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start | *node* |
+| SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start |  |
 | SERVER.WORKERS | four per processor | INTEGER FROM 1 TO 1024 | at once |  |
 
 Each is described in a sentence.

@@ -48366,14 +48366,16 @@ that names the node's own address or files, or says how its transport
 carries a client, is the node's and nothing another node may take.
 
 So SERVER.HOST, PORT, SOCKET, TLS, TLS_CERTIFICATE, TLS_KEY,
-TLS_CLIENT_CA, TLS_LEAST_VERSION, TLS_KEY_EXCHANGE, SCRAM_WITHOUT_TLS,
-TRUST_LOCAL, KEEPALIVE_IDLE_MS, KEEPALIVE_INTERVAL_MS, KEEPALIVE_PROBES
-and COMPRESSION_MIN_BYTES are node settings (`Definition::node`), beside
+TLS_CLIENT_CA, TLS_LEAST_VERSION, TLS_KEY_EXCHANGE, KEEPALIVE_IDLE_MS,
+KEEPALIVE_INTERVAL_MS, KEEPALIVE_PROBES and COMPRESSION_MIN_BYTES are
+node settings (`Definition::node`), beside
 LOGIN_EVENTS, REPLICATION's and CLUSTER's, which were already. The
 server's limits and waits, its workers, connections, statements,
 messages, batches and timeouts, stay the database's, as they bound what
-the database allows a client wherever it is served, and so does
-PASSWORD_ITERATIONS, as the verifiers it makes are logged. Each node
+the database allows a client wherever it is served. So do TRUST_LOCAL,
+SCRAM_WITHOUT_TLS and PASSWORD_ITERATIONS, who the database trusts and
+how its users prove themselves, which are its own as its users are and
+are read from each database a program serves beside its default. Each node
 setting is given as the node starts, by `--set` or the configuration
 file. SET DATABASE changes it for the running node alone, and a backup
 and a follower set it at once (D3320). Every setting SIGHUP takes again
@@ -48389,6 +48391,7 @@ serves after a failover must keep it.
 
 The tests are `cluster/tests/closed.rs`, whose writer and standby each
 set SERVER.PORT on their own node, `server/test/settings.rs`,
+`turboreld/test/program.rs`, which gives where it listens at each start,
 `server/test/operator_replicated.rs`, where the primary's client CA
 stays its own, `turboreld/test/cluster/followed.rs` and
 `turboreld/src/held.rs`.
