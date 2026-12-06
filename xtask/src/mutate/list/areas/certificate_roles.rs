@@ -6,10 +6,11 @@
 //! a closed one, a listener that takes a member's link of any role, a
 //! closed hub over plain links, a node that starts as a role its own
 //! certificate does not name, and stores that keep a range's objects in
-//! the default store, list another store's strays, or share a location
-//! or a range, and a change of the stores as the node runs told again,
-//! moving a range placed, or never taken (RULES.md R-TEST-9, D3760,
-//! D3761, D3762, D3763).
+//! the default store, list another store's strays, keep a range's seed
+//! in the default store, or share a location or a range, a change of the
+//! stores as the node runs told again, moving a range placed, or never
+//! taken, and a follower that starts on a certificate of another role
+//! (RULES.md R-TEST-9, D3600, D3760, D3761, D3762, D3763).
 
 use super::super::{Mutation, Package};
 
@@ -124,6 +125,29 @@ pub const CERTIFICATE_ROLES: [Mutation; 18] = [
         replacement: "        let Some(range) = range_of(name).filter(|_| false) else { return Ok(None) };",
         integration: &[],
         unit: &[APART, "cluster::tests::apart::a_range_kept_apart_is_in_its_own_store_alone"],
+    },
+    Mutation {
+        name: "stores-seed-default",
+        package: Package::Server,
+        breaks: "a range's seed is kept in the default store, not its range's",
+        file: "server/src/cluster/stores.rs",
+        original: "    [range_path(range), seeding_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
+        replacement: "    [range_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
+        integration: &[],
+        unit: &[
+            "cluster::stores::tests::a_range_kept_apart_abandons_and_removes_in_its_own_store",
+            "cluster::stores::tests::a_set_taken_again_refuses_a_store_unopened_or_a_text_malformed",
+        ],
+    },
+    Mutation {
+        name: "follower-role-unchecked",
+        package: Package::Server,
+        breaks: "a follower starts on a certificate of another role",
+        file: "server/src/cluster.rs",
+        original: "            roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;",
+        replacement: "            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;",
+        integration: &[],
+        unit: &["cluster::tests::roled::a_follower_starts_only_on_a_certificate_of_its_role"],
     },
     Mutation {
         name: "stores-strays-listed",

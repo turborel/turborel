@@ -41662,7 +41662,10 @@ CLUSTER.STORE is (D3520).
 
 The node sees one target that sends each object to the store of the
 range whose space holds it, as every object of a range's database is in
-its space (D1534), and every other object to CLUSTER.STORE's. An upload
+its space (D1534), and every other object to CLUSTER.STORE's. The space
+a range is seeded at before it is renamed into its own (D3600) is the
+range's too, so a seed writes its range's store alone and its rename
+stays within it. An upload
 is kept with its store until it is finished or abandoned. A list whose
 prefix lies within one range's space asks that store alone, and any
 other asks each store and keeps of each the objects it keeps, so an

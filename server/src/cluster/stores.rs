@@ -8,10 +8,12 @@
 //!
 //! The node sees one target, `RangeStores`, which sends each object to
 //! the store of the range whose space it is in. Every object of a range's
-//! database is in its space (`pages::range_path`), so each range's objects
-//! are all in its own store and none in another's. A list whose prefix lies within one range's space asks
-//! that range's store alone, and any other asks every store and keeps of
-//! each only the objects it keeps.
+//! database is in its space (`pages::range_path`), or in the space it is
+//! seeded at before it is renamed into its own (`pages::seeding_path`), so
+//! each range's objects are all in its own store and none in another's. A
+//! list whose prefix lies within one range's space asks that range's
+//! store alone, and any other asks every store and keeps of each only the
+//! objects it keeps.
 //!
 //! A range named twice, a set naming no range, and a location named twice
 //! or the same as CLUSTER.STORE's are refused, as two sets in one store
@@ -37,7 +39,7 @@ use turborel::diagnostics::Event;
 use turborel::disk::store::space_name;
 use turborel::error::{Code, Result, SqlError};
 
-use super::pages::{range_path, store_of};
+use super::pages::{range_path, seeding_path, store_of};
 use crate::settings;
 use crate::settings::cluster::RANGE_STORES;
 
@@ -297,12 +299,15 @@ impl RangeStores {
 }
 
 /// The range whose space the object `name` is in, if it is in one's: the
-/// space `turborel/rangeN`, then the end or a slash.
+/// space `turborel/rangeN`, or the space it is seeded at
+/// (`pages::seeding_path`), then the end or a slash. A seed is kept in its
+/// range's store, so it reads and writes no other store, and its rename
+/// into the range's space stays within that store (RULES.md D3600, D3762).
 fn range_of(name: &str) -> Option<u64> {
-    let digits = name.strip_prefix(RANGE_SPACE)?;
-    let number = digits.split('/').next()?;
-    let range = number.parse::<u64>().ok()?;
-    (space_name(&range_path(range)) == format!("{RANGE_SPACE}{number}")).then_some(range)
+    let first = name.strip_prefix(RANGE_SPACE)?.split('/').next()?;
+    let range = first.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u64>().ok()?;
+    let space = format!("{RANGE_SPACE}{first}");
+    [range_path(range), seeding_path(range)].iter().any(|path| space_name(path) == space).then_some(range)
 }
 
 impl BackupTarget for RangeStores {

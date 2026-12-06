@@ -108,8 +108,9 @@ fn each_range_kept_apart_is_in_its_own_store_alone() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3762. An upload to a range kept apart
-/// abandoned leaves nothing in its store, and one ended is refused. A
-/// removal removes the object from the range's own store, and the stores
+/// abandoned leaves nothing in its store, and one ended is refused. The
+/// range's seed is written to its store (RULES.md D3600). A removal
+/// removes the object from the range's own store, and the stores
 /// tell the default store's location and admit a copy.
 #[test]
 fn a_range_kept_apart_abandons_and_removes_in_its_own_store() {
@@ -119,6 +120,10 @@ fn a_range_kept_apart_abandons_and_removes_in_its_own_store() {
     stores.abandon(upload).unwrap();
     assert_eq!(two.list(&format!("{}/m/2", space(2))).unwrap(), Vec::<String>::new());
     assert_eq!(stores.write(upload, b"x").unwrap_err().code, Code::Api, "an upload ended");
+    let seed = format!("{}/m/1", space_name(&seeding_path(2)));
+    put(&stores, &seed, b"seed");
+    assert_eq!(two.read(&seed, 0, 9).unwrap(), b"seed", "range 2's seed is in its store");
+    stores.remove(&seed).unwrap();
     stores.remove(&two_name).unwrap();
     assert_eq!(two.size(&two_name).unwrap_err().code, Code::Api);
     assert_eq!(stores.location(), "memory:a");
@@ -184,7 +189,8 @@ fn a_set_taken_again_keeps_each_range_not_yet_placed() {
 /// Verifies: [EXTENSION] RULES.md D3763. A text held already changes
 /// nothing and is not refused. A store that cannot be opened refuses the
 /// change with SQLCODE -910, and a malformed text is refused as at a
-/// start. An object's range is read from its space alone.
+/// start. An object's range is read from its space alone, the space a
+/// range is seeded at its range's too (RULES.md D3600).
 #[test]
 fn a_set_taken_again_refuses_a_store_unopened_or_a_text_malformed() {
     let (stores, known) = retaken();
@@ -192,6 +198,9 @@ fn a_set_taken_again_refuses_a_store_unopened_or_a_text_malformed() {
     assert_eq!(stores.retaken("2,5=memory:b; 3=memory:c; 6", &known).unwrap_err().code, Code::Api);
     assert!(!stores.retaken("2,5=memory:b; 3=memory:c", &known).unwrap(), "the text held is that of the plan");
     assert_eq!(range_of(&object(30)), Some(30));
+    let seeding = format!("{}/m/1", space_name(&seeding_path(30)));
+    assert_eq!(range_of(&seeding), Some(30), "a range's seed is in its space");
+    assert_eq!(range_of(&seeding.replace(".seeding", ".other")), None);
     assert_eq!(range_of(&format!("{}/x", space(1)).replace("range1", "range01")), None);
     assert_eq!(range_of("turborel/other"), None);
 }
