@@ -225,7 +225,7 @@ pub const CAPABILITIES: [Mutation; 25] = [
         name: "silence-taken-elder",
         package: Package::Server,
         breaks: "every member that leaves an offer unanswered is spoken nothing, a link never made again",
-        file: "server/src/replication/net.rs",
+        file: "server/src/replication/net/connecting.rs",
         original: "        let elder = self.linked.lock().unwrap_or_else(PoisonError::into_inner).elders.contains(&member);",
         replacement: "        let elder = true;",
         integration: &[],

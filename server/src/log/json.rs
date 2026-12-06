@@ -352,13 +352,10 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("bound", *bound);
             json.number("dropped", *dropped);
         }
+        ReplicaChange::SlowLink { member, measured, millis, tick_ms } => slow_link(json, (*member, measured), (*millis, *tick_ms)),
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
-        ReplicaChange::ServeWaits { view, holds, op } => {
-            numbered(json, "serve_waits", ("view", *view));
-            json.number("holds", *holds);
-            json.number("op", *op);
-        }
+        ReplicaChange::ServeWaits { view, holds, op } => serve_waits(json, *view, (*holds, *op)),
         ReplicaChange::LogLost { ends, needs } => log_lost(json, *ends, *needs),
         ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {
@@ -370,6 +367,24 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
         ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
+}
+
+/// \[DESIGN\] The fields of a primary waiting to serve `view`, holding
+/// the log through `holds` of the `op` it took over (RULES.md D3804).
+fn serve_waits(json: &mut Json, view: u64, (holds, op): (u64, u64)) {
+    numbered(json, "serve_waits", ("view", view));
+    json.number("holds", holds);
+    json.number("op", op);
+}
+
+/// \[DESIGN\] The fields of a link to `member` slow for the ticks, by
+/// what was `measured`, taking `millis` at a REPLICATION.TICK_MS of
+/// `tick_ms` (RULES.md D4061).
+fn slow_link(json: &mut Json, (member, measured): (u32, &str), (millis, tick_ms): (u64, u64)) {
+    numbered(json, "slow_link", ("member", u64::from(member)));
+    json.text("measured", measured);
+    json.number("ms", millis);
+    json.number("tick_ms", tick_ms);
 }
 
 /// \[DESIGN\] The fields of a replica's log found lost, ending at `ends`
