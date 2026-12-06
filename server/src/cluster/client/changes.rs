@@ -92,3 +92,57 @@ impl LogClient {
         self.statuses().values().all(|s| s.as_ref().is_ok_and(|s| !s.known))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    use turborel::error::{Code, Result, SqlError};
+    use turborel_replication::service::{Answer, Request, Status};
+
+    use super::super::LogClient;
+    use crate::replication::Ask;
+
+    /// A log node that holds no group, whose link fails the first
+    /// creation asked of it, as one whose answer came too late.
+    struct Slow {
+        creations: AtomicU32,
+    }
+
+    impl Ask for Slow {
+        fn ask(&self, request: &Request) -> Result<Answer> {
+            match request {
+                Request::Status { .. } => Ok(Answer::Status(Status {
+                    known: false,
+                    serving: false,
+                    committed: turborel_replication::Lsn(0),
+                    epoch: 0,
+                    leader: String::new(),
+                    nonce: 0,
+                    floor: turborel_replication::Lsn(0),
+                })),
+                _ if self.creations.fetch_add(1, Ordering::AcqRel) == 0 => Err(SqlError::new(Code::Connection, "the answer came too late")),
+                _ => Ok(Answer::Done),
+            }
+        }
+        fn address(&self) -> &str {
+            "slow:1"
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3102, D3601. A creation whose link
+    /// failed is asked of that node again, even once the wait is spent, as
+    /// a node holding the group answers it done. So the group is made.
+    #[test]
+    fn a_creation_whose_link_failed_is_asked_again() {
+        let slow = Arc::new(Slow { creations: AtomicU32::new(0) });
+        let asked: Arc<dyn Ask> = Arc::<Slow>::clone(&slow);
+        let nodes = BTreeMap::from([(1_u32, asked)]);
+        let client = LogClient::over(1, nodes, (Duration::ZERO, Duration::from_millis(1)));
+        assert!(client.create().unwrap(), "made");
+        assert_eq!(slow.creations.load(Ordering::Acquire), 2, "asked twice");
+    }
+}

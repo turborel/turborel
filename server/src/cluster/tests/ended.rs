@@ -51,6 +51,9 @@ fn a_record_kept_through_a_view_change_is_synced_after_it() {
     let refused = client.sync(at, 0).unwrap_err();
     assert!(refused.msg.contains(VIEW_ENDED), "the first view ended: {refused}");
 
+    // The group is known committed past the record, which the log keeps
+    // all the same until it is known its.
+    assert!(log.committed() >= at);
     log.sync(at).unwrap();
     assert!(log.epoch() > claimed, "fenced by a claim taken again");
     let read: Vec<_> = log.read_from(at).map(Result::unwrap).collect();
