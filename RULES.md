@@ -1587,6 +1587,8 @@ as the core of its verification approach (§8).
 | D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
+| D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
+| D4001 | The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -47746,6 +47748,60 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+#### D4000. SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured
+
+A request reads SERVER.WORKERS as its worker takes its permit and as it
+takes it again, and each read takes the published snapshot under its lock
+with its count of references. Profiles of point reads at many clients
+showed that line moving between cores, beside the count of snapshots
+published that every statement reads. So the limit was made to keep the
+setting's value with the count of publications it was read at, read
+again only once that count moved, its value and count two atomic words
+read between two reads of the count as a sequence lock's reader does
+(Boehm, "Can Seqlocks Get Along with Programming Language Memory
+Models?", MSPC 2012), and the snapshot's lock was put alone on its lines
+(D782).
+
+It was measured beside D4001 against the code before it, with the
+counters of a processor's cache. The lines taken from another core's
+cache for each query did not fall, and neither the point reads nor the
+order-entry mix moved beyond the spread of runs of one build. The
+moves profiled were a small share of each query, below what a run
+shows. So the snapshot is still read as each permit is taken, and
+neither the kept value nor the lock alone on its lines is carried.
+
+#### D4001. The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests
+
+Each request takes a worker's permit and gives it back (D42, D815), and
+the limit kept its count under a mutex and woke a waiter on every give
+back. A count held in one atomic word, taken by compare-and-swap and
+given back by subtraction, with waiters counted apart and a wake sent
+only while one waits, is the fast path of a futex-based lock (Drepper,
+"Futexes Are Tricky", 2011) and of the synchronizer of Lea, "The
+java.util.concurrent Synchronizer Framework", Science of Computer
+Programming 58(3), 2005. It was built so, with no wake lost between a
+waiter's count and its registration, and a waiter dropped as it is woken
+passing the wake on.
+
+A request that gave its permit up as it waited in the engine, for the
+log's sync (D3830) or a lock (D3832), was also made to take it again
+ahead of every fresh request, as a queue ordered by class before a bound
+on the transactions running at once serves the first class first through
+the database (Schroeder et al., "How to Determine a Good
+Multi-Programming Level for External Scheduling", ICDE 2006; Schroeder
+et al., "Achieving Class-Based QoS for Transactional Workloads", ICDE
+2006). A request held its transaction's locks as it queued, so the aim
+was to let those locks go sooner.
+
+Neither was kept. Against the code before them, the lines moved between
+caches for each query stayed as they were, and the point reads and the
+order-entry mix stayed within the spread of runs of one build. And with
+two workers, the least a small machine runs, the class resuming first
+kept fresh requests waiting while requests resuming came one after
+another, so a cluster's clients moving rows between ranges committed
+far fewer transfers in a fixed time. A class served first needs a bound
+on how long the other waits, and with no gain to pay for it the limit
+stays as it was.
 
 #### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
 
