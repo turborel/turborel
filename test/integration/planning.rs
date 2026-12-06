@@ -474,8 +474,8 @@ fn conditions_move_into_outer_joins_7_5() {
             "OuterJoin T.ID = U.ID",
         ),
         ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A'".into(), &["2,A  "], "RightOuterJoin"),
-        // An inner join on a key computed of U's columns (RULES.md D1086).
-        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A' AND T.ID = 2".into(), &["2,A  "], "HashJoin"),
+        // An inner join on a key computed of U's columns (RULES.md D1086), hashed or probing T's index (D3985).
+        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A' AND T.ID = 2".into(), &["2,A  "], "HashJoin|Nested"),
         ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE T.ID = 2".into(), &["2,A  ", "2,B  "], "LeftOuterJoin"),
         ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE COALESCE(T.ID, 0) < 2".into(), &["1,NULL"], "FullOuterJoin"),
     ];
@@ -488,7 +488,7 @@ fn conditions_move_into_outer_joins_7_5() {
         unoptimized.sort();
         assert_eq!(unoptimized, found, "{sql}: as with no rule");
         let plan = s.explain(sql, &Params::new()).unwrap();
-        assert!(plan.contains(operator), "{sql}: {plan}");
+        assert!(operator.split('|').any(|o| plan.contains(o)), "{sql}: {plan}");
     }
     let moved = |sql: &str| s.explain(sql, &Params::new()).unwrap().contains(PUSH_FILTER_INTO_OUTER_JOIN);
     assert!(moved(&cases[0].0) && moved(&cases[1].0) && moved(&cases[5].0) && moved(&cases[8].0));
