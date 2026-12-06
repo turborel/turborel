@@ -90,8 +90,12 @@ const CACHE_PART: usize = 6;
 /// at that hold half the budget, which with the pool's third leaves a
 /// sixth for the caches and a session's temporary tables.
 const WORK_PART: usize = 16;
-/// \[DESIGN\] A pool or cache set is held to half the budget it follows,
-/// so the two fit it and grants keep their share of it.
+/// \[DESIGN\] A pool or cache set is held to half the budget it follows.
+/// The work grants share half of what standing reservations leave (D683),
+/// and the cap halves the budget once more between what stands and what
+/// does not. A pool at half leaves the grants a quarter, four work areas
+/// at their default sixteenth (D3701). It is that halving, not a measured
+/// value.
 const POOL_CAP_PART: usize = 2;
 /// The least MEMORY.BUDGET_BYTES takes, which the budget follows a limit
 /// down to. The pool's and the cache's shares of it are then above the
