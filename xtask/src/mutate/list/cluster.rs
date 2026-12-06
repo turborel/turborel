@@ -370,6 +370,16 @@ pub const CLUSTER: [Mutation; 37] = [
         unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
     },
     Mutation {
+        name: "cluster-hold-keeps-met",
+        package: Package::Client,
+        breaks: "a step a merge held back and sent back to the range it came from is refused once the hold took the limit",
+        file: "client/src/ranges/route.rs",
+        original: "        self.met.clear();",
+        replacement: "        self.met.retain(|_| true);",
+        integration: &[],
+        unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
+    },
+    Mutation {
         name: "cluster-batch-width-ignored",
         package: Package::Client,
         breaks: "a move reads its batch bytes as rows, whatever their width",
