@@ -1,6 +1,6 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
 CHAPTER	KIND	TARGET	SEAL	NOTE
-01-system	chapter	-	f22ad25e89cfcc25	
+01-system	chapter	-	edab03653b50b397	
 01-system	decision	D15	8de599b9a4a0325a	
 01-system	decision	D1601	8b39777acd10b20d	
 01-system	decision	D25	fb05accf539590b7	
@@ -8,7 +8,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D296	687c2bd826532727	
-01-system	decision	D3	5b745a14e38fb413	
+01-system	decision	D3	891476ac66ff9043	
 01-system	decision	D30	e85a3ab45c33729a	D30 now says each granule is held once, in a block of its own; the chapter tells only that the data file is shadowed, so it stays true
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D3100	02fcb24980f0bc6d	the decision names the cluster's chapter in place of the tracker, and says the same
@@ -28,15 +28,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	item	src/optimizer.rs#Rule	573bb2b08b097d89	
 01-system	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 01-system	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
-01-system	members	Cargo.toml	9266f32a27373135	
+01-system	members	Cargo.toml	3cd779cbe8615025	
 01-system	rule	R-DOC-10	1b5aa84f29a2ddde	
-01-system	rule	R-SAFE-1	7b71b084a106f1d1	
+01-system	rule	R-SAFE-1	0d3b0e6a0f3580ba	
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
 01-system	tree	client/src	54ec1d01bb6d7066	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
-01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
+01-system	tree	server/src	28675e1fa02e1722	
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
 01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
 02-invariants	chapter	-	104b9e28b9bb2e34	
@@ -55,7 +55,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D283	246d9ef00d4d69dd	
 02-invariants	decision	D29	aba464feceebeae1	
 02-invariants	decision	D296	687c2bd826532727	
-02-invariants	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+02-invariants	decision	D3	891476ac66ff9043	the os crate is a third crate allowed unsafe code; what the chapter says of the core and of unsafe code still holds
 02-invariants	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 02-invariants	decision	D33	6821cc69cec538d2	
 02-invariants	decision	D34	e90ba851fb2d7c6b	
@@ -76,7 +76,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-1	4504c7ff540e4fb2	
 02-invariants	rule	R-ERR-2	9dc8cf38858be5cc	R-ERR-2 names the accessor of the rule an error keeps, and every failure is still an SQL error naming its rule
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
-02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
+02-invariants	rule	R-SAFE-1	0d3b0e6a0f3580ba	the os crate is a third crate allowed unsafe code; what the chapter says of the core and of unsafe code still holds
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
 03-statements	chapter	-	98f6944fb7acf4b5	
 03-statements	decision	D105	dcc30fe3cc9567f8	
@@ -219,7 +219,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D297	ec3768af0d7ba8c4	
 04-execution	decision	D298	8cb84ed07db9a6fb	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D299	38409063bc84fa53	
-04-execution	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+04-execution	decision	D3	891476ac66ff9043	the os crate is a third crate allowed unsafe code; what the chapter says of the core and of unsafe code still holds
 04-execution	decision	D31	fa52b9a1fb8dadfe	
 04-execution	decision	D350	733e0aeac2b18e47	
 04-execution	decision	D351	2052051667282c8d	
@@ -258,7 +258,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 04-execution	rule	R-CF-6	4607803e1e0d371f	
 04-execution	rule	R-ERR-1	4504c7ff540e4fb2	
-04-execution	rule	R-SAFE-1	7b71b084a106f1d1	
+04-execution	rule	R-SAFE-1	0d3b0e6a0f3580ba	the os crate is a third crate allowed unsafe code; what the chapter says of the core and of unsafe code still holds
 04-execution	rule	R-TEST-10	55dce9e135c4895e	
 04-execution	tree	simd/src	0b979bf5d0d9781e	
 04-execution	tree	src/exec	b6db504357f2d152	
@@ -568,9 +568,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	8841c35a57033ca0	
+09-storage	chapter	-	ce53dd46e7b3374d	
 09-storage	decision	D1122	521a50a69d762520	
-09-storage	decision	D1136	9145eb52141596ee	
+09-storage	decision	D1136	f06ae8524f8b0bbe	
 09-storage	decision	D1139	3447b581ea0d4101	
 09-storage	decision	D1146	84d1268ade12aa87	
 09-storage	decision	D1480	75a65a3a9eb9e6f4	D1480 says the walk reads each length from the open file and why, which the chapter already describes as a walk of the files
@@ -608,7 +608,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D2831	7757c0989bbfd125	
 09-storage	decision	D284	69e3a491bf7c956e	
-09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+09-storage	decision	D3	891476ac66ff9043	
 09-storage	decision	D30	e85a3ab45c33729a	
 09-storage	decision	D31	fa52b9a1fb8dadfe	
 09-storage	decision	D3420	1245947786f1cf08	
@@ -646,15 +646,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/files/classes.rs#FileClass	a9261e321f962b5e	
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
+09-storage	rule	R-SAFE-1	0d3b0e6a0f3580ba	
 09-storage	tree	src/disk	3ca752decc226e05	
 09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
-09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
+09-storage	tree	src/disk/shadow	22bc21c025072e48	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	3c3df8dcd10fb3b9	
+10-runtime	chapter	-	c8af8bf47741e3aa	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -665,11 +665,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
-10-runtime	decision	D2520	1c12592b08c07ab9	
+10-runtime	decision	D2520	b303283dec1c50d3	
 10-runtime	decision	D2521	94003f5c316bb107	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
-10-runtime	decision	D2542	25fb085d7a181b04	
+10-runtime	decision	D2542	7f6fa3ed5ca0653d	
 10-runtime	decision	D2543	2d3105aa1344e436	
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
@@ -679,19 +679,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D2901	51a0194fd0a8bca4	
-10-runtime	decision	D2960	9097e32b4a65704a	
-10-runtime	decision	D2961	a8a05a779dabb733	
+10-runtime	decision	D2960	75b8623246d97a8a	
+10-runtime	decision	D2961	377c275086de364a	
 10-runtime	decision	D2962	a9beebc095120cc4	
-10-runtime	decision	D2963	0a645acc2f56a486	
-10-runtime	decision	D2964	e45197dd020a4760	
+10-runtime	decision	D2963	a2179dc1395577ae	
+10-runtime	decision	D2964	29dbc56bfb0fa08d	
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
-10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+10-runtime	decision	D3	891476ac66ff9043	
 10-runtime	decision	D3070	538fd1bd17cd0955	
 10-runtime	decision	D3326	ff3f7a875afc1ea3	
 10-runtime	decision	D3460	ab35af88747dccfe	
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
-10-runtime	decision	D3570	1d951ea18a236e6a	
+10-runtime	decision	D3570	9dcb8cc36276faca	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D3700	06eba730bedda154	
 10-runtime	decision	D3701	e5d48bed2ee9fd3d	
@@ -708,23 +708,23 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
-10-runtime	decision	D765	047a7c07ecff1be7	
+10-runtime	decision	D765	11c8fae8cbbb5958	
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory.rs#MemoryBudget	5d06c18cf3320aaa	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
 10-runtime	item	src/threads.rs#JobPolicy	f732c12a575a8b9d	
 10-runtime	rule	R-ERR-1	4504c7ff540e4fb2	
 10-runtime	rule	R-ERR-4	5a903bb24db0afcf	
-10-runtime	rule	R-SAFE-1	7b71b084a106f1d1	
+10-runtime	rule	R-SAFE-1	0d3b0e6a0f3580ba	
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-11-server	chapter	-	d42fe6e355f7041f	
+11-server	chapter	-	c88d65d7c919b554	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -732,7 +732,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	ed29674c4f48e354	
-11-server	decision	D1453	3564adb90d6b00a6	
+11-server	decision	D1453	3e12386444d9edc8	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
 11-server	decision	D1550	b31008321c8e36b4	
@@ -755,7 +755,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D234	2e930636268ac15f	
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D2486	063abc2883d409a6	
-11-server	decision	D2520	1c12592b08c07ab9	the server follows the count as before, only how the affinity is read changed (D3070)
+11-server	decision	D2520	b303283dec1c50d3	
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D2543	2d3105aa1344e436	
 11-server	decision	D255	7a6208e48f282aee	
@@ -776,7 +776,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2757	6118d200b0a6627a	
 11-server	decision	D2758	52458743c2b9b5cc	
 11-server	decision	D2759	b8ff75ad2ac21036	
-11-server	decision	D3	5b745a14e38fb413	
+11-server	decision	D3	891476ac66ff9043	
 11-server	decision	D3006	83d0428c535757f8	
 11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3021	9a301dcd00158846	
@@ -786,7 +786,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3062	cd158d27708cfbe6	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D3215	ef678a0a517e09ed	D3215 now gives the certificates the years of --valid-years, which this chapter does not describe
-11-server	decision	D335	f4b4ae963a31380d	
+11-server	decision	D335	4d7d65a602835827	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D3610	cd444e9b9e7bbc5f	a connection sent on to a range writer is sent on twice at most, a count this chapter does not state, so it stays true
@@ -816,9 +816,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	server/src/transport.rs#Listener	02a35402764bb1d8	
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
-11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
+11-server	members	Cargo.toml	3cd779cbe8615025	
 11-server	tree	protocol/src	b64ef4d2dae26c02	
-11-server	tree	server/src	945204e2529a9c1b	
+11-server	tree	server/src	28675e1fa02e1722	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
 12-replication	chapter	-	609a9e802dd3f541	
 12-replication	decision	D1146	84d1268ade12aa87	
@@ -1022,7 +1022,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D282	169abe13ffa7dee7	
 13-plugins	decision	D283	246d9ef00d4d69dd	
 13-plugins	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-13-plugins	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+13-plugins	decision	D3	891476ac66ff9043	the os crate is a third crate allowed unsafe code; what the chapter says of the core and of unsafe code still holds
 13-plugins	decision	D31	fa52b9a1fb8dadfe	
 13-plugins	decision	D328	dda80f49508736bb	
 13-plugins	decision	D34	e90ba851fb2d7c6b	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
