@@ -187,6 +187,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod walk_shares;
+mod whole_kill;
 mod wide_parts;
 mod widths;
 mod windows_batched;

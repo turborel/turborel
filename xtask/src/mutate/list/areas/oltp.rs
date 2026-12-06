@@ -12,9 +12,9 @@ pub const OLTP: [Mutation; 42] = [
         package: Package::Core,
         breaks: "a following database whose log was cut short of its checkpoint recovers from it, its open transactions not undone",
         file: "src/db/standby/reopen.rs",
-        original: "        let cut = log.log.end() < image.through;",
-        replacement: "        let cut = log.log.end() < Lsn(2);",
-        integration: &["following::a_following_database_whose_log_was_cut_is_made_again"],
+        original: "        Ok((ends < image.through).then_some(",
+        replacement: "        Ok((ends < Lsn(2)).then_some(",
+        integration: &["following::a_following_database_whose_log_was_cut_awaits_the_state"],
         unit: &[],
     },
     Mutation {

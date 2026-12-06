@@ -19,6 +19,9 @@ pub struct DatabaseReport {
     pub following_checkpoints: u64,
     /// Databases opened again from their files after a crash.
     pub reopened: u64,
+    /// \[DESIGN\] Of those, the databases whose journal was lost, so they
+    /// awaited their group's state, their files kept (RULES.md D3806).
+    pub awaited: u64,
     /// Reads served by backups, each holding its snapshot a while.
     pub backup_reads: u64,
     /// Reconfigurations asked of a primary's database that were done.

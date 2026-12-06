@@ -57,10 +57,14 @@ pub const OWNER_RECOVERIES: Capability = Capability { bit: 4, name: "owner recov
 /// D3304). A link without it withholds a frame longer than one piece, as
 /// a reader of a build before it refuses one.
 pub const FRAGMENTS: Capability = Capability { bit: 5, name: "fragments" };
+/// \[DESIGN\] A fetcher's ask that the member it fetches from take a
+/// checkpoint before its next export, as the state served ended before
+/// the fetcher's journal begins (RULES.md D3805).
+pub const ASKED_CHECKPOINTS: Capability = Capability { bit: 6, name: "asked checkpoints" };
 
 /// \[DESIGN\] Every capability this build has, each once, in the order of
 /// their bits.
-pub const KNOWN: [Capability; 6] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES, FRAGMENTS];
+pub const KNOWN: [Capability; 7] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES, FRAGMENTS, ASKED_CHECKPOINTS];
 
 /// \[DESIGN\] The first bytes of the group link's frames. The consensus's
 /// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
@@ -113,6 +117,9 @@ pub mod tags {
     /// staged in its directory, which its node answers and never hands the
     /// consensus (RULES.md D2913).
     pub const OWNER_RECOVERY: u8 = 0xF4;
+    /// \[DESIGN\] A fetcher's ask that the member it fetches from take a
+    /// checkpoint before its next export (RULES.md D3805).
+    pub const CHECKPOINT_WANTED: u8 = 0xF5;
 }
 
 /// \[DESIGN\] The tags of the group link's frames that a newer frame of the
@@ -147,7 +154,8 @@ pub mod tags {
 /// PREPAREOK, since one answering a PREPARE echoes no beat, and would
 /// replace one echoing a COMMIT's, which a primary's reads wait on
 /// (RULES.md D1417). Nor is WHOLEWANTED, as asks for different runs may
-/// wait at once, nor OWNERRECOVERY, nor OFFER, which no queue holds.
+/// wait at once, nor OWNERRECOVERY, nor CHECKPOINTWANTED, nor OFFER, which
+/// no queue holds.
 pub const REPLACEABLE: [u8; 15] = [
     tags::COMMIT,
     tags::START_VIEW_CHANGE,
@@ -257,7 +265,7 @@ const fn gated(tag: u8, name: &'static str, needs: Capability) -> Tag {
 }
 
 /// \[DESIGN\] Every tag of the group's link (TBREPL), each once.
-pub const LINK_TAGS: [Tag; 20] = [
+pub const LINK_TAGS: [Tag; 21] = [
     base(tags::PREPARE, "PREPARE"),
     base(tags::PREPARE_OK, "PREPAREOK"),
     base(tags::COMMIT, "COMMIT"),
@@ -278,6 +286,7 @@ pub const LINK_TAGS: [Tag; 20] = [
     base(tags::ROOM, "ROOM"),
     base(tags::OFFER, "OFFER"),
     gated(tags::OWNER_RECOVERY, "OWNERRECOVERY", OWNER_RECOVERIES),
+    gated(tags::CHECKPOINT_WANTED, "CHECKPOINTWANTED", ASKED_CHECKPOINTS),
 ];
 
 /// \[DESIGN\] Every kind of a part's messages (TBPART), each once, as

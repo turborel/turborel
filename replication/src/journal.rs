@@ -58,10 +58,9 @@ pub trait Journal: Send {
     /// \[EXTENSION\] Lets the records through `through` go (RULES.md D57,
     /// log retention). Opened again, the journal's records begin after it
     /// (`Recovered::first`), whether or not it held every one through it.
-    /// If `through` is before where they began, the journal begins again
-    /// there, holding none. So a state transfer installed begins the log
-    /// before where it was let go, with the exporter's records persisted after.
-    /// \[DESIGN\] Whatever it lets go, opened again it holds the last state,
+    /// \[DESIGN\] One at or before where they begin lets nothing go, and
+    /// opened again tells nothing (RULES.md D3800).
+    /// Whatever it lets go, opened again it holds the last state,
     /// and the mark of each record it holds (RULES.md D3500).
     ///
     /// # Errors
@@ -445,7 +444,14 @@ struct Places {
 }
 
 /// A RETAIN entry applied. The records through `through` are let go, and
-/// the journal begins after it, before or after where it did.
+/// the journal begins after it, if that is past where it begins.
+///
+/// \[DESIGN\] RULES.md D3800. One at or before where it begins tells
+/// nothing. A retention keeps the log from the first record it keeps, so
+/// the retentions written after that record's entry and before its own
+/// are read after it, the journal then known to begin later. No retention
+/// moves the journal back, as nothing begins the log again before where it
+/// was let go (`vr/transfer.rs`).
 fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: u64) {
     if through > recovered.first.0 {
         let gone = usize::try_from(through.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX).min(recovered.records.len());
@@ -453,13 +459,6 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
         recovered.first = Lsn(through);
         recovered.marks = recovered.marks.split_off(&Lsn(through.saturating_add(1)));
         *written = written.split_off(&through.saturating_add(1));
-    } else if through < recovered.first.0 {
-        // Begun again, the records after are another's, not known given.
-        recovered.delivered = recovered.delivered.min(Lsn(through));
-        recovered.records.clear();
-        recovered.marks.clear();
-        recovered.first = Lsn(through);
-        written.clear();
     }
 }
 

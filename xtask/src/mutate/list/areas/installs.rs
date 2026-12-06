@@ -107,7 +107,7 @@ pub const INSTALLS: [Mutation; 12] = [
         package: Package::Replication,
         breaks: "an export fetched and refused as not whole is let go with no event, so an operator sees only a replica waiting",
         file: DRIVER,
-        original: "        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });\n",
+        original: "        core.watch.refused(from, refused);\n",
         replacement: "",
         integration: &["installing::an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes"],
         unit: &[],
