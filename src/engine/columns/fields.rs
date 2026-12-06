@@ -376,7 +376,9 @@ impl Fields<'_> {
     /// symbols.
     pub(super) fn symbols_cut(&self, t: &DataType, (from, count): (usize, usize), (compress, most): (bool, usize)) -> Result<Alone> {
         let made = self.chunk(t, from, (count, compress))?;
-        let Some(table) = self.table(t, (from, compress)).map(|table| table.cut(most)) else { return Ok(Alone { bytes: made, table: None }) };
+        let Some(table) = self.table(t, (from, compress)).map(|table| table.cut(most)) else {
+            return Ok(Alone { bytes: made, table: None });
+        };
         let symbols = fsst::Symbols::of(&table).map(Arc::new);
         if made.first() != Some(&FSST) {
             return Ok(Alone { bytes: made, table: symbols });
