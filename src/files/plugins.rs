@@ -26,6 +26,7 @@ use crate::disk::shadow::ShadowFileSystem;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::memory::MemoryBudget;
+use crate::log::Lsn;
 
 /// \[DESIGN\] The directory the plug-ins' directories are in.
 pub const PLUGINS: &str = "plugins";
@@ -203,14 +204,15 @@ impl PluginFiles {
         self.shadows().map_or(Ok(()), |s| s.release())
     }
 
-    /// Seals what the shadowed directories' files wrote, for the
-    /// checkpoint's commit (`ShadowFileSystem::seal`).
+    /// Seals what the shadowed directories' files wrote, owed to the
+    /// checkpoint whose capture holds through `through`
+    /// (`ShadowFileSystem::seal`, `ShadowFileSystem::sealed_for`).
     ///
     /// # Errors
     ///
     /// As `ShadowFileSystem::seal`.
-    pub(crate) fn seal(&self) -> Result<()> {
-        self.shadows().map_or(Ok(()), |s| s.seal())
+    pub(crate) fn seal_at(&self, through: Lsn) -> Result<()> {
+        self.shadows().map_or(Ok(()), |s| s.seal().map(|()| s.sealed_for(through.0)))
     }
 
     /// Prepares what was sealed for the checkpoint whose capture holds

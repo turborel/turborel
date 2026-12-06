@@ -24,6 +24,7 @@ fn crashed_prepared(decided: Option<u64>) -> (Vec<u8>, bool) {
         file.set_size(6_000).unwrap();
         shadows.remove(Path::new(OTHER)).unwrap();
         shadows.seal().unwrap();
+        shadows.sealed_for(AT);
         shadows.prepare_sealed(AT).unwrap();
     }
     let again = ShadowFileSystem::new(Arc::clone(&disk), hash());
@@ -64,6 +65,7 @@ fn a_prepared_batch_waits_for_its_image() {
     shadows.commit().unwrap();
     file.write_all_at(&[3_u8; 100], 0).unwrap();
     shadows.seal().unwrap();
+    shadows.sealed_for(AT);
     shadows.prepare_sealed(AT).unwrap();
     let shadow = Arc::clone(lock_builtin(&shadows.files).get(Path::new(PATH)).unwrap());
     let sealed = read(&shadow.pending).unwrap().sealed.clone().unwrap();

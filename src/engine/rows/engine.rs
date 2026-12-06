@@ -89,6 +89,7 @@ impl StorageEngine for RowStore {
         }
         if let Some(shadows) = &files.shadows {
             captured(&files, shadows)?;
+            shadows.sealed_for(at.0);
             files.sealed.store(at.0, Ordering::Release);
             return Ok(());
         }
@@ -149,10 +150,11 @@ fn saved(files: &TableFiles) -> Result<()> {
 /// (RULES.md D590). What is written now is kept in memory, so no I/O. Its
 /// pages are copied, encoded and written only where they cannot be captured
 /// later, and the rest are owed (`BufferPool::capture`). Then the batch is
-/// sealed. A capture an earlier checkpoint left, one that failed after its
-/// writers went on, is ended and its batch committed first, so the one
-/// sealed now is the only one. A batch prepared whose image was not
-/// recorded is not, and the checkpoint fails (RULES.md D4040). If a step
+/// sealed. A capture an earlier checkpoint left, one whose image was
+/// recorded and whose commit then failed, is ended and its batch committed
+/// first, so the one sealed now is the only one. A batch sealed for a
+/// checkpoint whose image was not recorded is not, and the checkpoint
+/// fails until the database is opened again (RULES.md D4040). If a step
 /// fails, it is given up, and what was held is let go to the side file.
 fn captured(files: &TableFiles, shadows: &ShadowFileSystem) -> Result<()> {
     if let Some(why) = lock_builtin(&files.spoiled).clone() {

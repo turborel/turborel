@@ -124,7 +124,8 @@ pub struct ShadowFileSystem {
     /// The newest checkpoint whose image is recorded, by the position its
     /// capture holds through, if one is (RULES.md D4040).
     decided: Mutex<Option<u64>>,
-    /// The checkpoint the batch sealed was prepared for, until committed.
+    /// The checkpoint the batch sealed is owed to, from its seal until it
+    /// is committed (`sealed_for`).
     prepared: Mutex<Option<u64>>,
 }
 
@@ -270,8 +271,16 @@ impl ShadowFileSystem {
     /// SQLCODE -915 if a side file cannot be written or synced. Then no
     /// file's batch is the file's until it is committed.
     pub fn prepare_sealed(&self, through: u64) -> Result<()> {
-        *lock_builtin(&self.prepared) = Some(through);
         self.known().iter().try_for_each(|s| s.prepare_sealed(through))
+    }
+
+    /// \[DESIGN\] (RULES.md D4040) Tells it the batch just sealed is owed to
+    /// the checkpoint whose capture holds through `through`. It is then
+    /// committed, and sealed over, only once that checkpoint's image is
+    /// recorded (`decide`). A checkpoint failing before then leaves it
+    /// waiting for the database to be opened again.
+    pub fn sealed_for(&self, through: u64) {
+        *lock_builtin(&self.prepared) = Some(through);
     }
 
     /// \[DESIGN\] (RULES.md D4040) Tells it the image of the checkpoint
@@ -284,7 +293,7 @@ impl ShadowFileSystem {
         *decided = Some(decided.map_or(through, |d| d.max(through)));
     }
 
-    /// Refuses to seal or commit while the batch sealed was prepared for a
+    /// Refuses to seal or commit while the batch sealed is owed to a
     /// checkpoint whose image is not known recorded. Committing it could
     /// leave the files past the image a crash then opens them by.
     fn refuse_undecided(&self) -> Result<()> {
@@ -292,7 +301,7 @@ impl ShadowFileSystem {
         match prepared {
             Some(through) if lock_builtin(&self.decided).is_none_or(|d| d < through) => Err(SqlError::new(
                 Code::Io,
-                "[DESIGN] RULES.md D4040: a checkpoint's batch was prepared and its image not recorded, so it waits for the database to be opened again",
+                "[DESIGN] RULES.md D4040: a checkpoint's batch was sealed and its image not recorded, so it waits for the database to be opened again",
             )),
             _ => Ok(()),
         }

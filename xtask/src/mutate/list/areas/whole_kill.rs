@@ -30,7 +30,7 @@ const PREPARED: &str = "disk::shadow::tests::prepared::a_prepared_batch_is_the_f
 const KEPT: &str = "installing::lost::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WHOLE_KILL: [Mutation; 17] = [
+pub const WHOLE_KILL: [Mutation; 18] = [
     Mutation {
         name: "stale-retention-moves-back",
         package: Package::Replication,
@@ -199,6 +199,16 @@ pub const WHOLE_KILL: [Mutation; 17] = [
         original: "        unrecorded.map_or(Ok(()), |image| self.decided(files, image).map(|_| ()))",
         replacement: "        unrecorded.map_or(Ok(()), |_| Ok(()))",
         integration: &["checkpoints::a_failed_checkpoint_keeps_its_count"],
+        unit: &[],
+    },
+    Mutation {
+        name: "batch-owed-from-the-prepare",
+        package: Package::Core,
+        breaks: "a batch sealed for a checkpoint that failed before its prepare is committed by the next, so the files are ahead of the image before",
+        file: "src/engine/rows/engine.rs",
+        original: "            shadows.sealed_for(at.0);\n",
+        replacement: "",
+        integration: &["checkpoints::a_checkpoint_failing_part_way_loses_nothing"],
         unit: &[],
     },
 ];

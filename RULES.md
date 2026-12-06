@@ -47308,6 +47308,18 @@ engine keeping state outside the shadowed files commits it in its own
 `checkpoint_finish`, as before, and a replicated database takes no table
 of one (D57).
 
+The batch is owed to its checkpoint from the seal, not the prepare
+(`ShadowFileSystem::sealed_for`). A checkpoint failing between, as a
+side file's sync failing at the prepare, has no image to record, and a
+later checkpoint committing its batch would leave the files ahead of the
+image before. Nor is a write or sync tried again sound once a sync
+failed, as the kernel may have dropped the pages it could not write
+(Rebello et al., USENIX ATC 2020). So the batch waits, and no
+checkpoint is taken until the database is opened again and recovered
+from its last image and its log, as a capture that failed leaves it
+(D590). A failure after the image is recorded, in the copy into a file,
+is committed again by the next checkpoint, as the image decided it.
+
 Two other ways were weighed. A follower could undo every row change its
 log holds past its image, newest first by the images logged before each
 change. It mended rows only, and left a table dropped, altered or made

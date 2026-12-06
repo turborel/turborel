@@ -421,7 +421,7 @@ impl State {
     /// (RULES.md D56). The hold is given up if a capture fails.
     fn capture_engines(&self, through: Lsn) -> Result<()> {
         self.plugins.hold()?;
-        let captured = self.engines.values().try_for_each(|engine| engine.checkpoint(through)).and_then(|()| self.plugins.seal());
+        let captured = self.engines.values().try_for_each(|engine| engine.checkpoint(through)).and_then(|()| self.plugins.seal_at(through));
         if captured.is_err() {
             // The capture's error is the one reported, as it is the cause.
             // A release that fails leaves what was held in memory.

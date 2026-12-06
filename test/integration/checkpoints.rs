@@ -385,7 +385,9 @@ fn checkpoints_come_due() {
 /// Verifies: [DESIGN] RULES.md D25, D4040, a checkpoint that fails part
 /// way. One whose image cannot be recorded, its tables prepared, has its
 /// image recorded and its tables committed by the next. One whose sealed
-/// batch cannot be committed has it committed by the next. Either way,
+/// batch cannot be committed, its image recorded, has it committed by the
+/// next. One whose tables cannot be prepared leaves its batch waiting, and
+/// no checkpoint is taken until the database is opened again. Either way,
 /// after a crash, the committed rows are all there.
 #[test]
 fn a_checkpoint_failing_part_way_loses_nothing() {
@@ -412,6 +414,12 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
     s.run("UPDATE T SET V = 'three' WHERE K >= 200 AND K < 300").unwrap();
     s.commit().unwrap();
     crashed.checkpoint().unwrap();
+    faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("shadow"));
+    s.run("UPDATE T SET V = 'four' WHERE K >= 300 AND K < 400").unwrap();
+    s.commit().unwrap();
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the tables cannot be prepared");
+    faults.clear();
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the batch waits for an opening");
     s.run("DELETE FROM T WHERE K >= 900").unwrap();
     s.commit().unwrap();
     let expected = sorted(&crashed.session("APP"), "SELECT V, COUNT(*) FROM T GROUP BY V");
