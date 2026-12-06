@@ -86,7 +86,7 @@ fn reads_of(file: &dyn DiskFile, reads: &AtomicUsize, (at, len): (u64, usize)) -
     let before = reads.load(Ordering::SeqCst);
     let mut back = vec![0_u8; len];
     file.read_exact_at(&mut back, at).unwrap();
-    (reads.load(Ordering::SeqCst) - before, back)
+    (reads.load(Ordering::SeqCst).wrapping_sub(before), back)
 }
 
 /// Verifies: [DESIGN] RULES.md D3842, D3490. A page written whole has its
@@ -106,16 +106,18 @@ fn reads_of(file: &dyn DiskFile, reads: &AtomicUsize, (at, len): (u64, usize)) -
 /// (true), and granule 2's block, appended first, does not (false).
 #[test]
 fn granules_with_blocks_end_to_end_are_read_with_one_read() {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let counted: Arc<dyn FileSystem> = Arc::new(Counted { disk: disk(), reads: Arc::clone(&reads) });
-    let shadows = ShadowFileSystem::new(Arc::clone(&counted), hash());
-    let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
-    file.write_all_at(&[granule(0, 1), granule(1, 1)].concat(), 0).unwrap();
-    let page = [granule(0, 1), granule(1, 1)].concat();
-    assert_eq!(reads_of(&*file, &reads, (0, 2 * GRANULE)), (1, page.clone()), "a page, one read");
-    let within = reads_of(&*file, &reads, (10, GRANULE + 100));
-    assert_eq!(within, (1, page.get(10..GRANULE + 110).unwrap().to_vec()), "from within its first granule");
-    assert_eq!(reads_of(&*file, &reads, (5, 20)).0, 1, "within one granule");
+    {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let counted: Arc<dyn FileSystem> = Arc::new(Counted { disk: disk(), reads: Arc::clone(&reads) });
+        let shadows = ShadowFileSystem::new(Arc::clone(&counted), hash());
+        let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
+        file.write_all_at(&[granule(0, 1), granule(1, 1)].concat(), 0).unwrap();
+        let page = [granule(0, 1), granule(1, 1)].concat();
+        assert_eq!(reads_of(&*file, &reads, (0, 2 * GRANULE)), (1, page.clone()), "a page, one read");
+        let within = reads_of(&*file, &reads, (10, GRANULE + 100));
+        assert_eq!(within, (1, page[10..GRANULE + 110].to_vec()), "from within its first granule");
+        assert_eq!(reads_of(&*file, &reads, (5, 20)).0, 1, "within one granule");
+    }
 
     let reads = Arc::new(AtomicUsize::new(0));
     let counted: Arc<dyn FileSystem> = Arc::new(Counted { disk: disk(), reads: Arc::clone(&reads) });
@@ -155,7 +157,7 @@ fn payloads_read_together_are_those_read_one_by_one() {
         let mut out = Vec::new();
         for (n, &i) in order.iter().enumerate() {
             let from = if n == 0 { skip + within } else { skip };
-            out.extend_from_slice(payloads[i].get(from..).unwrap());
+            out.extend_from_slice(&payloads[i][from..]);
         }
         out.truncate(len);
         out
@@ -172,7 +174,7 @@ fn payloads_read_together_are_those_read_one_by_one() {
         }
     }
     let mut out = [0_u8; 4];
-    let refused = |skip, within, out: &mut [u8]| blocks.read_payloads_at(&ids, 40, (skip, within), out).err().map(|e| e.code);
+    let refused = |skip, within, into: &mut [u8]| blocks.read_payloads_at(&ids, 40, (skip, within), into).err().map(|e| e.code);
     assert_eq!(refused(40, 0, &mut out), Some(Code::Api), "nothing past skip");
     assert_eq!(refused(30, 10, &mut out), Some(Code::Api), "nothing past within");
     let past = [BlockId(blocks.end().0)];
