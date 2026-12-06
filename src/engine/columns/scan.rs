@@ -115,7 +115,7 @@ pub(super) fn touches(zone: &Zone, (from, to): (u32, u32)) -> bool {
 }
 
 /// The runs in both `a` and `b`, each in order and apart.
-pub(super) fn both(a: &[(u32, u32)], b: &[(u32, u32)]) -> Vec<(u32, u32)> {
+pub(crate) fn both(a: &[(u32, u32)], b: &[(u32, u32)]) -> Vec<(u32, u32)> {
     let mut out = Vec::new();
     let (mut i, mut j) = (0_usize, 0_usize);
     while let (Some(&(a_from, a_to)), Some(&(b_from, b_to))) = (a.get(i), b.get(j)) {

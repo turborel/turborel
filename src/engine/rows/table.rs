@@ -162,6 +162,7 @@ impl RowTable {
             freezes: Arc::clone(&files.freezes),
             zones,
             headers: Arc::clone(&files.headers),
+            conditions: Arc::clone(&files.conditions),
             system_cache: Arc::clone(&files.system_cache),
         })
     }

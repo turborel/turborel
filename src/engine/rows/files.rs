@@ -3,6 +3,7 @@
 //! undo store its tables share.
 
 use crate::engine::columns::cache::HeaderCache;
+use crate::engine::columns::conditions::ConditionCache;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock, Weak};
 
@@ -47,6 +48,9 @@ pub struct TableFiles {
     /// The headers of its tables' frozen row groups held in memory
     /// (`columns/cache.rs`), its store's.
     pub(super) headers: Arc<HeaderCache>,
+    /// What its tables' scans found their conditions keep of each frozen
+    /// group (`columns/conditions.rs`), its store's.
+    pub(super) conditions: Arc<ConditionCache>,
     /// The zone maps of its tables open, saved at each checkpoint
     /// (`rows/zones/saved.rs`).
     pub(super) zones: Arc<Mutex<Vec<Weak<Zones>>>>,
@@ -95,6 +99,7 @@ impl TableFiles {
             statuses: Arc::default(),
             freezes: Arc::default(),
             headers: Arc::default(),
+            conditions: Arc::default(),
             zones: Arc::default(),
             counts: Arc::default(),
             statistics: Arc::default(),

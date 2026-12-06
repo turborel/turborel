@@ -54,6 +54,12 @@ impl Batched {
         let pages = self.table.pages_for(&group)?;
         let types = self.table.format.types();
         let judged = self.judgment.judge(&group, (&pages, &mut self.prepared), (types, (from, to)), given)?;
+        // A run that kept a row, noted for the conditions' cache (RULES.md
+        // D3859). Noting goes on only of a group none of whose rows the
+        // tree shadows, so every position of the run was judged.
+        if let Some((_, kept)) = self.noting.as_mut().filter(|_| !judged.kept.is_empty()) {
+            kept.push((from, to));
+        }
         let rows = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
         let kept: Vec<u32> = judged.kept.iter().map(|&r| from.saturating_add(r)).collect();
         let (exact, partly) = (judged.exact, judged.partly);

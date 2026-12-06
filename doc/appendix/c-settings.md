@@ -87,6 +87,8 @@ SERVER.LOGIN_EVENTS, which logins the node tells of
 | DIAGNOSTICS.SLOW_STATEMENT_MS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | EXECUTOR.BATCHES | ON | ONE OF ON, OFF | at once | *session* |
 | EXECUTOR.COMPILED_PROCEDURES | ON | ONE OF ON, OFF | at once | *session* |
+| EXECUTOR.CONDITION_CACHE | ON | ONE OF ON, OFF | at once |  |
+| EXECUTOR.CONDITION_CACHE_BYTES | -1 | INTEGER FROM -1 TO 9223372036854775807 | at once |  |
 | EXECUTOR.DECORRELATE_AFTER_RUNS | 8 | INTEGER FROM 0 TO 1000000 | at once |  |
 | EXECUTOR.DEGREE | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | EXECUTOR.DENSE_JOINS | ON | ONE OF ON, OFF | at once | *session* |
@@ -236,6 +238,8 @@ Each is described in a sentence.
 - DIAGNOSTICS.SLOW_STATEMENT_MS. The milliseconds of work after which a statement is told to the diagnostics as slow. Zero means none.
 - EXECUTOR.BATCHES. Whether a query reads its tables a batch of rows at a time where it can, ON, or a row at a time throughout, OFF, as to compare the two.
 - EXECUTOR.COMPILED_PROCEDURES. Whether the body of an SQL-invoked procedure a CALL invokes runs as the program it is compiled to as it is first called, its point reads and point changes straight on their tables, ON, or statement by statement through the general path, OFF, as to compare the two. Its results, errors, warnings and diagnostics are the same either way.
+- EXECUTOR.CONDITION_CACHE. Whether a scan of a column store table keeps, of each frozen group it reads whole, the runs of rows its condition kept, and a later scan of the same condition reads only those runs of the group, ON, or every scan judges each group anew and none is kept, OFF. Its rows are the same either way.
+- EXECUTOR.CONDITION_CACHE_BYTES. The most bytes the conditions' cache holds, of MEMORY.BUDGET_BYTES, or -1 for a sixteenth of the budget. Past it, and whenever a reservation of the budget is short, it gives up the entries used least lately. A change holds at once.
 - EXECUTOR.DECORRELATE_AFTER_RUNS. The runs of a correlated subquery, for as many sets of values, after which it is run once for all of them.
 - EXECUTOR.DEGREE. The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. With 1, members of its replica group may still read some of a part's morsels if EXECUTOR.SPREAD_MEMBERS asks them, so a statement reads serially at 1 only while that setting is 0. Its rows are the same either way. It bounds an index's build the same way, which makes an index of the same entries on any number of threads.
 - EXECUTOR.DENSE_JOINS. Whether a hash join whose one key is of whole numbers dense in their span, at most four times as wide as its built rows, finds a probe's rows at its key's place in the span, no hash made, ON, or hashes every key, OFF, as to compare the two. Its rows are the same either way.

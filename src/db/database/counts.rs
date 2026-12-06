@@ -20,6 +20,9 @@
 //! * Of its store, if it is kept on one, the cache's bytes, hits and misses
 //!   and the calls made of the store (`disk/store/counts.rs`, RULES.md
 //!   D3542), and whether it still holds its claim (RULES.md D3541).
+//! * Of its column store's conditions' cache, the frozen groups its scans
+//!   found in it and those they did not, and the bytes it holds
+//!   (`columns/conditions.rs`, RULES.md D3859).
 //!
 //! Every count but the log's and the archive's begins at 0 as the database
 //! is made, and counts on as it is opened again in place, as its counts of
@@ -134,6 +137,14 @@ pub struct DatabaseCounts {
     /// \[EXTENSION\] Whether it holds its store's claim, none off a store
     /// (RULES.md D3541).
     pub store_state: Option<StoreState>,
+    /// \[EXTENSION\] The frozen groups its scans found in the conditions'
+    /// cache, those they asked it for and did not find, and the bytes it
+    /// holds (RULES.md D3859).
+    pub condition_hits: u64,
+    /// See `condition_hits`.
+    pub condition_misses: u64,
+    /// See `condition_hits`.
+    pub condition_bytes: u64,
 }
 
 /// \[EXTENSION\] Whether a database kept on a store still holds the claim
@@ -174,6 +185,7 @@ impl Database {
         let held = data.as_ref().map(|(pool, _)| pool.counts()).unwrap_or_default();
         let pager = data.and_then(|(pool, file)| pool.pager_counts(file).ok()).unwrap_or_default();
         let log = st.as_ref().and_then(|st| st.log.clone());
+        let conditions = st.as_ref().map(|st| st.conditions.counts()).unwrap_or_default();
         DatabaseCounts {
             sessions: self.0.counts.sessions(),
             pool_hits: held.hits,
@@ -186,6 +198,9 @@ impl Database {
             since: st.as_ref().map(|st| st.ran.counts_since.get()),
             store: self.background().backups.store_counts(),
             store_state: st.as_deref().and_then(store_state_of),
+            condition_hits: conditions.hits,
+            condition_misses: conditions.misses,
+            condition_bytes: conditions.bytes,
         }
     }
 

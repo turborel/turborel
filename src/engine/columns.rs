@@ -18,6 +18,9 @@
 //! * `group` is a frozen row group. It holds its row ids, its chunks, the
 //!   least and greatest value and nulls of each, and the pages they are on.
 //! * `cache` keeps the headers of groups read recently.
+//! * `conditions` keeps, of each group a scan read whole, the runs of its
+//!   rows the scan's condition kept, for the scans of the same condition
+//!   after (RULES.md D3859).
 //! * `scan` reads the rows of a group a reader asks for and leaves unread
 //!   the chunks a condition cannot match.
 //! * `judged` judges a scan's conjuncts of its own columns, and `prepared`
@@ -32,6 +35,7 @@ pub mod ahead;
 mod alp;
 mod bloom;
 pub mod cache;
+pub mod conditions;
 mod encoded;
 mod fields;
 #[cfg(test)]

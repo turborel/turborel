@@ -2,10 +2,11 @@
 //! D290, D291) are the workers every statement of a database shares, and a
 //! statement's degree, morsel rows and least rows read in parallel. The
 //! others turn on and off runtime filters (D369), kept subquery plans
-//! (D675), dense joins (D601), point operations (D752) and compiled
-//! procedures (D841).
+//! (D675), dense joins (D601), point operations (D752), compiled
+//! procedures (D841) and the conditions' cache (D3859), and bound the bytes
+//! the cache holds.
 
-use super::builtin::{ON, SWITCHES, at_least, count, defined, text};
+use super::builtin::{ON, SWITCHES, at_least, count, defined, text, whole};
 use super::{Definition, Effect, Key, Kind};
 
 /// EXECUTOR.WORKERS.
@@ -31,6 +32,10 @@ pub const EXECUTOR_POINT_OPERATIONS: Key = Key(94);
 /// EXECUTOR.COMPILED_PROCEDURES (RULES.md D841), at its key's place after
 /// the planner's predicate transfer.
 pub const COMPILED_PROCEDURES: Key = Key(96);
+/// EXECUTOR.CONDITION_CACHE (RULES.md D3859), after STORAGE.FENCE_CHECK_MS.
+pub const EXECUTOR_CONDITION_CACHE: Key = Key(114);
+/// EXECUTOR.CONDITION_CACHE_BYTES (RULES.md D3859).
+pub const EXECUTOR_CONDITION_CACHE_BYTES: Key = Key(115);
 
 /// The most bytes of EXECUTOR.KERNELS, a kernels set's name.
 const KERNELS_NAME_MAX: usize = 64;
@@ -114,6 +119,24 @@ pub(super) fn point_operations() -> Definition {
         SESSION,
         "Whether a kept query, UPDATE or DELETE, or a correlated subquery, whose plan is one probe of a whole unique key reads its row straight from the table, and a kept query whose plan is one range of an index reads its rows where the plan is kept, ON, or through the executor's operators, OFF, as to compare the two. Its rows, errors and diagnostics are the same either way.",
     )
+}
+
+/// EXECUTOR.CONDITION_CACHE and EXECUTOR.CONDITION_CACHE_BYTES (RULES.md
+/// D3859), in the order of their keys.
+pub(super) fn condition_cache() -> [Definition; 2] {
+    use crate::engine::columns::conditions::BY_BUDGET;
+    [
+        defined(
+            ("EXECUTOR.CONDITION_CACHE", Kind::Choice(SWITCHES), text(ON)),
+            DATABASE,
+            "Whether a scan of a column store table keeps, of each frozen group it reads whole, the runs of rows its condition kept, and a later scan of the same condition reads only those runs of the group, ON, or every scan judges each group anew and none is kept, OFF. Its rows are the same either way.",
+        ),
+        defined(
+            ("EXECUTOR.CONDITION_CACHE_BYTES", Kind::Integer { min: BY_BUDGET, max: i128::from(i64::MAX) }, whole(BY_BUDGET)),
+            DATABASE,
+            "The most bytes the conditions' cache holds, of MEMORY.BUDGET_BYTES, or -1 for a sixteenth of the budget. Past it, and whenever a reservation of the budget is short, it gives up the entries used least lately. A change holds at once.",
+        ),
+    ]
 }
 
 /// EXECUTOR.COMPILED_PROCEDURES (RULES.md D841).

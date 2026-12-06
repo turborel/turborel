@@ -2,6 +2,7 @@
 //! the database's budget and work areas, and told its settings.
 
 use crate::engine::columns::cache::{self, HeaderCache};
+use crate::engine::columns::conditions::{self, ConditionCache};
 use crate::hash::xxhash::Xxh3Map;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -54,6 +55,10 @@ pub struct RowStore {
     /// The headers of its tables' frozen row groups held in memory, of
     /// the database's budget once attached (`columns/cache.rs`).
     pub(super) headers: Arc<HeaderCache>,
+    /// What its tables' scans found their conditions keep of each frozen
+    /// group, of the database's budget once attached
+    /// (`columns/conditions.rs`, RULES.md D3859).
+    pub(super) conditions: Arc<ConditionCache>,
     /// STORAGE.SYSTEM_CACHE_BYTES, as its tables over files on a disk
     /// price their fetches by it. None for a store in memory, whose files
     /// are all held.
@@ -67,10 +72,12 @@ impl RowStore {
         let work = Arc::clone(&files.work);
         let kernels = Arc::clone(&files.kernels);
         let headers: Arc<HeaderCache> = Arc::default();
+        let conditions: Arc<ConditionCache> = Arc::default();
         let system_cache = Some(Arc::clone(&files.system_cache));
         RowStore {
-            files: Mutex::new(Some(TableFiles { headers: Arc::clone(&headers), ..files })),
+            files: Mutex::new(Some(TableFiles { headers: Arc::clone(&headers), conditions: Arc::clone(&conditions), ..files })),
             headers,
+            conditions,
             memory: MemoryPages::new(0),
             defaults,
             tables: Mutex::new(Xxh3Map::default()),
@@ -106,6 +113,7 @@ impl RowStore {
         RowStore {
             files: Mutex::new(None),
             headers: Arc::default(),
+            conditions: Arc::default(),
             memory,
             defaults,
             tables: Mutex::new(Xxh3Map::default()),
@@ -123,6 +131,15 @@ impl RowStore {
         RowStore { name: COLUMN_STORE, defaults: freezing(defaults), ..RowStore::sharing(defaults, memory) }
     }
 
+    /// As it is, its tables' conditions' cache `conditions`, the
+    /// database's, which outlives it (RULES.md D3859).
+    pub(crate) fn with_conditions(self, conditions: Arc<ConditionCache>) -> RowStore {
+        if let Some(files) = lock_builtin(&self.files).as_mut() {
+            files.conditions = Arc::clone(&conditions);
+        }
+        RowStore { conditions, ..self }
+    }
+
     /// Makes `encodings` those its tables' option ENCODINGS names.
     pub(crate) fn use_encodings(&self, encodings: Arc<Encodings>) {
         *lock_builtin(&self.encodings) = encodings;
@@ -136,6 +153,7 @@ impl RowStore {
     /// Makes `budget` the one its pool in memory draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
         self.headers.use_budget(Arc::clone(&budget));
+        self.conditions.use_budget(Arc::clone(&budget));
         self.memory.use_budget(budget);
     }
 
@@ -155,6 +173,7 @@ impl RowStore {
             work: Arc::clone(&self.work),
             kernels: Arc::clone(&self.kernels),
             headers: Arc::clone(&self.headers),
+            conditions: Arc::clone(&self.conditions),
             ..TableFiles::new(pool, file, Arc::new(MemoryLog::new()))
         };
         *files = Some(made.clone());
@@ -178,11 +197,13 @@ impl RowStore {
 
 impl Configurable for RowStore {
     /// The column store's, whose tables freeze rows into groups. It is the
-    /// bytes of their headers it holds (`columns/cache.rs`).
+    /// bytes of their headers it holds (`columns/cache.rs`). The executor's
+    /// settings of the conditions' cache are the database's own.
     fn settings(&self) -> Vec<crate::settings::Definition> {
         (self.name == COLUMN_STORE).then(|| cache::declared(self.name)).into_iter().collect()
     }
-    /// The headers it holds, and the pages its pool reads ahead, of its
+    /// The headers it holds, the conditions' cache of its frozen groups
+    /// (EXECUTOR.CONDITION_CACHE, RULES.md D3859), and the pages its pool reads ahead, of its
     /// data file's or in memory (STORAGE.READ_AHEAD_PAGES). Index methods on
     /// the same pool share the read-ahead. Over files on a disk it also sets
     /// the bytes of them the system's cache holds (STORAGE.SYSTEM_CACHE_BYTES).
@@ -190,6 +211,13 @@ impl Configurable for RowStore {
         if let Some(key) = settings.key(&cache::setting_name(self.name)) {
             let budget = crate::settings::budget_bytes(settings.get(crate::settings::MEMORY_BUDGET_BYTES));
             self.headers.set_most(cache::bound(settings.integer(key), budget));
+        }
+        if self.name == COLUMN_STORE {
+            let budget = crate::settings::budget_bytes(settings.get(crate::settings::MEMORY_BUDGET_BYTES));
+            let most = conditions::bound(settings.integer(crate::settings::EXECUTOR_CONDITION_CACHE_BYTES), budget);
+            self.conditions.configure(settings.is_on(crate::settings::EXECUTOR_CONDITION_CACHE), most);
+        } else {
+            self.conditions.configure(false, 0);
         }
         self.set_read_ahead(settings.count(crate::settings::READ_AHEAD_PAGES));
         if let Some(cache) = &self.system_cache {

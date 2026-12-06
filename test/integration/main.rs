@@ -99,6 +99,7 @@ mod checks;
 mod coded_likes;
 mod column_store;
 mod column_usage;
+mod condition_cache;
 mod conformance_views;
 mod constraints;
 mod contracts;

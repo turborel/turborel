@@ -423,6 +423,8 @@ summed as SERVER is read, so no statement waits on another to count.
 | CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
 | CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
 | CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
+| CONDITION_CACHE_HITS, CONDITION_CACHE_MISSES | the frozen groups of the column store whose scans found in the conditions' cache what a scan of the same condition kept of them, and those they asked for and did not find (EXECUTOR.CONDITION_CACHE) |
+| CONDITION_CACHE_BYTES | the bytes the conditions' cache holds, of the memory budget |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

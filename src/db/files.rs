@@ -544,7 +544,8 @@ impl Database {
         let files = TableFiles::over(Arc::clone(&pool), file, undo).shadowed(Arc::clone(&place.shadows)).segmented(segment_place(place)?);
         let kept = Arc::clone(files.undo());
         // The column store's tables in the row store's files, which its checkpoints keep (RULES.md D31).
-        self.register_engine(Box::new(RowStore::columns(files.clone(), TableOptions::default())))?;
+        let columns = RowStore::columns(files.clone(), TableOptions::default()).with_conditions(Arc::clone(&st.conditions));
+        self.register_engine(Box::new(columns))?;
         self.register_engine(Box::new(RowStore::new(files, TableOptions::default())))?;
         self.register_index_method(Box::new(BTreeMethod::new(Arc::clone(&pool), file)))?;
         self.register_index_method(Box::new(HashMethod::new(Arc::clone(&pool), file)))?;

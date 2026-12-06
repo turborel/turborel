@@ -243,6 +243,14 @@ reader should see. A table opened reads its saved zones a segment at a
 time, as a zone of each is first asked for, and each zone not yet read
 stands as one not known, which every scan reads (D1496).
 
+A scan of the column store keeps, of each group it reads whole with no
+row in the tree, the runs its condition kept as it judged them, in a
+cache of the database's keyed by the group's entry and the condition
+(D3859). A scan of the same condition after reads only those runs. An
+entry of the directory never changes its group's values, and a group
+written again is a new entry, so what is kept can never say less than
+the group holds, and the filter still judges every row given.
+
 ## 6.8 Maintenance
 
 Maintenance is work an engine or an index leaves for later (D31). The
@@ -551,8 +559,8 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582, D3200 and
-  D3202 in RULES.md,
+  to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582, D3200, D3202 and
+  D3859 in RULES.md,
   and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.

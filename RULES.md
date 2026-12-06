@@ -1535,6 +1535,7 @@ as the core of its verification approach (§8).
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 | D3858 | A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more |
+| D3859 | A scan of the column store keeps, of each frozen group it reads whole, the runs its condition kept, and a later scan of the same condition reads only those |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46078,6 +46079,72 @@ A unit test (`memory.rs`) fills a budget with a cache's reservations
 and finds a reservation past the limit granted of what the cache gave
 back, no more than it was short of. The same reservation is refused
 while the cache is busy, and once the cache is dropped it is passed over.
+
+#### D3859. A scan of the column store keeps, of each frozen group it reads whole, the runs its condition kept, and a later scan of the same condition reads only those
+
+A query asked again and again, as a dashboard asks it, judged its
+condition of every frozen group it could not pass over by the group's
+summaries, each time anew. The summaries pass over a group only if no
+value of a column lies in the condition's range, so a condition whose
+rows are scattered, as of a few values of a column not sorted, read
+nearly every group, though most of their runs kept no row.
+
+A scan now keeps what it judged, after the cache of predicates
+(Schmidt, Kohn, Leis, Neumann and others, "Predicate Caching:
+Query-Driven Secondary Indexing for Cloud Data Warehouses", SIGMOD
+2024). It judges its condition of a group's runs anyway
+(`columns/judged.rs`, D360), so it notes, at no cost beyond a push,
+which runs of a vector each kept a row. Once the group's runs are all
+read it puts them in the conditions' cache of the database's column
+store (`columns/conditions.rs`). A scan of the same condition after
+looks the group up before reading its header. If the group kept no row
+it is passed over unread, and else only the runs noted are read, with
+no bloom filter or imprint read to find them. The cache is one of
+ranges kept, as the paper's is, so it says only which rows cannot
+match, and the filter still judges every row given.
+
+An entry is keyed by the group's generation and the condition. Each
+entry of a directory is given a generation as it is made, never given
+again while the process runs (`frozen.rs`). A frozen group's values
+never change while its entry lives. A change of one of its rows goes
+to the table's tree, which a scan reads apart, and the group written
+again, by a rewrite, a merge or a load, is a new entry of a new
+generation. A table opened again, as a change of its columns opens it,
+makes new entries too. So an entry can never say less than its group
+holds, and a scan that uses it gives what a scan without it gives.
+Only a group read whole is noted, none of whose rows the tree has an
+entry for and none outside a morsel's clip, so the runs noted are those
+the group's own values kept. The condition is named by its conjuncts,
+each spelled with its columns and constants, sorted, so the same
+condition written in another order is one, and hashed by XXH3 with the
+spelling compared on each lookup. A condition holding a sort's bound
+or a join's runtime filter, which change as the statement runs, a
+constant not spelled whole, as a large object or a JSON value, or a
+spelling past 64 KiB, is not kept.
+
+What it holds is reserved of the memory budget a MiB at a time, bound
+by EXECUTOR.CONDITION_CACHE_BYTES, by default a sixteenth of the
+budget. An entry saves the reading of at least a page of each column
+its condition reads, and takes a sixteenth of a page or less, so that
+share holds an entry for each page the budget could hold. Past the
+bound it gives up first the entries not used since they were last
+passed over, by a clock. It registers as yielding (D3858), so a
+reservation the budget refuses takes back what it holds first.
+EXECUTOR.CONDITION_CACHE, ON by default, turns it off, and off it holds
+nothing. INFORMATION_SCHEMA.SERVER shows the groups found in it, those
+asked for and not found, and the bytes it holds.
+
+Unit tests (`columns/conditions/tests.rs`) find a condition named the
+same in any order and refuse the conditions not kept, find runs by
+group and condition and none of another, give up the entry not used
+past the bound, hold nothing off, and give back what a refused
+reservation is short of. An integration test (`condition_cache.rs`)
+reads four conditions of a column store table as the row store reads
+them, the second time from the cache, as rows are deleted, changed and
+added, after a group is written again, whose new entry is not found,
+off and bound to nothing. Another reads the rows of a condition again
+and again while a session moves them between rows, adds rows and
+freezes them, and always finds as many.
 
 ## 2. Project layout
 

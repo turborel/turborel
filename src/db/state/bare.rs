@@ -57,6 +57,7 @@ impl State {
             optimizer: Optimizer::with_builtin_rules(),
             tx: Arc::new(Transactions::default()),
             memory: Arc::clone(memory),
+            conditions: Arc::default(),
             pages: MemoryPages::new(crate::db::POOL_BYTES),
             temporaries: Arc::default(),
             sequences: Arc::default(),

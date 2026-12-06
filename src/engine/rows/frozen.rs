@@ -160,7 +160,15 @@ pub(super) struct Entry {
     retired: Mutex<Option<Vec<PageId>>>,
     /// Who made it, if not committed before every snapshot (`stamped.rs`).
     made: AtomicU64,
+    /// \[DESIGN\] (RULES.md D3859) Its number among the entries made since
+    /// the process began, never given another. The conditions' cache names
+    /// its group by it (`columns/conditions.rs`), so a group written again,
+    /// a new entry, is never taken for the one it replaced.
+    pub(super) generation: u64,
 }
+
+/// The number the next entry made is given (`Entry::generation`).
+static GENERATIONS: AtomicU64 = AtomicU64::new(1);
 
 impl Drop for Entry {
     fn drop(&mut self) {
@@ -427,6 +435,7 @@ impl RowTable {
             extent,
             retired: Mutex::new(None),
             made: AtomicU64::new(0),
+            generation: GENERATIONS.fetch_add(1, Ordering::Relaxed),
         })
     }
 

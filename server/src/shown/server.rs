@@ -44,6 +44,12 @@
 //! is (`threads/clocks.rs`). No statement reads a clock for it. A request
 //! that found no home, run on any free thread, is not counted. It is null
 //! where the system tells no thread's CPU time.
+//!
+//! \[EXTENSION\] CONDITION_CACHE_HITS and CONDITION_CACHE_MISSES count the
+//! frozen groups of the column store whose scans found what a scan of the
+//! same condition kept of them in the conditions' cache, and those they
+//! asked for and did not find. CONDITION_CACHE_BYTES is what the cache
+//! holds (RULES.md D3859).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -90,6 +96,9 @@ const STORE: [&str; STORE_COUNTS] = [
     "STORE_LISTS",
     "STORE_DELETES",
 ];
+/// \[EXTENSION\] The columns of the conditions' cache, never null, in
+/// order (RULES.md D3859).
+const CONDITIONS: [&str; 3] = ["CONDITION_CACHE_HITS", "CONDITION_CACHE_MISSES", "CONDITION_CACHE_BYTES"];
 /// \[DESIGN\] The longest word STORE_STATE is shown by, of
 /// `StoreState::word`.
 const STATE_LENGTH: u32 = 8;
@@ -137,6 +146,8 @@ impl SystemTable for Server {
         ]);
         // [EXTENSION] The CPU its own threads spent (RULES.md D3570).
         columns.push(counted_or_null("CPU_MICROS"));
+        // [EXTENSION] The conditions' cache (RULES.md D3859).
+        columns.extend(CONDITIONS.map(counted));
         columns
     }
 
@@ -186,6 +197,7 @@ impl SystemTable for Server {
         row.extend(store_counts(work.store));
         row.extend(authorities(shown));
         row.push(or_null(self.2.cpu_micros()));
+        row.extend([work.condition_hits, work.condition_misses, work.condition_bytes].map(count));
         Ok(vec![row])
     }
 }

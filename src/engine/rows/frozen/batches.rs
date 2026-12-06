@@ -33,6 +33,13 @@
 //! row ids read as it is taken up, and only its rows of the morsel's ids
 //! are given, as the rows the tree shadows are left out. Its tree's
 //! entries outside them are left to the morsels they are of.
+//!
+//! \[DESIGN\] (RULES.md D3859) Of a group read whole, none of whose rows
+//! the tree has an entry for, the runs that kept a row as the scan judged
+//! its condition are kept in the store's conditions' cache
+//! (`columns/conditions.rs`) once the group's runs are all read. A scan of
+//! the same condition after reads only those runs of the group, and passes
+//! over a group they are none of unread.
 
 use std::collections::VecDeque;
 use std::ops::Bound;
@@ -43,10 +50,11 @@ use super::merge::VECTOR_ROWS;
 use super::tallies::GroupTally;
 use super::{Directory, Entry};
 use crate::engine::columns::ahead::GroupAhead;
+use crate::engine::columns::conditions::{Asked, ConditionCache};
 use crate::engine::columns::group::Group;
 use crate::engine::columns::judged::Judgment;
 use crate::engine::columns::prepared::Prepared;
-use crate::engine::columns::scan::read_ordered;
+use crate::engine::columns::scan::{both, read_ordered};
 use crate::engine::rows::gathered::Gathering;
 use crate::engine::rows::mvcc::Reader;
 use crate::engine::rows::scan::Ranged;
@@ -115,6 +123,12 @@ pub(in crate::engine::rows) struct Batched {
     straddles: bool,
     /// \[EXTENSION\] The groups it took up and passed over (RULES.md D2682).
     tally: GroupTally,
+    /// \[DESIGN\] (RULES.md D3859) Its condition as the conditions' cache
+    /// names it, if the cache is on and keeps it.
+    asked: Option<(Arc<ConditionCache>, Asked)>,
+    /// The generation of the group being read whose runs that kept a row
+    /// it notes for the cache, and those runs so far.
+    noting: Option<(u64, Vec<(u32, u32)>)>,
 }
 
 impl Batched {
@@ -128,6 +142,9 @@ impl Batched {
     ) -> Batched {
         let judgment = Judgment::of(condition.as_ref(), table.format.types());
         let tally = GroupTally::of(&table.frozen.tallies);
+        // What judging keeps is all the cache can be told.
+        let cache = Some(&table.conditions).filter(|c| c.is_on() && !judgment.is_empty());
+        let asked = cache.and_then(|c| Some((Arc::clone(c), Asked::of(condition.as_ref()?)?)));
         Batched {
             table,
             reader,
@@ -152,6 +169,8 @@ impl Batched {
             clip: None,
             straddles: false,
             tally,
+            asked,
+            noting: None,
         }
     }
 
@@ -198,10 +217,15 @@ impl Batched {
     /// condition cannot match by its summary is passed over unread, and the
     /// tree's entries in its range are read with the rest.
     fn next_group(&mut self) -> Result<bool> {
+        self.noted();
         let Some(entry) = self.directory.groups.get(self.next_group).cloned() else { return Ok(false) };
         self.group = None;
         self.prepared.clear();
         let matches = entry.summary.may_match(self.condition.as_ref());
+        // The runs that kept a row as a scan before judged the condition, if
+        // the cache holds them (RULES.md D3859).
+        let cached = self.asked.as_ref().filter(|_| matches).and_then(|(cache, asked)| cache.kept(entry.generation, asked));
+        let matches = matches && cached.as_ref().is_none_or(|kept| !kept.is_empty());
         self.tally.group(matches);
         if !matches {
             self.next_group = self.next_group.saturating_add(1);
@@ -219,8 +243,20 @@ impl Batched {
         // outside the ids it is clipped to.
         let ids = if shadowed.is_empty() && !self.straddles { Vec::new() } else { group.row_ids(&pages)? };
         let vector = u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX);
-        let (candidates, order) = read_ordered(&group, &pages, self.condition.as_ref())?;
-        self.judgment.order_by(&order);
+        // The runs kept before lie within those its summaries leave, so
+        // they are not read again.
+        let candidates = if let Some(kept) = &cached {
+            both(&[(0, group.rows)], kept)
+        } else {
+            let (candidates, order) = read_ordered(&group, &pages, self.condition.as_ref())?;
+            self.judgment.order_by(&order);
+            candidates
+        };
+        // Only what the group holds is noted, its runs judged as they are
+        // read, so none the tree shadows or a morsel's clip leaves out.
+        if cached.is_none() && shadowed.is_empty() && !self.straddles && self.asked.is_some() {
+            self.noting = Some((entry.generation, Vec::new()));
+        }
         // A late column's pages are read only as it is decoded. A measured
         // column's are read by the scan, which takes its lengths of them,
         // unless the group keeps its lengths apart (RULES.md D1319).
@@ -243,6 +279,13 @@ impl Batched {
         self.group = Some((group, ids, shadowed));
         self.next_group = self.next_group.saturating_add(1);
         Ok(true)
+    }
+
+    /// Tells the cache the runs noted of the group just read, its runs all
+    /// read and judged (RULES.md D3859).
+    fn noted(&mut self) {
+        let (Some((generation, kept)), Some((cache, asked))) = (self.noting.take(), self.asked.as_ref()) else { return };
+        cache.put(generation, asked, kept);
     }
 
     /// The record, unsealed, of the tree's entry of `id`, `newest`, as the
