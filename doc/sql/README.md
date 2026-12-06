@@ -42,4 +42,5 @@ Terms are defined in the [Glossary](../appendix/glossary.md).
 - [Partitioned Tables](24-partitioning.md) *(extension)*
 - [Data Change Delta Tables](25-delta-tables.md)
 - [SQL-Invoked Routines and Persistent Stored Modules](26-routines.md)
+- [Database Scripts](27-scripts.md) *(extension)*
 - [Statements](statements/README.md)
