@@ -24,19 +24,22 @@
 //! A thread keeps at most `KEPT` leaves, each in the place its page's
 //! hash gives it, so a copy is found with one hash and no map. A leaf new
 //! to a place takes it from another, but a copy read since the last leaf
-//! asked for its place is spared once.
+//! asked for its place is spared once. A copy's bytes are the pool's,
+//! kept once for every thread that copies the leaf at that stamp
+//! (`disk/buffer/copies.rs`, RULES.md D3706), as an inner node's are.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::inner::Read;
+use super::inner::{Bytes, Read};
 use super::node::{Node, Parsed};
-use crate::disk::buffer::{BufferPool, FileId, Stamp, Tally};
+use crate::disk::buffer::{BufferPool, FileId, PageRef, Stamp, Tally};
 use crate::error::Result;
 
 /// \[DESIGN\] The leaves a thread keeps track of, copied or not, across
-/// every tree it reads. That is at most 1 MiB of copies of 8 KiB pages. It
-/// is a power of two, as a place is the top bits of a hash.
+/// every tree it reads. Their copies are at most 1 MiB of 8 KiB pages, and
+/// less where other threads keep the same (RULES.md D3706). It is a power
+/// of two, as a place is the top bits of a hash.
 pub(super) const KEPT: usize = 128;
 /// The bits of a hash that are not a place.
 const SHIFT: u32 = u64::BITS - KEPT.trailing_zeros();
@@ -60,14 +63,14 @@ struct Leaf {
     stamp: Stamp,
     seen: u32,
     strikes: u32,
-    copy: Option<(Rc<[u8]>, Parsed)>,
+    copy: Option<(Bytes, Parsed)>,
     used: bool,
 }
 
 impl Leaf {
-    /// Notes a latched read of it with `stamp`, its content `page`. It is
-    /// copied if it has been found unchanged often enough.
-    fn read_latched(&mut self, stamp: Stamp, page: &[u8]) {
+    /// Notes a latched read of it with `stamp`, its content `page` held in
+    /// `pool`. It is copied if it has been found unchanged often enough.
+    fn read_latched(&mut self, pool: &BufferPool, stamp: Stamp, page: &PageRef<'_>) {
         if self.stamp == stamp {
             self.seen = self.seen.saturating_add(1);
         } else {
@@ -85,7 +88,7 @@ impl Leaf {
             && node.level == 0
             && !node.deleted
         {
-            (self.copy, self.used) = (Some((Rc::from(page), node.parsed())), true);
+            (self.copy, self.used) = (Some((Rc::new(pool.shared_copy(page).0), node.parsed())), true);
         }
     }
 }
@@ -104,7 +107,7 @@ fn place(hash: u64) -> usize {
 
 /// The thread's copy of page `id` of `file`, whose hash is `hash`, if it
 /// has one that is still the page's content.
-pub(super) fn current_at(pool: &BufferPool, (file, id): (FileId, u64), hash: u64) -> Option<(Rc<[u8]>, Parsed)> {
+pub(super) fn current_at(pool: &BufferPool, (file, id): (FileId, u64), hash: u64) -> Option<(Bytes, Parsed)> {
     LEAVES.with(|leaves| {
         let mut leaves = leaves.try_borrow_mut().ok()?;
         let leaf = leaves.get_mut(place(hash))?.as_mut().filter(|leaf| (leaf.file, leaf.id) == (file, id))?;
@@ -116,9 +119,9 @@ pub(super) fn current_at(pool: &BufferPool, (file, id): (FileId, u64), hash: u64
 }
 
 /// Notes that the thread read page `id` of `file`, whose hash is `hash`,
-/// latched, with `stamp`, its content `page`, and copies it once it is
-/// due (`Leaf::read_latched`).
-pub(super) fn seen_at((file, id, stamp): (FileId, u64, Stamp), page: &[u8], hash: u64) {
+/// latched, with `stamp`, its content `page` held in `pool`, and copies it
+/// once it is due (`Leaf::read_latched`).
+pub(super) fn seen_at(pool: &BufferPool, (file, id, stamp): (FileId, u64, Stamp), page: &PageRef<'_>, hash: u64) {
     LEAVES.with(|leaves| {
         let Ok(mut leaves) = leaves.try_borrow_mut() else { return };
         if leaves.is_empty() {
@@ -127,7 +130,7 @@ pub(super) fn seen_at((file, id, stamp): (FileId, u64, Stamp), page: &[u8], hash
         let Some(slot) = leaves.get_mut(place(hash)) else { return };
         if let Some(leaf) = slot.as_mut() {
             if (leaf.file, leaf.id) == (file, id) {
-                return leaf.read_latched(stamp, page);
+                return leaf.read_latched(pool, stamp, page);
             }
             // A copy read since its place was last asked for is spared once.
             if leaf.copy.is_some() && leaf.used {
@@ -141,9 +144,9 @@ pub(super) fn seen_at((file, id, stamp): (FileId, u64, Stamp), page: &[u8], hash
 
 /// Notes `read`, page `id` of `file` whose hash is `hash`, a leaf a
 /// descent read, if it was read latched, as `seen_at` notes it.
-pub(super) fn noted(read: &Read<'_>, (file, id): (FileId, u64), hash: u64) {
+pub(super) fn noted(pool: &BufferPool, read: &Read<'_>, (file, id): (FileId, u64), hash: u64) {
     if let Read::Held(page, stamp) = read {
-        seen_at((file, id, *stamp), page, hash);
+        seen_at(pool, (file, id, *stamp), page, hash);
     }
 }
 
@@ -156,7 +159,7 @@ pub(super) fn read<'p>(pool: &'p BufferPool, (file, id): (FileId, u64), tally: O
         return Ok(Read::Copied(bytes, parsed));
     }
     let (page, stamp) = pool.read_stamped_at((file, id), hash, tally)?;
-    seen_at((file, id, stamp), &page, hash);
+    seen_at(pool, (file, id, stamp), &page, hash);
     Ok(Read::Held(page, stamp))
 }
 
@@ -171,7 +174,7 @@ pub(super) fn read_resident(pool: &BufferPool, (file, id): (FileId, u64)) -> Res
     }
     let Some(page) = pool.read_resident_at(file, id, hash)? else { return Ok(None) };
     let stamp = pool.stamp_of(&page);
-    seen_at((file, id, stamp), &page, hash);
+    seen_at(pool, (file, id, stamp), &page, hash);
     Ok(Some(Read::Held(page, stamp)))
 }
 

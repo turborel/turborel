@@ -97,6 +97,18 @@ Each entry is the newest version of a row. Readers lock nothing. A
 writer locks a few nodes at a time, in a fixed order, so writers never
 deadlock.
 
+A reader reads each node under the frame's latch held shared, in place,
+for as long as one node is read. The nodes every reader shares, a root
+and those just below it, would then make every reader write one latch's
+word. So a thread keeps a copy of a node it has read twice unchanged,
+and reads it again with no latch while the frame's version says it is
+still the node's content (D502, D3705). A node of a wide level, read
+once in many reads, is never copied and always read in place, and a
+read by key walks to its leaf through the copies and those reads alike
+(D3707). The copies' bytes are the pool's, one copy of a node at a
+version for every thread that keeps it (D3706), so the memory they take
+does not grow with the sessions.
+
 Row ids are logical and stable. They never change when a row is updated
 or a page splits, and an id is never given out twice. This is the choice
 the rest of the chapter rests on. Because a row's id never moves, no

@@ -134,6 +134,7 @@ mod order_entry_allocs;
 mod orders;
 mod outer_steps;
 mod own_copies;
+mod page_copies;
 mod pair_top;
 mod parallel;
 mod parallel_builds;

@@ -99,9 +99,10 @@ impl BLinkTree {
     }
 
     /// \[DESIGN\] Shows `f` the entries of `key`'s leaf as `show` does, if
-    /// the thread's copies of the inner nodes lead to it (`inner.rs`,
-    /// RULES.md D955) and it is a leaf of the tree, in it, whose range holds
-    /// `key`. It returns the leaf to go on to. If not, it shows nothing and
+    /// the thread's copies of the inner nodes, and the nodes it reads in
+    /// place where it keeps none, lead to it (`inner.rs`, RULES.md D955,
+    /// D3707) and it is a leaf of the tree, in it, whose range holds `key`.
+    /// It returns the leaf to go on to. If not, it shows nothing and
     /// returns `Descend`, and the probe then descends.
     fn shown_by_copies(
         &self,
@@ -110,7 +111,7 @@ impl BLinkTree {
         shown: &mut Shown,
         f: &mut impl FnMut(&[u8], &[u8]) -> Result<Visit>,
     ) -> Result<ByCopies> {
-        let Some(leaf) = self.leaf_by_copies(within, key) else { return Ok(ByCopies::Descend) };
+        let Some(leaf) = self.leaf_by_copies(within, key)? else { return Ok(ByCopies::Descend) };
         let page = leaves::read(&self.pool, (self.file, leaf), Some(&self.tally))?;
         let node = page.node()?;
         if node.level != 0 || node.deleted || node.tree != self.meta.0 || !node.covers(key) {

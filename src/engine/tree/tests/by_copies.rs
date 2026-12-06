@@ -11,7 +11,7 @@ use super::*;
 /// epoch, as a read asks (RULES.md D1270).
 fn by_copies(tree: &BLinkTree, k: u64) -> Option<u64> {
     let op = tree.epochs.guard();
-    tree.leaf_by_copies(op.within(), &key(k))
+    tree.leaf_by_copies(op.within(), &key(k)).unwrap()
 }
 
 /// The first key a probe from `k` shows, if any.
@@ -52,6 +52,8 @@ fn two_levels(test: &str) -> (BLinkTree, Scratch) {
 #[test]
 fn a_read_through_the_copies_finds_what_a_descent_finds() {
     let (tree, _scratch) = two_levels("by-copies");
+    // The root is copied at its second read unchanged (RULES.md D3705).
+    leaf_of(&tree, 0);
     for k in 0..=LAST + 2 {
         let leaf = leaf_of(&tree, k).0;
         assert_eq!(by_copies(&tree, k), Some(leaf), "key {k}");
@@ -89,7 +91,8 @@ fn a_copy_changed_since_is_not_followed() {
     std::thread::scope(|s| {
         s.spawn(|| {
             let leaf = leaf_of(&tree, 1).0;
-            assert_eq!(by_copies(&tree, 1), Some(leaf), "its copies kept by the descent");
+            assert_eq!(leaf_of(&tree, 1).0, leaf);
+            assert_eq!(by_copies(&tree, 1), Some(leaf), "its copies kept by the second descent (RULES.md D3705)");
             warm.wait();
             split.wait();
             let root = tree.root.load(Ordering::Acquire);
@@ -105,10 +108,12 @@ fn a_copy_changed_since_is_not_followed() {
         }
         split.wait();
     });
+    let root = tree.root.load(Ordering::Acquire);
     for odd in (1..k).step_by(2) {
         let mut near = Near::default();
         assert!(tree.get_near(&key(odd), &mut near).unwrap(), "key {odd}");
-        if let Some(leaf) = by_copies(&tree, odd) {
+        // The root, with no copy current, is given to be read for itself.
+        if let Some(leaf) = by_copies(&tree, odd).filter(|&leaf| leaf != root) {
             assert_eq!(leaf, leaf_of(&tree, odd).0, "key {odd}");
         }
     }

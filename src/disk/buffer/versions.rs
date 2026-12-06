@@ -86,7 +86,7 @@ impl BufferPool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
@@ -99,12 +99,16 @@ mod tests {
     use crate::hash::crc::{CRC32_ISCSI, Crc};
 
     /// A pool of `frames` frames over a new pager file, and the file.
-    fn pool(frames: usize) -> (BufferPool, FileId) {
-        let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
-        let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/v"), hash, Pipeline::none(), 4096).unwrap();
+    pub(in crate::disk::buffer) fn pool(frames: usize) -> (BufferPool, FileId) {
         let pool = BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap();
-        let file = pool.add_pager(Arc::new(pager));
+        let file = pool.add_pager(Arc::new(pager()));
         (pool, file)
+    }
+
+    /// A new pager file of 4 KiB pages, in memory.
+    pub(in crate::disk::buffer) fn pager() -> Pager {
+        let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        Pager::create(&MemoryFileSystem::new(), Path::new("/v"), hash, Pipeline::none(), 4096).unwrap()
     }
 
     /// The frames of `pool` latched exclusively now.
