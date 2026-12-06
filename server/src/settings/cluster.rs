@@ -8,6 +8,9 @@
 //! (RULES.md D3600, D3602, D3603).
 //! A seed recovers to the end of the archive, or to the point the
 //! CLUSTER.SEED_UNTIL settings name (RULES.md D3608).
+//! CLUSTER.CERTIFICATES says which of the others' certificates a node
+//! takes (RULES.md D3760), and CLUSTER.RANGE_STORES which ranges a page
+//! node keeps apart, each set in its own store (RULES.md D3762).
 //! Those that name a node's address or a target are seen as a replica's
 //! members are, the seed's backup, archive, time and point as
 //! ARCHIVE.TARGET is, and CLUSTER.ROLE, CLUSTER.RANGES and
@@ -62,6 +65,23 @@ pub const SEED_UNTIL_POINT: &str = "CLUSTER.SEED_UNTIL_POINT";
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
 pub const LOG_WAIT_MS: &str = "CLUSTER.LOG_WAIT_MS";
+/// \[EXTENSION\] Whether a node takes only links whose certificates name
+/// their role, and a writer's or follower's its ranges, CLOSED, or also
+/// those that name none, OPEN (RULES.md D3760).
+pub const CERTIFICATES: &str = "CLUSTER.CERTIFICATES";
+/// \[EXTENSION\] The stores a page node keeps some of its ranges in apart
+/// from CLUSTER.STORE, each ranges, =, and a target's location, by
+/// semicolons (RULES.md D3762).
+pub const RANGE_STORES: &str = "CLUSTER.RANGE_STORES";
+
+/// \[EXTENSION\] The values of CLUSTER.CERTIFICATES.
+pub const CERTIFICATE_POLICIES: &[&str] = &[CLOSED, OPEN];
+/// \[EXTENSION\] Every certificate names its role, and a writer's or
+/// follower's its ranges, and the links are secured.
+pub const CLOSED: &str = "CLOSED";
+/// \[EXTENSION\] A certificate that names no role serves as any, and one
+/// that names no range serves every range, and plain links are taken.
+pub const OPEN: &str = "OPEN";
 
 /// \[EXTENSION\] The roles of a node.
 pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE, FOLLOWER];
@@ -87,7 +107,7 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages()).chain(live()).chain(until())
+    nodes().into_iter().chain(pages()).chain(live()).chain(until()).chain([certificates()])
 }
 
 /// A node's setting a page node takes while it runs, at once.
@@ -100,6 +120,16 @@ fn live_node(name: &str, default: Value, doc: &str) -> Definition {
 /// ARCHIVE.TARGET's is (RULES.md D3520).
 fn seed_target(name: &str, default: Value, doc: &str) -> Definition {
     Definition { seen_by: SeenBy::Backup, ..live_node(name, default, doc) }
+}
+
+/// The setting of which certificates a node takes (RULES.md D3760).
+fn certificates() -> Definition {
+    node(
+        CERTIFICATES,
+        Kind::Choice(CERTIFICATE_POLICIES),
+        Value::Char(CLOSED.into()),
+        "CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.",
+    )
 }
 
 /// The settings of every node of a cluster.
@@ -204,7 +234,7 @@ fn until() -> [Definition; 3] {
 }
 
 /// The settings of a page node's checkpoints and store.
-fn pages() -> [Definition; 2] {
+fn pages() -> [Definition; 3] {
     let empty = || Value::Char(String::new().into());
     [
         node(
@@ -219,5 +249,16 @@ fn pages() -> [Definition; 2] {
             empty(),
             "The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.",
         ),
+        // Taken as the node runs, by SIGHUP from the file, for each range
+        // not yet placed (RULES.md D3763).
+        Definition {
+            effect: Effect::Statement,
+            ..addressed(
+                RANGE_STORES,
+                Kind::Text { max: MAX_TEXT },
+                empty(),
+                "The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.",
+            )
+        },
     ]
 }

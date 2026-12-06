@@ -108,6 +108,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  STORAGE.CHECKSUM                                             | CREATION
  STORAGE.PAGE_BYTES                                           | CREATION
  CLUSTER.ADDRESS                                              | START
+ CLUSTER.CERTIFICATES                                         | START
  CLUSTER.KEEP_SECONDS                                         | START
  CLUSTER.LISTEN                                               | START
  CLUSTER.LOG_NODES                                            | START
@@ -135,7 +136,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(46 rows)
+(47 rows)
 ```
 
 A setting fixed when the database is made is refused after.

@@ -13,6 +13,7 @@ mod budget;
 mod bulk;
 mod call_modes;
 mod capabilities;
+mod certificate_roles;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -417,6 +418,7 @@ fn grouping() -> [&'static [Mutation]; 45] {
         &cluster_ranges::CLUSTER_RANGES,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
+        &certificate_roles::CERTIFICATE_ROLES,
     ]
 }
 

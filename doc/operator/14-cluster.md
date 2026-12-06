@@ -51,41 +51,101 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
+| CLUSTER.RANGE_STORES | page nodes | the ranges kept in stores of their own, each set its ranges by commas, =, and a target's location, by semicolons ([Ranges of different owners](#ranges-of-different-owners)) |
+| CLUSTER.CERTIFICATES | every node | CLOSED, the default, takes only certificates naming the asker's role, and a compute node's or follower's ranges too, over TLS; OPEN takes those naming none and plain links too |
 
 The links between nodes are secured as a replica group's members are,
 by mutual TLS, with REPLICATION.CA, REPLICATION.TLS_CERTIFICATE and
 REPLICATION.TLS_KEY, or SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY when
-those are empty ([Replication](09-replication.md)). REPLICATION.TLS OFF
-leaves the links plain, for a cluster on one machine alone. Every node
+those are empty ([Replication](09-replication.md)), each node presenting
+a certificate of its own ([Certificates](#certificates)).
+REPLICATION.TLS OFF leaves the links plain, for a cluster on one machine
+alone, which then sets CLUSTER.CERTIFICATES OPEN on every node. Every node
 ticks every REPLICATION.TICK_MS, which sets how soon a log node that
 stopped is given up. Each setting is in
 [Appendix C](../appendix/c-settings.md).
 
-## Certificates bound to ranges
+## Certificates
 
-A node's certificate may bind it to ranges. Each subject alternative
-name that is a uniform resource identifier `turborel:range:N` binds its
-holder to range N, and a certificate may list several. One that lists
-none serves every range, as a log node's does, so a cluster whose
-certificates name no range works as before.
+A node's certificate says what its holder may do in the cluster, by
+subject alternative names that are uniform resource identifiers. Each
+`turborel:role:NAME` names a role it serves as, NAME one of `log`,
+`pages`, `compute` and `follower`, and each `turborel:range:N` binds it
+to range N. A certificate may name several of each, and the scheme and
+names are read whatever their case.
 
 ```text
-subjectAltName = DNS:compute1, URI:turborel:range:1
+log1      subjectAltName = DNS:log1, URI:turborel:role:log
+pages     subjectAltName = DNS:pages, URI:turborel:role:pages
+compute1  subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
 ```
 
-A log or page node takes a request of a range only if the certificate
-of the node asking and its own both bind it. So a compute node issued
-for range 1 cannot claim, write or read range 2, and a page node issued
-for ranges 1 and 2 keeps no other. A request refused so fails with
+Turborel issues no node certificates. `turboreld tls init` makes a
+database's own server certificate, by an authority whose key it drops,
+so it signs no other. A node's certificate comes from the cluster's own
+authority, whose certificate every node's REPLICATION.CA names, and the
+lines above go in its extensions. Each serves both ends of a mutual TLS
+link, so it is for clients and servers both. With the OpenSSL tools,
+compute node 1's extensions are written to `compute1.ext`.
+
+```text
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth, clientAuth
+subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+Its key and request are made, the authority of `ca.pem` and `ca.key`
+signs it with those extensions, and the names it holds are shown.
+
+```sh
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout compute1.key -subj /CN=compute1 -out compute1.csr
+openssl x509 -req -in compute1.csr -CA ca.pem -CAkey ca.key -days 365 \
+  -extfile compute1.ext -out compute1.pem
+openssl x509 -in compute1.pem -noout -ext subjectAltName
+```
+
+```text
+X509v3 Subject Alternative Name:
+    DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+An authority that takes requests rather than extension files is given
+the same names, each `URI:` one a uniform resource identifier of the
+subject alternative names.
+
+A log or page node takes a request only if the certificate of the node
+asking names a role that asks it, as the table says, and only of a
+range that certificate and the node's own both bind. So a compute node
+issued for range 1 cannot claim, write or read range 2, cannot open a
+member's link of a log group or tell its floor, and a page node issued
+for ranges 1 and 2 keeps no other.
+
+| Request | Asked by |
+|---|---|
+| a member's link of a range's log group | log |
+| STATUS and READ, a range's state and log | compute, follower, pages |
+| CREATE, CREATEAT, DROP and FLOOR, a range made, made at a base or dropped, and its log let go below a checkpoint | pages |
+| CLAIM, APPEND and SYNC, a range's writer and its commits | compute |
+| PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
+
+CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
+certificate that names a role, and one of a compute node or a follower
+only if it names its ranges too, since a certificate naming no range
+would serve every range. It takes no plain link, so a node closed with
+REPLICATION.TLS OFF refuses to start, SQLCODE -910, saying so. OPEN, a
+certificate naming no role serves as any and one naming no range serves
+every range, and plain links are taken. A request refused fails with
 SQLSTATE 28T02 and SQLCODE -104, saying whether the asker's certificate
-or the node's own does not bind the range. A statement of a compute
+or the node's own does not serve it and why. A statement of a compute
 node's client refused so fails alone, and its session and connection go
-on. A page or compute node whose own
-certificate does not bind each range of its CLUSTER.RANGES refuses to
-start with the same SQLSTATE, naming the range. A name of the scheme
-that is no range number binds to nothing, so a mistake in a
-certificate refuses rather than widens what its holder may do. With
-REPLICATION.TLS OFF no certificate is presented and nothing is bound.
+on. Each node checks its own certificate the
+same way as it starts, and one that would be refused, of another role
+or not binding each range of its CLUSTER.RANGES, refuses to start with
+the same SQLSTATE. A name of either scheme that is no role or range
+serves as nothing, so a mistake in a certificate refuses rather than
+widens what its holder may do.
 
 ## Starting a cluster
 
@@ -99,7 +159,7 @@ turboreld --dir /srv/log1 \
   --set CLUSTER.ROLE=LOG --set CLUSTER.NODE=1 \
   --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
   --set REPLICATION.CA=/etc/turborel/ca.pem \
-  --set SERVER.TLS_CERTIFICATE=/etc/turborel/node.pem --set SERVER.TLS_KEY=/etc/turborel/node.key
+  --set SERVER.TLS_CERTIFICATE=/etc/turborel/log1.pem --set SERVER.TLS_KEY=/etc/turborel/log1.key
 
 turboreld --dir /srv/pages \
   --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1,2 \
@@ -113,10 +173,29 @@ turboreld --dir /srv/compute1 \
 ```
 
 Log nodes 2 and 3 are started as log node 1 is, each with its own
-CLUSTER.NODE. A compute node's directory holds nothing, and a log or
+CLUSTER.NODE. Each node presents its own certificate, of its role, as
+[Certificates](#certificates) shows, the page node's naming the role
+`pages` and each compute node's the role `compute` and its range. A compute node's directory holds nothing, and a log or
 page node's directory holds its own users and settings, as any
 database's does. Clients connect to a compute node as to any server,
 on SERVER.PORT.
+
+A cluster on one machine may leave its links plain. Each node is then
+given `--set REPLICATION.TLS=OFF --set CLUSTER.CERTIFICATES=OPEN`, and
+no certificate. Here a compute node of such a cluster shows the
+setting.
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'CLUSTER.CERTIFICATES';
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE
+--------------------------------------------------------------+--------------------------------------------------------------
+ CLUSTER.CERTIFICATES                                         | OPEN
+(1 row)
+```
 
 A compute node listens for clients only once its range takes writes,
 and then writes its listening line to standard error. The cluster is
@@ -235,6 +314,48 @@ checkpoint it started from, as a compute node does, so one that runs
 longer than CLUSTER.KEEP_SECONDS is started again within it. A follower
 that loses the log nodes holds what it read and catches up once they
 are back.
+
+## Ranges of different owners
+
+A page node keeps every range in the store CLUSTER.STORE names, so one
+credential of that store reads all of them. CLUSTER.RANGE_STORES keeps
+sets of ranges apart, each in a store of its own, so ranges of
+different owners share no store and no credential. Each set is its
+ranges by commas, =, and its store's location, named as a backup's is,
+and sets are separated by semicolons. A range it names in no set is
+kept in CLUSTER.STORE.
+
+```sh
+turboreld --dir /srv/pages \
+  --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1,2,3 \
+  --set CLUSTER.STORE=dir:/mnt/store \
+  --set 'CLUSTER.RANGE_STORES=2=dir:/mnt/owner-b; 3=dir:/mnt/owner-c' ...
+```
+
+Every object of a range is in its store and in no other, the store
+reached by the credential its location gives, so the store of range 2
+holds nothing of ranges 1 and 3. A range named for two stores, a set
+naming no range, and a location named twice or the same as
+CLUSTER.STORE's are refused as the node starts, SQLCODE -910. A compute
+node reads a range's objects from its page node as before, and the
+page node gives it only the objects of the ranges its certificate binds.
+
+The setting takes effect at once. Changed in the configuration file,
+it is taken again on SIGHUP, as BACKUP.TARGETS is, and each range's
+thread reads it within a tick. A range is placed in its store as the
+node first names one of its objects, and stays there while the node
+runs, so the change keeps only the ranges not placed yet, as a range
+opened later. A change that would move a range placed, or one whose
+store already holds objects of it, is refused whole, SQLCODE -910, and
+told once in the event log, naming the range and both stores. Every
+range then stays where it was.
+
+```text
+[EXTENSION] RULES.md D3763: range 2 is kept in dir:/mnt/owner-b already, so CLUSTER.RANGE_STORES cannot move it to dir:/mnt/owner-d; the stores stay as they were, and a range is moved only with the node stopped
+```
+
+A range is moved with the node stopped, its objects copied to the new
+store, and the node started with the setting naming it.
 
 ## Transactions over ranges
 

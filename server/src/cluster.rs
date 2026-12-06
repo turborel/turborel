@@ -38,7 +38,12 @@
 //! (`turborel_replication::service`), protocol version 1. A node's
 //! certificate may bind it to ranges, and a link's requests are then taken
 //! only of a range both ends' certificates bind (`cluster/bound.rs`,
-//! RULES.md D3590).
+//! RULES.md D3590). It names its role too, and a request is taken only of
+//! a role that asks it. Unless CLUSTER.CERTIFICATES is OPEN, a certificate
+//! naming no role, or a compute node's naming no range, is taken by no
+//! node, and no node starts with plain links (`cluster/roles.rs`, RULES.md
+//! D3760, D3761). A page node may keep sets of its ranges in stores of
+//! their own (`cluster/stores.rs`, RULES.md D3762).
 
 pub mod bound;
 pub mod client;
@@ -49,9 +54,11 @@ pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+pub mod roles;
 mod seeding;
 pub mod service_log;
 pub mod shown;
+pub mod stores;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -62,8 +69,8 @@ use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
 use crate::settings::cluster::{
-    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE,
-    STORE,
+    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGE_STORES,
+    RANGES, ROLE, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
@@ -261,24 +268,29 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; SQLCODE -104, SQLSTATE 28T02,
-/// if a page or compute node's or a follower's certificate does not bind
-/// its ranges (RULES.md D3590); as the node fails to start.
+/// SQLCODE -910 if the settings are wrong, CLUSTER.CERTIFICATES CLOSED
+/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -104,
+/// SQLSTATE 28T02, if the node's certificate does not serve its role or
+/// bind its ranges, a page or compute node's or a follower's (RULES.md
+/// D3590, D3761); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
     match role(db) {
         Role::None => Ok(None),
-        Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
+        Role::Log => {
+            roles::own_fits(db, roles::CertifiedRole::Log, &[])?;
+            Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?)))
+        }
         Role::Pages => {
-            bound::own_binds(db, &kept_ranges(db)?)?;
-            let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
+            roles::own_fits(db, roles::CertifiedRole::Pages, &kept_ranges(db)?)?;
+            let store = stores::of(db, dir, (&settings::text(db, STORE), &settings::text(db, RANGE_STORES)))?;
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
         }
         Role::Compute => {
-            bound::own_binds(db, &ranges(db)?)?;
+            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
             Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?)))
         }
         Role::Follower => {
-            bound::own_binds(db, &ranges(db)?)?;
+            roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;
             Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?)))
         }
     }

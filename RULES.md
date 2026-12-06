@@ -1329,6 +1329,10 @@ as the core of its verification approach (§8).
 | D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
+| D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
+| D3761 | A node's certificate names its roles, and each request is taken only of a role its table names |
+| D3762 | A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own |
+| D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41582,6 +41586,115 @@ transaction with no record in the log, now stops the database's changes
 too, as one refused for room does, since a log that refuses the range
 takes no change of it anyway. Only the SQLCODE a server sends changes,
 so the protocol stays version 1.
+
+#### D3760. A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN
+
+A certificate that named no range served every range (D3590), and with
+REPLICATION.TLS OFF nothing was bound at all, so the binding failed open.
+The node setting CLUSTER.CERTIFICATES now says which links a node takes.
+CLOSED, a log or page node takes a request only of a certificate that
+names a role (D3761), and, when every role by which the asker may ask
+the request is a compute node's or a follower's, only if it names its
+ranges too. A page node's and a log node's certificates hold every
+range they are given, and need name none. A closed hub takes no plain
+link, so a closed node with REPLICATION.TLS OFF refuses to start with
+SQLCODE -910, saying how to open it, rather than start and refuse every
+request. Each node checks its own certificate the same way as it starts
+(D3761). OPEN, a certificate naming no role serves as any and one naming
+no range serves every range, and plain links are taken, as before.
+
+It is CLOSED by default, as a cluster's certificates decide who may
+write each range, and a default that serves every range to a
+certificate that forgot to name one is the failure the binding exists
+to stop. The default breaks the quick start of a cluster on one machine
+over plain links, which the operator's chapter now opens with
+`--set CLUSTER.CERTIFICATES=OPEN` beside `--set REPLICATION.TLS=OFF`,
+and a cluster whose certificates name no role, which is opened the same
+way or given certificates that name one. The quick start over TLS shows
+each node's certificate of its role. The setting is a node's, read as
+it starts, seen by every user, as it names no address. Any value but
+OPEN is taken as CLOSED, so a value not read refuses. The refusal of a
+request is UNBOUND, saying why, which the asker reports with SQLSTATE
+28T02 and SQLCODE -104 (D3720), so the protocol is unchanged.
+
+#### D3761. A node's certificate names its roles, and each request is taken only of a role its table names
+
+A certificate bound ranges but no role, so a range's compute certificate
+could open a member's link of the range's log group, tell the group its
+floor or make groups. A certificate now names the roles its holder
+serves as by subject alternative names that are uniform resource
+identifiers `turborel:role:NAME`, NAME one of `log`, `pages`, `compute`
+and `follower`, the scheme and the name of any case. One naming several
+serves as each, and one naming none serves as any while the cluster is
+OPEN and as none while it is CLOSED (D3760). A name of the scheme that
+is no role serves as nothing, so a mistake refuses rather than widens.
+
+The hub of a log or page node reads the asker's roles beside its ranges
+and checks each request against the table `cluster/roles.rs` holds and
+the operator's chapter prints, before the ranges. A member's link of a
+log group is a log node's alone. STATUS and READ are a compute node's, a
+follower's and a page node's. CREATE and FLOOR are a page node's. CLAIM,
+APPEND and SYNC are a compute node's. PIN, UNPIN, GET, LIST and SIZE are
+a compute node's and a follower's. The table is a match over every
+request, so a request kind added later is given its roles where it is
+added. A request asked by a role the certificate does not name is
+answered UNBOUND, and a member's link so refused is told once. A node's
+own certificate naming other roles than its own, or, CLOSED, none, or of
+a compute node naming no range, refuses its start with SQLSTATE 28T02,
+as one not binding its ranges does (D3590). The role is checked by the
+node asked, as the ranges are, and a client does not check the node it
+asks, which its authority's name check already ties to an address.
+
+#### D3762. A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own
+
+A page node keeps every range in the one store CLUSTER.STORE names, so
+one credential of that store reads every range it keeps, whoever owns
+each. The node setting CLUSTER.RANGE_STORES names sets of ranges, each
+its ranges by commas, =, and a target's location, the sets apart by
+semicolons, as BACKUP.TARGETS separates its locations. Each set is kept
+in its own target, opened by its location as a backup's is, and so by
+the credential its provider takes from it. A range in no set is kept in
+CLUSTER.STORE. A range named twice, a set naming no range or no store,
+and a location named twice or the same as CLUSTER.STORE's are refused
+as the node starts, SQLCODE -910, as two sets in one store would share
+its credential. The setting names targets, so it is seen as
+CLUSTER.STORE is (D3520).
+
+The node sees one target that sends each object to the store of the
+range whose space holds it, as every object of a range's database is in
+its space (D1534), and every other object to CLUSTER.STORE's. An upload
+is kept with its store until it is finished or abandoned. A list whose
+prefix lies within one range's space asks that store alone, and any
+other asks each store and keeps of each the objects it keeps, so an
+object a store holds of a range it does not keep is never listed, and
+no store format changes. The setting is read as the node starts, as
+CLUSTER.STORE is, and again as it runs (D3763).
+
+#### D3763. CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed
+
+A range a page node opens while it runs, as a later change of its
+ranges will bring, goes to the store the setting names then, not as it
+stood at the start. So the setting takes effect at once, never pending,
+and SIGHUP takes it again from the configuration file, as it takes
+BACKUP.TARGETS (D3054). The node's other cluster settings are read at
+the start, so this one is the first a page node takes as it runs. Each
+range's thread reads it at each tick, before it opens or follows its
+range, which is cheap beside the work of a tick, so a change is taken
+within a tick and no hook on the setting is needed.
+
+A range is placed as one of its objects is first named, in the store
+the setting then names, and stays there while the node runs. A change
+that would keep a range placed in another store is refused whole, and
+so is one moving a range not yet placed whose store holds objects of it
+already. Moving a range's objects between stores as it is followed would
+leave a checkpoint half in each, and a store's credential is the
+operator's to give, so a range moves only with the node stopped, its
+objects copied. The refusal names the range and both stores, SQLCODE
+-910, and is told once in the event log, as a change SIGHUP cannot take
+is, every range staying where it was. A store the change names is
+opened once and kept while the node runs, so an upload begun stays with
+its store. A malformed text or a store that cannot be opened is refused
+alike, told once.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

@@ -1,7 +1,8 @@
 //! The examples of the Operator's Guide's chapter of the cluster, run as
 //! printed, on a cluster in one process of three log nodes, a page node
 //! keeping range 1, and a compute node writing it, each started from its
-//! settings as `turboreld` starts it, linked over TCP in the clear.
+//! settings as `turboreld` starts it, linked over TCP in the clear, so
+//! opened to plain links by CLUSTER.CERTIFICATES OPEN.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::value::{Decimal, Value};
 use turborel_server::cluster::{self, Node};
-use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, ROLE};
+use turborel_server::settings::cluster::{ADDRESS, CERTIFICATES, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, OPEN, PAGE_NODES, PAGES, ROLE};
 use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
 use turborel_test_support::ports::{ports, release};
 
@@ -35,6 +36,9 @@ fn configured(given: &[(&str, &str)]) -> Database {
     settings::declare(&db).unwrap();
     let text = |s: &str| Value::Char(s.into());
     db.set_setting(REPLICATION_TLS, &text("OFF")).unwrap();
+    // Links in the clear are taken only by nodes opened to them, as the
+    // chapter tells a cluster on one machine (RULES.md D3760).
+    db.set_setting(CERTIFICATES, &text(OPEN)).unwrap();
     // Ticks slow enough that a log node under a test suite's load keeps
     // hearing the others.
     db.set_setting(TICK_MS, &Value::Exact(Decimal::new(50, 0))).unwrap();
@@ -96,7 +100,7 @@ fn eventually(done: impl Fn() -> bool) -> bool {
     false
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553. The
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553, D3760. The
 /// examples of the chapter of the cluster run as printed, by OWNER, each
 /// node's owner, those of CLUSTER_LOG_GROUPS on log node 1, once it knows
 /// range 1's writer and a primary of its group, and the rest on the
@@ -148,7 +152,7 @@ fn the_cluster_examples_run_as_printed() {
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 4, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 5, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());

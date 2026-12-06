@@ -51,6 +51,9 @@ fn line(scratch: &Scratch, pki: &Pki, (name, role): (&str, &str), (logs, pages):
         ("CLUSTER.ROLE", role.into()),
         ("CLUSTER.LOG_NODES", logs.join(",")),
         ("CLUSTER.PAGE_NODES", format!("localhost:{pages}")),
+        // Every node presents the one certificate, which names no role,
+        // so the cluster is opened to it (RULES.md D3760).
+        ("CLUSTER.CERTIFICATES", "OPEN".into()),
     ];
     settings.extend(more.iter().cloned());
     let mut line = vec!["--dir".to_owned(), scratch.path(name).display().to_string()];
