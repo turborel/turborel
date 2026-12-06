@@ -11,7 +11,8 @@
 //! told failed or left in doubt for
 //! its own sync alone, a writer that
 //! does not serve again after a failed try or stops on a node behind, a whole number given a text setting on the command line, a
-//! node serving a range it does not write, a range attribute read
+//! node serving a range it does not write, or not one it writes now as a
+//! standby that took it, or one it restores (D4100), a range attribute read
 //! without its capability, a refusal not followed to the writer, a range
 //! serving keys past its bounds or while they move, a split copying
 //! before it narrows the source, a batch copied twice, a range merged
@@ -22,7 +23,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 39] = [
+pub const CLUSTER: [Mutation; 41] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -244,10 +245,30 @@ pub const CLUSTER: [Mutation; 39] = [
         package: Package::Turboreld,
         breaks: "a compute node serves a connection naming a range it does not write",
         file: "server/src/cluster/routing.rs",
-        original: "            if ranges(db)? == [range] {",
-        replacement: "            if ranges(db)?.len() == 1 {",
+        original: "    if db.written_range() == Some(range) {",
+        replacement: "    if db.written_range().is_some() {",
         integration: &["cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge"],
         unit: &[],
+    },
+    Mutation {
+        name: "cluster-routing-by-role",
+        package: Package::Server,
+        breaks: "a node serves a range by the role it was started in, so a standby that took its range sends a client naming it to itself",
+        file: "server/src/cluster/routing.rs",
+        original: "    if db.written_range() == Some(range) {",
+        replacement: "    if role(db) == Role::Compute && db.written_range() == Some(range) {",
+        integration: &[],
+        unit: &["cluster::tests::closed::a_standby_that_took_its_range_serves_a_client_naming_it"],
+    },
+    Mutation {
+        name: "cluster-restoring-writes",
+        package: Package::Server,
+        breaks: "a compute node restoring its range serves a connection naming it, whose claim names no address",
+        file: "server/src/cluster/compute.rs",
+        original: "            Phase::Fenced(..) | Phase::Restoring => false,",
+        replacement: "            Phase::Fenced(..) => false,\n            Phase::Restoring => true,",
+        integration: &[],
+        unit: &["cluster::tests::restored::a_page_node_shows_its_range_restoring_until_it_opens_again"],
     },
     Mutation {
         name: "cluster-range-without-capability",

@@ -165,7 +165,8 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
-    /// \[EXTENSION\] Whether it is being restored in place (RULES.md D3752).
+    /// \[EXTENSION\] Whether it is being restored in place (RULES.md D3752),
+    /// from the restore's decision until it opens again (RULES.md D4101).
     restoring: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
@@ -476,6 +477,9 @@ impl Ranges {
                 // A range is kept by one thread or step at a time, so it
                 // is never set before.
                 let _first = range.open.set(open);
+                // [EXTENSION] RULES.md D4101. Open, it is restored no more,
+                // and shown so only once it is shown open.
+                range.restoring.store(false, Ordering::Release);
                 true
             }),
         };

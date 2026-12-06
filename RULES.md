@@ -1594,6 +1594,9 @@ as the core of its verification approach (§8).
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
+| D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
+| D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
+| D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48343,6 +48346,86 @@ later copies until the range is dropped, which refuses and never widens.
 The test `a_copy_that_loses_its_range_to_another_leaves_the_others` has
 another node make and claim the range once the copy is settled, and the
 copy is refused and leaves the other's group under its claim.
+#### D4100. A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in
+
+A node decided whether it wrote a range by its settings, a compute node
+of that one range writing it and every other node sending the client on
+(D3610). A standby follower takes its range once the writer falls
+silent and writes it from then on (D3743), its settings still those of
+a follower, so it sent a client naming the range to the range's writer,
+which was itself, until the client's sends were spent (D4050). A server
+of a consensus group answers a client by its state as it stands, a
+leader serving and a follower naming the leader it last heard of, and
+that state changes while the server runs (D. Ongaro and J. Ousterhout,
+"In Search of an Understandable Consensus Algorithm", USENIX ATC 2014,
+§5.1, §8). A range's writer is so too.
+
+So the node asks its writer. A compute node and a standby that took its
+range each have one, which registers the restorer of ALTER RANGE with
+the database once its claim stands (D3750), and the restorer tells the
+range the writer writes now (`RangeRestorer::written`,
+`Database::written_range`). A writer writes its range while it claims,
+serves or waits to serve again, as its claim is the one in force
+(D3116). It writes none while it restores the range, as its claim then
+names no address and no client is sent to it, nor once another writer
+fenced it. A node whose writer writes the range serves the connection.
+Any other asks the log nodes for the claim in force and sends the
+client on, a claim with no address refused with SQLSTATE 08004, which
+the client tries again. The test fails a compute node with CLOSED
+certificates and finds a client naming its range served by the standby
+that took it, both connected to the standby and sent on by a compute
+node of another range, and the standby sending one on to the writer
+before (`cluster/tests/closed.rs`). A mutation that takes the writer's
+word away is caught.
+
+#### D4101. A page node shows a range restored in place RESTORING from the decision until the restored range is open again
+
+CLUSTER_RANGES's column STATE held eight characters, the length of
+CLAIMING, and RESTORING has nine, so a read of the view while a node
+showed a range RESTORING failed with SQLSTATE TB910, on the page node
+and on the compute node alike. The column holds nine now, its longest
+state's. And a restore in place is decided by its intent and finished by
+the range's next opening (D3752), so the page node let the range go and
+took it on again. The range it took on was a new one, shown WAITING
+until it opened, and between the two the range had no row, so the page
+node would have shown RESTORING only while the decision and the finish
+ran. A state in the view
+says what the node does with the range (D3552), and the range is being
+restored for as long as its intent stands, the whole of the shadow
+switch (Lorie, D3752). So the range is RESTORING from the moment the
+page node begins to decide until the range is open again. A decision
+refused leaves it as it was, SERVING. Once decided, the range taken on
+again stands in the old one's place under the same lock, RESTORING,
+and is marked so no more only after it is shown open. A range opened
+after a crash with an intent standing is RESTORING from the finish
+until it opens. The test reads the view on the page node every two
+milliseconds through a restore and finds SERVING, RESTORING and SERVING
+alone, and the test of a restore cut short finds it RESTORING while its
+intent stands (`cluster/tests/restored.rs`). Mutations that shorten the
+column, take the new range's mark away, keep the mark once the range is
+open or clear it once the restore is decided are caught.
+
+#### D4102. A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held
+
+While its range is restored the compute node has fenced itself (D3750),
+and its database still holds the range as it was. A read is answered
+from it, as of the history the restore then undoes, and a change is not
+committed, as the log takes no record under the claim the node gave up.
+As the node opens the restored range in place, a statement is refused
+with SQLSTATE 08T02, as by any database being opened again (D3827), and
+every session of the old service from then on with 08006 (D3753). A
+statement could instead be held until the restore ends. It would gain
+nothing, since its session ends with the restore and a transaction held
+across it would hold locks of a database about to be opened again, so
+it is refused, the client connecting again as it does after any
+reopening (D2918). A connection naming the range meanwhile is refused
+with 08004 (D4100). The failure with SQLSTATE TB910 a reader of
+CLUSTER_RANGES met during a restore was the view's state column too
+short for RESTORING (D4101), not a refusal of the restore. The test
+reads the compute node through a restore and finds every read answered
+or refused with a connection's failure, and the view showing SERVING,
+RESTORING and SERVING (`cluster/tests/restored.rs`).
+
 
 ## 2. Project layout
 
