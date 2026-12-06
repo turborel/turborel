@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of the reads, in the order they run.
-pub const READS: [Mutation; 50] = [
+pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
@@ -331,16 +331,6 @@ pub const READS: [Mutation; 50] = [
         replacement: "        let missed = 1.0_f64 + ROW_SCAN_MISSED * 0.0_f64 * (1.0_f64 - self.held_share());",
         integration: &[],
         unit: &["engine::rows::tests::a_scan_is_priced_by_what_its_pool_holds"],
-    },
-    Mutation {
-        name: "unread-table-width-unpriced",
-        package: Package::Core,
-        breaks: "a table not yet looked up in nor counted is priced as rows of no bytes, so the pool seems to hold it whole (D3894)",
-        file: "src/engine/rows/frozen.rs",
-        original: "        let least = count(self.format.least_bytes());",
-        replacement: "        let least = count(self.format.least_bytes()) * 0.0_f64;",
-        integration: &[],
-        unit: &["engine::rows::tests::a_table_unread_is_priced_by_the_bytes_its_types_give"],
     },
     Mutation {
         name: "order-first-unread",

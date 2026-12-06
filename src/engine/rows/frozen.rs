@@ -101,10 +101,17 @@ pub(super) const ROW_FETCH_DISK: f64 = 5900.0;
 pub const SYSTEM_CACHE_BYTES: u64 = 4 << 30;
 /// \[DESIGN\] Bytes of a row's entry in the tree besides its record, for
 /// its key, its version and its slot.
-pub(super) const ENTRY_BYTES: f64 = 32.0;
+const ENTRY_BYTES: f64 = 32.0;
 /// \[DESIGN\] The page content a table's file is priced at if its pool
 /// cannot say, which it can for every table's file, a pager's.
 const PRICED_PAGE: usize = 4096;
+/// \[DESIGN\] (RULES.md D3894) The rows a page is priced as holding before
+/// statistics give a row's width, about forty bytes a row on the smallest
+/// page. It is a prior, not a size. A table's column types give no width,
+/// since characters are kept varying in a record and a declared length is
+/// a bound, and it prices a table only until its tree counts
+/// `LEAST_LOOKUPS` lookups or its statistics are gathered.
+const PRICED_PAGE_ROWS: f64 = 100.0;
 /// \[DESIGN\] The cost of a frozen row scanned for none of its columns, a
 /// row of the tree's costing 1, and the cost more if all are read
 /// (`bench/analytics.rs`).
@@ -495,9 +502,8 @@ impl RowTable {
     /// The share of its fetches' pages the buffer pool holds. Once its tree
     /// has counted `LEAST_LOOKUPS`, it is as the lookups found them
     /// (`BLinkTree::missed_share`). Before that, it is the pool's bytes over
-    /// the table's, sized by its statistics' width, else by the fewest bytes
-    /// its column types give a record (`RecordFormat::least_bytes`, RULES.md
-    /// D3894). A table of no row is held whole.
+    /// the table's, sized by its statistics' width, else as if a page held
+    /// `PRICED_PAGE_ROWS` rows. A table of no row is held whole.
     pub(super) fn held_share(&self) -> f64 {
         if let Some(missed) = self.tree.missed_share(LEAST_LOOKUPS) {
             return 1.0_f64 - missed;
@@ -505,8 +511,7 @@ impl RowTable {
         let count = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
         let page = count(self.pool.capacity(self.file).unwrap_or(PRICED_PAGE));
         let pool = count(self.pool.frames()) * page;
-        let least = count(self.format.least_bytes());
-        let width = self.gathered.get().map_or(least, |s| s.width).max(1.0_f64);
+        let width = self.gathered.get().map_or(page / PRICED_PAGE_ROWS, |s| s.width.max(1.0_f64));
         let table = count(self.counted.live.load(Ordering::Acquire)) * (width + ENTRY_BYTES);
         if table > 0.0_f64 { (pool / table).min(1.0_f64) } else { 1.0_f64 }
     }

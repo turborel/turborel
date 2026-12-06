@@ -183,14 +183,6 @@ impl RecordFormat {
         self.ends_at().saturating_add(self.variable_columns.saturating_mul(END_BYTES))
     }
 
-    /// \[DESIGN\] (RULES.md D3894) The fewest bytes a record of this
-    /// format takes, its header, its null bitmap, its fixed columns and the
-    /// ends of its varying ones. It is a record's bytes exactly when no
-    /// column varies, and less by the varying columns' values otherwise.
-    pub fn least_bytes(&self) -> usize {
-        self.variable_at()
-    }
-
     /// Appends the record of `row` to `out`, every value in line.
     ///
     /// # Errors

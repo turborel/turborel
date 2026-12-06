@@ -1534,7 +1534,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
-| D3894 | A table not yet looked up in or counted is priced at the bytes its column types give, and four counts of reads and sampling keep their values with their derivations |
+| D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46050,23 +46050,22 @@ and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
 
-#### D3894. A table not yet looked up in or counted is priced at the bytes its column types give, and four counts of reads and sampling keep their values with their derivations
+#### D3894. Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior
 
 Five fixed values of the transaction path were set with no reason given.
-One is changed and four are kept, each for the reason below.
+Each keeps its value, for the reason below.
 
-A table's share the pool holds, before its tree has counted
-`LEAST_LOOKUPS` lookups and before statistics give a row's width, was
-priced as if a page held a hundred rows, about forty bytes a row on the
-smallest page and more on larger ones. Now it is priced at the fewest
-bytes its column types give a record (`RecordFormat::least_bytes`), its
-header, null bitmap, fixed columns and the ends of its varying ones
-(`engine/rows/frozen.rs`). That is a record's size exactly when no
-column varies, as of a table of numbers and characters of fixed length,
-and less by the values of the varying columns otherwise, so it never
-prices a table larger than it is. Statistics and the lookups replace it
-as before. The page no longer enters a row's width, as the bytes of a
-row do not grow with the page.
+`PRICED_PAGE_ROWS`, the rows a page is priced as holding before a table
+has statistics (`engine/rows/frozen.rs`), stays a hundred. It is a prior,
+not a size, and it prices a table only until its tree has counted
+`LEAST_LOOKUPS` lookups or its statistics are gathered. The column types
+give no width to put in its place. Characters, fixed or varying, are
+kept varying in a record, so a record's fewest bytes leave them out and
+would price a table of text as rows of a few bytes, and a declared
+length is a bound, which would price a table of short values as rows of
+their longest. A hundred rows a page, about forty bytes a row on the
+smallest page, is the width of a short row of a few numbers and a short
+text.
 
 `MOST_COUNTED`, the most entries a built-in method counts for its
 estimate (`index.rs`), stays a thousand. An error of one over the square

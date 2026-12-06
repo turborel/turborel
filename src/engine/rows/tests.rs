@@ -424,25 +424,6 @@ fn a_fetch_is_priced_by_what_its_table_reads() {
     assert!(missed > 10.0_f64 && missed <= frozen::ROW_FETCH_CACHED, "{missed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D3894. Before its lookups or its
-/// statistics price it, a table's share the pool holds is the pool's bytes
-/// over its rows' at the fewest bytes its column types give a record, which
-/// of a column of 200 characters are the record's bytes, and its entries'.
-#[test]
-fn a_table_unread_is_priced_by_the_bytes_its_types_give() {
-    let files = small_pool();
-    let table = RowTable::create(&files, &[DataType::character(200)], TableOptions::default()).unwrap();
-    for n in 0..1000_u32 {
-        table.insert(NO_TRANSACTION, wide(n)).unwrap();
-    }
-    let least = table.format.least_bytes();
-    assert!(least > 200, "the characters and the header: {least}");
-    let page = f64::from(u32::try_from(table.pool.capacity(table.file).unwrap()).unwrap());
-    let pool = f64::from(u32::try_from(table.pool.frames()).unwrap()) * page;
-    let rows = 1000.0_f64 * (f64::from(u32::try_from(least).unwrap()) + frozen::ENTRY_BYTES);
-    assert!((table.held_share() - pool / rows).abs() < 1e-9_f64, "{} {}", table.held_share(), pool / rows);
-}
-
 /// Verifies: [DESIGN] RULES.md D31, D35. A scan of the tree's rows costs
 /// `ROW_SCAN_MISSED` more of the share of its pages the pool does not
 /// hold. It costs none more of a table the pool holds, and more of one of
