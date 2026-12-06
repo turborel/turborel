@@ -128,6 +128,19 @@ fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
 }
 
 /// `event`'s kind and fields, written to `json`.
+/// The fields of `index_unfollowed`, the index and the log position of
+/// the change it no longer follows.
+fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
+    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
+    json.number("at", at);
+}
+
+/// The fields of `connections_over_memory`, the logins refused, the bytes
+/// charged and the budget (RULES.md D3910).
+fn over_memory(json: &mut Json, [refused, charged, budget]: [u64; 3]) {
+    counts(json, "connections_over_memory", &[("refused", refused), ("charged", charged), ("budget", budget)]);
+}
+
 fn fields(json: &mut Json, event: &Event) {
     match event {
         Event::Opened(how) => opened(json, how),
@@ -163,18 +176,13 @@ fn fields(json: &mut Json, event: &Event) {
             json.text("message", message);
         }
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
-        Event::IndexUnfollowed { index, at } => {
-            json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-            json.number("at", *at);
-        }
+        Event::IndexUnfollowed { index, at } => index_unfollowed(json, index, *at),
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
         Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
-        Event::ConnectionsOverMemory { refused, charged, budget } => {
-            counts(json, "connections_over_memory", &[("refused", *refused), ("charged", *charged), ("budget", *budget)]);
-        }
+        Event::ConnectionsOverMemory { refused, charged, budget } => over_memory(json, [*refused, *charged, *budget]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused } => {
             memory_limit(json, (*limit, source), [*budget, *pool, *work, *system_cache], refused.as_deref());

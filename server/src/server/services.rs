@@ -239,7 +239,7 @@ impl Services {
     /// \[DESIGN\] One more login refused as the budget of `db`, the
     /// database it logs in to, cannot hold its connection's charge, counted
     /// and told at most once a minute (RULES.md D3910).
-    pub fn over_memory(&self, db: &turborel::db::Database) {
+    pub fn over_memory(&self, db: &Database) {
         self.served().shown.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.served().shown.over_memory.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Some(refused) = self.server.throttles.2.one(Instant::now()) {
