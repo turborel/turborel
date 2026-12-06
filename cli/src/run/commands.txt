@@ -34,6 +34,8 @@ Files and output
                          insert FILE's rows into TABLE
   \export {TABLE | (QUERY)} FILE [csv | text | native] [header] [delimiter C] [null TEXT]
                          write a table's or a query's rows to FILE
+  \dump FILE [inserts | csv | text] [schema NAME...]
+                         write the SQL that makes the database again to FILE
 
 How results are written
   \format [OPTION [VALUE]]
