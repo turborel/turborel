@@ -42186,8 +42186,26 @@ changes [X3.135-1986 §7.3 GR3b i], and the transaction goes on. A
 branch that cannot undo it, its link lost, leaves the transaction able
 only to roll back. A transaction keeps its branches only if it is a
 session's, whose user they open as, so a branch's own transaction
-writes the rows it is sent where it is. `src/span/queued.rs`,
-`src/span/remote.rs`, `src/txn/write/routed.rs`,
+writes the rows it is sent where it is.
+
+A savepoint of such a transaction is taken on the node as any is, and
+on each branch where it falls among the branch's changes. What the
+statement queued is sent first, and each branch is told the
+transaction's savepoints, in one message with no answer, before it is
+next sent work, so a branch sent nothing since a savepoint takes it in
+the same place and a branch never reached costs nothing. A branch
+opened after a savepoint takes it as it is first sent work, before any
+change of its own. RELEASE drops the savepoint from what branches are
+told. ROLLBACK TO drops what is queued and has each branch that knows
+the savepoint undo what it did since, every such branch asked before an
+answer is read; a branch that does not know it did nothing since. A
+savepoint taken by a statement that fails is gone on every range with
+the statement's undo. Each site keeps its own savepoint of the
+transaction's, tied by the coordinator's id, as R* kept a savepoint at
+each site its work reached [Mohan, Lindsay and Obermarck, "Transaction
+Management in the R* Distributed Database Management System", ACM TODS
+11(4), 1986]. `src/span/queued.rs`, `src/span/remote.rs`,
+`src/span/saved.rs`, `src/txn/write/routed.rs`,
 `src/db/write/bulk/spanning.rs`.
 
 #### D3776. A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends

@@ -441,7 +441,10 @@ id for the row that names its branch and the row there
 it, so a later change and a check's read go to that branch. A range
 sent a key it does not hold refuses the write with away, and the
 coordinator learns its bounds and sends each change on. A statement
-marks each branch it reaches, and one that fails is undone on each.
+marks each branch it reaches, and one that fails is undone on each. A
+savepoint is told to each branch before its next work and taken there,
+and ROLLBACK TO undoes it on each branch that knows it
+(`span/saved.rs`).
 
 A scan of a spanning table reads the rows of every range its keys reach
 (D3774). The executor's scan (`exec/spanned.rs`) reads its own range's
