@@ -42069,25 +42069,60 @@ the range next to a known one toward it. A range runs a piece only if
 it holds all of its keys, at its branch's snapshot, and else answers
 away, which the node learns, so a read walks the chain of ranges as far
 as its keys reach. A fragment names its table by span tag and degree,
-as generations differ between ranges. A piece's rows are read whole
-before the next message goes to its branch, as a link carries one
-answer at a time, and every change queued for a branch is sent before
-it is read, so a statement reads its own writes. A row read with its
-id is given an id naming its branch and the row there (D3775).
+as generations differ between ranges. Each round sends a piece to every
+range before any answer is read, so the ranges scan at once, and every
+answer is read before an error is given, so each link stays in step.
+Every change queued for a branch is sent before it is read, so a
+statement reads its own writes. A row read with its id is given an id
+naming its branch and the row there (D3775).
+
+Each choice of a fast path is made of the table and the keys a read
+reaches, never of the database as a whole. A table that spans no
+ranges, and a read whose keys the node's own range holds all of, as a
+probe of a prefix of the primary key that its bounds contain, keeps
+every path the executor has: the direct point read, reads by batches,
+parts run in parallel, index joins and predicate transfer. A read that
+reaches other ranges takes the same paths made aware of them. A point
+read finds its key here first and else asks the range holding it. An
+index join into a spanning table probes by its whole primary key alone;
+it reads its outer rows ahead, up to a batch (D3775), probes the keys
+its own range holds here, and sends the others to the ranges holding
+them, each range's keys in one message and every range asked at once,
+so a join of n outer rows costs a message per range per batch and not
+per row. That is the semi-join of a distributed query, which ships one
+operand's keys to the site of the other and has only matching rows sent
+back [Bernstein and Chiu, "Using Semi-Joins to Solve Relational
+Queries", JACM 28(1), 1981], the query shipped to the data rather than
+the data to the query [Kossmann, "The State of the Art in Distributed
+Query Processing", ACM Computing Surveys 32(4), 2000]. A filter of a scan
+that reaches other ranges is sent whole with its piece if a fragment
+can carry it, so each range judges its own rows. The runtime filters
+told a scan go with its pieces too: their range, their key set and
+bitmap, and their Bloom filter with the seed of its words, so a range
+drops before sending the rows the join here would drop, as a Bloomjoin
+does [Mackert and Lohman, "R* Optimizer Validation and Performance
+Evaluation for Distributed Queries", VLDB 1986]. A Bloom filter hashed
+by the node's keyed hash (D357) stays here, its key never leaving the
+node, and every filter judges the rows again as they arrive. A part run
+in parallel splits its own range's rows into morsels as any part does,
+and the other ranges' rows, read at once as above, are more morsels of
+it, read by the same workers. This is the scatter and gather of a
+parallel database over partitioned data [DeWitt and Gray, "Parallel
+Database Systems: The Future of High Performance Database Systems",
+CACM 35(6), 1992], each partition read by the transaction's branch on
+it.
 
 The rows of the ranges are given in the order of the ranges' keys, so a
 scan in the order of the primary key, which leads each row's key, keeps
 that order, read backward in reverse. The planner takes no other order
-from a scan of a spanning table, and sorts. A database told its bounds
-plans no index join into a spanning table, no part run in parallel, no
-predicate transfer, no read by batches and no direct point read, since
-each reads storage past the executor's scans, and those scans alone
-reach the other ranges. A point read of a key the node's own range
-holds sends nothing. This is the scatter and gather of a parallel
-database over partitioned data [DeWitt and Gray, "Parallel Database
-Systems: The Future of High Performance Database Systems", CACM 35(6),
-1992], each partition read by the transaction's branch on it.
-`src/exec/spanned.rs`, `src/span/pieces.rs`.
+from a scan of a spanning table that reaches other ranges, and sorts,
+and plans a nearest read of one as a scan and a sort. Such a scan in an
+order is read by rows. A count or a minimum the storage answers from
+its summaries is answered so only of a table whose keys the node's own
+range holds; else the rows are read. `src/exec/reach.rs`,
+`src/exec/spanned.rs`, `src/span/pieces.rs`, `src/span/got.rs`,
+`src/exec/join/indexed/spanned.rs`, `src/exec/batch/spanned.rs`,
+`src/exec/table/runtime/shipped.rs`, `src/exec/parallel/spanned.rs`.
 
 #### D3775. A row whose key another range holds is written there through the transaction's branch, in batches, under an id naming the branch, and a failed statement is undone on every range
 
@@ -42095,12 +42130,28 @@ A statement writes the rows of a spanning table as any statement does,
 and the coordinator's row writes route each by its key (D3771). A row
 whose key the node's own range holds is written here. Any other is
 queued for the branch of the range the node knows holds it (D3772) and
-sent in a write of up to 1024 changes, when that many wait, before
-anything reads the branch, and as the statement ends, so a statement
-inserting many rows on a range sends a few messages, as group commit
-writes many commits to a log at once [Gawlick and Kinkade, "Varieties
-of Concurrency Control in IMS/VS Fast Path", IEEE Data Engineering
-Bulletin 8(2), 1985]. A bulk insert splits each batch so, its own
+sent in one write when its batch is full, before anything reads the
+branch, and as the statement ends, so a statement inserting many rows
+on a range sends a few messages, as group commit writes many commits to
+a log at once [Gawlick and Kinkade, "Varieties of Concurrency Control in
+IMS/VS Fast Path", IEEE Data Engineering Bulletin 8(2), 1985]. A batch
+ends at CLUSTER.BATCH_BYTES octets of encoded changes or
+CLUSTER.BATCH_CHANGES changes, whichever comes first, and the same
+bounds end a range's answer of rows and the keys a join sends at once.
+A branch has one message in flight, so a batch of b octets on a link of
+bandwidth w and round trip r keeps the link busy b / (b + r w) of the
+time. The default of the octets is about nine times the
+bandwidth-delay product r w of a link between hosts of one data center,
+ten gigabits a second over a tenth of a millisecond, so the link is
+busy nine tenths of the time [Jacobson and Karels, "Congestion Avoidance
+and Control", SIGCOMM 1988]. The default of the changes is as many
+changes of a narrow row, about 64 octets each, as the octets hold. The
+model says the time of a statement falls as the batch grows until it
+passes a few products and then stays flat, so the bound is in octets,
+where the product is, and is a setting that a longer or faster link
+raises. A sweep of 64 to 16384 changes over ranges on one host under
+injected delays of a tenth, one and ten milliseconds checks the model on
+the in-repository bench. A bulk insert splits each batch so, its own
 range's rows staying on the bulk path. A row of a large object is sent
 with the object read whole.
 
@@ -42114,8 +42165,9 @@ branch keeps which of its rows each name is. A change of a row so named
 goes to its branch by the name. A row whose new key another range holds
 is deleted where it is and inserted there, as a row of a partition
 moves (D155), its id then naming it there. A statement keeps the rows
-it sent, up to 32768, so its checks read them with no message, and
-reads any other by its id from its branch. A key of a unique index is
+it sent, up to the octets MEMORY.WORK_BYTES lets a change's chosen rows
+hold (D298), so its checks read them with no message, and reads any
+other by its id from its branch. A key of a unique index is
 checked by the range holding the row, against that range's rows, and
 the primary key holds the row's key, so it is unique over every range.
 

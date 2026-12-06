@@ -432,8 +432,9 @@ database is told its own range's bounds (`Database::set_span_bounds`,
 other ranges' bounds it learns (D3772). The coordinator's row writes
 (`txn/write/routed.rs`) route each row of a spanning table by its key
 (`span/keys.rs`). A row of another range is queued for its branch and
-sent in writes of up to 1024 changes, before anything reads the branch
-and as the statement ends (`span/queued.rs`), and a bulk insert splits
+sent in writes bounded by CLUSTER.BATCH_BYTES and
+CLUSTER.BATCH_CHANGES (`settings/cluster.rs`), before anything reads
+the branch and as the statement ends (`span/queued.rs`), and a bulk insert splits
 each batch so (`db/write/bulk/spanning.rs`). The statement is given an
 id for the row that names its branch and the row there
 (`span/remote.rs`), the coordinator naming a row it inserts as it sends
@@ -446,11 +447,22 @@ A scan of a spanning table reads the rows of every range its keys reach
 (D3774). The executor's scan (`exec/spanned.rs`) reads its own range's
 rows, and sends the same scan as a fragment to each other range holding
 part of its keys (`span/pieces.rs`), which runs it if it holds all of
-the piece's keys and answers away otherwise. The rows come in the order
-of the ranges' keys, so a scan in primary key order keeps it, and the
-planner sorts any other order asked of such a scan. A database told its
-bounds plans no index join into a spanning table, no parallel part, no
-predicate transfer, no batch read and no direct point read.
+the piece's keys and answers away otherwise. Every range is sent its
+piece before any answer is read. The rows come in the order of the
+ranges' keys, so a scan in primary key order keeps it, and the planner
+sorts any other order asked of such a scan.
+
+Whether a read reaches other ranges is judged of its table and its keys
+(`exec/reach.rs`), so a table that spans nothing, and a probe of keys
+the node's own range holds, keep every fast path. A read that does
+reach them takes range-aware paths. A point read asks the owning range
+for a key it does not find here. An index join reads its outer rows
+ahead and sends the remote keys as one GET per range
+(`exec/join/indexed/spanned.rs`, `span/got.rs`). A filter goes whole
+with its piece, and runtime filters travel serialized
+(`exec/table/runtime/shipped.rs`) for each range to judge its rows
+before sending them (`exec/batch/spanned.rs`). A parallel part reads
+the other ranges' rows as more morsels (`exec/parallel/spanned.rs`).
 
 ## See also
 
