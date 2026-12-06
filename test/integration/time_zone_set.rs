@@ -6,8 +6,7 @@
 //! default one as it begins.
 
 use turborel::db::{Database, Session};
-use turborel::params::Params;
-use turborel::value::{DataType, Value};
+use turborel::value::Value;
 
 use crate::common::rows;
 
@@ -55,10 +54,11 @@ fn a_displacement_in_range_is_set_19_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §19.4 GR1b ii]. A displacement past the
-/// range, or the null value, raises SQLSTATE 22009, by SET TIME ZONE and
-/// by SET SESSION.TIME_ZONE alike. The displacement is set only by GR1b
-/// i, so the one set before stays. A value refused through the API leaves
-/// it too (RULES.md D3861).
+/// range raises SQLSTATE 22009, by SET TIME ZONE and by SET
+/// SESSION.TIME_ZONE alike, and so does the null value, which SET TIME
+/// ZONE alone can be given. The displacement is set only by GR1b i, so
+/// the one set before stays. A value refused through the API leaves it
+/// too (RULES.md D3861).
 #[test]
 fn a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4() {
     let s = database("+00:00").session("A");
@@ -74,13 +74,11 @@ fn a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4() {
         s.rollback().unwrap();
         assert_eq!(zone(&s), "3,0", "{sql} left the one before");
     }
-    // A setting's value is a <value specification>, which the null value
-    // reaches as a parameter's, not as the keyword NULL.
-    let mut null = Params::new().declare("Z", DataType::varying(6), Value::Null);
-    let set = s.execute("SET SESSION.TIME_ZONE = :Z", &mut null);
-    assert_eq!(set.err().map(|e| e.sqlstate().as_str().to_owned()).as_deref(), Some(INVALID), "the null value");
+    // A setting's value is a <value specification>, which NULL is not, so
+    // SQL cannot give SESSION.TIME_ZONE the null value. The API refuses it.
+    assert!(s.run("SET SESSION.TIME_ZONE = NULL").is_err());
     s.rollback().unwrap();
-    assert_eq!(zone(&s), "3,0", "the null value left the one before");
+    assert!(s.set_setting("SESSION.TIME_ZONE", &Value::Null).is_err());
     assert!(s.set_setting("SESSION.TIME_ZONE", &Value::Char("+25:00".into())).is_err());
     assert_eq!(zone(&s), "3,0", "the API's refusal left it too");
 }

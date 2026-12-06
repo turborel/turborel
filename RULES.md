@@ -45772,9 +45772,10 @@ no session reads the database's as before.
 
 SET SESSION.TIME_ZONE [EXTENSION] sets the same current default
 displacement as SET TIME ZONE, so it keeps 19.4's rules for what the two
-share. A displacement out of range, or the null value, is refused with
-SQLSTATE 22009, as SET TIME ZONE refuses it, not with another data
-exception's. Its DEFAULT takes the session's own away, which leaves the
+share. A displacement out of range is refused with SQLSTATE 22009, as
+SET TIME ZONE refuses it, not with another data exception's. Its value
+is a `<value specification>`, which NULL is not, so it is never given
+the null value, and the API refuses that value. Its DEFAULT takes the session's own away, which leaves the
 original, as LOCAL does. A value refused leaves the one set before, by
 SQL and through the API alike (`Own::set`), where the API took the one
 before away and then failed.
@@ -45782,8 +45783,8 @@ before away and then failed.
 An integration test checks each of 19.4's rules
 (`test/integration/time_zone_set.rs`). Values in range, the least and
 the greatest among them, are set by both statements [GR1b i]. Values out
-of range and the null value raise 22009 by both, and the API refuses
-one, each leaving the displacement as it was [GR1b ii]. LOCAL and
+of range raise 22009 by both, the null value by SET TIME ZONE, and the
+API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].

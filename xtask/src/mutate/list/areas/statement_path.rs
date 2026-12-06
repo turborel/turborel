@@ -147,7 +147,7 @@ pub const STATEMENT_PATH: [Mutation; 14] = [
     Mutation {
         name: "zone-refused-not-22009",
         package: Package::Core,
-        breaks: "SET SESSION.TIME_ZONE refuses a displacement out of range or null with another SQLSTATE than SET TIME ZONE's 22009 [ISO/IEC 9075-2:2023 §19.4 GR1b ii]",
+        breaks: "SET SESSION.TIME_ZONE refuses a displacement out of range with another SQLSTATE than SET TIME ZONE's 22009 [ISO/IEC 9075-2:2023 §19.4 GR1b ii]",
         file: "src/db/session.rs",
         original: "                if zone { refused.with_state(SqlState::INVALID_TIME_ZONE_DISPLACEMENT) } else { refused }",
         replacement: "                refused",

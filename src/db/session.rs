@@ -366,8 +366,8 @@ impl Session {
         }
         let given = value.map(|v| self.value_now(v, params, None)).transpose()?;
         if let Some((v, _)) = &given {
-            // [EXTENSION] A displacement refused, the null value too, is refused as SET TIME ZONE refuses
-            // it, with SQLSTATE 22009, and leaves the one set before [ISO/IEC 9075-2:2023 §19.4 GR1b ii].
+            // [EXTENSION] A displacement refused is refused as SET TIME ZONE refuses it, with SQLSTATE
+            // 22009, and leaves the one set before [ISO/IEC 9075-2:2023 §19.4 GR1b ii].
             let zone = matches!(definition.kind, crate::settings::Kind::Displacement);
             crate::settings::accepted(&definition.name, &definition.kind, v).map_err(|e| {
                 let refused = SqlError { code: Code::Data, ..e };
