@@ -381,9 +381,9 @@ fn the_replicated_log_carries_out_what_its_consensus_says() {
 /// Verifies: [EXTENSION] RULES.md D1413. The journal kept in a log. The
 /// position its database was last given the records through
 /// (`Journal::delivered`) is what it holds once opened again, the highest
-/// written, no further than a truncation or the records it holds, and
-/// none once retention begins the log again before it, the records after
-/// a state transfer's. Written between a mark and its record, it leaves
+/// written, and no further than a truncation or the records it holds. A
+/// retention behind where it begins tells nothing (RULES.md D3800).
+/// Written between a mark and its record, it leaves
 /// the mark the record's. Regression test (R-TEST-7). A replica's
 /// database, opened again, recovered from its checkpoint alone, though its
 /// journal held records it had been given committed.
@@ -408,7 +408,7 @@ fn the_journal_holds_where_its_database_was_given_the_log() {
     journal.retain(Lsn(1)).unwrap();
     assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(2), "retained before it");
     journal.retain(Lsn(0)).unwrap();
-    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(0), "begun again before it");
+    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(2), "a retention behind tells nothing");
 
     let unheld: Arc<dyn Log> = Arc::new(MemoryLog::new());
     let (mut short, _) = LogJournal::open(Arc::clone(&unheld)).unwrap();

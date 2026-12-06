@@ -31,10 +31,10 @@ pub fn offering(server: &Running, offer: Offer) -> Connection<TcpStream> {
     Connection::open_offering(stream, ("X", &mut Trust), offer).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D185. A server grants what it serves of
-/// what a client asks, and nothing it does not. It grants every
-/// capability but compression by default, and compression too if asked,
-/// but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none
+/// Verifies: [DESIGN] RULES.md D185, D3610, D3619. A server grants what it
+/// serves of what a client asks, and nothing it does not. It grants every
+/// capability but compression by default, `range` among them, as a client
+/// asks compression only if told, and compression too if asked, but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none
 /// is served the protocol's first form. A request of a capability not
 /// granted is refused by the client before it is sent.
 #[test]
@@ -51,7 +51,7 @@ fn a_server_grants_what_is_asked_of_what_it_serves() {
     assert_eq!(rows(&none.query("SELECT K FROM T").unwrap()), Vec::<String>::new(), "the first form still serves");
     let odd = Offer { capabilities: vec!["no-such".into(), PING.into()], ..Offer::none() };
     assert_eq!(offering(&server, odd).granted(), Capabilities::of(&[PING]));
-    assert_eq!(ALL.len(), 25);
+    assert_eq!(ALL.len(), 26);
     drop(server);
     let off = start(&db, &[(COMPRESSION_MIN_BYTES, 0)]);
     assert_eq!(offering(&off, Offer::default().compressed()).granted(), Capabilities::all().without(COMPRESSION));

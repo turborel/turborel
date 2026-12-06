@@ -10,7 +10,8 @@
 //! an example of the server's crate, on the same harness (RULES.md
 //! R-BENCH-1). It runs by `TURBOREL_OLTP_MODE=protocol cargo run --release
 //! -p turborel-server --example oltp`, with the settings of
-//! `bench/oltp/settings.rs`.
+//! `bench/oltp/settings.rs`. Each database runs on the SIMD kernels, as
+//! `turboreld` registers them.
 
 #![allow(
     clippy::unwrap_used,
@@ -73,8 +74,15 @@ use benches::harness;
 use harness::Bench;
 use settings::{Mode, Settings};
 
+/// Registers the kernels of the widest level this processor has, as
+/// `turboreld` does.
+fn simd(db: &turborel::db::Database) {
+    db.register_kernels(Box::new(turborel_simd::Simd::detect())).unwrap();
+}
+
 fn main() {
-    let settings = Settings::from_env();
+    let mut settings = Settings::from_env();
+    settings.store.kernels = Some(simd);
     let bench = Bench::new("oltp_protocol");
     match settings.mode {
         Mode::Protocol => cases::run(&bench, &settings, &served::Protocol),

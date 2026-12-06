@@ -71,3 +71,7 @@ mod taken_out;
 #[cfg(unix)]
 mod targets;
 mod users;
+// Three servers loaded on one machine and killed whole, two rounds, which
+// the slower hosted runners of the other platforms do not finish in time.
+#[cfg(target_os = "linux")]
+mod whole_kill;

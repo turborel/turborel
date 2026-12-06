@@ -146,7 +146,12 @@ impl BLinkTree {
         }
         self.fits(key, value)?;
         let written = self.write_from((op.within(), &found.path), found.leaf, (key, value), Mode::ReplaceIf(expected))?;
-        Ok(matches!(written, Written::Done(..)))
+        let Written::Done(_, into) = written else { return Ok(false) };
+        // Noted as `write` notes it, so an update sees its row moved (RULES.md D3717).
+        if let Some(row) = self.row_of(key) {
+            super::hints::note(row, into.0);
+        }
+        Ok(true)
     }
 
     /// As `replace_if`, from the leaf `near` holds after a `get_near` of

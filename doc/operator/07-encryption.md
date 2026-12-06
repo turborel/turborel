@@ -171,7 +171,10 @@ written again.
 
 Every block and page of the database's files carries a checksum, of the
 hash function STORAGE.CHECKSUM names as the database is made. The
-default is XXH3_64, which finds damage, not a forger. Three
+default is XXH3_64, which finds damage, not a forger. `turboreld`
+computes XXH3_64 and CRC-32/ISCSI on the processor's vector and CRC
+instructions where it has them, and the checksums are the same as the
+portable code makes, so a file reads on any machine. Three
 cryptographic ones are served.
 
 | STORAGE.CHECKSUM | What it stops |

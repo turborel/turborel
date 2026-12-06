@@ -224,10 +224,9 @@ pub trait TableStorage: Send + Sync {
     fn sizes(&self, _columns: bool) -> Option<TableSizes> {
         None
     }
-    /// \[EXTENSION\] What its scans and freezes did of its frozen groups, if it keeps its rows so (TABLE_ACTIVITY, D2682). The
-    /// default gives none.
-    fn group_counts(&self) -> Option<super::GroupCounts> {
-        None
+    /// \[EXTENSION\] What it counted of its frozen groups and its reads by hints, for TABLE_ACTIVITY (D2682, D3718). By default none.
+    fn activity(&self) -> super::EngineCounts {
+        super::EngineCounts::default()
     }
     /// `tx` is about to read, by `get`, the rows an index chose by `condition`. Its result depends on every row the condition
     /// matches. An engine checking serializability must count them all as read, rows added or changed to match meanwhile too

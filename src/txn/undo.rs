@@ -26,6 +26,7 @@ use crate::value::codec::{put_row, row as read_row};
 use crate::value::types::TypeRegistry;
 
 mod loading;
+mod rehint;
 
 /// A table's storage that has begun a transaction, and so takes part in its
 /// commit and rollback.
@@ -83,13 +84,20 @@ pub(crate) enum UndoEntry {
 /// undone. The failures are returned, with the table each one damaged.
 pub(super) fn apply_undo(tx: TxId, entries: Vec<UndoEntry>) -> Vec<UndoFailure> {
     let mut failures = Vec::new();
+    let (storages, mut reinserted) = (rehint::storages_of(&entries), rehint::Reinserted::new());
     for entry in entries.into_iter().rev() {
         let (table, result, rows) = match entry {
             UndoEntry::Inserted { table, storage, id } => (table, storage.delete(tx, id), true),
             UndoEntry::Deleted { table, storage, id, row } => (table, storage.restore(tx, id, row), true),
             UndoEntry::Updated { table, storage, id, old } => (table, storage.update(tx, id, old), true),
             UndoEntry::IndexInserted { table, index, key, id } => (table, index.remove(&key, id), false),
-            UndoEntry::IndexRemoved { table, index, key, id } => (table, index.insert(key, id), false),
+            UndoEntry::IndexRemoved { table, index, key, id } => {
+                let put = rehint::reinserted(&*index, &key, id);
+                if put.is_ok() {
+                    reinserted.push((table.clone(), index, key, id));
+                }
+                (table, put, false)
+            }
             UndoEntry::IndexRetired { table, index, key, id } => (table, index.retire(&key, id, false).map(drop), false),
             UndoEntry::IndexInsertedRows { table, index, entries: made } => (table, removed(&*index, &made), false),
             UndoEntry::Escrowed { table, escrow, id, column } => {
@@ -105,6 +113,7 @@ pub(super) fn apply_undo(tx: TxId, entries: Vec<UndoEntry>) -> Vec<UndoFailure> 
             failures.push(UndoFailure { table: Some(table), error, rows });
         }
     }
+    rehint::rehinted(&storages, reinserted, &mut failures);
     failures
 }
 

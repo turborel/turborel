@@ -249,6 +249,9 @@ framed (D3490). The blocks of granules written together lie end to end,
 so a page written back again is one write. Blocks are checked when a side file is
 opened after a crash. While the database runs they are read back with no
 second check, since the page they hold checks itself where it is read.
+A read looks each granule up once, and reads the blocks of a page's
+granules lying end to end with one read, so a page missed while its
+granules wait in a side file costs one system call (D3842).
 
 So the log reaches the disk before the data it explains with no log
 position on any page. Eviction writes only to a side file, and 8.8 gives
@@ -306,7 +309,10 @@ Every block and page is checked by a `HashFunction` whose id the
 header names (D30, D460). A digest is bytes in a fixed order, never a
 native integer, so a file checked on one machine verifies on any other.
 Fast checksums are built in, and cryptographic and keyed ones come as
-plug-ins (D26). A keyed function names its key beside each digest, so a
+plug-ins (D26). The built-in ones run their loops on the kernels a
+database registers, the processor's vector or checksum instructions
+where it has them, with every digest unchanged, so a file checked one
+way verifies the other (D572, D3840). A keyed function names its key beside each digest, so a
 file stays readable while the key changes. A keyed digest shows who
 wrote a page, but not that it is the latest one written there (D26).
 

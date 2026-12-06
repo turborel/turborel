@@ -282,13 +282,17 @@ It takes BACKUP.TARGETS again the same way, the targets backups may name
 ([Where backups may go](10-backups.md#where-backups-may-go)), and
 USERS.PINNED, the users no statement changes the sign-in of
 ([Pinned users](05-users.md#pinned-users)), a line taken out pinning no
-one.
+one, a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES,
+CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE, which it acts on within a
+tick ([Adding and dropping ranges](14-cluster.md#adding-and-dropping-ranges)),
+and its CLUSTER.RANGE_STORES, for the ranges it has not placed yet
+([Ranges of different owners](14-cluster.md#ranges-of-different-owners)).
 A file that cannot be read, or a value refused, leaves the hold as it
 was and is told in the event log as a failure. It does not stop the
 server. Windows has no such signal. There the event log is rotated with
 the server stopped, TLS's files are taken again as their settings
-change, and a hold, BACKUP.TARGETS or USERS.PINNED is changed by a
-restart.
+change, and a hold, BACKUP.TARGETS, USERS.PINNED or
+CLUSTER.RANGE_STORES is changed by a restart.
 
 The server follows its machine's memory with no signal, the least of
 its container's limit and the physical memory, read each second. Each

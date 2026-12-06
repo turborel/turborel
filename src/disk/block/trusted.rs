@@ -5,6 +5,7 @@
 //! checked as any other, so a crash's torn block is found as the file is
 //! opened.
 
+use std::ops::Range;
 use std::sync::atomic::Ordering;
 
 use super::{BlockFile, BlockId, format};
@@ -38,6 +39,65 @@ impl BlockFile {
             return Err(self.misused(id, "is not one to read so"));
         }
         self.file.read_exact_at(out, from)
+    }
+
+    /// Fills `out` from the payloads of blocks `ids`, in order, each `was`
+    /// bytes long, as `read_payload_at` fills it from one. Of each payload
+    /// it takes the bytes past its first `skip`, and of the first only
+    /// those from `within` past those. Blocks that lie end to end in the
+    /// file, as blocks appended together do, are read with one read and
+    /// their payloads' bytes copied out of it, as a system call costs more
+    /// than copying a few blocks again (RULES.md D3842). Bytes of `out`
+    /// past the blocks given are left as they were.
+    ///
+    /// # Errors
+    ///
+    /// As `read_payload_at`, and SQLCODE -910 if `skip` is not within a
+    /// payload or `within` not within what is taken of the first.
+    pub fn read_payloads_at(&self, ids: &[BlockId], was: usize, (skip, within): (usize, usize), out: &mut [u8]) -> Result<()> {
+        let first = ids.first().copied().unwrap_or(BlockId(0));
+        if skip.saturating_add(within) >= was && !out.is_empty() {
+            return Err(self.misused(first, "is not one to read so"));
+        }
+        let step = u64::try_from(format::frame_len(was, self.hash.digest_len())).unwrap_or(u64::MAX);
+        // Each block's piece, the bytes of `out` it fills and where in its
+        // payload they start.
+        let mut pieces = Vec::with_capacity(ids.len());
+        let mut done = 0_usize;
+        for (n, &id) in ids.iter().enumerate() {
+            let from = if n == 0 { skip.saturating_add(within) } else { skip };
+            let len = was.saturating_sub(from).min(out.len().saturating_sub(done));
+            if len == 0 {
+                break;
+            }
+            pieces.push((id, from, done..done.saturating_add(len)));
+            done = done.saturating_add(len);
+        }
+        let mut rest = pieces.as_slice();
+        while !rest.is_empty() {
+            let after = |pair: &[(BlockId, usize, Range<usize>)]| matches!(pair, [a, b] if b.0.0 == a.0.0.saturating_add(step));
+            let together = rest.windows(2).take_while(|pair| after(pair)).count().saturating_add(1);
+            let (run, left) = rest.split_at(together.min(rest.len()));
+            rest = left;
+            let (Some((id, from, range)), Some((last, last_from, last_range))) = (run.first(), run.last()) else { break };
+            if run.len() == 1 {
+                self.read_payload_at(*id, *from, out.get_mut(range.clone()).unwrap_or_default())?;
+                continue;
+            }
+            let at = |block: BlockId, past: usize| self.payload_start(block).saturating_add(u64::try_from(past).unwrap_or(u64::MAX));
+            let start = at(*id, *from);
+            let len = at(*last, last_from.saturating_add(last_range.len())).saturating_sub(start);
+            let mut read = vec![0_u8; usize::try_from(len).unwrap_or_default()];
+            self.read_payload_at(*id, *from, &mut read)?;
+            for (block, piece_from, piece) in run {
+                let offset = usize::try_from(at(*block, *piece_from).saturating_sub(start)).unwrap_or(usize::MAX);
+                let bytes = read.get(offset..offset.saturating_add(piece.len()));
+                if let (Some(bytes), Some(to)) = (bytes, out.get_mut(piece.clone())) {
+                    to.copy_from_slice(bytes);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Writes `payload` over block `id`, whose payload its caller knows is

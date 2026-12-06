@@ -84,7 +84,9 @@ pub trait Opener: Send + Sync {
     /// may be long, and the server's share would then wait behind it, the
     /// server taking no connection meanwhile. By default it does nothing.
     fn served(&self, _name: &str, _db: &Database) {}
-    /// Closes `db`, the database `name`.
+    /// Closes `db`, the database `name`. The server gives its directory's
+    /// lock up after, whatever this did (`Database::close_without_checkpoint`,
+    /// RULES.md D3826).
     ///
     /// # Errors
     ///
@@ -332,8 +334,11 @@ impl Databases {
         let given = opener.open(name, directory)?;
         let db = given.database.clone();
         Served::named(name, given).inspect_err(|_| {
-            // Its failure to be served is what is reported, not its close.
+            // Its failure to be served is what is reported, not its close,
+            // and its lock is given up whatever the close did (RULES.md
+            // D3826).
             let _ = opener.close(name, &db);
+            let _ = db.close_without_checkpoint();
         })
     }
 
@@ -359,7 +364,9 @@ impl Databases {
     /// every one has ended it is closed. One the server's configuration
     /// lists stays listed, closed until it is opened again; one a program
     /// gave is the program's again. One closed already is left so. The
-    /// others are served throughout.
+    /// others are served throughout. \[DESIGN\] The directory's lock of one
+    /// the server opened is given up whatever its opener's close did, so
+    /// it is free at once, though the close failed (RULES.md D3826).
     ///
     /// # Errors
     ///
@@ -394,7 +401,14 @@ impl Databases {
         };
         served.shut();
         let closed = match (&directory, self.opener()) {
-            (Some(_), Some(opener)) => opener.close(name, &served.db),
+            // [DESIGN] RULES.md D3826. Its directory's lock is given up
+            // whatever the opener's close did, so OPEN DATABASE, or another
+            // program, finds it free at once.
+            (Some(_), Some(opener)) => {
+                let closed = opener.close(name, &served.db);
+                let given_up = served.db.close_without_checkpoint();
+                closed.and(given_up)
+            }
             (Some(_), None) | (None, _) => Ok(()),
         };
         if directory.is_none() {

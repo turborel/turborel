@@ -47,7 +47,9 @@
 //! serves (RULES.md D1550). The connection is then served on that
 //! database's services alone, its users, its workers and its limits, and
 //! shown by it (`databases/entered.rs`). One that names none is of the
-//! server's default.
+//! server's default. A Hello of a node of a cluster may name a range, and
+//! one naming a range another node writes is sent there
+//! (`native/routed.rs`, RULES.md D3610).
 
 mod copy;
 mod debugging;
@@ -59,6 +61,7 @@ mod notices;
 mod position;
 mod renew;
 mod requests;
+mod routed;
 mod seen;
 mod served;
 mod status;
@@ -259,6 +262,9 @@ async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: 
             Ok(None)
         }
         Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role } => {
+            // [EXTENSION] A session of a range another node writes is sent
+            // there (RULES.md D3610).
+            routed::routed(wire, services, (&capabilities, &attributes)).await?;
             let offer = Offer { capabilities, attributes, role };
             let entered = entered(services, present, database.as_deref()).inspect_err(|e| {
                 told::hello_refused(services.database(), (&user, peer, &mechanism), e);
@@ -320,7 +326,7 @@ async fn authenticate(
     let session = db.session(&authorization);
     // A database being opened again does not hold its users yet, so the
     // session is refused before its user is looked up (RULES.md D1413).
-    session.check_service()?;
+    service_of_login(db, &session, opened)?;
     // [EXTENSION] Turned away, once it proved who it is, while the database
     // is held REFUSED, told why as the operator wrote it (RULES.md D2486).
     session.held_out().map_or(Ok(()), Err)?;
@@ -369,6 +375,25 @@ fn charge(services: &Services, db: &Database) -> Result<ConnectionCharge> {
             e.msg.trim_start_matches("[DESIGN] ")
         ))
     })
+}
+
+/// Refuses `session` of `db`, made for a login begun in service
+/// `opened`, as `Session::check_service` does, but as a login to make
+/// again (SQLSTATE 08T02) where the database was opened again since the
+/// login began (RULES.md D1427). The reopen may fall after the session was
+/// made, its service then an earlier one, which alone would read as a
+/// connection lost (08006).
+///
+/// # Errors
+///
+/// SQLCODE -919, SQLSTATE 08T02, if the database was or is being opened
+/// again since the login began; as `Database::refuse_while_reopening`.
+fn service_of_login(db: &Database, session: &Session, opened: u64) -> Result<()> {
+    if session.check_service().is_ok() {
+        return Ok(());
+    }
+    db.refuse_reopened_since(opened)?;
+    session.check_service()
 }
 
 /// \[EXTENSION\] Sets `role`, a role a Hello named, as `session`'s current

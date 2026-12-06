@@ -217,9 +217,11 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -917, SQLSTATE 25006, or SQLCODE -918, SQLSTATE 53100, as
-    /// `may_change`. The caller then rolls the transaction back.
+    /// `may_change`. The caller then rolls the transaction back. Whether
+    /// it logged is asked first, as the commit of one that only read asks
+    /// no setting (RULES.md D3712).
     pub(super) fn commit_admitted(&self, tx: &Txn) -> Result<()> {
-        if self.is_read_only() && tx.logged() {
+        if tx.logged() && self.is_read_only() {
             return Err(self.refused_change());
         }
         tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit_bytes(bytes))

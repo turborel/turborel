@@ -64,6 +64,7 @@ mod imported;
 mod imports;
 mod json;
 mod lobs;
+mod locked_waits;
 mod logins;
 mod member_certificates;
 mod member_ports;
@@ -96,6 +97,7 @@ mod stack;
 #[cfg(unix)]
 mod starved;
 mod statements;
+mod synced_commits;
 mod targets;
 mod timeouts;
 mod tls;

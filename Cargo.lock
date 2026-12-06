@@ -814,6 +814,7 @@ dependencies = [
  "turborel-os",
  "turborel-protocol",
  "turborel-replication",
+ "turborel-simd",
  "turborel-test-support",
 ]
 

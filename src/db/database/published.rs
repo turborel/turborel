@@ -30,6 +30,30 @@ impl Database {
         crate::db::hosted::running(self.snapshot_unstopped()?)
     }
 
+    /// \[EXTENSION\] Whether a table named `ident`, in any schema, holds a
+    /// row, as a node of a cluster asks before sign-in whether its range
+    /// keeps the bounds the ranges client gives it (RULES.md D3619).
+    ///
+    /// Each such table is read by its schema's owner, for its first row,
+    /// as a statistic of its rows may not be kept where its pages are.
+    ///
+    /// # Errors
+    ///
+    /// As `snapshot`'s, or as a table's read fails.
+    pub fn holds_rows_named(&self, ident: &str) -> Result<bool> {
+        let state = self.snapshot()?;
+        let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
+        for table in state.catalog().tables().iter().filter(|table| table.name.ident == ident) {
+            let (schema, name) = (&table.name.auth, &table.name.ident);
+            let owner = crate::catalog::owner_of(state.catalog(), schema);
+            let sql = format!("SELECT 1 FROM {}.{} FETCH FIRST 1 ROW ONLY", quoted(schema), quoted(name));
+            if self.session(owner).open_cursor(&sql)?.fetch()?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// `snapshot`, whether or not a host plug-in stopped the node.
     pub(crate) fn snapshot_unstopped(&self) -> Result<Arc<State>> {
         self.refuse_closed()?;
@@ -83,6 +107,15 @@ impl Database {
     /// while none is (RULES.md D2983).
     pub(in crate::db) fn logs_any_statements(&self) -> bool {
         self.0.statement_logs.load(Ordering::Acquire)
+    }
+
+    /// \[DESIGN\] Whether `st`, a snapshot a call took, would be taken now
+    /// as `snapshot` takes one, the database not closed and the node not
+    /// stopped by a host plug-in. A transaction's end asks it of its call's
+    /// snapshot, so it reads no lock and writes no count every session
+    /// shares (RULES.md D3713).
+    pub(in crate::db) fn serves(&self, st: &State) -> bool {
+        !self.0.closed.load(Ordering::Acquire) && !st.extension_host.stop.tripped()
     }
 
     /// SQLCODE -910 if it is closed.

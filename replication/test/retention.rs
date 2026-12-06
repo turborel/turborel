@@ -340,3 +340,36 @@ fn a_checkpoint_keeps_at_least_the_bytes_retained() {
         assert_eq!(*kept.lock().unwrap(), expected, "retaining {retain_bytes} bytes of four records of 10");
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D3800, D57 (log retention). A journal kept
+/// in a log, told to let records go while it writes more, cuts the log at
+/// the first record each retention keeps. The retentions written after
+/// that record and before the last are read after it once it is opened
+/// again, each behind where it then knows the journal begins. They tell
+/// nothing, so it holds every record the last retention kept. Regression
+/// test (R-TEST-7): each was read as the journal begun again, which let
+/// go every record before it, so a group killed whole found its members'
+/// journals beginning past what their databases held, its acknowledged
+/// commits gone, and no member serving.
+#[test]
+fn a_journal_opened_again_holds_what_its_last_retention_kept() {
+    let scratch = Scratch::new("replication-retention-kept");
+    let dir = scratch.path("log");
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let files: Arc<dyn Log> = Arc::new(FileLog::create(os(), &dir, crc32c(), options).unwrap());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&files)).unwrap();
+    let body = |at: u64| vec![u8::try_from(at).unwrap(); 1000_usize];
+    for at in 1_u64..=10_u64 {
+        journal.persist(Lsn(at), &body(at)).unwrap();
+    }
+    journal.retain(Lsn(2)).unwrap();
+    for at in 11_u64..=20_u64 {
+        journal.persist(Lsn(at), &body(at)).unwrap();
+    }
+    journal.retain(Lsn(8)).unwrap();
+    journal.sync().unwrap();
+    let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
+    assert_eq!((kept.first, kept.records.len()), (Lsn(8), 12_usize));
+    assert_eq!(kept.records[0].to_vec(), body(9));
+    assert_eq!(kept.records[11].to_vec(), body(20));
+}

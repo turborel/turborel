@@ -22,8 +22,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 pub use file::{
-    DEFAULT_DURABILITY, DEFAULT_SEGMENT_SIZE, FileLog, FileLogOptions, LAST_SEGMENT, LOG_BUFFER, LogCounts, LogRecovery, MAX_SEGMENT_SIZE,
-    MIN_SEGMENT_SIZE, OFFSET_BITS,
+    DEFAULT_DURABILITY, DEFAULT_FILL_AHEAD, DEFAULT_SEGMENT_SIZE, FileLog, FileLogOptions, LAST_SEGMENT, LOG_BUFFER, LogCounts,
+    LogRecovery, MAX_SEGMENT_SIZE, MIN_SEGMENT_SIZE, OFFSET_BITS,
 };
 pub use streams::{StreamPositions, get_streams, put_streams};
 
@@ -344,6 +344,13 @@ impl MemoryLog {
     /// An empty log.
     pub fn new() -> MemoryLog {
         MemoryLog::default()
+    }
+
+    /// \[EXTENSION\] An empty log whose first record takes the position
+    /// after `last`, as a restore's own records follow its seed's (RULES.md
+    /// D3600).
+    pub fn after(last: Lsn) -> MemoryLog {
+        MemoryLog { state: Mutex::new(MemoryState { last: last.0, ..MemoryState::default() }) }
     }
 }
 

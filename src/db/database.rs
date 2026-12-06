@@ -95,10 +95,8 @@ struct Shared {
     background: Background,
     /// What the program's handles share, while one is held (`handles.rs`).
     program: Weak<Program>,
-    /// The transactions in doubt, whose commit records' syncs failed. They
-    /// are held, with their locks and versions, until the database is
-    /// dropped, so none is rolled back or built on before recovery decides
-    /// it (RULES.md D25).
+    /// The transactions in doubt, whose commit records' syncs failed. They are held, with their locks and
+    /// versions, until the database is dropped, so none is rolled back or built on before recovery decides it (RULES.md D25).
     in_doubt: Mutex<Vec<Arc<Txn>>>,
     /// Its transactions committed and rolled back, as its snapshots share
     /// them (`database/ended.rs`).
@@ -118,6 +116,8 @@ struct Shared {
     reopening: AtomicBool,
     /// The refusal a login meets while an opening again waits for room (D3641).
     waiting_room: Mutex<Option<SqlError>>,
+    /// What it keeps to be opened again once its log failed (`standby/alone.rs`, RULES.md D3820).
+    alone: service::Alone,
     /// Whether its replica was removed from its group, so it stays
     /// retired however often it is opened again in place
     /// (`database/service.rs`, RULES.md D57).
@@ -177,6 +177,7 @@ impl Database {
             reopening: AtomicBool::new(false),
             waiting_room: Mutex::new(None),
             retired: AtomicBool::new(false),
+            alone: service::Alone::default(),
             ended: Arc::default(),
             counts: counts::Counts::default(),
             prepared: super::prepared::Shared::default(),
