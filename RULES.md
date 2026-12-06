@@ -42361,7 +42361,8 @@ range, so renaming the table moves no row. The node making the table
 draws it as its own range in the high bits above a counter of 40 bits,
 past every tag of that range its catalog holds, so two nodes never draw
 one tag, and a range that runs the definition for another takes the tag
-that node drew. A temporary table, and every table of a database that
+that node drew, each time the definition is made again as it waits for
+one more lock. A temporary table, and every table of a database that
 spans no ranges, has tag 0. A table with no primary key
 has no key part, every row's key is its tag, and the table lies whole in
 the range holding that key. A hidden row id was ruled out, as it would

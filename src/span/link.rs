@@ -126,9 +126,12 @@ impl Ranging {
     /// RULES.md D3771 draws it: the tag given for it, else the anchor range
     /// above the next of the anchor's counter, past every tag of `held`,
     /// the catalog's. None if no ranger is registered, so the database
-    /// spans no ranges, or if its range is past those a tag can name.
+    /// spans no ranges, or if its range is past those a tag can name. A
+    /// tag given stays given, as a definition is made again each time it
+    /// waits for one more lock (`db/definitions.rs`), until another is
+    /// given for the table.
     pub(crate) fn draw(&self, name: &QualifiedName, held: impl Iterator<Item = u64>) -> Option<u64> {
-        if let Some(given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).remove(name) {
+        if let Some(&given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).get(name) {
             return Some(given);
         }
         let own = self.get()?.own();
