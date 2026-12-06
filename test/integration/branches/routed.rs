@@ -116,12 +116,12 @@ fn a_statement_failing_on_a_range_is_undone_on_every_range() {
     let (dbs, ranges) = three();
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1500, 2)").unwrap();
-    let taken = exec(&s, "INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6), (7001, 7)").err().map(|e| e.code);
+    let taken = exec(&s, "INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6), (7001, 7)").err();
     assert_eq!(taken, Some(Code::Constraint));
     ranges.release(3);
     exec(&s, "SET CLUSTER.BATCH_CHANGES = 512").unwrap();
     let values: Vec<String> = (1000..2100).map(|k| format!("({k}, 0)")).chain(["(41, 0)".to_owned(), "(9000, 0)".to_owned()]).collect();
-    let down = exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).err().map(|e| e.code);
+    let down = exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).err();
     assert_eq!(down, Some(Code::Connection));
     s.commit().unwrap();
     ranges.hold(3, &dbs[2]);
@@ -158,7 +158,7 @@ fn a_branch_names_the_rows_it_is_sent_by_the_ids_given() {
     assert!(matches!(write(vec![Change::InsertId(first, vec![int(1200), int(1)])]), Message::Done(1)));
     assert!(matches!(write(vec![Change::UpdateId(first, vec![int(1200), int(2)])]), Message::Done(1)));
     let fetched = s.ask_branch(2, &Message::Fetch(t(), vec![first, first | 7])).unwrap().rows;
-    assert_eq!(fetched, vec![vec![int(1200), int(2)], vec![]]);
+    assert_eq!(format!("{fetched:?}"), format!("{:?}", [vec![int(1200), int(2)], vec![]]));
     let away = write(vec![Change::InsertId(first | 1, vec![int(1300), int(0)]), Change::InsertId(first | 2, vec![int(10), int(0)])]);
     let Message::Away(below, above, keys) = away else { panic!("not away: {away:?}") };
     assert_eq!((below, above, Some(keys)), (1, 3, dbs[1].span_bounds().map(|b| b.keys)));

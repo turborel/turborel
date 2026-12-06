@@ -14,18 +14,10 @@ fn again(message: &Message) -> (Vec<u8>, Message) {
     (bytes, back)
 }
 
-/// Verifies: [EXTENSION] RULES.md D3788. Every message of a branch reads
-/// back as it was written: an open at each isolation level with and
-/// without a role, a scan of an interval, a get of keys, a write of each change by key
-/// and by row id, the marks and ends, a fetch of row ids, rows, counts, a
-/// prepare time, a failure whose code, SQLSTATE and message survive, an
-/// away with and without an end to the keys it names, the savepoints and
-/// a rollback to one, an outcome asked and each decision. A kind no
-/// message has, an isolation level past 4, a change of kind 7, an away
-/// whose end is marked 2 and a decision marked 4 are refused as
-/// malformed, SQLCODE -919.
+/// Verifies: [EXTENSION] RULES.md D3788. An open reads back as it was
+/// written at each isolation level, with and without a role.
 #[test]
-fn every_message_of_a_branch_reads_back_as_written() {
+fn an_open_reads_back_at_every_isolation_level() {
     let levels =
         [IsolationLevel::ReadUncommitted, IsolationLevel::ReadCommitted, IsolationLevel::RepeatableRead, IsolationLevel::Serializable];
     for (level, role) in levels.into_iter().zip([Some("CLERK".to_owned()), None, None, Some("R".to_owned())]) {
@@ -34,7 +26,21 @@ fn every_message_of_a_branch_reads_back_as_written() {
         let Message::Open(read) = back else { panic!("not an open") };
         assert_eq!(read, open);
     }
-    let table = QualifiedName { auth: "APP".into(), ident: "T".into() };
+}
+
+fn table() -> QualifiedName {
+    QualifiedName { auth: "APP".into(), ident: "T".into() }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788. Every other message of a branch
+/// reads back as it was written: a scan of an interval, a get of keys, a
+/// write of each change by key and by row id, the marks and ends, the
+/// savepoints and a rollback to one, rows, counts, a prepare time, a
+/// failure whose code, SQLSTATE and message survive, a fetch of row ids,
+/// an away with and without an end to the keys it names, an outcome asked
+/// and each decision.
+#[test]
+fn every_message_of_a_branch_reads_back_as_written() {
     let key = vec![int(7)];
     let row = vec![int(7), Value::Char("x".into()), Value::Null];
     let changes = vec![
@@ -48,8 +54,8 @@ fn every_message_of_a_branch_reads_back_as_written() {
     let refused = SqlError::new(Code::Constraint, "a second key").with_state(SqlState::INTEGRITY_CONSTRAINT_VIOLATION);
     let all = [
         Message::Scan(Scan { tag: 1 << 40 | 3, keys: Interval { low: vec![1], high: None }, fragment: vec![1, 2, 3], told: vec![4] }),
-        Message::Get(table.clone(), vec![key.clone(), vec![int(8)]]),
-        Message::Write(table.clone(), changes),
+        Message::Get(table(), vec![key, vec![int(8)]]),
+        Message::Write(table(), changes),
         Message::Mark,
         Message::Undo,
         Message::Savepoints(vec![3, 5]),
@@ -59,11 +65,11 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Commit(u64::MAX),
         Message::Abort,
         Message::Opened,
-        Message::Rows(vec![row.clone(), vec![int(1)]]),
+        Message::Rows(vec![row, vec![int(1)]]),
         Message::Done(3),
         Message::Prepared(17),
         Message::Failed(refused),
-        Message::Fetch(table.clone(), vec![1, u64::MAX]),
+        Message::Fetch(table(), vec![1, u64::MAX]),
         Message::Away(2, 5, Interval { low: vec![0, 1], high: Some(vec![9]) }),
         Message::Away(0, 0, Interval::every()),
         Message::Outcome(vec![0, 0, 0, 0, 0, 0, 0, 1, 9], 3),
@@ -75,16 +81,24 @@ fn every_message_of_a_branch_reads_back_as_written() {
         let (bytes, back) = again(message);
         assert_eq!(back.encode(), bytes, "{message:?}");
     }
-    let Message::Failed(failed) = again(&all[13]).1 else { panic!("not a failure") };
+    let failure = all.iter().find(|m| matches!(m, Message::Failed(_))).unwrap();
+    let Message::Failed(failed) = again(failure).1 else { panic!("not a failure") };
     assert_eq!(
         (failed.code, failed.state, failed.msg.as_str()),
         (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key")
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788. A kind no message has, an
+/// isolation level past 4, a change of kind 7, an away whose end is marked
+/// 2 and a decision marked 4 are refused as malformed, SQLCODE -919.
+#[test]
+fn a_malformed_message_is_refused() {
     let mut bad_level =
         Message::Open(Open { name: Vec::new(), auth: "A".into(), role: None, level: IsolationLevel::Serializable, seen: 0 }).encode();
     let level_at = bad_level.len() - 9;
     bad_level[level_at] = 5;
-    let mut bad_change = Message::Write(table, vec![Change::Delete(key)]).encode();
+    let mut bad_change = Message::Write(table(), vec![Change::Delete(vec![int(7)])]).encode();
     let kind_at = 1 + 4 + 3 + 4 + 1 + 4;
     assert_eq!(bad_change[kind_at], 3, "the change's kind");
     bad_change[kind_at] = 7;
