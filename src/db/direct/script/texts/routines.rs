@@ -104,10 +104,7 @@ fn module_item(cx: &Cx<'_>, m: &ModuleDesc, own: &[&SqlRoutineDesc]) -> Item {
         text = text.replacen(written, given, 1);
         needs.extend(routine_needs(r));
     }
-    let mut item = Item::new(Phase::Before, "MODULE", text)
-        .needing_all(needs)
-        .naming(&m.name.auth)
-        .acted_by(cx.acting(&m.name.auth));
+    let mut item = Item::new(Phase::Before, "MODULE", text).needing_all(needs).naming(&m.name.auth).acted_by(cx.acting(&m.name.auth));
     item.defines.extend(own.iter().map(|r| (Space::Routine, r.specific.clone())));
     item.defining(Space::Module, &m.name)
 }
