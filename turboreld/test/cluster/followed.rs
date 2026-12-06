@@ -116,8 +116,8 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
         let held = format!("[SERVER]\nTLS_CLIENT_CA = '{}'\n[DATABASE]\nHOLD = 'READ_ONLY'\n", cluster.nodes.pki.authority.display());
         std::fs::write(&file, held).unwrap();
         assert!(std::process::Command::new("kill").args(["-HUP", &pid.to_string()]).status().unwrap().success());
-        let hold = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DATABASE.HOLD'";
-        assert!(eventually(|| rows_at(plain, hold) == ["READ_ONLY"]), "the reload takes the hold:\n{}", cluster.told());
+        let asked = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DATABASE.HOLD'";
+        assert!(eventually(|| rows_at(plain, asked) == ["READ_ONLY"]), "the reload takes the hold:\n{}", cluster.told());
         assert_eq!(rows_at(plain, SHOWN), committed, "the reload leaves the database's");
         let log = std::fs::read_to_string(cluster.nodes.scratch.path("follower.log")).unwrap_or_default();
         assert!(!log.contains("SIGHUP kept the setting"), "the reload refused nothing: {log}");

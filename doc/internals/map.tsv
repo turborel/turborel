@@ -1097,7 +1097,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3881	603cba3a5739f789	
 14-cluster	decision	D3920	2307de2480c1d6c2	
 14-cluster	decision	D3922	be5852bb49764619	
-14-cluster	decision	D4070	-	
+14-cluster	decision	D4070		
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
