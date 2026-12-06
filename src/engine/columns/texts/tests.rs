@@ -282,21 +282,22 @@ fn texts_coded_by_symbols_are_decoded_once_a_run() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3902, lookups turned off of a run that
-/// seldom repeats. A table whose first rows never repeat has its codes
+/// seldom repeats. A table whose first rows never repeat, more of them
+/// than are judged once nulls are left out, has its codes
 /// let go, and its rows after are decoded each, read as they were, while
 /// one whose rows repeat one in four keeps finding them.
 #[test]
 fn a_run_that_seldom_repeats_stops_looking_codes_up() {
-    let apart_rows = chunk_of(&TEXT, &alike(1100), (true, FSST));
-    let read_twice = [(&apart_rows, Asked::Run(0, 1100)), (&apart_rows, Asked::Run(0, 50))];
+    let apart_rows = chunk_of(&TEXT, &alike(1300), (true, FSST));
+    let read_twice = [(&apart_rows, Asked::Run(0, 1300)), (&apart_rows, Asked::Run(0, 50))];
     let off = gathered(&TEXT, &read_twice).unwrap();
-    let both: Vec<String> = [read(&TEXT, &apart_rows, Asked::Run(0, 1100)), read(&TEXT, &apart_rows, Asked::Run(0, 50))].concat();
+    let both: Vec<String> = [read(&TEXT, &apart_rows, Asked::Run(0, 1300)), read(&TEXT, &apart_rows, Asked::Run(0, 50))].concat();
     assert_eq!(shown(&off), both);
     assert!(off.coded.is_none(), "past the rows judged no row is looked up, so none meets codes met");
-    let often = values(1100, |k| if k % 4 == 0 { "repeated@mail.example.com".to_owned() } else { format!("customer{k}@mail.example.com") });
+    let often = values(1300, |k| if k % 4 == 0 { "repeated@mail.example.com".to_owned() } else { format!("customer{k}@mail.example.com") });
     let repeating = chunk_of(&TEXT, &often, (true, FSST));
-    let on = gathered(&TEXT, &[(&repeating, Asked::Run(0, 1100))]).unwrap();
-    let rows = read(&TEXT, &repeating, Asked::Run(0, 1100));
+    let on = gathered(&TEXT, &[(&repeating, Asked::Run(0, 1300))]).unwrap();
+    let rows = read(&TEXT, &repeating, Asked::Run(0, 1300));
     assert_eq!(shown(&on), rows);
     assert_eq!(entries(&on), Some(distinct(&rows).saturating_add(1)), "rows that repeat keep being looked up");
 }
