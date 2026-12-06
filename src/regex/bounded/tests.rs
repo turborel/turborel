@@ -162,19 +162,19 @@ fn it_follows_each_instruction_at_a_position_once() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.28 GR9a i]
-/// a program has a loop that takes the rest of any text if it ends with a
-/// greedy loop of the wildcard of the flag `s` and then `$` of the whole
-/// string, groups closing around them or not, and of XQuery 1.0's
-/// wildcard too; not of a wildcard that stops at a newline, of `$` of
-/// each line, of a reluctant loop, of a loop of a class, of anything
-/// asked after the loop, nor of a branch. From such a loop the matcher
+/// a program has a loop that takes the rest of a text if it ends with a
+/// greedy loop of one character and then `$` of the whole string, groups
+/// closing around them or not: the wildcard with the flag `s` or without
+/// it, a class, and XQuery 1.0's wildcard too; not of `$` of each line,
+/// of a reluctant loop, of anything asked after the loop, of a loop that
+/// may match nothing, nor of a branch. From such a loop the matcher
 /// that marks goes to the string's end and marks no character between,
 /// finds what the matcher of threads finds, and finds nothing where its
 /// match is known to end before the string does.
 #[test]
 fn the_rest_of_a_text_is_taken_without_walking_it() {
-    let has = [("a.*$", "s"), ("(a)(.+)$", "s"), ("^(.*)$", "s"), ("(a.*$)", "s")];
-    let none = [(".*$", ""), (".*$", "sm"), (".*?$", "s"), (".*a$", "s"), (".*$|b", "s"), ("[ab]*$", "s"), (".*", "s"), ("a$|b.*$", "s")];
+    let has = [("a.*$", "s"), ("(a)(.+)$", "s"), ("^(.*)$", "s"), ("(a.*$)", "s"), (".*$", ""), ("[ab]*$", "s")];
+    let none = [(".*$", "sm"), (".*?$", "s"), (".*a$", "s"), (".*$|b", "s"), (".*", "s"), ("a$|b.*$", "s")];
     for (pattern, flag) in has {
         assert!(Regex::new(pattern, flag).unwrap().program.passed.rest.is_some(), "{pattern:?} {flag:?}");
     }
@@ -182,7 +182,7 @@ fn the_rest_of_a_text_is_taken_without_walking_it() {
         assert!(Regex::new(pattern, flag).unwrap().program.passed.rest.is_none(), "{pattern:?} {flag:?}");
     }
     assert!(Regex::xquery("a.*$", "s").unwrap().program.passed.rest.is_some());
-    assert!(Regex::xquery("a.*$", "").unwrap().program.passed.rest.is_none());
+    assert!(Regex::xquery("a.*$", "").unwrap().program.passed.rest.is_some());
     let regex = Regex::new("^a(.*)$", "s").unwrap();
     let text: Vec<char> = format!("a{}", "x\r\n".repeat(400)).chars().collect();
     let mut kept = Scratch::default();
@@ -192,6 +192,67 @@ fn the_rest_of_a_text_is_taken_without_walking_it() {
     let marked: u32 = kept.marks.iter().map(|word| word.count_ones()).sum();
     assert!(marked < 16, "the characters between are not marked: {marked}");
     assert_eq!(found(&regex.program, text.as_slice(), (0, 5), true, &mut kept).unwrap(), None, "known to end before the end");
+}
+
+/// Verifies: [DESIGN] RULES.md D3651 [ISO/IEC 9075-2:2023 §9.28 GR9a i]
+/// a loop of a set that takes the rest of a text goes to the string's end
+/// where no character after is one the set leaves out, and finds nothing
+/// where one is: an LF, a CR, the newlines past ASCII of the wildcard
+/// without the flag `s`, a character outside a class. A character whose
+/// octets hold those of a newline after its first, U+2005 (E2 80 85), is
+/// no newline. Over each pattern and text, read by its octets and one
+/// character at a time, from each position a character begins at, the
+/// matcher that marks finds what the matcher of threads finds, as the
+/// searcher does. Of the wildcard without the flag over a text of
+/// characters past ASCII the characters between are not marked.
+#[test]
+fn the_rest_of_a_text_is_taken_up_to_a_character_its_loop_stops_at() {
+    let patterns = ["^https?://(www\\.)?([^/]+)/.*$", "a.*$", "x[ab]*$", "^(.+)$", "a[^é]*$", "a[^\u{1F600}]*$"];
+    let texts = [
+        "http://a.test/path",
+        "http://a.test/p\nq",
+        "http://пример.рф/путь",
+        "http://a.test/a\u{85}b",
+        "http://a.test/\u{2028}",
+        "a\u{2005}b\u{2029}",
+        "abé",
+        "aé\r",
+        "xabab",
+        "xabcab",
+        "a\u{1F600}b",
+        "a日本",
+    ];
+    let regexes = patterns.iter().map(|pattern| Regex::new(pattern, "").unwrap()).chain([Regex::xquery("a.*$", "").unwrap()]);
+    for regex in regexes {
+        assert!(regex.program.passed.stops.is_some());
+        let mut searcher = regex.searcher();
+        for text in texts {
+            let (utf8, chars) = (crate::regex::Utf8::of(text), text.chars().collect::<Vec<_>>());
+            for (n, (from, _)) in text.char_indices().enumerate() {
+                let theirs = pike::search(&regex.program, &utf8, from, true).unwrap();
+                let mut kept = Scratch::default();
+                let reads = positions(&regex.program, text.len(), from).unwrap();
+                let marked = search(&regex.program, &utf8, (from, reads), true, &mut kept).unwrap();
+                assert_eq!(marked.then(|| kept.slots().to_vec()), theirs, "{text:?} {from}");
+                let one_at_a_time = pike::search(&regex.program, chars.as_slice(), n, true).unwrap();
+                let read = positions(&regex.program, chars.len(), n).unwrap();
+                assert_eq!(found(&regex.program, chars.as_slice(), (n, read), true, &mut kept).unwrap(), one_at_a_time, "{text:?} {n}");
+                let wanted = theirs.map(|slots| slots.chunks(2).map(|p| p[0].zip(p[1])).collect::<Vec<_>>());
+                assert_eq!(searcher.find_in(&utf8, from).unwrap().map(|f| f.spans), wanted, "{text:?} {from}");
+            }
+        }
+    }
+    let regex = Regex::new("a(.*)$", "").unwrap();
+    let text = format!("a{}", "пример ".repeat(100));
+    let (utf8, mut kept) = (crate::regex::Utf8::of(&text), Scratch::default());
+    let reads = positions(&regex.program, text.len(), 0).unwrap();
+    assert!(search(&regex.program, &utf8, (0, reads), true, &mut kept).unwrap());
+    let marked: u32 = kept.marks.iter().map(|word| word.count_ones()).sum();
+    assert!(marked < 16, "the characters between are not marked: {marked}");
+    let stopped = format!("{text}\u{2028}");
+    let ended = crate::regex::Utf8::of(&stopped);
+    let all = positions(&regex.program, stopped.len(), 0).unwrap();
+    assert!(!search(&regex.program, &ended, (0, all), true, &mut kept).unwrap(), "a newline past ASCII ends the line");
 }
 
 /// Verifies: [DESIGN] RULES.md D1190 a program runs through a greedy
@@ -364,7 +425,8 @@ fn a_text_read_by_its_octets_is_matched_as_its_characters_are() {
 /// its octets, its straight runs compared at once.
 #[test]
 fn a_program_of_few_ways_keeps_no_mark_and_finds_the_same() {
-    let few = [("^https?://(www\\.)?([^/]+)/.*$", "s"), ("^(a|ab)(b|bc)[^/]+/", ""), ("^(x|xa)[^c]+c(d)?", ""), ("^abc", "")];
+    let few =
+        [("^https?://(www\\.)?([^/]+)/.*$", "s"), ("^(a|ab)(b|bc)[^/]+/", ""), ("^(x|xa)[^c]+c(d)?", ""), ("^abc", ""), ("^a.*$", "")];
     let texts = [
         "http://wwwx.test/a",
         "http://www.a.test/b",
@@ -399,7 +461,8 @@ fn a_program_of_few_ways_keeps_no_mark_and_finds_the_same() {
             }
         }
     }
-    for (pattern, flag) in [("https?://x", ""), ("^(a*)*b", ""), ("^a+a", ""), ("^a.*$", ""), ("^(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)c", "")]
+    for (pattern, flag) in
+        [("https?://x", ""), ("^(a*)*b", ""), ("^a+a", ""), ("^a.*?$", ""), ("^(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)(a|b)c", "")]
     {
         assert!(!Regex::new(pattern, flag).unwrap().program.passed.few_ways, "{pattern:?}");
     }
