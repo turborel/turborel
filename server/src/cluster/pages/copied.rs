@@ -396,7 +396,7 @@ pub(crate) mod cut {
 }
 
 /// The checkpoints of range `range` its store keeps, as `open` holds it.
-pub(crate) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+pub(super) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
     let versions = open.fs.versions().ok_or_else(|| super::refused("the range's file system keeps no versions"))?;
     versions.checkpoints(&range_path(range))
 }
