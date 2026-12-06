@@ -182,9 +182,10 @@ impl Ranging {
 
     /// \[EXTENSION\] The range to ask about the keys from `low` up to
     /// `high`, which no range is known to hold: the one above the range
-    /// known to end at `low`, else the one below the range known to begin
-    /// at `high`, else the one next to the node's own toward them. 0 if none
-    /// is known.
+    /// known nearest below them, else the one below the range known nearest
+    /// above them, else the one next to the node's own toward them. 0 if
+    /// none is known. Each range asked that holds none of them answers with
+    /// its bounds and its neighbours, so the next ask is a range nearer.
     pub(crate) fn toward(&self, keys: &Interval) -> u64 {
         let map = self.map();
         let next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
@@ -193,12 +194,9 @@ impl Ranging {
             let of = own.as_ref().filter(|b| b.range == range).map(|b| (b.below, b.above));
             of.or_else(|| next.get(&range).copied())
         };
-        let ending = map.ranges().find(|(_, k)| k.high.as_ref() == Some(&keys.low)).and_then(|(r, _)| side(r)).map(|(_, above)| above);
-        let beginning = || {
-            let high = keys.high.as_ref()?;
-            map.ranges().find(|(_, k)| &k.low == high).and_then(|(r, _)| side(r)).map(|(below, _)| below)
-        };
-        ending.filter(|r| *r != 0).or_else(beginning).filter(|r| *r != 0).unwrap_or_else(|| own.map_or(0, |b| b.toward(&keys.low)))
+        let up = map.below(&keys.low).and_then(side).map(|(_, above)| above);
+        let down = || keys.high.as_deref().and_then(|high| map.above(high)).and_then(side).map(|(below, _)| below);
+        up.filter(|r| *r != 0).or_else(down).filter(|r| *r != 0).unwrap_or_else(|| own.map_or(0, |b| b.toward(&keys.low)))
     }
 
     /// \[EXTENSION\] Notes that `tx` keeps branches. A transaction ended

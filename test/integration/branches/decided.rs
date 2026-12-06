@@ -41,7 +41,7 @@ fn a_commit_lost_on_its_link_is_learned_from_the_anchor() {
     }
     assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 heard no decision");
     dbs[1].run_due().unwrap();
-    assert!(dbs[1].prepared_branches().is_empty());
+    assert_eq!(dbs[1].prepared_branches().len(), 0);
     assert_eq!(tables(&dbs), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
 }
 
@@ -60,7 +60,7 @@ fn a_branch_of_a_transaction_never_decided_rolls_back() {
     }
     assert_eq!(dbs[1].prepared_branches().len(), 1);
     dbs[1].run_due().unwrap();
-    assert!(dbs[1].prepared_branches().is_empty());
+    assert_eq!(dbs[1].prepared_branches().len(), 0);
     s.rollback().unwrap();
     assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
 }

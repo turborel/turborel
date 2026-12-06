@@ -75,3 +75,20 @@ fn a_read_is_cut_into_the_pieces_each_range_holds() {
     assert_eq!(map.pieces(&interval(b"x", Some(b"x"))), Vec::new());
     assert_eq!(RangeMap::default().pieces(&interval(b"a", None)), vec![piece(None, b"a", None)]);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3772. The range known nearest a key
+/// not known to be held is the one whose keys end at or below it, not one
+/// past it, and the one whose keys begin at or past the end of a read,
+/// with a gap of unknown keys between either way; none where none is
+/// known that way.
+#[test]
+fn the_ranges_known_nearest_a_key_are_found_across_a_gap() {
+    let mut map = RangeMap::default();
+    map.hold(1, interval(b"", Some(b"c")));
+    map.hold(2, interval(b"c", Some(b"f")));
+    map.hold(4, interval(b"p", Some(b"t")));
+    assert_eq!((map.below(b"k"), map.above(b"m")), (Some(2), Some(4)));
+    assert_eq!((map.below(b"f"), map.above(b"p")), (Some(2), Some(4)));
+    assert_eq!((map.below(b"d"), map.below(b"b")), (Some(1), None));
+    assert_eq!((map.above(b"u"), map.range_of(b"k"), map.range_of(b"e")), (None, None, Some(2)));
+}

@@ -51,7 +51,8 @@ pub(crate) fn nowhere() -> SqlError {
 
 /// \[EXTENSION\] Where `key` goes, as `ranging` knows: here if the node's
 /// range holds it or the node was told no bounds, else to the range its
-/// map says holds it, else to the range next to its own toward the key.
+/// map says holds it, else toward it from the ranges known nearest it
+/// (`Ranging::toward`).
 ///
 /// # Errors
 ///
@@ -64,7 +65,11 @@ pub(crate) fn route(ranging: &Ranging, key: &[u8]) -> Result<Route> {
     if let Some(range) = ranging.map().range_of(key).filter(|r| *r != own.range) {
         return Ok(Route::Range(range));
     }
-    match own.toward(key) {
+    // The keys from `key` to the least past it, `key` alone.
+    let mut past = key.to_vec();
+    past.push(0);
+    let point = Interval { low: key.to_vec(), high: Some(past) };
+    match ranging.toward(&point) {
         0 => Err(nowhere()),
         range => Ok(Route::Range(range)),
     }

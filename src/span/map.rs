@@ -89,8 +89,21 @@ impl RangeMap {
 
     /// \[EXTENSION\] The range known to hold `key`, if any.
     pub fn range_of(&self, key: &[u8]) -> Option<u64> {
-        let (low, (range, high)) = self.by_low.range::<[u8], _>((Bound::Unbounded, Bound::Included(key))).next_back()?;
-        Interval { low: low.clone(), high: high.clone() }.holds(key).then_some(*range)
+        let (_, (range, high)) = self.by_low.range::<[u8], _>((Bound::Unbounded, Bound::Included(key))).next_back()?;
+        high.as_deref().is_none_or(|high| key < high).then_some(*range)
+    }
+
+    /// \[EXTENSION\] The range known nearest below `key`, all of whose
+    /// keys are below it, if any.
+    pub fn below(&self, key: &[u8]) -> Option<u64> {
+        let mut known = self.by_low.range::<[u8], _>((Bound::Unbounded, Bound::Included(key))).rev();
+        known.find(|(_, (_, high))| high.as_deref().is_some_and(|high| high <= key)).map(|(_, (range, _))| *range)
+    }
+
+    /// \[EXTENSION\] The range known nearest above the keys below `high`,
+    /// whose least key is `high` or past it, if any.
+    pub fn above(&self, high: &[u8]) -> Option<u64> {
+        self.by_low.range::<[u8], _>((Bound::Included(high), Bound::Unbounded)).next().map(|(_, (range, _))| *range)
     }
 
     /// \[EXTENSION\] Each range known, and the keys it is known to hold,
