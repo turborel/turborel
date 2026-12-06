@@ -147,7 +147,7 @@ fn closed_a_writer_bound_to_its_range_alone_copies_it_as_a_range() {
     assert_eq!(rows(&three.1.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
 
     let log = nodes.values().next().unwrap();
-    let read = answer(&authority, log, &names(&compute_of(1)), &Request::Read { group: 3, from: Lsn(1), most: 1 << 10 });
+    let read = answer(&authority, log, &names(&compute_of(1)), &Request::Read { group: 3, from: Lsn(1), most: 1_u32 << 10_u32 });
     assert!(unbound(&read, "other ranges than range 3"), "no right to range 3: {read:?}");
     let made = client(&authority, 4, &nodes, &PAGES);
     assert!(eventually(|| made.create().unwrap_or(false)), "range 4 is made on the log nodes");
