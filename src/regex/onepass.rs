@@ -280,7 +280,7 @@ fn put(node: &Node, wild: &Wild, steps: &mut Vec<Step>) -> Option<()> {
 }
 
 /// The step of `atom` repeated as `quantity` says, if it is one. A loop
-/// of a class that leaves out more than a few octets of ASCII, or any
+/// of a class that leaves out more than `STOPS` octets of ASCII, or any
 /// character past it, is a `Rest`, which only the string's end may follow
 /// (`alone`).
 fn repeat(atom: &Node, quantity: Quantity, wild: &Wild) -> Option<Step> {
