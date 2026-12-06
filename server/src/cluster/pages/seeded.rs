@@ -153,6 +153,22 @@ pub(super) fn logged(client: &LogClient, number: u64, records: &[(Lsn, Vec<u8>)]
 /// none of the records it wrote, so it gives its log's end and none
 /// (RULES.md D3731).
 pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
+    let claim = claimed_first(client, number, first, records)?;
+    appended(client, claim, first, records).map(drop)
+}
+
+/// Makes range `number`'s group, through `client`, its log beginning just
+/// before `first`, and claims it as its first claim, the position before
+/// `first`. The claim's epoch and nonce. A claim at another position is
+/// refused, as the group's first claim was another's, so the claim is
+/// the group's first only if this answers (RULES.md D3601, D4081).
+///
+/// # Errors
+///
+/// SQLCODE -910 if `records` are not numbered one by one from `first`,
+/// the log nodes do not all answer, or the claim is not the group's
+/// first; as the log fails.
+pub(super) fn claimed_first(client: &LogClient, number: u64, first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<(u64, u64)> {
     if records.iter().zip(first..).any(|((at, _), n)| at.0 != n) {
         return Err(refused("the restore's own records are not numbered one by one"));
     }
@@ -168,7 +184,7 @@ pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: 
     }
     #[cfg(test)]
     held::wait(number);
-    appended(client, (epoch, nonce), first, records).map(drop)
+    Ok((epoch, nonce))
 }
 
 /// Appends `records` under the claim `epoch` of `nonce` through `client`,
