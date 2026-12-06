@@ -15,7 +15,7 @@ use super::{CATALOG, DIR, copied};
 pub enum Halt {
     /// As the image is recorded, its capture prepared.
     BeforeImage,
-    /// As the capture is committed, its image recorded.
+    /// As the capture is copied into the data file, its image recorded.
     AfterImage,
 }
 
@@ -25,10 +25,10 @@ enum Armed {
     Off,
     /// The first write to the catalog.
     Catalog,
-    /// The first write to a side file once the catalog is synced.
+    /// The first write past the catalog once the catalog is synced.
     Recorded,
-    /// The first write to a side file.
-    Side,
+    /// The first write past the catalog.
+    Copying,
 }
 
 /// A file system in memory that, once armed, copies its directory as the
@@ -61,18 +61,18 @@ impl Halting {
 
     /// Fails `what` of the file at `path`, its directory copied first, if
     /// it is the step armed for. A sync of the catalog moves a halt after
-    /// the image on to the side files' next write.
+    /// the image on to the next write of another file.
     fn step(&self, path: &Path, what: Step) -> Result<()> {
         let mut armed = self.armed.lock().unwrap();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        let (catalog, side) = (name.starts_with(CATALOG), name.ends_with(".shadow0") || name.ends_with(".shadow1"));
+        let catalog = name.starts_with(CATALOG);
         let halts = match (*armed, what) {
             (Armed::Catalog, _) => catalog,
             (Armed::Recorded, Step::Sync) if catalog => {
-                *armed = Armed::Side;
+                *armed = Armed::Copying;
                 false
             }
-            (Armed::Side, Step::Write) => side,
+            (Armed::Copying, Step::Write) => !catalog,
             _ => false,
         };
         if !halts {
