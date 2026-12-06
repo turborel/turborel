@@ -202,6 +202,19 @@ impl Spreader for Parts {
     }
 }
 
+/// \[EXTENSION\] A part's link over `stream`, a connection made to a
+/// follower of a cluster's range, kept alive as `timing` says on
+/// `runtime`, lost once the node of `serving` stops, speaking `spoken`
+/// (RULES.md D3741).
+pub(super) fn link<S: AsyncRead + AsyncWrite + Send + 'static>(
+    stream: S,
+    (runtime, timing): (&Handle, Timing),
+    serving: Arc<Serving>,
+    spoken: Capabilities,
+) -> Box<dyn PartLink> {
+    Box::new(Wire::over(stream, (runtime, timing), serving).speaking(spoken))
+}
+
 /// \[EXTENSION\] A part's link over a connection, its frames read and
 /// written by tasks of the runtime and handed over through queues.
 struct Wire {

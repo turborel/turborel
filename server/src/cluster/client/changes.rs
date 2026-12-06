@@ -1,0 +1,70 @@
+//! \[EXTENSION\] A client's changes of the groups themselves: a group made
+//! at a base (RULES.md D3601) and a group dropped (RULES.md D3603). Each
+//! is asked of every log node, as each holds a member, and none is asked
+//! again of one node once it answered.
+
+use turborel::error::Result;
+use turborel_replication::Lsn;
+use turborel_replication::service::{Answer, Request};
+
+use super::{LogClient, unexpected};
+
+impl LogClient {
+    /// \[EXTENSION\] Makes the group, if every log node answers that it
+    /// holds none, its log beginning after `base`, at the first position
+    /// if it is 0. One that holds it, or one not answering, leaves it to be
+    /// made by recovery or by a later call, so a node that lost its files
+    /// never makes a group anew that others hold (RULES.md D3101, D3601).
+    /// Returns whether the group is held now by some node.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if a node refuses to make it.
+    pub fn create_at(&self, base: Lsn) -> Result<bool> {
+        let statuses = self.statuses();
+        if statuses.values().any(|s| s.as_ref().is_ok_and(|s| s.known)) {
+            return Ok(true);
+        }
+        if statuses.values().any(Result::is_err) {
+            return Ok(false);
+        }
+        // A creation at the first position is asked as before bases were,
+        // so a log node of an earlier build makes it too.
+        let request = if base == Lsn(0) { Request::Create { group: self.group } } else { Request::CreateAt { group: self.group, base } };
+        for (id, asking) in &self.nodes {
+            let answer = asking.ask(&request)?;
+            if answer != Answer::Done {
+                return Err(unexpected(&format!("log node {id}'s creation"), &answer));
+            }
+        }
+        Ok(true)
+    }
+
+    /// \[EXTENSION\] Drops the group at every log node (RULES.md D3603).
+    /// Returns whether every one answered that it holds it no more; one
+    /// not answering leaves the drop to be asked again.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if a node answering refuses it.
+    pub fn drop_group(&self) -> Result<bool> {
+        let request = Request::Drop { group: self.group };
+        let mut all = true;
+        for (id, asking) in &self.nodes {
+            match asking.ask(&request) {
+                Ok(Answer::Done) => {}
+                Ok(answer) => return Err(unexpected(&format!("log node {id}'s drop"), &answer)),
+                Err(_) => all = false,
+            }
+        }
+        Ok(all)
+    }
+
+    /// \[EXTENSION\] Whether every log node answers and none holds the
+    /// group, so the range was dropped or never made (RULES.md D3605). A
+    /// node that does not answer, or one that holds it, leaves it standing,
+    /// as a node behind or cut off is no word that it is gone.
+    pub fn held_by_none(&self) -> bool {
+        self.statuses().values().all(|s| s.as_ref().is_ok_and(|s| !s.known))
+    }
+}

@@ -48,9 +48,6 @@ mod concepts;
 /// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
-/// A disk that fills and is freed, written once in `support/` for the tests of a replica's disk too (RULES.md R-TEST-10).
-#[path = "../../support/src/full.rs"]
-mod full;
 /// The plug-in type of the tests, written once in `support/` (RULES.md R-TEST-10), here as the core cannot use `support`'s build of it.
 #[path = "../../support/src/types.rs"]
 mod ident;
