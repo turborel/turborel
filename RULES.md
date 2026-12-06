@@ -45696,6 +45696,7 @@ an OPEN DATABASE that the full disk failed returns, and the core's test
 closes a database whose close a transaction refused and opens its
 directory with another handle at once (`server/test/databases/filled.rs`,
 `test/integration/disk_filled.rs`).
+
 #### D3840. XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged
 
 A page missed in the buffer pool is checked by its file's hash function
