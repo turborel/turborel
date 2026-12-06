@@ -18,6 +18,8 @@ turborel-protocol = { version = "0.1.0", path = "../protocol", features = ["scra
 # Replication between nodes (RULES.md D57): the transport over TCP with mutual TLS
 # is the server's.
 turborel-replication = { version = "0.1.0", path = "../replication" }
+# The processor a thread runs on, for the workers' shares (RULES.md D3962).
+turborel-cpu = { version = "0.1.0", path = "../cpu" }
 # Network I/O only (RULES.md D42); statements run on the blocking pool.
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
 # TLS (RULES.md D26, D42): rustls, its cryptography from aws-lc-rs only.
@@ -40,7 +42,6 @@ turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "s
 turborel-test-support = { path = "../support", features = ["tls", "replication"] }
 # The OLTP example runs on the kernels turboreld registers.
 turborel-simd = { path = "../simd" }
-turborel-cpu = { path = "../cpu" }
 
 [lints]
 workspace = true
