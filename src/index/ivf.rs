@@ -19,8 +19,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{
-    Ask, DEFAULT_ACCURACY, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc,
-    located, plain, serves,
+    Ask, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
+    serves,
 };
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Round};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -174,9 +174,10 @@ impl IvfEngine {
 
     /// The lists a search of `ask` probes, its own count, else the least
     /// the index measured for its accuracy (RULES.md D1580), else the
-    /// index's NPROBE, else of the nearest rows the least it measured for
-    /// the default accuracy and within a radius one in eight (RULES.md
-    /// D3930).
+    /// index's NPROBE, else one in eight. A search within a radius probes
+    /// at least the index's NPROBE or one in eight where it takes an
+    /// accuracy's count, as the index measures the ten nearest and no
+    /// range (RULES.md D3930).
     ///
     /// # Errors
     ///
@@ -184,13 +185,14 @@ impl IvfEngine {
     fn probed(&self, ask: &Ask) -> Result<usize> {
         let (lists, _) = self.ivf.shape()?;
         let own = match self.probes.load(Ordering::Relaxed) {
-            0 => match ask.radius {
-                Some(_) => lists.div_ceil(AUTO_PROBE_SHARE),
-                None => self.ivf.probes_for(DEFAULT_ACCURACY).unwrap_or(lists),
-            },
+            0 => lists.div_ceil(AUTO_PROBE_SHARE),
             set => set,
         };
-        Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))
+        let measured = |accuracy: u8| self.ivf.probes_for(accuracy);
+        Ok(match ask.radius {
+            None => ask.probes(lists, own, &measured),
+            Some(_) => ask.probes(lists, own, &|accuracy| measured(accuracy).map(|probes| probes.max(own))),
+        })
     }
 }
 

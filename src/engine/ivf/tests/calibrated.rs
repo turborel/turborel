@@ -199,25 +199,3 @@ fn the_probes_of_an_accuracy_count_the_deleted_entries() {
     assert_eq!(ivf.counts().unwrap(), (2_100, 0));
     assert_eq!(ivf.probes_for(90), read(&ivf.inner.state).unwrap().shape.probes.get(89).map(|p| usize::try_from(*p).unwrap()));
 }
-
-/// Verifies: [DESIGN] RULES.md D3930. An index of no NPROBE probes, for a
-/// search of the nearest rows asking no count, the least lists it
-/// measured to meet the default TARGET_ACCURACY, fewer here than one in
-/// eight, and for a search within a radius one list in eight, since what
-/// it measured is the ten nearest and no range. A search's own count
-/// comes first either way.
-#[test]
-fn no_nprobe_probes_the_measured_count_near_and_a_share_within() {
-    let dims = 16;
-    let flat = clustered(3_000, dims, 20, 17);
-    let (ivf, _budget) = built(&flat, dims, None);
-    assert!(ivf.maintain().unwrap());
-    let lists = ivf.shape().unwrap().0;
-    let share = lists.div_ceil(query::AUTO_PROBE_SHARE);
-    let measured = ivf.probes_for(query::AUTO_ACCURACY).unwrap();
-    assert!(measured < share, "{measured} measured, {share} the share");
-    assert_eq!(ivf.inner.probes(None, lists, Wanted::Nearest(10)), measured);
-    assert_eq!(ivf.inner.probes(None, lists, Wanted::Within(0.3)), share);
-    assert_eq!(ivf.inner.probes(Some(5), lists, Wanted::Nearest(10)), 5);
-    assert_eq!(ivf.inner.probes(Some(5), lists, Wanted::Within(0.3)), 5);
-}

@@ -18,25 +18,20 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 use super::write::floats_of;
-use super::{Inner, Ivf, Shape, Wanted, lists};
+use super::{Inner, Ivf, Shape, lists};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] (RULES.md D3930) An automatic NPROBE of a range search
-/// scans one list in eight. The probes an index measures as it trains
-/// (`calibrate.rs`) are those that find the ten nearest rows, and a radius
-/// may hold many more, lying in more lists, so the table answers for no
-/// range. The share is a choice no measurement of the index makes.
+/// \[DESIGN\] (RULES.md D3930) An automatic NPROBE scans one list in
+/// eight, and a range search through an index probes no fewer. The probes
+/// an index measures as it trains (`calibrate.rs`) are those that find
+/// the ten nearest rows, and a radius may hold many more, lying in more
+/// lists, so the table answers for no range. The share is a choice no
+/// measurement of the index makes, and a search of the nearest asking an
+/// accuracy probes what was measured.
 pub(crate) const AUTO_PROBE_SHARE: usize = 8;
-/// \[DESIGN\] (RULES.md D3930) The accuracy an automatic NPROBE of a
-/// search of the nearest rows meets, the default TARGET_ACCURACY. It
-/// probes the least lists the index measured to find nine in ten of the
-/// ten nearest as it trained, counting the entries deleted since, which
-/// is what that accuracy asks of it, and every list if it measured none,
-/// as a search of an accuracy does (`index/vector/ask.rs`).
-pub(crate) const AUTO_ACCURACY: u8 = crate::index::vector::DEFAULT_ACCURACY;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;
 
@@ -97,24 +92,12 @@ impl Inner {
         }
     }
 
-    /// The lists a search for `wanted` scans of `lists`. It is the
-    /// search's own count, else the index's, else `automatic`, and at
-    /// least one and at most all.
-    pub(super) fn probes(&self, asked: Option<usize>, lists: usize, wanted: Wanted) -> usize {
+    /// The lists a search scans. It is the search's own count, else the
+    /// index's, else one in eight, and at least one and at most all.
+    pub(super) fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
         let set = asked.unwrap_or_else(|| self.tuning.probes.load(Relaxed));
-        let probes = if set == 0 { self.automatic(lists, wanted) } else { set };
+        let probes = if set == 0 { lists.div_ceil(AUTO_PROBE_SHARE) } else { set };
         probes.clamp(1, lists.max(1))
-    }
-
-    /// The lists of `lists` a search for `wanted` scans of an index of no
-    /// NPROBE (RULES.md D3930). Of the nearest rows, those measured for
-    /// `AUTO_ACCURACY`, else every list. Within a radius, one in
-    /// `AUTO_PROBE_SHARE`.
-    pub(super) fn automatic(&self, lists: usize, wanted: Wanted) -> usize {
-        match wanted {
-            Wanted::Nearest(_) => self.probes_for(AUTO_ACCURACY).unwrap_or(lists),
-            Wanted::Within(_) => lists.div_ceil(AUTO_PROBE_SHARE),
-        }
     }
 
     /// Orders `state`'s lists by their centroids' distance from `q`.
@@ -187,7 +170,7 @@ impl Ivf {
         // The shape is taken under the lock, and its lists read after
         // (R-ERR-4), so the filter, codec and metric run with no lock held.
         let state = self.snapshot()?;
-        let probes = inner.probes(probes, state.heads.len(), Wanted::Nearest(k));
+        let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let mut heap = std::mem::take(&mut b.heap);
@@ -250,7 +233,7 @@ impl Ivf {
         inner.metric.check(q, inner.dims)?;
         let Search { probes, mut filter, exact, .. } = search;
         let state = self.snapshot()?;
-        let probes = inner.probes(probes, state.heads.len(), Wanted::Within(radius));
+        let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let order = std::mem::take(&mut b.order);

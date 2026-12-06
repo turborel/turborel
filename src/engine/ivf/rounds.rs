@@ -28,7 +28,7 @@ use std::collections::BinaryHeap;
 use std::sync::atomic::Ordering::Relaxed;
 
 use super::Ivf;
-use super::parts::{Wanted, cuts_of, part_lists};
+use super::parts::{cuts_of, part_lists};
 use super::query::{keep, settled};
 use crate::engine::hnsw::{Codec, Gauge, RERANK_FACTOR, Search};
 use crate::error::Result;
@@ -156,7 +156,7 @@ impl Ivf {
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
         let (wanted, again) = self.kept(k, state.codec.is_some(), gauge);
         drop(scorer);
-        let probes = inner.probes(probes, lists, Wanted::Nearest(k));
+        let probes = inner.probes(probes, lists);
         let read = tallies.len();
         if let Some(lists) = stop_at(tallies, (probes, wanted), lists) {
             return Ok(Widened::Stop { lists, wanted, kept: if again { k } else { wanted } });

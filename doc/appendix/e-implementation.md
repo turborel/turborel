@@ -134,7 +134,7 @@ CONFORMANCE.md.
 | The filter strategy | a pre-filter below 1% estimated selectivity, a post-filter above 50%, and an in-filter between | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
 | TARGET ACCURACY | 90 by default | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
 | HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64 | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
-| IVF | LISTS the square root of the rows, at least 16, and PROBES the fewest lists it measured to find nine in ten of the nearest rows, an eighth of them within a radius | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
+| IVF | LISTS the square root of the rows, at least 16, and PROBES the fewest lists it measured to meet TARGET ACCURACY, at least an eighth of them within a radius | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
 | DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, SEARCH_LIST 100, BEAM_WIDTH 4, and PQ codes of half the dimensions | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
 | INVERTED | blocks of 128 postings, weights FLOAT32 | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |
 | RERANK_FACTOR | 4 of HNSW and IVF, and DiskANN's whole search list | [Vectors and their indexes](../../CONFORMANCE.md#vectors-and-their-indexes) |

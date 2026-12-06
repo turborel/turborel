@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 57] = [
+pub const VECTOR_INDEXES: [Mutation; 55] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -552,36 +552,16 @@ pub const VECTOR_INDEXES: [Mutation; 57] = [
         unit: &["engine::diskann::tests::fresh::the_most_rounds_reach_every_node"],
     },
     Mutation {
-        name: "ivf-nearest-probes-measured",
+        name: "ivf-range-probes-at-least-share",
         package: Package::Core,
-        breaks: "a search of the nearest rows of an index of no NPROBE scans one list in eight, not the lists it measured for the default accuracy (D3930)",
-        file: "src/engine/ivf/query.rs",
-        original: "Wanted::Nearest(_) => self.probes_for(AUTO_ACCURACY).unwrap_or(lists),",
-        replacement: "Wanted::Nearest(_) => lists.div_ceil(AUTO_PROBE_SHARE),",
-        integration: &[],
-        unit: &["engine::ivf::tests::calibrated::no_nprobe_probes_the_measured_count_near_and_a_share_within"],
-    },
-    Mutation {
-        name: "ivf-range-probes-share",
-        package: Package::Core,
-        breaks: "a range search of an index of no NPROBE scans the lists measured for the ten nearest, which miss rows its radius holds (D3930)",
-        file: "src/engine/ivf/query.rs",
-        original: "Wanted::Within(_) => lists.div_ceil(AUTO_PROBE_SHARE),",
-        replacement: "Wanted::Within(_) => self.probes_for(AUTO_ACCURACY).unwrap_or(lists),",
+        breaks: "a range query of an IVF index probes the lists measured for the ten nearest, which miss rows its radius holds (D3930)",
+        file: "src/index/ivf.rs",
+        original: "Some(_) => ask.probes(lists, own, &|accuracy| measured(accuracy).map(|probes| probes.max(own))),",
+        replacement: "Some(_) => ask.probes(lists, own, &measured),",
         integration: &[],
         unit: &[
-            "engine::ivf::tests::calibrated::no_nprobe_probes_the_measured_count_near_and_a_share_within",
-            "engine::ivf::tests::ivf_range_search",
+            "index::ivf::tests::a_range_query_probes_at_least_the_share",
+            "index::ivf::tests::a_query_of_no_count_finds_nine_in_ten_near_and_within",
         ],
-    },
-    Mutation {
-        name: "ivf-index-nearest-probes-measured",
-        package: Package::Core,
-        breaks: "a query of the nearest rows through an IVF index of no NPROBE probes one list in eight, not the lists it measured (D3930)",
-        file: "src/index/ivf.rs",
-        original: "None => self.ivf.probes_for(DEFAULT_ACCURACY).unwrap_or(lists),",
-        replacement: "None => lists.div_ceil(AUTO_PROBE_SHARE),",
-        integration: &[],
-        unit: &["index::ivf::tests::an_index_of_no_nprobe_probes_the_measured_count_near_and_a_share_within"],
     },
 ];

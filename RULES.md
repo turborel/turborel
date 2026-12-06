@@ -1556,7 +1556,7 @@ as the core of its verification approach (§8).
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
-| D3930 | An IVF index of no NPROBE probes, of the nearest rows, the lists it measured for the default accuracy and within a radius one list in eight, and the probes measured count the entries deleted since |
+| D3930 | An IVF range search probes at least one list in eight, as the probes an index measures are of the ten nearest, and those probes count the entries deleted since |
 | D3931 | A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds |
 | D3932 | A filtered DiskANN search doubles its list for as many rounds as reach every node |
 | D3933 | DiskANN's row map tries two hashes for one row's vectors |
@@ -6435,10 +6435,10 @@ the directory's records, then syncs.
 
 - IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
   (16) [vector implementation standard §10.4].
-- IVF.PROBES 0 scans, of the nearest rows, the fewest lists the index
-  measured to meet the default TARGET_ACCURACY, every list if it
-  measured none, and within a radius one list in `AUTO_PROBE_SHARE` (8)
-  (D3930, `engine/ivf/query.rs`).
+- IVF.PROBES 0 leaves the index its TARGET_ACCURACY, so a search scans
+  the fewest lists the index measured to meet it (D1580), and within a
+  radius at least one list in `AUTO_PROBE_SHARE` (8) (D3930,
+  `index/ivf.rs`).
 - IVF takes DOT, since it is not a graph, and no property of a metric is
   checked for it.
 
@@ -46976,29 +46976,35 @@ and another the option parsed and its wrong values refused
 refused years of 0 and makes no file (`turboreld`'s
 `test/subcommands.rs`).
 
-#### D3930. An IVF index of no NPROBE probes, of the nearest rows, the lists it measured for the default accuracy and within a radius one list in eight, and the probes measured count the entries deleted since
+#### D3930. An IVF range search probes at least one list in eight, as the probes an index measures are of the ten nearest, and those probes count the entries deleted since
 
-An IVF index whose NPROBE is 0 and that is searched with no accuracy of
-its own or the query's scanned one list in eight. A share of the lists
-fixed ahead meets an accuracy on some data and misses it on other, as
-D1580 found when it made the index measure, as it trains, the probes
-each accuracy needs to find the ten nearest rows.
+The audit of guessed values found `AUTO_PROBE_SHARE` in
+`engine/ivf/query.rs`, the one list in eight an IVF index of no NPROBE
+scans, a share of the lists fixed ahead. Such a share meets an accuracy
+on some data and misses it on other, as D1580 found when it made the
+index measure, as it trains, the probes each accuracy needs to find the
+ten nearest rows.
 
-So a search of the nearest rows of such an index probes the count it
-measured for the default TARGET_ACCURACY, `AUTO_ACCURACY` in
-`engine/ivf/query.rs`, and every list where it measured none, as a
-search of an accuracy does (`index/vector/ask.rs`). The index's engine
-asks the same (`index/ivf.rs`). That is what the accuracy it reports
-asks of it, measured on its own entries, where a share probes as many
-lists whether its clusters need fewer or more.
+A search through an index never reaches that share for the nearest
+rows. While NPROBE is 0 the index keeps its TARGET_ACCURACY, 90 unless
+set (`index/vector/options.rs`), and a search of no count or accuracy of
+its own aims at it (`index/vector/ask.rs`), so it probes the count
+measured for it. Taking that count in the engine too was built and
+measured on the in-repo vector bench at the index's default, in runs
+ordered A B B A, and probed the same lists as before at the same
+recall. It changed nothing a query reaches and was dropped. The share
+stays the count of the engine's own callers that ask none.
 
-A search within a radius keeps one list in eight (`AUTO_PROBE_SHARE`).
-A radius about a point of a cluster may hold many more rows than ten,
+A search within a radius took the same count, and that is wrong. A
+radius about a point of a cluster may hold many more rows than ten,
 spread over more of the cluster's lists, so the count that finds nine in
-ten of the ten nearest finds fewer of the rows within the radius. The
-table measures the ten nearest and no range, as the radius and the rows
-it holds are the query's, not the index's, so no count the index
-measures answers for a range, and the share stays a choice.
+ten of the ten nearest found fewer than nine in ten of the rows within
+the radius. The table measures the ten nearest and no range, as the
+radius and the rows it holds are the query's, not the index's. So a
+range search through an index of no NPROBE probes at least one list in
+eight, and the count measured for its accuracy where that is more
+(`IvfEngine::probed` in `index/ivf.rs`). An NPROBE set or a query's own
+count is probed as before.
 
 The table is measured on lists of live entries alone, as training
 writes them, and a deleted entry stays in its list until maintenance
@@ -47009,18 +47015,18 @@ every `live + dead` it holds, so a search reads as many live entries as
 were measured by probing that many times more lists, rounded up
 (`calibrate::thinned`), and at most every list.
 
-The tests of the index search with no count of their own against brute
-force and find nine in ten of the nearest rows, of those within a
-radius, and of the live nearest with three rows in ten deleted
-(`engine/ivf/tests.rs`). Unit tests check that a search of the nearest
-rows takes the measured count, fewer than the share on their data, and
-one within a radius the share, through the engine and through the
-index's engine (`engine/ivf/tests/calibrated.rs`, `index/ivf/tests.rs`).
-Another deletes three rows in ten and checks the count is the measured
-one so scaled, that a search of it finds nine in ten of the live nearest
-rows, and that once maintenance writes the lists anew the count is the
-one measured again. Mutations that give either kind the other's count,
-or drop the deleted entries from it, fail them.
+Unit tests through the index's engine check that a query of the
+nearest rows probes the measured count and one within a radius the
+share, fewer and more on their data, the measured count where an
+accuracy asks more, and an NPROBE set by either, and that a query of no
+count finds nine in ten of the nearest rows and of the rows within a
+radius against brute force (`index/ivf/tests.rs`). Another deletes three
+rows in ten and checks the count is the measured one so scaled, that a
+search of it finds nine in ten of the live nearest rows, and that once
+maintenance writes the lists anew the count is the one measured again
+(`engine/ivf/tests/calibrated.rs`). The mutations that give a range the
+measured count alone, or drop the deleted entries from the count, fail
+them.
 
 #### D3931. A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds
 
