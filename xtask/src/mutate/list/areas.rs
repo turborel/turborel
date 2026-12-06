@@ -312,7 +312,7 @@ fn second() -> [&'static [Mutation]; 48] {
 
 /// The planner's newest areas, in the order they run, then the statistics
 /// views' later ones, as `last` holds no more.
-fn planner() -> [&'static [Mutation]; 19] {
+fn planner() -> [&'static [Mutation]; 20] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,

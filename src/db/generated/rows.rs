@@ -60,14 +60,13 @@ enum Referencing {
 pub(in crate::db) struct Drawing {
     /// The identity column's next value.
     identity: bool,
-    /// The self-referencing column's value.
+    /// The self-referencing column's value, or \[EXTENSION\] a node's or
+    /// edge's identity, which an INSERT gives it unless OVERRIDING SYSTEM
+    /// VALUE gives one (RULES.md D4179).
     reference: bool,
     /// Whether the statement inserts rows into the table, which is then
     /// insertable-into [§14.11 SR5].
     inserting: bool,
-    /// \[EXTENSION\] Whether a row inserted into a node or edge table keeps
-    /// the identity OVERRIDING SYSTEM VALUE gives it (RULES.md D4179).
-    identified: bool,
 }
 
 impl From<bool> for Drawing {
@@ -75,7 +74,7 @@ impl From<bool> for Drawing {
     /// self-referencing column's value, which no update changes [§14.15
     /// SR3].
     fn from(identity: bool) -> Drawing {
-        Drawing { identity, reference: false, inserting: false, identified: false }
+        Drawing { identity, reference: false, inserting: false }
     }
 }
 
@@ -102,7 +101,7 @@ impl Generating {
         let identity =
             desc.columns.iter().enumerate().find_map(|(at, c)| Some((at, c.data_type.clone(), Arc::new(c.identity()?.sequence.clone()))));
         let reference = if draw.reference { referencing(desc)? } else { None };
-        let native = crate::db::graphs::native::Native::of(desc, (draw.inserting, draw.identified));
+        let native = crate::db::graphs::native::Native::of(desc, (draw.inserting, !draw.reference));
         Ok(Generating { draw: identity.filter(|_| draw.identity), reference, exprs, native })
     }
 
@@ -399,8 +398,8 @@ pub(in crate::db) fn check_override(
     }
     let drawn =
         identity.is_none() || overriding == Some(Overriding::User) || matches!(source, Inserted::Source(InsertSource::DefaultValues));
-    let reference = referenced.is_none() || overriding != Some(Overriding::System);
-    Ok(Drawing { identity: drawn, reference, inserting: true, identified })
+    let reference = (referenced.is_none() || overriding != Some(Overriding::System)) && !identified;
+    Ok(Drawing { identity: drawn, reference, inserting: true })
 }
 
 /// The identity column an INSERT inserts into, its name, whether its

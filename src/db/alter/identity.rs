@@ -33,11 +33,12 @@ impl State {
         let no_identity = |name: &str| rule(format!("[ISO/IEC 9075-2:2023 §11.12 SR7] column {name} of {qn} is not an identity column"));
         match action {
             AlterColumnAction::Identity { always, options } => {
-                if always.is_none() && restart_alone(options) {
-                    if let Some(sequence) = drawn_generator(c) {
-                        *sequence = self.altered(sequence.clone(), options, (at, epochs))?;
-                        return Ok(());
-                    }
+                if always.is_none()
+                    && restart_alone(options)
+                    && let Some(sequence) = drawn_generator(c)
+                {
+                    *sequence = self.altered(sequence.clone(), options, (at, epochs))?;
+                    return Ok(());
                 }
                 let Some(Generated::Identity(identity)) = &mut c.generated else { return Err(no_identity(&c.name)) };
                 // [§11.20 SR1, GR1] the options, as §9.37 alters a generator.

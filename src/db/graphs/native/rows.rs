@@ -47,7 +47,7 @@ impl Native {
             .pseudo_column(column)
             .and_then(|at| Some((at, node, Arc::new(desc.columns.get(at)?.graph_column()?.sequence()?.clone()))))
             .filter(|_| inserting);
-        let kept = draw.as_ref().map(|(at, node, _)| (*at, *node)).filter(|_| given);
+        let kept = draw.as_ref().map(|(at, of_node, _)| (*at, *of_node)).filter(|_| given);
         let draw = draw.filter(|_| !given);
         let ends = [FROM_ID, TO_ID].iter().filter_map(|n| desc.pseudo_column(n)).collect();
         Some(Native { table: desc.name.clone(), draw, kept, ends })
