@@ -1,7 +1,10 @@
-//! \[EXTENSION\] The privileges of a script (RULES.md D4165). Each
-//! privilege granted is granted again, after the rows, by a GRANT run as
-//! its grantor [ISO/IEC 9075-2:2023 §12.2], so the copy keeps who granted
-//! what. A grantor that is a role grants it GRANTED BY CURRENT_ROLE, as
+//! \[EXTENSION\] The privileges of a script (RULES.md D4165, D4180). Each
+//! privilege granted is granted again by a GRANT run as its grantor
+//! [ISO/IEC 9075-2:2023 §12.2], so the copy keeps who granted what. It
+//! comes after the object it is on, and before every statement of the
+//! grantee's that needs it, as a view of another's table or a foreign key
+//! to it does. A grant on future objects comes after every object, so it
+//! grants nothing more than it did. A grantor that is a role grants it GRANTED BY CURRENT_ROLE, as
 //! the owner acting as that role. A grant WITH GRANT OPTION, or WITH
 //! HIERARCHY OPTION, is made so again. A grant by a grantee comes after
 //! the grants that let it grant on the object. The privileges the system
@@ -70,9 +73,58 @@ fn grants_to(on: &str, grantee: &str) -> QualifiedName {
     QualifiedName { auth: format!("GRANT ON {on}"), ident: grantee.to_owned() }
 }
 
+/// The words GRANT names an object of each space by, before its name,
+/// as `on` begins (`grants/usage.rs`).
+const OBJECT_WORDS: [(&str, Space); 11] = [
+    ("TABLE ", Space::Relation),
+    ("DOMAIN ", Space::Domain),
+    ("COLLATION ", Space::Collation),
+    ("SEQUENCE ", Space::Sequence),
+    ("SPECIFIC ROUTINE ", Space::Routine),
+    ("MODULE ", Space::Module),
+    ("PROPERTY GRAPH ", Space::Graph),
+    ("EMBEDDING MODEL ", Space::Model),
+    ("XML SCHEMA ", Space::XmlSchema),
+    ("XQUERY MODULE ", Space::XQueryModule),
+    ("TYPE ", Space::Type),
+];
+
+/// The space of the object a grant `on` it names, none for future objects.
+fn space_on(on: &str) -> Option<Space> {
+    OBJECT_WORDS.iter().find(|(word, _)| on.starts_with(word)).map(|(_, space)| *space)
+}
+
+/// The word GRANT names an object of `space` by, if it grants on one.
+fn word_of(space: Space) -> Option<&'static str> {
+    OBJECT_WORDS.iter().find(|(_, s)| *s == space).map(|(word, _)| *word)
+}
+
+/// Adds to each of `items` run by another than the owner the grants to
+/// whom it runs as, or to PUBLIC, on each object it needs, so it comes
+/// after them, as a view of another's table needs SELECT on it.
+pub(super) fn privileges_needed(items: &mut [Item]) {
+    for item in items.iter_mut() {
+        let who = match &item.acting {
+            Acting::Owner => continue,
+            Acting::User(who) | Acting::Role(who) => who.clone(),
+        };
+        let mut granted: Vec<(Space, QualifiedName)> = Vec::new();
+        for (space, name) in &item.needs {
+            let Some(word) = word_of(*space) else { continue };
+            let on = format!("{word}{}", qualified(name));
+            granted.push((Space::Other, grants_to(&on, &who)));
+            granted.push((Space::Other, grants_to(&on, PUBLIC)));
+        }
+        item.needs.extend(granted);
+    }
+}
+
+/// The grantee of a grant to every user.
+const PUBLIC: &str = "PUBLIC";
+
 /// The GRANT of `g`, of the object `object`, run as its grantor.
 fn granted(cx: &Cx<'_>, object: &QualifiedName, g: &Grant<'_>) -> Item {
-    let grantee = g.grantee.map_or_else(|| "PUBLIC".to_owned(), ident);
+    let grantee = g.grantee.map_or_else(|| PUBLIC.to_owned(), ident);
     let mut sql = format!("GRANT {} ON {} TO {grantee}", g.privileges, g.on);
     if g.hierarchy {
         sql.push_str(" WITH HIERARCHY OPTION");
@@ -84,11 +136,14 @@ fn granted(cx: &Cx<'_>, object: &QualifiedName, g: &Grant<'_>) -> Item {
     if matches!(acting, Acting::Role(_)) {
         sql.push_str(" GRANTED BY CURRENT_ROLE");
     }
-    let mut item = Item::new(Phase::After, GRANT, sql).of(object);
+    let mut item = match space_on(&g.on) {
+        Some(space) => Item::new(Phase::Before, GRANT, sql).of(object).needing(space, object),
+        None => Item::new(Phase::After, GRANT, sql).of(object),
+    };
     if let Some(to) = g.grantee {
-        item.defines.push((Space::Other, grants_to(&g.on, to)));
         item = item.needing(space_of(cx, to), &global(to));
     }
+    item.defines.push((Space::Other, grants_to(&g.on, g.grantee.unwrap_or(PUBLIC))));
     let by = (space_of(cx, g.grantor), global(g.grantor));
     item.needing(Space::Other, &grants_to(&g.on, g.grantor)).needing_all([by]).acted_by(acting)
 }

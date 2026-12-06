@@ -356,6 +356,7 @@ fn scripted(st: &Arc<State>, tx: &Txn, auth: &str, statement: &ScriptStatement) 
     graphs::add(&cx, &mut script)?;
     extended::add(&cx, &mut script)?;
     grants::add(&cx, &mut script)?;
+    grants::privileges_needed(&mut script.items);
     let items = order::ordered(script.items);
     let (rest, reads) = emitted(&cx, items, script.loads, tx)?;
     Ok((columns(), Stream::of_rows(st, rest, reads)))

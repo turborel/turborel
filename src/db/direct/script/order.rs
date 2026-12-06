@@ -7,8 +7,11 @@
 //! statements ready, the one added first comes first, so the script is
 //! the same for the same definitions.
 //!
-//! A name defined in an earlier phase, or by no statement, as one of a
-//! schema not scripted or one built in, is needed by nothing here. A
+//! A statement that needs a name a later phase defines goes to that
+//! phase, as a grant on a graph does, so no statement comes before what
+//! it needs. A name defined in an earlier phase, or by no statement, as
+//! one of a schema not scripted or one built in, is needed by nothing
+//! here. A
 //! foreign key is added by its own ALTER TABLE after the tables, so two
 //! tables that reference each other make no cycle (D4166). A cycle left,
 //! which no definition the catalog holds should make, is broken at the
@@ -21,6 +24,7 @@ use crate::catalog::QualifiedName;
 
 /// `items` in the order the script runs them.
 pub(super) fn ordered(mut items: Vec<Item>) -> Vec<Item> {
+    lifted(&mut items);
     // A stable sort keeps the order added within each phase.
     items.sort_by_key(|i| i.phase);
     let mut out = Vec::with_capacity(items.len());
@@ -34,6 +38,34 @@ pub(super) fn ordered(mut items: Vec<Item>) -> Vec<Item> {
         out.extend(sorted(group));
     }
     out
+}
+
+/// `items`, each in the latest phase of those of the statements that
+/// define a name it needs, if that is later than its own. Each round
+/// lifts what the last lifted, so a chain of needs as long as the
+/// statements are many is the longest it walks.
+fn lifted(items: &mut [Item]) {
+    for _ in 0..=items.len() {
+        let mut definer: HashMap<(Space, &QualifiedName), Phase> = HashMap::new();
+        for item in items.iter() {
+            for (space, name) in &item.defines {
+                let phase = definer.entry((*space, name)).or_insert(item.phase);
+                *phase = (*phase).max(item.phase);
+            }
+        }
+        let wanted: Vec<Phase> = items
+            .iter()
+            .map(|item| item.needs.iter().filter_map(|(s, n)| definer.get(&(*s, n)).copied()).fold(item.phase, Phase::max))
+            .collect();
+        let mut moved = false;
+        for (item, phase) in items.iter_mut().zip(wanted) {
+            moved |= phase != item.phase;
+            item.phase = phase;
+        }
+        if !moved {
+            return;
+        }
+    }
 }
 
 /// `group`, the statements of one phase, sorted by Kahn's algorithm.
@@ -119,6 +151,16 @@ mod tests {
         late.phase = Phase::After;
         let items = vec![late, table("E", &[])];
         assert_eq!(texts(items), ["E", "L"]);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D4163. A statement needing what a
+    /// later phase defines goes to that phase, after it.
+    #[test]
+    fn a_need_of_a_later_phase_lifts_its_statement() {
+        let mut late = table("L", &[]);
+        late.phase = Phase::After;
+        let items = vec![table("G", &["L"]), late, table("E", &[])];
+        assert_eq!(texts(items), ["E", "L", "G"]);
     }
 
     /// Verifies: [EXTENSION] RULES.md D4163. A cycle is broken at its
