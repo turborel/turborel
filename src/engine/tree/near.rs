@@ -99,9 +99,10 @@ impl BLinkTree {
     /// latch, or in a copy of the leaf, `near`'s or the thread's. It returns
     /// what `f` makes of it, or none if `key` is not in the tree, and `f` is
     /// then not called. The leaf remembered, the leaf noted and the descent
-    /// are tried in `get_near`'s order. `near` is left for the next read as
-    /// `get_near` leaves it, but for its bytes, which are not touched. `f`
-    /// must not use the tree nor wait.
+    /// are tried in `get_near`'s order. A read that went past the hint noted
+    /// tells the leaf that answered it (`tell_stale`, RULES.md D3870).
+    /// `near` is left for the next read as `get_near` leaves it, but for its
+    /// bytes, which are not touched. `f` must not use the tree nor wait.
     ///
     /// # Errors
     ///
@@ -114,17 +115,33 @@ impl BLinkTree {
         if let Tried::Answered(found) = self.in_leaf(key, (within, stamp), near, &mut reader)? {
             return Ok(found);
         }
-        if let Tried::Answered(found) = self.hinted(key, (within, stamp), near, &mut reader)? {
+        let (tried, stale) = self.hinted(key, (within, stamp), near, &mut reader)?;
+        if let Tried::Answered(found) = tried {
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         if let Tried::Answered(found) = self.down_copies(key, (within, stamp), near, &mut reader)? {
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         let at = &mut near.at;
         let mut path = Path { tallied: true, ..Path::default() };
         let (leaf, found) = self.descend((within, Target::Key(key)), 0, &mut path, |leaf| located(leaf, key, at, &mut reader))?;
         near.leaf = Some((leaf.0, stamp));
+        self.tell_stale(key, stale, near);
         Ok(found)
+    }
+
+    /// \[DESIGN\] (RULES.md D3870) Tells the index that gave `key`'s row
+    /// its entry, if `stale`, the hint stale or none, the leaf the read
+    /// was answered in, the one `near` was left at. That is the row's leaf,
+    /// or for a row not in the tree, as one deleted and taken out is, the
+    /// leaf that holds the key's range, so a later read of the entry learns
+    /// there is no row from one leaf with no descent.
+    fn tell_stale(&self, key: &[u8], stale: bool, near: &Near) {
+        if let (true, Some(row), Some((leaf, _))) = (stale, self.row_of(key), near.leaf) {
+            hints::found_stale(row, leaf);
+        }
     }
 
     /// \[DESIGN\] What the reader makes of `key`'s value, none if it is not
@@ -249,22 +266,30 @@ impl BLinkTree {
     /// and a noted leaf that cannot answer is a hint gone stale. Each is
     /// counted, so a regression of the hints shows (`TreeCounts`). A read
     /// with no note of its row came by no index entry and counts nothing.
-    fn hinted<R, F>(&self, key: &[u8], (within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Tried<R>>
+    /// It tells too whether the hint was stale or none, so the read tells
+    /// the entry's index the leaf that answered it (D3870).
+    fn hinted<R, F>(
+        &self,
+        key: &[u8],
+        (within, stamp): (Within<'_>, u64),
+        near: &mut Near,
+        reader: &mut Reader<F>,
+    ) -> Result<(Tried<R>, bool)>
     where
         F: FnOnce(&[u8]) -> Result<R>,
     {
-        let Some(noted) = self.row_of(key).and_then(hints::noted) else { return Ok(Tried::Elsewhere) };
+        let Some(noted) = self.row_of(key).and_then(hints::noted) else { return Ok((Tried::Elsewhere, false)) };
         if noted == hints::NO_LEAF {
             self.counters.hint_absent.add(1);
-            return Ok(Tried::Elsewhere);
+            return Ok((Tried::Elsewhere, true));
         }
         if let Some(found) = self.in_noted((key, noted), (within, stamp), near, reader)? {
-            return Ok(Tried::Answered(Some(found)));
+            return Ok((Tried::Answered(Some(found)), false));
         }
         let at = &mut near.at;
         let Some((leaf, found)) = self.at_leaf(within, (key, noted), |node| located(node, key, at, reader))? else {
             self.counters.hint_missed.add(1);
-            return Ok(Tried::Elsewhere);
+            return Ok((Tried::Elsewhere, true));
         };
         // The misses stay as they are. The leaf remembered did not answer,
         // so the reads are not side by side, and a hint that answers says
@@ -272,7 +297,7 @@ impl BLinkTree {
         // would keep trying the leaf of the last and its neighbour before
         // every hint.
         near.leaf = Some((leaf, stamp));
-        Ok(Tried::Answered(found))
+        Ok((Tried::Answered(found), leaf != noted))
     }
 
     /// \[DESIGN\] What the reader makes of `key`'s value if leaf `noted`,

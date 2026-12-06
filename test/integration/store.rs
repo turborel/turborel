@@ -2,7 +2,8 @@
 //! is a backup target, here a directory target or one that fails as a test
 //! says (`faults.rs`). The tests run a database with its files there and
 //! only its cache local, check the file system's contract and the store's
-//! fencing, and make, open and drop copies of a database as of a point.
+//! fencing, and make, open and drop copies of a database as of a point,
+//! and acknowledge commits through a local journal (`journals.rs`).
 //! They crash each step and race the sweep of versions against copies,
 //! and fence an opener another claimed the store from (`claims.rs`).
 
@@ -23,6 +24,7 @@ mod copies;
 mod crashes;
 mod faults;
 mod history;
+mod journals;
 mod races;
 mod restores;
 mod sweeps;
