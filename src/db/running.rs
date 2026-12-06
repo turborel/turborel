@@ -27,10 +27,28 @@ impl Session {
         }
     }
 
-    /// Records that its call runs no transaction any more.
+    /// Records that its call runs no transaction any more. The transaction
+    /// its call ended is then held by nothing else, as a rule, and retired,
+    /// for its next to be made in (RULES.md D3714).
     pub(super) fn ran(&self) {
         if let Some(tx) = self.running.take() {
             tx.runs_on(None);
+        }
+        if let Ok(mut inner) = self.inner.try_borrow_mut() {
+            inner.origin.settle();
+        }
+    }
+
+    /// Its transaction `ending` ended, by a commit that left it `in_doubt`
+    /// or not. One in doubt is held until the database is dropped (RULES.md
+    /// D25). Another is kept, if its call runs, to be retired once the call
+    /// holds it alone (`ran`), and else let go (RULES.md D3714).
+    pub(super) fn ended_with(&self, ending: Option<Arc<Txn>>, in_doubt: bool) {
+        let Some(tx) = ending else { return };
+        if in_doubt {
+            self.db.hold_in_doubt(tx);
+        } else if self.busy.get() {
+            self.inner.borrow_mut().origin.park(tx);
         }
     }
 

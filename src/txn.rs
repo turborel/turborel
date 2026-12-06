@@ -89,6 +89,7 @@ mod owed;
 mod pending;
 mod reading;
 mod release;
+mod reuse;
 mod row_waits;
 mod savepoints;
 mod service;
@@ -116,6 +117,7 @@ pub use modes::{LockMode, LockWait, SessionEnd};
 pub(crate) use pending::HELD_BYTES;
 use pending::{First, LogPos, Pending};
 pub use reading::{ReadMode, Reading};
+pub(crate) use reuse::Begins;
 use stop::Stops;
 pub(crate) use stop::Window;
 pub use stop::{
@@ -496,6 +498,10 @@ pub(crate) struct Txn {
     /// The latest commit not yet durable it read past its snapshot
     /// (`txn/durable.rs`), 0 for none.
     depends: AtomicU64,
+    /// Whether its end was told to every registry already, so its
+    /// session keeps it to begin again and its drop tells none
+    /// (`txn/reuse.rs`, RULES.md D3714).
+    retired: bool,
 }
 
 impl Txn {
@@ -552,22 +558,6 @@ impl Txn {
         };
         self.renew_snapshot(fresh)?;
         Ok(loads)
-    }
-
-    /// Takes a new snapshot if the transaction reads at one for each
-    /// statement and `fresh` says so. This is done as a statement begins,
-    /// and as each statement of a procedure's body does (RULES.md D454).
-    ///
-    /// # Errors
-    ///
-    /// A participant's, told of the new snapshot.
-    pub(crate) fn renew_snapshot(&self, fresh: impl FnOnce() -> bool) -> Result<()> {
-        if self.reading == Reading::Statement && self.open.load(Ordering::Acquire) && fresh() {
-            self.snapshot.store(self.origin.shared.clock.moved(self.id, self.snapshot()), Ordering::SeqCst);
-            self.stop.reads_at(self.id, self.snapshot());
-            self.tell_participants()?;
-        }
-        Ok(())
     }
 
     /// Records the thread its running call is on, or that none runs.

@@ -459,6 +459,7 @@ mod spilling;
 mod standby;
 mod statement_ends;
 mod statement_metering;
+mod statement_path;
 mod statement_plans;
 mod statement_progress;
 mod statement_statistics;

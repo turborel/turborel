@@ -105,10 +105,7 @@ impl Transactions {
                 None => SqlError::new(Code::Io, why),
             });
         }
-        if !self.holding.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        lock_builtin(&self.held).map_or(Ok(()), |held| Err(held.refusal()))
+        self.held().map_or(Ok(()), |held| Err(held.refusal()))
     }
 
     /// \[DESIGN\] Stops the database taking changes, for `e`. That is a
@@ -125,9 +122,11 @@ impl Transactions {
     }
 
     /// What holds the database's changes beside a failed sync, if anything
-    /// does (RULES.md D57).
+    /// does (RULES.md D57). Every statement asks, so while nothing holds
+    /// them it reads `holding` alone, which `hold` stores as it sets
+    /// `held`, and locks no mutex every session shares (RULES.md D3713).
     pub(crate) fn held(&self) -> Option<Held> {
-        *lock_builtin(&self.held)
+        self.holding.load(Ordering::Acquire).then(|| *lock_builtin(&self.held)).flatten()
     }
 
     /// Holds the database's changes for `held`, or, for none, takes them

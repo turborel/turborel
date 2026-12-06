@@ -39,7 +39,7 @@ use crate::storage::{StorageEngine, TableOption, TableStorage};
 use crate::sync::lock_builtin;
 use crate::system::SystemTables;
 use crate::threads::JobPolicy;
-use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
+use crate::txn::{Beginning, Begins, LockWait, Origin, Policy, Reading, TableLock, Timestamp, Transactions, TxId, Txn, UndoSpace};
 use crate::value::collation::Collation;
 use crate::value::types::TypeRegistry;
 
@@ -330,6 +330,13 @@ impl State {
         self.origin(kept).begin(beginning)
     }
 
+    /// `begin_waiting`, of the origin `kept` keeps, made in the transaction
+    /// it keeps retired, if any (RULES.md D844, D3714).
+    pub(crate) fn begin_kept(&self, beginning: Beginning, kept: &mut Begins) -> Arc<Txn> {
+        let spare = kept.spare.take();
+        self.origin(&mut kept.origin).begin_into(beginning, spare)
+    }
+
     /// \[DESIGN\] A transaction reading at `snapshot` and changing nothing,
     /// for a part of a query another member of the group asked for
     /// (RULES.md D1505, `Origin::begin_at`). It waits for locks, reads and is
@@ -538,14 +545,15 @@ impl State {
         self.storage.get(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))
     }
 
-    /// The storage of `table`, with its name as the state shares it.
+    /// The storage of `table`, with its name as the state shares it, lent,
+    /// so a reader that needs them shared only at times clones them only
+    /// then (RULES.md D3710).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the table has no storage.
-    pub(crate) fn storage_named(&self, table: &QualifiedName) -> Result<(Arc<QualifiedName>, Arc<dyn TableStorage>)> {
-        let (name, storage) = self.storage.get_key_value(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))?;
-        Ok((Arc::clone(name), Arc::clone(storage)))
+    pub(crate) fn storage_entry(&self, table: &QualifiedName) -> Result<(&Arc<QualifiedName>, &Arc<dyn TableStorage>)> {
+        self.storage.get_key_value(table).ok_or_else(|| api(format!("[DESIGN] {table} has no storage")))
     }
 
     /// The lock of `table`.
