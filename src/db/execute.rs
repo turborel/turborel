@@ -8,6 +8,7 @@ use super::area::commands::{self, Command};
 use super::dynamic::{self, Name};
 use super::integrity::Effects;
 use super::prepared::{Keeping, Plans};
+use super::rollback::spreads;
 use super::triggers::{Event, instead_for};
 use super::write::{Written, delete_rows, update_rows};
 use super::{Call, Completion, Session, StatementContext};
@@ -110,7 +111,10 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let outcome = parsed.and_then(|stmt| self.execute_targeted(&call, &stmt, params, keeping.as_ref()));
+        // [EXTENSION] A definition runs on every range of a spanning database (RULES.md D3786).
+        let outcome = parsed.and_then(|stmt| {
+            self.spreading((spreads(&stmt), sql, call.state()), || self.execute_targeted(&call, &stmt, params, keeping.as_ref()))
+        });
         // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
         // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();

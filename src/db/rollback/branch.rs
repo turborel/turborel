@@ -4,6 +4,7 @@
 //! statement does.
 
 mod coordinated;
+mod defining;
 mod handing;
 mod outcome;
 mod ranged;
@@ -12,9 +13,10 @@ mod served;
 use std::sync::Arc;
 
 use crate::db::{Database, Session, State};
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::settings::COMMIT_SYNC;
 use crate::span::PreparedBranch;
+pub(in crate::db) use defining::spreads;
 
 impl Session {
     /// \[EXTENSION\] Prepares the session's transaction as the branch `name`
@@ -26,15 +28,15 @@ impl Session {
     /// Its reserved increments are applied and its deferred constraints
     /// checked first, as for a commit. The session then holds no
     /// transaction, and its database keeps the branch, with its locks and
-    /// versions, until `Database::commit_branch` or
-    /// `Database::rollback_branch` ends it. A session with no transaction
-    /// prepares one that read and wrote nothing.
+    /// versions and the definitions it changed, until
+    /// `Database::commit_branch` publishes them with its commit or
+    /// `Database::rollback_branch` ends it (RULES.md D3780). A session with
+    /// no transaction prepares one that read and wrote nothing.
     ///
     /// # Errors
     ///
     /// As `commit`'s refusals, the transaction rolled back. SQLCODE -900
-    /// for a transaction that changed definitions, or wrote a temporary
-    /// table. SQLCODE -910 for a branch of that name prepared already, or
+    /// for a transaction that wrote a temporary table. SQLCODE -910 for a branch of that name prepared already, or
     /// if called back from a plug-in. The log's, if the prepare record
     /// cannot be written or synced, the branch then kept all the same.
     pub fn prepare_branch(&self, name: &[u8], time: u64, ranges: &[u64]) -> Result<()> {
@@ -46,30 +48,38 @@ impl Session {
     fn prepare_in(&self, st: &Arc<State>, (name, time): (&[u8], u64), ranges: &[u64]) -> Result<()> {
         let tx = self.ensure_transaction(st);
         let checked = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx)).and_then(|()| st.commit_admitted(&tx));
-        // A definition is published as its transaction commits, which a
-        // branch cannot do on every range at once, so a branch defines
-        // nothing (RULES.md D3776).
-        let defined = if self.inner.borrow().staged.is_some() {
-            Err(SqlError::new(
-                Code::Unsupported,
-                "[EXTENSION] RULES.md D3776: a branch over ranges that changed definitions is not prepared",
-            ))
-        } else {
-            Ok(())
-        };
-        if let Err(e) = checked.and(defined) {
+        // A branch kept again after a crash makes its rows again before
+        // its definitions are published, so one does not change both
+        // (RULES.md D3780).
+        let mixed = self.inner.borrow().staged.is_some() && !tx.written_tables().is_empty();
+        let checked = checked.and_then(|()| if mixed { Err(mixing()) } else { Ok(()) });
+        if let Err(e) = checked {
             // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
             self.rollback_in(st)?;
             return Err(e);
         }
+        // The definitions it changed are kept with the branch, published
+        // as it commits (RULES.md D3780).
+        let staged = self.take_staged();
         let ending = self.end_transaction();
         let Some(ended) = ending else { return Ok(()) };
         ended.set_sync_commit(st.settings.is_on(COMMIT_SYNC));
-        let prepared = st.prepare(&ended, (name, time), ranges);
+        let prepared = st.prepare((&ended, staged), (name, time), ranges);
         self.locators_ended(false);
         self.temporaries_ended(st, Some(ended.id));
         prepared
     }
+}
+
+/// Invalid transaction state: schema and data statement mixing not
+/// supported [ISO/IEC 9075-2:2023 §9.17 GR11].
+const SCHEMA_AND_DATA_MIXING: SqlState = SqlState::of_bytes(*b"25007");
+
+/// \[EXTENSION\] SQLSTATE 25007, of a transaction over ranges that
+/// changed both definitions and rows (RULES.md D3780).
+pub(in crate::db) fn mixing() -> SqlError {
+    SqlError::new(Code::Unsupported, "[EXTENSION] RULES.md D3780: a transaction over ranges changes definitions or rows, not both")
+        .with_state(SCHEMA_AND_DATA_MIXING)
 }
 
 impl Database {
@@ -77,8 +87,8 @@ impl Database {
     /// transaction committed at global timestamp `global` (RULES.md D3777).
     /// It waits for each branch before it in the global order
     /// (`txn/branches.rs`). Then it commits at a commit timestamp taken
-    /// now, its commit record naming `global`, and returns once it is
-    /// durable.
+    /// now, its commit record naming `global`, publishes the definitions
+    /// it changed (RULES.md D3780), and returns once it is durable.
     ///
     /// # Errors
     ///
@@ -86,7 +96,12 @@ impl Database {
     /// told to commit already. SQLCODE -922 if its commit record's sync
     /// failed, so it is held in doubt (RULES.md D25).
     pub fn commit_branch(&self, name: &[u8], global: u64) -> Result<()> {
-        let (tx, ended) = self.snapshot()?.commit_prepared(name, global)?;
+        let mut taken = Vec::new();
+        let (tx, ended) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
+            taken = self.published(staged, at)?;
+            Ok(())
+        })?;
+        taken.into_iter().for_each(crate::db::ddl::Dropped::discard);
         if ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt) {
             self.hold_in_doubt(tx);
         } else {

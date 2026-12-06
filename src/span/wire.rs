@@ -27,6 +27,8 @@
 //!   savepoints (11): ids (count u32, each u64)
 //!   rollback to (12): id u64
 //!   outcome (13): name bytes | the asking range u64
+//!   define (14):  text | default schema | span tags (count u32, each a
+//!                 table and its tag u64)
 //!   hand (15):    what a hand-off asks (`wire/hand.rs`)
 //! from the branch:
 //!   opened (20)
@@ -37,6 +39,7 @@
 //!   away (25):    below u64 | above u64 | the keys it holds
 //!   decided (26): u8 1 then the global timestamp u64 for committed, 2
 //!                 for rolled back, 3 for not yet decided
+//!   defined (27): below u64 | above u64
 //!   handed (28):  bytes a hand-off asked for
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
@@ -60,10 +63,12 @@
 //! range, the one its name begins with, which answers decided (RULES.md
 //! D3777).
 
+mod define;
 mod hand;
 #[cfg(test)]
 mod tests;
 
+pub use define::Define;
 pub use hand::Hand;
 
 use super::bounds::{keys, put_keys};
@@ -106,6 +111,8 @@ pub const SAVEPOINTS: u8 = 11;
 pub const ROLLBACK_TO: u8 = 12;
 /// \[EXTENSION\] OUTCOME.
 pub const OUTCOME: u8 = 13;
+/// \[EXTENSION\] DEFINE.
+pub const DEFINE: u8 = 14;
 /// \[EXTENSION\] HAND (`wire/hand.rs`, RULES.md D3789).
 pub const HAND: u8 = 15;
 /// \[EXTENSION\] OPENED.
@@ -122,6 +129,8 @@ pub const FAILED: u8 = 24;
 pub const AWAY: u8 = 25;
 /// \[EXTENSION\] DECIDED.
 pub const DECIDED: u8 = 26;
+/// \[EXTENSION\] DEFINED.
+pub const DEFINED: u8 = 27;
 /// \[EXTENSION\] HANDED (`wire/hand.rs`, RULES.md D3789).
 pub const HANDED: u8 = 28;
 
@@ -224,6 +233,8 @@ pub enum Message {
     /// Asks the decision of the transaction of this name, for a branch on
     /// this range.
     Outcome(Vec<u8>, u64),
+    /// Runs a definition on the branch (RULES.md D3786).
+    Define(Define),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -239,6 +250,8 @@ pub enum Message {
     Away(u64, u64, Interval),
     /// The decision an outcome asked.
     Decided(Decision),
+    /// A definition ran: the ranges next below and above the branch's.
+    Defined(u64, u64),
     /// What a hand-off asks (RULES.md D3789).
     Hand(Hand),
     /// What a hand-off asked for, as bytes.
@@ -284,6 +297,7 @@ impl Message {
                 out.put_u64(*range);
             }
             Message::Decided(decision) => put_decision(&mut out, decision),
+            defining @ (Message::Define(_) | Message::Defined(..)) => define::put(&mut out, defining),
             Message::Hand(asked) => hand::put_hand(&mut out, asked),
             Message::Handed(bytes) => hand::put_handed(&mut out, bytes),
             Message::Fetch(table, ids) => {
@@ -341,6 +355,7 @@ impl Message {
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
             HAND => Message::Hand(hand::hand(&mut r)?),
             HANDED => Message::Handed(r.bytes()?.to_vec()),
+            kind @ (DEFINE | DEFINED) => define::message(kind, &mut r)?,
             DECIDED => Message::Decided(decision(&mut r)?),
             FETCH => {
                 let table = table(&mut r)?;

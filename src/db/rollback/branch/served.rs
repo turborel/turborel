@@ -15,6 +15,7 @@
 //! (`outcome.rs`, RULES.md D3777). A link that opens with an outcome
 //! asked is a branch on another range asking this one, its anchor.
 
+mod defined;
 mod keyed;
 mod saved;
 
@@ -206,14 +207,14 @@ fn answered(
             let answer = session.branch_write(open, &table, &changes, named)?;
             link.send(answer.encode()).map(|()| Next::On)
         }
-        Message::Mark => session.branch_mark().map(|()| Next::On),
+        Message::Mark => session.branch_mark(named).map(|()| Next::On),
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
         Message::RollbackTo(id) => {
             session.branch_rollback_to(id, saved)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
         Message::Undo => {
-            session.branch_undo()?;
+            session.branch_undo(named)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
         Message::Prepare(seen) => {
@@ -230,6 +231,10 @@ fn answered(
             session.rollback()?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
+        Message::Define(define) => {
+            let answer = session.branch_define(&define)?;
+            link.send(answer.encode()).map(|()| Next::On)
+        }
         Message::Open(_)
         | Message::Opened
         | Message::Rows(_)
@@ -238,6 +243,7 @@ fn answered(
         | Message::Failed(_)
         | Message::Away(..)
         | Message::Outcome(..)
+        | Message::Defined(..)
         | Message::Decided(_)
         | Message::Hand(_)
         | Message::Handed(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),

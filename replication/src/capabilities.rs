@@ -314,7 +314,7 @@ pub const PART_KINDS: [Tag; 7] = [
 /// \[EXTENSION\] Every kind of a range link's messages (TBSPAN), each
 /// once, as `turborel::span::wire` writes them (RULES.md D3788). None
 /// needs a capability.
-pub const SPAN_KINDS: [Tag; 22] = [
+pub const SPAN_KINDS: [Tag; 24] = [
     base(turborel::span::wire::OPEN, "OPEN"),
     base(turborel::span::wire::SCAN, "SCAN"),
     base(turborel::span::wire::GET, "GET"),
@@ -328,6 +328,7 @@ pub const SPAN_KINDS: [Tag; 22] = [
     base(turborel::span::wire::SAVEPOINTS, "SAVEPOINTS"),
     base(turborel::span::wire::ROLLBACK_TO, "ROLLBACK TO"),
     base(turborel::span::wire::OUTCOME, "OUTCOME"),
+    base(turborel::span::wire::DEFINE, "DEFINE"),
     base(turborel::span::wire::HAND, "HAND"),
     base(turborel::span::wire::OPENED, "OPENED"),
     base(turborel::span::wire::ROWS, "ROWS"),
@@ -336,6 +337,7 @@ pub const SPAN_KINDS: [Tag; 22] = [
     base(turborel::span::wire::FAILED, "FAILED"),
     base(turborel::span::wire::AWAY, "AWAY"),
     base(turborel::span::wire::DECIDED, "DECIDED"),
+    base(turborel::span::wire::DEFINED, "DEFINED"),
     base(turborel::span::wire::HANDED, "HANDED"),
 ];
 

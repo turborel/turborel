@@ -146,7 +146,8 @@ impl Branch {
                 | Message::Prepared(_)
                 | Message::Away(..)
                 | Message::Decided(_)
-                | Message::Handed(_)) => {
+                | Message::Handed(_)
+                | Message::Defined(..)) => {
                     return Ok(Answered { rows, last });
                 }
                 other @ (Message::Open(_)
@@ -162,7 +163,8 @@ impl Branch {
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
-                | Message::Hand(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Hand(_)
+                | Message::Define(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }

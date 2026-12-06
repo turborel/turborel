@@ -44,7 +44,10 @@ client = ["dep:turborel-client"]
 server = ["client", "dep:turborel", "dep:turborel-protocol", "dep:turborel-server", "turborel-server/test-support", "dep:tokio"]
 tls = ["server", "dep:rcgen"]
 replication = ["database", "dep:turborel-replication"]
-database = ["dep:turborel", "turborel/test-hooks"]
+database = ["spans", "turborel/test-hooks"]
+# The ranges of a spanning database in one process, which the core's own
+# integration tests and sweeps use, so its dev-dependency turns them on.
+spans = ["dep:turborel"]
 
 [lints]
 workspace = true

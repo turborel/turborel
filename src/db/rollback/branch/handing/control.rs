@@ -66,7 +66,9 @@ impl Control {
                 | Message::Rows(_)
                 | Message::Prepared(_)
                 | Message::Away(..)
-                | Message::Decided(_)) => Err(lost(&format!("a hand-off was answered with {other:?}"))),
+                | Message::Decided(_)
+                | Message::Define(_)
+                | Message::Defined(..)) => Err(lost(&format!("a hand-off was answered with {other:?}"))),
             };
         }
     }

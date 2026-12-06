@@ -3,6 +3,8 @@
 
 mod branch;
 
+pub(super) use branch::spreads;
+
 use super::area::commands;
 use super::{Session, State};
 use crate::error::{Result, SqlState};

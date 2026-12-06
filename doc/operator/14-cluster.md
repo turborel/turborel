@@ -541,7 +541,11 @@ batches of up to CLUSTER.BATCH_BYTES octets and CLUSTER.BATCH_CHANGES
 changes. The default suits hosts of one data center; a link of a longer
 round trip or more bandwidth wants a batch of about nine times its
 bandwidth times its round trip. Savepoints and ROLLBACK TO reach every
-range the transaction wrote on. EXPLAIN names the reads that reach other
+range the transaction wrote on. A definition, grant, user's change or
+SET DATABASE run on one node runs on every range, and commits on every
+range with its transaction or on none. A transaction may change
+definitions or write rows on another range, not both, and is refused
+the second with SQLSTATE 25007. EXPLAIN names the reads that reach other
 ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
 its range takes its range links too, at its CLUSTER.LISTEN.
 

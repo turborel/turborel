@@ -686,11 +686,24 @@ with its piece, and runtime filters travel serialized
 before sending them (`exec/batch/spanned.rs`). A parallel part reads
 the other ranges' rows as more morsels (`exec/parallel/spanned.rs`).
 
+Every range holds the whole catalog, so a definition run on one node
+runs on every range (D3786). Once it ran here, the session sends its
+text with its default schema and the span tags its tables drew as a
+define to its transaction's branch on each other range
+(`branch/defining.rs`). It finds them from its own bounds and the
+neighbours each range answers with, so it walks the whole chain even
+where its map is thin. The branch runs it as the session ran it
+(`served/defined.rs`) and keeps the definitions staged while it is
+prepared, publishing them as it commits (D3780). A branch changes
+definitions or rows, not both, so one kept again after a crash makes no
+row its definitions would have to precede.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3772 to D3775, D3777, D3788, D3880, D3881 and D4070 in RULES.md.
+  D3772 to D3775, D3777, D3780, D3786, D3788, D3880, D3881 and D4070 in
+  RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

@@ -9,7 +9,7 @@ use std::time::Duration;
 use turborel::ast::IsolationLevel;
 use turborel::catalog::QualifiedName;
 use turborel::db::Database;
-use turborel::span::wire::{Change, Message, Open};
+use turborel::span::wire::{Change, Define, Message, Open};
 use turborel::span::{BranchLink, Ranger};
 use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
@@ -61,7 +61,9 @@ fn answer(link: &dyn BranchLink) -> Message {
 /// nodes tell. The writer of range 1 opens a branch on range 2 over TCP:
 /// it inserts and gets rows there and commits, and the rows are range 2's.
 /// A second branch prepares, answered with range 2's clock reading, which
-/// moves range 1's clock past it, and commits at its decision.
+/// moves range 1's clock past it, and commits at its decision. A third
+/// runs a definition there (RULES.md D3786), its table taking the tag
+/// given.
 #[test]
 fn a_writer_opens_branches_on_another_over_range_links() {
     let scratch = Scratch::new("range_links");
@@ -83,6 +85,7 @@ fn a_writer_opens_branches_on_another_over_range_links() {
     let ranges = Spanning::new(&one_db, 1, (&log_nodes, None), (TICK.saturating_mul(100), TICK), runtime.handle()).unwrap();
     committed(&ranges, &two_db);
     decided(&ranges, &two_db);
+    defined(&ranges, &two_db);
 
     one.stop();
     two.stop();
@@ -180,4 +183,18 @@ fn a_standby_that_takes_its_range_takes_its_range_links() {
         node.stop();
     }
     pages.stop();
+}
+
+/// A branch on range 2 makes a table with the span tag given and commits,
+/// and range 2 holds it under that tag.
+fn defined(ranges: &Spanning, two: &Database) {
+    let branch = opened(ranges, b"third");
+    let u = QualifiedName { auth: "APP".into(), ident: "U".into() };
+    let sql = "CREATE TABLE U (K INTEGER NOT NULL PRIMARY KEY)".to_owned();
+    let define = Define { sql, schema: "APP".into(), tags: vec![(u.clone(), (1_u64 << 40_u32) + 77_u64)] };
+    let answer = asked(&*branch, &Message::Define(define));
+    assert!(matches!(answer, Message::Defined(..)), "{answer:?}");
+    assert_eq!(two.span_tag(&u).unwrap(), None, "made once the branch commits");
+    assert!(matches!(asked(&*branch, &Message::Commit(0)), Message::Done(0)));
+    assert_eq!(two.span_tag(&u).unwrap(), Some((1_u64 << 40_u32) + 77_u64));
 }

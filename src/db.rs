@@ -213,6 +213,7 @@ pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_mem
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
+    ddl::{Publish, Staged},
     routines::run_unhosted,
     triggers::trigger_texts,
 };
@@ -291,7 +292,7 @@ struct SessionState {
     /// a table they read, and taken away when it ends.
     anonymous: Vec<Weak<Mutex<Option<Stream>>>>,
     /// The definitions its transaction changed, until it ends (`db/ddl.rs`).
-    staged: Option<ddl::Staged>,
+    staged: Option<Staged>,
     /// Its diagnostics area (`db/area.rs`).
     area: area::Area,
     /// Its prepared statements and SQL descriptor areas (`db/dynamic.rs`).
@@ -572,8 +573,7 @@ impl Session {
         // Whether it committed, though its definitions failed to publish.
         let committed = Cell::new(false);
         let ended = match (&ending, staged) {
-            (Some(tx), None) => st.commit_spanning(tx),
-            (Some(tx), Some(staged)) => self.db.commit_staged(tx, &staged, &committed),
+            (Some(tx), staged) => self.db.commit_staged(tx, staged, &committed),
             (None, _) => return Ok(()),
         };
         // [DESIGN] The tables it wrote are named only for the embedders,

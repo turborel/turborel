@@ -248,9 +248,11 @@ impl Database {
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
         let touched = self.undone_and_redone(&mut changes, (&analysis, keeping), &mut report)?;
-        // [EXTENSION] RULES.md D3776. The branches left prepared are noted, to be kept again.
+        // [EXTENSION] RULES.md D3776, D3780. The branches left prepared are noted, with their definitions, to be kept again.
         let open = analysis.open_branches();
-        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, open)? };
+        let defined = open.iter().filter_map(|(tx, ..)| Some((*tx, replaying.pending.remove(tx)?.into_iter().map(|(_, c)| c).collect())));
+        let defined: HashMap<TxId, Vec<Change>> = defined.collect();
+        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, open, defined)? };
         self.snapshot()?.tx.branches.leave(left);
         self.snapshot()?.tx.branches.saw(analysis.global);
         // The large objects no row names now are freed. They are those of
