@@ -8,8 +8,9 @@
 //! embeddings after commit (`db/embedding/queue.rs`) and the archive of its
 //! log (`db/backup/archive.rs`), the count of the history its store keeps
 //! (`disk/store/history.rs`), the watch of the memory limit its budgets
-//! follow (`db/settings/memory.rs`), and the look at its store's claim
-//! (`db/backup.rs`). This file also says how a program runs them, sees
+//! follow (`db/settings/memory.rs`), the look at its store's claim
+//! (`db/backup.rs`), and the flushes of its store's local journal
+//! (`db/backup/journaled.rs`). This file also says how a program runs them, sees
 //! them, and sets the policy.
 
 use std::sync::Arc;

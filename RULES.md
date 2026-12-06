@@ -33726,8 +33726,11 @@ a file made, removed or renamed is durable with it.
 
 A commit waits for the log's sync (D25), which is this. So the log is
 durable in the store before a commit is acknowledged, and in the replica
-group too when one keeps it (D57). A process that loses its local disk
-whole is recovered from the store alone.
+group too when one keeps it (D57), unless STORAGE.JOURNAL names a local
+journal, which then acknowledges the commit and the store follows within
+a flush (D3592). A process that loses its local disk whole is recovered
+from the store alone, unless that disk held the journal, which then
+opens only as `--discard-journal` gives up what it held (D3594).
 
 #### D1534. The newest opener of a space claims it, and a claimant whose manifest is taken is fenced
 
@@ -36557,8 +36560,10 @@ A reader refuses a file requiring a bit it does not know, with SQLCODE
 -916 naming the file and the lowest such bit, as it refuses a version it
 does not know, before it reads a byte wrongly. It passes over a bit of
 the optional set. A header's bits are read once its digest holds, so
-damage is told as damage, not as a later release. This release writes
-both sets as 0 and knows no bit of either. Each kind of file has its
+damage is told as damage, not as a later release. One bit is known, a
+store manifest's `STORE_JOURNALED`, required once the manifest names a
+local journal (D3592). Every other bit of each set is written as 0 and
+known by none. Each kind of file has its
 own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
 `STORE_KNOWS`), so a bit of one kind means nothing to another.
 

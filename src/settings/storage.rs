@@ -28,7 +28,7 @@ pub const STORAGE_JOURNAL_FLUSH_MS: Key = Key(115);
 pub const STORAGE_JOURNAL_BYTES: Key = Key(116);
 
 /// \[EXTENSION\] The default of STORAGE.JOURNAL_FLUSH_MS, a second
-/// (RULES.md D3592). A flush puts the chunks the period wrote and one
+/// (RULES.md D3596). A flush puts the chunks the period wrote and one
 /// manifest, so its cost to the store is a manifest's put per period, and
 /// a period with nothing to put puts none. Without the journal each commit
 /// puts a manifest, so at a commit a millisecond a second's period puts a
@@ -40,7 +40,7 @@ pub const STORAGE_JOURNAL_BYTES: Key = Key(116);
 const JOURNAL_FLUSH_MS: i128 = 1_000;
 
 /// \[EXTENSION\] The default of STORAGE.JOURNAL_BYTES, a segment of the
-/// journal's log, 64 MiB (RULES.md D3592). A flush lets go of the whole
+/// journal's log, 64 MiB (RULES.md D3596). A flush lets go of the whole
 /// segments before the point it covers, so a flush asked once the journal
 /// holds a segment past the store keeps at most two, and a claim replays
 /// at most one, read in well under a second from any local disk of 100
