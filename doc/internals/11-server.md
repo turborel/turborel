@@ -113,6 +113,13 @@ thread for each busy connection, no session waits behind another's
 statement. An idle home gives its thread back, and the homes never hold
 the threads the bounded workers need (D768).
 
+A commit waiting for the log's sync runs nothing and holds no lock, so
+its worker gives its permit up for the wait and takes it again after
+(D3830). The engine tells the thread as the wait begins and ends, and
+the thread keeps the request's hold where those calls reach it. Without
+this the commits that wait for one sync could be no more than the
+workers, and the log's groups would stop growing with the clients.
+
 The worker also reads its client's next request itself when it comes
 soon. The stream is handed to the thread, the runtime letting it go, so
 an answered request wakes only the thread that runs it (D42). Over TLS
@@ -448,7 +455,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215 and D3450 in RULES.md.
+  D3021, D3023, D3215, D3450 and D3830 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
