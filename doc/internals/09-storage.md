@@ -244,7 +244,10 @@ opened by, whatever definitions, loads or index builds came between. At
 most one side file can hold either block, because a batch commits before
 the next is sealed. A batch sealed for a checkpoint that fails before
 its image is recorded is never committed nor sealed over, so no
-checkpoint is taken until the database is opened again.
+checkpoint is taken until the database is opened again. The row store
+therefore captures after every other engine and after the plug-ins'
+directories are sealed, so a capture refused before it leaves nothing of
+its sealed.
 
 Each granule has one block of its own in a side file. Its first write
 appends the block, and every later write goes over it in place, whatever
