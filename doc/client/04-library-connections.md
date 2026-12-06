@@ -68,6 +68,7 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `tls_key_exchange` | The key exchange groups offered, by commas, in order | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | The database, of those the server serves, an `<identifier>` as SQL writes one *(extension)* | none, the server's default |
 | `role` | The role the session sets as it signs in, as SET ROLE of it would, over the user's default role *(extension)* | none, the user's default role |
+| `range` | The range of a cluster the connection is for, a number from 1; a node that does not write it sends the connection on to the node that does ([The Cluster](../operator/14-cluster.md#sending-clients-to-their-range)) *(extension)* | none |
 
 Settings come in layers, and each setting is taken from the first layer
 that has it.
@@ -88,8 +89,8 @@ let settings = Settings::resolve(&options)?;
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
 TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE, TURBOREL_TLS_ROOTS,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
-TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE, TURBOREL_DATABASE and
-TURBOREL_ROLE, each
+TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE, TURBOREL_DATABASE,
+TURBOREL_ROLE and TURBOREL_RANGE, each
 the setting of its name. A variable set but empty gives nothing. `Settings::resolve_in`
 reads the environment through a function the program gives, as a test
 does to give one of its own.
@@ -223,6 +224,11 @@ connect timeout from the first round. Each wait is twice the one before,
 and at least as long as the round took, so a single host is reached once
 its database is open. With `connect_timeout=0`, no limit, no round is
 made again.
+
+Settings that name a `range` send it as the connection opens. A node of
+a cluster that does not write the range refuses with SQLSTATE 08T03 and
+the address of the node that does, and that node is tried at once, as
+far as three times in a row, before the next host.
 
 A refusal of SQLSTATE 08T01 is not to be retried, as when the node's
 operator holds the database REFUSED
@@ -577,10 +583,15 @@ each range's tables if they are not there.
 ```rust
 use std::sync::Arc;
 use std::time::Duration;
-use turborel_client::connection::{self, Trust};
-use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::connection::Trust;
+use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT, in_the_clear};
+use turborel_client::target::connect_to;
 
-let connect: Connect = Arc::new(|range| connection::connect(format!("compute{range}:7422"), "ann", &mut Trust));
+let reach = in_the_clear();
+let connect: Connect = Arc::new(move |range| {
+    let (targets, _) = reach(&format!("compute{range}:7422"))?;
+    connect_to(&targets[0], "ann", &mut Trust)
+});
 let route: Route = Arc::new(|key: &str| if key < "m" { 1 } else { 2 });
 let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
 ranges.prepare_ranges(&[1, 2])?;
@@ -603,6 +614,58 @@ commit's first phase alone. A transaction prepared and then dropped
 blocks the keys it wrote until a reader meets one past its deadline and
 aborts it. Each client is given its own number, so no two take the same
 timestamp.
+
+`ranges::through` makes a `Connect` that reaches each range's writer
+through any of the compute nodes it is told, each node reached as a
+`Reach` says and the user proved by a mechanism a `Proof` makes.
+`ranges::secured` reaches every node over TLS of a configuration, each
+verified for the host its address names, and `ranges::in_the_clear`
+over plain TCP, where no password is proved. It names the range as it
+connects, and a node that does not write the range refuses with SQLSTATE
+08T03 and the writer's address, which is connected to next. The writer
+found for each range is asked first the next time. A `range` setting
+does the same for a connection of settings.
+
+A range given bounds by `bound` holds every key, and the client then
+learns from the ranges where each key is, whatever its `Route` says.
+`split` moves the keys of a range from a key up to an empty range, and
+`merge` moves every key of a range into the range below it. Both run
+while transactions run, each key held by one range at every moment, and
+either, cut off by a failure, is finished by running it again. A
+transaction that read keys a move changed fails with
+`RangeError::Conflict` and is run again. `bounds` tells what a range
+holds.
+
+```rust
+use std::sync::Arc;
+use std::time::Duration;
+use turborel_client::connection::Mechanism;
+use turborel_client::ranges::{Proof, Ranges, Route, SCHEMA_DEFAULT, secured, through};
+use turborel_client::scram::Scram;
+use turborel_client::settings::{TlsFiles, TlsMode};
+
+let files = TlsFiles { roots: Some("ca.pem".into()), ..TlsFiles::default() };
+let config = turborel_client::tls::modes::config(TlsMode::VerifyFull, &files)?.ok_or("TLS that verifies")?;
+let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new("ann's")) });
+let connect = through(vec!["compute1:7422".to_owned()], "ann", (secured(config, None), proof));
+let route: Route = Arc::new(|_: &str| 1);
+let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
+ranges.prepare_ranges(&[1, 2, 3])?;
+ranges.bound(1)?;
+ranges.split(1, "m", 2)?;
+ranges.split(2, "t", 3)?;
+ranges.merge(2, 3)?;
+```
+
+A split fails with SQLCODE -910 if the source does not hold keys on
+both sides of the key, or the target holds rows or keeps bounds of
+another move, and a merge if the two ranges are not next to each other,
+the first below. A range merged away sends every step to the range it
+merged into and is never split into again. Every client of ranges that
+keep bounds must be of a release that reads them, and a range of a
+cluster that keeps bounds refuses one of an earlier release with
+SQLSTATE 08T04. `turborel range` runs these calls from the command line
+([Ranges](02-turborel-commands.md#ranges)).
 
 ## See also
 

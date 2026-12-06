@@ -305,3 +305,20 @@ fn channel_binding_is_required_over_verified_tls_unless_named() {
         assert_eq!(named.binding_for((false, false)), binding, "{word} named, unbound");
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D3610, D202. The setting `range` names
+/// the range of a cluster the session is of, from a URI's query, the
+/// program or TURBOREL_RANGE, the program's over the environment's; none
+/// named is none, and one that is no whole number from 1 is refused with
+/// SQLSTATE 08001.
+#[test]
+fn the_setting_range_names_the_range_of_a_cluster() {
+    let resolved = |uri: &str, variables: &[(&str, &str)]| Settings::resolve_in(&Options::from_uri(uri).unwrap(), environment(variables));
+    assert_eq!(resolved("turborel://ann@h/?range=2", &[]).unwrap().range, Some(2));
+    assert_eq!(resolved("turborel://ann@h", &[("TURBOREL_RANGE", "3")]).unwrap().range, Some(3));
+    assert_eq!(resolved("turborel://ann@h?range=2", &[("TURBOREL_RANGE", "3")]).unwrap().range, Some(2), "the URI's first");
+    assert_eq!(resolved("turborel://ann@h", &[]).unwrap().range, None);
+    for wrong in ["0", "x", "-1"] {
+        assert_eq!(resolved(&format!("turborel://ann@h?range={wrong}"), &[]).unwrap_err().sqlstate, "08001", "{wrong}");
+    }
+}

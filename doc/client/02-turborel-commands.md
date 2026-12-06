@@ -578,6 +578,30 @@ in place are taken again when `turboreld` is sent SIGHUP
 ([Signals](../operator/02-turboreld.md#signals)).
 [The turborel Command](01-turborel.md#exit-status) gives its exit status.
 
+## Ranges
+
+`turborel range COMMAND` moves the keys of a cluster's ranges between
+them, with the calls of the ranges client
+([Library Connections](04-library-connections.md)). The connection
+options name any node of the cluster, and each range is reached at the
+node that writes it, over TLS and proved by the password or certificate
+given, as any session is, each node verified for its own host.
+`--schema NAME` names the schema of the ranges'
+tables, RANGES unless given. *(extension)*
+
+| Command | Does |
+|---|---|
+| `bounds RANGE...` | the bounds each range keeps, its state, its lowest key, the key past its last and the ranges next to it |
+| `bound RANGE` | gives the range, keeping no bounds, every key |
+| `split SOURCE KEY TARGET` | moves the keys SOURCE holds from KEY up to TARGET, which holds nothing |
+| `merge LEFT RIGHT` | moves every key RIGHT holds to LEFT, the range next below it |
+
+After a move, the bounds of the ranges it moved keys between are
+written, one line each. A split or a merge cut off is finished by
+running it again.
+[Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)
+shows a run.
+
 ## See also
 
 - [The turborel Command](01-turborel.md), for the command line, importing and the exit status.

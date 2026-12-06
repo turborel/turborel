@@ -40,7 +40,12 @@ fn presenting(authority: &Pki, name: &str, ranges: &[u64]) -> Database {
 
 /// Log node `me` of `nodes` on `runtime`, kept under `scratch`, its links
 /// secured by `db`'s certificate.
-fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>), db: Database) -> (LogNode, Database) {
+pub(super) fn log_node(
+    scratch: &Scratch,
+    runtime: &Runtime,
+    (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
+    db: Database,
+) -> (LogNode, Database) {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
     let config = LogConfig {
