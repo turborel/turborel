@@ -280,6 +280,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
 05-catalog	decision	D39	3f7a3ce993de1b04	
 05-catalog	decision	D41	bdc5b861300a643d	
+05-catalog	decision	D4104	1a648afc9b3f2222	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -287,7 +288,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	decision	D4104	1a648afc9b3f2222	
 05-catalog	item	src/catalog.rs#Catalog::duplicate	973404907e0abc1c	
 05-catalog	item	src/catalog.rs#IndexDesc	513cf7b24b7eb935	
 05-catalog	item	src/catalog.rs#TableDesc	1ebcae36af7bec0b	
@@ -797,6 +797,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
+11-server	decision	D4103	6ea3dde1601c9431	
+11-server	decision	D4104	1a648afc9b3f2222	
+11-server	decision	D4105	a739464068c95f18	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
@@ -806,9 +809,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D55	1f02fdd3cdc4d082	
 11-server	decision	D767	1a6ebdfa1c70b9a4	
 11-server	decision	D768	49e39d712d04bc2c	
-11-server	decision	D4103	6ea3dde1601c9431	
-11-server	decision	D4104	1a648afc9b3f2222	
-11-server	decision	D4105	a739464068c95f18	
 11-server	item	server/src/auth.rs#Authenticator	5218388cf9f3ec0a	
 11-server	item	server/src/databases.rs#Opener	d7702d0b19bba38b	
 11-server	item	server/src/server.rs#Protocol	d55c0004bbf7e567	
