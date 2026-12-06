@@ -1318,6 +1318,11 @@ as the core of its verification approach (§8).
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
 | D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
+| D3592 | A local journal acknowledges a store's commits once synced, and each manifest put while it runs requires the journal's feature and names the point it covers |
+| D3593 | An opener of a space whose newest manifest names a journal it has not is refused with SQLSTATE TBS02 before it claims the space |
+| D3594 | A journal is given up only by its id, before the database opens, which then opens at the newest manifest and tells `journal_discarded` |
+| D3595 | A journal's directory is locked by its opener, a close ends the journal with a manifest naming none, and a flush finds a lost claim |
+| D3596 | STORAGE.JOURNAL_FLUSH_MS defaults to a second and STORAGE.JOURNAL_BYTES to a segment of the journal's log, by their derivations |
 | D3600 | A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log |
 | D3601 | A group may be made with its log beginning at a base, as though every record through it were delivered and let go |
 | D3602 | A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept |
@@ -33750,8 +33755,11 @@ a file made, removed or renamed is durable with it.
 
 A commit waits for the log's sync (D25), which is this. So the log is
 durable in the store before a commit is acknowledged, and in the replica
-group too when one keeps it (D57). A process that loses its local disk
-whole is recovered from the store alone.
+group too when one keeps it (D57), unless STORAGE.JOURNAL names a local
+journal, which then acknowledges the commit and the store follows within
+a flush (D3592). A process that loses its local disk whole is recovered
+from the store alone, unless that disk held the journal, which then
+opens only as `--discard-journal` gives up what it held (D3594).
 
 #### D1534. The newest opener of a space claims it, and a claimant whose manifest is taken is fenced
 
@@ -36581,8 +36589,10 @@ A reader refuses a file requiring a bit it does not know, with SQLCODE
 -916 naming the file and the lowest such bit, as it refuses a version it
 does not know, before it reads a byte wrongly. It passes over a bit of
 the optional set. A header's bits are read once its digest holds, so
-damage is told as damage, not as a later release. This release writes
-both sets as 0 and knows no bit of either. Each kind of file has its
+damage is told as damage, not as a later release. One bit is known, a
+store manifest's `STORE_JOURNALED`, required once the manifest names a
+local journal (D3592). Every other bit of each set is written as 0 and
+known by none. Each kind of file has its
 own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
 `STORE_KNOWS`), so a bit of one kind means nothing to another.
 
@@ -41572,6 +41582,113 @@ object of the store's layout, which an opener of before ignores, so the
 format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
 STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
 the program restores into a store too.
+
+#### D3592. A local journal acknowledges a store's commits once synced, and each manifest put while it runs requires the journal's feature and names the point it covers
+
+A database on a store acknowledged a commit once the store held it, its
+chunks and the next manifest put (D1531, D1533). A put of an object
+store takes tens of milliseconds, far longer than a local sync, and each
+commit paid it. Now STORAGE.JOURNAL, read as the database opens, names
+a local directory where each space of the store keeps a journal, a file
+log of the core (`log/file.rs`) in a directory named by the XXH3-64 of
+the space's name, beside the journal's id, a random UUID, and a lock. A
+sync of a file appends the space's names, if they changed since they
+were last appended, and the file's chunks written since its last
+record, its size and the least size it was cut to, under the file's
+syncing turn, so no put moves the chunks meanwhile. It then syncs the
+journal and returns. The sync of a directory appends the names alone.
+The job `turborel-journal` flushes the space each
+STORAGE.JOURNAL_FLUSH_MS, and at once once the journal holds
+STORAGE.JOURNAL_BYTES past the point the store covers. A flush takes
+the journal's end, settles each file changed as a sync without a
+journal does but for the manifest, puts one manifest, and lets go of
+the journal's segments before that end. A record appended after the end
+is replayed, and one before it holds what the files held then, which
+the settling found. So the manifest and the journal after it hold every
+commit acknowledged. STORAGE.JOURNAL names a path of the node, so it is
+the owner's alone to see, as D3520 keeps STORAGE.STORE.
+
+Each manifest put while the journal runs requires the store's feature
+`STORE_JOURNALED`, the first of the store's frame's feature bits, and
+names the journal's id and the point it covers. A release that does not
+know the bit refuses the manifest as written by a newer one, rather than
+open the space without the commits the journal holds. A manifest naming
+no journal sets no bit and is as before, so the format changes in place
+and only a journaled store is refused to an older release. The claim
+of a space takes the journal its newest manifest names, replays its
+records from the point covered, the names first as appended and each
+file's cut, chunks and size as written, and flushes at once. The tests
+`a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush`
+and `a_crash_at_each_change_of_a_flush_is_replayed` hold it.
+
+#### D3593. An opener of a space whose newest manifest names a journal it has not is refused with SQLSTATE TBS02 before it claims the space
+
+An opener without the journal a space's newest manifest names, its
+STORAGE.JOURNAL empty or naming another directory, would open the space
+without the commits the journal acknowledged since that manifest. So the
+claim takes the journal before it puts the claim's manifest, and refuses
+an opener without it with SQLCODE -915 and SQLSTATE TBS02, a state of
+Turborel's class beside TBS01 (D3541), whose message names the journal's
+id, its setting and the command that gives it up. Nothing is changed, so
+the opener holding the journal opens the space after. A journal whose
+id no newest manifest names was ended or given up, and is cleared as
+the space is claimed and a new one made. The test
+`a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush`
+holds it.
+
+#### D3594. A journal is given up only by its id, before the database opens, which then opens at the newest manifest and tells `journal_discarded`
+
+A journal lost with its disk would leave its space refused for good. So
+`Database::discard_journal`, called before the database opens, and
+`turboreld --dir PATH --discard-journal ID`, which calls it, give a
+journal up by the id the refusal names. The claim then takes the space
+as its newest manifest holds it, without the commits the journal
+acknowledged since, and the database tells `journal_discarded`, a
+warning, with the id, once as it opens. A journal of another id gives
+up nothing, and the opener is refused still. Nothing gives a journal up
+of itself, so commits acknowledged are lost only when the operator names
+them. The tests `a_journal_given_up_opens_the_store_at_its_last_manifest`
+and `the_program_gives_a_journal_up_by_its_id` hold it.
+
+#### D3595. A journal's directory is locked by its opener, a close ends the journal with a manifest naming none, and a flush finds a lost claim
+
+A commit acknowledged by the journal puts nothing, so it no longer finds
+a newer opener's claim as a commit did (D3541). The claims stay safe
+for three reasons. The journal's directory is locked by its opener, so
+a second opener in another process with the same directory is refused,
+and one with another directory is refused for want of the journal
+(D3593). Neither puts a manifest, so neither fences the first, which
+serves on. A lock of the system is the process's own, so an opener in
+the same process with the same directory takes the journal over from
+the first, fencing it, as the newest claimant of a space takes it
+(D1534), and replays what the first acknowledged. An opener that
+gives the journal up claims the space, and the first finds the claim
+taken at its next flush, whose manifest's put fails, or at its look
+each STORAGE.FENCE_CHECK_MS (D3540), and from then on refuses every
+statement with TBS01, and a sync is refused once the space is fenced.
+What it acknowledged meanwhile is lost with the journal given up, which
+is why a journal is given up only by name. A close settles every file,
+puts a manifest naming no journal and removes the journal, so the space
+then opens anywhere, as without one. The tests
+`two_openers_with_journals_are_fenced` and
+`a_newer_opener_here_takes_the_journal_over` hold it.
+
+#### D3596. STORAGE.JOURNAL_FLUSH_MS defaults to a second and STORAGE.JOURNAL_BYTES to a segment of the journal's log, by their derivations
+
+STORAGE.JOURNAL_FLUSH_MS defaults to a second. A flush costs the store
+one manifest's put a period, and none in a period of no write. Without
+the journal each commit puts a manifest, so at a commit a millisecond a
+second's period puts a thousandth of them. The period also bounds the
+store's lag behind what was acknowledged, and so what a claim replays,
+to a second of writes, the bound STORAGE.FENCE_CHECK_MS gives a fenced
+opener's reads. A longer period saves at most one put a period, a
+shrinking share of the chunks' puts, while the lag grows with it.
+STORAGE.JOURNAL_BYTES defaults to 64 MiB, a segment of the journal's
+log, its default. A flush lets go of whole segments before the point it
+covers, so a flush asked at a segment past the store keeps at most two
+and a claim replays at most one, read in well under a second from a
+local disk of 100 MB/s or more. A smaller bound lets go of no segment
+sooner. The test `the_journals_defaults_are_derived` holds it.
 
 #### D3600. A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log
 

@@ -218,6 +218,42 @@ pub trait Versions: Send + Sync {
     fn confirm_claim(&self, _dir: &Path) -> Result<bool> {
         Ok(true)
     }
+    /// \[EXTENSION\] Whether a local journal acknowledges the commits of
+    /// `dir`'s space (RULES.md D3592). The default has no journal.
+    fn journaling(&self, _dir: &Path) -> bool {
+        false
+    }
+    /// \[EXTENSION\] Puts what `dir`'s journal holds that the store does
+    /// not, and a manifest covering it, as the job `turborel-journal` does
+    /// each STORAGE.JOURNAL_FLUSH_MS (RULES.md D3592). The default has none
+    /// to put.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if it is fenced, or the store cannot be written.
+    fn flush_journal(&self, _dir: &Path) -> Result<()> {
+        Ok(())
+    }
+    /// \[EXTENSION\] Ends `dir`'s journal as its database closes: all it
+    /// holds is put, with a manifest naming no journal, and it is removed
+    /// (RULES.md D3595). The default has none to end.
+    ///
+    /// # Errors
+    ///
+    /// As `flush_journal`; SQLCODE -915 if it cannot be removed.
+    fn end_journal(&self, _dir: &Path) -> Result<()> {
+        Ok(())
+    }
+    /// \[EXTENSION\] Has `wake` asked for a flush once a journal holds
+    /// STORAGE.JOURNAL_BYTES past what the store holds (RULES.md D3592).
+    fn wake_journal(&self, _wake: super::Wake) {}
+    /// \[EXTENSION\] Makes STORAGE.JOURNAL_BYTES `bytes` (RULES.md D3592).
+    fn journal_bytes(&self, _bytes: u64) {}
+    /// \[EXTENSION\] The id of the journal the claim of `dir`'s space gave
+    /// up, once, if it gave one up (RULES.md D3594).
+    fn discarded(&self, _dir: &Path) -> Option<String> {
+        None
+    }
     /// \[EXTENSION\] Makes the space of `dir` ready for a restore into it
     /// (RULES.md D3591). A space a restore or a removal left cut short is
     /// removed, and the space is marked, so no other opener takes it until
@@ -444,6 +480,35 @@ impl Versions for StoreFileSystem {
         space.confirm(&self.shared)
     }
 
+    fn journaling(&self, dir: &Path) -> bool {
+        self.locked_space(dir).is_ok_and(|space| space.journaled().unwrap_or(false))
+    }
+
+    fn flush_journal(&self, dir: &Path) -> Result<()> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        space.flush(&self.shared)
+    }
+
+    fn end_journal(&self, dir: &Path) -> Result<()> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        space.end_journal(&self.shared)
+    }
+
+    fn wake_journal(&self, wake: super::Wake) {
+        // A poisoned lock is a panic elsewhere, which reports itself.
+        if let Ok(mut held) = self.shared.wake.lock() {
+            *held = Some(wake);
+        }
+    }
+
+    fn journal_bytes(&self, bytes: u64) {
+        self.shared.journal_bound.store(bytes, std::sync::atomic::Ordering::Release);
+    }
+
+    fn discarded(&self, dir: &Path) -> Option<String> {
+        self.shared.discarded.lock().ok()?.remove(dir)
+    }
+
     fn begin_restore(&self, dir: &Path) -> Result<()> {
         self.mark_restore(dir)
     }
@@ -471,7 +536,16 @@ fn first_manifest(parent: Manifest) -> Manifest {
     // first opening records what the copy is.
     let member = Path::new(crate::db::MEMBER_FILE);
     let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log) && p.as_path() != member).collect();
-    Manifest { seq: FIRST_SEQ, epoch: 1, next_file: parent.next_file, dirs: parent.dirs, files, pins: Vec::new(), kept: Vec::new() }
+    Manifest {
+        seq: FIRST_SEQ,
+        epoch: 1,
+        next_file: parent.next_file,
+        dirs: parent.dirs,
+        files,
+        pins: Vec::new(),
+        kept: Vec::new(),
+        journal: None,
+    }
 }
 
 /// Keeps what `kept` says should stay, of `checkpointed`: the newest, those

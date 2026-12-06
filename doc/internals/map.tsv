@@ -37,10 +37,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
-01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
+01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
-02-invariants	decision	D1640	d3a8b10576fe9764	
+02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
 02-invariants	decision	D19	e3562c4d5bfc3b70	
 02-invariants	decision	D220	79999babea857988	
@@ -559,7 +559,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	b87cd81c8705600b	
+08-log	tree	src/db/backup	a86e01f43d4dfba2	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes, which chapter 9 describes, and the log, its archive and its backups are as they were
 08-log	tree	src/db/checkpoint	49f0484458448a4c	
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
@@ -576,7 +576,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1530	e7b40a01de25992d	
 09-storage	decision	D1531	d1be68f74f3aa361	
 09-storage	decision	D1532	c9c1351fb6de232a	
-09-storage	decision	D1533	4c8acbbb958ac249	
+09-storage	decision	D1533	82a41e6e725371d9	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1534	17861ffae3e245b2	
 09-storage	decision	D1535	9df4b2618a8795e5	
 09-storage	decision	D1536	ca673d53b2089323	
@@ -586,7 +586,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1628	c248b00672d10a21	
 09-storage	decision	D1630	5c19cd9546d1d398	
 09-storage	decision	D1631	5d7a6eadfb8acf4e	
-09-storage	decision	D1640	d3a8b10576fe9764	
+09-storage	decision	D1640	380352dcafd3a842	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1641	4a45e2070aacbf47	
 09-storage	decision	D1642	4adea9197757045f	
 09-storage	decision	D1645	6789f7bbab3c59d1	
@@ -617,6 +617,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
+09-storage	decision	D3592	e33eb7351c4bf550	D3592 adds that STORAGE.JOURNAL is the owner alone to see, and src/settings with it, which the chapter does not describe, and what it says of the journal stays true
+09-storage	decision	D3593	c1d5ce43579b3b05	
+09-storage	decision	D3594	564e9741fc11001b	
+09-storage	decision	D3595	608ceb9f4be688f6	
+09-storage	decision	D3596	47880a2116708e9b	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	d67f9308111e65e2	
