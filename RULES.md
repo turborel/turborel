@@ -47797,6 +47797,20 @@ cost model's constants by queries run on the system it prices, as Du,
 Krishnamurthy and Shan calibrated each system under a federated
 optimizer ("Query Optimization in a Heterogeneous DBMS", VLDB 1992).
 
+Two systems were measured, one of a processor with 2 MiB of second level
+cache a core and 36 MiB of third, the other of 256 KiB and 16 MiB. A
+fetch of one column cost 2.37 times `ROW_FETCH_HELD` on the first and
+4.01 times on the second, and of four columns 5.51 and 7.79 times. The
+cost of each column more agrees within a fifth between them, and the
+cost of finding the row's group and place differs about twice. The
+table fetched from is many times the caches of either, so a term for
+the share of a table a cache holds prices the two alike and does not
+explain the difference, which is the speed of each processor at the
+search and the misses it can overlap. So the constants are the line
+through the geometric means of the two at one and four columns, which
+prices each system within a third of what it took, where the choices
+D3988 corrects turned on errors of several times.
+
 #### D3989. An index join whose probes a worker makes alone is a step of its left's pipeline, so the operators over it run on the part's threads
 
 D3985 divided an index join's probes by the speedup of the threads of

@@ -123,9 +123,10 @@ const FROZEN_COLUMNS: f64 = 0.75;
 /// its own on a page of its own (RULES.md D1091, D1097). The two make the
 /// line through one and four columns fetched by scattered row ids of a
 /// table of many groups, against a scan of its four columns on the same
-/// thread, as the scan is priced (RULES.md D3988).
-const FROZEN_FETCH: f64 = 2.75;
-const FROZEN_FETCH_COLUMN: f64 = 1.26;
+/// thread, as the scan is priced, taken between the two systems measured
+/// (RULES.md D3988).
+const FROZEN_FETCH: f64 = 1.93;
+const FROZEN_FETCH_COLUMN: f64 = 1.16;
 
 /// A frozen page's context for its encodings. It is the page's number with
 /// the high bit set, so it is apart from the row ids that are the contexts
