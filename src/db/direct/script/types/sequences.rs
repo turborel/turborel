@@ -27,7 +27,8 @@ use crate::error::Result;
 /// SQLCODE -910 if a thread panicked holding the counters.
 pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     for seq in cx.st.catalog.sequences() {
-        if !cx.holds(&seq.name.auth) {
+        // A GQL graph's generator is made by its CREATE GRAPH.
+        if !cx.holds(&seq.name.auth) || super::super::graphs::made_by_graph(cx, &seq.name) {
             continue;
         }
         let base = cx.st.sequences.base(seq)?;

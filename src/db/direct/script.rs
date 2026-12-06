@@ -352,7 +352,7 @@ fn scripted(st: &Arc<State>, tx: &Txn, auth: &str, statement: &ScriptStatement) 
     types::add(&cx, &mut script)?;
     tables::add(&cx, &mut script)?;
     texts::add(&cx, &mut script)?;
-    indexes::add(&cx, &mut script)?;
+    indexes::add(&cx, &mut script);
     graphs::add(&cx, &mut script)?;
     extended::add(&cx, &mut script)?;
     grants::add(&cx, &mut script)?;

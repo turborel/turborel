@@ -21,7 +21,6 @@ use super::{Cx, Item, Phase, Script, Space, global, ident, qualified};
 use crate::catalog::{DERIVED_SEPARATOR, EXPRESSION_PART, IndexDesc, QualifiedName, TableDesc};
 use crate::db::graphs::native::is_pseudo_index;
 use crate::db::model_named;
-use crate::error::Result;
 use crate::index::vector::hybrid::{CHUNKS_SUFFIX, MODEL_OPTION, STATE_OPTION, VECTORS_SUFFIX, embeds};
 use crate::value::Value;
 
@@ -125,11 +124,7 @@ fn item(cx: &Cx<'_>, (name, table): (&str, &TableDesc), parts: &[String], (metho
 }
 
 /// Adds the statements of the indexes of the schemas scripted to `script`.
-///
-/// # Errors
-///
-/// None. Every index is read from the catalog.
-pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
+pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
     let (mut implicit, chunks) = kept_beside(cx);
     implicit.extend(made_by_graphs(cx));
     for table in cx.st.catalog.tables() {
@@ -154,7 +149,6 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
         }
         templates(cx, (table, &names), script);
     }
-    Ok(())
 }
 
 /// Adds the statements of the index templates of `table`, of columns
