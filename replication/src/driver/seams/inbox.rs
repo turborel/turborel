@@ -128,7 +128,7 @@ impl Inbox {
     /// # Errors
     ///
     /// SQLCODE -918 if the budget is already past its limit.
-    pub fn count_in(&self, budget: Arc<MemoryBudget>) -> Result<()> {
+    pub fn count_in(&self, budget: &Arc<MemoryBudget>) -> Result<()> {
         let reservation = budget.reserve(0, INBOX_RESERVATION)?;
         let mut arrivals = self.locked();
         arrivals.counted = Some(reservation);

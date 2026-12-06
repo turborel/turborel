@@ -411,7 +411,7 @@ impl Prepared {
         // database's budget (RULES.md D3305, D3308).
         let budget = db.memory_budget()?;
         driver.count_in(&budget)?;
-        inbox.count_in(budget)?;
+        inbox.count_in(&budget)?;
         // An owner recovery staged notes the owner's verifier the member
         // held as it stopped, before it catches up (RULES.md D3560).
         owner::note(db, (&db.file_system()?, &self.dir.0))?;

@@ -20,7 +20,7 @@ fn counted(most: usize) -> (Inbox, Arc<MemoryBudget>) {
     let budget = MemoryBudget::new(1 << 20);
     let inbox = Inbox::default();
     inbox.bound_to(most);
-    inbox.count_in(Arc::clone(&budget)).unwrap();
+    inbox.count_in(&budget).unwrap();
     (inbox, budget)
 }
 
@@ -81,7 +81,7 @@ fn an_inbox_counted_late_counts_what_it_holds() {
     inbox.push(ReplicaId(2), frame(tags::COMMIT, 8));
     assert_eq!(inbox.bytes(), 16, "none replaced before a bound");
     let budget = MemoryBudget::new(1 << 20);
-    inbox.count_in(Arc::clone(&budget)).unwrap();
+    inbox.count_in(&budget).unwrap();
     assert_eq!(listed(&budget), 16);
     inbox.bound_to(10);
     inbox.push(ReplicaId(2), frame(tags::COMMIT, 8));
