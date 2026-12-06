@@ -363,7 +363,10 @@ async fn authenticate(
 fn charge(services: &Services, db: &Database) -> Result<Reservation> {
     db.memory_budget()?.reserve(CONNECTION_BYTES, CONNECTION_CHARGE).map_err(|e| {
         services.over_memory(db);
-        rejected(format!("[DESIGN] RULES.md D3910: the server has as many connections as its memory holds; {}", e.msg.trim_start_matches("[DESIGN] ")))
+        rejected(format!(
+            "[DESIGN] RULES.md D3910: the server has as many connections as its memory holds; {}",
+            e.msg.trim_start_matches("[DESIGN] ")
+        ))
     })
 }
 

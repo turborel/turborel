@@ -72,18 +72,19 @@ fn connections_past_the_limit_are_refused() {
     drop((again, more));
 }
 
-/// Verifies: [DESIGN] RULES.md D3703. A server following a soft limit of
-/// 88 descriptors sizes FILES.MAX_OPEN's default of what the connections
-/// and threads leave, here the least, sixteen. It takes the one
-/// connection the descriptors have room for beside those files, its one
-/// worker, its four logins and the reserve, and refuses the next (SQLSTATE
+/// Verifies: [DESIGN] RULES.md D3703, D3708. A server following the least
+/// soft limit SERVER.OPEN_FILES_LIMIT takes, 82 descriptors, sizes
+/// FILES.MAX_OPEN's default of what the connections and threads leave,
+/// here the least, sixteen. It takes the one connection the descriptors
+/// have room for beside those files and the reserve, its threads reading
+/// their clocks with no file (D3709), and refuses the next (SQLSTATE
 /// 08004), saying why, though SERVER.MAX_CONNECTIONS allows a hundred.
 /// FILES.MAX_OPEN set lower makes room for another.
 #[test]
 fn connections_past_the_descriptors_room_are_refused() {
     let db = Database::new();
     let server = start(&db, &[(WORKERS, 1), (MAX_LOGINS, 4)]);
-    server.databases.follow_descriptors(88).unwrap();
+    server.databases.follow_descriptors(turborel_server::descriptors::LEAST_LIMIT).unwrap();
     assert_eq!(db.setting("FILES.MAX_OPEN").unwrap().to_string(), "16");
     let first = server.connect("X");
     let refused = connection::connect(server.address, "X", &mut Trust).err().unwrap();
