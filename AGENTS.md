@@ -62,6 +62,7 @@ Project automation is Rust in `xtask/`, never shell scripts (D7, R-TOOL-1).
 | `simd/` | `turborel-simd` | kernels on vector instructions, chosen at run time |
 | `replication/` | `turborel-replication` | Viewstamped Replication and its extension points, std only |
 | `jemalloc/` | `turborel-jemalloc` | the server program's default allocator, over jemalloc's vendored C |
+| `os/` | `turborel-os` | the server's calls of the system the standard library does not make, its limit of open files and its threads' CPU clocks |
 | `icon/` | `turborel-icon` | the programs' icons, which their build scripts link into them on Windows |
 | `support/` | `turborel-test-support` | fixtures the crates' tests share |
 | `xtask/` | `xtask` | the project's checks and tools |
@@ -128,8 +129,8 @@ its submodules in `foo/`.
 the full list.
 
 - No `unsafe` (R-SAFE-1), except in `simd/`, where each block follows a
-  feature check, and in `jemalloc/`, where each block is one call of
-  jemalloc.
+  feature check, in `jemalloc/`, where each block is one call of
+  jemalloc, and in `os/`, where each block is one call of the C library.
 - No panics in production code. That covers `unwrap`, `expect`, `panic!`,
   `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing and
   `process::exit` (R-ERR-1).

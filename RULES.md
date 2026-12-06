@@ -1465,8 +1465,10 @@ as the core of its verification approach (§8).
 | D3700 | The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY |
 | D3701 | Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves |
 | D3702 | A server's I/O threads follow the processors it may run on as it starts, within its quota, and SERVER.WORKERS is eight for each |
-| D3703 | A server sizes FILES.MAX_OPEN of the soft limit of descriptors, three for each connection, and refuses a connection past the room left (SQLSTATE 08004) |
+| D3703 | A server sizes FILES.MAX_OPEN of the soft limit of descriptors, two for each connection, and refuses a connection past the room left (SQLSTATE 08004) |
 | D3704 | A look for a client gone returns at once where the system allows, made by the connection's task, so idle threads of the blocking pool retire |
+| D3708 | A server raises its soft limit of open files as it starts, to the hard limit by default, by SERVER.OPEN_FILES_LIMIT, through its own crate of the system's calls |
+| D3709 | A server reads each thread's CPU time of the system's clock of the thread, with no file, and the core alone of the file of scheduling counts |
 
 ### The project
 
@@ -1518,6 +1520,12 @@ bound by Turborel's own crate, `turborel-jemalloc` (D765).
 The programs' build scripts link each program's icon into it on Windows
 through `turborel-icon`, Turborel's own crate, which takes nothing beyond
 the standard library (D1601).
+
+The server's few calls of the system that the standard library does not
+make, its limit of open files and its threads' CPU clocks, are made
+through `turborel-os`, Turborel's own crate, which takes nothing beyond
+the standard library and declares the C library's functions the
+standard library links already (D3708, D3709).
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it cannot be read line by line. So `cargo xtask unicode`
@@ -37315,7 +37323,10 @@ and the sum over many is right. Elsewhere no clock is read and
 CPU_MICROS stays the null value. A system call that reads the clock in
 place of the file would need unsafe code or a library, and would still
 cost a query of one row a fifth of its time if read at each span, so it
-is not taken.
+was not taken here. A server now reads the system's clock of each
+thread its database's clocks know, through its own crate of the
+system's calls, and a statement on such a thread reads it in place of
+the file (D3709). The core alone still reads the file.
 
 A read is a system call and the kernel's formatting of the scheduler's
 line. Profiled on a query of one row by its key, it took about 5
@@ -43659,6 +43670,9 @@ and workers are its own. Where the system tells no thread's CPU time, or
 a file could not be opened, CPU_MICROS is the null value. The test reads
 it before and after a connection's statements run and finds it grown,
 and a user that may not monitor finds no row (`server/test/shown.rs`).
+A server reads each thread's time of the system's clock of the thread
+in place of its file, which reads the same count with no file held
+(D3709).
 
 #### D3571. A login that succeeds is told as the event login while the node setting SERVER.LOGIN_EVENTS is ON, OFF by default
 
@@ -44416,7 +44430,7 @@ fall below it. The proof of the quota's throttling count falling is the
 measurement of the branch at one and two processors' quotas against the
 same processors pinned.
 
-#### D3703. A server sizes FILES.MAX_OPEN of the soft limit of descriptors, three for each connection, and refuses a connection past the room left (SQLSTATE 08004)
+#### D3703. A server sizes FILES.MAX_OPEN of the soft limit of descriptors, two for each connection, and refuses a connection past the room left (SQLSTATE 08004)
 
 FILES.MAX_OPEN's default was 512, half of the common soft limit of 1024
 (D1136). With 256 clients a server held 518 sockets, two for each
@@ -44424,12 +44438,16 @@ connection, its socket and its watch's copy (D335), and 264 files of its
 threads' clocks (D2542), so started from a shell it would fail near 330
 connections, past which a connection arriving found no descriptor.
 
-On Linux `turboreld` reads the soft limit of `/proc/self/limits` as it
-starts and has its databases follow it (`Databases::follow_descriptors`,
-`server/src/descriptors.rs`). A connection takes three descriptors, its
-socket, its watch's copy and its thread's clock. Each worker running a
-statement apart and each login being checked takes one, of a database's
-SERVER.WORKERS and SERVER.MAX_LOGINS. The process keeps 64 for its own,
+`turboreld` takes its soft limit as it starts (D3708) and has its
+databases follow the limit it then holds (`Databases::follow_descriptors`,
+`server/src/descriptors.rs`). A connection takes two descriptors, its
+socket and its watch's copy. Its thread's clock took a third, the file
+of its scheduling counts, until the server read the system's clock of
+the thread instead (D3709). Where the system crate reads no such clock,
+on a Linux whose words are not 64 bits wide, the file is still taken, a
+third for each connection and one for each worker running a statement
+apart and each login being checked, of a database's SERVER.WORKERS and
+SERVER.MAX_LOGINS. The process keeps 64 for its own,
 its standard streams, listeners, reactor, log and the clocks of its
 background threads, a few dozen, doubled. What is left after the
 connections of SERVER.MAX_CONNECTIONS, the threads and that reserve is shared
@@ -44442,14 +44460,11 @@ refused at once as one past SERVER.MAX_CONNECTIONS is, SQLSTATE 08004,
 saying the process's limit of open files bounds it. A FILES.MAX_OPEN of
 0 counts none.
 
-The server does not raise its soft limit to its hard limit. Neither the
-standard library nor any crate D3 lists gives `setrlimit`, and calling
-it needs unsafe code, which R-SAFE-1 allows in two crates for other
-ends. The operator raises it before the server starts, by `ulimit -n` or
-a unit's `LimitNOFILE=`, and the manual says so. Unit tests take the
-soft limit of the file's text and size the files and the room over
-limits of 1024, 65536 and 1048576, and an integration test refuses the
-connection past a room of one.
+The server first did not raise its soft limit, so the operator raised
+it before it started. It now raises it to its hard limit by default
+(D3708). Unit tests size the files and the room over limits of 1024,
+65536 and 1048576, and an integration test refuses the connection past
+a room of one.
 
 A database past FILES.MAX_OPEN closes a file to open another, syncing it
 first if it was written (D56). A flush of the buffer pool wrote its pages
@@ -44487,6 +44502,75 @@ once on a socket that waits a minute, and see the client's end once it
 has gone. The resident memory a home thread holds while it lives is the
 copies' (D502, D858), sized apart from this.
 
+#### D3708. A server raises its soft limit of open files as it starts, to the hard limit by default, by SERVER.OPEN_FILES_LIMIT, through its own crate of the system's calls
+
+A process inherits its soft limit of descriptors, commonly 1024 from a
+shell, and a server sized its files and connections of it (D3703), so
+one started from a shell held its databases to about 760 files whatever
+its hard limit allowed. The soft limit is kept at 1024 for programs that
+wait on files by `select`, whose sets hold descriptors below 1024 alone.
+The guidance of the common service manager (L. Poettering, "File
+Descriptor Limits", 2021) is that a program that never calls `select`
+raise its soft limit to its hard one as it starts, and Go's runtime has
+done so for every program since its release 1.19, capped on macOS by
+`kern.maxfilesperproc`, as that system's `setrlimit` refuses a soft limit
+past it (its manual page's COMPATIBILITY section). The server never
+calls `select`, so it does the same.
+
+The setting SERVER.OPEN_FILES_LIMIT, taken at the next start, says what
+it takes. HARD, the default, raises the soft limit to the hard one, on
+macOS no higher than `kern.maxfilesperproc`. UNLIMITED asks for no limit
+of either, which Linux refuses past `nr_open` and grants a privileged
+process only where it allows. A number sets the soft limit to it,
+raising the hard limit too if it is past it, which takes privilege, or
+lowering the soft one. KEEP sets nothing. Its least, 82, is the room for
+the process's own 64, a database's least 16 files and one connection,
+so a server set to it still serves, and its greatest is FILES.MAX_OPEN's.
+The setting is of a word or a number, a kind of its own
+(`Kind::WordOrInteger`), its words taken in any case.
+
+What the system refuses never stops the server. It tries what was
+asked, then, if that differs, the nearest it may take without
+privilege, what was asked held to the hard limit as capped, and holds
+the first it is given (`descriptors/raise.rs`). A refusal is told as the
+warning `open_files`, with what was asked, what it holds and why. What
+it took is told as information. FILES.MAX_OPEN's default and the room
+for connections then follow the soft limit it holds (D3703). On macOS,
+where the limit was not read before, they are now sized too.
+INFORMATION_SCHEMA.SERVER shows the soft limit held as OPEN_FILES_LIMIT,
+read as the row is, null for none.
+
+Windows has no such limit to raise. Its C runtime's `_setmaxstdio`
+bounds the C library's streams alone, which neither the standard library
+nor the server opens. Its files and sockets are the system's handles,
+bounded by the handle table of a process, about sixteen million. So
+there the setting changes nothing, a number or UNLIMITED is told as a
+warning that the system has no limit to set, OPEN_FILES_LIMIT is null,
+and nothing is sized of a limit, as before.
+
+`getrlimit` and `setrlimit` [IEEE Std 1003.1-2017, getrlimit] and
+`sysctlbyname` are made by a crate of Turborel's own, `turborel-os`,
+which takes nothing beyond the standard library and declares the C
+library's functions as the system's headers do. The standard library
+links that library already. Its `RLIMIT_NOFILE` is 7 on Linux and 8 on
+macOS, and `rlim_t` is 64 bits wide on 64-bit Linux, glibc or musl, and
+on macOS, so it makes the calls there and says the system tells nothing
+elsewhere. Each unsafe block is one call with its SAFETY comment, the
+crate the third exception to R-SAFE-1, with the lints of
+`turborel-jemalloc` (D765). A crate of bindings to the C library was
+considered and lost to D3, for three calls.
+
+Unit tests try each value against the limits of a shell, of a process
+at its hard limit and of macOS, and take what a system that refuses some
+gives (`descriptors/raise/tests.rs`). The crate's test reads the limit,
+lowers it by one and sets it back, and finds a soft limit past the hard
+one refused. A test of the program starts it under a soft limit of 256
+and finds HARD take the hard limit, KEEP keep 256, a number taken, and
+one past the hard limit told as a warning by a process without
+privilege, the server serving each time (`turboreld/test/open_files.rs`).
+A test of the server reads OPEN_FILES_LIMIT as the process's
+(`server/test/shown.rs`).
+PLACEHOLDER_D3709
 ## 2. Project layout
 
 ```
@@ -44643,7 +44727,7 @@ file under a target's directory is a module of that target.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-SAFE-1 | No code is `unsafe`, but in two crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
+| R-SAFE-1 | No code is `unsafe`, but in three crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. In `turborel-os` (D3708) each block **shall** be one call of the C library and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/`, `jemalloc/` and `os/` |
 | R-SAFE-2 | No code uses `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
 | R-SAFE-3 | `dyn Trait` **shall** be used only where the implementation is chosen at run time, where a closure is kept, or off the hot path. The uses are these: the extension points listed atop `src/db.rs` and the traits they hand out; the storage foundation's traits (D30); an internal strategy that a statement, a type or a setting chooses; a capability an object may or may not offer (`Option<&dyn …>`); a callback through a method of a trait object, since such a method cannot be generic; a closure kept in a value or passed down a recursion; a callback off the hot path; a row stream; and a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Where the type is known at compile time on a hot path, the code **shall** be generic instead. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
 | R-SAFE-4 | Each dependency **shall** have a §1 decision covering its rationale, version, license and review. Only the crates and features D3 lists may have any (D26, D42, D46, D48, D765). | review |

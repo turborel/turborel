@@ -296,9 +296,10 @@ database served takes an equal share of it, its budget, buffer pool,
 cache, work area and the system's cache the planner prices sized of
 that share, and a lowered limit gives the memory freed back to the
 system ([Following a memory limit](04-settings.md#following-a-memory-limit)).
-On Linux it sizes the files each database holds open of the soft limit
-of open files it starts with, and refuses a connection past what that
-limit leaves room for ([Open files](03-databases.md#open-files)).
+As it starts it raises its soft limit of open files to the hard limit,
+as SERVER.OPEN_FILES_LIMIT asks, sizes the files each database holds
+open of the limit it then holds, and refuses a connection past what
+that limit leaves room for ([Open files](03-databases.md#open-files)).
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once

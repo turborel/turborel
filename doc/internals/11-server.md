@@ -466,7 +466,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215, D3450, D3702, D3703 and D3704 in RULES.md.
+  D3021, D3023, D3215, D3450, D3702, D3703, D3704 and D3708 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

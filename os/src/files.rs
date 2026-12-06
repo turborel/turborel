@@ -115,11 +115,24 @@ mod sys {
         if raw == RLIM_INFINITY { Bound::Unlimited } else { Bound::Finite(raw) }
     }
 
+    /// `n` as `rlim_t`, every number a limit on Linux, where no limit is
+    /// the greatest.
+    #[cfg(target_os = "linux")]
+    fn finite(n: u64) -> u64 {
+        n
+    }
+
+    /// `n` as `rlim_t`, a number past `RLIM_INFINITY` held to it on macOS.
+    #[cfg(target_os = "macos")]
+    fn finite(n: u64) -> u64 {
+        n.min(RLIM_INFINITY)
+    }
+
     /// `bound` as `rlim_t`, a number as great as `RLIM_INFINITY` being no
     /// limit.
     fn raw(bound: Bound) -> u64 {
         match bound {
-            Bound::Finite(n) => n.min(RLIM_INFINITY),
+            Bound::Finite(n) => finite(n),
             Bound::Unlimited => RLIM_INFINITY,
         }
     }
@@ -129,7 +142,7 @@ mod sys {
         // SAFETY: `limit` is a `struct rlimit` of this system's layout,
         // which lives across the call, and `getrlimit` writes it alone.
         let done = unsafe { getrlimit(RLIMIT_NOFILE, &raw mut limit) };
-        if done != 0 {
+        if done != 0_i32 {
             return Err(io::Error::last_os_error());
         }
         Ok(OpenFiles { soft: bound(limit.cur), hard: bound(limit.max) })
@@ -140,7 +153,7 @@ mod sys {
         // SAFETY: `limit` is a `struct rlimit` of this system's layout,
         // which lives across the call, and `setrlimit` only reads it.
         let done = unsafe { setrlimit(RLIMIT_NOFILE, &raw const limit) };
-        if done != 0 {
+        if done != 0_i32 {
             return Err(io::Error::last_os_error());
         }
         Ok(())
@@ -179,7 +192,7 @@ mod per_process {
         // and no new value is given, so its pointer is null and its length
         // 0, as the call asks of a read.
         let done = unsafe { sysctlbyname(NAME.as_ptr(), (&raw mut value).cast(), &raw mut len, std::ptr::null_mut(), 0) };
-        if done != 0 {
+        if done != 0_i32 {
             return None;
         }
         u64::try_from(value).ok().filter(|n| *n > 0)

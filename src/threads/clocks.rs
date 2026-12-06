@@ -116,13 +116,12 @@ impl Thread {
             super::meter::clock_given(Arc::clone(&clock), id);
             Some((Clock::Given(clock, id), from))
         });
-        let (clock, from) = match named {
-            Some(named) => named,
-            None => {
-                let file = cpu::Thread::this()?;
-                let from = file.nanos()?;
-                (Clock::Read(file), from)
-            }
+        let (clock, from) = if let Some(named) = named {
+            named
+        } else {
+            let file = cpu::Thread::this()?;
+            let from = file.nanos()?;
+            (Clock::Read(file), from)
         };
         Some(Thread { clock, from, most: 0 })
     }

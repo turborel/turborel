@@ -67,6 +67,43 @@ impl State {
         self.define_as(name, value, false)
     }
 
+    /// Whether `given`, a value of a setting of `kind`, names an engine,
+    /// a method, a hash or encodings nothing is registered under, `value`
+    /// made the name as it is registered where it is found.
+    fn unregistered(&self, kind: &Kind, given: &Value, value: &mut Option<Value>) -> Result<bool> {
+        Ok(match (kind, given) {
+            (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
+            (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),
+            (Kind::HashFunction, Value::Char(hash)) => {
+                // Kept as it is registered.
+                let found = self.hashes.iter().find(|h| h.name().eq_ignore_ascii_case(hash));
+                *value = found.map(|h| Value::Char(h.name().into()));
+                found.is_none()
+            }
+            (Kind::Encodings, Value::Char(names)) => {
+                let found = self.encodings.canonical(names)?.ok();
+                *value = found.clone().map(|s| Value::Char(s.into()));
+                found.is_none()
+            }
+            (
+                Kind::Engine
+                | Kind::IndexMethod
+                | Kind::HashFunction
+                | Kind::Encodings
+                | Kind::Integer { .. }
+                | Kind::Number { .. }
+                | Kind::Choice(_)
+                | Kind::Words(_)
+                | Kind::WordOrInteger { .. }
+                | Kind::Displacement
+                | Kind::Identifier
+                | Kind::Text { .. }
+                | Kind::Columns { .. },
+                _,
+            ) => false,
+        })
+    }
+
     /// `define_setting`'s work, the value logged if `logged`.
     fn define_as(&mut self, name: &str, value: Option<&Value>, logged: bool) -> Result<()> {
         let key = self.settings.known(name)?;
@@ -80,37 +117,7 @@ impl State {
             let given = settings::accepted(&canonical, &definition.kind, v)?;
             self.key_taken(key, &given)?;
             self.value_taken(key, &given)?;
-            let missing = match (&definition.kind, &given) {
-                (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
-                (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),
-                (Kind::HashFunction, Value::Char(hash)) => {
-                    // Kept as it is registered.
-                    let found = self.hashes.iter().find(|h| h.name().eq_ignore_ascii_case(hash));
-                    value = found.map(|h| Value::Char(h.name().into()));
-                    found.is_none()
-                }
-                (Kind::Encodings, Value::Char(names)) => {
-                    let found = self.encodings.canonical(names)?.ok();
-                    value = found.clone().map(|s| Value::Char(s.into()));
-                    found.is_none()
-                }
-                (
-                    Kind::Engine
-                    | Kind::IndexMethod
-                    | Kind::HashFunction
-                    | Kind::Encodings
-                    | Kind::Integer { .. }
-                    | Kind::Number { .. }
-                    | Kind::Choice(_)
-                    | Kind::Words(_)
-                    | Kind::WordOrInteger { .. }
-                    | Kind::Displacement
-                    | Kind::Identifier
-                    | Kind::Text { .. }
-                    | Kind::Columns { .. },
-                    _,
-                ) => false,
-            };
+            let missing = self.unregistered(&definition.kind, &given, &mut value)?;
             if missing {
                 return Err(SqlError::new(Code::Api, format!("[DESIGN] {canonical}: nothing is registered under the name {given}")));
             }

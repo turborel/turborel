@@ -329,10 +329,10 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700 and
-  D3701, and
+  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700,
+  D3701 and D3709, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
-- The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
+- The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource`, `Spill` and `ThreadClock`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
   `src/diagnostics`, `src/db`, `src/txn`, `jemalloc/` and `turboreld/`.
 - Settings and Diagnostics in the Operator's Guide, for JOBS.POLICY, the

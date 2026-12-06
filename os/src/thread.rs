@@ -81,7 +81,7 @@ mod sys {
         // the call, and `clock` is a `clockid_t` that lives across it and
         // that the call writes alone.
         let failed = unsafe { pthread_getcpuclockid(me, &raw mut clock) };
-        if failed != 0 {
+        if failed != 0_i32 {
             return Err(io::Error::from_raw_os_error(failed));
         }
         Ok(u64::from_ne_bytes(i64::from(clock).to_ne_bytes()))
@@ -94,7 +94,7 @@ mod sys {
         // which lives across the call and which it writes alone. A clock id
         // of a thread ended is refused by the system, not followed.
         let done = unsafe { clock_gettime(clock, &raw mut time) };
-        if done != 0 {
+        if done != 0_i32 {
             return Err(io::Error::last_os_error());
         }
         let seconds = u64::try_from(time.sec).unwrap_or(0);

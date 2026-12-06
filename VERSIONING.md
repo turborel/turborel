@@ -279,10 +279,11 @@ all at its number:
 | `turborel` | |
 | `turborel-jemalloc` | |
 | `turborel-icon` | |
+| `turborel-os` | |
 | `turborel-lz4`, `turborel-aes`, `turborel-simd`, `turborel-protocol`, `turborel-plugin` | `turborel` |
 | `turborel-client` | `turborel`, `turborel-protocol` |
 | `turborel-replication` | `turborel` |
-| `turborel-server` | `turborel`, `turborel-protocol`, `turborel-replication` |
+| `turborel-server` | `turborel`, `turborel-protocol`, `turborel-replication`, `turborel-os` |
 | `turboreld` | `turborel`, `turborel-server`, `turborel-lz4`, `turborel-simd`, `turborel-aes`, `turborel-jemalloc` by its feature `jemalloc`, on by default, and `turborel-icon` to build |
 | `turborel-cli` | `turborel`, `turborel-client`, and `turborel-icon` to build |
 

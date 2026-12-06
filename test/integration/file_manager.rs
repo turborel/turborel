@@ -249,12 +249,15 @@ fn opens_closing(dir: &std::path::Path, limit: i128) -> (u64, usize) {
     let a = db.session("A");
     for t in 0..CLOSED_TABLES {
         a.run(&format!("CREATE TABLE T{t} (K INTEGER PRIMARY KEY, N INTEGER, S CHARACTER(200))")).unwrap();
+        a.commit().unwrap();
         a.run(&format!("CREATE INDEX T{t}_N ON T{t} (N)")).unwrap();
         a.commit().unwrap();
     }
     for start in (0..CLOSED_ROWS).step_by(500) {
         for t in 0..CLOSED_TABLES {
-            let values: Vec<String> = (start..start + 500).map(|k| format!("({k}, {}, 'row {k}')", k * 7 % CLOSED_ROWS)).collect();
+            let values: Vec<String> = (start..start.saturating_add(500))
+                .map(|k| format!("({k}, {}, 'row {k}')", k.wrapping_mul(7).checked_rem(CLOSED_ROWS).unwrap_or(0)))
+                .collect();
             a.run(&format!("INSERT INTO T{t} VALUES {}", values.join(","))).unwrap();
         }
         a.commit().unwrap();
@@ -281,5 +284,5 @@ fn closing_past_the_limit_opens_each_file_a_few_times() {
     let (unbounded, _) = opens_closing(&scratch.path("unbounded"), 0);
     eprintln!("close opened {bounded} files of {files} at a limit of one, {unbounded} with none");
     let files = u64::try_from(files).unwrap();
-    assert!(bounded <= unbounded + 2 * files, "{bounded} opens of {files} files, {unbounded} unbounded");
+    assert!(bounded <= unbounded.saturating_add(files.saturating_mul(2)), "{bounded} opens of {files} files, {unbounded} unbounded");
 }

@@ -287,7 +287,7 @@ volume is wrong and is fixed (R-DOC-10).
 ## See also
 
 - Decisions D3, D15, D25, D26, D27, D29, D31, D32, D34, D35, D39, D42,
-  D30, D48, D57, D296, D1601 and D3215, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
+  D30, D48, D57, D296, D1601, D3215 and D3708, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
   RULES.md.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod`, `Index`,
   `Log`, `FileSystem` and `Rule`.
