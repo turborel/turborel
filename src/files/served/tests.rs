@@ -48,9 +48,9 @@ fn a_service_ended_makes_no_segment_of_its_log() {
     drop(log);
     let after: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(&disk), Arc::new(ServiceEnd::default())));
     let next = Path::new("/d/next");
-    let log = FileLog::create(after, next, Arc::new(Crc::new(CRC32_ISCSI).unwrap()), options).unwrap();
+    let next_log = FileLog::create(after, next, Arc::new(Crc::new(CRC32_ISCSI).unwrap()), options).unwrap();
     for n in 0..20_u8 {
-        log.append(&[n; 400]).unwrap();
+        next_log.append(&[n; 400]).unwrap();
     }
-    assert!(log.counts().rotations > 0 && segments(&*disk, next) > 1, "the service after begins its segments");
+    assert!(next_log.counts().rotations > 0 && segments(&*disk, next) > 1, "the service after begins its segments");
 }
