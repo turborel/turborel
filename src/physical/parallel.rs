@@ -251,9 +251,6 @@ fn serial(asked: Asked<'_>, plan: &mut Plan, deeper: usize) {
         built(asked.rest(), &mut s.left, deeper);
         return built(asked.rest(), &mut s.right, deeper);
     }
-    if looped::looped_left(asked.rest(), plan, deeper) {
-        return;
-    }
     let below = asked.under(plan);
     plan.each_input(&mut |input| walk(below, input, deeper));
 }

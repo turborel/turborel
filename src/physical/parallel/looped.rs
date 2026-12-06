@@ -1,15 +1,16 @@
-//! \[DESIGN\] (RULES.md D1114, D3985) The left operand of an index join
-//! whose probes are made on threads. A join takes part if a worker
-//! evaluates its condition alone and it gives each left row's rows as it
-//! reads that row (`exec/parallel/looped.rs`). Its left operand's part is
-//! then marked by its rows alone, of a table kept by column too. Its rows
-//! are joined row by row on the part's threads, so the reason a scan by
-//! batch of such a table stays serial (RULES.md D291) does not hold of
-//! it. The planner prices the join's probes as shared by those threads
-//! (`cost/hashed.rs`, `probing_speedup`), and this marking runs them so.
+//! \[DESIGN\] (RULES.md D1114, D3985, D3989) Index joins whose probes
+//! are made on threads. A join takes part if a worker evaluates its
+//! condition alone and it gives each left row's rows as it reads that row.
+//! Over a stream it is a step of the stream's pipeline (`stream_in`), its
+//! rows joined row by row on the part's threads, so the reason a scan by
+//! batch of a table kept by column stays serial (RULES.md D291) does not
+//! hold of it. Over another left operand it probes on the threads of the
+//! parts that left holds (`exec/parallel/looped.rs`). The planner prices
+//! the join's probes as shared by those threads (`cost/hashed.rs`,
+//! `probing_speedup`), and either runs them so.
 
 use super::super::{JoinProbe, Plan, Preserved};
-use super::{Asked, MAX_DEPTH, built, calm_cond};
+use super::{MAX_DEPTH, calm_cond};
 use crate::storage::cost_of;
 
 /// \[DESIGN\] (RULES.md D1114) The rows of a scan a probe of an index
@@ -43,31 +44,20 @@ pub(super) fn probe_work(plan: &Plan, read: f64, depth: usize) -> f64 {
         let reaching = left.est().map_or(1.0_f64, |rows| (rows / read).min(1.0_f64));
         return reaching * cost_of(PROBE_SHARE) + probe_work(left, read, deeper);
     }
-    let below: Option<&Plan> =
-        if let Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } | Plan::OuterJoin { left: input, .. } =
-            plan
-        {
-            Some(input)
-        } else if let Plan::SemiJoin(s) = plan {
-            Some(&s.left)
-        } else if let Plan::Counted(c) = plan {
-            Some(&c.input)
-        } else if let Plan::Unnest(u) = plan {
-            Some(&u.input)
-        } else {
-            None
-        };
+    let below: Option<&Plan> = if let Plan::Filter { input, .. }
+    | Plan::Project { input, .. }
+    | Plan::HashJoin { left: input, .. }
+    | Plan::OuterJoin { left: input, .. } = plan
+    {
+        Some(input)
+    } else if let Plan::SemiJoin(s) = plan {
+        Some(&s.left)
+    } else if let Plan::Counted(c) = plan {
+        Some(&c.input)
+    } else if let Plan::Unnest(u) = plan {
+        Some(&u.input)
+    } else {
+        None
+    };
     below.map_or(0.0_f64, |input| probe_work(input, read, deeper))
-}
-
-/// Marks the parts of the left operand of `plan`, `deeper` below the
-/// root, as a built operand's are, if it is an index join whose probes
-/// are made on threads. Gives whether it was one.
-pub(super) fn looped_left(asked: Asked<'_>, plan: &mut Plan, deeper: usize) -> bool {
-    if !probes_on_threads(plan) {
-        return false;
-    }
-    let Plan::IndexJoin { left, .. } = plan else { return false };
-    built(asked, left, deeper);
-    true
 }

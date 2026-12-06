@@ -145,6 +145,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
 03-statements	decision	D3985	a89d8d6bb86d58fc	its text says what the index join decisions now mapped to it do, and the trees under it changed by them alone
+03-statements	decision	D3989	0000000000000000	
 03-statements	decision	D404	3537c06f4ad79466	
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
@@ -240,6 +241,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D3985	a89d8d6bb86d58fc	
 04-execution	decision	D3986	d1a1c9419d57e0b7	
 04-execution	decision	D3987	2d52c2b730ca0d4c	
+04-execution	decision	D3989	0000000000000000	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage

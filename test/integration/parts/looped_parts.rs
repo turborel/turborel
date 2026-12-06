@@ -90,7 +90,8 @@ fn index_joins_over_a_part_give_their_rows_in_order() {
 fn a_grouping_over_an_index_join_runs_in_its_part() {
     let (_db, a) = tables();
     for table in ["B", "R"] {
-        let grouped = format!("SELECT {table}.G, COUNT(*), SUM(D.V) FROM {table} JOIN D ON D.K = {table}.K WHERE {table}.N < 30 GROUP BY {table}.G");
+        let grouped =
+            format!("SELECT {table}.G, COUNT(*), SUM(D.V) FROM {table} JOIN D ON D.K = {table}.K WHERE {table}.N < 30 GROUP BY {table}.G");
         let (alone, together, shown) = serial_then_parallel(&a, &grouped);
         assert!(in_one_part(&shown, "Aggregate"), "{grouped}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| r.len() == 40), "{grouped}: {alone:?}");
@@ -102,17 +103,24 @@ fn a_grouping_over_an_index_join_runs_in_its_part() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.9 GR5] (RULES.md D1114, D15) an index join
-/// over a part whose left operand divides by zero for some row raises what
-/// it raises run alone.
+/// Verifies: [X3.135-1986 §5.9 GR5] (RULES.md D1114, D3989, D15) an index
+/// join over a part whose left operand divides by zero for some row raises
+/// what it raises run alone, a step of its left's stream and over a
+/// grouping, whose part it probes on the threads of.
 #[test]
 fn an_index_join_over_a_part_raises_as_alone() {
     let (_db, a) = tables();
-    let sql = "SELECT L.K, L.X, D.V FROM (SELECT K, 10 / (K - 15000) AS X FROM R WHERE N < 30) AS L JOIN D ON D.K = L.K";
-    let (alone, together, shown) = serial_then_parallel(&a, sql);
-    assert!(looped(&shown), "{shown}");
-    assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
-    assert_eq!(alone, together, "{shown}");
+    let streamed = "SELECT L.K, L.X, D.V FROM (SELECT K, 10 / (K - 15000) AS X FROM R WHERE N < 30) AS L JOIN D ON D.K = L.K";
+    let grouped = "SELECT L.K, L.X, D.V FROM (SELECT MIN(K) AS K, 10 / (MIN(K) - 25) AS X FROM R GROUP BY G) AS L JOIN D ON D.K = L.K";
+    for sql in [streamed, grouped] {
+        let (alone, together, shown) = serial_then_parallel(&a, sql);
+        assert!(looped(&shown), "{shown}");
+        assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
+        assert_eq!(alone, together, "{shown}");
+    }
+    let (_, _, shown) = serial_then_parallel(&a, grouped);
+    let below = shown.find("IndexNestedLoop").is_some_and(|at| shown.get(at..).is_some_and(|rest| rest.contains("Parallel")));
+    assert!(below, "the grouping a part below the join: {shown}");
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b] (RULES.md D3985) a join of two

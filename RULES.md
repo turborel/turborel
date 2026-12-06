@@ -1582,6 +1582,7 @@ as the core of its verification approach (§8).
 | D3986 | A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe |
 | D3987 | The rows a scan kept of a batch go to its reader though no filter of its own reads the scan |
 | D3988 | A frozen row fetched by its id is priced as measured on a table of many groups, against a scan of the same table |
+| D3989 | An index join whose probes a worker makes alone is a step of its left's pipeline, so the operators over it run on the part's threads |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -22998,7 +22999,8 @@ A semi join by an index over an inner one over such a part, as of a
 correlated EXISTS, is such a join.
 
 So such a join probes on the part's threads
-(`exec/parallel/looped.rs`). The statement's thread reads the left
+(`exec/parallel/looped.rs`). One over a left operand that is a stream is
+a step of the stream's pipeline instead (D3989). The statement's thread reads the left
 operand's rows, a wave of morsels at a time, four for each thread
 (`WAVE_PER_THREAD`). Each morsel is joined by a thread through the join
 and every index join below it of the chain, as one thread joins them. A
@@ -47655,7 +47657,8 @@ operand of an index join whose probes are made on threads is a part by
 its rows alone, of a table kept by column too, as a hash join's built
 operand is (D1051, `physical/parallel/looped.rs`). Its rows are joined
 row by row on the part's threads, so the reason of D291 does not hold of
-it. The cost and the run agree on which joins take part
+it. D3989 makes the join itself a step of that part where its left is a
+stream. The cost and the run agree on which joins take part
 (`probes_on_threads`, one test for both). And an inner join of two
 tables by equalities may probe an index of its first table's by the rows
 of its second, its columns put back in order by a projection, when no
@@ -47746,6 +47749,52 @@ are left as they were. The price of a fetch is a calibration of the
 cost model's constants by queries run on the system it prices, as Du,
 Krishnamurthy and Shan calibrated each system under a federated
 optimizer ("Query Optimization in a Heterogeneous DBMS", VLDB 1992).
+
+#### D3989. An index join whose probes a worker makes alone is a step of its left's pipeline, so the operators over it run on the part's threads
+
+D3985 divided an index join's probes by the speedup of the threads of
+its left's part, and D1114 ran them so. But the join gave its rows to the
+statement's thread, a wave of morsels at a time, and every operator over
+it, a projection, a grouping or a sort, ran there alone. A hash join's
+probe is a step of its left's pipeline, so the same operators over it
+run in the part (D291). So the planner chose an index join where its
+probes were cheaper than a hash join's, and the work over its rows,
+priced as if shared as well, was made by one thread while the others
+waited. A grouping over a join of millions of rows took several times
+what it took over the hash join it replaced.
+
+So an index join whose probes a worker makes alone (`probes_on_threads`)
+is a step of its left's stream, as a hash join's probe is
+(`physical/parallel.rs`, `stream_in`). The part is rooted where it would
+be over a hash join, and a grouping, DISTINCT, a sort or a projection
+over the join is part of it. Each morsel opens the join once, its left
+operand a slot that each row reaching the step is put in, and takes the
+rows the join gives of that row on through the steps after it before the
+next row reaches it (`exec/parallel/rows.rs`). So a morsel gives the
+rows, in the order, and raises the error, that the join run alone gives
+of the morsel's rows. Of a pipeline of one branch, the steps before the
+first index join are read by batch where they would be, and the rows
+they keep made whole at the join, as the serial stream reads an index
+join's left operand by batch (`exec/parallel/batched.rs`, `headed`). A
+morsel holds as many fewer rows as its probes cost, each row reaching a
+join costing `PROBE_SHARE` rows of work, the share D1114 swept, by the
+estimate of the join's left over the rows the stream reads
+(`physical/parallel/looped.rs`, `probe_work`). An index join over a left
+that is no stream, as a grouping or a merge join, still probes on the
+threads of the parts its left holds (D1114). A part holding an index
+join stays home, as a part's fragment holds no index join (D1507).
+
+Hong and Stonebraker find a parallel plan in two phases, the best
+sequential plan first and its parallel forms after ("Optimization of
+Parallel Query Execution Plans in XPRS", PDIS 1991, and Distributed and
+Parallel Databases 1, 1993). Pricing each operator as shared by the
+part's threads makes such a choice, and it is sound only while the plan
+chosen runs each operator so. A plan whose priced share is never taken
+is costed as one plan and run as another. So the run is made to match
+the price, not the price raised to cover the run. Leis et al. take a
+morsel through every operator of its pipeline on the thread that took
+it, so the threads meet only where a pipeline ends ("Morsel-Driven
+Parallelism", SIGMOD 2014).
 
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 

@@ -83,8 +83,10 @@ fn steps_cost(plan: &Plan, depth: usize) -> usize {
     if let Plan::Unnest(u) = plan {
         return u.lateral.as_ref().map_or(1, |l| per_row(l)).saturating_mul(steps_cost(&u.input, deeper));
     }
-    if let Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } | Plan::IndexJoin { left: input, .. } =
-        plan
+    if let Plan::Filter { input, .. }
+    | Plan::Project { input, .. }
+    | Plan::HashJoin { left: input, .. }
+    | Plan::IndexJoin { left: input, .. } = plan
     {
         return steps_cost(input, deeper);
     }
