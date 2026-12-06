@@ -3,7 +3,7 @@
 //! FILES.MAX_OPEN a file is closed, synced if it was written, to open
 //! another (D56). Read and written a run at a time, a commit at a bound of
 //! one opened the side file and the file again at each run of 64 KiB, and
-//! synced the file at each, so a database's close took minutes. The runs
+//! synced the file at each, so a database's close took far longer. The runs
 //! are now read from the side file together, up to `GATHERED_BYTES`, then
 //! written into the file together, so each is opened once for each
 //! `GATHERED_BYTES` whatever the bound.
@@ -16,8 +16,8 @@ use crate::error::Result;
 
 /// \[DESIGN\] The most bytes of runs read from the side file before they are
 /// written, 4 MiB, 64 runs of 64 KiB. One open and one sync of each file
-/// for every 4 MiB is a millisecond or two against the 4 MiB's write, and
-/// it is the memory a commit holds beside its batch.
+/// for every 4 MiB is small against the write of 4 MiB on any disk a
+/// server runs on, and it is the memory a commit holds beside its batch.
 const GATHERED_BYTES: usize = 4 << 20;
 
 /// Writes into `base` the granules numbered `numbers`, in order, that

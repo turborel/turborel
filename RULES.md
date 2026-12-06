@@ -4776,9 +4776,10 @@ Two more differ since D3910, `background_thread:true` and
 `dirty_decay_ms` at 1000 for jemalloc's 10000. jemalloc decays freed
 pages only as it allocates, so a server whose connections had ended
 kept their pages. Measured on a hosted runner with 256 connections that
-each read and then closed, the process held 89 MiB more than before
-them 12 seconds after with the defaults, 97 MiB with the background
-thread alone, 51 MiB with the shorter decay alone, and 15 MiB with both.
+each read and then closed, the process still held most of what they
+had freed some seconds after with the defaults or with the background
+thread alone, about half with the shorter decay alone, and little with
+both.
 A thread of jemalloc's own then gives the pages back within a second or
 two, even while nothing allocates, so the resident memory follows what
 the budget counts. The other options stay jemalloc's defaults,
@@ -44351,9 +44352,9 @@ A server followed its container's limit alone, version 2's `memory.max`
 on a 1 GB machine took the built-in budget of 1 GiB, all of its memory,
 and one on a 125 GB host a buffer pool of 128 MiB. Measured on such a
 host with 4 processors, the built-in defaults lost to the same server
-under a container of 8 GB by 12% on point selects, 19% on read-only
-transactions and 10% on read-write ones at 16 clients, as the
-container's pool was six times larger. Version 1's groups were not read
+under a container of 8 GB on point selects, read-only and read-write
+transactions at 16 clients, as the container's pool was six times
+larger. Version 1's groups were not read
 at all.
 
 The core now gives `Machine`, a `LimitSource` whose limit is the least of
@@ -44382,9 +44383,9 @@ The budget's default stays three quarters of the limit (D2961). The
 pool's was an eighth of the budget, 3/32 of the limit. A sweep of
 STORAGE.POOL_BYTES on 8 tables of 10M rows (19 GB loaded, every page in
 the system's cache, 4 server processors) rose with the pool at every
-step, 128 MiB, 1 GiB, 4 GiB, 16 GiB and 32 GiB, the last beating the
-first by 28% on point selects, 49% on read-only and 58% on read-write
-transactions at 16 clients. So the best pool is as large as is safe.
+step, 128 MiB, 1 GiB, 4 GiB, 16 GiB and 32 GiB, the last well ahead of
+the first on point selects, read-only and read-write transactions at 16
+clients. So the best pool is as large as is safe.
 The pool's default is now a third of the budget, a quarter of the
 limit, sized of the budget so a budget set lower holds it to half of
 itself and never refuses it (a pool of 32 GiB under a budget set to
@@ -44419,10 +44420,10 @@ test shows each default.
 
 The I/O threads were one for every two processors of the machine
 online (D1453, D2520), so a server under a quota of one processor on a
-machine of four had two, and on eight four. Under a quota of 100% spread
-over 4 processors, the control group was throttled in 76% of its
-periods, and point selects at 16 clients ran 29% and read-only
-transactions 42% below the same server pinned to one processor, as its
+machine of four had two, and on eight four. Under a quota of one
+processor spread over 4 processors, the control group was throttled in
+most of its periods, and point selects and read-only transactions at 16
+clients ran well below the same server pinned to one processor, as its
 threads ran on several processors at once, spent the quota early in
 each period and waited out the rest. The I/O threads are now one for
 every two processors the process may run on as the runtime is made,
@@ -44432,11 +44433,10 @@ an allowance that grows gives its processors to the workers, whose
 default follows it, as the I/O threads only move requests.
 
 SERVER.WORKERS was four for each processor. A sweep on 4 processors at
-16 to 256 clients lost three quarters of point selects at one worker a
-processor and 10 to 12% at two, as a worker waiting on its client holds
+16 to 256 clients lost most of its point selects at one worker a
+processor and still some at two, as a worker waiting on its client holds
 its permit a moment. At eight, sixteen and thirty-two a processor the
-rates were flat within noise (point selects at 16 clients 121664,
-122087 and 120390 a second). Four was not measured apart, so the
+rates were flat within noise. Four was not measured apart, so the
 default is now eight, measured on the plateau, with margin against the
 fall below it. The proof of the quota's throttling count falling is the
 measurement of the branch at one and two processors' quotas against the
@@ -44483,9 +44483,8 @@ first if it was written (D56). A flush of the buffer pool wrote its pages
 in the order they were made dirty, so pages of the data file, the
 catalog and the undo, made dirty in turn, closed and synced one file for
 another at each page. With FILES.MAX_OPEN of 1 read-write transactions at
-16 clients ran at half the rate of the default, 31120 against 61489 a
-second, and the server's stop after took 8 minutes 36 seconds against
-under one. A flush now sorts the frames it visits by file and by page
+16 clients ran far below the default, and the server's stop after took
+many times as long. A flush now sorts the frames it visits by file and by page
 within it, each frame's page read once before the sort (D3690), so it
 opens each file it writes once whatever the bound, and writes each
 file's pages in order. A unit test makes pages of two files dirty in
@@ -44499,8 +44498,8 @@ on a thread of the blocking pool (D335), as a peek waits in the socket's
 mode. The runtime wakes the idle thread of its pool that has waited
 longest, so every look woke a different one and none ever reached the
 keep alive of ten seconds. A server kept every thread its busiest
-moment made, about two for each connection of the most it held, four
-minutes after the clients had gone, each with the copies of pages a
+moment made, about two for each connection of the most it held, minutes
+after the clients had gone, each with the copies of pages a
 statement left in it, 2.7 to 4.4 MB of resident memory for each
 connection from 16 to 64.
 
@@ -44615,11 +44614,11 @@ not by Turborel of the thread's number, so the encoding of a thread's
 clock id stays the library's.
 
 Measured on a hosted Linux runner, a virtual machine, a read of the
-clock took 506 to 527 nanoseconds and a positioned read of the file and
-its parse 682 to 696, a million reads each on one thread, three runs.
-The kernel serves a thread's CPU clock by a system call, not from the
-page it maps for the wall clock, so the clock saves the formatting and
-the parse of a line, a quarter of the cost, not the call. The gain is
+clock cost somewhat less than a positioned read of the file and its
+parse, a million reads each on one thread. The kernel serves a thread's
+CPU clock by a system call, not from the page it maps for the wall
+clock, so the clock saves the formatting and the parse of a line, not
+the call. The gain is
 then mostly that a connection's thread holds no descriptor for it. The
 server then counts two descriptors for each connection and none for each
 worker (D3703). macOS gives no thread's CPU clock that another thread
@@ -44742,14 +44741,14 @@ checkpoint's commit of the shadowed data file (D811) copied each run of
 granules, 64 KiB at most, from the side file into the file in turn, a
 read of the one and a write of the other, so at a bound of one each run
 closed and synced the file and opened the side file again. A server's
-stop at FILES.MAX_OPEN of 1 took minutes.
+stop at FILES.MAX_OPEN of 1 took far longer than with no bound.
 
 A commit now reads its runs from the side file together, up to 4 MiB,
 64 runs, and then writes them into the file together (`disk/shadow/
 gather.rs`). Each file is opened once for every 4 MiB a commit copies,
-whatever the bound, the file synced once for each. 4 MiB is a millisecond
-or two of one open and one sync against its write, and it is the memory
-a commit holds beside its batch. The flush of the pool, sorted by file,
+whatever the bound, the file synced once for each. One open and one
+sync are small against the write of 4 MiB on any disk a server runs on,
+and 4 MiB is the memory a commit holds beside its batch. The flush of the pool, sorted by file,
 and the commit of each batch are then the only work of a close that
 writes, each opening its files a few times. Batching the I/O of each file
 together is the grouping the I/O scheduling literature recommends for a
