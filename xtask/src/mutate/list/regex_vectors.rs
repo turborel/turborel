@@ -4,10 +4,12 @@
 //! of the matcher that marks (D1311), where a search stops or keeps no
 //! mark (D1312), and the classes a program reads the characters past
 //! ASCII in (D1345, D3650), the loop that takes the rest of a text up
-//! to a character it stops at (D3651), the call around the matcher
-//! (D1346), and the call's
+//! to a character it stops at (D3651) and the automaton's pass over it
+//! (D3850), the call around the matcher (D1346), and the call's
 //! groups read in place and its strings' ASCII read once a vector
-//! (D1347), and the patterns matched as steps (D1444).
+//! (D1347), the patterns matched as steps (D1444), the rest of a loop
+//! that stops among them (D4030), and the scan of a word at a time for
+//! where such a loop stops (D4031).
 
 use super::{Mutation, Package};
 
@@ -30,6 +32,20 @@ const PAST_STEP: &str = "regex::dfa::tests::the_characters_past_ascii_share_a_st
 /// The unit test of a loop that takes the rest of a text up to where it stops.
 const REST_STOPS: &str = "regex::bounded::tests::the_rest_of_a_text_is_taken_up_to_a_character_its_loop_stops_at";
 
+/// The unit test of the automaton's pass over the rest of a text.
+const REST_PASSED: &str = "regex::dfa::tests::a_scan_passes_over_the_rest_a_loop_takes";
+/// The unit test of the scan for where a loop stops, a word at a time.
+const WORD_SCAN: &str = "regex::compile::rest::tests::a_scan_a_word_at_a_time_stops_where_one_a_character_at_a_time_does";
+/// The unit test of which words may hold a character a loop stops at.
+const WORD_MARKED: &str = "regex::compile::rest::tests::a_word_is_marked_where_an_octet_may_begin_a_character_the_loop_stops_at";
+/// The unit test of which patterns are matched as steps.
+const STEPPED: &str = "regex::onepass::tests::which_patterns_are_matched_as_steps";
+/// The unit test of what the steps find.
+const STEPS_FOUND: &str = "regex::onepass::tests::the_steps_find_what_the_matcher_of_threads_does";
+
+/// The unit test of a searcher over the corpus.
+const CORPUS: &str = "regex::searcher::tests::over_a_corpus_a_searcher_finds_what_the_first_matchers_find";
+
 /// The file of the matcher that marks.
 const BOUNDED: &str = "src/regex/bounded.rs";
 /// The file of what a program knows of each instruction's step.
@@ -49,7 +65,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 41] = [
+pub const REGEX_VECTORS: [Mutation; 53] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -361,6 +377,46 @@ pub const REGEX_VECTORS: [Mutation; 41] = [
         unit: &[REST_STOPS],
     },
     Mutation {
+        name: "regex-rest-first-stop-of-octets-passed",
+        package: Package::Core,
+        breaks: "the first character a loop stops at, of a text read by its octets, is passed over in its word (D3651, D3850, D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "            if stops {\n                return Ok(Some(at));",
+        replacement: "            if stops {\n                return Ok(None);",
+        integration: &[],
+        unit: &[REST_STOPS, REST_PASSED],
+    },
+    Mutation {
+        name: "regex-rest-first-stop-of-characters-at-the-end",
+        package: Package::Core,
+        breaks: "the first character a loop stops at, of a text read one character at a time, is put at the end of the text (D3651, D3850)",
+        file: "src/regex/compile/rest.rs",
+        original: "            if !self.set.contains(c) {\n                return Ok(at);",
+        replacement: "            if !self.set.contains(c) {\n                return Ok(to);",
+        integration: &[],
+        unit: &[REST_PASSED],
+    },
+    Mutation {
+        name: "regex-automaton-rest-passed-to-the-end",
+        package: Package::Core,
+        breaks: "the automaton passes over the rest of a text to its end past a character the loop stops at (D3850)",
+        file: "src/regex/dfa.rs",
+        original: "map_or(Ok(len), |stops| stops.first(text, at, len))?;",
+        replacement: "map_or(Ok(len), |_| Ok(len))?;",
+        integration: &[],
+        unit: &[REST_PASSED],
+    },
+    Mutation {
+        name: "regex-automaton-rests-beside-another-thread",
+        package: Package::Core,
+        breaks: "a state that waits at the loop's set beside another thread passes over the rest, so that thread's match before the end is lost (D3850)",
+        file: "src/regex/dfa.rs",
+        original: "is_ok_and(|set| threads == [set])",
+        replacement: "is_ok_and(|set| threads.contains(&set))",
+        integration: &[],
+        unit: &[CORPUS],
+    },
+    Mutation {
         name: "regex-ascii-tail-unread",
         package: Package::Core,
         breaks: "the octets after a string's last whole word are not tested, so a string ending past ASCII is read as ASCII (D1346)",
@@ -428,7 +484,87 @@ pub const REGEX_VECTORS: [Mutation; 41] = [
         original: "Some(Step::Octets(octets)) => octets.first().is_some_and(|first| stops.contains(first)),",
         replacement: "Some(Step::Octets(_)) => true,",
         integration: &[],
-        unit: &["regex::onepass::tests::which_patterns_are_matched_as_steps"],
+        unit: &[STEPPED],
+    },
+    Mutation {
+        name: "regex-steps-rest-past-a-stop",
+        package: Package::Core,
+        breaks: "the rest of a loop that stops is taken past a character it stops at, so .*$ matches across lines (D4030)",
+        file: "src/regex/onepass.rs",
+        original: "    Ok(!stops.met(read.text, at, end)?)",
+        replacement: "    Ok(true)",
+        integration: &[],
+        unit: &[STEPS_FOUND],
+    },
+    Mutation {
+        name: "regex-steps-stopping-rest-before-the-match",
+        package: Package::Core,
+        breaks: "the rest of a loop that stops is matched as a step before the match, where its longest way ends at a stop (D4030)",
+        file: "src/regex/onepass.rs",
+        original: "Some(Step::Rest { stops: Some(_), .. }) => matches!(next, Some(Step::End)),",
+        replacement: "Some(Step::Rest { stops: Some(_), .. }) => matches!(next, Some(Step::End) | None),",
+        integration: &[],
+        unit: &[STEPPED],
+    },
+    Mutation {
+        name: "regex-steps-loop-before-a-rest-that-must-take-one",
+        package: Package::Core,
+        breaks: "a loop keeps its longest way alone before a rest that must take a character, which that way may leave none (D4030)",
+        file: "src/regex/onepass.rs",
+        original: "            Some(Step::Rest { least, .. }) => !*least,",
+        replacement: "            Some(Step::Rest { .. }) => true,",
+        integration: &[],
+        unit: &[STEPPED],
+    },
+    Mutation {
+        name: "regex-steps-rest-of-none-where-one-is-needed",
+        package: Package::Core,
+        breaks: "a rest that must take a character takes none at the string's end (D4030)",
+        file: "src/regex/onepass.rs",
+        original: "    if least && at >= end {",
+        replacement: "    if false {",
+        integration: &[],
+        unit: &[STEPS_FOUND],
+    },
+    Mutation {
+        name: "regex-rest-scan-passes-every-word",
+        package: Package::Core,
+        breaks: "the scan for where a loop stops passes every whole word, its stops in them missed (D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "        (within | beyond) != 0\n",
+        replacement: "        false\n",
+        integration: &[],
+        unit: &[WORD_SCAN],
+    },
+    Mutation {
+        name: "regex-rest-scan-passes-words-past-ascii",
+        package: Package::Core,
+        breaks: "the scan for where a loop stops passes a word whose octets are past ASCII, a newline past ASCII missed (D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "let beyond = if self.leads == 0 { 0 } else { word & HIGHS };",
+        replacement: "let beyond = 0;",
+        integration: &[],
+        unit: &[WORD_MARKED],
+    },
+    Mutation {
+        name: "regex-rest-bounds-of-one-octet",
+        package: Package::Core,
+        breaks: "the bounds of the ASCII a loop's set leaves out are taken as its least alone, the others missed in a word (D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "    (least, past)\n",
+        replacement: "    (least, least.saturating_add(1))\n",
+        integration: &[],
+        unit: &[WORD_SCAN],
+    },
+    Mutation {
+        name: "regex-rest-leads-written-long",
+        package: Package::Core,
+        breaks: "a lead octet is read as one of every code point its bits spell, so 0xE0 of the ASCII a set leaves out marks every word past ASCII (D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "    (low <= high).then_some((low, high))",
+        replacement: "    (low <= high).then_some((first, high))",
+        integration: &[],
+        unit: &[WORD_MARKED],
     },
     Mutation {
         name: "regex-onepass-stops",

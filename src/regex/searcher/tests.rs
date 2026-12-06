@@ -34,9 +34,24 @@ const BESIDE: [(&str, &str); 5] = [("(^a)|(a)", ""), ("(a$)|(a)", ""), ("(.)|(\\
 
 /// Patterns that end by taking the rest of the text, and ones like them
 /// that do not. They are under the flag `s` and without, of each line, and
-/// in a group.
-const TAILS: [(&str, &str); 8] =
-    [("a.*$", "s"), ("(a)(.*)$", "s"), ("^(a|b)(.+)$", "s"), ("b.*$", "sm"), ("a.*$", ""), (".*$", "s"), ("(b.*$)", "s"), ("\\r.*$", "s")];
+/// in a group, and of a class, begun anywhere, at the start, past ASCII
+/// and beside a way that matches before the end, which the automaton
+/// passes over (RULES.md D3850).
+const TAILS: [(&str, &str); 13] = [
+    ("a.*$", "s"),
+    ("(a)(.*)$", "s"),
+    ("^(a|b)(.+)$", "s"),
+    ("b.*$", "sm"),
+    ("a.*$", ""),
+    (".*$", "s"),
+    ("(b.*$)", "s"),
+    ("\\r.*$", "s"),
+    ("[^b]*$", ""),
+    ("^a[^\\r]*$", ""),
+    ("(b)(.+)$", ""),
+    ("a[a\u{e9}]*$", ""),
+    ("^a(?:\\r|[^b]*$)", ""),
+];
 
 /// The characters of the short texts: two letters, both characters of a
 /// CRLF, and a letter of two octets.

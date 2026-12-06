@@ -40,7 +40,7 @@ use crate::physical::CostModel;
 use crate::settings;
 use crate::spill::Spill;
 use crate::storage::StorageEngine;
-use crate::sync::{Alone, lock};
+use crate::sync::lock;
 use crate::txn::{Damage, LockMode, Policy, SessionEnd, Txn};
 use crate::value::Value;
 
@@ -65,12 +65,10 @@ pub struct Database(
 
 /// What every handle to one database shares.
 struct Shared {
-    /// The current snapshot of the definitions, held only to copy the `Arc`
-    /// or to replace it. Alone on its lines, so a copy never moves the line
-    /// of `publications`, which every statement reads (RULES.md D4000).
-    current: Alone<RwLock<Arc<State>>>,
-    /// The snapshots published, as sessions' own copies are checked
-    /// against (`database/published.rs`).
+    /// The current snapshot of the definitions. Held only to copy the `Arc`
+    /// or to replace it, never while a statement runs.
+    current: RwLock<Arc<State>>,
+    /// The snapshots published, as sessions' own copies are checked against (`database/published.rs`).
     publications: AtomicU64,
     /// The thread changing the definitions, if one is. Changes take turns.
     changing: Mutex<Option<ThreadId>>,
@@ -82,8 +80,7 @@ struct Shared {
     closed: AtomicBool,
     /// Where its events go (RULES.md D40).
     diagnostics: RwLock<Arc<dyn Diagnostics>>,
-    /// Where it keeps its catalog and its log, once it is kept in a
-    /// directory (`db/stores.rs`).
+    /// Where it keeps its catalog and its log, once it is kept in a directory (`db/stores.rs`).
     storages: Storages,
     /// What makes users' verifiers, if set (`db/users.rs`).
     credentials: RwLock<Option<Arc<dyn Credentials>>>,
@@ -136,6 +133,8 @@ struct Shared {
     /// run of its whole structure asked for was logged, so asks made
     /// before it are taken as answered (`Database::whole_wanted`).
     wholes: Mutex<std::collections::HashMap<String, crate::log::Lsn>>,
+    /// \[EXTENSION\] What restores its cluster range in place (RULES.md D3750).
+    restorer: RwLock<Option<Arc<dyn super::backup::RangeRestorer>>>,
 }
 
 impl Default for Database {
@@ -158,7 +157,7 @@ impl Database {
         crate::system::backup_tables(&mut state.system, &backups);
         let background = Background::over(Arc::clone(&state.jobs), backups);
         let db = Program::over(|program| Shared {
-            current: Alone(RwLock::new(Arc::new(state))),
+            current: RwLock::new(Arc::new(state)),
             publications: AtomicU64::new(0),
             changing: Mutex::new(None),
             turn_ended: Condvar::new(),
@@ -184,6 +183,7 @@ impl Database {
             prepared: super::prepared::Shared::default(),
             gauges: super::users::Gauges::default(),
             statement_logs: AtomicBool::new(false),
+            restorer: RwLock::new(None),
             wholes: Mutex::default(),
         });
         db.serve_read_ahead();

@@ -321,7 +321,10 @@ impl LogMember {
             | Request::Get { .. }
             | Request::List { .. }
             | Request::Size { .. }
-            | Request::Copy { .. } => Err(misuse("a log node keeps no store, so ask a page node")),
+            | Request::Copy { .. }
+            | Request::Restore { .. } => Err(misuse("a log node keeps no store, so ask a page node")),
+            // The log node takes it as a claim once the order is checked.
+            Request::Ordered { .. } => Err(misuse("an ordered claim is taken by the log node, not the group's member")),
             // Followers are the node's to note, beside its members
             // (RULES.md D3740).
             Request::Follow { .. } | Request::Followers { .. } => Err(misuse("a group's member notes no follower")),
@@ -331,7 +334,7 @@ impl LogMember {
     /// Answers once `through`, appended in `view`, is committed, at once
     /// if `wait` says not to wait. Only the primary of that view answers:
     /// of another, the record at `through` may be another's, so its writer
-    /// holds its commit in doubt (RULES.md D3102).
+    /// settles it from the log (RULES.md D3102).
     fn sync(&self, (through, view): (Lsn, u64), wait: bool) -> Result<Answer> {
         let serving = self.driver.serving().ok_or_else(not_serving)?;
         if serving != view {
@@ -372,11 +375,16 @@ impl LogMember {
     }
 }
 
+/// \[EXTENSION\] The words that end a member's refusal of a sync of a
+/// record appended in a view that ended, by which its writer knows to
+/// settle the record from the log (RULES.md D3102).
+pub const VIEW_ENDED: &str = "which ended, so it is in doubt";
+
 /// The error of a sync of a record a primary of an earlier view appended.
 fn in_doubt(through: Lsn, view: u64) -> SqlError {
     SqlError::new(
         turborel::error::Code::Connection,
-        format!("[EXTENSION] RULES.md D3102: the record at {} was appended in view {view}, which ended, so it is in doubt", through.0),
+        format!("[EXTENSION] RULES.md D3102: the record at {} was appended in view {view}, {VIEW_ENDED}", through.0),
     )
 }
 
