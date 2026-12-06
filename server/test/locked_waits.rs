@@ -85,7 +85,10 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
 /// connections that each insert into the table, so that waiters for the
 /// table's lock outnumber the workers. All four wait on the lock at once,
 /// each having given its worker up, and the holder's COMMIT gets a worker
-/// and ends. The four then insert, the assertion holding, and commit.
+/// and ends. Each insert, its lock taken, finds the table's definitions
+/// changed since it began, as the assertion keeps totals of it, and is
+/// refused to be run again (D27). Run again, each inserts, the assertion
+/// holding, and commits.
 /// Regression test (R-TEST-7). A waiter for a table's lock kept its worker
 /// through its wait, so two waiters held both workers, the other two
 /// waited for one, and the holder's COMMIT waited for a worker the
@@ -112,8 +115,11 @@ fn table_lock_waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
         .zip(1..)
         .map(|(mut c, n)| {
             thread::spawn(move || {
-                let inserted = c.query(&format!("INSERT INTO T VALUES ({n}, {n})"));
-                inserted.and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode)
+                let insert = format!("INSERT INTO T VALUES ({n}, {n})");
+                let refused = c.query(&insert).map(|o| done(&o)).map_err(|e| e.message);
+                assert_eq!(done(&c.query("ROLLBACK").unwrap()), 0);
+                let again = c.query(&insert).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode);
+                (refused, again)
             })
         })
         .collect();
@@ -124,6 +130,8 @@ fn table_lock_waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
     let told: Vec<_> = waiting.into_iter().map(|t| t.join().unwrap()).collect();
     assert!(together, "all {WAITERS} waiters waited on the table's lock at once, not {seen}");
     assert_eq!(committed, Ok(0), "the holder commits");
-    assert!(told.iter().all(|t| *t == Ok(0)), "{told:?}");
+    let changed = |r: &Result<i32, String>| r.as_ref().is_err_and(|m| m.contains("changed after the statement began"));
+    assert!(told.iter().all(|(refused, _)| changed(refused)), "{told:?}");
+    assert!(told.iter().all(|(_, again)| *again == Ok(0)), "{told:?}");
     assert_eq!(rows(&holder.query("SELECT COUNT(*), SUM(V) FROM T").unwrap()), [format!("{WAITERS},10")]);
 }

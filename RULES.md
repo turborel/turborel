@@ -44550,7 +44550,9 @@ through a row's wait fails it. A second test has the holder make an
 assertion keeping totals of a table, so that it holds the table's lock
 exclusive until it commits, and four connections insert into the table.
 All four wait on the table's lock at once, and the holder's COMMIT ends.
-A mutation that keeps the permit through a table lock's wait fails it. The unit test of the thread's telling
+Each insert then finds the table's definitions changed since it began
+and is refused, to be run again (D27), and run again it commits. A
+mutation that keeps the permit through a table lock's wait fails it. The unit test of the thread's telling
 shows a wait told in two parts tells as one told around it does, and a
 wait within another tells nothing more (`threads/waits.rs`). A mutation
 that tells the inner wait fails it. The server tests of a connection
