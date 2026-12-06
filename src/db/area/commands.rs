@@ -375,3 +375,5 @@ pub(in crate::db) const CREATE_DATABASE_COPY: Command = command("CREATE DATABASE
 pub(in crate::db) const DROP_DATABASE_COPY: Command = command("DROP DATABASE COPY", -44);
 /// \[EXTENSION\] COMMENT ON (RULES.md D3580), past the copies'.
 pub(in crate::db) const COMMENT: Command = command("COMMENT", -45);
+/// \[EXTENSION\] ALTER RANGE (RULES.md D3750), past COMMENT ON.
+pub(in crate::db) const ALTER_RANGE: Command = command("ALTER RANGE", -46);

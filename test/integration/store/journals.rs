@@ -3,7 +3,8 @@
 //! is synced, before the store holds it, and the store is brought up to
 //! the journal by a flush. The tests crash the process before a flush and
 //! at each change of one, refuse an opener without the journal, give the
-//! journal up by its id, and fence two openers.
+//! journal up by its id, fence two openers, and restore the space in place
+//! (RULES.md D3755).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,11 +12,13 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use turborel::backup::BackupTarget;
+use turborel::backup::seed::RecoveryTarget;
 use turborel::db::{Database, OpenOptions};
 use turborel::diagnostics::Event;
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::disk::store::{JournalOptions, StoreFileSystem, StoreOptions};
 use turborel::error::{Code, SqlError, SqlState};
+use turborel::log::Lsn;
 use turborel::threads::JobPolicy;
 
 use super::faults::FaultStore;
@@ -242,4 +245,37 @@ fn a_crash_at_each_change_of_a_flush_is_replayed() {
         }
     }
     panic!("a flush made more than {MOST} changes");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3752, D3755. A space whose commits a
+/// journal acknowledges is restored in place as of a point before a commit
+/// the journal alone acknowledged. The decision ends the journal before
+/// its intent is put, so the space then names none, and the process dying
+/// at once, an opener with no journal finishes the restore after the
+/// crash, not refused for want of the journal, its records ending at the
+/// point, and the intent then goes.
+#[test]
+fn a_restore_in_place_ends_the_journal_as_it_is_decided() {
+    let scratch = Scratch::new("journal-in-place");
+    let inner = store_at(&scratch, "store");
+    let (dir, journals) = (scratch.path("db"), scratch.path("journals"));
+    let fs = journaled(&inner, Some(&journals), None);
+    let db = open(&fs, &dir);
+    base(&db, 200);
+    db.checkpoint().unwrap();
+    let point = db.create_restore_point("BEFORE").unwrap();
+    added(&db, 5_000);
+    let decided = db.begin_restore_in_place(&RecoveryTarget::Position(point), (Lsn(u64::MAX), &[]), &|_| Ok(())).unwrap();
+    assert!(decided.branch <= point, "{decided:?}");
+    assert!(!fs.versions().unwrap().journaling(&dir), "the journal ended as the restore was decided");
+    drop((db, fs));
+
+    let finishing = Database::new();
+    finishing.set_job_policy(JobPolicy::Manual).unwrap();
+    let plain = fs_of(&inner);
+    let (_, _, intent) = finishing.finish_restore_in_place(&plain, &dir, Lsn(0)).unwrap();
+    assert_eq!(intent.branch, decided.branch.0, "the records end at the point");
+    let versions = plain.versions().unwrap();
+    versions.end_restore_in_place(&dir).unwrap();
+    assert!(versions.restore_intent(&dir).unwrap().is_none());
 }
