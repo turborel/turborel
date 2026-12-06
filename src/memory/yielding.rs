@@ -39,9 +39,13 @@ impl std::fmt::Debug for Yielding {
 }
 
 impl Yielding {
-    /// Registers `holder`.
+    /// Registers `holder`, once however often it is registered, as a cache
+    /// shared by stores made again is.
     pub(super) fn register(&self, holder: Weak<dyn Yields>) {
-        lock_builtin(&self.0).push(holder);
+        let mut list = lock_builtin(&self.0);
+        if !list.iter().any(|h| h.ptr_eq(&holder)) {
+            list.push(holder);
+        }
     }
 
     /// Asks the holders, in order, to give back `bytes` in all, and gives
