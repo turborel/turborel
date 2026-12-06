@@ -91,7 +91,7 @@ impl Held {
         let set = set.iter().filter(|(n, _)| RETAKEN.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
         let mut held = Held { db, file, set, seeds: SeedLines::default() };
         // A file not read now names no seed, so its first read sets any.
-        let lines = held.entries().map(|entries| seed_lines(&entries)).unwrap_or_else(|_| seed_lines(&[]));
+        let lines = held.entries().map_or_else(|_| seed_lines(&[]), |entries| seed_lines(&entries));
         held.seeds = Arc::new(Mutex::new(lines));
         held
     }
