@@ -30,7 +30,7 @@ use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::backup::KeptRecords;
 use crate::db::files::{DatabaseFiles, Mode};
-use crate::db::{Database, OpenOptions, Opened, api};
+use crate::db::{Database, DirectoryKind, OpenOptions, Opened, STANDALONE, api, record_member_file, recorded_kind};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -387,6 +387,12 @@ impl Database {
             return Err(api("[EXTENSION] RULES.md D3731: a copy is settled by a database of nothing yet, with no log storage of its own"));
         }
         versions.unsettle(dir)?;
+        // A copy of a database following a group shares its member file,
+        // and is first opened alone, as a restore into a store records its
+        // database (RULES.md D3670).
+        if recorded_kind(&**fs, dir)? == Some(DirectoryKind::Member) {
+            record_member_file(&**fs, dir, STANDALONE)?;
+        }
         let (_, reading) = self.backup_formats()?;
         let part = SeedPart { target: versions.store(), object: of.descriptor.log.clone(), upto: None };
         let seed = Arc::new(Seed::new(vec![part], reading, RecoveryTarget::End));
