@@ -126,9 +126,11 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 /// asks again, so each request costs a round trip besides its bytes. A
 /// share `b / (b + r * t)` of the link is then used, for requests of `b`
 /// bytes over a link of rate `r` and round trip `t`. The sweep of the
-/// catch-up benchmark (`server/examples/catchup`) chose it. See the
-/// decision for how.
-pub const DEFAULT_REQUEST_BYTES: u32 = 4 << 20;
+/// catch-up benchmark (`server/examples/catchup`) chose 8 MiB, the size
+/// that read fastest over links within a building. Past it an answer
+/// gathered and copied whole costs more than the round trips it saves,
+/// and a node far from its log nodes is given more.
+pub const DEFAULT_REQUEST_BYTES: u32 = 8 << 20;
 /// \[DESIGN\] The fewest CLUSTER.REQUEST_BYTES, a record's worth, as a
 /// read gives one record at least however few bytes it asks for.
 const LEAST_REQUEST_BYTES: i128 = 1;

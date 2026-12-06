@@ -46087,7 +46087,15 @@ Its default comes from a sweep of the catch-up benchmark
 nodes in one process hold a range's log of 64 MiB of 4 KiB records,
 and a reader reads it whole, asking 256 KiB to 16 MiB at a time, over
 loopback links as they are and over links a proxy delays by 1 ms and
-by 25 ms each way. DEFAULT_SWEEP_TEXT
+by 25 ms each way. Over loopback and over the 1 ms link the rate rose
+with the size through 8 MiB and fell at 16 MiB, as a larger answer is
+gathered and copied whole before the next is asked. Over the 25 ms link
+the rate grew in step with the size through the whole sweep, as the
+round trip outweighs the bytes, the share above. So the default is
+8 MiB, the best over links within a building, and a node far from its
+log nodes is given more. A test asks a log of ten records with the setting at 250 bytes, at the
+default and at one byte, and sees three, ten and one record, and sees
+values out of range refused (`server/src/cluster/tests/tuned.rs`).
 
 #### D3923. A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS
 
