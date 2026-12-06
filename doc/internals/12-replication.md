@@ -304,8 +304,15 @@ that checkpoint and no more, as a later checkpoint's capture is the
 files' only once its image is recorded, whatever definitions came
 between (D4040). It then follows at
 once the records its journal says are committed and given to it, since
-no view change replaces a committed record (D1413). So a replica opened
-again holds what it held before, not an older state. Its sessions of
+no view change replaces a committed record (D1413). A backup's database
+is given records only through where that entry is durable, the entry
+riding the journal's next sync, so a crash that loses unsynced writes
+leaves it the records it served (D4140, D4141). So a replica opened
+again holds what it held before, not an older state. A primary serves
+its commits before its entry is durable, so one that crashes is given
+the rest by its group, and one deposed makes its journal durable before
+it is opened again in place (D4142). A log service backup tells as
+committed no less than its journal holds durably (D4143). Its sessions of
 the earlier service are refused as connections lost, and so is a change
 a statement of that service makes outside a transaction once the
 opening has begun its service (11.6). The state the opening begins from
@@ -861,7 +868,8 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642, D3660 to D3662, D4060 and D4061 in RULES.md, and R-ERR-4.
+  to D3642, D3660 to D3662, D4060, D4061 and D4140 to D4143 in
+  RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,
