@@ -5,12 +5,14 @@
 use std::sync::Arc;
 
 use crate::disk::buffer::{BufferPool, Clock};
-use crate::disk::encoding::Pipeline;
+use crate::disk::encoding::{Encoding, EncodingId, Encodings, Pipeline};
 use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
 use crate::engine::rows::options::{Columns, LoadTo, Places};
+use crate::engine::rows::sealing::Sealing;
 use crate::engine::rows::{RowTable, SegmentPlace, TableFiles, TableOptions};
+use crate::error::Result;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
 use crate::storage::{Loading, Row, RowId, TableStorage};
@@ -38,6 +40,48 @@ fn table() -> Arc<RowTable> {
     let file = pool.add_pager(pager);
     let files = TableFiles::new(pool, file, Arc::new(MemoryLog::new()));
     Arc::new(RowTable::create(&files, &TYPES, options()).unwrap())
+}
+
+/// An encryption, near enough, that flips every byte, so no chunk of a
+/// table sealed by it is read where its page lies.
+struct Flip;
+
+impl Encoding for Flip {
+    fn id(&self) -> EncodingId {
+        EncodingId(77)
+    }
+    fn name(&self) -> &'static str {
+        "flip"
+    }
+    fn overhead(&self, _: &str) -> usize {
+        0
+    }
+    fn confidential(&self) -> bool {
+        true
+    }
+    fn encode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend(input.iter().map(|b| !b));
+        Ok(())
+    }
+    fn decode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend(input.iter().map(|b| !b));
+        Ok(())
+    }
+}
+
+/// A table as `table` makes, its pages sealed by `Flip`.
+fn sealed() -> Arc<RowTable> {
+    let fs = MemoryFileSystem::new();
+    let pager = Arc::new(
+        Pager::create(&fs, std::path::Path::new("/rows"), Arc::new(Crc::new(CRC32_ISCSI).unwrap()), Pipeline::none(), 4096).unwrap(),
+    );
+    let pool = Arc::new(BufferPool::new(1024, Box::new(Clock::new(1024))).unwrap());
+    let file = pool.add_pager(pager);
+    let files = TableFiles::new(pool, file, Arc::new(MemoryLog::new()));
+    let encodings = Arc::new(Encodings::default());
+    encodings.add(Arc::new(Flip)).unwrap();
+    let table = RowTable::create(&files, &TYPES, options()).unwrap();
+    Arc::new(table.sealed(Sealing::named(encodings, "flip")).unwrap())
 }
 
 /// A table as `table` makes, its loads' groups written to segments of
@@ -267,7 +311,10 @@ fn a_merge_keeps_what_each_snapshot_sees() {
 /// and their texts are alike within each, so the chunk of one group at a
 /// place is never read for the chunk of the next at the same place. Every
 /// row reads back as before, in groups placed in segments or on the
-/// table's pages.
+/// table's pages, and on pages sealed, whose chunks are read opened, not
+/// where they lie. Regression test (R-TEST-7). A merge read each column
+/// of its groups with the chunks held of the group before, so a sealed
+/// table's merged groups took the first group's values for the rest.
 #[test]
 fn each_group_of_a_run_is_read_by_its_own_chunks() {
     let spread = |n: usize| {
@@ -275,7 +322,7 @@ fn each_group_of_a_run_is_read_by_its_own_chunks() {
         let value = group.checked_mul(1000).and_then(|g| g.checked_add(nth.checked_mul(100_000_000)?)).unwrap();
         vec![Value::Exact(Decimal::new(value, 0)), Value::Char(format!("group {group}").into())]
     };
-    for table in [table(), segmented().0] {
+    for table in [table(), sealed(), segmented().0] {
         table.begin(10, 1).unwrap();
         assert_eq!(table.begin_load(10, true).unwrap(), Some(GROUP));
         for b in 0..8_usize {
