@@ -53,13 +53,23 @@ pub struct Batch {
     pub bytes: usize,
     /// The most changes or keys.
     pub changes: usize,
+    /// \[DESIGN\] The most octets of rows a statement keeps as it sent them,
+    /// for its checks to read with no message (`queued.rs`). They are held
+    /// as a change's chosen rows are, apart from any operator's grant, so
+    /// MEMORY.WORK_BYTES bounds them as it bounds those
+    /// (`settings::held_bytes`, RULES.md D298).
+    pub images: usize,
 }
 
 impl Batch {
     /// The batch `settings` set, at least one change.
     pub fn of(settings: &crate::settings::Settings) -> Batch {
         let at_least_one = |key| settings.count(key).max(1);
-        Batch { bytes: at_least_one(crate::settings::CLUSTER_BATCH_BYTES), changes: at_least_one(crate::settings::CLUSTER_BATCH_CHANGES) }
+        Batch {
+            bytes: at_least_one(crate::settings::CLUSTER_BATCH_BYTES),
+            changes: at_least_one(crate::settings::CLUSTER_BATCH_CHANGES),
+            images: crate::settings::held_bytes(settings.get(crate::settings::MEMORY_WORK_BYTES)),
+        }
     }
 }
 
@@ -163,6 +173,8 @@ pub struct Spanned {
     /// The rows the statement running sent, by id, as it left them, so a
     /// check reads them with no message (`span/queued.rs`).
     pub(crate) images: std::collections::HashMap<crate::storage::RowId, Row>,
+    /// The octets of changes whose rows `images` took this statement.
+    pub(crate) image_bytes: usize,
     /// The ids of rows that moved, to their ids now: a row whose key took
     /// it to another range, or sent where a range said it holds no longer.
     pub(crate) moved: std::collections::HashMap<crate::storage::RowId, crate::storage::RowId>,
@@ -184,6 +196,7 @@ impl Spanned {
             branches: BTreeMap::new(),
             order: Vec::new(),
             images: std::collections::HashMap::new(),
+            image_bytes: 0,
             moved: std::collections::HashMap::new(),
             batch,
         }

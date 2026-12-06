@@ -33,12 +33,6 @@ use super::wire::{Change, Message, put_change, write_encoded};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::{Row, RowId};
 
-/// \[DESIGN\] The most rows a statement keeps as it sent them, for its
-/// checks to read with no message. A statement sending more reads the
-/// rest from their branches. So a statement's images take, at a row of
-/// some hundred octets, a few megabytes at most.
-const IMAGES: usize = 1 << 15;
-
 /// Where a key goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
@@ -96,6 +90,7 @@ impl Spanned {
     pub(crate) fn begin_statement(&mut self) {
         self.branches.values_mut().for_each(|b| b.marked = false);
         self.images.clear();
+        self.image_bytes = 0;
     }
 
     /// \[EXTENSION\] Queues `change` of `table`, whose row's key is `key`,
@@ -148,9 +143,13 @@ impl Spanned {
         queued.id = named.or(queued.id);
         queued.at = branch.wire.len();
         put_change(&mut branch.wire, &queued.change);
+        let size = branch.wire.len().saturating_sub(queued.at);
         branch.queued.push(queued);
+        // Rows past the statement's share of memory are read from their
+        // branches instead (`Batch::images`).
         match image {
-            Some((id, Some(row))) if self.images.len() < IMAGES || self.images.contains_key(&id) => {
+            Some((id, Some(row))) if self.image_bytes.saturating_add(size) <= self.batch.images || self.images.contains_key(&id) => {
+                self.image_bytes = self.image_bytes.saturating_add(size);
                 self.images.insert(id, row);
             }
             Some((id, _)) => {
@@ -285,6 +284,7 @@ impl Spanned {
     /// The error a branch answers with. SQLCODE -919 if a link is lost.
     pub(crate) fn undo_statement(&mut self) -> Result<()> {
         self.images.clear();
+        self.image_bytes = 0;
         let mut undone = Ok(());
         for branch in self.branches.values_mut() {
             branch.queued.clear();

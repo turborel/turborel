@@ -49,6 +49,7 @@ mod rounds;
 mod rows;
 mod run;
 mod sorted;
+mod spanned;
 mod tallied;
 
 use std::sync::Arc;

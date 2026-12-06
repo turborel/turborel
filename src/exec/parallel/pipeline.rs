@@ -37,9 +37,9 @@ use super::indexed::Scanned;
 use super::passes::Passes;
 use super::probe::spilled::{Keep, Passed};
 use super::probe::{Built, Table, built_within};
+use super::spanned::Reaching;
 use super::{Held, Limit};
 use crate::catalog::QualifiedName;
-use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::batch::{Told, runtime_taken as taken, wanted};
@@ -227,33 +227,34 @@ impl Pipeline {
 /// `cond` if given, its conjuncts the engine can judge told it, in morsels of
 /// about `rows` rows. It returns whether it could be split. A table of no
 /// storage of its own, as a view of the catalog's, is read alone.
+/// \[EXTENSION\] Other ranges' rows are more morsels (`spanned.rs`).
 fn scan_branch(
-    db: &State,
+    db: &Db,
     (table, columns, read): (&QualifiedName, &[usize], &Watch),
     (tx, rows): (TxId, Cutting<'_>),
     (cond, filters): (Option<&Cond>, &[Told]),
     out: &mut Vec<Branch>,
-) -> bool {
-    let Ok(storage) = db.storage_of(table) else { return false };
-    // [EXTENSION] A table whose rows lie on other ranges too is read alone,
-    // through the scan that reaches them (RULES.md D3774).
-    if crate::exec::reach::table_reaches(db, table) {
-        return false;
-    }
+) -> Result<bool> {
+    let Ok(storage) = db.storage_of(table) else { return Ok(false) };
+    let Some(reaching) = super::spanned::reaching(crate::exec::reach::table_reaches(db, table), rows) else { return Ok(false) };
     let mut told = cond.and_then(pushed_conjuncts);
     let ranges: Vec<Conjunct> = filters.iter().flat_map(|t| t.filter.range_conjuncts(t.column)).collect();
     if !ranges.is_empty() {
         told.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(ranges);
     }
-    let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return false };
-    let split = super::tallied::tallied(split, db.lock_of(table).ok());
+    let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return Ok(false) };
+    let mut split = super::tallied::tallied(split, db.lock_of(table).ok());
+    if reaching {
+        let reaching = Reaching { plan: super::spanned::seq_scan(table, columns, read), cond, told: filters };
+        split = super::spanned::ranged(split, reaching, (db, tx), (columns, rows.size().unwrap_or(1)))?;
+    }
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).
     let vets = cond.is_some();
     let steps = cond.map(|c| Step::Filter(c.clone())).into_iter().collect();
     out.push(Branch { split, steps, scanned, vets, read: read.counted().cloned() });
-    true
+    Ok(true)
 }
 
 /// Adds the branch of `plan`, an index scan, to `out`, split into morsels
@@ -263,13 +264,16 @@ fn scan_branch(
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
     let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, watch, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
-    // [EXTENSION] Keys of other ranges are read alone, through the scan
-    // that reaches them (RULES.md D3774).
-    if crate::exec::reach::probe_reaches(db, (table, index), &placed) {
+    // [EXTENSION] Keys of other ranges are more morsels (RULES.md D3774).
+    let Some(reaching) = super::spanned::reaching(crate::exec::reach::probe_reaches(db, (table, index), &placed), rows) else {
         return Ok(false);
-    }
+    };
     let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
-    let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
+    let Some(mut split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
+    if reaching {
+        let reaching = Reaching { plan: plan.clone(), cond: None, told };
+        split = super::spanned::ranged(split, reaching, (db, tx), (columns, rows.size().unwrap_or(1)))?;
+    }
     out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false, read: watch.counted().cloned() });
     Ok(true)
 }
@@ -292,7 +296,7 @@ fn branched(
     let mut after = Vec::new();
     if let Plan::SeqScan { table, columns, watch, .. } = plan {
         let steps = judged(above(&below).chain(here).collect());
-        return Ok(scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out) && stepped(out, first, steps));
+        return Ok(scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out)? && stepped(out, first, steps));
     }
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
@@ -317,7 +321,7 @@ fn branched(
         let (scanned, unscanned) = taken(input, &below, db);
         after.extend(judged(above(&scanned).chain(unscanned).chain(here).collect()));
         let cond = settled(cond, (db, tx))?;
-        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out);
+        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out)?;
         return Ok(split && counted_scan(input, out) && stepped(out, first, after));
     }
     let mut filters = below;
