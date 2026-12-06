@@ -66,7 +66,7 @@ pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<u
             rows = more;
             end = end.saturating_add(1);
         }
-        let full = groups.get(end).is_some_and(&small);
+        let full = groups.get(end).is_some_and(small);
         let last = end == groups.len() && quiet;
         if end.saturating_sub(at) >= 2 && (full || last) {
             found.push(at..end);
