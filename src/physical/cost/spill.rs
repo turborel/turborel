@@ -98,24 +98,34 @@ pub(crate) fn pass_limit(probe_row: f64, bytes: f64) -> f64 {
     1.0_f64 + ((PARTITIONED_ROW + SPILLED_BYTE * bytes) / probe_row.max(1.0_f64)).floor()
 }
 
-/// \[DESIGN\] (RULES.md D1240) The cost more of a hash join run in
+/// \[DESIGN\] (RULES.md D1240, D3990) The cost more of a hash join run in
 /// parallel building `built` rows of `bytes` bytes past a grant of
 /// `grant` bytes in passes, its probing side costing `probing` to read
-/// and giving `rows` rows. It is the built rows written and read back once,
-/// and the probing side read again for each pass past the first. It is
-/// none if they fit, and without bound past the passes `pass_limit`
-/// allows, as the join then gives way. A probing row's bytes are an entry's, as the run, which
-/// knows no estimate of its width, takes them (`passes_of`), so the plan
-/// never counts on more passes than the run allows.
-pub(in crate::physical) fn passed_spilled((built, bytes): (f64, f64), (probing, rows): (f64, f64), grant: f64) -> f64 {
+/// and giving `rows` rows, the build made by `threads.0` threads and the
+/// probing side read by `threads.1`. It is the built rows past the share
+/// a pass holds in memory written and read back once, as of a hybrid hash
+/// join, and the probing side read again for each pass past the first,
+/// each shared by its threads. It is none if they fit, and without bound
+/// past the passes `pass_limit` allows, as the join then gives way. A
+/// probing row's bytes are an entry's, as the run, which knows no
+/// estimate of its width, takes them (`passes_of`), so the plan never
+/// counts on more passes than the run allows.
+pub(in crate::physical) fn passed_spilled(
+    (built, bytes): (f64, f64),
+    (probing, rows): (f64, f64),
+    grant: f64,
+    (on_built, on_probing): (f64, f64),
+) -> f64 {
     if built * bytes <= grant {
         return 0.0_f64;
     }
-    let passes = (built * bytes / (grant / PASS_SHARE)).ceil();
+    let held = grant / PASS_SHARE;
+    let passes = (built * bytes / held).ceil();
     if passes > pass_limit(probing / rows.max(1.0_f64), ENTRY_BYTES) {
         return f64::INFINITY;
     }
-    built * (SPILLED_ROW + SPILLED_BYTE * bytes) + (passes - 1.0_f64) * probing
+    let written = (built - held / bytes.max(1.0_f64)).max(0.0_f64);
+    written * (SPILLED_ROW + SPILLED_BYTE * bytes) / on_built.max(1.0_f64) + (passes - 1.0_f64) * probing / on_probing.max(1.0_f64)
 }
 
 /// \[DESIGN\] (RULES.md D1240) What reading `plan`, the probing side of

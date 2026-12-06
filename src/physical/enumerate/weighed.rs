@@ -125,7 +125,8 @@ impl Space<'_> {
         let passes = kind == Kind::Inner || (kind == Kind::Left && probes_left);
         if threads > 1.0_f64 && passes {
             let (cost, rows) = if probes_left { (probe, left.rows) } else { (read, right.rows) };
-            spill = spill.min(passed_spilled((built.1, m.bytes(built.0)), (cost, rows), w.grant_bytes));
+            let on = if probes_left { (on_right, on_left) } else { (on_left, on_right) };
+            spill = spill.min(passed_spilled((built.1, m.bytes(built.0)), (cost, rows), w.grant_bytes, on));
         }
         Linear {
             fixed: right_read + per_row(!probes_left) * right.rows / on_right + start + spill,

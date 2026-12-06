@@ -1,7 +1,8 @@
 //! The mutations of the cost model (RULES.md R-TEST-9, D650 to D653)
 //! cover a filter's conjuncts left in their written order, a filter
 //! that can raise an error ranked as one that cannot, rows past the
-//! grant not spilled, the degree of a part ignored, and a runtime
+//! grant not spilled, a join built in passes priced as writing its whole
+//! build or on one thread, the degree of a part ignored, and a runtime
 //! filter's rows ignored.
 
 use super::super::{Mutation, Package};
@@ -10,7 +11,7 @@ use super::super::{Mutation, Package};
 const CONJUNCTS_FILE: &str = "src/physical/cost/conjuncts.rs";
 
 /// Mechanisms of the cost model whose removal must fail their tests.
-pub const COST_MODEL: [Mutation; 5] = [
+pub const COST_MODEL: [Mutation; 7] = [
     Mutation {
         name: "conjuncts-unranked",
         package: Package::Core,
@@ -46,6 +47,26 @@ pub const COST_MODEL: [Mutation; 5] = [
             "physical::cost::tests::rows_past_the_grant_are_spilled_once_more",
             "physical::enumerate::weighed::tests::a_build_past_its_grant_costs_its_spill",
         ],
+    },
+    Mutation {
+        name: "passes-whole-build-written",
+        package: Package::Core,
+        breaks: "a hash join built in passes is priced as writing every built row, those a pass holds in memory too",
+        file: "src/physical/cost/spill.rs",
+        original: "    let written = (built - held / bytes.max(1.0_f64)).max(0.0_f64);",
+        replacement: "    let written = built.max(held * 0.0_f64);",
+        integration: &[],
+        unit: &["physical::cost::tests::passes_cost_the_probing_side_read_again_up_to_the_most"],
+    },
+    Mutation {
+        name: "passes-on-one-thread",
+        package: Package::Core,
+        breaks: "a hash join built in passes is priced as writing its overflow on one thread",
+        file: "src/physical/cost/spill.rs",
+        original: "    written * (SPILLED_ROW + SPILLED_BYTE * bytes) / on_built.max(1.0_f64) + (passes - 1.0_f64) * probing / on_probing.max(1.0_f64)",
+        replacement: "    written * (SPILLED_ROW + SPILLED_BYTE * bytes) / on_built.min(1.0_f64) + (passes - 1.0_f64) * probing / on_probing.min(1.0_f64)",
+        integration: &[],
+        unit: &["physical::cost::tests::passes_cost_the_probing_side_read_again_up_to_the_most"],
     },
     Mutation {
         name: "degree-ignored",

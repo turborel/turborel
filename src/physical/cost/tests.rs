@@ -69,9 +69,9 @@ fn a_runtime_filter_leaves_the_built_keys_share_of_the_probe() {
 /// Verifies: [DESIGN] (RULES.md D1240) The most passes a join probes in
 /// are one more than a probing row partitioned once costs over what making
 /// it again costs, at least a scanned row's. A join built in passes costs
-/// its built rows written once and its probing side read again for each
-/// pass past the first, nothing within the grant, and without bound past
-/// the most. The boundary of `passes > pass_limit` is costed at the most
+/// its built rows past what a pass holds written once and its probing side
+/// read again for each pass past the first, each shared by its threads
+/// (D3990), nothing within the grant, and without bound past the most. The boundary of `passes > pass_limit` is costed at the most
 /// and not one pass past it.
 #[test]
 fn passes_cost_the_probing_side_read_again_up_to_the_most() {
@@ -79,11 +79,14 @@ fn passes_cost_the_probing_side_read_again_up_to_the_most() {
     assert!(same(pass_limit(0.1_f64, 0.0_f64), pass_limit(1.0_f64, 0.0_f64)));
     assert!(same(pass_limit(5.0_f64, 20.0_f64), 1.0_f64 + ((PARTITIONED_ROW + SPILLED_BYTE * 20.0_f64) / 5.0_f64).floor()));
     let (bytes, grant) = (100.0_f64, 300_000.0_f64);
-    assert!(same(passed_spilled((3_000.0_f64, bytes), (1e6_f64, 1e6_f64), grant), 0.0_f64));
+    assert!(same(passed_spilled((3_000.0_f64, bytes), (1e6_f64, 1e6_f64), grant, (1.0_f64, 1.0_f64)), 0.0_f64));
     let most = pass_limit(1.0_f64, ENTRY_BYTES);
     let at_most = (most - 0.5_f64) * grant / PASS_SHARE / bytes;
-    let cost = passed_spilled((at_most, bytes), (1e6_f64, 1e6_f64), grant);
-    assert!(same(cost, at_most * (SPILLED_ROW + SPILLED_BYTE * bytes) + (most - 1.0_f64) * 1e6_f64), "{cost}");
-    let past = passed_spilled(((most + 0.5_f64) * grant / PASS_SHARE / bytes, bytes), (1e6_f64, 1e6_f64), grant);
+    let cost = passed_spilled((at_most, bytes), (1e6_f64, 1e6_f64), grant, (1.0_f64, 1.0_f64));
+    let written = at_most - grant / PASS_SHARE / bytes;
+    assert!(same(cost, written * (SPILLED_ROW + SPILLED_BYTE * bytes) + (most - 1.0_f64) * 1e6_f64), "{cost}");
+    let shared = passed_spilled((at_most, bytes), (1e6_f64, 1e6_f64), grant, (2.0_f64, 4.0_f64));
+    assert!(same(shared, written * (SPILLED_ROW + SPILLED_BYTE * bytes) / 2.0_f64 + (most - 1.0_f64) * 1e6_f64 / 4.0_f64), "{shared}");
+    let past = passed_spilled(((most + 0.5_f64) * grant / PASS_SHARE / bytes, bytes), (1e6_f64, 1e6_f64), grant, (1.0_f64, 1.0_f64));
     assert!(past.is_infinite());
 }

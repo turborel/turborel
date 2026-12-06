@@ -1585,6 +1585,7 @@ as the core of its verification approach (§8).
 | D3987 | The rows a scan kept of a batch go to its reader though no filter of its own reads the scan |
 | D3988 | A frozen row fetched by its id is priced as measured on a table of many groups, against a scan of the same table |
 | D3989 | An index join whose probes a worker makes alone is a step of its left's pipeline, so the operators over it run on the part's threads |
+| D3990 | A hash join built in passes is priced by the built rows past what a pass holds, shared by the threads that write and read them |
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
@@ -26349,7 +26350,8 @@ its width.
 
 The planner costs a join run in parallel past its grant as the least of
 two ways (`passed_spilled`). One is both operands partitioned. The other
-is the build written once and the probing side read again for each pass.
+is the build past what a pass holds written once and the probing side
+read again for each pass, each shared by its part's threads (D3990).
 Only an inner join and a LEFT one whose left probes are weighed so, as
 only those are steps of a pipeline that builds its operand in parts. A
 semi join, an antijoin or a join whose preserved rows are built is
@@ -47893,6 +47895,31 @@ the price, not the price raised to cover the run. Leis et al. take a
 morsel through every operator of its pipeline on the thread that took
 it, so the threads meet only where a pipeline ends ("Morsel-Driven
 Parallelism", SIGMOD 2014).
+
+#### D3990. A hash join built in passes is priced by the built rows past what a pass holds, shared by the threads that write and read them
+
+D1240 priced a hash join run in parallel past its grant as every built
+row written and read back once, and the probing side read again for each
+pass past the first, all of it on one thread. But a part's rows are held
+in its list up to its share of a pass and written only past it, so the
+rows a pass holds in memory are never written. The build is made by the
+threads of its operand's part and a pass past the first is read by those
+of the probing side's. A build a little past its grant was priced as if
+all of it went to disk on one thread, while the probes of an index join
+beside it were shared by the left's threads (D3985). So the planner chose
+millions of probes of an index over a hash join whose overflow was a
+small share of its build.
+
+So `passed_spilled` (`physical/cost/spill.rs`) prices the built rows
+past a pass's bytes, a third of the grant, as written and read back
+once, over the threads of the built side's part, and the passes past the
+first over the threads of the probing side's part. This is the cost of
+a hybrid hash join, whose partition held in memory is never written and
+whose overflow alone is written and read once in order (Shapiro, "Join
+Processing in Database Systems with Large Main Memories", TODS 11(3),
+1986; DeWitt et al., "Implementation Techniques for Main Memory Database
+Systems", SIGMOD 1984). The join run alone that partitions both
+operands (D38) writes every row of each, and is priced so still.
 
 #### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
 
