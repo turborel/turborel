@@ -318,67 +318,23 @@ impl Changes {
     /// Takes `record`, at `at`, of a table named `table` or another.
     fn take(&mut self, at: Lsn, record: Record, table: &str) {
         let tx = record.tx;
-        let named = |t: &QualifiedName| t.ident == table;
-        let mut change = |key: RowKey, before: Option<Row>, after: Option<Row>| {
-            self.open.entry(tx).or_default().push((at, key, before, after));
-        };
-        match record.change {
-            Change::Insert { table: t, row, after, .. } if named(&t) => change((t, row), None, Some(after)),
-            Change::InsertRows { table: t, rows, .. } if named(&t) => {
-                for (row, after) in rows {
-                    change((t.clone(), row), None, Some(after));
-                }
+        if let Change::StatementUndone { from } = record.change {
+            if let Some(held) = self.open.get_mut(&tx) {
+                held.retain(|(by, ..)| *by < from);
             }
-            Change::Update { table: t, row, before, after, .. } if named(&t) => change((t, row), Some(before), Some(after)),
-            Change::Delete { table: t, row, before, .. } if named(&t) => change((t, row), Some(before), None),
-            Change::StatementUndone { from } => {
-                if let Some(held) = self.open.get_mut(&tx) {
-                    held.retain(|(by, ..)| *by < from);
-                }
+        } else if let Change::Abort { .. } = record.change {
+            self.open.remove(&tx);
+        } else if let Change::Commit { .. } = record.change {
+            for (_, key, before, after) in self.open.remove(&tx).unwrap_or_default() {
+                let entry = self.rows.entry(key).or_insert((before, None, at));
+                (entry.1, entry.2) = (after, at);
             }
-            Change::Abort { .. } => {
-                self.open.remove(&tx);
+        } else {
+            let changed = rows_of(record.change, table);
+            if !changed.is_empty() {
+                let held = self.open.entry(tx).or_default();
+                held.extend(changed.into_iter().map(|(key, before, after)| (at, key, before, after)));
             }
-            Change::Commit { .. } => {
-                for (_, key, before, after) in self.open.remove(&tx).unwrap_or_default() {
-                    let entry = self.rows.entry(key).or_insert((before, None, at));
-                    (entry.1, entry.2) = (after, at);
-                }
-            }
-            // A change of another table's rows, or of no row.
-            Change::Insert { .. }
-            | Change::InsertRows { .. }
-            | Change::GroupLoaded(_)
-            | Change::Update { .. }
-            | Change::Delete { .. }
-            | Change::RestorePoint { .. }
-            | Change::RangeRestored { .. }
-            | Change::Checkpoint
-            | Change::Stale { .. }
-            | Change::LobPut { .. }
-            | Change::LobStale { .. }
-            | Change::Schema { .. }
-            | Change::CreateIndex { .. }
-            | Change::AlterIndex { .. }
-            | Change::DropIndex { .. }
-            | Change::AlterTable { .. }
-            | Change::Drop { .. }
-            | Change::Defined { .. }
-            | Change::Sequence { .. }
-            | Change::Setting { .. }
-            | Change::User { .. }
-            | Change::Owner { .. }
-            | Change::RoleCreator { .. }
-            | Change::UserLimits { .. }
-            | Change::UserRole { .. }
-            | Change::UserSignIn { .. }
-            | Change::UserProtected { .. }
-            | Change::UserStatementLog { .. }
-            | Change::StatementLogged(_)
-            | Change::Reconfiguration { .. }
-            | Change::Spatial(_)
-            | Change::Trained { .. }
-            | Change::Linked { .. } => {}
         }
     }
 
@@ -389,6 +345,57 @@ impl Changes {
             .filter(|(_, (first, now, _))| !same(first.as_ref(), now.as_ref()))
             .map(|((t, _), (_, _, at))| (at, t))
             .max_by_key(|(at, _)| *at)
+    }
+}
+
+/// The rows `change` changes of a table named `table`, each as it was and
+/// as it became, none if it is of another table or of no row.
+fn rows_of(change: Change, table: &str) -> Vec<(RowKey, Option<Row>, Option<Row>)> {
+    let named = |t: &QualifiedName| t.ident == table;
+    match change {
+        Change::Insert { table: t, row, after, .. } if named(&t) => vec![((t, row), None, Some(after))],
+        Change::InsertRows { table: t, rows, .. } if named(&t) => {
+            rows.into_iter().map(|(row, after)| ((t.clone(), row), None, Some(after))).collect()
+        }
+        Change::Update { table: t, row, before, after, .. } if named(&t) => vec![((t, row), Some(before), Some(after))],
+        Change::Delete { table: t, row, before, .. } if named(&t) => vec![((t, row), Some(before), None)],
+        // A change of another table's rows, or of no row.
+        Change::Insert { .. }
+        | Change::InsertRows { .. }
+        | Change::GroupLoaded(_)
+        | Change::Update { .. }
+        | Change::Delete { .. }
+        | Change::Commit { .. }
+        | Change::Abort { .. }
+        | Change::StatementUndone { .. }
+        | Change::RestorePoint { .. }
+        | Change::RangeRestored { .. }
+        | Change::Checkpoint
+        | Change::Stale { .. }
+        | Change::LobPut { .. }
+        | Change::LobStale { .. }
+        | Change::Schema { .. }
+        | Change::CreateIndex { .. }
+        | Change::AlterIndex { .. }
+        | Change::DropIndex { .. }
+        | Change::AlterTable { .. }
+        | Change::Drop { .. }
+        | Change::Defined { .. }
+        | Change::Sequence { .. }
+        | Change::Setting { .. }
+        | Change::User { .. }
+        | Change::Owner { .. }
+        | Change::RoleCreator { .. }
+        | Change::UserLimits { .. }
+        | Change::UserRole { .. }
+        | Change::UserSignIn { .. }
+        | Change::UserProtected { .. }
+        | Change::UserStatementLog { .. }
+        | Change::StatementLogged(_)
+        | Change::Reconfiguration { .. }
+        | Change::Spatial(_)
+        | Change::Trained { .. }
+        | Change::Linked { .. } => Vec::new(),
     }
 }
 
