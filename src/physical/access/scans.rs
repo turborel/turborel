@@ -26,8 +26,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
         probes.reverse();
     }
     // The column the decided conjunct alone reads is read of no row.
-    let unread = decided.as_ref().filter(|d| d.unread).map(|d| d.column);
-    let needed: Vec<usize> = read.needed.iter().copied().filter(|&c| Some(c) != unread).collect();
+    let needed: Vec<usize> = read.needed.iter().copied().filter(|&c| decided.as_ref().is_none_or(|d| !d.unread || d.column != c)).collect();
     let decided = decided.and_then(|d| Some(Box::new(Decided { cond: d.cond?, column: d.column })));
     let deciding = if decided.is_some() && read.shown.names().is_some() { ", decided of each entry" } else { "" };
     let mut level: Vec<Plan> = probes
