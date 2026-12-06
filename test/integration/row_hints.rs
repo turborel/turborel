@@ -286,3 +286,47 @@ fn entries_a_follower_replays_carry_the_leaves() {
     let (again, _) = following(&fs, &log);
     read(&again, "opened again from its checkpoint");
 }
+
+/// Verifies: [DESIGN] RULES.md D3719, D157. A partitioned table's UNIQUE
+/// constraint without its partition key has a global index, whose entries
+/// name rows by their partition's id and their own. Each entry carries its
+/// row's leaf in its partition, and each read through the index starts at
+/// it, as the partitioned table's TABLE_ACTIVITY row, the sum of its
+/// partitions', counts. Regression test (R-TEST-7). Without the fix the
+/// entries held no hint, and the partitions' reads used none.
+#[test]
+fn a_global_indexs_entries_carry_their_partitions_leaves() {
+    let db = table();
+    let s = db.session("S");
+    for sql in [
+        "CREATE TABLE P (K INTEGER NOT NULL, G INTEGER NOT NULL, V CHARACTER VARYING(300)) PARTITION BY RANGE (G)",
+        "CREATE TABLE P0 PARTITION OF P FOR VALUES FROM (0) TO (1500)",
+        "CREATE TABLE P1 PARTITION OF P FOR VALUES FROM (1500) TO (3000)",
+        "ALTER TABLE P ADD CONSTRAINT ONE_K UNIQUE (K)",
+    ] {
+        s.run(sql).unwrap();
+    }
+    s.commit().unwrap();
+    let each: Vec<String> = (0..ROWS).map(|k| format!("({k}, {k}, '{}')", long(k))).collect();
+    s.run(&format!("INSERT INTO P VALUES {}", each.join(", "))).unwrap();
+    s.commit().unwrap();
+    answered_at_hints(&s, ("S", "P"), "global index");
+}
+
+/// Verifies: [DESIGN] RULES.md D3719, D3718. A temporary table's rows are
+/// its session's instance's, whose engine reads by hints, and its
+/// TABLE_ACTIVITY row shows what that engine counted. Each read by the
+/// key of rows inserted together is answered at its hint. Regression test
+/// (R-TEST-7). Without the fix the instance passed on none of its counts,
+/// and the row showed the HINTS_ columns NULL.
+#[test]
+fn a_temporary_tables_reads_by_hints_are_shown() {
+    let db = table();
+    let s = db.session("S");
+    s.run("CREATE GLOBAL TEMPORARY TABLE TT (K INTEGER NOT NULL UNIQUE, N INTEGER, V CHARACTER VARYING(300)) ON COMMIT PRESERVE ROWS")
+        .unwrap();
+    s.commit().unwrap();
+    s.run(&values("TT", (0, ROWS))).unwrap();
+    s.commit().unwrap();
+    answered_at_hints(&s, ("S", "TT"), "temporary table");
+}

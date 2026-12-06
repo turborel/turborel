@@ -29,12 +29,14 @@ impl State {
             return Ok(());
         }
         for entries in &writing.indexes {
-            if entries.partition.is_some() || entries.columns == 0 || entries.columns & !kept != 0 {
+            if entries.columns == 0 || entries.columns & !kept != 0 {
                 continue;
             }
             let key = entries.ix.computed_key(row)?;
             if entries.ix.holds(&key) {
-                entries.index()?.rehint(&key, id)?;
+                // Of a global index, the packed id, the row's leaf noted for it.
+                let entry = Self::entry_id(entries.partition, id)?;
+                entries.index()?.rehint(&key, entry)?;
             }
         }
         Ok(())

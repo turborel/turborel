@@ -3,12 +3,14 @@
 //! leaves again before their entries, a load's end and the mend note the
 //! leaf a read of the row ended in, an update gives the entries it kept
 //! of a row it moved the row's new leaf, and the reads by hints are
-//! counted by how each hint served.
+//! counted by how each hint served. A global index's entries carry their
+//! partitions' leaves, a temporary table shows its counts, and an entry an
+//! undo puts back takes its row's leaf (D3719).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 12] = [
+pub const ROW_HINTS: [Mutation; 17] = [
     Mutation {
         name: "version-over-found-unnoted",
         package: Package::Core,
@@ -128,5 +130,55 @@ pub const ROW_HINTS: [Mutation; 12] = [
         replacement: "self.counters.hint_moved.add(0);",
         integration: &[],
         unit: &["engine::tree::tests::hinted::reads_by_hints_are_counted_by_how_each_hint_served"],
+    },
+    Mutation {
+        name: "global-entry-leaf-unnoted",
+        package: Package::Core,
+        breaks: "a global index's entry takes no hint, its packed id never noted with its row's leaf (RULES.md D3719)",
+        file: "src/txn/write/entries.rs",
+        original: "            crate::engine::tree::hints::note(packed, leaf);",
+        replacement: "            let _ = (packed, leaf);",
+        integration: &["row_hints::a_global_indexs_entries_carry_their_partitions_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "global-read-hint-untold",
+        package: Package::Core,
+        breaks: "a partition's read of a row a global index found never learns the entry's hint (RULES.md D3719)",
+        file: "src/db/partitions/dispatch.rs",
+        original: "            hints::note(row, hint);",
+        replacement: "            let _ = (row, hint);",
+        integration: &["row_hints::a_global_indexs_entries_carry_their_partitions_leaves"],
+        unit: &[],
+    },
+    Mutation {
+        name: "temporary-counts-unshown",
+        package: Package::Core,
+        breaks: "a temporary table's instance passes on none of its engine's counts (RULES.md D3719)",
+        file: "src/db/temporary/storage.rs",
+        original: "        self.made().map_or_else(crate::storage::EngineCounts::default, |rows| rows.activity())",
+        replacement: "        crate::storage::EngineCounts::default()",
+        integration: &["row_hints::a_temporary_tables_reads_by_hints_are_shown"],
+        unit: &[],
+    },
+    Mutation {
+        name: "undo-reinserted-stray-hint",
+        package: Package::Core,
+        breaks: "an entry an undo puts back takes a stray note of another row as its hint (RULES.md D3719)",
+        file: "src/txn/undo/rehint.rs",
+        original: "    hints::note(id, hints::NO_LEAF);",
+        replacement: "",
+        integration: &[],
+        unit: &["txn::undo::tests::reinserted::an_entry_put_back_takes_its_rows_leaf_once_the_row_is_back"],
+    },
+    Mutation {
+        name: "undo-reinserted-never-rehinted",
+        package: Package::Core,
+        breaks: "an entry an undo puts back never takes its row's leaf (RULES.md D3719)",
+        file: "src/txn/undo/rehint.rs",
+        original: "        hints::note(id, leaf);",
+        replacement: "",
+        integration: &[],
+        unit: &["txn::undo::tests::reinserted::an_entry_put_back_takes_its_rows_leaf_once_the_row_is_back"],
     },
 ];

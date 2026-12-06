@@ -12,6 +12,7 @@ use std::sync::Arc;
 use super::super::{State, api};
 use super::global::unpacked;
 use crate::catalog::QualifiedName;
+use crate::engine::tree::hints;
 use crate::error::Result;
 use crate::storage::{Condition, Conjunction, DEFAULT_FETCH_COST, Newest, Row, RowId, Rows, TableStorage};
 use crate::txn::{Timestamp, TxId};
@@ -40,9 +41,14 @@ impl Dispatched {
     }
 
     /// The storage of the partition `id` names, if in the tree, and the
-    /// row's id in it.
+    /// row's id in it. \[DESIGN\] (RULES.md D3719) What a read of the
+    /// global index noted of the packed id, its entry's hint, is noted of
+    /// the row's id, so the partition's read of the row starts at its leaf.
     pub(crate) fn leaf(&self, id: RowId) -> Option<(&Arc<dyn TableStorage>, RowId)> {
         let (partition, row) = unpacked(id);
+        if let Some(hint) = hints::noted(id) {
+            hints::note(row, hint);
+        }
         self.leaves.get(&partition).map(|s| (s, row))
     }
 }

@@ -1451,6 +1451,7 @@ as the core of its verification approach (§8).
 | D3716 | An entry made apart from its row's write, at a load's end or in recovery and replay, takes the leaf its row's read ended in |
 | D3717 | An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf |
 | D3718 | TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint |
+| D3719 | A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do |
 
 ### The project
 
@@ -44026,6 +44027,46 @@ HINTS_ABSENT above zero says entries were written without them.
 
 A unit test tells a note of no hint from none (`engine/tree/hints.rs`),
 and the integration tests of D3715 to D3717 read these counts.
+
+#### D3719. A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do
+
+Three paths still wrote or showed entries without their rows' leaves.
+
+A global index of a partitioned table names each row by its partition's
+id and its id in the partition, packed into one row id (D157). The
+partition's tree notes the leaf of the row's own id, and the global
+index's entry, written under the packed id, found no note and took no
+hint. Its read noted the packed id, which the partition's read of the
+row never looks up. Now the packed id is noted with the row's leaf as it
+is made (`State::entry_id`), so every path that writes the entry gives
+it the hint, the mend's among them, which notes the entry's id. A read
+through the global index notes the entry's hint for the row's own id as
+it finds the partition (`Dispatched::leaf`), so the partition's read
+starts at the row's leaf. The hint names a page of the partition's tree,
+and the entry holds four bytes as any entry does, so no format changes.
+
+A temporary table's storage is its session's instance, a wrapper of a
+table of the row store in the instance's pages (D49). The wrapper passed
+on none of its engine's counts, so TABLE_ACTIVITY showed the HINTS_
+columns, and those of groups, NULL. Now it passes them on, none before
+its rows are made (`db/temporary/storage.rs`).
+
+An undo puts an index entry back before the row change it was removed
+with is undone, newest first (`txn/undo.rs`). Then the thread holds no
+note of the row's leaf, or one of another table's row of the same id,
+which the entry took. Now the entry goes back with no hint, and once
+every entry is undone, each row whose entry went back is read where it
+lies and the entry takes that leaf (`Index::rehint`, `txn/undo/rehint.rs`).
+Only an engine that leaves its isolation to the coordinator removes
+entries so, and one that keeps no leaves leaves the entry as it went
+back. The map of the tables' storages is made only when an entry was
+removed, so a rollback of the row store pays one pass over its entries.
+
+Integration tests read a partitioned table's rows through its global
+index and a temporary table's rows by its key, and show each answered at
+its hint in TABLE_ACTIVITY (`test/integration/row_hints.rs`). A unit test
+undoes an update and its removed entry, and shows the entry put back
+with no hint and then given the row's leaf (`txn/undo/tests/reinserted.rs`).
 
 ## 2. Project layout
 

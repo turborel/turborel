@@ -230,7 +230,9 @@ impl Batch {
             }
             // The leaf the read noted, on the thread that adds the entry,
             // so its hint is the one the read gave (RULES.md D500).
-            hints::note(w.read.0, w.read.1);
+            // Of the entry's id, packed with its partition's of a global
+            // index (RULES.md D3719).
+            hints::note(w.row, w.read.1);
             mended.added.fetch_add(1, Ordering::Relaxed);
             if let Some(load) = index.prepared_load(LoadKind::BesideWriters) {
                 return load.prepare((w.key.clone(), w.row)).map(|p| Some(Made::Prepared(p)));
