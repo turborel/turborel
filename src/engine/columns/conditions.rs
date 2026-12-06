@@ -92,12 +92,13 @@ impl Asked {
     /// a constant whose spelling may not tell it from another, or if it is
     /// spelled in more than `SPELLED_MOST` bytes.
     pub fn of(condition: &Conjunction) -> Option<Asked> {
+        // A condition not kept is refused before any of it is spelled.
+        if !condition.conjuncts().iter().all(steady) {
+            return None;
+        }
         let mut each = Vec::with_capacity(condition.conjuncts().len());
         let mut bytes = 0_usize;
         for c in condition.conjuncts() {
-            if !steady(c) {
-                return None;
-            }
             let spelled = format!("{c:?}");
             bytes = bytes.saturating_add(spelled.len()).saturating_add(1);
             if bytes > SPELLED_MOST {
@@ -154,6 +155,10 @@ fn plain(v: &Value) -> bool {
         Value::Lob(_) | Value::Structured(_) | Value::Reference(_) | Value::Json(_) | Value::Xml(_) | Value::Extension(_) => false,
     }
 }
+
+/// The runs of a group a scan found kept a row, as it noted them, and the
+/// order its conjuncts were judged in, as `ConditionCache::put` takes them.
+pub type Noted = (Vec<(u32, u32)>, Vec<usize>);
 
 /// What a scan of a group kept of its condition.
 #[derive(Debug, PartialEq, Eq)]
@@ -282,7 +287,7 @@ impl ConditionCache {
     /// a row of the condition `asked`, and `order`, the order its conjuncts
     /// were judged in, giving up others as it must. It is not held if it
     /// is off, or the budget has no room for it.
-    pub fn put(&self, group: u64, asked: &Asked, (runs, order): (Vec<(u32, u32)>, Vec<usize>)) {
+    pub fn put(&self, group: u64, asked: &Asked, (runs, order): Noted) {
         let kept = Arc::new(Kept { runs: joined(runs).into(), order: order.into() });
         let bytes = held_bytes(&kept, &asked.spelled);
         let most = self.most.load(Ordering::Relaxed);

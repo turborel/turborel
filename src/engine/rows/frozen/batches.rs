@@ -50,7 +50,7 @@ use super::merge::VECTOR_ROWS;
 use super::tallies::GroupTally;
 use super::{Directory, Entry};
 use crate::engine::columns::ahead::GroupAhead;
-use crate::engine::columns::conditions::{Asked, ConditionCache};
+use crate::engine::columns::conditions::{Asked, ConditionCache, Noted};
 use crate::engine::columns::group::Group;
 use crate::engine::columns::judged::Judgment;
 use crate::engine::columns::prepared::Prepared;
@@ -129,7 +129,7 @@ pub(in crate::engine::rows) struct Batched {
     /// The generation of the group being read whose runs that kept a row
     /// it notes for the cache, those runs so far, and the order its
     /// conjuncts are judged in.
-    noting: Option<(u64, (Vec<(u32, u32)>, Vec<usize>))>,
+    noting: Option<(u64, Noted)>,
 }
 
 impl Batched {
