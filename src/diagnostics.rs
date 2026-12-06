@@ -400,6 +400,18 @@ pub enum Event {
         /// SERVER.MAX_CONNECTIONS.
         limit: u64,
     },
+    /// \[DESIGN\] Logins refused as the budget of the database they log in
+    /// to cannot hold their connections' floors, once the copies and the
+    /// pool gave way (RULES.md D3910). Told at
+    /// most once a minute.
+    ConnectionsOverMemory {
+        /// The logins refused since the last told, this one among them.
+        refused: u64,
+        /// The bytes the connections' floors and copies hold of the budget.
+        charged: u64,
+        /// The budget's limit.
+        budget: u64,
+    },
     /// \[EXTENSION\] A database a server serves beside its default was
     /// opened, closed or failed to open (RULES.md D1551), told to the
     /// default's sink. The database's own events go to its own sink alone.
@@ -411,8 +423,9 @@ pub enum Event {
     },
     /// \[DESIGN\] The memory limit the database's budgets follow changed,
     /// or its source could not give it (RULES.md D2960, D2963). It tells the
-    /// limit, where it is read from, and the budget and buffer pool sized
-    /// of it.
+    /// limit, where it is read from, the budget and buffer pool sized of
+    /// it, and the work area and the system's cache whose defaults follow
+    /// it (RULES.md D3701).
     MemoryLimit {
         /// The bytes the process may hold, or none for no limit.
         limit: Option<u64>,
@@ -422,6 +435,10 @@ pub enum Event {
         budget: u64,
         /// STORAGE.POOL_BYTES as held to it.
         pool: u64,
+        /// MEMORY.WORK_BYTES, as set or by default.
+        work: u64,
+        /// STORAGE.SYSTEM_CACHE_BYTES, as set or by default.
+        system_cache: u64,
         /// Why the source could not give it, if it could not.
         refused: Option<String>,
     },
@@ -444,6 +461,7 @@ impl Event {
             | Event::LoginFailed { .. }
             | Event::IndexUnfollowed { .. }
             | Event::ConnectionsRefused { .. }
+            | Event::ConnectionsOverMemory { .. }
             | Event::RolePassedOver { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),

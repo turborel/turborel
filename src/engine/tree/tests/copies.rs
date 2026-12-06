@@ -76,3 +76,29 @@ fn copies_read_since_the_hand_passed_are_kept() {
         });
     });
 }
+
+/// Verifies: [DESIGN] RULES.md D3910. A thread keeps no more copies of
+/// inner nodes than it may now, two in three of the copies it may keep,
+/// and drops those past them as it next keeps one.
+#[test]
+fn copies_past_what_a_thread_may_keep_are_dropped() {
+    let (tree, _scratch) = tree("copies-shed");
+    fill(&tree, 20_000);
+    let pages = leaves(&tree, 20_000);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let page = |i: usize| (tree.file, pages.get(i).copied().unwrap());
+            let keep = |i: usize| {
+                let got = inner::read(&tree.pool, page(i), None, true).unwrap();
+                let parsed = got.node().unwrap().parsed();
+                inner::keep(&got, page(i), parsed);
+            };
+            (0..40).for_each(keep);
+            assert_eq!(inner::kept().len(), 40);
+            leaves::keep_copies_here(Some(30));
+            keep(40);
+            assert_eq!(inner::kept().len(), 20, "a third of 30 are leaves'");
+            leaves::keep_copies_here(None);
+        });
+    });
+}

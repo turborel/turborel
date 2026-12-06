@@ -20,6 +20,25 @@ fn copied(tree: &BLinkTree, leaf: PageId) -> bool {
     leaves::copied().contains(&(tree.file, leaf.0))
 }
 
+/// Verifies: [DESIGN] RULES.md D3910. A thread that may keep fewer
+/// copies than it holds reads its leaf latched and drops the copy, and
+/// copies it again once it may.
+#[test]
+fn a_leaf_copy_past_what_a_thread_may_keep_is_dropped() {
+    let (tree, _scratch) = tree("leaves-shed");
+    fill(&tree, 300);
+    let leaf = leaf_of(&tree, 150);
+    let read = |n: usize| (0..n).for_each(|_| assert!(tree.get(&key(150)).unwrap().is_some()));
+    read(3);
+    assert!(copied(&tree, leaf), "the third read copies it");
+    leaves::keep_copies_here(Some(0));
+    read(1);
+    assert!(!copied(&tree, leaf), "dropped");
+    leaves::keep_copies_here(None);
+    read(3);
+    assert!(copied(&tree, leaf), "copied again");
+}
+
 /// Verifies: [DESIGN] RULES.md D858. A leaf is copied at the third read
 /// that finds it unchanged, and read from the copy after; a write of it
 /// ends the copy, the next read giving the value written, and the leaf

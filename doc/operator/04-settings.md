@@ -522,28 +522,62 @@ OK
 
 ## Following a memory limit
 
-A server follows the memory limit its container gives it, as version 2
-of Linux's control groups sets it in `memory.max`, and takes a raised or
-lowered limit within seconds, with no restart. Off Linux, or where the
-limit cannot be read, it is refused and told, and the budgets keep their
-settings. MEMORY.LIMIT_BYTES set stands over the container's limit, and
-does where there is none. Zero, its default, follows the container's. A
-program that embeds Turborel gives the limit it follows
-(`Database::follow_memory`), and follows none until it does.
+A server follows the memory its machine gives it. That is the least of
+its container's limit and the machine's physical memory. The
+container's limit is the least `memory.max` of version 2 of Linux's
+control groups, or `memory.limit_in_bytes` of version 1, of the
+server's group and each group above it. The physical memory is
+`MemTotal` of `/proc/meminfo` on Linux and `hw.memsize` on macOS. So a
+virtual machine with no container follows its own memory, and a
+container smaller than its machine follows the container. A raised or
+lowered container limit is taken within seconds, with no restart. On
+Windows neither can be read, so the limit is refused and told, and the
+budgets keep their settings. MEMORY.LIMIT_BYTES set stands over the
+machine's limit, and does where there is none. Zero, its default,
+follows the machine's. A program that embeds Turborel gives the limit it
+follows (`Database::follow_memory`, with `Machine` for the machine's),
+and follows none until it does.
 
-Under a limit, the default of MEMORY.BUDGET_BYTES is three quarters of
-it, and those of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES an eighth of
-that budget. The quarter left is the process's own. A value set is held
-to three quarters of the limit for the budget, and to half the budget for
-the pool and the cache. A database the server serves beside its own
-follows an equal share of the limit, the limit divided by the databases
-open.
+Under a limit five defaults are sized of it.
+
+| Setting | Default under a limit |
+|---|---|
+| MEMORY.BUDGET_BYTES | three quarters of the limit |
+| STORAGE.POOL_BYTES | a third of the budget, a quarter of the limit |
+| STORAGE.CACHE_BYTES | a sixth of the budget, what the pool and eight work areas leave |
+| MEMORY.WORK_BYTES | a sixteenth of the budget, at most 256 MiB |
+| STORAGE.SYSTEM_CACHE_BYTES | what the budget leaves of the limit |
+
+The quarter of the limit the budget leaves is the process's own, its
+threads, its connections and what the allocator keeps, and the system's
+cache of the database's files, which the planner prices reads from. The
+buffer pool takes a quarter of the limit because a pool that holds what
+the transactions read serves them fastest, even where the system's
+cache holds the rest. Eight sorts or joins at once at their default
+work area hold half the budget, which with the pool's third leaves a
+sixth for the caches and temporary tables. A value set is held to three
+quarters of the limit for the budget, and to half the budget for the
+pool and the cache, so a pool set past what the budget admits is held
+and never refused. A database the server serves beside its own follows
+an equal share of the limit, the limit divided by the databases open.
+
+| Machine | Budget | Pool | Cache | Work area | System's cache |
+|---|---|---|---|---|---|
+| 512 MiB | 384 MiB | 128 MiB | 48 MiB | 24 MiB | 128 MiB |
+| 1 GiB | 768 MiB | 256 MiB | 96 MiB | 48 MiB | 256 MiB |
+| 8 GiB | 6 GiB | 2 GiB | 768 MiB | 256 MiB | 2 GiB |
+| 128 GiB | 96 GiB | 32 GiB | 12 GiB | 256 MiB | 32 GiB |
+
+With no limit followed, as in a program that gives none, the defaults
+are fixed, a budget of 1 GiB, a pool and a cache of 128 MiB, a work
+area of 256 MiB and a system's cache of 4 GiB. Here the limit is set to
+256 MiB.
 
 ```sql
 COMMIT;
 SET DATABASE MEMORY.LIMIT_BYTES = 268435456;
 SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
-    WHERE SETTING_NAME IN ('MEMORY.BUDGET_BYTES', 'MEMORY.LIMIT_BYTES', 'STORAGE.CACHE_BYTES', 'STORAGE.POOL_BYTES')
+    WHERE SETTING_NAME IN ('MEMORY.BUDGET_BYTES', 'MEMORY.LIMIT_BYTES', 'MEMORY.WORK_BYTES', 'STORAGE.CACHE_BYTES', 'STORAGE.POOL_BYTES', 'STORAGE.SYSTEM_CACHE_BYTES')
     ORDER BY SETTING_NAME;
 SELECT MEMORY_LIMIT, MEMORY_LIMIT_SOURCE, MEMORY_BUDGET, POOL_BYTES FROM INFORMATION_SCHEMA.SERVER;
 ```
@@ -555,18 +589,20 @@ OK
 --------------------------------------------------------------+--------------------------------------------------------------+--------------
  MEMORY.BUDGET_BYTES                                          | 201326592                                                    | DEFAULT
  MEMORY.LIMIT_BYTES                                           | 268435456                                                    | NODE
- STORAGE.CACHE_BYTES                                          | 25165824                                                     | DEFAULT
- STORAGE.POOL_BYTES                                           | 25165824                                                     | DEFAULT
-(4 rows)
+ MEMORY.WORK_BYTES                                            | 12582912                                                     | DEFAULT
+ STORAGE.CACHE_BYTES                                          | 33554432                                                     | DEFAULT
+ STORAGE.POOL_BYTES                                           | 67108864                                                     | DEFAULT
+ STORAGE.SYSTEM_CACHE_BYTES                                   | 67108864                                                     | DEFAULT
+(6 rows)
          MEMORY_LIMIT | MEMORY_LIMIT_SOURCE              |        MEMORY_BUDGET |           POOL_BYTES
 ----------------------+----------------------------------+----------------------+----------------------
-            268435456 | SETTING                          |            201326592 |             25165824
+            268435456 | SETTING                          |            201326592 |             67108864
 (1 row)
 ```
 
 INFORMATION_SCHEMA.SERVER shows the limit followed, null for none, where
-it is read from, SETTING, CONTAINER, PROGRAM or NONE, the budget and the
-buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
+it is read from, SETTING, CONTAINER, MEMORY for the machine's physical
+memory, PROGRAM or NONE, the budget and the buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
 budget. A pool set past half the budget is held to half.
 
 ```sql
@@ -606,9 +642,68 @@ before. Every transaction open as the limit fell may still reserve up to
 the budget before, until the last of them ends. A sort, hash join or
 grouping that starts after takes its share of the lower budget, and
 spills sooner. Each change of the limit is told in the event log,
-`memory_limit` ([Diagnostics](08-diagnostics.md)), a warning where the
-limit could not be read. The job `turborel-memory` reads the limit again
-each second while one is followed.
+`memory_limit` ([Diagnostics](08-diagnostics.md)), with the sizes that
+follow it, a warning where the limit could not be read. The first is
+told as the server starts, so its log shows the limit, where it is read
+from and what was sized of it. The job `turborel-memory` reads the
+limit again each second while one is followed. A server in a container
+of 512 MiB on a larger machine starts so.
+
+```
+{"time":"2026-12-05T09:00:00.000Z","level":"info","event":"memory_limit","limit":536870912,"source":"CONTAINER","budget":402653184,"pool":134217728,"work":25165824,"system_cache":134217728}
+```
+
+## Connections and memory
+
+The memory budget counts what the server allocates, so the process stays
+under the limit it follows, and connections are charged against it too.
+Each connection is charged against the budget of the database it logs
+in to, in two parts.
+
+- Its floor, 512 KiB, is what it holds however little it does. That is
+  its session, its buffers and its thread's stack. The floor is reserved
+  as it logs in and given back as it ends.
+- The copies of pages its thread keeps for its reads are elastic, up to
+  384 pages, 3 MiB of 8 KiB pages. The floors stand while their
+  connections last, as the pool does while the database is open, and
+  the work areas of statements share half of what those leave. Every
+  connection's thread may keep the same number of copies, as many as
+  are free of the other half. The copies of all the connections are one
+  reservation, sized again as each connection comes and goes. A thread
+  that keeps more than it may now drops the rest at its next read.
+
+As connections log in, the copies shrink first. Once they are gone, the
+buffer pool gives way to the connections' floors, down to a work area's
+sixteenth of the budget, and grows back as they leave. Only a login
+whose floor does not fit even then is refused (SQLSTATE 08004), as one
+past SERVER.MAX_CONNECTIONS is, with a message that names the memory.
+So a server is never killed by its container for the connections it
+took. Under a limit of 512 MiB, 256 connections are all admitted, the
+pool keeping its 128 MiB and each thread 32 copies. The table counts a
+database kept on disk with nothing else reserved. A database kept on a
+store reserves its cache of a sixth of the budget beside them.
+
+| Machine | Budget | Pool | Connections before the pool gives way | Most connections |
+|---|---|---|---|---|
+| 128 MiB | 96 MiB | 32 MiB | 128 | 168 |
+| 512 MiB | 384 MiB | 128 MiB | 512 | 672 |
+| 1 GiB | 768 MiB | 256 MiB | 1024 | 1344 |
+
+SERVER.MAX_CONNECTIONS keeps its default of 100 under any limit.
+
+The floors show in INFORMATION_SCHEMA.MEMORY_RESERVATIONS as
+`connection` and the copies as `connections' copies`. SERVER shows
+MAX_CONNECTIONS, CONNECTIONS_CHARGED, COPIES_PER_THREAD and
+REFUSED_OVER_MEMORY ([Monitoring](11-monitoring.md#the-servers-counts)).
+
+Logins refused for memory are told in the event log at most once a
+minute, `connections_over_memory`, with the logins refused since, the
+bytes the connections are charged and the budget
+([Diagnostics](08-diagnostics.md)).
+
+```
+{"time":"2026-12-06T09:00:00.000Z","level":"warning","event":"connections_over_memory","refused":3,"charged":201064448,"budget":402653184}
+```
 
 ## A replica's log in memory
 

@@ -40,11 +40,12 @@ use crate::sync::lock_builtin;
 mod limit;
 mod yielding;
 
-pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of};
 pub use limit::{
-    Contained, Followed, GivenLimit, LimitSource, MemoryShown, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
+    CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, Contained, FLOOR_BYTES, Followed, GivenLimit, LimitSource, Machine, MemoryShown,
+    SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
 pub use yielding::Yields;
+pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of, pool_beside};
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several
@@ -99,6 +100,11 @@ pub struct MemoryBudget {
     /// The holders that give back what they hold when it is short
     /// (RULES.md D3858).
     yielding: yielding::Yielding,
+    /// The connections of a server counted in, whose floors the pool is
+    /// held beside (RULES.md D3910).
+    pub(crate) connections: AtomicUsize,
+    /// The copies of pages each of those connections' threads may keep.
+    pub(crate) copies: AtomicUsize,
 }
 
 impl MemoryBudget {
@@ -114,6 +120,8 @@ impl MemoryBudget {
             held: std::array::from_fn(|_| Mutex::new(BTreeMap::new())),
             next: AtomicU64::new(0),
             yielding: yielding::Yielding::default(),
+            connections: AtomicUsize::new(0),
+            copies: AtomicUsize::new(crate::engine::tree::leaves::MOST_COPIES),
         })
     }
 
@@ -127,6 +135,29 @@ impl MemoryBudget {
         }
         listed.sort_unstable_by_key(|&(id, _, _)| id);
         listed.into_iter().map(|(_, what, bytes)| (what, bytes)).collect()
+    }
+
+    /// \[DESIGN\] The bytes its reservations listed as `what` hold, as the
+    /// connections' floors (RULES.md D3910).
+    pub fn reserved_for(&self, what: &str) -> usize {
+        let mut bytes = 0_usize;
+        for shard in &self.held {
+            let entries = lock_builtin(shard);
+            let held = entries.values().filter(|h| &*h.what == what).map(|h| h.bytes.load(Ordering::Relaxed));
+            bytes = held.fold(bytes, usize::saturating_add);
+        }
+        bytes
+    }
+
+    /// The connections of a server counted in (RULES.md D3910).
+    pub fn connections(&self) -> usize {
+        self.connections.load(Ordering::Acquire)
+    }
+
+    /// The copies of pages each of its connections' threads may keep
+    /// (RULES.md D3910).
+    pub fn copies(&self) -> usize {
+        self.copies.load(Ordering::Acquire)
     }
 
     /// The shard reservation `id`'s entry is kept in.

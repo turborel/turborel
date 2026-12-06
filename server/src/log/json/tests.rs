@@ -407,18 +407,45 @@ fn a_login_is_a_line_of_json() {
 
 /// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit
 /// followed is a line of JSON, information, with the limit, null for none,
-/// its source, the budget and the pool. A limit that could not be read is
-/// a warning that says why.
+/// its source, the budget, the pool, the work area and the system's cache
+/// (RULES.md D3701). A limit that could not be read is a warning that says
+/// why.
 #[test]
 fn the_memory_limit_followed_is_a_line_of_json() {
     let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
-    let read = Event::MemoryLimit { limit: Some(1024), source: "CONTAINER".into(), budget: 768, pool: 96, refused: None };
-    let read_line = r#""level":"info","event":"memory_limit","limit":1024,"source":"CONTAINER","budget":768,"pool":96}"#;
+    let read = Event::MemoryLimit {
+        limit: Some(1024),
+        source: "MEMORY".into(),
+        budget: 768,
+        pool: 256,
+        work: 48,
+        system_cache: 256,
+        refused: None,
+    };
+    let read_line =
+        r#""level":"info","event":"memory_limit","limit":1024,"source":"MEMORY","budget":768,"pool":256,"work":48,"system_cache":256}"#;
     assert_eq!(line(at(0, 0), &read), format!("{head}{read_line}"));
-    let unread = Event::MemoryLimit { limit: None, source: "CONTAINER".into(), budget: 8, pool: 1, refused: Some("no group".into()) };
-    let unread_line =
-        r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"message":"no group"}"#;
+    let unread = Event::MemoryLimit {
+        limit: None,
+        source: "CONTAINER".into(),
+        budget: 8,
+        pool: 1,
+        work: 1,
+        system_cache: 4,
+        refused: Some("no group".into()),
+    };
+    let unread_line = r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"work":1,"system_cache":4,"message":"no group"}"#;
     assert_eq!(line(at(0, 0), &unread), format!("{head}{unread_line}"));
+}
+
+/// Verifies: [DESIGN] RULES.md D3910. Logins refused as the budget could
+/// not hold their connections are a warning line of JSON with the logins
+/// refused since the last told, the bytes charged and the budget.
+#[test]
+fn logins_over_memory_are_a_line_of_json() {
+    let over = Event::ConnectionsOverMemory { refused: 3, charged: 201_326_592, budget: 402_653_184 };
+    let told = r#""level":"warning","event":"connections_over_memory","refused":3,"charged":201326592,"budget":402653184}"#;
+    assert_eq!(line(at(0, 0), &over), format!(r#"{{"time":"1970-01-01T00:00:00.000Z",{told}"#));
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D3421 to D3423. Where STORAGE.MAX_BYTES

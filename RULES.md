@@ -1238,11 +1238,11 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
-| D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
-| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
+| D2960 | A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
+| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them |
 | D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
 | D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
-| D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
+| D2964 | turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
 | D2965 | The databases a server serves each follow an equal share of the process's limit |
 | D2980 | ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages |
 | D2981 | Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it |
@@ -1331,6 +1331,8 @@ as the core of its verification approach (§8).
 | D3605 | A compute node or follower whose range no log node holds stops |
 | D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
 | D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
+| D3700 | The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY |
+| D3701 | Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves |
 | D3730 | A copy of a range named as a range is made by the page node keeping it, a range of its own |
 | D3731 | A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again |
 | D3732 | A page node serves a range the objects of the spaces it is a copy of |
@@ -1558,6 +1560,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3910 | A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused |
 | D3913 | A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
@@ -4981,10 +4984,25 @@ threshold at 0 there is no such arena, and those allocations decay as any
 other does, over `dirty_decay_ms`. The trade is a little more memory held
 for far fewer page faults.
 
-The other options stay jemalloc's defaults, `dirty_decay_ms` at 10000,
-`muzzy_decay_ms` at 0 and arenas assigned to threads. Other values of
-each were measured on the analytical statements, and none faulted fewer
-pages for the memory it held, or ran faster. The threshold is no setting
+Two more differ since D3910, `background_thread:true` and
+`dirty_decay_ms` at 1000 for jemalloc's 10000. jemalloc decays freed
+pages only as it allocates, so a server whose connections had ended
+kept their pages. Measured on a hosted runner with 256 connections that
+each read and then closed, the process still held most of what they
+had freed some seconds after with the defaults or with the background
+thread alone, about half with the shorter decay alone, and little with
+both.
+A thread of jemalloc's own then gives the pages back within a second or
+two, even while nothing allocates, so the resident memory follows what
+the budget counts. `max_background_threads` is 1, for jemalloc's 4. A
+background thread serves every arena whose number its own divides, so
+one serves them all, and its work is a decay over a second, which one
+thread keeps up with. Under a quota of processors each thread that wakes
+spends the quota apart from the others, so three fewer wake. The
+other options stay jemalloc's defaults, `muzzy_decay_ms` at 0 and arenas
+assigned to threads. Other values of each were measured on the
+analytical statements, and none faulted fewer pages for the memory it
+held, or ran faster. The threshold is no setting
 of Turborel's, since its best value was the same for every statement
 measured.
 
@@ -40219,7 +40237,7 @@ remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
 
-#### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
+#### D2960. A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
 
 The budget, the buffer pool and a store's cache were sized by their
 settings alone (D38, D2521), so a server whose container was given
@@ -40227,10 +40245,12 @@ more memory or less went on with the sizes it started with. Too large,
 the container killed it; too small, the memory went unused.
 
 A program now gives a database the source of its limit
-(`Database::follow_memory`, a `LimitSource`). The core gives two. A
-container's (`Contained`) reads version 2's control groups on Linux,
-the group of `/proc/self/cgroup`'s `0::` line and each of its parents,
-taking the least `memory.max`, and `max` as none. Elsewhere, or where
+(`Database::follow_memory`, a `LimitSource`). The core gives three. A
+container's (`Contained`) reads the control groups on Linux, the group
+of `/proc/self/cgroup`'s line and each of its parents, taking the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`, and
+`max` as none. A machine's (`Machine`) is the least of the container's
+and the physical memory (D3700). Elsewhere, or where
 the files cannot be read, it is refused, SQLCODE -900, and the
 database follows no limit, its budgets keeping their settings, with
 why shown and told. A given one (`GivenLimit`) is a limit a program or
@@ -40241,12 +40261,13 @@ is followed, so a change is taken within seconds. The source is a
 plug-in, asked with no lock held. A library is followed by nothing
 until its program asks, so a test's sizes stay its own.
 
-#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them
+#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them
 
 A limit read sets the defaults of MEMORY.BUDGET_BYTES to three quarters
-of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to an eighth
-of that budget, as the built-in defaults hold the pool to an eighth of
-the budget. The quarter left is the process's own, its threads, its
+of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to a part of
+that budget, a third for the pool and a sixth for the cache, with
+MEMORY.WORK_BYTES and STORAGE.SYSTEM_CACHE_BYTES sized of it too
+(D3701). The quarter left is the process's own, its threads, its
 connections and what the allocator keeps. A value set is held to three
 quarters of the limit for the budget, and to half the budget for the
 pool and the cache, so a setting made for a larger machine never takes
@@ -40274,20 +40295,20 @@ after, so the process's resident memory falls under the limit.
 
 An operator who lowers a container's limit needs to see the server
 take it. SERVER gains MEMORY_LIMIT, null for none, MEMORY_LIMIT_SOURCE,
-SETTING, CONTAINER, PROGRAM or NONE, MEMORY_BUDGET, MEMORY_RESERVED and
+SETTING, CONTAINER, MEMORY, PROGRAM or NONE (D3700), MEMORY_BUDGET, MEMORY_RESERVED and
 POOL_BYTES. Each change of the limit is told to the diagnostics as
 `memory_limit`, information, or a warning with the message where the
 limit could not be read. `Database::memory_followed` gives the same to
 a program.
 
-#### D2964. turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
+#### D2964. turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
 
 jemalloc keeps the pages a free leaves dirty, for reuse, and returns
 them as they decay, over seconds. A fall of the limit asks them back at
 once. The allocator's crate gives `purge`, one call of `mallctl`'s
 `arena.4096.purge`, every arena's, with its SAFETY comment, so the core
 and the program stay without unsafe code (R-SAFE-1). The program's
-source reads the container's limit and purges as it gives memory back.
+source reads the machine's limit (`Machine`, D3700) and purges as it gives memory back.
 Built on the system's allocator, it gives back what that allocator
 gives back of itself.
 
@@ -46892,6 +46913,199 @@ An update's repair of the entries it kept waits as any write does
 built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
+
+#### D3700. The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY
+
+A server followed its container's limit alone, version 2's `memory.max`
+(D2960, D2964). A virtual machine has no container limit, so a server
+on a 1 GB machine took the built-in budget of 1 GiB, all of its memory,
+and one on a 125 GB host a buffer pool of 128 MiB. Measured on such a
+host with 4 processors, the built-in defaults lost to the same server
+under a container of 8 GB on point selects, read-only and read-write
+transactions at 16 clients, as the container's pool was six times
+larger. Version 1's groups were not read
+at all.
+
+The core now gives `Machine`, a `LimitSource` whose limit is the least of
+the container's and the physical memory. The container's is the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`
+(under `/sys/fs/cgroup/memory`) of the process's groups and each
+parent's, version 1's page counter's most, any number from 2^62 on,
+being none. The physical memory is `MemTotal` of `/proc/meminfo` on
+Linux, read each time, and `hw.memsize` asked of `sysctl` once on
+macOS, both with the standard library alone. Windows gives it only
+through a system call, which R-SAFE-1 keeps out of these crates, so
+there the container's refusal stands and the budgets keep their
+settings, as before. A source of several bounds tells which bounds it
+now (`LimitSource::bound`, defaulting to `limit` with `kind`), so
+MEMORY_LIMIT_SOURCE and `memory_limit` show CONTAINER where the
+container's is the least, equal included, and MEMORY where the physical
+memory is. A server's share of the limit for each database (D2965)
+keeps the word of the whole. `turboreld` follows `Machine` and purges
+as it gives memory back (D2964). A unit test fakes the system's files
+for both versions of the groups and `meminfo`, and another takes each
+pair of bounds, read or not, to the least and its word.
+
+#### D3701. Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves
+
+The budget's default stays three quarters of the limit (D2961). The
+pool's was an eighth of the budget, 3/32 of the limit. A sweep of
+STORAGE.POOL_BYTES on 8 tables of 10M rows (19 GB loaded, every page in
+the system's cache, 4 server processors) rose with the pool at every
+step, 128 MiB, 1 GiB, 4 GiB, 16 GiB and 32 GiB, the last well ahead of
+the first on point selects, read-only and read-write transactions at 16
+clients. So the best pool is as large as is safe.
+The pool's default is now a third of the budget, a quarter of the
+limit, sized of the budget so a budget set lower holds it to half of
+itself and never refuses it (a pool of 32 GiB under a budget set to
+1 GiB was refused at the first query, SQLCODE -918). At 1 GB with 64
+clients the process peaked at 520 MB with a pool of 96 MiB, so a pool
+of 256 MiB leaves a third of the machine to the system's cache. A
+store's cache keeps a sixth of the budget, what the pool's third and
+eight work areas' half leave (D3910). It is not swept. The cache holds a
+store's objects beneath the pool, so its hits are the pool's misses, and
+a byte it takes comes from the pool, whose sweep gained at every step,
+or from the work areas, whose eight at once are what the budget must
+hold. What a miss costs is the store's latency, which differs from a
+directory to a remote object store by orders of magnitude, so a sweep
+under one injected latency would choose for that store alone. The
+remainder of the two parts that are measured or counted is then the
+cache's, and an operator whose store is slow sets STORAGE.CACHE_BYTES
+higher.
+
+MEMORY.WORK_BYTES was a fixed 256 MiB, two thirds of a 512 MB machine's
+budget. Its default is now a sixteenth of the budget, at most 256 MiB.
+Eight operators at once at that hold half the budget, which with the
+pool's third leaves a sixth for the caches and temporary tables, and an
+operator's grant still takes half of what is free (D298). No
+measurement shows a gain past 256 MiB, so the cap stands.
+STORAGE.SYSTEM_CACHE_BYTES was a fixed 4 GiB, eight times a 512 MB
+machine. Its default is now what the budget leaves of the limit, the
+memory the system's cache may hold beside the process. With no limit
+each default is its built-in one. The `memory_limit` event gains `work`
+and `system_cache`, so the log a server starts with shows what was sized
+and of what. Over a table of machines from 512 MiB to 128 GiB a unit
+test shows each default.
+
+| Machine | Budget | Pool | Cache | Work area | System's cache |
+|---|---|---|---|---|---|
+| 512 MiB | 384 MiB | 128 MiB | 48 MiB | 24 MiB | 128 MiB |
+| 1 GiB | 768 MiB | 256 MiB | 96 MiB | 48 MiB | 256 MiB |
+| 8 GiB | 6 GiB | 2 GiB | 768 MiB | 256 MiB | 2 GiB |
+| 128 GiB | 96 GiB | 32 GiB | 12 GiB | 256 MiB | 32 GiB |
+
+#### D3910. A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused
+
+A server under a container's limit of 512 MB with one processor took
+256 clients and was killed by the container, with a pool of a quarter of
+the limit (D3701) as with the eighth of the budget before it. The budget
+counted the pool, the caches and the work areas, but no connection, so
+nothing held the connections to what the limit left.
+
+What a connection takes was measured with 256 clients of a server
+program on a hosted Linux runner, each logged in, then each running a
+few keyed reads. Logged in and idle, each took 231 KiB of the process's
+resident memory with the system's allocator and 237 KiB with jemalloc,
+its session, its buffers and its task. Once its thread ran, each took
+200 to 323 KiB more, the thread's stack and allocator cache and the few
+copies of pages such reads keep, some six inner nodes of the two trees
+read, 48 KiB. The floor, `FLOOR_BYTES`, is the idle 237 KiB and the 275
+KiB the running thread adds beside its copies, 512 KiB, with jemalloc,
+the larger of the two allocators. The rest of what a busy connection
+takes is its thread's copies of the pages it reads, of 256 inner nodes
+(D502) and 128 leaves (D858), up to 3 MiB of pages of 8 KiB, which
+longer runs of 256 clients filled. So a connection's fixed part is
+small and its elastic part large.
+
+The published work on memory under contention divides memory among
+classes of work, shrinks what each may hold before it turns work away,
+and admits work only as its least memory is there. Brown, Carey and
+Livny ("Managing Memory to Meet Multiclass Workload Response Time
+Goals", VLDB 1993) allot memory to each class of a workload and move it
+between classes as their goals ask. Mehta and DeWitt ("Dynamic Memory
+Allocation for Multiple-Query Workloads", VLDB 1993) admit a query only
+when its least memory is free. Davison and Graefe ("Memory-Contention
+Responsive Hash Joins", VLDB 1994, and "Dynamic Resource Brokering for
+Multi-User Query Execution", SIGMOD 1995) have operators take memory
+from a broker above their least and give it back under contention.
+Turborel's budget is that broker for its pools and work areas (D38,
+D3701). The connections are now a class of their own in it, with a
+least and an elastic share (`memory/limit/connections.rs`).
+
+A connection's floor is reserved of the budget of the database it logs in to as
+`connection`, once its user is authenticated and before Ready, and held
+while it lasts (`Database::admit_connection`, `native.rs`). The copies are the
+elastic share. Every thread may keep the same number of copies, a third
+of them leaves, set process-wide, and a thread keeping more drops the
+rest at its next read (`engine/tree/leaves.rs`, `inner.rs`). The copies
+of a database's connections are one reservation, `connections' copies`,
+of that number of 8 KiB pages for each connection. The floors stand, as
+a pool does (D683), so the work grants share half of what the pools and
+the floors leave of the budget (D298). The copies take what is free of
+the other half, at most 384 for each connection, and the number is sized
+again as each connection logs in or ends. So the copies never take the
+grants' share, and the room beside them is D683's half, not a new pick.
+A thread serves any database, so every thread keeps the least number
+any database's connections may.
+
+A login whose floor does not fit takes the copies' room first. If it
+still does not fit, the buffer pool gives way. The pool is held beside
+the floors of the connections counted in and a work area's share of the
+budget, a sixteenth (D3701), down to that share, and it is resized
+then. So a statement keeps at least as much of the pool as one operator
+holds to sort, and the pool's least is the work area's derivation, not a
+new number.
+It grows back as the connections leave, before their copies are sized
+again. Only a floor that does not fit after both is refused (SQLSTATE
+08004), as a login past SERVER.MAX_CONNECTIONS is, its message naming
+the memory, counted in SERVER's REFUSED and REFUSED_OVER_MEMORY, and
+told as the warning `connections_over_memory` at most once a minute. As
+the copies fall, the program's allocator is asked to give back what it
+freed (D2964), and jemalloc gives back what connections that ended
+freed within a second or two by a thread of its own (D765). A statement's work areas stay governed by the budget as
+before, so a connection's memory and its statements' are both within the
+budget, and the budget within three quarters of the limit.
+
+SERVER.MAX_CONNECTIONS keeps its default of 100 under every limit. A
+default derived of the memory was considered, and lost, since the
+benches and the suite run 256 clients near the defaults and a lower
+default would refuse them where memory alone now holds them. Under 512
+MiB, 256 connections log in with the pool at its 128 MiB and 32 copies
+a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
+the bytes of the floors and copies, and COPIES_PER_THREAD.
+
+The quarter of the limit the budget leaves (D2961) was measured with
+the connections inside the budget. A server under a limit of 512 MiB
+with a table of 1.2 million keyed and indexed rows, more than its pool,
+and 256 connections reading at once, peaked at 354 MiB of resident
+memory. Its pool of 128 MiB and its connections' 164 MiB as measured
+leave 62 MiB the budget does not count, the program, its own threads,
+its log's buffers and what the allocator holds apart, an eighth of the
+limit. The other eighth of the quarter is the system's cache of the
+files beside it, which D3701 found the reads need. So the quarter is
+that overhead and that cache, and three parts in four stays.
+
+A thread idle since the copies fell keeps its copies until its next
+read, so the process may hold more than the budget counts for that
+while. Making each idle thread drop them at once would need a message
+to every connection's thread, and was left, as an idle connection's
+copies are freed by its first read.
+
+A unit test sizes the pool beside the connections and the copies of the
+room left (`memory/limit/tests.rs`). Another admits logins to a budget of
+12 MiB with a pool of 6, finds the copies shrink, the pool asked to give
+way once they are gone, a login refused once the floors fill the budget,
+and the pool and copies grow back as connections leave. A test of the
+server under a limit of 512 MiB logs 256 connections in, none refused,
+the pool kept and the copies shrunk. One under 128 MiB finds the copies
+shrink, then the pool give way, then a login refused, counted and told,
+and the copies and pool grow back as connections end
+(`server/test/memory_limit.rs`). A test of the program itself in a
+scope of 512 MiB that systemd makes has 256 clients log in and run
+keyed reads and a count at once, every statement succeeding, then logs
+more in until one is refused with 08004 and counted, and finds the
+program running and its group counting no kill for memory
+(`turboreld/test/contained.rs`).
 
 #### D3913. A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved
 
