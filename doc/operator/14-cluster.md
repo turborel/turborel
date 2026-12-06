@@ -729,7 +729,7 @@ SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
 ```
@@ -744,7 +744,7 @@ SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER 
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
              RANGE_ID |               MEMBER |                EPOCH
