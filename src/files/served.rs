@@ -28,7 +28,9 @@ pub(crate) fn the_databases(kind: FileKind) -> bool {
         FileKind::Data | FileKind::Shadow | FileKind::Catalog | FileKind::Log | FileKind::Undo | FileKind::Groups | FileKind::Opened => {
             true
         }
-        FileKind::Spill | FileKind::Transfer | FileKind::Plugin | FileKind::Server | FileKind::Other => false,
+        // A replica's mark of a directory to make again is its driver's,
+        // made as the service is given up (RULES.md D3620).
+        FileKind::Remade | FileKind::Spill | FileKind::Transfer | FileKind::Plugin | FileKind::Server | FileKind::Other => false,
     }
 }
 
