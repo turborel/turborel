@@ -296,15 +296,15 @@ fn a_restore_across_a_change_of_bounds_is_refused() {
 
 /// Checks the page node of `c` holds `values` in APP.T within the time a
 /// writer is given to join, as `what` is committed.
-fn reaches(c: &Cluster, values: &[i64], what: &str) {
-    let has = || c.pages.database(c.range).is_some_and(|p| held(&p) == Some(as_held(values)));
-    assert!(
-        within(JOINING, has),
-        "{what} reaches the page node: {:?}, {}, {:?}",
-        c.pages.database(c.range).map(|p| held(&p)),
-        c.told(),
-        c.failed()
-    );
+fn reaches(c: &mut Cluster, values: &[i64], what: &str) {
+    let has = |c: &Cluster| c.pages.database(c.range).is_some_and(|p| held(&p) == Some(as_held(values)));
+    if within(JOINING, || has(c)) {
+        return;
+    }
+    let (rows, told) = (c.pages.database(c.range).map(|p| held(&p)), c.told());
+    c.restart_pages();
+    let again = within(JOINING, || has(c));
+    panic!("{what} reaches the page node: {rows:?}, {told}, {:?}; started again it holds them: {again}", c.failed());
 }
 
 /// Verifies: [EXTENSION] RULES.md D3752. A restore cut short at each step
@@ -326,10 +326,10 @@ fn a_restore_cut_short_is_finished_whole() {
         committed(&one.1, false, &[n]);
         expected.push(n);
         let writer = (held(&one.1), one.1.applied_position());
-        reaches(&c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {} and rows {writer:?}", one.0.epoch()));
+        reaches(&mut c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {} and rows {writer:?}", one.0.epoch()));
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
-        reaches(&c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
+        reaches(&mut c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
         restore_cut::at(33, step);
         let began = std::time::Instant::now();
         let done = restore(&one.1, 33, &format!("RESTORE POINT P{n}"));
