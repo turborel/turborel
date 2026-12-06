@@ -1,14 +1,16 @@
 //! \[EXTENSION\] A compute node's range restored in place (RULES.md D3750,
-//! D3753). ALTER RANGE on the node asks its restorer (`RangeRestorer`),
-//! which asks the page node keeping the range by RESTORE and waits for its
-//! answer. The page node claims the range's log as it begins, which fences
-//! the node, so its sessions commit nothing meanwhile.
+//! D3753). ALTER RANGE on the node asks its restorer (`RangeRestorer`).
+//! The restorer makes the restore's order (`roles/ordered.rs`) and claims
+//! the range with no address and the nonce the order makes, which fences
+//! the node itself, so its sessions commit nothing meanwhile. It then asks
+//! the page node keeping the range by RESTORE with the order, which the
+//! page node claims the range by, and waits for its answer.
 //!
-//! Once the page node answered, the node is still the writer only if the
-//! claim in force is its own, as a restore refused before the page node
-//! claimed leaves it. Otherwise, the range restored, it joins the range
-//! again as it was made (`rejoin`). A restore refused after the claim, or
-//! whose answer was lost, leaves the joining to its watch. To join, it is
+//! Once the page node answered, restored or refused, or the answer was
+//! lost, the node, which fenced itself, joins the range again as it was
+//! made (`rejoin`). A restore decided and not yet finished refuses the
+//! checkpoint it pins, so it joins once the page node finished it, and a
+//! join that fails within its patience is left to its watch. To join, it is
 //! deposed, pins the newest checkpoint, which no page node answers until
 //! the restored range is open, claims the range again, and opens its
 //! database again in place over a store of that checkpoint
@@ -37,6 +39,7 @@ use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::error::Result;
 
 use super::super::pages_target::PagesTarget;
+use super::super::roles::ordered;
 use super::{Phase, Writer, patiently, refused};
 
 /// \[EXTENSION\] The restorer of a compute node's range, as its database
@@ -68,18 +71,12 @@ impl Writer {
             return Err(refused(&format!("range {range} is restored by its own compute node, and this one writes range {group}")));
         }
         let store = self.target().ok_or_else(|| refused("the node has no store over its page nodes yet"))?;
+        let order = ordered::fresh()?;
+        let nonce = ordered::nonce_of(group, &order);
         self.restoring.store(true, Ordering::Release);
         self.entered(Phase::Restoring);
-        let asked = store.restore_range(target);
-        let own = self.log.client().status().is_ok_and(|status| status.nonce == self.nonce);
-        // A restore refused once decided, or whose answer was lost, is
-        // finished by the page node later, and the watch joins it then.
-        let joined = match (&asked, own) {
-            (_, true) => Ok(()),
-            (Ok(_), false) => self.rejoin(),
-            (Err(e), false) => Err(e.clone()),
-        };
-        match joined {
+        let asked = self.log.client().claim(nonce, "").and_then(|_| store.restore_range(target, &order));
+        match self.rejoin() {
             Ok(()) => {
                 self.serving.store(true, Ordering::Release);
                 self.entered(Phase::Serving);

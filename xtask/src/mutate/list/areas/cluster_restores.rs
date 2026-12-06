@@ -2,7 +2,8 @@
 //! D3754). A time to come taken, a replay that runs past a mark, a point
 //! an earlier restore undid taken, an intent passed over by the opening, a
 //! compute node that never joins the restored range, sessions kept over
-//! it, and a change of bounds unseen, changed back or undone, each broken.
+//! it, a change of bounds unseen, changed back or undone, and a page
+//! node's claim taken without its order, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -12,12 +13,14 @@ const RESTORED: &str = "cluster::tests::restored::a_range_is_restored_in_place_a
 const CUT: &str = "cluster::tests::restored::a_restore_cut_short_is_finished_whole";
 /// The test of a restore across a change of bounds.
 const BOUNDS: &str = "cluster::tests::restored::a_restore_across_a_change_of_bounds_is_refused";
+/// The unit test of a page node's claim by an order.
+const ORDERED: &str = "cluster::roles::ordered::tests::a_page_node_claims_a_range_only_by_its_order";
 /// The unit test of the changes of rows a restore compares.
 const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_is_a_change";
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 9] = [
+pub const CLUSTER_RESTORES: [Mutation; 10] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -63,8 +66,8 @@ pub const CLUSTER_RESTORES: [Mutation; 9] = [
         package: Package::Server,
         breaks: "the compute node serves on over the history undone, never joining the restored range",
         file: "server/src/cluster/compute/restore.rs",
-        original: "            (Ok(_), false) => self.rejoin(),\n",
-        replacement: "            (Ok(_), false) => Ok(()),\n",
+        original: "        match self.rejoin() {\n",
+        replacement: "        match turborel::error::Result::<()>::Ok(()) {\n",
         integration: &[],
         unit: &[RESTORED],
     },
@@ -107,5 +110,15 @@ pub const CLUSTER_RESTORES: [Mutation; 9] = [
         replacement: "held.retain(|_| true);",
         integration: &[],
         unit: &[CHANGES],
+    },
+    Mutation {
+        name: "restore-order-unchecked",
+        package: Package::Server,
+        breaks: "a page node's certificate fences a writer by any order, or none",
+        file: "server/src/cluster/roles/ordered.rs",
+        original: "if status.epoch > 0 && status.leader.is_empty() && status.nonce == nonce =>",
+        replacement: "if status.epoch > 0 =>",
+        integration: &[],
+        unit: &[ORDERED],
     },
 ];

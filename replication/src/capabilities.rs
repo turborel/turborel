@@ -220,6 +220,9 @@ pub mod service {
     pub const COPY: u8 = 17;
     /// Restore a range in place as of a point (RULES.md D3750).
     pub const RESTORE: u8 = 18;
+    /// A page node's claim of a range whose restore was ordered (RULES.md
+    /// D3750).
+    pub const ORDERED: u8 = 19;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -309,7 +312,7 @@ pub const PART_KINDS: [Tag; 7] = [
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
-pub const SERVICE_KINDS: [Tag; 31] = [
+pub const SERVICE_KINDS: [Tag; 32] = [
     base(service::STATUS, "STATUS"),
     base(service::CREATE, "CREATE"),
     base(service::CLAIM, "CLAIM"),
@@ -328,6 +331,7 @@ pub const SERVICE_KINDS: [Tag; 31] = [
     base(service::FOLLOWERS, "FOLLOWERS"),
     base(service::COPY, "COPY"),
     base(service::RESTORE, "RESTORE"),
+    base(service::ORDERED, "ORDERED"),
     base(service::DONE, "DONE"),
     base(service::STATUS_IS, "STATUSIS"),
     base(service::CLAIMED, "CLAIMED"),

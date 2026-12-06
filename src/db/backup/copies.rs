@@ -277,7 +277,8 @@ impl Database {
         let wall = st.clock.now();
         let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, branch), wall);
         let next = self.next_timeline(self.copy_archive()?.as_ref(), (parent_timeline, &lineage))?;
-        let descriptor = Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall, log: name };
+        let descriptor =
+            Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall, log: name, order: Vec::new() };
         versions.branch(dir, &Branch { to, descriptor })?;
         Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
     }

@@ -177,13 +177,14 @@ pub enum Change {
         wall: i64,
     },
     /// \[EXTENSION\] A cluster's range restored in place as of `branch`,
-    /// appended by its page node as the restore begins, so a node following
-    /// the range's log stops before it and opens the range again from its
-    /// newest checkpoint (RULES.md D3751); replayed as nothing.
+    /// appended by its page node's opening that finishes the restore, so a
+    /// node following the range's log stops before it and opens the range
+    /// again from its newest checkpoint (RULES.md D3751); replayed as
+    /// nothing.
     RangeRestored {
         /// The last record of the log before that the restore holds.
         branch: u64,
-        /// When the restore began by the page node's clock.
+        /// When the restore was decided by the page node's clock.
         wall: i64,
     },
     /// The transaction was rolled back.

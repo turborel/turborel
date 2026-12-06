@@ -18,6 +18,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod closed_cluster;
 mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
@@ -436,7 +437,7 @@ fn grouping() -> [&'static [Mutation]; 48] {
 /// protocol's, then a following database's history's, the store's and
 /// the retained history's, as `last` holds no more, then the measures of
 /// codes', as `second` holds no more, then a range's copies' and keeps',
-/// as `grouping` holds no more.
+/// as `grouping` holds no more, then a range's restores in place.
 fn plugins() -> [&'static [Mutation]; 16] {
     [
         &super::plugins::PLUGINS,

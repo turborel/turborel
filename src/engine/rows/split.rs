@@ -176,8 +176,25 @@ impl RowSplit {
 /// The part of `directory` that holds its groups wholly within `range`, a
 /// morsel's row ids.
 fn part_within(directory: &Arc<Directory>, range: (RowId, Option<RowId>)) -> Arc<Directory> {
-    let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
-    Arc::new(Directory::part(directory, directory.groups.iter().filter(inside).cloned().collect()))
+    let groups = directory.groups.get(within(&directory.groups, ids_of, range)).unwrap_or_default();
+    Arc::new(Directory::part(directory, groups.to_vec()))
+}
+
+/// The first and last row ids of a group.
+fn ids_of(entry: &Arc<super::frozen::Entry>) -> (RowId, RowId) {
+    (entry.summary.first, entry.summary.last)
+}
+
+/// \[DESIGN\] (RULES.md D3851) Where the spans wholly within `range` lie
+/// in `spans`, whose ids `ids` gives, each from its first up to its last.
+/// The spans are in row id order and disjoint, as a directory's groups
+/// are, so those within a range are a run of them, found by two binary
+/// searches as a zone map's entries are. Each morsel so finds its groups
+/// in steps that grow with the log of the groups, not with all of them.
+fn within<T>(spans: &[T], ids: impl Fn(&T) -> (RowId, RowId), (first, end): (RowId, Option<RowId>)) -> std::ops::Range<usize> {
+    let from = spans.partition_point(|s| ids(s).0 < first);
+    let to = end.map_or(spans.len(), |end| spans.partition_point(|s| ids(s).1 < end));
+    from..to.max(from)
 }
 
 impl Split for RowSplit {
@@ -253,3 +270,8 @@ impl Split for RowSplit {
         Some(Cuts::Rows(self.cuts.clone()))
     }
 }
+
+// Unit tests of the groups each morsel finds against a filter of them
+// all, and of the steps it takes as the groups grow (RULES.md D3851).
+#[cfg(test)]
+mod tests;

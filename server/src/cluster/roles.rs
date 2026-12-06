@@ -8,19 +8,21 @@
 //! and one naming several serves as each. A log or page node takes a
 //! request only of a node whose certificate names a role that asks it
 //! (`asked`), so a range's compute certificate opens no member link of a
-//! log group and sends no FLOOR, and a page node's claims no range. The
-//! table is the one the operator's chapter prints.
+//! log group and sends no FLOOR, and a page node's claims a range only to
+//! seed it. The table is the one the operator's chapter prints.
 //!
 //! | Request | Asked by |
 //! |---|---|
 //! | a member's link of a log group | log |
-//! | STATUS, READ | compute, follower, pages |
+//! | STATUS, of any range | log, compute, follower, pages |
+//! | READ | compute, follower, pages |
 //! | CREATE, CREATEAT, DROP, FLOOR | pages |
-//! | CLAIM, APPEND, SYNC | compute |
+//! | CLAIM, APPEND, SYNC | compute, and pages to seed a range no writer claimed |
 //! | PIN, UNPIN, GET, LIST, SIZE | compute, follower |
 //! | FOLLOW | follower |
 //! | FOLLOWERS | compute |
 //! | COPY, RESTORE | compute |
+//! | ORDERED | pages, of a range its compute node ordered restored |
 //! | a part's link of a writer's query | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
@@ -43,7 +45,25 @@
 //! certificate must name both roles as it starts. A compute node asks a
 //! page node with COPY to make one range a copy of another (RULES.md
 //! D3730), and the asker's certificate must bind both ranges. It asks one
-//! with RESTORE to restore its range in place (RULES.md D3750).
+//! with RESTORE to restore its range in place, and the page node then
+//! claims the range by ORDERED, which the log node takes only by the order
+//! the compute node gave it (`roles/ordered.rs`, RULES.md D3750). That is
+//! the one claim of a range in use a page node's certificate is taken for.
+//!
+//! STATUS tells a range's claim, whose address is where its writer takes
+//! clients, and any node of the cluster asks it to send a client on to
+//! the writer of a range it does not write (RULES.md D3610). So STATUS is
+//! asked of any range, whatever ranges the asker's certificate binds, and
+//! by a log node too, which serves clients as any node does (RULES.md
+//! D3880). The node's own certificate still binds it, as a node bound to
+//! other ranges holds no group of the range.
+//!
+//! A page node seeding a range claims it, appends the restore's records
+//! and syncs them (RULES.md D3600), which are a compute node's requests.
+//! A page node's certificate binding the range is taken for them only as
+//! a seed (`Admission::seeding`), which the hub takes only of a range no
+//! writer has claimed and only under the claim the seed took through it
+//! (`roles/seeds.rs`, RULES.md D3881).
 
 use std::collections::BTreeSet;
 
@@ -143,9 +163,9 @@ impl Roles {
 /// \[EXTENSION\] What `request` is called and the roles that ask it, the
 /// table of the module's doc.
 pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
-    use CertifiedRole::{Compute, Follower, Pages};
+    use CertifiedRole::{Compute, Follower, Log, Pages};
     match request {
-        Request::Status { .. } => ("STATUS", &[Compute, Follower, Pages]),
+        Request::Status { .. } => ("STATUS", &[Log, Compute, Follower, Pages]),
         Request::Read { .. } => ("READ", &[Compute, Follower, Pages]),
         Request::Create { .. } => ("CREATE", &[Pages]),
         Request::CreateAt { .. } => ("CREATEAT", &[Pages]),
@@ -163,6 +183,59 @@ pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
         Request::Followers { .. } => ("FOLLOWERS", &[Compute]),
         Request::Copy { .. } => ("COPY", &[Compute]),
         Request::Restore { .. } => ("RESTORE", &[Compute]),
+        Request::Ordered { .. } => ("ORDERED", &[Pages]),
+    }
+}
+
+/// Whether `request` is asked of any range, whatever ranges the asker's
+/// certificate binds: STATUS, by which any node finds a range's writer to
+/// send a client on to it (RULES.md D3880).
+fn of_any_range(request: &Request) -> bool {
+    match request {
+        Request::Status { .. } => true,
+        Request::Create { .. }
+        | Request::CreateAt { .. }
+        | Request::Drop { .. }
+        | Request::Floor { .. }
+        | Request::Claim { .. }
+        | Request::Append { .. }
+        | Request::Sync { .. }
+        | Request::Read { .. }
+        | Request::Pin { .. }
+        | Request::Unpin { .. }
+        | Request::Get { .. }
+        | Request::List { .. }
+        | Request::Size { .. }
+        | Request::Follow { .. }
+        | Request::Followers { .. }
+        | Request::Copy { .. }
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => false,
+    }
+}
+
+/// \[EXTENSION\] Whether `request` is one a page node's seed asks of the
+/// log nodes, a compute node's otherwise: the seed's claim, its appends
+/// and its syncs (RULES.md D3881).
+pub fn asked_by_seed(request: &Request) -> bool {
+    match request {
+        Request::Claim { .. } | Request::Append { .. } | Request::Sync { .. } => true,
+        Request::Status { .. }
+        | Request::Create { .. }
+        | Request::CreateAt { .. }
+        | Request::Drop { .. }
+        | Request::Floor { .. }
+        | Request::Read { .. }
+        | Request::Pin { .. }
+        | Request::Unpin { .. }
+        | Request::Get { .. }
+        | Request::List { .. }
+        | Request::Size { .. }
+        | Request::Follow { .. }
+        | Request::Followers { .. }
+        | Request::Copy { .. }
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => false,
     }
 }
 
@@ -193,10 +266,24 @@ impl Admission {
 
     /// \[EXTENSION\] Why `request` is refused over the link, if it is,
     /// of each group it acts on, a copy's range among them (RULES.md
-    /// D3730).
+    /// D3730). A request of any range is refused for a range the node's
+    /// own certificate does not bind alone, not the asker's (RULES.md
+    /// D3880).
     pub fn request(&self, request: &Request) -> Option<String> {
-        let askers = asked(request);
-        request.groups().into_iter().find_map(|group| self.refused(askers, group))
+        let (what, askers) = asked(request);
+        let group = request.group();
+        if of_any_range(request) {
+            return self.role_refused(what, askers).or_else(|| self.bindings.own_refused(group));
+        }
+        request.groups().into_iter().find_map(|each| self.refused((what, askers), each))
+    }
+
+    /// \[EXTENSION\] Whether `request`, which `request` refuses, is taken
+    /// as a page node's seed: a CLAIM, APPEND or SYNC asked by a
+    /// certificate serving as a page node, of a range both ends' bind. The
+    /// hub then takes it only as `roles/seeds.rs` says (RULES.md D3881).
+    pub fn seeding(&self, request: &Request) -> bool {
+        asked_by_seed(request) && self.refused((asked(request).0, &[CertifiedRole::Pages]), request.group()).is_none()
     }
 
     /// \[EXTENSION\] Why a member's link of `group` is refused, if it is.
@@ -287,6 +374,9 @@ pub fn own_fits(db: &Database, role: CertifiedRole, ranges: &[u64]) -> Result<()
     }
     own_binds(db, ranges)
 }
+
+pub mod ordered;
+pub mod seeds;
 
 #[cfg(test)]
 mod tests;

@@ -472,9 +472,9 @@ closed, and the next restore removes a space a crash left marked.
 
 A cluster's range is restored in place in its own space (14.12). The
 space keeps two more objects then, the intent `-i`, a descriptor naming
-the kept checkpoint, the branch and the timeline, and `-j`, the log's
-records from the checkpoint to the point, and the checkpoint is pinned
-at the directory's `-i` (D3752). The intent is put last and decides the
+the kept checkpoint, the branch, the timeline and the compute node's
+order, and `-j`, the log's records from the checkpoint to the point,
+and the checkpoint is pinned at the directory's `-i` (D3752). The intent is put last and decides the
 restore. Putting the space back is one more manifest, numbered past the
 newest, naming the checkpoint's files, so it is the one commit point a
 sync is and a crash leaves the old manifest or the new one.

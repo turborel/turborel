@@ -87,8 +87,8 @@ pub fn restored_branch(bytes: &[u8]) -> Option<u64> {
 }
 
 /// \[EXTENSION\] The record marking a range restored in place as of
-/// `branch`, the restore begun at `wall`, as its page node appends it
-/// (RULES.md D3751).
+/// `branch`, the restore decided at `wall`, as its page node's opening
+/// that finishes the restore appends it (RULES.md D3751).
 pub fn restored_mark(branch: u64, wall: i64) -> Vec<u8> {
     super::Record { tx: crate::txn::NO_TRANSACTION, change: Change::RangeRestored { branch, wall } }.encode()
 }

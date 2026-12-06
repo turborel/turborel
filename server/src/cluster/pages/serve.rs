@@ -44,7 +44,8 @@ fn unopened(range: &Range, request: &Request) -> Answer {
         | Request::List { .. }
         | Request::Size { .. }
         | Request::Copy { .. }
-        | Request::Restore { .. } => {
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => {
             let failed = range.failed.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let why = failed.unwrap_or_else(|| "it is opening".to_owned());
             Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {} is not open yet: {why}", range.number)))
@@ -57,8 +58,8 @@ impl Serve for Ranges {
         if let Request::Copy { group, to, point } = request {
             return self.copy_answer(*group, *to, point);
         }
-        if let Request::Restore { group, point } = request {
-            return self.restore_answer(*group, point);
+        if let Request::Restore { group, point, order } = request {
+            return self.restore_answer(*group, point, order);
         }
         let group = request.group();
         let Some(range) = self.range(group) else { return Answer::Refused(Refusal::NoGroup) };
@@ -117,7 +118,8 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
         | Request::Read { .. }
         | Request::Floor { .. }
         | Request::Copy { .. }
-        | Request::Restore { .. } => Err(refused("a page node keeps no log, so ask a log node")),
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => Err(refused("a page node keeps no log, so ask a log node")),
     }
 }
 

@@ -337,7 +337,8 @@ impl PagesTarget {
     }
 
     /// \[EXTENSION\] Has the page node keeping the range restore it in
-    /// place as of `target`, asked once of each page node until one keeping
+    /// place as of `target`, by `order`, which the node's own claim was
+    /// made of (`roles/ordered.rs`), asked once of each page node until one keeping
     /// the range answers, as a restore asked again might be done twice
     /// (RULES.md D3750).
     ///
@@ -346,8 +347,8 @@ impl PagesTarget {
     /// SQLCODE -910 if it was refused, with SQLSTATE TBB02 if its point is
     /// not reached; SQLCODE -919 (SQLSTATE 40003) if no answer came, so
     /// whether it was restored is not known.
-    pub fn restore_range(&self, target: &RecoveryTarget) -> Result<CopyReport> {
-        let answer = self.ask_patiently(&Request::Restore { group: self.range, point: point_of(target) }).map_err(|e| {
+    pub fn restore_range(&self, target: &RecoveryTarget, order: &[u8]) -> Result<CopyReport> {
+        let answer = self.ask_patiently(&Request::Restore { group: self.range, point: point_of(target), order: order.to_vec() }).map_err(|e| {
             SqlError::new(
                 Code::Connection,
                 format!(

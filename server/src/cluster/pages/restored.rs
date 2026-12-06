@@ -3,30 +3,34 @@
 //! keeping the range restore it, by the service request RESTORE. The range
 //! keeps its number, its group and its bounds.
 //!
-//! The page node claims the range's log first, with no address, so the
-//! writer is fenced, appends nothing more, and no client is sent to it,
-//! and its database replays the log through the claim. It then decides the
-//! restore (`Database::begin_restore_in_place`): the kept checkpoint at or
-//! before the point, the records from it to the point and the timeline the
-//! range begins, refused if the point is not reached or the range's bounds
-//! changed since it (RULES.md D3754). Until the intent is put the range is
-//! as it was, and the writer claims it again and goes on.
+//! The compute node has fenced itself already by a claim with no address
+//! made of the restore's order, so it appends nothing more and no client
+//! is sent to it. The page node claims the range's log by that order, the
+//! one claim of a range in use its certificate is taken for
+//! (`roles/ordered.rs`), and its database replays the log through the
+//! claim. It then decides the restore (`Database::begin_restore_in_place`).
+//! It takes the kept checkpoint at or before the point, the records from
+//! it to the point and the timeline the range begins, and refuses the
+//! restore if the point is not reached or the range's bounds changed
+//! since it (RULES.md D3754). Until the intent is put the range is
+//! unchanged, and the writer claims it again and goes on.
 //!
 //! Once decided, the range is let go and taken on again, and its opening
 //! finishes the restore, as an opening after a crash does (RULES.md
-//! D3752). It claims the log again, appends the restore's mark, puts the
-//! space back to the checkpoint, recovers it to the point through the
-//! records by a database of its own, begins the timeline and checkpoints,
-//! its records kept in memory past the mark. It appends them at their own
-//! positions, as a seed's are, takes the intent away, and tells the
-//! `restored` event. The range then opens as any does, from the new
-//! checkpoint, and the pin and the records' object are let go. A crash at
-//! any step after the intent leaves it there, and the next opening does all
-//! of it again from the intent, after a claim and a mark of its own, so the
-//! range is whole as it was or whole as restored, never a mix. While the
-//! range is restored, no checkpoint of it is pinned, so neither the writer
-//! nor a follower opens it; each, having stopped before the mark, pins the
-//! restored range's checkpoint once the range is open again.
+//! D3752). It claims the log again by the order the intent keeps, appends
+//! the restore's mark, puts the space back to the checkpoint, recovers it
+//! to the point through the records by a database of its own, begins the
+//! timeline and checkpoints, its records kept in memory past the mark. It
+//! appends them at their own positions, as a seed's are, takes the intent
+//! away, and tells the `restored` event. The range then opens as any does,
+//! from the new checkpoint, and the pin and the records' object are let
+//! go. A crash at any step after the intent leaves it there, and the next
+//! opening does all of it again from the intent, after a claim and a mark
+//! of its own, so the range is whole as it was or whole as restored, never
+//! a mix. While the range is restored, no checkpoint of it is pinned, so
+//! neither the writer nor a follower opens it. Each, having stopped before
+//! the mark, pins the restored range's checkpoint once the range is open
+//! again.
 //!
 //! Restores are made one at a time, as copies are, and none by a node
 //! stepped by hand, whose ranges open only as it is stepped.
@@ -41,6 +45,7 @@ use turborel::db::Database;
 use turborel::db::backup::CopyReport;
 use turborel::diagnostics::Restored;
 use turborel::disk::io::FileSystem;
+use turborel::disk::store::Descriptor;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::record::marks::restored_mark;
 use turborel::threads::JobPolicy;
@@ -48,6 +53,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Copied, CopyPoint};
 
 use super::super::client::LogClient;
+use super::super::roles::ordered::nonce_of;
 use super::super::routing::BOUNDS;
 use super::seeded::appended;
 use super::{PageNode, Range, Ranges, range_path};
@@ -86,8 +92,8 @@ fn bounds_kept(db: &Database, range: u64, branch: Lsn) -> Result<()> {
 impl Ranges {
     /// \[EXTENSION\] The answer to a restore of range `group` in place as of
     /// `point`, as the module says.
-    pub(super) fn restore_answer(&self, group: u64, point: &CopyPoint) -> Answer {
-        match self.restore_range(group, point) {
+    pub(super) fn restore_answer(&self, group: u64, point: &CopyPoint, order: &[u8]) -> Answer {
+        match self.restore_range(group, point, order) {
             Ok(made) => Answer::Copied(Copied {
                 checkpoint: Lsn(made.checkpoint.0),
                 branch: Lsn(made.branch.0),
@@ -99,13 +105,13 @@ impl Ranges {
     }
 
     /// Restores range `group` in place as of `point`, as the module says.
-    fn restore_range(&self, group: u64, point: &CopyPoint) -> Result<CopyReport> {
+    fn restore_range(&self, group: u64, point: &CopyPoint, order: &[u8]) -> Result<CopyReport> {
         let _one = self.copying.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let range = self.range(group).ok_or_else(|| refused(&format!("this page node keeps no range {group}")))?;
         if self.manual {
             return Err(refused("a page node stepped by hand restores no range"));
         }
-        let made = self.decided(&range, &target_of(point))?;
+        let made = self.decided(&range, &target_of(point), order)?;
         #[cfg(test)]
         cut::point(group, cut::Step::Decided)?;
         self.open_again(group)?;
@@ -114,14 +120,14 @@ impl Ranges {
 
     /// Fences `range`'s writer and decides its restore as of `target`, as
     /// the module says. A failure leaves the range as it was.
-    fn decided(&self, range: &Range, target: &RecoveryTarget) -> Result<CopyReport> {
+    fn decided(&self, range: &Range, target: &RecoveryTarget, order: &[u8]) -> Result<CopyReport> {
         let open = range.open.get().ok_or_else(|| refused(&format!("range {} is not open yet", range.number)))?;
         range.restoring.store(true, Ordering::Release);
         let decided = (|| {
-            let fence = range.client.claim(turborel_replication::nonce(), "")?;
+            let fence = range.client.claim_ordered(order)?;
             self.replayed_through(range, open)?;
             let check = |branch| bounds_kept(&open.db, range.number, branch);
-            open.db.begin_restore_in_place(target, Lsn(fence), &check)
+            open.db.begin_restore_in_place(target, (Lsn(fence), order), &check)
         })();
         range.restoring.store(false, Ordering::Release);
         decided
@@ -160,19 +166,20 @@ pub(super) fn finish_restore(range: &Range, fs: &Arc<dyn FileSystem>) -> Result<
     let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
     let Some(intent) = versions.restore_intent(&path)? else { return Ok(None) };
     range.restoring.store(true, Ordering::Release);
-    let finished = finished(range, fs, &path, (intent.branch, intent.wall));
+    let finished = finished(range, fs, &path, &intent);
     range.restoring.store(false, Ordering::Release);
     finished.map(Some)
 }
 
-/// `finish_restore`'s work, the restore as of `branch` decided at
-/// `wall`.
-fn finished(range: &Range, fs: &Arc<dyn FileSystem>, path: &Path, (branch, wall): (u64, i64)) -> Result<Restored> {
+/// `finish_restore`'s work, the restore `decided` describes.
+fn finished(range: &Range, fs: &Arc<dyn FileSystem>, path: &Path, decided: &Descriptor) -> Result<Restored> {
     let n = range.number;
     let client: &LogClient = &range.client;
-    let nonce = turborel_replication::nonce();
-    let epoch = client.claim(nonce, "")?;
-    let mark = restored_mark(branch, wall);
+    // The claim is by the compute node's order, kept in the intent, and of
+    // the nonce it makes (RULES.md D3750).
+    let epoch = client.claim_ordered(&decided.order)?;
+    let nonce = nonce_of(n, &decided.order);
+    let mark = restored_mark(decided.branch, decided.wall);
     let at = appended(client, (epoch, nonce), epoch.saturating_add(1), &[(Lsn(epoch.saturating_add(1)), mark)])?;
     #[cfg(test)]
     cut::point(n, cut::Step::Marked)?;

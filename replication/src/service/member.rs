@@ -319,6 +319,8 @@ impl LogMember {
             | Request::Size { .. }
             | Request::Copy { .. }
             | Request::Restore { .. } => Err(misuse("a log node keeps no store, so ask a page node")),
+            // The log node takes it as a claim once the order is checked.
+            Request::Ordered { .. } => Err(misuse("an ordered claim is taken by the log node, not the group's member")),
             // Followers are the node's to note, beside its members
             // (RULES.md D3740).
             Request::Follow { .. } | Request::Followers { .. } => Err(misuse("a group's member notes no follower")),

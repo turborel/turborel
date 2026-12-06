@@ -64,7 +64,10 @@ use crate::sync::{read, write};
 /// again, or with why it was refused, the range then as it was. It refuses
 /// a range its node does not write. A restore decided and then cut short is
 /// finished by the page node keeping the range, not undone. It never
-/// panics, and never calls back into the database that asked (R-ERR-4).
+/// panics. It is called by a session outside a transaction holding no
+/// lock of the database, so it may depose the database and open it again
+/// in place, as a compute node joining the restored range does (RULES.md
+/// D3753), ending the service of the session that asked once it answers.
 pub trait RangeRestorer: Send + Sync {
     /// Restores range `range` in place as of `target`.
     ///
@@ -125,8 +128,9 @@ impl Database {
 
     /// \[EXTENSION\] Decides the restore in place of this database, a
     /// range's page node's, as of `target`, as the module says (RULES.md
-    /// D3752). Its log ends before `fence`, the page node's claim, so no
-    /// writer adds to it. `check` is given the restore's branch, the last
+    /// D3752). Its log ends before `fence`, the page node's claim made by
+    /// `order`, the compute node's, which the intent keeps, so no writer
+    /// adds to it. `check` is given the restore's branch, the last
     /// record it holds, before anything is decided, and refuses the restore
     /// by failing.
     ///
@@ -138,7 +142,12 @@ impl Database {
     /// or it lies on a stretch a restore undid or past one; as `check`; else
     /// as the store fails. Before the intent is put, nothing of the range
     /// has changed.
-    pub fn begin_restore_in_place(&self, target: &RecoveryTarget, fence: Lsn, check: &dyn Fn(Lsn) -> Result<()>) -> Result<CopyReport> {
+    pub fn begin_restore_in_place(
+        &self,
+        target: &RecoveryTarget,
+        (fence, order): (Lsn, &[u8]),
+        check: &dyn Fn(Lsn) -> Result<()>,
+    ) -> Result<CopyReport> {
         let files = self.exported_files()?;
         let (fs, dir) = (&files.dir.0, &files.dir.1);
         let versions = fs.versions().ok_or_else(no_store)?;
@@ -175,7 +184,8 @@ impl Database {
             let wall = st.clock.now();
             let lineage = Lineage::after(self.own_ancestry(current)?, (current, branch), wall);
             let next = self.next_timeline(self.copy_archive()?.as_ref(), (current, &lineage))?;
-            let intent = Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall, log: name };
+            let (parent, order) = (dir.clone(), order.to_vec());
+            let intent = Descriptor { parent, checkpoint: k.through, branch: branch.0, timeline: next, wall, log: name, order };
             versions.intend_restore(dir, &intent)?;
             Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
         })();

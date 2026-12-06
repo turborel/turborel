@@ -13,10 +13,15 @@
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
 //! FOLLOW  group holder address     FOLLOWERS group nonce
-//! COPY    group to point           RESTORE group point
+//! COPY    group to point           RESTORE group point order
+//! ORDERED group order
 //! ```
 //!
-//! RESTORE is answered as COPY is, by COPIED. A point of COPY and RESTORE
+//! RESTORE is answered as COPY is, by COPIED. Its order is the secret the
+//! compute node's own claim was made of, and ORDERED, the page node's
+//! claim of the range so ordered, carries it to the log nodes, which take
+//! the claim only as it matches the claim in force, and answer it as CLAIM
+//! (RULES.md D3750). A point of COPY and RESTORE
 //! is its kind and then its value: 0 the log's end, 1 a
 //! position (u64), 2 a time (i64, microseconds from 1970) or 3 a restore
 //! point's name (string).
@@ -32,10 +37,12 @@ use crate::Lsn;
 use crate::capabilities::service as kinds;
 
 mod points;
+mod records;
 mod told;
 
 pub use points::{Copied, CopyPoint};
 use points::{point, put_point};
+use records::{put_records, read_records, records};
 use told::{put_refusal, put_status, refusal, status};
 
 /// What a message is called in errors.
@@ -189,13 +196,26 @@ pub enum Request {
         /// The point it is a copy as of.
         point: CopyPoint,
     },
-    /// Restore range `group` in place as of `point`, the page node keeping
-    /// it fencing its writer (RULES.md D3750). It is answered by `Copied`.
+    /// Restore range `group` in place as of `point`, the compute node
+    /// writing it having fenced itself by a claim made of `order`, which
+    /// the page node keeping it then claims by (RULES.md D3750). It is
+    /// answered by `Copied`.
     Restore {
         /// The range restored.
         group: u64,
         /// The point it is restored as of.
         point: CopyPoint,
+        /// The order's secret.
+        order: Vec<u8>,
+    },
+    /// Claim range `group` with no address, as a restore its compute node
+    /// ordered by a claim made of `order` (RULES.md D3750). It is answered
+    /// as CLAIM is.
+    Ordered {
+        /// The range claimed.
+        group: u64,
+        /// The order's secret.
+        order: Vec<u8>,
     },
 }
 
@@ -323,7 +343,8 @@ impl Request {
             | Request::Follow { group, .. }
             | Request::Followers { group, .. }
             | Request::Copy { group, .. }
-            | Request::Restore { group, .. } => *group,
+            | Request::Restore { group, .. }
+            | Request::Ordered { group, .. } => *group,
         }
     }
 
@@ -347,7 +368,8 @@ impl Request {
             | Request::Drop { .. }
             | Request::Follow { .. }
             | Request::Followers { .. }
-            | Request::Restore { .. } => vec![self.group()],
+            | Request::Restore { .. }
+            | Request::Ordered { .. } => vec![self.group()],
         }
     }
 
@@ -398,7 +420,11 @@ impl Request {
                 out.put_u64(*to);
                 put_point(&mut out, point);
             }
-            Request::Restore { point, .. } => put_point(&mut out, point),
+            Request::Restore { point, order, .. } => {
+                put_point(&mut out, point);
+                out.put_counted(order)?;
+            }
+            Request::Ordered { order, .. } => out.put_counted(order)?,
         }
         Ok(out)
     }
@@ -424,6 +450,7 @@ impl Request {
             Request::Followers { .. } => kinds::FOLLOWERS,
             Request::Copy { .. } => kinds::COPY,
             Request::Restore { .. } => kinds::RESTORE,
+            Request::Ordered { .. } => kinds::ORDERED,
         }
     }
 
@@ -454,18 +481,13 @@ impl Request {
             kinds::FOLLOW => Request::Follow { group, holder: r.u64()?, address: r.str()? },
             kinds::FOLLOWERS => Request::Followers { group, nonce: r.u64()? },
             kinds::COPY => Request::Copy { group, to: r.u64()?, point: point(&mut r)? },
-            kinds::RESTORE => Request::Restore { group, point: point(&mut r)? },
+            kinds::RESTORE => Request::Restore { group, point: point(&mut r)?, order: r.bytes()?.to_vec() },
+            kinds::ORDERED => Request::Ordered { group, order: r.bytes()?.to_vec() },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;
         Ok(request)
     }
-}
-
-/// The records `r` holds next, their count and then each.
-fn records(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    let count = r.u32()?;
-    (0..count).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
 }
 
 impl Answer {
@@ -570,26 +592,6 @@ impl Answer {
         r.finish()?;
         Ok(answer)
     }
-}
-
-/// Writes the records read, through where the log is committed and each
-/// record.
-fn put_records(out: &mut Vec<u8>, committed: Lsn, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
-    out.put_u64(committed.0);
-    out.put_u32(turborel::bytes::count_of(records.len()));
-    for (at, record) in records {
-        out.put_u64(at.0);
-        out.put_counted(record)?;
-    }
-    Ok(())
-}
-
-/// The records read `r` holds next.
-fn read_records(r: &mut Reader<'_>) -> Result<Answer> {
-    let committed = Lsn(r.u64()?);
-    let count = r.u32()?;
-    let records = (0..count).map(|_| -> Result<(Lsn, Vec<u8>)> { Ok((Lsn(r.u64()?), r.bytes()?.to_vec())) }).collect::<Result<_>>()?;
-    Ok(Answer::Records { committed, records })
 }
 
 #[cfg(test)]

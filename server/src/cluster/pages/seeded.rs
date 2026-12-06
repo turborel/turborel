@@ -13,7 +13,9 @@
 //! (`Database::restore_kept`), and given to the range's log. The range's
 //! group is made with its log beginning just before them (RULES.md D3601),
 //! the node claims it, which takes the position before the first, and
-//! appends them, each at its own position, and syncs them. The seed's path
+//! appends them, each at its own position, and syncs them, which a log
+//! node takes of the page node's certificate only as a seed's (RULES.md
+//! D3881). The seed's path
 //! is then renamed to the range's, and the range is opened as any is,
 //! following its log from its checkpoint. A restore whose records are
 //! kept records its directory a member's, as the range follows its
@@ -213,8 +215,6 @@ fn batches(records: &[(Lsn, Vec<u8>)]) -> Vec<&[(Lsn, Vec<u8>)]> {
     runs
 }
 
-/// A seed held after its claim and before its records, as a test holds
-/// it to show no writer claims the range meanwhile (RULES.md D3604).
 /// What the restore that seeded range `range` did, `done`, as an event
 /// tells it (RULES.md D3609).
 pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
@@ -229,6 +229,8 @@ pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
     }
 }
 
+/// A seed held after its claim and before its records, as a test holds
+/// it to show no writer claims the range meanwhile (RULES.md D3604).
 #[cfg(test)]
 pub(crate) mod held {
     use std::collections::BTreeSet;

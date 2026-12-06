@@ -3,7 +3,8 @@
 //! cluster takes it. The compute node writing the range serves it. Every
 //! other node, a log node, a page node, a follower or the writer of
 //! another range, asks the log nodes for the range's claim, whose address
-//! is where its writer takes clients (RULES.md D3105), and refuses the
+//! is where its writer takes clients (RULES.md D3105), by STATUS, which a
+//! node's certificate may ask of any range (RULES.md D3880), and refuses the
 //! connection with SQLSTATE 08T03, that address its detail, so the client
 //! connects there.
 //!

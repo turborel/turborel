@@ -74,7 +74,25 @@ it, a member's link of a log node's alone, before it looks at ranges.
 Unless CLUSTER.CERTIFICATES is OPEN the listener takes no certificate
 naming no role, nor one of a compute node or follower naming no range,
 and is made over TLS alone (D3760). Each node checks its own certificate
-the same way once as it starts.
+the same way once as it starts. STATUS alone is taken whatever ranges the
+asker's certificate binds, and of a log node too, as it tells only who
+writes a range and every node asks it to send a client on to the writer
+(D3880). The node's own certificate binds it still.
+
+A page node's seed claims its range, appends and syncs, which are a
+compute node's requests. The listener takes them of a page node's
+certificate binding the range only as a seed's (`cluster/roles/seeds.rs`,
+D3881). The claim is taken only of a group whose status shows no claim
+in force, so no writer is fenced, and the listener keeps in memory the
+epoch and nonce of each claim a seed took through it. An append is
+taken only under such a claim, and a sync only of a group so claimed.
+The relay takes appends only under the claim in force, so a writer's
+later claim fences the seed as any. What the listener keeps is lost as
+it starts again or the primary moves, which refuses the seed's next
+append, and the page node undoes the seed and begins it again, so a
+loss refuses and never widens. The one claim of a page node's that
+fences a writer is ORDERED, of a restore in place, taken only by the
+writer's own order and kept as a seed's is (14.12).
 
 A group's files lie in the directory the log node's own database opens
 from, and are kept through that database's file system made only to
@@ -194,7 +212,8 @@ transaction within one range commits as chapter 7 describes.
 A connection reaches its range's writer through any compute node
 (D3610). A Hello that asks for the capability `range` names the range in
 its attribute `range`. A node that does not write that range asks the
-log nodes for the range's claim and refuses the connection with SQLSTATE
+log nodes for the range's claim, by STATUS, which any node's certificate
+may ask of any range (D3880), and refuses the connection with SQLSTATE
 08T03 before sign-in, the claim's leader, the writer's CLUSTER.ADDRESS,
 its detail (D3611). The client connects there. The node never carries
 the session on, since the range's users and the channel binding of its
@@ -325,7 +344,8 @@ each member's consensus, journal and relay begun there as though the
 records before are delivered and let go. The page node claims the
 group, the claim taking the position after the base, and appends the
 records at their own positions, so the range's log and its checkpoint
-agree. A restore records its directory standalone (D3670), but one
+agree. Its certificate is taken for the claim and the appends only as a
+seed's (D3881). A restore records its directory standalone (D3670), but one
 whose records are kept for a range's log records it a member's, as the
 range follows its log. The restore's space is renamed to the range's
 only then, so a seed cut short leaves no range to open, and is undone and seeded anew.
@@ -446,9 +466,11 @@ it does not have (D3736).
 ## 14.12 A range restored in place
 
 ALTER RANGE restores a range in place as of a point (D3750). The compute
-node's restorer, a `RangeRestorer` it gives its database, asks the page
-node by the service request RESTORE (`cluster/compute/restore.rs`), and
-the page node does the work (`cluster/pages/restored.rs`). The range's
+node's restorer, a `RangeRestorer` it gives its database, makes an
+order, 32 random bytes, claims the log with no address and a nonce made
+of the order, which fences the node itself, and asks the page node by
+the service request RESTORE with the order (`cluster/compute/restore.rs`).
+The page node does the work (`cluster/pages/restored.rs`). The range's
 log only grows, and the group's positions are never taken back, so the
 history undone stays in the log and a mark says it is undone. The mark,
 record kind 36, names the branch, the position restored to, and the
@@ -456,20 +478,26 @@ records from just past the branch to the mark are of a history no
 reader follows (D3751). A read that crosses a mark is refused, so a copy
 or a later restore never mixes the two histories.
 
-The page node claims the log with no address, which fences the writer
-and sends no client anywhere, and replays through the claim. It decides
+The page node claims the log by the request ORDERED, carrying the
+order. A log node takes it as a claim only while the claim in force has
+no address and the nonce the order makes, a SHA-256 of the range and
+the order of which STATUS tells nothing that makes the order
+(`cluster/roles/ordered.rs`, D3750). So a page node's certificate
+fences a writer only by the writer's own order. The page node replays
+through the claim. It decides
 the restore in its store (`Database::begin_restore_in_place`). It takes
 the kept checkpoint at or before the point, puts the records from it to
 the point as the object `-j`, pins the checkpoint at the directory's
-`-i`, and puts the intent, the object `-i`, last. The intent is the one
-write that decides, as a shadow page table's switch is (D3752). Before
-it the range stands unchanged. It also compares the rows of each BOUNDS table at the branch
-with those at the claim, by the records between, and refuses a restore
-across a split or a merge (D3754).
+`-i`, and puts the intent, the object `-i`, last, the order kept in it.
+The intent is the one write that decides, as a shadow page table's
+switch is (D3752). Before it the range stands unchanged. It also
+compares the rows of each BOUNDS table at the branch with those at the
+claim, by the records between, and refuses a restore across a split or
+a merge (D3754).
 
-The rest is redone by the range's opening (`finish_restore` of `cluster/pages/restored.rs`),
-whether the node runs on or started again after a crash. It claims the
-log again, appends the mark at its claim's first position, puts the
+The rest is redone by the range's opening (`finish_restore` of
+`cluster/pages/restored.rs`), whether the node runs on or started again
+after a crash. It claims the log again by the order, appends the mark at its claim's first position, puts the
 space's manifest back to the checkpoint's files (`Versions::rewind`), and
 recovers a database of its own through the records, its log in memory
 after the mark (`Database::finish_restore_in_place`). That database
@@ -481,8 +509,9 @@ under a claim of its own, its mark undoing whatever a cut short opening
 appended. While an intent stands the page node answers no PIN of the
 range, so no node opens a checkpoint of the history being undone.
 
-A follower's replay stops at a mark (`standby/marked.rs`), as does the
-compute node once its page node answers. Each pins the newest
+A follower's replay stops at a mark (`standby/marked.rs`). The compute
+node, which fenced itself, joins the range again once its page node
+answers, whether the restore was made or refused. Each pins the newest
 checkpoint, which the page node gives once the range is open, and opens
 its database again in place over a store of it
 (`Database::reopen_over`), ending the old service, so every session is
@@ -494,7 +523,8 @@ no address.
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3730 to D3739, D3740 to D3745 and D3750 to D3754 in RULES.md.
+  D3670, D3730 to D3739, D3740 to D3745, D3750 to D3754, D3760 to D3763,
+  D3880 and D3881 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

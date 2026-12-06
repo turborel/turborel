@@ -4,7 +4,10 @@
 //! range's bounds changed since the point, and a restore cut short at each
 //! step finished whole.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use turborel::db::Database;
+use turborel::diagnostics::{Diagnostics, Event};
 use turborel::error::{Code, SqlState};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
@@ -28,6 +31,18 @@ struct Cluster {
     pages: PageNode,
     page_db: Database,
     range: u64,
+    failed: Arc<Mutex<Vec<String>>>,
+}
+
+/// The failures a writer tells, as its joins after a restore fail.
+struct Failures(Arc<Mutex<Vec<String>>>);
+
+impl Diagnostics for Failures {
+    fn event(&self, event: &Event) {
+        if let Event::Failed(e) = event {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner).push(e.to_string());
+        }
+    }
 }
 
 impl Cluster {
@@ -42,7 +57,8 @@ impl Cluster {
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[range], None));
         assert!(eventually(|| pages.replayed(range).is_some()), "range {range} is opened: {:?}", pages.failure(range));
-        Cluster { scratch, runtime, log_nodes, logs, listen, pages, page_db, range }
+        let failed = Arc::default();
+        Cluster { scratch, runtime, log_nodes, logs, listen, pages, page_db, range, failed }
     }
 
     /// The page node stopped and started again over the same store, as
@@ -61,7 +77,13 @@ impl Cluster {
         if db.create_user("OWNER", b"x").is_ok() {
             db.set_owner("OWNER").unwrap();
         }
+        db.set_diagnostics(Box::new(Failures(Arc::clone(&self.failed)))).unwrap();
         (node, db)
+    }
+
+    /// What the writers told failed so far.
+    fn failed(&self) -> Vec<String> {
+        self.failed.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// A follower of the range.
@@ -116,7 +138,7 @@ fn within(wait: std::time::Duration, mut done: impl FnMut() -> bool) -> bool {
 
 /// Why APP.T of `db` cannot be read, or that it can.
 fn unread(db: &Database) -> String {
-    db.session("APP").run("SELECT K FROM T").map_or_else(|e| e.to_string(), |_| "it is read".to_owned())
+    rows(&db.session("APP"), "SELECT K FROM T").map_or_else(|e| e.to_string(), |_| "it is read".to_owned())
 }
 
 /// The rows `values` hold, as `held` reads them.
@@ -162,6 +184,7 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
 
     restore(&one.1, 31, &format!("POSITION {}", two.0)).unwrap();
     assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2]))), "as of the position, 3 and the open 9 gone: {}", unread(&one.1));
+    assert_eq!(c.failed(), Vec::<String>::new(), "the writer joined the range restored");
     let ended = open.run("SELECT K FROM T").unwrap_err();
     assert_eq!((ended.code, ended.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{ended}");
     committed(&one.1, false, &[4]);
@@ -294,7 +317,7 @@ fn a_restore_cut_short_is_finished_whole() {
         }
         c.restart_pages();
         let joined = within(JOINING, || held(&one.1) == Some(as_held(&expected)));
-        assert!(joined, "{step:?}: restored, the writer joined it: {:?}, {}", held(&one.1), unread(&one.1));
+        assert!(joined, "{step:?}: restored, the writer joined it: {:?}, {}, {:?}", held(&one.1), unread(&one.1), c.failed());
         assert!(within(JOINING, || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
     }
     committed(&one.1, false, &[50]);

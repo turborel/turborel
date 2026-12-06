@@ -271,6 +271,11 @@ pub struct Descriptor {
     pub wall: i64,
     /// The object of the parent's records it is recovered with.
     pub log: String,
+    /// \[EXTENSION\] Of a cluster's range restored in place, the order
+    /// its compute node gave, by which its page node claims the range again
+    /// as the restore is finished (RULES.md D3750, D3752). Empty of a copy,
+    /// and of a descriptor written without one, which ends at `log`.
+    pub order: Vec<u8>,
 }
 
 impl Descriptor {
@@ -283,6 +288,7 @@ impl Descriptor {
         out.put_u32(self.timeline);
         out.put_u64(self.wall.cast_unsigned());
         out.put_str(&self.log);
+        out.put_bytes(&self.order);
         frame(Framed::Descriptor, &out)
     }
 
@@ -296,8 +302,9 @@ impl Descriptor {
         let parent = PathBuf::from(r.str()?);
         let (checkpoint, branch, timeline, wall) = (r.u64()?, r.u64()?, r.u32()?, r.u64()?.cast_signed());
         let log = r.str()?;
+        let order = if r.at_end() { Vec::new() } else { r.bytes()?.to_vec() };
         r.finish()?;
-        Ok(Descriptor { parent, checkpoint, branch, timeline, wall, log })
+        Ok(Descriptor { parent, checkpoint, branch, timeline, wall, log, order })
     }
 }
 
@@ -325,8 +332,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1532, D1537, D1539. A manifest, a
-    /// checkpoint and a descriptor read back as written, and a manifest
+    /// Verifies: [DESIGN] RULES.md D1532, D1537, D1539, D3752. A manifest,
+    /// a checkpoint and a descriptor read back as written, a descriptor
+    /// with no order as one of none, and a manifest
     /// whose leaves are of no known form is refused with -916.
     #[test]
     fn manifests_checkpoints_and_descriptors_read_back() {
@@ -334,8 +342,19 @@ mod tests {
         let streams = vec![StreamPositions { stream: 2, through: Lsn(9), start: Lsn(8) }];
         let checkpoint = CheckpointObject { seq: 1, own: (Lsn(3), Lsn(2)), streams, wall: -3, highest: (4, 6), image: vec![5] };
         assert_eq!(CheckpointObject::decode("k", &checkpoint.encode()).unwrap(), checkpoint);
-        let descriptor = Descriptor { parent: "/p".into(), checkpoint: 1, branch: 2, timeline: 3, wall: 4, log: "l".into() };
+        let descriptor =
+            Descriptor { parent: "/p".into(), checkpoint: 1, branch: 2, timeline: 3, wall: 4, log: "l".into(), order: vec![5; 32] };
         assert_eq!(Descriptor::decode("p", &descriptor.encode()).unwrap(), descriptor);
+        // One written without an order, ending at its records' object.
+        let mut out = Vec::new();
+        out.put_str("/p");
+        out.put_u64(1);
+        out.put_u64(2);
+        out.put_u32(3);
+        out.put_u64(4);
+        out.put_str("l");
+        let unordered = Descriptor { order: Vec::new(), ..descriptor };
+        assert_eq!(Descriptor::decode("p", &frame(Framed::Descriptor, &out)).unwrap(), unordered);
         let mut bad = Vec::new();
         bad.put_u64(0);
         bad.put_u32(0);

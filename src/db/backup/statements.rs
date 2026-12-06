@@ -4,13 +4,12 @@
 //! RESCAN BACKUP TARGET, CREATE DATABASE COPY, DROP DATABASE COPY and ALTER
 //! RANGE, each run outside a transaction. The first three are run by the
 //! database's owner or a user granted the role BACKUP the owner created
-//! (RULES.md D2481), and the copies' by the owner alone. The first and the
-//! third name only a target the node's BACKUP.TARGETS allows, the owner's
-//! as any other's (RULES.md D3050, `allowed.rs`). ALTER RANGE is run as the
-//! copies' are. A backup
-//! run so is canceled as any statement is (`Session::canceller`), between
-//! two chunks or records. What it wrote is then removed, and the history
-//! records it canceled. A backup's id, once it is done, is in
+//! (RULES.md D2481), and the copies' and ALTER RANGE by the owner or a
+//! holder of OPERATOR. The first and the third name only a target the
+//! node's BACKUP.TARGETS allows, the owner's as any other's (RULES.md
+//! D3050, `allowed.rs`). A backup run so is canceled as any statement is
+//! (`Session::canceller`), between two chunks or records. What it wrote
+//! is then removed, and the history records it canceled. A backup's id, once it is done, is in
 //! INFORMATION_SCHEMA.BACKUPS.
 
 use std::path::PathBuf;

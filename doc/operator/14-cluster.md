@@ -122,19 +122,34 @@ asking names a role that asks it, as the table says, and only of a
 range that certificate and the node's own both bind. So a compute node
 issued for range 1 cannot claim, write or read range 2, cannot open a
 member's link of a log group or tell its floor, and a page node issued
-for ranges 1 and 2 keeps no other.
+for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
+who writes a range, which any node asks to send a client on to that
+range's writer ([Sending clients to their range](#sending-clients-to-their-range)),
+so it is taken of any range the node's own certificate binds, whatever
+the asker's binds.
+
+A page node seeding a range from a backup claims the range, appends
+the restore's records and syncs them, which are a compute node's
+requests otherwise. A log node takes them of a page node's certificate
+binding the range only as a seed's. The claim is taken only of a range
+no writer has claimed, and the appends and syncs only under the claim
+that seed took through the same log node, so a page node never fences
+or writes under a compute node's claim but by a restore in place the
+compute node ordered ([Restoring a range in place](#restoring-a-range-in-place)).
 
 | Request | Asked by |
 |---|---|
 | a member's link of a range's log group | log |
-| STATUS and READ, a range's state and log | compute, follower, pages |
+| STATUS, a range's state and who writes it, of any range | log, compute, follower, pages |
+| READ, a range's log | compute, follower, pages |
 | CREATE, CREATEAT, DROP and FLOOR, a range made, made at a base or dropped, and its log let go below a checkpoint | pages |
-| CLAIM, APPEND and SYNC, a range's writer and its commits | compute |
+| CLAIM, APPEND and SYNC, a range's writer and its commits | compute, and pages for a seed of a range no writer has claimed |
 | PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
 | COPY, a range made a copy of another, both bound | compute |
 | RESTORE, a range restored in place as of a point | compute |
+| ORDERED, a page node's claim of a range its compute node ordered restored | pages |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
 certificate that names a role, and one of a compute node or a follower
@@ -746,11 +761,15 @@ its number, its log group, its page node and its bounds, and holds every
 transaction committed by the point and none after. Its owner or a holder
 of OPERATOR runs it, outside a transaction.
 
-The compute node asks the page node keeping the range. The page node
-claims the range's log first, so the compute node commits nothing more,
-and no client is sent to it. It then takes the newest checkpoint it
-keeps at or before the point and the log's records from there to the
-point, and decides the restore by a note in its store. A point no
+The compute node first claims the range's log with no address, so it
+commits nothing more and no client is sent to it. It then asks the page
+node keeping the range, with an order, a random secret its claim was
+made of. The page node claims the range by that order, which a log node
+takes of a page node's certificate only while that claim of the compute
+node stands, so a page node fences no writer on its own. It then takes
+the newest checkpoint it keeps at or before the point and the log's
+records from there to the point, and decides the restore by a note in
+its store. A point no
 checkpoint kept reaches, past the log's end or later than now is
 refused then with SQLSTATE TBB02, and the range goes on as it was.
 
@@ -762,9 +781,9 @@ range opens from that checkpoint, and the log goes on after the mark.
 A page node that fails part way finishes the restore as it starts again
 and before it opens the range, so a range is whole as it was or whole as
 restored, never a mix. CLUSTER_RANGES on the page node and on the
-compute node shows the range RESTORING meanwhile, and the event log tells `restored` with the
-`branch`, the position the range was restored to
-([Diagnostics](08-diagnostics.md)).
+compute node shows the range RESTORING meanwhile, and the event log
+tells `restored` with the `branch`, the position the range was restored
+to ([Diagnostics](08-diagnostics.md)).
 
 Every session of the compute node and of the range's followers is ended
 by the restore, the one that ran ALTER RANGE among them once it has its
@@ -782,9 +801,9 @@ would leave the range holding keys another range holds now, or lacking
 keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
 rows of a table BOUNDS of any schema differ at the point from the rows
 as the restore begins, and the message names the position of the change.
-A restore as of that position or later is restored. A restore point
-made before an earlier restore of the range, and any point that restore
-undid, is refused too.
+A restore as of that position or later is restored. A point an earlier
+restore of the range undid, or one reached only by reading across that
+restore's mark, is refused too.
 
 Run by the owner on the compute node writing range 1, a restore as of a
 time to come and one of another range are refused.
