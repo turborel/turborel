@@ -73,7 +73,11 @@ fn tls_init_lets_the_first_connection_verify_the_server() {
     let added = program(&["--dir", &at, "user", "add", "ANN", "--owner"], "ann's\n");
     assert!(added.status.success(), "{:?}", said(&added));
     let none = program(&["--dir", &at, "tls", "init", "--valid-years", "0"], "");
-    assert!(!none.status.success() && said(&none).1.contains("--valid-years takes a whole number of years from 1, not 0"), "{:?}", said(&none));
+    assert!(
+        !none.status.success() && said(&none).1.contains("--valid-years takes a whole number of years from 1, not 0"),
+        "{:?}",
+        said(&none)
+    );
     assert!(turboreld::files(&dir).iter().all(|file| !file.exists()), "no file made");
     let made = program(&["--dir", &at, "tls", "init"], "");
     assert!(made.status.success(), "{:?}", said(&made));
