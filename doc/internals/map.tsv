@@ -783,7 +783,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
-11-server	decision	D3610	cd444e9b9e7bbc5f	a connection sent on to a range writer is sent on twice at most, a count this chapter does not state, so it stays true
+11-server	decision	D3610	71d9d31dcc767185	a connection sent on to a range writer is sent on three times at most, a count this chapter does not state, so it stays true
 11-server	decision	D3611	fe5bce247b69f6a6	
 11-server	decision	D3619	be2c301259a71853	
 11-server	decision	D3830	42fbf692f43fba08	
@@ -1062,7 +1062,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3607	41a501279b2730d3	
 14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
 14-cluster	decision	D3609	ff3d9ff2cf06e874	
-14-cluster	decision	D3610	cd444e9b9e7bbc5f	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
+14-cluster	decision	D3610	71d9d31dcc767185	a connection sent on to a range writer is sent on three times at most, a count this chapter does not state, so it stays true
 14-cluster	decision	D3611	fe5bce247b69f6a6	
 14-cluster	decision	D3612	5a4e58c9f279f94b	
 14-cluster	decision	D3613	b512dee96f69fe03	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
