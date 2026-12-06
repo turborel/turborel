@@ -30,6 +30,10 @@ fn ranges(spans: &[(RowId, RowId)], step: u64) -> Vec<(RowId, Option<RowId>)> {
     firsts.zip(ends).collect()
 }
 
+/// Verifies: [DESIGN] (RULES.md D3851) the groups each morsel finds by
+/// binary search, those wholly within its ids and those its ids touch, are
+/// those a filter of every group finds, over spans of several widths and
+/// gaps cut at several steps.
 #[test]
 fn each_morsel_finds_the_groups_a_filter_of_them_all_finds() {
     let spans = spans(200_u64);
@@ -45,6 +49,9 @@ fn each_morsel_finds_the_groups_a_filter_of_them_all_finds() {
     }
 }
 
+/// Verifies: [DESIGN] (RULES.md D3851) the ids a morsel reads to find its
+/// groups stay within four binary searches as the groups grow, so finding
+/// them costs the log of the groups, not all of them.
 #[test]
 fn the_steps_a_morsel_takes_to_find_its_groups_grow_with_their_log() {
     let read = Cell::new(0_u64);
