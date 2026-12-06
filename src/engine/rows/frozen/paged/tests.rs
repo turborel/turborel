@@ -144,7 +144,7 @@ fn a_publish_failed_at_each_write_leaves_the_stored_directory_whole() {
     let (table, files) = table();
     grown(&table, 0, 12);
     let stored = ranges(&table);
-    for fail in 0..3 {
+    for fail in 0_usize..3 {
         let mut left = fail;
         WRITING.with(|h| {
             *h.borrow_mut() = Some(Box::new(move |_: &RowTable| {
