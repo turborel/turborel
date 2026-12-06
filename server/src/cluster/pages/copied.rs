@@ -248,6 +248,17 @@ impl Ranges {
 
 /// A copy of a range cut short at a step, as a crash there leaves it, as a
 /// test cuts it (RULES.md D3731).
+/// The floor of a range whose store keeps checkpoints `held` and whose
+/// keep is `keep` seconds: the start of the oldest taken within the keep
+/// of the newest, so a checkpoint kept past it only for a copy holds no
+/// record on the log nodes, as the copy needs none (RULES.md D3734). Zero
+/// if none is kept.
+pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
+    let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
+    let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
+    held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
+}
+
 #[cfg(test)]
 pub(crate) mod cut {
     use std::collections::BTreeMap;
@@ -293,15 +304,4 @@ pub(crate) mod cut {
     pub(super) fn is_cut(e: &SqlError) -> bool {
         e.msg.contains(CUT)
     }
-}
-
-/// The floor of a range whose store keeps checkpoints `held` and whose
-/// keep is `keep` seconds: the start of the oldest taken within the keep
-/// of the newest, so a checkpoint kept past it only for a copy holds no
-/// record on the log nodes, as the copy needs none (RULES.md D3734). Zero
-/// if none is kept.
-pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
-    let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
-    let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
-    held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
 }
