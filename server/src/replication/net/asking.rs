@@ -51,6 +51,14 @@ enum Link {
 }
 
 impl Link {
+    /// Its connection, beneath any security.
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Link::Plain(stream) => stream,
+            Link::Secured(stream) => &stream.sock,
+        }
+    }
+
     /// Its stream to read and write.
     fn stream(&mut self) -> &mut dyn ReadWrite {
         match self {
@@ -83,6 +91,17 @@ pub trait Ask: Send + Sync {
     fn seen(&self) -> LinkSeen {
         LinkSeen::default()
     }
+    /// \[EXTENSION\] The node's answer to `request`, as `ask` gives it, its
+    /// answer awaited `times` as long, as for work longer than a request's,
+    /// a copy of a range (RULES.md D3730). The default, a simulator's,
+    /// waits as `ask` does.
+    ///
+    /// # Errors
+    ///
+    /// As `ask`.
+    fn ask_patiently(&self, request: &Request, _times: u32) -> Result<Answer> {
+        self.ask(request)
+    }
 }
 
 /// \[EXTENSION\] What a link to a node of the cluster shows (RULES.md
@@ -113,6 +132,9 @@ impl Ask for Asking {
     }
     fn seen(&self) -> LinkSeen {
         LinkSeen { up: self.up.load(Ordering::Acquire), heard: *self.heard.lock().unwrap_or_else(PoisonError::into_inner) }
+    }
+    fn ask_patiently(&self, request: &Request, times: u32) -> Result<Answer> {
+        self.ask_waiting(request, self.wait.saturating_mul(times))
     }
 }
 
@@ -158,6 +180,11 @@ impl Asking {
     /// when the request may have been taken; -910 if the address is
     /// malformed.
     pub fn ask(&self, request: &Request) -> Result<Answer> {
+        self.ask_waiting(request, self.wait)
+    }
+
+    /// `ask`, its answer awaited `wait` at most.
+    fn ask_waiting(&self, request: &Request, wait: Duration) -> Result<Answer> {
         let frame = request.encode()?;
         let mut held = self.link.lock().unwrap_or_else(PoisonError::into_inner);
         if held.is_none() {
@@ -168,7 +195,15 @@ impl Asking {
             *held = Some(made?);
         }
         let Some(link) = held.as_mut() else { return Err(failed(&self.address, &"no link")) };
-        let exchanged = exchange(link.stream(), &frame);
+        let exchanged = if wait == self.wait {
+            exchange(link.stream(), &frame)
+        } else {
+            // Awaited longer this once, and as long as any after.
+            link.tcp()
+                .set_read_timeout(Some(wait))
+                .and_then(|()| exchange(link.stream(), &frame))
+                .and_then(|answer| link.tcp().set_read_timeout(Some(self.wait)).map(|()| answer))
+        };
         self.up.store(exchanged.is_ok(), Ordering::Release);
         match exchanged {
             Ok(answer) => {

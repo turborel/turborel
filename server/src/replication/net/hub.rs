@@ -309,7 +309,8 @@ impl Hub {
     }
 
     /// The answer to `request`, refused as UNBOUND if `admission` does not
-    /// allow it, and otherwise the node's, on a thread of its own.
+    /// allow it of each group it acts on, a copy's range among them
+    /// (RULES.md D3730), and otherwise the node's, on a thread of its own.
     async fn answered(&self, request: Request, admission: &Admission) -> Answer {
         if let Some(why) = admission.request(&request) {
             return Answer::Refused(Refusal::Unbound(why));

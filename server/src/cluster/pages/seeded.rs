@@ -36,6 +36,7 @@ use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
 
+use super::super::client::LogClient;
 use super::{Range, Ranges, range_path};
 
 /// \[DESIGN\] The bytes of records a seed appends at once.
@@ -125,7 +126,7 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
         timeline: None,
     };
     let (report, records) = Database::new().restore_kept(fs, &options)?;
-    if let Err(e) = logged(range, &records) {
+    if let Err(e) = logged(&range.client, range.number, &records) {
         // The failure is what is told; the group and the seed's path go,
         // so the next try begins again.
         let _ = range.client.drop_group();
@@ -138,34 +139,43 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
     Ok(report)
 }
 
-/// Makes `range`'s group with its log beginning before `records`, claims
-/// it and appends them, each at its own position, synced.
-fn logged(range: &Range, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
+/// Makes range `number`'s group, through `client`, with its log beginning
+/// before `records`, claims it and appends them, each at its own position,
+/// synced, as a seed and a copy of a range do (RULES.md D3600, D3731).
+pub(super) fn logged(client: &LogClient, number: u64, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
     let first = records.first().map(|(at, _)| at.0).ok_or_else(|| refused("the restore wrote no record of its own"))?;
+    logged_from(client, number, first, records)
+}
+
+/// `logged`'s work, the group's log beginning at position `first`, the
+/// first of `records` if there are any. A copy's first checkpoint may need
+/// none of the records it wrote, so it gives its log's end and none
+/// (RULES.md D3731).
+pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<()> {
     if records.iter().zip(first..).any(|((at, _), n)| at.0 != n) {
         return Err(refused("the restore's own records are not numbered one by one"));
     }
     // The claim takes the position before the first record.
     let base = first.checked_sub(2).ok_or_else(|| refused("the restore's records begin too early for a claim before them"))?;
-    if !range.client.create_at(Lsn(base))? {
-        return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.number)));
+    if !client.create_at(Lsn(base))? {
+        return Err(refused(&format!("the log nodes do not all answer, so range {number} is not made yet")));
     }
     let nonce = turborel_replication::nonce();
-    let epoch = range.client.claim(nonce, "")?;
+    let epoch = client.claim(nonce, "")?;
     if epoch != base.saturating_add(1) {
         return Err(refused(&format!("the seed's claim took position {epoch}, not {}, before its records", base.saturating_add(1))));
     }
     #[cfg(test)]
-    held::wait(range.number);
+    held::wait(number);
     let mut next = first;
     for batch in batches(records) {
         let bodies: Vec<Vec<u8>> = batch.iter().map(|(_, body)| body.clone()).collect();
-        let (view, positions) = range.client.append((epoch, nonce), &bodies)?;
+        let (view, positions) = client.append((epoch, nonce), &bodies)?;
         if positions.iter().zip(next..).any(|(at, n)| at.0 != n) || positions.len() != bodies.len() {
             return Err(refused("the seed's records were not appended at their own positions"));
         }
         let last = positions.last().copied().unwrap_or(Lsn(next));
-        range.client.sync(last, view)?;
+        client.sync(last, view)?;
         next = last.0.saturating_add(1);
     }
     Ok(())

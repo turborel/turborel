@@ -55,9 +55,18 @@ pub(in crate::engine::rows) fn inside(id: RowId, (first, end): (RowId, Option<Ro
 
 /// The part of `directory` that holds each group whose ids `range`
 /// touches, those that straddle its bounds too.
-pub(super) fn part_touching(directory: &Arc<Directory>, (first, end): (RowId, Option<RowId>)) -> Arc<Directory> {
-    let touches = |e: &&Arc<crate::engine::rows::frozen::Entry>| e.summary.last >= first && end.is_none_or(|end| e.summary.first < end);
-    Arc::new(Directory::part(directory, directory.groups.iter().filter(touches).cloned().collect()))
+pub(super) fn part_touching(directory: &Arc<Directory>, range: (RowId, Option<RowId>)) -> Arc<Directory> {
+    let groups = directory.groups.get(touching(&directory.groups, super::ids_of, range)).unwrap_or_default();
+    Arc::new(Directory::part(directory, groups.to_vec()))
+}
+
+/// (RULES.md D3851) Where the spans whose ids `range` touches lie in
+/// `spans`, those that straddle its bounds too, as `within` finds them,
+/// by two binary searches of spans in row id order and disjoint.
+pub(super) fn touching<T>(spans: &[T], ids: impl Fn(&T) -> (RowId, RowId), (first, end): (RowId, Option<RowId>)) -> std::ops::Range<usize> {
+    let from = spans.partition_point(|s| ids(s).1 < first);
+    let to = end.map_or(spans.len(), |end| spans.partition_point(|s| ids(s).0 < end));
+    from..to.max(from)
 }
 
 /// `rows`, those of ids outside `range` left out. An error passes.
