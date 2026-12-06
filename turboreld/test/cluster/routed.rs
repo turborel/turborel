@@ -180,7 +180,9 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
         done(&cluster, "range 2 is merged into range 1", || first.merge(1, 2));
         phase(&cluster, "transfers after the merge", &committed);
         drop(stops);
-        workers.into_iter().for_each(|w| w.join().unwrap());
+        for worker in workers {
+            worker.join().unwrap();
+        }
     });
     assert_eq!(total(&cluster, &first), 800);
     let (held_one, held_two) = (keys_of(&cluster, 1), keys_of(&cluster, 2));
