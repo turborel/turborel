@@ -191,7 +191,7 @@ impl RowTable {
             records.push(out);
         }
         let ids: Vec<RowId> = places.into_iter().map(|(id, _)| id).collect();
-        Ok((Some(self.written(ids, &records, columns)?), folded))
+        Ok((Some(self.merged_out(ids, &records, columns)?), folded))
     }
 
     /// \[DESIGN\] (RULES.md D3854) The group of `ids` and their columns'
@@ -201,7 +201,7 @@ impl RowTable {
     /// through the pool, and the segments of the groups it replaced are
     /// removed whole after the next checkpoint, once no group names them,
     /// the space they took given back to the file system.
-    fn written(&self, ids: Vec<RowId>, records: &[Records], columns: &Columns) -> Result<(Arc<Entry>, Vec<PageId>)> {
+    fn merged_out(&self, ids: Vec<RowId>, records: &[Records], columns: &Columns) -> Result<(Arc<Entry>, Vec<PageId>)> {
         let types = self.format.types();
         let (bloom, sketch) = (columns.bloom.places(), columns.sketch.places());
         let places = (&columns.order, bloom.as_slice(), sketch.as_slice());
