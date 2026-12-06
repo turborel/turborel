@@ -69,7 +69,7 @@ fn the_link_bytes_set_bound_each_link_and_the_inbox() {
 #[test]
 fn the_link_bytes_are_refused_out_of_their_range() {
     let db = configured(&[]);
-    for wrong in [-1_i128, (1_i128 << 30) + 1] {
+    for wrong in [-1_i128, (1_i128 << 30_u32) + 1] {
         let refused = db.set_setting(LINK_BYTES, &Value::Exact(Decimal::new(wrong, 0))).unwrap_err();
         assert_eq!(refused.sqlcode(), -910_i32, "{refused}");
     }

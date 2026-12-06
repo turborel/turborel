@@ -49,7 +49,7 @@ fn a_read_asks_for_the_request_bytes_set() {
 #[test]
 fn the_request_bytes_are_refused_out_of_their_range() {
     let db = configured(&[]);
-    for wrong in [0_i128, (1_i128 << 30) + 1] {
+    for wrong in [0_i128, (1_i128 << 30_u32) + 1] {
         let refused = db.set_setting(REQUEST_BYTES, &Value::Exact(Decimal::new(wrong, 0))).unwrap_err();
         assert_eq!(refused.sqlcode(), -910_i32, "{refused}");
     }
@@ -83,15 +83,15 @@ fn store_caches_share_the_nodes_cache_bytes_in_its_budget() {
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (pages, page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
     page_db.set_setting("STORAGE.CACHE_BYTES", &bytes(1 << 20)).unwrap();
-    assert!(eventually(|| caches(&page_db) == [512_usize << 10, 512_usize << 10]), "half each: {:?}", caches(&page_db));
+    assert!(eventually(|| caches(&page_db) == [512_usize << 10_u32, 512_usize << 10_u32]), "half each: {:?}", caches(&page_db));
     page_db.set_setting("STORAGE.CACHE_BYTES", &bytes(4 << 20)).unwrap();
-    assert!(eventually(|| caches(&page_db) == [2_usize << 20, 2_usize << 20]), "the change taken: {:?}", caches(&page_db));
+    assert!(eventually(|| caches(&page_db) == [2_usize << 20_u32, 2_usize << 20_u32]), "the change taken: {:?}", caches(&page_db));
 
     let compute_db = configured(&[(REPLICATION_TLS, "OFF")]);
     compute_db.set_setting("STORAGE.CACHE_BYTES", &bytes(3 << 20)).unwrap();
     let config = ComputeConfig { cache_bytes: crate::cluster::cache_bytes(&compute_db), ..compute_config(1, &log_nodes, &listen) };
     let compute = ComputeNode::start(&compute_db, &config).unwrap();
-    assert_eq!(caches(&compute_db), [3_usize << 20]);
+    assert_eq!(caches(&compute_db), [3_usize << 20_u32]);
     compute.stop();
     drop(compute_db.close());
     pages.stop();
