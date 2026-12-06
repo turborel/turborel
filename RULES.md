@@ -45978,9 +45978,10 @@ Merge-Tree", Acta Informatica 33, 1996), toward the blocks of a fixed
 size, each compressed on its own, that a column store freezes its rows
 into (Lang, Mühlbauer, Funke, Boncz, Neumann and Kemper, "Data Blocks.
 Hybrid OLTP and OLAP on Compressed Storage using both Vectorization and
-Compilation", SIGMOD 2016). A run is merged once it is full, the group
-after it not fitting, or once it ends the directory and no load is under
-way, so a load's last groups are not merged again each time it adds one.
+Compilation", SIGMOD 2016). A run is merged once it can grow no further,
+the group after it committed and not joining it, or once it ends the
+directory and no load is under way, so a load's last groups are not
+merged again each time it adds one.
 
 A run is written again as one group is (D31). Every row keeps its id. Each
 entry of the tree over the run's range committed at or before the cutoff

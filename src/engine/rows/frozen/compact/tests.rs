@@ -59,12 +59,17 @@ fn table() -> Arc<RowTable> {
 /// rows from row `from` on, each its own group, and commits at `at` + 1,
 /// its load ended. Gives the rows' ids.
 fn loaded(table: &RowTable, tx: TxId, at: u64, (from, batches): (usize, usize)) -> Vec<RowId> {
+    loaded_by(table, (tx, at), (from, batches, BATCH))
+}
+
+/// As `loaded`, of batches of `size` rows.
+fn loaded_by(table: &RowTable, (tx, at): (TxId, u64), (from, batches, size): (usize, usize, usize)) -> Vec<RowId> {
     table.begin(tx, at).unwrap();
     assert_eq!(table.begin_load(tx, true).unwrap(), Some(GROUP));
     let mut ids = Vec::new();
     for b in 0..batches {
-        let first = b.checked_mul(BATCH).and_then(|o| o.checked_add(from)).unwrap();
-        let rows: Vec<Row> = (first..first.checked_add(BATCH).unwrap()).map(|n| row(i128::try_from(n).unwrap())).collect();
+        let first = b.checked_mul(size).and_then(|o| o.checked_add(from)).unwrap();
+        let rows: Vec<Row> = (first..first.checked_add(size).unwrap()).map(|n| row(i128::try_from(n).unwrap())).collect();
         ids.extend(table.insert_group(tx, &rows, false).unwrap().unwrap().ids);
     }
     let end = at.checked_add(1).unwrap();
@@ -123,6 +128,21 @@ fn the_last_run_waits_while_a_load_is_under_way() {
     table.end_load(11);
     ended(&table, 3);
     assert_eq!(sizes(&table), [2048, 1024]);
+}
+
+/// Verifies: [DESIGN] (RULES.md D3854) a run of small groups followed by
+/// a full group can grow no further, so it is merged while a load is under
+/// way, though it does not end the directory.
+#[test]
+fn a_run_before_a_full_group_is_merged_while_loading() {
+    let table = table();
+    loaded(&table, 10, 1, (0, 2));
+    loaded_by(&table, (11, 3), (2 * BATCH, 1, GROUP));
+    table.begin(12, 5).unwrap();
+    assert_eq!(table.begin_load(12, true).unwrap(), Some(GROUP));
+    ended(&table, 5);
+    assert_eq!(sizes(&table), [1024, 2048]);
+    table.end_load(12);
 }
 
 /// Verifies: [DESIGN] (RULES.md D3854) a merge keeps what each snapshot

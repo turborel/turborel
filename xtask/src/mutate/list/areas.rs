@@ -114,6 +114,7 @@ mod lists;
 mod live_sizes;
 mod liveness;
 mod load_limits;
+mod loaded_groups;
 mod logins;
 mod long_values;
 mod mark_joins;
@@ -238,6 +239,7 @@ pub fn core() -> [&'static [Mutation]; 41] {
         &review_fixes::REVIEW_FIXES,
         &checkpoint_cost::CHECKPOINT_COST,
         &load_limits::LOAD_LIMITS,
+        &loaded_groups::LOADED_GROUPS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
         &access::ACCESS,

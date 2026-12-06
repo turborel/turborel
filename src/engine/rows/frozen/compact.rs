@@ -13,10 +13,10 @@
 //! Log-Structured Merge-Tree", Acta Informatica 1996), and as a column
 //! store freezes its rows into blocks of a fixed size, each compressed on
 //! its own (Lang, Mühlbauer, Funke, Boncz, Neumann and Kemper, "Data
-//! Blocks", SIGMOD 2016). A run is merged once it is full, the next group
-//! not fitting in it, or once it ends the directory and no load is under
-//! way, so the groups a load is still adding are not merged again and
-//! again as it goes.
+//! Blocks", SIGMOD 2016). A run is merged once it can grow no further,
+//! the next group committed and not joining it, or once it ends the
+//! directory and no load is under way, so the groups a load is still
+//! adding are not merged again and again as it goes.
 //!
 //! A run merged is written again as a group is (`rewrite.rs`). Only
 //! groups committed before every snapshot are merged. Each row of the run
@@ -52,8 +52,9 @@ type Merged = (Option<Group>, Vec<(RowId, Vec<u8>)>);
 /// The runs of `groups` to merge, each a range of their places. A group
 /// joins a run if it is committed before every snapshot and holds fewer
 /// than `most` rows, and the run's rows stay at most `most`. A run is
-/// given if it holds two groups or more and is full, the group after it
-/// not fitting, or ends the directory while `quiet`, no load under way.
+/// given if it holds two groups or more and can grow no further, a
+/// committed group after it that did not join it, or ends the directory
+/// while `quiet`, no load under way.
 pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<usize>> {
     let small = |e: &Arc<Entry>| e.stamp() == 0 && e.summary.rows < most;
     let mut found = Vec::new();
@@ -66,7 +67,7 @@ pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<u
             rows = more;
             end = end.saturating_add(1);
         }
-        let full = groups.get(end).is_some_and(small);
+        let full = groups.get(end).is_some_and(|e| e.stamp() == 0);
         let last = end == groups.len() && quiet;
         if end.saturating_sub(at) >= 2 && (full || last) {
             found.push(at..end);
