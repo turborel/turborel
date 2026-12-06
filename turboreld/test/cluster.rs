@@ -117,11 +117,22 @@ impl Cluster {
     }
 
     /// A client of the cluster's ranges, its transactions run on range
-    /// 1's compute node, whichever process serves at its port.
+    /// 1's compute node, whichever process serves at its port. A connection
+    /// refused is tried again for up to `PATIENCE`, as a client's connect
+    /// timeout would, so the transactions wait out a node killed rather
+    /// than fail at once until it is back.
     fn client(&self) -> Arc<Ranges> {
         let port = self.nodes.ports.compute[0];
         let open: Open = Arc::new(move || {
-            let mut connection = connect_to(&Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))), "X", &mut Trust)?;
+            let target = Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
+            let began = Instant::now();
+            let mut connection = loop {
+                match connect_to(&target, "X", &mut Trust) {
+                    Ok(connection) => break connection,
+                    Err(refused) if began.elapsed() >= PATIENCE => return Err(refused),
+                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
+                }
+            };
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });
