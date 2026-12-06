@@ -44,13 +44,13 @@ impl StoreFileSystem {
 
 /// The number of a copy's first manifest, which its sweep keeps until it
 /// is settled, as an opening cut short puts the copy back by it.
-pub(super) const FIRST_SEQ: u64 = 1;
+pub(in crate::disk::store) const FIRST_SEQ: u64 = 1;
 
 /// The first manifest of a copy of the checkpoint whose manifest is
 /// `parent`. It names the parent's files but its log, which the copy
 /// makes anew, and its member file, and nothing of its pins or
 /// checkpoints.
-pub(super) fn first_manifest(parent: Manifest) -> Manifest {
+pub(in crate::disk::store) fn first_manifest(parent: Manifest) -> Manifest {
     let log = Path::new(crate::db::LOG_DIR);
     // The member file is its node's own (RULES.md D3670), so the copy's
     // first opening records what the copy is.

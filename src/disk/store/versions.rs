@@ -27,7 +27,7 @@ use crate::disk::io::DiskFile;
 use crate::error::Result;
 use crate::log::{Lsn, StreamPositions};
 use crate::sync::lock;
-pub(super) use made::{FIRST_SEQ, first_manifest};
+pub(in crate::disk::store) use made::{FIRST_SEQ, first_manifest};
 
 /// \[DESIGN\] A checkpoint recorded, as the database tells it.
 #[derive(Debug, Clone)]
