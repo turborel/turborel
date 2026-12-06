@@ -13,7 +13,7 @@ fn space(range: u64) -> String {
 
 /// What opens each store of `stores` by its location, and refuses any
 /// other.
-fn opener(stores: &[(&str, &Arc<dyn BackupTarget>)]) -> impl Fn(&str) -> Result<Arc<dyn BackupTarget>> {
+fn opener(stores: &[(&str, &Arc<dyn BackupTarget>)]) -> impl Fn(&str) -> Result<Arc<dyn BackupTarget>> + use<> {
     let stores: Vec<(String, Arc<dyn BackupTarget>)> = stores.iter().map(|(l, s)| ((*l).to_owned(), Arc::clone(s))).collect();
     move |location| {
         stores

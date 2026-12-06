@@ -988,7 +988,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	f1f75dfcdef64290	
+14-cluster	chapter	-	183128071aa7c8b3	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1023,8 +1023,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3670	ef0c86a734489694	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	ba1e7207bb9ee583	
-14-cluster	decision	D3762	07aa44039a03af84	
-14-cluster	decision	D3763	0000000000000000	
+14-cluster	decision	D3762	114ae22d612aead3	
+14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
