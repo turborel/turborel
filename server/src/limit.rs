@@ -191,7 +191,9 @@ impl Limit {
 
     /// One, once fewer than `limit()` are held, taken ahead of every fresh
     /// taker by one that gave its own up in the middle of a request
-    /// (RULES.md D4001).
+    /// (RULES.md D4001), for tests. A permit resumes through
+    /// `Permit::resume`.
+    #[cfg(test)]
     pub(crate) async fn resume(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
         self.wait_as(limit, Class::Resuming).await
     }
