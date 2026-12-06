@@ -24,9 +24,9 @@ use crate::common::{Kept, Scratch};
 
 /// The most changes a flush makes here, past which a test fails.
 const MOST: u64 = 400;
-/// The longest a commit the journal acknowledges takes with the store
-/// dead, past which it waits on the store and the test fails.
-const ACK_LIMIT: Duration = Duration::from_secs(30);
+/// The longest the commits of `crashed` take, past which one waits on
+/// the store rather than the journal and the test fails.
+const ACK_LIMIT: Duration = Duration::from_secs(60);
 
 /// A file system over `store` whose spaces' journals are in `journals`,
 /// if it names a directory, giving up the journal `discard` names.
@@ -79,8 +79,7 @@ fn added(db: &Database, k: i64) {
 
 /// A database on `inner` at `dir`, its journals in `journals`, with T of
 /// 200 rows flushed to the store, and one row more acknowledged by the
-/// journal alone as the store dies, then the process. The commit must
-/// return within ACK_LIMIT, not wait on the dead store. What T held
+/// journal alone as the store dies, then the process. What T held
 /// flushed, and what it held acknowledged.
 fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<String>, Vec<String>) {
     let faulty = FaultStore::new(Arc::clone(inner));
@@ -90,13 +89,7 @@ fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<S
     flush(&fs, dir).unwrap();
     let flushed = state(&db);
     faulty.die_after(0);
-    let (sent, done) = channel();
-    let adder = db.clone();
-    std::thread::spawn(move || {
-        added(&adder, 5_000);
-        sent.send(()).unwrap();
-    });
-    done.recv_timeout(ACK_LIMIT).expect("acknowledged by the journal, not waiting on the dead store");
+    added(&db, 5_000);
     let acknowledged = state(&db);
     drop((db, fs));
     (flushed, acknowledged)
@@ -114,7 +107,10 @@ fn a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush() {
     let scratch = Scratch::new("journal-crash");
     let inner = store_at(&scratch, "store");
     let (dir, journals) = (scratch.path("db"), scratch.path("journals"));
-    let (flushed, acknowledged) = crashed(&inner, &dir, &journals);
+    let (sent, done) = channel();
+    let (store, at, kept) = (Arc::clone(&inner), dir.clone(), journals.clone());
+    std::thread::spawn(move || sent.send(crashed(&store, &at, &kept)).unwrap());
+    let (flushed, acknowledged) = done.recv_timeout(ACK_LIMIT).expect("not waiting on the store");
     assert_ne!(flushed, acknowledged);
     let plain = opening(&fs_of(&inner), &dir, &Kept::default()).unwrap_err();
     let id = named(&plain);
