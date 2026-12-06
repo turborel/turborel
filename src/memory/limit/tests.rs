@@ -180,9 +180,9 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
 fn logins_are_admitted_the_copies_giving_way_first() {
     const MIB: usize = 1 << 20;
     let budget = crate::memory::MemoryBudget::new(12 * MIB);
-    let pool = std::sync::Mutex::new(Some(budget.reserve(6 * MIB, "pool").unwrap()));
+    let pool = Mutex::new(Some(budget.reserve(6 * MIB, "pool").unwrap()));
     let admission = Admission::default();
-    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let asked = AtomicUsize::new(0);
     let gives = || {
         asked.fetch_add(1, Ordering::Relaxed);
         if let Some(pool) = pool.lock().unwrap().as_mut() {

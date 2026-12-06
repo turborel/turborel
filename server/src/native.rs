@@ -72,7 +72,7 @@ use lent::{Lent, Loan, Running, Slot};
 use next::{Next, next_work};
 use requests::{Held, Serves};
 use served::Served;
-use turborel::db::{self as core_db, Database, Session};
+use turborel::db::{ConnectionCharge, Database, Session};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::value::types::TypeRegistry;
 use turborel_protocol::capability::{COMPRESSION, DIAGNOSTICS, STATUS};
@@ -185,7 +185,7 @@ struct Admitted {
     told: status::Status,
     /// Its connection's floor of memory, charged against the budget while
     /// it lasts (RULES.md D3910).
-    charged: core_db::Admitted,
+    charged: ConnectionCharge,
 }
 
 /// What a Hello offers beside its credentials, the capabilities it asks
@@ -361,8 +361,8 @@ async fn authenticate(
 /// that cannot hold the floor once the copies of the connections' threads
 /// and the pool have given way refuses the login (SQLSTATE 08004), as one
 /// past SERVER.MAX_CONNECTIONS is, counted and told (RULES.md D3910).
-fn charge(services: &Services, db: &Database) -> Result<core_db::Admitted> {
-    db.admit().map_err(|e| {
+fn charge(services: &Services, db: &Database) -> Result<ConnectionCharge> {
+    db.admit_connection().map_err(|e| {
         services.over_memory(db);
         rejected(format!(
             "[DESIGN] RULES.md D3910: the server has as many connections as its memory holds; {}",

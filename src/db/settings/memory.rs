@@ -149,7 +149,7 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed; -918 if the floor does not
     /// fit after the copies and the pool gave way.
-    pub fn admit(&self) -> Result<Admitted> {
+    pub fn admit_connection(&self) -> Result<ConnectionCharge> {
         let budget = Arc::clone(&self.snapshot()?.memory);
         let pool_gives = || {
             // A failure leaves the floor refused.
@@ -159,7 +159,7 @@ impl Database {
         if fell {
             self.give_back();
         }
-        Ok(Admitted { floor: Some(floor), db: self.clone() })
+        Ok(ConnectionCharge { floor: Some(floor), db: self.clone() })
     }
 
     /// \[DESIGN\] Sizes the buffer pools as the settings and the
@@ -435,21 +435,21 @@ fn whole(n: usize) -> Value {
 }
 
 /// \[DESIGN\] A connection admitted, its floor held until it is dropped
-/// (`Database::admit`, RULES.md D3910). The copies of the connections left
+/// (`Database::admit_connection`, RULES.md D3910). The copies of the connections left
 /// are sized again as it is.
-pub struct Admitted {
+pub struct ConnectionCharge {
     floor: Option<Reservation>,
     db: Database,
 }
 
-impl Admitted {
+impl ConnectionCharge {
     /// The bytes of its floor.
     pub fn bytes(&self) -> usize {
         self.floor.as_ref().map_or(0, Reservation::bytes)
     }
 }
 
-impl Drop for Admitted {
+impl Drop for ConnectionCharge {
     fn drop(&mut self) {
         drop(self.floor.take());
         if let Ok(st) = self.db.snapshot() {

@@ -44660,7 +44660,7 @@ least and an elastic share (`memory/limit/connections.rs`).
 A connection's floor, `FLOOR_BYTES`, 512 KiB, the measured fixed part
 rounded up, is reserved of the budget of the database it logs in to as
 `connection`, once its user is authenticated and before Ready, and held
-while it lasts (`Database::admit`, `native.rs`). The copies are the
+while it lasts (`Database::admit_connection`, `native.rs`). The copies are the
 elastic share. Every thread may keep the same number of copies, a third
 of them leaves, set process-wide, and a thread keeping more drops the
 rest at its next read (`engine/tree/leaves.rs`, `inner.rs`). The copies
