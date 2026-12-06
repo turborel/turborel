@@ -22,8 +22,9 @@ command line says and two nodes never disagree about a kept value.
 A log node holds one VR group (12.3) for each range, its members the
 log nodes CLUSTER.LOG_NODES names. A member holds the log and nothing
 else. A page node follows ranges and keeps each in a store (9.9). A
-compute node writes one range. Its database is the range's, opened from
-the page nodes and the log nodes, and its own files are in memory.
+compute node writes the ranges it is given, each a database of its own
+opened from the page nodes and the log nodes, its own files in memory
+(14.13).
 
 The nodes speak the replication protocol (D1621), secured as a replica
 group's members are, and no format or protocol version changes. What is
@@ -230,7 +231,8 @@ its writer as it stands, not of the role its settings started it in
 writer, whose restorer the database holds, and the restorer tells the
 range the writer writes as it stands (`Database::written_range`), none while it
 restores the range or once another writer fenced it. A node whose
-writer writes the range serves the connection. Any other asks the
+writer writes the range serves the connection, entering it into the
+range's database `RANGE_n` (D4122). Any other asks the
 log nodes for the range's claim, by STATUS, which any node's certificate
 may ask of any range (D3880), and refuses the connection with SQLSTATE
 08T03 before sign-in, the claim's leader, the writer's CLUSTER.ADDRESS,
@@ -241,7 +243,9 @@ sign-in are the writer's.
 
 A compute node or a follower whose range keeps a row in a table BOUNDS
 of any schema refuses, before sign-in, a Hello that does not ask for
-`range`, with SQLSTATE 08T04 (D3619). Such a client reads no bounds and
+`range` and enters the range's database, with SQLSTATE 08T04 (D3619).
+The check is of the database the Hello enters, so one naming no
+database enters the node's own, which keeps no range (D4122). Such a client reads no bounds and
 would write keys the range gave away. The node reads its catalog and
 the table's count of rows, so no format changes for it.
 
@@ -450,13 +454,14 @@ replays everything committed before it. As it claims and appends as a
 compute node does, a standby starts only if its own certificate names
 the role compute beside follower (D3761).
 
-The program runs a follower as it runs a replica's backup, so the
-database's settings given at its start wait (D4070). It sets the node's
-at once and holds the others until the node writes the log, by the wait
-a replica's program runs until it serves as primary. A standby writes
-once it takes the range, and a follower that only reads never does, so
-until then its database holds the values the range committed. A reload
-takes the node's settings alone, so it leaves the database's as the log
+The database settings given a follower or a standby at its start are
+its own database's, never its range's (D4070, narrowed by D4125). Its
+range's database is given the node's settings and the member TLS's,
+and holds the values its log holds. What waits until the node writes
+the range, by the wait a replica's program runs until it serves as
+primary, is the range's owner `--owner` names. A standby writes once it
+takes the range, and a follower that only reads never does. A reload
+takes the node's settings alone, so it leaves a database's as its log
 holds them (D4103).
 
 ## 14.11 Copies of a range and each range's keep
@@ -494,7 +499,15 @@ first step to the last, as a restore's is (D3591), so a copy cut short
 is opened by no node, and the next asking for it drops its group and
 removes its space, through the parent's file system so the pin goes
 with it, before making it anew. Last, the page node takes the copy on
-and names it in its own CLUSTER.RANGES.
+and names it in its own CLUSTER.RANGES. Page nodes may share a store,
+and a mark cannot tell a copy cut short from one another node is making,
+so a copy is made only while its node owns it, by an object naming the
+node that the store makes only where none of its name is (`owned.rs`,
+D4082). A node undoes only a copy it owns, knowing its own by a name kept
+in its records, and a copy made or given up lets its ownership go. No
+lease is taken, since the store checks no fencing token that would stop
+a node held past one, so a copy left by a node gone for good waits for a
+drop of the range, which removes its ownership with its space.
 
 A copy reads its parent's objects, as a store copy does, so the page
 node serves a range the objects of each space it descends from as well
@@ -594,11 +607,53 @@ what the node holds until it opens the restored range, refused while it
 does, and never held, since its session ends with the restore and what
 it reads is of the history undone (D4102).
 
+## 14.13 Several ranges on one node
+
+A compute node or a follower writes or serves each range CLUSTER.RANGES
+names, each a database of its own (D4120). The node's own database, the
+server's default, holds none. It is in memory and holds the node's
+settings, its owner and the views of every range (D4128). A range is the
+database `RANGE_n`, served beside it as any database is (D1551), so its
+users, catalog, budget, workers and CPU limit are its own and its share
+of the memory limit equal (D2965). The node is a `RangesNode`
+(`cluster/ranged.rs`), holding each range's database and its own
+writer or follower (`RangeNode`), whose claim, log links and watch are
+that range's alone. A writer is opened over links made from the node's
+settings (`cluster/links.rs`), and a follower takes its ranges' parts at
+one hub of the node's, routed by group to the range's database (D4127).
+
+The library cannot make a database as the program does, its plug-ins,
+keys and sink the program's, so it takes a maker (`RangeMaker`, D4121).
+The maker makes the range's database, gives it the node's settings
+(`given`, D4125), which the watch gives again each tick as the program
+sets its own after the ranges open and SIGHUP sets them anew, and its
+authenticators, and is told once the range's
+node writes and once the range is let go. `turboreld`'s maker
+(`turboreld/src/ranges.rs`) makes it as a database served beside its
+default, and makes the `--owner` owner once the range's node writes.
+
+A watch thread brings the ranges to the setting each tick (D4124,
+`cluster/ranged/watch.rs`), one reconciling at a time under a lock. A
+range named and not taken is made, checked against the node's own
+certificate (D4126), opened and served. One held and not named is let
+go.
+One whose database the server dropped, as its node stopped once fenced
+or dropped, is reaped and kept out while it is named, since claiming it
+back would fence the writer that took it (D4123). The serving is the
+server's databases registry (`databases::Databases::serve`), whose
+halting of a database stopped fails it alone, its connections ended.
+
+A Hello naming a range is entered into the range's database while that
+database's restorer says it writes the range (`Database::written_range`,
+D4100). One naming no range enters the default or the database it
+names, as before (D1550), and one naming both is refused (D4122,
+`native/routed.rs`).
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3880, D3881 and D4070 in RULES.md.
+  D3880, D3881, D4070, D4100 to D4102 and D4120 to D4128 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

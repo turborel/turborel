@@ -125,7 +125,7 @@ fn ivf_range_search() {
     let (mut found_all, mut truth_all) = (0_usize, 0_usize);
     for q in clustered(20, dims, 10, 11).chunks_exact(dims) {
         let radius = 0.3;
-        let found = ivf.range(q, radius, Search::default()).unwrap();
+        let found = ivf.range(q, (radius, Reach::All), Search::default()).unwrap();
         assert!(found.iter().all(|(d, _)| *d <= radius) && found.windows(2).all(|w| w[0].0 <= w[1].0));
         found_all = found_all.wrapping_add(found.len());
         truth_all = truth_all.wrapping_add(flat.chunks_exact(dims).filter(|v| metric.distance(q, v) <= radius).count());
@@ -377,7 +377,7 @@ fn ivf_filter_may_use_the_index() {
     let found = ivf.nearest(&flat[..dims], 10, Search { filter: Some(&mut filter), ..Search::default() }).unwrap();
     assert!(!found.is_empty() && found.iter().all(|(_, r)| r.is_multiple_of(2)));
     let mut again = |r: u64| other.rows(&flat[..dims]).unwrap().contains(&r) || r.is_multiple_of(3);
-    let within = ivf.range(&flat[..dims], 0.5, Search { filter: Some(&mut again), ..Search::default() }).unwrap();
+    let within = ivf.range(&flat[..dims], (0.5, Reach::All), Search { filter: Some(&mut again), ..Search::default() }).unwrap();
     assert!(within.iter().all(|(d, _)| *d <= 0.5));
     assert!(ivf.rows(&flat[dims..dims * 2]).unwrap().len() > 1, "the filter's inserts were made");
 }
@@ -550,6 +550,8 @@ fn ivf_failed_insert_counts_no_memory() {
 // What it trained, logged and taken by a copy (RULES.md D1580).
 mod built;
 mod calibrated;
+// A search within a radius pruned by covering radii (RULES.md D3930).
+mod covered;
 mod logged;
 // Its search cut into parts of its lists (RULES.md D1580).
 mod parts;

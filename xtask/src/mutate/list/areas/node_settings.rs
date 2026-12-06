@@ -2,14 +2,14 @@
 //! group (R-TEST-9, RULES.md D3320, D3321, D4070). Of the program, the
 //! node's settings of the default's file, or of a database served beside
 //! it, deferred until the member serves as primary, as every other is. A
-//! follower's database settings set at start, a standby's never logged, and
-//! The settings of where and how the server takes connections not the
-//! node's, so one rides the log to another node, and the files `tls init`
-//! wrote not taken as the node starts (RULES.md D4103, D4105). Of the
-//! core, the node's values not carried over a reopen in place, or only
-//! those set, so a value put back to its default since returns, and a
-//! node's value an older build logged taken from the log or an image
-//! (D4104).
+//! standby's range never given its owner. The settings of where and how
+//! the server takes connections not the node's, so one rides the log to
+//! another node, a range not given the default the files `tls init` wrote
+//! give the node, and those files not taken as the node starts (RULES.md
+//! D4103, D4105, D4125). Of the core, the node's values not carried over a
+//! reopen in place, or only those set, so a value put back to its default
+//! since returns, and a node's value an older build logged taken from the
+//! log or an image (D4104).
 
 use super::super::{Mutation, Package};
 
@@ -62,23 +62,33 @@ pub const NODE_SETTINGS: [Mutation; 11] = [
         unit: &[],
     },
     Mutation {
-        name: "follower-settings-set-at-start",
-        package: Package::Turboreld,
-        breaks: "a follower sets the database's settings given at start, refused, and exits (RULES.md D4070)",
-        file: "turboreld/src/opening.rs",
-        original: "if let Some(cluster::Node::Follower(follower)) = &self.cluster {",
-        replacement: "if let Some(cluster::Node::Follower(follower)) = &self.cluster && follower.tick().is_zero() {",
-        integration: &[FOLLOWED],
-        unit: &[],
-    },
-    Mutation {
         name: "standby-never-writes",
         package: Package::Turboreld,
-        breaks: "a standby that took its range never logs the database's settings given at start (RULES.md D4070)",
+        breaks: "a standby that took its range never makes the owner of its range (RULES.md D4070, D4125)",
         file: "server/src/cluster/follower.rs",
         original: "                Some(true)\n",
         replacement: "                Some(false)\n",
         integration: &[FOLLOWED],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-settings-not-carried",
+        package: Package::Core,
+        breaks: "a reopen in place takes the node's values of the first opening, losing those set since (RULES.md D3321)",
+        file: REOPEN,
+        original: "        fresh.settings.take_node_values(&current.settings);\n",
+        replacement: "",
+        integration: &[DEPOSED, TRANSFERRED, REGROUPED],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-settings-carry-set",
+        package: Package::Core,
+        breaks: "a reopen carries a node's value only where one is set, so one put back to its default returns (RULES.md D3321)",
+        file: CARRIED,
+        original: ".zip(&from.values).filter(|(d, _)| d.node)",
+        replacement: ".zip(&from.values).filter(|(d, v)| d.node && v.is_some())",
+        integration: &[DEPOSED],
         unit: &[],
     },
     Mutation {
@@ -132,23 +142,13 @@ pub const NODE_SETTINGS: [Mutation; 11] = [
         unit: &[],
     },
     Mutation {
-        name: "node-settings-not-carried",
-        package: Package::Core,
-        breaks: "a reopen in place takes the node's values of the first opening, losing those set since (RULES.md D3321)",
-        file: REOPEN,
-        original: "        fresh.settings.take_node_values(&current.settings);\n",
-        replacement: "",
-        integration: &[DEPOSED, TRANSFERRED, REGROUPED],
-        unit: &[],
-    },
-    Mutation {
-        name: "node-settings-carry-set",
-        package: Package::Core,
-        breaks: "a reopen carries a node's value only where one is set, so one put back to its default returns (RULES.md D3321)",
-        file: CARRIED,
-        original: ".zip(&from.values).filter(|(d, _)| d.node)",
-        replacement: ".zip(&from.values).filter(|(d, v)| d.node && v.is_some())",
-        integration: &[DEPOSED],
-        unit: &[],
+        name: "range-node-default-not-given",
+        package: Package::Server,
+        breaks: "a range is not given the default of a node's setting the program gives, so its links lack the certificate `tls init` wrote (RULES.md D4125, D4105)",
+        file: "server/src/cluster/ranged.rs",
+        original: "                if listed.definition.node && !same(&own.value, &listed.value) {",
+        replacement: "                if listed.definition.name.is_empty() && !same(&own.value, &listed.value) {",
+        integration: &[],
+        unit: &["cluster::tests::ranged::a_range_takes_the_nodes_own_settings_of_how_it_serves"],
     },
 ];

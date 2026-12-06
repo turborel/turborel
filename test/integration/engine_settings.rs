@@ -87,9 +87,9 @@ fn header_bytes(db: &Database) -> String {
     rows(&db.session("OWN"), sql).unwrap().remove(0)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D36, D38, D1090. The column store's
-/// COLUMNSTORE.HEADER_CACHE_BYTES, by default -1, a 64th of the memory
-/// budget, bounds the headers of frozen groups it holds. Set to 0 in SQL
+/// Verifies: [DESIGN] RULES.md D31, D36, D38, D1090, D3856. The column
+/// store's COLUMNSTORE.HEADER_CACHE_BYTES, by default -1, as many as the
+/// memory budget has room for, bounds the headers of frozen groups it holds. Set to 0 in SQL
 /// by the owner, it gives up those held, their memory given back, and
 /// holds none read after. Given its default again, it holds them again.
 ///

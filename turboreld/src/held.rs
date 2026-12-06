@@ -4,9 +4,9 @@
 //! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, STORAGE.MAX_BYTES and
 //! SERVER.TLS_CLIENT_CA are the node's and kept nowhere (RULES.md D4103),
 //! so the file is where the operator changes them with no restart. A
-//! database's setting the file names is left by a backup or a follower,
-//! whose log another writes, as the log holds it, as it leaves one given
-//! at its start (RULES.md D3322, D4070). Each
+//! compute node's or a follower's own database is no range, so its file
+//! sets them there, and each range takes the node's from it (RULES.md
+//! D4125). Each
 //! database's file is its own, `--config` for the default and
 //! `turboreld.toml` in the directory of one served beside it. A value
 //! `--set` gave stays, as the command line wins at the start. A node's
@@ -20,6 +20,7 @@
 //! and so is USERS.PINNED, a line taken out pinning no user (D3381).
 //! So are a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 //! of a range made new, which its watch takes within a tick (D3602), and
+//! a compute node's and a follower's CLUSTER.RANGES likewise (D4124), and
 //! its CLUSTER.RANGE_STORES, which keeps the ranges not yet placed in the
 //! stores it names as it is taken (D3763). A seed setting, and
 //! CLUSTER.DROP_RANGES, is taken only as its line changes from the file

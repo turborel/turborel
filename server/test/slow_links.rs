@@ -18,7 +18,7 @@ use turborel_test_support::database::rows;
 use turborel_test_support::relay::Relay;
 
 use crate::common::{Pki, Scratch, pki};
-use crate::replication::{Node, eventually, on_primary, ports, release, start_with_values};
+use crate::replication::{Node, eventually, on_primary, ports, release, schema_once, start_with_values};
 
 /// The milliseconds of a tick of these groups. Three of them, 300 ms, is
 /// the least a step of making a link has.
@@ -82,7 +82,7 @@ fn a_group_whose_round_trips_outlast_its_ticks_serves() {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map(drop).map_err(|e| e.code)
+        schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)")
     });
     assert!(
         eventually(|| nodes.iter().all(|n| told_slow(n, "round trip"))),

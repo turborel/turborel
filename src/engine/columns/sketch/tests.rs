@@ -118,7 +118,8 @@ fn group(pages: &Pages<'_, Plain>, named: &[usize]) -> Group {
 /// dictionary's texts nor a CHARACTER string. Each part of it has codes,
 /// read back from the header with its edges. The codes a scan reads of a
 /// run over parts are each value's. A group of pages too small for a
-/// part's codes, or of no column named, has none.
+/// part's codes, or of no column named, has none. A header read for some
+/// columns holds the sketch of those alone (D3855).
 #[test]
 fn groups_keep_sketches_of_texts_coded_by_symbols() {
     let (pool, file) = file();
@@ -132,6 +133,10 @@ fn groups_keep_sketches_of_texts_coded_by_symbols() {
     let back = read(&pages, sketched.header[0], &TYPES, None).unwrap();
     assert_eq!(back.sketches, sketched.sketches, "edges read back");
     assert_eq!(back.sketched, sketched.sketched);
+    let of_key = read(&pages, sketched.header[0], &TYPES, Some(&[0])).unwrap();
+    assert!(of_key.sketches.iter().all(Edges::is_empty), "read without the sketched column");
+    let of_text = read(&pages, sketched.header[0], &TYPES, Some(&[1])).unwrap();
+    assert_eq!(of_text.sketches[1], sketched.sketches[1], "read with it");
     let mut held = Held::default();
     let codes = held.codes(&back, &pages, 1, (1000, 4100)).unwrap().unwrap();
     let expected: Vec<u8> = (1000..4100).map(|n| code_of(&back.sketches[1], &url(n))).collect();

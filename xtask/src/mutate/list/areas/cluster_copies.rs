@@ -6,7 +6,9 @@
 //! keeps checked and a copy kept in its parent's store, each broken. Then
 //! a copy taken CLOSED of a certificate binding the range copied alone, its
 //! new range checked free and its group made and dropped only as its own
-//! (RULES.md D4080, D4081), each broken.
+//! (RULES.md D4080, D4081), a copy refused as a range being dropped, and a
+//! copy made only while its page node owns it (RULES.md D4082), each
+//! broken.
 
 use super::super::{Mutation, Package};
 
@@ -24,12 +26,15 @@ const CLOSED_COPY: &str = "cluster::tests::derived::closed_a_writer_bound_to_its
 /// The test of a copy losing its range to another.
 const RACED: &str = "cluster::tests::derived::a_copy_that_loses_its_range_to_another_leaves_the_others";
 
+/// The test of page nodes sharing a store.
+const SHARED: &str = "cluster::tests::shared::page_nodes_sharing_a_store_undo_only_their_own_copies";
+
 /// The test of ranges kept together in one store.
 const TOGETHER: &str = "cluster::stores::tests::ranges_are_together_only_in_one_store";
 
 /// Each mechanism of a range's copies and keeps taken away, which its
 /// tests must then fail.
-pub const CLUSTER_COPIES: [Mutation; 19] = [
+pub const CLUSTER_COPIES: [Mutation; 24] = [
     Mutation {
         name: "copies-not-handed",
         package: Package::Server,
@@ -219,5 +224,55 @@ pub const CLUSTER_COPIES: [Mutation; 19] = [
         replacement: "                let _ = if first.get() || to > 0 {",
         integration: &[],
         unit: &[RACED],
+    },
+    Mutation {
+        name: "copies-drop-unfinished",
+        package: Package::Server,
+        breaks: "a copy is made as a range whose drop is recorded and not done",
+        file: "server/src/cluster/pages/copied.rs",
+        original: "        if self.drops_unfinished()?.contains(&to) {",
+        replacement: "        if self.drops_unfinished()?.contains(&to) && to == 0 {",
+        integration: &[],
+        unit: &[SHARED],
+    },
+    Mutation {
+        name: "owned-copies-unowned",
+        package: Package::Server,
+        breaks: "a copy is made whoever owns it, so a node undoes another's copy as it is made",
+        file: "server/src/cluster/pages/copied.rs",
+        original: "        self.own_copy(to)?;\n",
+        replacement: "        let _ = self.own_copy(to);\n",
+        integration: &[],
+        unit: &[SHARED],
+    },
+    Mutation {
+        name: "owned-copies-anyones",
+        package: Package::Server,
+        breaks: "a node takes another's ownership of a copy for its own",
+        file: "server/src/cluster/pages/owned.rs",
+        original: "        if held == name.as_bytes() {",
+        replacement: "        if held == name.as_bytes() || to > 0 {",
+        integration: &[],
+        unit: &[SHARED],
+    },
+    Mutation {
+        name: "owned-copies-kept",
+        package: Package::Server,
+        breaks: "a copy made keeps its ownership, so no other node may ever undo what it leaves",
+        file: "server/src/cluster/pages/copied.rs",
+        original: "        let _ = self.disown_copy(to);",
+        replacement: "        let _ = to;",
+        integration: &[],
+        unit: &[SHARED],
+    },
+    Mutation {
+        name: "owned-copies-not-dropped",
+        package: Package::Server,
+        breaks: "a drop leaves the ownership of a copy left by a node gone for good, so the range is never copied again",
+        file: "server/src/cluster/pages/live.rs",
+        original: "        self.ranges.disown_copy(range)?;",
+        replacement: "        let _ = range;",
+        integration: &[],
+        unit: &[SHARED],
     },
 ];

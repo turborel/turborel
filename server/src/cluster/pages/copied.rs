@@ -22,7 +22,9 @@
 //! A copy that fails is undone: its group dropped from every log node, its
 //! space removed and its pin let go. A copy cut short by a crash leaves its
 //! space marked, which no opener takes, and is undone the same way when a
-//! copy as its range is asked again. Copies are made one at a time, and
+//! copy as its range is asked again of the node that owns it. A copy is
+//! made only while its node owns it, so no node undoes another's copy as
+//! it is made in a store they share (`owned.rs`, RULES.md D4082). Copies are made one at a time, and
 //! only as a range CLUSTER.RANGE_STORES keeps in the parent's store, as
 //! the copy's files are the parent's objects (RULES.md D3739).
 //!
@@ -104,11 +106,29 @@ impl Ranges {
                 ),
             ));
         }
+        // [EXTENSION] RULES.md D4082. The copy is made only while this
+        // node owns it, so what it undoes as cut short is its own.
+        self.own_copy(to)?;
+        let made = self.copy_owned(&parent, open, to, point);
+        #[cfg(test)]
+        if made.as_ref().is_err_and(cut::is_cut) {
+            return made;
+        }
+        // A copy made or given up lets its ownership go. One not let go
+        // stays this node's, taken again as the copy is asked again.
+        let _ = self.disown_copy(to);
+        made
+    }
+
+    /// Makes range `to` a copy of `parent`, open as `open`, as of `point`,
+    /// the node owning it, undoing a copy as `to` cut short first, as the
+    /// module says.
+    fn copy_owned(&self, parent: &Range, open: &Open, to: u64, point: &CopyPoint) -> Result<CopyReport> {
         let clients = self.clients.get().ok_or_else(|| refused("the page node makes no client of a range"))?;
         let client = clients(to);
         let fs = self.store_fs()?;
         self.ready(open, (&client, to), &fs)?;
-        self.replayed_through(&parent, open)?;
+        self.replayed_through(parent, open)?;
         let first = Cell::new(false);
         match self.copy_into(open, (&client, to, &first), &fs, &target_of(point)) {
             Ok(made) => {
@@ -305,6 +325,12 @@ pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
     let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
     let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
     held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
+}
+
+/// The checkpoints of range `range` its store keeps, as `open` holds it.
+pub(super) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+    let versions = open.fs.versions().ok_or_else(|| super::refused("the range's file system keeps no versions"))?;
+    versions.checkpoints(&range_path(range))
 }
 
 #[cfg(test)]
