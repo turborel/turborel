@@ -30,15 +30,15 @@ use crate::replication::client_tls;
 use crate::settings::cluster::{CLOSED, DROP_RANGES, RANGES};
 
 /// A page node's certificate, naming no range, as a page node's need not.
-const PAGES: [&str; 1] = ["turborel:role:pages"];
+pub(super) const PAGES: [&str; 1] = ["turborel:role:pages"];
 
 /// A compute node's certificate of range `range` alone.
-fn compute_of(range: u64) -> Vec<String> {
+pub(super) fn compute_of(range: u64) -> Vec<String> {
     vec!["turborel:role:compute".to_owned(), format!("turborel:range:{range}")]
 }
 
 /// `uris` as the slices a certificate is made of.
-fn names(uris: &[String]) -> Vec<&str> {
+pub(super) fn names(uris: &[String]) -> Vec<&str> {
     uris.iter().map(String::as_str).collect()
 }
 
@@ -78,7 +78,7 @@ fn page_node(
 /// A compute node writing `range` over `nodes` and the page node at
 /// `listen`, CLOSED, its certificate of role compute bound to `range`
 /// alone, and its database, owned by OWNER.
-fn writer(authority: &Pki, range: u64, (listen, nodes): (&str, &BTreeMap<ReplicaId, String>)) -> (ComputeNode, Database) {
+pub(super) fn writer(authority: &Pki, range: u64, (listen, nodes): (&str, &BTreeMap<ReplicaId, String>)) -> (ComputeNode, Database) {
     let db = presenting(authority, &format!("compute{range}"), &names(&compute_of(range)), CLOSED);
     let node = ComputeNode::start(&db, &compute_config(range, nodes, listen)).unwrap();
     if db.create_user("OWNER", b"x").is_ok() {
@@ -88,7 +88,7 @@ fn writer(authority: &Pki, range: u64, (listen, nodes): (&str, &BTreeMap<Replica
 }
 
 /// What OWNER's `sql` on `db` does.
-fn as_owner(db: &Database, sql: &str) -> turborel::error::Result<()> {
+pub(super) fn as_owner(db: &Database, sql: &str) -> turborel::error::Result<()> {
     db.session("OWNER").run(sql).map(|_| ())
 }
 

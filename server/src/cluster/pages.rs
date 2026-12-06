@@ -74,6 +74,7 @@ mod copied;
 mod drops;
 mod emptied;
 mod live;
+mod owned;
 mod restored;
 mod seeded;
 mod serve;
@@ -89,6 +90,7 @@ pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
 pub use emptied::records;
 pub use live::{Clients, RangeState};
+pub use owned::owning_path;
 #[cfg(test)]
 pub(crate) use restored::cut as restore_cut;
 #[cfg(test)]
@@ -196,6 +198,9 @@ struct Ranges {
     copying: Mutex<()>,
     /// Held while the seed's or the drops' record is read and written.
     recording: Mutex<()>,
+    /// \[EXTENSION\] Its name as the owner of copies, once read
+    /// (`owned.rs`, RULES.md D4082).
+    owner: OnceLock<String>,
     /// Itself, held weakly, so a copy takes on the range it made.
     me: Weak<Ranges>,
 }
@@ -435,6 +440,7 @@ impl Ranges {
             node,
             copying,
             recording,
+            owner: OnceLock::new(),
             me: me.clone(),
         })
     }

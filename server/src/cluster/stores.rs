@@ -39,7 +39,7 @@ use turborel::diagnostics::Event;
 use turborel::disk::store::space_name;
 use turborel::error::{Code, Result, SqlError};
 
-use super::pages::{range_path, seeding_path, store_of};
+use super::pages::{owning_path, range_path, seeding_path, store_of};
 use crate::settings;
 use crate::settings::cluster::RANGE_STORES;
 
@@ -310,14 +310,17 @@ impl RangeStores {
 
 /// The range whose space the object `name` is in, if it is in one's: the
 /// space `turborel/rangeN`, or the space it is seeded at
-/// (`pages::seeding_path`), then the end or a slash. A seed is kept in its
-/// range's store, so it reads and writes no other store, and its rename
-/// into the range's space stays within that store (RULES.md D3600, D3762).
+/// (`pages::seeding_path`), or the object naming the owner of a copy as
+/// it (`pages::owning_path`), then the end or a slash. A seed is kept in
+/// its range's store, so it reads and writes no other store, and its
+/// rename into the range's space stays within that store (RULES.md D3600,
+/// D3762). The owner of a copy is kept there too, where every node making
+/// the range in that store finds it (RULES.md D4082).
 fn range_of(name: &str) -> Option<u64> {
     let first = name.strip_prefix(RANGE_SPACE)?.split('/').next()?;
     let range = first.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u64>().ok()?;
     let space = format!("{RANGE_SPACE}{first}");
-    [range_path(range), seeding_path(range)].iter().any(|path| space_name(path) == space).then_some(range)
+    [range_path(range), seeding_path(range), owning_path(range)].iter().any(|path| space_name(path) == space).then_some(range)
 }
 
 impl BackupTarget for RangeStores {

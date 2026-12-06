@@ -1586,6 +1586,7 @@ as the core of its verification approach (§8).
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
+| D4082 | A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -41921,7 +41922,8 @@ following a group is first opened alone and records itself so.
 
 A copy that fails is undone at once. One cut short by a crash leaves its
 space marked, which every opener refuses, the page node naming it among
-its ranges too. A copy asked again as that range finds the mark, drops
+its ranges too. A copy asked again as that range of the node that owns
+it (D4082) finds the mark, drops
 the range's group from every log node, and removes the space through the
 parent's file system when the page node keeps the parent open, so the
 parent's pin goes with it, and otherwise alone. It then makes the copy
@@ -48035,6 +48037,8 @@ holds the check's MC/DC pairs, and
 copy on a CLOSED cluster whose writer's certificate binds its own range
 alone, serves it by a compute node bound to the new range, and refuses
 each case above and two copies as one range asked at once.
+`page_nodes_sharing_a_store_undo_only_their_own_copies` refuses a copy
+as a range whose drop is recorded and not done.
 
 #### D4081. A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim
 
@@ -48054,6 +48058,43 @@ later copies until the range is dropped, which refuses and never widens.
 The test `a_copy_that_loses_its_range_to_another_leaves_the_others` has
 another node make and claim the range once the copy is settled, and the
 copy is refused and leaves the other's group under its claim.
+
+#### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short
+
+Page nodes may keep their ranges in one store, and a copy as a range is
+made in that range's space there, marked until whole (D3731). A copy
+asked as a range whose space is marked undid it as a copy cut short. The
+mark cannot tell a copy a crash cut short from one another node is
+making that moment, so a node could remove another's copy as it was
+made, and two copies of different ranges as one number met in the
+store before either reached the log nodes, where D4081 keeps them apart.
+
+A lock with a lease, as Chubby's are (Burrows, OSDI 2006), would let a
+node take over a copy whose maker stopped renewing it. A maker held past
+its lease, as by a pause, would go on writing the space the other took
+over. Kleppmann ("How to do distributed locking", 2016) shows such a
+lock is safe only where the resource checks a fencing token, a number
+that grows with each grant, as Chubby's sequencers are, and refuses a
+holder's whose grant is older. The store checks no token, and its
+objects are written by the range's database, not by the copy alone, so
+no token can be checked at each write. Ownership is therefore taken by
+the store's one atomic step and given no lease. Every target makes an
+object only if none of its name is there (D166), so the copy first puts
+an object naming its node at `pages::owning_path`, beside the range's
+space and kept in that range's store (`stores.rs`). Of two nodes, one
+finds the other's object and is refused, SQLCODE -910, naming the
+owner. A node finding its own is the copy it left, which it undoes and
+makes again. A copy made or given up removes the object, so what a
+copy given up left is any node's to undo. A crash leaves it, and the
+node, started again, knows its own by its name, kept in its records and
+made the first time (`owned.rs`), or, with no records, made once for its
+process. Without a lease, a copy left by a node gone for good stays
+until the range is dropped on any node, which removes the object with
+the space. That refuses and never removes another's copy. The test
+`page_nodes_sharing_a_store_undo_only_their_own_copies` cuts a copy
+short on one node, has the other node's copy as the same range refused
+and the first node's made again, and clears a copy left by a drop on
+the other node.
 
 ## 2. Project layout
 
@@ -48417,6 +48458,9 @@ The decisions draw on these papers, among others they name.
   IEEE 63(9), 1975; A. Birgisson, J. G. Politz, U. Erlingsson, A. Taly,
   M. Vrable and M. Lentczner, "Macaroons", NDSS 2014. These are for the
   authority a copy of a range is taken by (D4080).
+- M. Burrows, "The Chubby lock service for loosely-coupled distributed
+  systems", OSDI 2006; M. Kleppmann, "How to do distributed locking",
+  2016. These are for a copy's ownership and its lack of a lease (D4082).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*

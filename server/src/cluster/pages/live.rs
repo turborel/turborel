@@ -178,6 +178,9 @@ impl PageNode {
                 fs.remove_tree(&path)?;
             }
         }
+        // A copy as the range left by a node gone for good is cleared with
+        // it (RULES.md D4082).
+        self.ranges.disown_copy(range)?;
         #[cfg(test)]
         super::drops::cut::here(range);
         let whole = client.drop_group()?;

@@ -24,6 +24,7 @@ mod certified;
 mod closed;
 mod copied;
 mod derived;
+mod shared;
 mod drops;
 mod early;
 mod emptied;
