@@ -41792,9 +41792,16 @@ below the range the system gives on Linux (32768), macOS and Windows
 (49152), where no choice of the system lands. Each is held by listeners
 on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
 IPv6 loopback, until its member is about to listen there, which lets it
-go (`release`). A process tries them from a place of its own, its number
-spreading 97 places 120 ports apart, and never gives a port twice, so no
-other test of the process nor another test process takes it meanwhile.
+go (`release`). The range is cut into 100 places of 120 ports. A process
+claims a place by holding its first port for as long as it lives, and
+gives ports only from places it claimed, never one twice, so no other
+test of the process nor another test process takes one meanwhile, nor
+after its member let it go. A process tries places from one its number
+gives first. Places were once only spread by that number, which two
+processes could share, and a member stopped and started again on its
+port found it taken by the other process's next ports, "Address already
+in use". A claim held by a listener ends with its process, and so
+leaves nothing behind.
 The server's, the command-line client's and `turboreld`'s tests share
 it, where the first two had copies of their own that held 127.0.0.1
 alone. Handing each member the listener the test holds would need a way
