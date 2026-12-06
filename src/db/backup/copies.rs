@@ -34,7 +34,7 @@ use crate::db::{Database, MEMBER, OpenOptions, Opened, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::log::record::marks::point_name;
+use crate::log::record::marks::{point_name, restored_branch};
 use crate::log::{FileLogOptions, Log, Lsn, MemoryLog};
 use crate::settings::{ARCHIVE_MODE, ARCHIVE_TARGET, ARCHIVE_TIMELINE};
 
@@ -82,18 +82,13 @@ pub struct CopyEntry {
 }
 
 /// The refusal of a database not kept on a store.
-fn no_store() -> SqlError {
+pub(super) fn no_store() -> SqlError {
     api("[EXTENSION] RULES.md D1543: only a database whose files STORAGE.STORE keeps has copies")
 }
 
 /// The refusal of a point the kept checkpoints and log do not reach.
-fn not_reached(target: &RecoveryTarget) -> SqlError {
-    let point = match target {
-        RecoveryTarget::End => "the log's end".to_owned(),
-        RecoveryTarget::Position(p) => format!("position {}", p.0),
-        RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970"),
-        RecoveryTarget::Point(name) => format!("restore point {name}"),
-    };
+pub(super) fn not_reached(target: &RecoveryTarget) -> SqlError {
+    let point = named(target);
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D1538: no checkpoint kept and the log after it reach {point}"))
         .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
@@ -132,15 +127,51 @@ fn beside(dir: &Path, copy: &Path) -> PathBuf {
 }
 
 /// The records a copy holds, put, and how far they went.
-struct Taken {
-    last: Option<Lsn>,
-    records: u64,
-    met: bool,
+pub(super) struct Taken {
+    pub(super) last: Option<Lsn>,
+    pub(super) records: u64,
+    pub(super) met: bool,
+}
+
+/// The refusal of a point reached only by reading across the mark at `at`
+/// of a range restored in place, which undid the log after `branch`
+/// (RULES.md D3753).
+fn across(target: &RecoveryTarget, (at, branch): (Lsn, u64)) -> SqlError {
+    let msg = format!(
+        "[EXTENSION] RULES.md D3753: {} is reached only across the restore in place at position {}, which undid the log after position {branch}",
+        named(target),
+        at.0
+    );
+    SqlError::new(Code::Api, msg).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
+}
+
+/// The refusal of a point at `q` a restore in place undid, the one whose
+/// mark at `at` undid the log after `branch` (RULES.md D3753).
+fn undone(target: &RecoveryTarget, q: Lsn, (at, branch): (Lsn, u64)) -> SqlError {
+    let msg = format!(
+        "[EXTENSION] RULES.md D3753: {} at position {} was undone by the restore in place at position {}, which undid the log after position {branch}",
+        named(target),
+        q.0,
+        at.0
+    );
+    SqlError::new(Code::Api, msg).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
+}
+
+/// The point `target` names, as a refusal says it.
+fn named(target: &RecoveryTarget) -> String {
+    match target {
+        RecoveryTarget::End => "the log's end".to_owned(),
+        RecoveryTarget::Position(p) => format!("position {}", p.0),
+        RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970"),
+        RecoveryTarget::Point(name) => format!("restore point {name}"),
+    }
 }
 
 /// Puts the records of `log` from `from` to `target` as object `name` of
-/// `store`, as the module says.
-fn take_records(
+/// `store`, as the module says. A read that meets the mark of a range
+/// restored in place before its point is refused, as the records on either
+/// side of it are of two histories (RULES.md D3753).
+pub(super) fn take_records(
     log: &dyn Log,
     (store, name, writing): (&dyn BackupTarget, &str, &Writing),
     from: Lsn,
@@ -153,6 +184,9 @@ fn take_records(
         let (at, bytes) = read?;
         if at >= end {
             break;
+        }
+        if let Some(branch) = restored_branch(&bytes) {
+            return Err(across(target, (at, branch)));
         }
         let served = step(target, at, &bytes);
         if matches!(served, Step::Stop) {
@@ -266,7 +300,8 @@ impl Database {
     }
 
     /// The kept checkpoint of `kept` a copy as of `target` is made from.
-    fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
+    /// A position a restore in place undid is refused (RULES.md D3753).
+    pub(super) fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
         let point = match target {
             RecoveryTarget::Point(name) => match point_of(&self.backup_history()?, name) {
                 Some(at) => Some(at),
@@ -274,7 +309,32 @@ impl Database {
             },
             RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Time(_) => None,
         };
+        if let Some(q) = point.or(match target {
+            RecoveryTarget::Position(p) => Some(*p),
+            RecoveryTarget::End | RecoveryTarget::Time(_) | RecoveryTarget::Point(_) => None,
+        }) && let Some(mark) = self.restores_in_log(kept)?.into_iter().find(|(at, branch)| *branch < q.0 && q <= *at)
+        {
+            return Err(undone(target, q, mark));
+        }
         checkpoint_for(kept, target, point).ok_or_else(|| not_reached(target))
+    }
+
+    /// The marks of the restores in place in the log from the oldest of
+    /// `kept`, each at its position with the branch it undid the log after
+    /// (RULES.md D3753).
+    fn restores_in_log(&self, kept: &[KeptCheckpoint]) -> Result<Vec<(Lsn, u64)>> {
+        let Some(oldest) = kept.first() else { return Ok(Vec::new()) };
+        let Some(log) = self.snapshot()?.log.clone() else { return Ok(Vec::new()) };
+        let end = log.end();
+        let mut marks = Vec::new();
+        for read in log.read_from(Lsn(oldest.start)) {
+            let (at, bytes) = read?;
+            if at >= end {
+                break;
+            }
+            marks.extend(restored_branch(&bytes).map(|branch| (at, branch)));
+        }
+        Ok(marks)
     }
 
     /// The position of restore point `name` in the log from the oldest of
@@ -299,7 +359,7 @@ impl Database {
     }
 
     /// The archive this database's log goes to, if it is archived.
-    fn copy_archive(&self) -> Result<Option<Arc<dyn BackupTarget>>> {
+    pub(super) fn copy_archive(&self) -> Result<Option<Arc<dyn BackupTarget>>> {
         let st = self.snapshot()?;
         let location = st.settings.word(ARCHIVE_TARGET).to_owned();
         if !st.settings.is_on(ARCHIVE_MODE) || location.is_empty() {

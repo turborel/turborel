@@ -246,6 +246,60 @@ pub trait Versions: Send + Sync {
     fn restoring(&self, _dir: &Path) -> Result<bool> {
         Ok(false)
     }
+    /// \[EXTENSION\] The name the records of a restore in place of `dir`
+    /// are kept under (RULES.md D3752).
+    fn restore_log(&self, dir: &Path) -> String;
+    /// \[EXTENSION\] Decides the restore in place of `dir` that `intent`
+    /// describes, its parent `dir` itself, its records' object put already
+    /// (RULES.md D3752). The checkpoint is pinned, and then the intent is
+    /// put, which is the decision.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `dir` is not open here, the checkpoint is not kept,
+    /// or a restore is decided already; -915 if the store cannot be
+    /// written.
+    fn intend_restore(&self, dir: &Path, intent: &Descriptor) -> Result<()>;
+    /// \[EXTENSION\] The restore in place of `dir` decided, if one is
+    /// (RULES.md D3752).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read, -916 if the intent is
+    /// damaged.
+    fn restore_intent(&self, dir: &Path) -> Result<Option<Descriptor>>;
+    /// \[EXTENSION\] Puts the space of `dir`, open nowhere, back to the
+    /// checkpoint `intent` names, by a manifest after its newest, as the
+    /// copy's first is made, its pins kept and the checkpoints after the
+    /// branch let go but those pinned (RULES.md D3752). Done again, it puts
+    /// it back again.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the checkpoint is not kept; -915 if the store cannot
+    /// be read or written, or another opener wrote the space meanwhile.
+    fn rewind(&self, dir: &Path, intent: &Descriptor) -> Result<()>;
+    /// \[EXTENSION\] Takes away the restore in place of `dir` decided, as
+    /// it is finished (RULES.md D3752). None decided is taken away already.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn end_restore_in_place(&self, dir: &Path) -> Result<()>;
+    /// \[EXTENSION\] Lets go the pin and the records' object of a restore
+    /// in place of `dir`, open here, finished, unless one is decided
+    /// (RULES.md D3752). Those let go already are let go.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read or written.
+    fn let_go_restore(&self, dir: &Path) -> Result<()>;
+}
+
+/// \[EXTENSION\] The pin a restore in place of `dir` holds its checkpoint
+/// by. It names no space a copy could be (RULES.md D3752).
+fn restore_pin(dir: &Path) -> PathBuf {
+    dir.join(keys::INTENT)
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -455,6 +509,85 @@ impl Versions for StoreFileSystem {
     fn restoring(&self, dir: &Path) -> Result<bool> {
         self.marked_restore(dir)
     }
+
+    fn restore_log(&self, dir: &Path) -> String {
+        keys::marked(&keys::space_name(dir), keys::RESTORE_LOG)
+    }
+
+    fn intend_restore(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
+        let space = self.locked_space(dir)?;
+        let name = keys::marked(&space.name, keys::INTENT);
+        if get_if(&self.shared, &name)?.is_some() {
+            return Err(refused(&format!("a restore in place of {} is decided already", dir.display())));
+        }
+        self.kept_manifest(&space, intent.checkpoint)?;
+        space.pin(&self.shared, Pin { copy: restore_pin(dir), through: intent.checkpoint })?;
+        if put_new(&self.shared, &name, &intent.encode())? { Ok(()) } else { Err(crate::disk::io::locked(dir)) }
+    }
+
+    fn restore_intent(&self, dir: &Path) -> Result<Option<Descriptor>> {
+        let name = keys::marked(&keys::space_name(dir), keys::INTENT);
+        get_if(&self.shared, &name)?.map(|bytes| Descriptor::decode(&name, &bytes)).transpose()
+    }
+
+    fn rewind(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
+        let name = keys::space_name(dir);
+        let last = newest(&self.shared, &name)?.ok_or_else(|| refused(&format!("{} has no manifest", dir.display())))?;
+        let Some(seq) = last.kept.iter().find(|k| k.through == intent.checkpoint).map(|k| k.seq) else {
+            return Err(refused(&format!("checkpoint {} of {} is not kept", intent.checkpoint, dir.display())));
+        };
+        let at = Manifest::decode(&keys::manifest(&name, seq), &get(&self.shared, &keys::manifest(&name, seq))?)?;
+        let rewound = rewound(last, at, intent.branch);
+        if put_new(&self.shared, &keys::manifest(&name, rewound.seq), &rewound.encode())? {
+            Ok(())
+        } else {
+            Err(crate::disk::io::locked(dir))
+        }
+    }
+
+    fn end_restore_in_place(&self, dir: &Path) -> Result<()> {
+        let name = keys::marked(&keys::space_name(dir), keys::INTENT);
+        if get_if(&self.shared, &name)?.is_some() {
+            self.shared.store.remove(&name)?;
+        }
+        Ok(())
+    }
+
+    fn let_go_restore(&self, dir: &Path) -> Result<()> {
+        if self.restore_intent(dir)?.is_some() {
+            return Ok(());
+        }
+        let space = self.locked_space(dir)?;
+        let pin = restore_pin(dir);
+        if space.live()?.pins.iter().any(|p| p.copy == pin) {
+            space.unpin(&self.shared, &pin)?;
+        }
+        let log = self.restore_log(dir);
+        if get_if(&self.shared, &log)?.is_some() {
+            self.shared.store.remove(&log)?;
+        }
+        Ok(())
+    }
+}
+
+/// The manifest after `last` that puts its space back to the checkpoint
+/// whose manifest is `at`, as `Versions::rewind` says: `at`'s files and
+/// directories but its log and member file, which the opening makes anew
+/// as a copy's does, numbered and claimed after `last`, its pins, and its
+/// checkpoints through `branch` or pinned.
+fn rewound(last: Manifest, at: Manifest, branch: u64) -> Manifest {
+    let first = first_manifest(at.clone());
+    let pinned = |through: u64| last.pins.iter().any(|p| p.through == through);
+    let kept = last.kept.iter().filter(|k| k.through <= branch || pinned(k.through)).copied().collect();
+    Manifest {
+        seq: last.seq.saturating_add(1),
+        epoch: last.epoch,
+        next_file: last.next_file.max(at.next_file),
+        dirs: first.dirs,
+        files: first.files,
+        pins: last.pins.clone(),
+        kept,
+    }
 }
 
 /// The number of a copy's first manifest, which its sweep keeps until it
@@ -519,6 +652,29 @@ mod tests {
         assert_eq!(kept_of(90, 0, &[]), [20], "young, the retention off");
         assert_eq!(kept_of(10, 50, &[]), [20], "old, the retention on");
         assert_eq!(kept_of(0, 0, &[10]), [10, 20], "pinned");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3752. A space put back to a
+    /// checkpoint names that checkpoint's files but its log, after the
+    /// newest manifest and of its claim, keeps every pin, and keeps the
+    /// checkpoints through the branch and those pinned, not the others.
+    #[test]
+    fn a_space_is_put_back_to_its_checkpoint() {
+        let kept = |through: u64, seq: u64| Kept { through, start: through, seq, wall: 0, taken: 0 };
+        let entry = |id: u64| super::super::manifest::FileEntry { id, size: 1, leaves: super::super::manifest::Leaves::Inline(Vec::new()) };
+        let mut at = Manifest { seq: 3, epoch: 2, next_file: 4, ..Manifest::default() };
+        at.files.insert(PathBuf::from("data"), entry(1));
+        at.files.insert(Path::new(crate::db::LOG_DIR).join("seg"), entry(2));
+        let mut last = Manifest { seq: 9, epoch: 5, next_file: 8, ..Manifest::default() };
+        last.files.insert(PathBuf::from("data"), entry(6));
+        last.pins = vec![Pin { copy: PathBuf::from("/c"), through: 30 }];
+        last.kept = vec![kept(10, 3), kept(20, 6), kept(30, 7), kept(40, 8)];
+        let rewound = rewound(last, at, 15);
+        assert_eq!((rewound.seq, rewound.epoch, rewound.next_file), (10, 5, 8));
+        assert_eq!(rewound.files.keys().collect::<Vec<_>>(), [Path::new("data")]);
+        assert_eq!(rewound.files[Path::new("data")].id, 1, "the checkpoint's file");
+        assert_eq!(rewound.pins.len(), 1);
+        assert_eq!(rewound.kept.iter().map(|k| k.through).collect::<Vec<_>>(), [10, 30], "through the branch, and pinned");
     }
 
     /// Verifies: [DESIGN] RULES.md D1539. A copy's directory lies apart

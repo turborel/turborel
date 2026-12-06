@@ -135,6 +135,9 @@ struct Shared {
     /// run of its whole structure asked for was logged, so asks made
     /// before it are taken as answered (`Database::whole_wanted`).
     wholes: Mutex<std::collections::HashMap<String, crate::log::Lsn>>,
+    /// \[EXTENSION\] What restores its cluster range in place, if set
+    /// (`backup/in_place.rs`, RULES.md D3750).
+    restorer: RwLock<Option<Arc<dyn super::backup::RangeRestorer>>>,
 }
 
 impl Default for Database {
@@ -183,6 +186,7 @@ impl Database {
             prepared: super::prepared::Shared::default(),
             gauges: super::users::Gauges::default(),
             statement_logs: AtomicBool::new(false),
+            restorer: RwLock::new(None),
             wholes: Mutex::default(),
         });
         db.serve_read_ahead();

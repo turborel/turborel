@@ -91,7 +91,8 @@ fn pinned_change(stmt: &UserStatement) -> Option<(&(String, usize), Pinned)> {
         | UserStatement::RestorePoint { .. }
         | UserStatement::Rescan { .. }
         | UserStatement::CreateCopy { .. }
-        | UserStatement::DropCopy { .. } => None,
+        | UserStatement::DropCopy { .. }
+        | UserStatement::RestoreRange { .. } => None,
     }
 }
 

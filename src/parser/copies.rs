@@ -11,12 +11,17 @@
 //!     | RESTORE POINT <identifier>
 //! <drop copy statement> ::=
 //!       DROP DATABASE COPY <character string literal>
+//! <restore range statement> ::=
+//!       ALTER RANGE <unsigned integer> RESTORE AS OF <copy point>
 //! ```
 //!
-//! DATABASE, COPY, RESTORE and POINT are no standard's `<reserved word>`s,
-//! and stay `<regular identifier>`s everywhere else, matched as words here
-//! alone. A statement of copies begins CREATE or DROP, then DATABASE COPY,
-//! which no `<schema definition>` or `<drop schema statement>` begins.
+//! DATABASE, COPY, RANGE, RESTORE and POINT are no standard's `<reserved
+//! word>`s, and stay `<regular identifier>`s everywhere else, matched as
+//! words here alone. A statement of copies begins CREATE or DROP, then
+//! DATABASE COPY, which no `<schema definition>` or `<drop schema
+//! statement>` begins. The restore in place of a cluster's range (RULES.md
+//! D3750) begins ALTER RANGE, which no `<alter table statement>` or other
+//! ALTER begins, as RANGE names no object of the standard's.
 
 use super::Parser;
 use crate::ast::{CopyPoint, SqlStatement, UserStatement};
@@ -31,6 +36,8 @@ const COPY: &str = "COPY";
 const RESTORE: &str = "RESTORE";
 /// \[EXTENSION\] The word after RESTORE.
 const POINT: &str = "POINT";
+/// \[EXTENSION\] The word after ALTER of a range's restore.
+const RANGE: &str = "RANGE";
 
 /// Whether token `t` is the word `word`.
 fn is_word(t: &Tok, word: &str) -> bool {
@@ -64,6 +71,29 @@ impl Parser {
             CopyPoint::End
         };
         Ok(SqlStatement::User(UserStatement::CreateCopy { location, point }))
+    }
+
+    /// \[EXTENSION\] Whether a `<restore range statement>` begins here
+    /// (RULES.md D3750).
+    pub(super) fn at_restore_range(&self) -> bool {
+        self.is_kw(kw::ALTER) && is_word(self.peek_at(1), RANGE)
+    }
+
+    /// \[EXTENSION\] The `<restore range statement>` that begins here
+    /// (`at_restore_range`, RULES.md D3750). Its point is written, as a
+    /// restore to the log's end would undo nothing.
+    pub(super) fn restore_range(&mut self) -> Result<SqlStatement> {
+        self.expect_kw(kw::ALTER)?;
+        self.expect_word(RANGE)?;
+        let at = self.here();
+        let Tok::ExactNumeric(digits) = self.peek().clone() else { return Err(self.syntax("a range's number, an unsigned integer")) };
+        let range = digits.parse::<u64>().map_err(|_| self.syntax("a range's number, an unsigned integer of at most 64 bits"))?;
+        self.advance();
+        self.expect_word(RESTORE)?;
+        self.expect_kw(kw::AS)?;
+        self.expect_kw(kw::OF)?;
+        let point = self.copy_point()?;
+        Ok(SqlStatement::User(UserStatement::RestoreRange { range: (range, at), point }))
     }
 
     /// `<copy point>`.
@@ -131,5 +161,30 @@ mod tests {
         assert!(matches!(parsed("DROP DATABASE COPY '/c'"), UserStatement::DropCopy { location } if location.0 == "/c"));
         let mut p = Parser::new("CREATE DATABASE COPY 'c' AS OF POSITION 99999999999999999999").unwrap();
         assert!(p.copy_statement().is_err());
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3750, R-TEST-8. A restore of a
+    /// range begins ALTER (pairs 1 and 2) then RANGE (1 and 3), and is read
+    /// with each `<copy point>`. A point is always written, and a number
+    /// that is no unsigned integer of 64 bits is refused.
+    #[test]
+    fn a_range_restore_is_read() {
+        let begins = |sql: &str| Parser::new(sql).unwrap().at_restore_range();
+        assert!(begins("ALTER RANGE 3 RESTORE AS OF POSITION 9"), "1");
+        assert!(!begins("CREATE RANGE 3 RESTORE AS OF POSITION 9"), "2");
+        assert!(!begins("ALTER TABLE T ADD C INTEGER"), "3");
+        let restored = |sql: &str| {
+            let mut p = Parser::new(sql).unwrap();
+            let SqlStatement::User(UserStatement::RestoreRange { range, point }) = p.restore_range().unwrap() else { panic!("{sql}") };
+            (range.0, point)
+        };
+        assert_eq!(restored("ALTER RANGE 3 RESTORE AS OF POSITION 9"), (3, CopyPoint::Position(9)));
+        assert_eq!(restored("alter range 4 restore as of restore point p"), (4, CopyPoint::Point("P".into())));
+        assert!(matches!(restored("ALTER RANGE 5 RESTORE AS OF TIMESTAMP '2026-12-06 10:00:00'").1, CopyPoint::Timestamp(..)));
+        for wrong in ["ALTER RANGE 3 RESTORE", "ALTER RANGE R RESTORE AS OF POSITION 9", "ALTER RANGE 99999999999999999999 RESTORE AS OF POSITION 9", "ALTER RANGE 3 RESTORED AS OF POSITION 9"] {
+            assert!(Parser::new(wrong).unwrap().restore_range().is_err(), "{wrong}");
+        }
+        let parsed = Parser::new("ALTER RANGE 3 RESTORE AS OF POSITION 9").unwrap().sql_statement().unwrap();
+        assert!(matches!(parsed, SqlStatement::User(UserStatement::RestoreRange { .. })), "a statement of its own");
     }
 }
