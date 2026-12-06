@@ -93,11 +93,15 @@ pub(super) fn fence_check() -> Definition {
 /// place (RULES.md D3592).
 pub(super) fn journal() -> [Definition; 3] {
     [
-        defined(
-            ("STORAGE.JOURNAL", Kind::Text { max: MAX_LOCATION }, text("")),
-            AT_START,
-            "The local directory of the journals that acknowledge a commit of a database on STORAGE.STORE once it is synced there, before the store holds it, best a durable volume of its own; the store is brought up to them each STORAGE.JOURNAL_FLUSH_MS or STORAGE.JOURNAL_BYTES, and an opener without the journal is refused with SQLSTATE TBS02. Empty, the default, acknowledges a commit once the store holds it.",
-        ),
+        // [EXTENSION] It names a path of the node's (RULES.md D3520).
+        Definition {
+            seen_by: SeenBy::Owner,
+            ..defined(
+                ("STORAGE.JOURNAL", Kind::Text { max: MAX_LOCATION }, text("")),
+                AT_START,
+                "The local directory of the journals that acknowledge a commit of a database on STORAGE.STORE once it is synced there, before the store holds it, best a durable volume of its own; the store is brought up to them each STORAGE.JOURNAL_FLUSH_MS or STORAGE.JOURNAL_BYTES, and an opener without the journal is refused with SQLSTATE TBS02. Empty, the default, acknowledges a commit once the store holds it.",
+            )
+        },
         defined(
             ("STORAGE.JOURNAL_FLUSH_MS", Kind::Integer { min: 1, max: MOST }, whole(JOURNAL_FLUSH_MS)),
             DATABASE,

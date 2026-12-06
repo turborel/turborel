@@ -41425,7 +41425,8 @@ journal does but for the manifest, puts one manifest, and lets go of
 the journal's segments before that end. A record appended after the end
 is replayed, and one before it holds what the files held then, which
 the settling found. So the manifest and the journal after it hold every
-commit acknowledged.
+commit acknowledged. STORAGE.JOURNAL names a path of the node, so it is
+the owner's alone to see, as D3520 keeps STORAGE.STORE.
 
 Each manifest put while the journal runs requires the store's feature
 `STORE_JOURNALED`, the first of the store's frame's feature bits, and
