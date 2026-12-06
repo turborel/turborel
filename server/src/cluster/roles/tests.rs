@@ -135,8 +135,39 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
     }
     let other = admitting(named(&[Compute]), one(), true).part(2).unwrap();
     assert!(other.contains("other ranges than range 2"), "{other}");
-    let copy = admitting(named(&[Compute]), one(), true).request(&Request::Copy { group: 1, to: 2, point: CopyPoint::End }).unwrap();
-    assert!(copy.contains("other ranges than range 2"), "{copy}");
+    let copy = admitting(named(&[Compute]), one(), false).request(&Request::Copy { group: 1, to: 2, point: CopyPoint::End }).unwrap();
+    assert!(copy.contains("other ranges than range 2"), "OPEN, a copy's range is bound too: {copy}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4080, D3730. CLOSED, a COPY is taken of
+/// a compute node's certificate binding the range copied alone, as the
+/// copy makes the new range, and by the MC/DC pairs of its conditions it
+/// is refused if the certificate does not bind the range copied (against
+/// one that does), if it names another role than compute, if the node's
+/// own certificate does not bind the new range, or if the node is OPEN,
+/// where both ranges are bound as before. A copy of a range as itself is
+/// checked as the range copied. The asker gains no other request of the
+/// new range.
+#[test]
+fn closed_a_copy_is_taken_of_a_certificate_binding_the_range_copied() {
+    use CertifiedRole::{Compute, Follower, Pages};
+    let copy = |group: u64| Request::Copy { group, to: 2, point: CopyPoint::End };
+    assert_eq!(admitting(named(&[Compute]), one(), true).request(&copy(1)), None, "the range copied bound");
+    let source = admitting(named(&[Compute]), one(), true).request(&copy(3)).unwrap();
+    assert!(source.contains("the node asking binds it to other ranges than range 3"), "{source}");
+    for role in [Follower, Pages] {
+        let other = admitting(named(&[role]), one(), true).request(&copy(1)).unwrap();
+        assert!(other.contains("COPY is asked by a node of role compute alone"), "{role:?}: {other}");
+    }
+    let own = Admission { bindings: Bindings { own: one(), peer: one() }, roles: named(&[Compute]), closed: true };
+    let refused = own.request(&copy(1)).unwrap();
+    assert!(refused.contains("this node's certificate binds it to other ranges than range 2"), "{refused}");
+    let open = admitting(named(&[Compute]), one(), false).request(&copy(1)).unwrap();
+    assert!(open.contains("the node asking binds it to other ranges than range 2"), "OPEN: {open}");
+    let itself = Request::Copy { group: 3, to: 3, point: CopyPoint::End };
+    assert!(admitting(named(&[Compute]), one(), true).request(&itself).is_some(), "a range not bound copied as itself");
+    let read = admitting(named(&[Compute]), one(), true).request(&Request::Read { group: 2, from: Lsn(1), most: 1 }).unwrap();
+    assert!(read.contains("other ranges than range 2"), "no right to the new range: {read}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3760, D3761. What a link takes, by the

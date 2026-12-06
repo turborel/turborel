@@ -130,7 +130,11 @@ for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
 who writes a range, which any node asks to send a client on to that
 range's writer ([Sending clients to their range](#sending-clients-to-their-range)),
 so it is taken of any range the node's own certificate binds, whatever
-the asker's binds.
+the asker's binds. COPY makes a new range from one the asker writes, so
+on a CLOSED node the asker's certificate need bind only the range
+copied, and the page node's own the new range. The copy gives the asker
+no right to the new range, which a compute node whose certificate binds
+it then writes, so a writer copies its range without a new certificate.
 
 A page node seeding a range from a backup claims the range, appends
 the restore's records and syncs them, which are a compute node's
@@ -151,7 +155,7 @@ compute node ordered ([Restoring a range in place](#restoring-a-range-in-place))
 | PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
-| COPY, a range made a copy of another, both bound | compute |
+| COPY, a range made a copy of another, both bound, or CLOSED the range copied alone | compute |
 | RESTORE, a range restored in place as of a point | compute |
 | ORDERED, a page node's claim of a range its compute node ordered restored | pages |
 
@@ -789,6 +793,12 @@ of it. A point before the range's newest checkpoint needs an older one
 kept, as CLUSTER.KEEP_SECONDS or CLUSTER.RANGE_KEEP_SECONDS keeps them.
 The copy reads the range's pages, so CLUSTER.RANGE_STORES must keep both
 in one store, and a copy as a range it keeps elsewhere is refused.
+On a CLOSED cluster the writer's certificate need bind only its own
+range, and a compute node for the copy is started with a certificate
+binding the copy's number. The page node refuses a copy as a range it
+keeps or names in CLUSTER.RANGES, one CLUSTER.DROP_RANGES names or
+being dropped, and one the log nodes or its store hold already. Two
+copies asked as one number make one range, the other refused.
 
 A copy is made whole or not at all. One the page node stops making, as
 it fails, is marked in the store as not yet whole, and no node opens it.
