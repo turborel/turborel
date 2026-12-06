@@ -47558,10 +47558,10 @@ range forwarded nowhere or one met before.
 A move's steps that conflict are run again with the same waits.
 
 The sends of a connection to a range's writer are counted by D4050.
-`turborel range` begins no transaction over ranges, so its deadline
-only sets its wait, which is its connect timeout, or 30 seconds
-(`CONNECT_WITHIN`) with none, as long as a person waits for an answer,
-rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
+A program that only moves keys begins no transaction over ranges, so
+its deadline only sets its wait, which is its connect timeout, or 30
+seconds (`CONNECT_WITHIN`) with none, as long as a person waits for an
+answer, rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
 what is left and none past it, and the hops back and held steps within
 the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
 has a client of no wait refused at once by a pending intent and by a
@@ -47573,8 +47573,8 @@ record's deadline with no sleep of its own (`server/test/ranges.rs`).
 A split or merge (D3614, D3615) read 500 rows at a time and wrote them in
 statements of at most 256 KiB, both numbers chosen by guess, and the row
 count ignored how wide the rows were. The batch is now one quantity,
-the client's batch bytes, set by `Ranges::batched` and by `turborel
-range --batch-bytes N` (`client/src/ranges/moves.rs`). A read takes as
+the client's batch bytes, set by `Ranges::batched`
+(`client/src/ranges/moves.rs`). A read takes as
 many rows as the batch bytes over the mean width of the rows read so far
 in the copy, the first read one row, at least one, so a batch holds
 about its bytes whatever the rows' width, and the statements that write

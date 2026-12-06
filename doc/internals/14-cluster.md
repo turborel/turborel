@@ -246,33 +246,39 @@ would write keys the range gave away. The node reads its catalog and
 the table's count of rows, so no format changes for it.
 
 A key reaches its range by the ranges' bounds (D3612, D3613). A range
-keeps one row in BOUNDS of the client's schema, its state, its lowest
-key, the key past its last, its neighbors below and above, and the
-peer of a move. Each step reads that row inside its own SERIALIZABLE
-transaction, so certification orders every step against every change
-of the bounds. A step on a key the range does not hold runs nothing and
-answers the range toward the key and the bounds the range holds, and
-the client learns them. A range that keeps no row in BOUNDS holds what its
-client's route sends it, as before bounds.
+of a spanning database keeps its own bounds (`span/bounds.rs`), its
+state, its keys from its least up to the one past its last, its
+neighbours below and above, the peer of a hand-off and the keys it is
+handing. Each change of them is a log record of no transaction, synced
+before it is made (`log/record/ranged.rs`, D4190), which recovery and a
+replica make again, and a checkpoint's image keeps them. A write of a
+key the range does not hold answers the range toward it, and the node
+learns.
 
-A split of a range at a key (D3614) marks the target INCOMING, ends the
-source at the key with the target above it, copies the source's rows
-from the key up to the target a batch at a time, each batch removing
-rows of the same keys first, marks the target SERVING, removes the
-moved rows from the source, and tells the range above the source that
-the target is the range below it. A merge of a range into the one below it
-(D3615) marks it MERGING, copies its rows and its records to the range
-below, widens the range below over its keys, marks it FORWARDED, and
-removes its rows and records. Each step sets the bounds only if they are
-still those read, so a move run again after a failure takes up where it
-stopped. A step that conflicts with a transaction that read the
-bounds is run again by the move itself, for as long as a held step is
-asked again (D3614). A key ends at the source the moment the source is narrowed,
-and the target serves nothing until its copy is done, so a step on a
-moving key is held back by the target (D3616) and no key is served by
-two ranges. A forwarded range sends every step, a record's among them,
-to the range it merged into, and is never given keys again, since an
-intent may name it as its anchor (D3617).
+Keys move by hand-offs (D3789, `db/rollback/branch/handing.rs`), run by
+the writer of the range giving them after Albatross's live migration.
+The writer notes where the oldest open transaction first wrote, copies
+the rows of the keys in a transaction of its own whose branch on the
+target writes them (`handing/moved.rs`), then reads its log on from the
+place noted, sending again each row a record changed, until a reading
+sends less than a batch. The cutover closes the target's bounds lock
+and then its own (`span/gate.rs`), each once no transaction holds it
+and no branch is prepared there. A transaction enters its range's lock
+as it begins (`Bounded`, `txn/reuse.rs`) and leaves as it ends, and a
+branch another range opens while the lock is closed is refused with
+SQLCODE -911. Under both locks the source sends the last changes, logs
+its bounds handing the keys, deletes their rows and commits over both
+ranges, so a key is served by one range at every moment. The target
+then takes the keys, and the source forgets them. A cut short hand-off
+is ended by the next one (`handing/resumed.rs`), by whether the target
+holds the keys or the source still holds their rows. A split, a merge
+and a move of a boundary are each one hand-off of the keys at one end
+of a range (D3790, `handing/statements.rs`). A range made new takes
+its source's catalog first (D3791, `db/rollback/branch/ranged.rs`). A
+range merged away is forwarded, never given keys again (D3617). The
+messages between the writers are HAND and HANDED on a range link of
+their own (`span/wire/hand.rs`, `handing/control.rs`,
+`handing/served.rs`).
 
 A transaction over several ranges is run by its client, by timestamps,
 intents and one range's record of its outcome (D3109). It takes a timestamp from the client's hybrid

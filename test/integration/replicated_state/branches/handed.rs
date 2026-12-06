@@ -155,7 +155,7 @@ fn transfers_go_on_while_keys_are_handed_off() {
             format!("ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE {a}"),
             format!("ALTER RANGE {a} SPLIT AT APP.T (150) INTO RANGE {b}"),
             format!("ALTER RANGE {a} MOVE BOUNDARY TO APP.T (50)"),
-            format!("ALTER RANGE 1 MOVE BOUNDARY TO APP.T (120)"),
+            "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (120)".to_owned(),
             format!("ALTER RANGE {a} MERGE INTO RANGE 1"),
             format!("ALTER RANGE {b} MERGE INTO RANGE 1"),
         ] {

@@ -582,66 +582,63 @@ served by any server as before.
 
 ## Splitting and merging ranges
 
-A range may be given bounds, the keys of the ranges client it holds,
-from its lowest key up to the key past its last. A client asks a range
-for a key, and a range that does not hold the key tells the client the
-range toward it and what it holds itself, so the client goes there and
-remembers. Bounds are given once, to one range that then holds every
-key, and later splits and merges divide them. A range that keeps no
-bounds holds the keys its client's own route sends it, as before.
+The ranges of a spanning database each hold the keys of one interval,
+a key being a table's span tag and its row's primary key. A range is
+given bounds once, holding every key, and later hand-offs divide them.
+A range never given bounds holds every key it is sent. The bounds are
+the range's own, logged and kept by its checkpoints, so a restart or a
+standby taking the range keeps them.
 
-A split moves the keys of one range from a key up to another range,
-which holds nothing and was made by its page node already. A merge
-moves every key and record of a range into the range next below it.
-Both run while transactions run. A key is held by one range at every
-moment, and a step on a key being moved waits until the move commits
-the batch that holds it. A transaction that read keys a move changed
-is refused with SQLSTATE 40001 and is run again. A split or a merge cut
-off by a failure is finished by running it again. A range merged away
-holds nothing from then on and sends every step to the range it was
-merged into, and its number is never given keys again, since a
-transaction's record may still name it. Its page node keeps it, and it
-is never named by CLUSTER.DROP_RANGES, as a transaction anchored there
-could no longer be decided.
+A split gives the keys of a range from a key up to its end to a range
+made new by its page node, as
+[Adding and dropping ranges](#adding-and-dropping-ranges) tells, which
+takes the source's catalog first. A merge gives every key of a range to
+the range next to it, and the range merged away is forwarded there. A
+move of a boundary gives the keys between the old boundary and the new
+from one of the two ranges at it to the other. Each is one hand-off,
+run by the writer of the range giving keys. It copies their rows while
+both ranges serve, reads the changes made meanwhile from its log, and
+then, both ranges' bounds locks closed for a moment, sends the last
+changes and commits the move over both ranges. A transaction waits to
+begin while its range's lock is closed, and a step another range sends
+there is refused with SQLSTATE 40001 and is run again. A hand-off cut
+off by a failure is ended by the next hand-off its range runs. A range
+merged away is never given keys again, since a transaction's record may
+still name it. Its page node keeps it, and it is never named by
+CLUSTER.DROP_RANGES.
 
-A split takes an empty range made by its page node, as
-[Adding and dropping ranges](#adding-and-dropping-ranges) tells, so a
-range is first named in CLUSTER.RANGES and then split into.
-
-Splits and merges are calls of the ranges client, `split`, `merge` and
-`bound`, which the Client Reference has, and an operator runs them with
-`turborel range`
-([Ranges](../client/02-turborel-commands.md#ranges)), naming any node
-with the connection options of any `turborel` session, over TLS and
-with the user's password or certificate. Each command writes the bounds
-of the ranges it names. Here OPS, its password in TURBOREL_PASSWORD,
-gives range 1 every key, at compute node 1.
+The hand-offs are the statements ALTER RANGE BOUND, SPLIT AT, MERGE
+INTO and MOVE BOUNDARY TO
+([ALTER RANGE](../sql/statements/alter-range.md)), run by the
+database's owner or a holder of OPERATOR at any compute node, and an
+operator runs them with `turborel range`
+([Ranges](../client/02-turborel-commands.md#ranges)), naming any compute
+node with the connection options of any `turborel` session. A key is
+written as a table's name and the values of its primary key. Here OPS,
+the owner, its password in TURBOREL_PASSWORD, gives range 1 every key
+at compute node 1, then splits it at key 100 of APP.T into range 2,
+which its page node made.
 
 ```
 $ turborel range -h compute1 -p 7422 -U ops --tls ca.pem bound 1
-range 1 serving low "" high none below 0 above 0 peer 0
+Range 1 holds every key.
+$ turborel range -h compute1 -p 7422 -U ops --tls ca.pem split 1 2 APP.T 100
+Range 1 gave its keys from APP.T (100) to range 2.
 ```
 
-Once clients have written keys on both sides of `m`, range 1 is split
-at `m` into range 2, which its page node made, and range 2 is merged
-back. The commands are given at compute node 2, which sends each
-connection for range 1 on to compute node 1. A range merged away is
-forwarded to the range it merged into.
+At compute node 2 the boundary between the two is moved down to key
+50, and range 2 is merged back into range 1, which then holds every key
+again.
 
 ```
-$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem split 1 m 2
-range 1 serving low "" high "m" below 0 above 2 peer 0
-range 2 serving low "m" high none below 1 above 0 peer 1
-$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 1 2
-range 1 serving low "" high none below 0 above 0 peer 0
-range 2 forwarded low "m" high none below 1 above 0 peer 1
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem move 1 APP.T 50
+The boundary of range 1 is at APP.T (50).
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 2 1
+Range 2 gave every key to range 1.
 ```
 
-Every client of ranges that keep bounds must be of a release that reads
-them. A compute node or a follower whose range keeps bounds refuses a
-client of an earlier release before sign-in with SQLSTATE 08T04, as it
-would write keys the range no longer holds. A range that keeps none
-serves it as before.
+A key is resolved by the catalog of the node the statement runs on, so
+a split names its key at a node of a range that holds the table.
 
 ## When a node fails
 

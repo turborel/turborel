@@ -1,5 +1,5 @@
 //! `turborel extension`, `turborel admin` and `turborel range`, run as
-//! processes, and the calls `turborel range` makes.
+//! processes, and the hand-offs `turborel range` runs.
 
 use std::process::{Command, Output};
 
@@ -60,20 +60,17 @@ fn admin_commands_run_as_a_process() {
     assert!(said(&unreached).1.starts_with("turborel admin: "), "{:?}", said(&unreached));
 }
 
-/// Verifies: [EXTENSION] RULES.md D3610, D3618. `turborel range` alone
+/// Verifies: [EXTENSION] RULES.md D3618, D3793. `turborel range` alone
 /// prints its usage and succeeds. A command written wrong, TLS that
-/// verifies with no authority trusted, and a server of no cluster, which
-/// refuses a connection naming a range with SQLSTATE 08004, each fail
-/// with status 1, saying why after the program's command. `--batch-bytes`
-/// of 0, of one past its most, or of no number is written wrong (RULES.md
-/// D3925), and the usage tells its default and most.
+/// verifies with no authority trusted, and a database that spans no
+/// ranges, which refuses ALTER RANGE with SQLCODE -900, each fail with
+/// status 1, saying why after the program's command.
 #[test]
 fn range_commands_run_as_a_process() {
     let usage = program(&["range"]);
     assert!(usage.status.success());
     assert!(said(&usage).0.starts_with("usage: turborel range"), "{:?}", said(&usage));
-    let (default, most) = (turborel_client::ranges::DEFAULT_BATCH_BYTES, turborel_client::ranges::MOST_BATCH_BYTES);
-    assert!(said(&usage).0.contains(&format!("batches of N bytes, {default} unless --batch-bytes names from 1 to\n{most}")));
+    assert!(said(&usage).0.contains("split RANGE TARGET TABLE VALUE..."), "{:?}", said(&usage));
     let db = Database::new();
     db.create_user("X", b"x").unwrap();
     db.set_owner("X").unwrap();
@@ -83,14 +80,12 @@ fn range_commands_run_as_a_process() {
     let words = |more: &[&'static str]| [&clear[..], more].concat();
     // Written wrong, refused as the command line is read.
     for (wrong, why) in [
-        (words(&["bounds", "0"]), "0 is no range"),
-        (words(&["split", "1", "m"]), "a range's number is needed"),
+        (words(&["bound", "0"]), "0 is no range"),
+        (words(&["bound", "1", "2"]), "bound takes 1 words"),
+        (words(&["split", "1", "2", "APP.T"]), "split needs a value of APP.T's primary key"),
         (words(&["merge", "1", "2", "3"]), "merge takes 2 words"),
-        (words(&["move", "1"]), "move is no command"),
-        (words(&["--batch-bytes", "0", "bounds", "1"]), "--batch-bytes takes a whole number from 1 to 4194304, not 0"),
-        (words(&["--batch-bytes", "4194305", "bounds", "1"]), "not 4194305"),
-        (words(&["--batch-bytes", "many", "bounds", "1"]), "not many"),
-        (words(&["bounds", "1", "--batch-bytes"]), "--batch-bytes needs a value"),
+        (words(&["move", "1"]), "move needs a table"),
+        (words(&["bounds", "1"]), "bounds is no command"),
     ] {
         let ran = program(&wrong);
         assert_eq!(ran.status.code(), Some(1), "{wrong:?}: {:?}", said(&ran));
@@ -99,8 +94,8 @@ fn range_commands_run_as_a_process() {
     }
     // Refused as the command runs.
     for (wrong, why) in [
-        (vec!["range", "-p", &port, "-U", "X", "bounds", "1"], "no certificate authority is trusted"),
-        (words(&["--schema", "S", "bounds", "1"]), "08004"),
+        (vec!["range", "-p", &port, "-U", "X", "bound", "1"], "no certificate authority is trusted"),
+        (words(&["bound", "1"]), "spans no ranges"),
     ] {
         let ran = program(&wrong);
         assert_eq!(ran.status.code(), Some(1), "{wrong:?}: {:?}", said(&ran));
@@ -109,52 +104,58 @@ fn range_commands_run_as_a_process() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3612, D3614, D3615, D3618. The calls
-/// `turborel range` makes, over two servers as ranges 1 and 2, write the
-/// bounds of the ranges each names, as the Operator's Guide prints them:
-/// range 1 bounded, split at m into range 2, which takes its keys from m
-/// up, and range 2 merged back, forwarded to range 1, which holds every
-/// key again. A move that makes no sense fails, saying why. The moves
-/// copy in batches of one byte, so each row is its own statement, and
-/// move the same keys (RULES.md D3925). A batch of 0 bytes is refused.
+/// Verifies: [EXTENSION] RULES.md D3614, D3615, D3618, D3793. `turborel
+/// range` run as a process at range 1's server, of a database of two
+/// ranges of this process, each reaching the other: range 1 bounded,
+/// split at key 100 into range 2, its boundary moved down to 50, and
+/// range 2 merged back, each command saying what it did, and the rows
+/// each range holds moving with the keys.
 #[test]
-fn range_commands_move_keys_and_tell_bounds() {
+fn range_commands_hand_keys_off() {
     use std::sync::Arc;
-    use std::time::Duration;
-    use turborel_cli::range::{Move, client, run};
-    use turborel_client::connection::Trust;
-    use turborel_client::ranges::{Connect, SCHEMA_DEFAULT};
-    use turborel_client::target::{Target, connect_to};
-    let servers: Vec<_> = (0..2).map(|_| start(&Database::new(), &[])).collect();
-    let addresses: Vec<_> = servers.iter().map(|s| s.address).collect();
-    let connect: Connect = Arc::new(move |range| {
-        let mut connection = connect_to(&Target::Tcp(addresses[usize::try_from(range - 1).unwrap()]), "X", &mut Trust)?;
-        connection.set_read_timeout(Some(Duration::from_secs(20)))?;
-        Ok(connection)
-    });
-    assert!(client(Arc::clone(&connect), SCHEMA_DEFAULT, (Duration::from_secs(30), 0)).is_err(), "a batch of no bytes");
-    let ranges = Arc::new(client(connect, SCHEMA_DEFAULT, (Duration::from_secs(30), 1)).unwrap());
-    let shown = |command: Move| {
-        let mut out = Vec::new();
-        run(&ranges, &command, &mut out).map(|()| String::from_utf8(out).unwrap())
-    };
-    assert_eq!(shown(Move::Bound(1)).unwrap(), "range 1 serving low \"\" high none below 0 above 0 peer 0\n");
-    let mut txn = ranges.begin();
-    for key in ["a", "b", "x", "y"] {
-        txn.put(key, "1");
+    use turborel::log::MemoryLog;
+    use turborel::span::Ranger;
+    use turborel_test_support::spans::LocalRanges;
+    let dbs: Vec<Database> = (0..2)
+        .map(|_| {
+            let db = Database::new();
+            db.set_log(Arc::new(MemoryLog::new())).unwrap();
+            db
+        })
+        .collect();
+    let views = [LocalRanges::new(1), LocalRanges::new(2)];
+    views[0].hold(2, &dbs[1]);
+    views[1].hold(1, &dbs[0]);
+    for (db, view) in dbs.iter().zip(&views) {
+        let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(view);
+        db.set_ranger(Some(given)).unwrap();
     }
-    txn.commit().unwrap();
-    assert!(shown(Move::Merge(1, 2)).is_err(), "range 2 keeps no bounds");
-    let split = shown(Move::Split(1, "m".to_owned(), 2)).unwrap();
-    assert_eq!(
-        split,
-        "range 1 serving low \"\" high \"m\" below 0 above 2 peer 0\nrange 2 serving low \"m\" high none below 1 above 0 peer 1\n"
-    );
-    let merged = shown(Move::Merge(1, 2)).unwrap();
-    assert_eq!(
-        merged,
-        "range 1 serving low \"\" high none below 0 above 0 peer 0\nrange 2 forwarded low \"m\" high none below 1 above 0 peer 1\n"
-    );
-    let mut read = ranges.begin();
-    assert_eq!(read.get("y").unwrap().as_deref(), Some("1"), "range 1 holds every key again");
+    dbs[0].create_user("X", b"x").unwrap();
+    dbs[0].set_owner("X").unwrap();
+    dbs[0].schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").unwrap();
+    let s = dbs[0].session("APP");
+    let values: Vec<String> = (0..200).map(|k| format!("({k})")).collect();
+    s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
+    s.commit().unwrap();
+    let server = start(&dbs[0], &[]);
+    let port = server.address.port().to_string();
+    let range = |more: &[&str]| {
+        let ran = program(&[&["range", "-p", &port, "-U", "X", "--tls-mode", "disable"][..], more].concat());
+        assert!(ran.status.success(), "{more:?}: {:?}", said(&ran));
+        said(&ran).0
+    };
+    let count = |db: &Database| {
+        let ranger = db.ranger();
+        db.set_ranger(None).unwrap();
+        let read = turborel_test_support::database::rows(&db.session("APP"), "SELECT COUNT(*) FROM T").unwrap();
+        db.set_ranger(ranger).unwrap();
+        read.concat()
+    };
+    assert_eq!(range(&["bound", "1"]), "Range 1 holds every key.\n");
+    assert_eq!(range(&["split", "1", "2", "APP.T", "100"]), "Range 1 gave its keys from APP.T (100) to range 2.\n");
+    assert_eq!(count(&dbs[1]), "100", "range 2 holds the rows from 100");
+    assert_eq!(range(&["move", "1", "APP.T", "50"]), "The boundary of range 1 is at APP.T (50).\n");
+    assert_eq!(count(&dbs[1]), "150", "range 2 holds the rows from 50");
+    assert_eq!(range(&["merge", "2", "1"]), "Range 2 gave every key to range 1.\n");
+    assert_eq!((count(&dbs[0]), count(&dbs[1])), ("200".to_owned(), "0".to_owned()), "range 1 holds every row again");
 }

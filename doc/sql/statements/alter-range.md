@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER RANGE: restore a cluster's range in place as of a point *(extension)*
+ALTER RANGE: restore a cluster's range in place as of a point, or hand a range's keys to another *(extension)*
 
 ## SYNOPSIS
 
@@ -16,6 +16,18 @@ ALTER RANGE: restore a cluster's range in place as of a point *(extension)*
     POSITION <unsigned integer>
   | TIMESTAMP <character string literal>
   | RESTORE POINT <identifier>
+
+<alter range statement> ::=
+    ALTER RANGE <unsigned integer> <range hand-off>
+
+<range hand-off> ::=
+    BOUND
+  | SPLIT AT <range key> INTO RANGE <unsigned integer>
+  | MERGE INTO RANGE <unsigned integer>
+  | MOVE BOUNDARY TO <range key>
+
+<range key> ::=
+    <table name> <left paren> <literal> [ { <comma> <literal> }... ] <right paren>
 ```
 
 ## DESCRIPTION
@@ -58,6 +70,33 @@ log reaches only across an earlier restore of the range, or that an
 earlier restore undid, is refused too, as the range's history since that
 restore does not include it.
 
+The other forms hand keys between the ranges of a spanning database
+([The Cluster](../../operator/14-cluster.md#splitting-and-merging-ranges)),
+on any compute node of it. BOUND gives the range every key, a range
+never given bounds, and does nothing to one that holds every key
+already. SPLIT AT gives the range's keys from the key up to its end to
+the range named, made new by its page node, which takes the range's
+catalog first. MERGE INTO gives every key of the range to the range
+named, next to it or made new, and the range merged away is forwarded
+there and never given keys again. MOVE BOUNDARY TO moves the range's
+upper boundary to a key past its least, else its lower boundary, the
+keys between handed from one of the two ranges at that boundary to the
+other. A range key is the key of the table's row whose primary key's
+first columns hold the literals, cast to their types, the rest least,
+and the table is found in the catalog of the node the statement runs
+on.
+
+Each hand-off runs at the writer of the range giving keys. It copies
+their rows while both ranges serve, reads what changed meanwhile from
+its log, and then, both ranges' bounds locks closed, sends the last
+changes and commits the move over both ranges, so a key is served by
+one range at every moment. A transaction of either range waits to begin
+while its lock is closed, and a step another range sends there is
+refused with SQLSTATE 40001. A hand-off cut short by a failure is ended
+by the next one its range runs. Each form is the GET DIAGNOSTICS
+command of its own, ALTER RANGE BOUND, ALTER RANGE SPLIT, ALTER RANGE
+MERGE and ALTER RANGE MOVE BOUNDARY.
+
 ## RULES
 
 1. The session has no transaction open.
@@ -70,6 +109,14 @@ restore does not include it.
 6. No restore of the range undid the point or lies between it and the
    checkpoint it is reached from.
 7. A timestamp string writes a timestamp.
+8. A hand-off's database spans ranges, and its ranges' writers can be
+   reached.
+9. BOUND names a range never given bounds, or one holding every key.
+10. The range giving keys serves its own and hands none off, and the
+    range taking them is made new, or serves and is next to the keys.
+11. A split's key is one the range holds past its least, and a range
+    key's table spans ranges and has at most as many literals as its
+    primary key has columns.
 
 ## PRIVILEGES
 
@@ -80,10 +127,11 @@ The database's owner's, or a user's granted the role OPERATOR
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 0A000 | -900 | The database is no cluster's range |
+| 0A000 | -900 | The database is no cluster's range, spans no ranges, or a hand-off breaks rule 9, 10 or 11 |
 | 08006 | -919 | A later statement of a session the restore ended |
 | 22007 | -301 | The timestamp string writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
+| 40001 | -911 | A range's bounds lock was held past LOCKS.TIMEOUT_MS, so the hand-off is to be run again |
 | 40003 | -919 | The page node's answer was lost, so whether the range was restored is not known until the compute node writes it again |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
 | TB910 | -910 | The number is not the range the compute node writes, or the page node refused the restore |
@@ -102,6 +150,7 @@ INSERT INTO ORDERS VALUES (1);
 ALTER RANGE 1 RESTORE AS OF POSITION 40;
 COMMIT;
 ALTER RANGE 1 RESTORE AS OF POSITION 40;
+ALTER RANGE 1 SPLIT AT ORDERS (100) INTO RANGE 2;
 ```
 
 ```
@@ -110,12 +159,19 @@ OK
 turborel: SQLCODE -917 (SQLSTATE 25000): ALTER RANGE runs outside a transaction: commit or roll back first
 OK
 turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is restored on the compute node of a cluster's range, and this database is none (at character 12)
+turborel: SQLCODE -900 (SQLSTATE 0A000): the database spans no ranges (at character 12)
 ```
+
+The hand-offs of a cluster's ranges, run by `turborel range`, are in
+[The Cluster](../../operator/14-cluster.md#splitting-and-merging-ranges).
 
 ## STANDARD
 
 An extension: neither SQL-86, SQL-92 nor SQL:2023 has a statement that
-restores a database or a part of one. The sessions it ends are refused
+restores a database or a part of one, or that moves rows between the
+parts of a database. A hand-off copies, reads its log on and cuts over
+as the migration of Albatross does (Das, Nishimura, Agrawal and El
+Abbadi, VLDB 2011). The sessions it ends are refused
 as after a lost connection, whose transaction is rolled back [ISO/IEC
 9075-2:2023 §4.43.5], and a lost answer is SQLSTATE 40003, statement
 completion unknown [ISO/IEC 9075-2:2023 §4.44].

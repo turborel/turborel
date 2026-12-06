@@ -89,6 +89,7 @@ own statements have negative codes.
 | EXPLAIN | -14 |
 | OPEN DATABASE, CLOSE DATABASE | -41, -42 |
 | COMMENT | -45 |
+| ALTER RANGE, ALTER RANGE BOUND, ALTER RANGE SPLIT, ALTER RANGE MERGE, ALTER RANGE MOVE BOUNDARY | -46, -47, -48, -49, -50 |
 
 The condition information items, of condition 1:
 

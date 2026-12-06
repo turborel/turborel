@@ -580,33 +580,24 @@ in place are taken again when `turboreld` is sent SIGHUP
 
 ## Ranges
 
-`turborel range COMMAND` moves the keys of a cluster's ranges between
-them, with the calls of the ranges client
-([Library Connections](04-library-connections.md)). The connection
-options name any node of the cluster, and each range is reached at the
-node that writes it, over TLS and proved by the password or certificate
-given, as any session is, each node verified for its own host.
-`--schema NAME` names the schema of the ranges'
-tables, RANGES unless given. *(extension)*
+`turborel range COMMAND` hands the keys of a spanning database's ranges
+between them, running the statement ALTER RANGE of its kind
+([ALTER RANGE](../sql/statements/alter-range.md)) in a session the
+connection options open at any compute node of the database, as the
+database's owner or a holder of OPERATOR. *(extension)*
 
 | Command | Does |
 |---|---|
-| `bounds RANGE...` | the bounds each range keeps, its state, its lowest key, the key past its last and the ranges next to it |
-| `bound RANGE` | gives the range, keeping no bounds, every key |
-| `split SOURCE KEY TARGET` | moves the keys SOURCE holds from KEY up to TARGET, which holds nothing |
-| `merge LEFT RIGHT` | moves every key RIGHT holds to LEFT, the range next below it |
+| `bound RANGE` | gives the range, never given bounds, every key |
+| `split RANGE TARGET TABLE VALUE...` | gives the keys of RANGE from the key of TABLE's row whose primary key holds the values up to TARGET, a range made new |
+| `merge RANGE TARGET` | gives every key of RANGE to TARGET, the range next to it or one made new |
+| `move RANGE TABLE VALUE...` | moves the boundary of RANGE nearer that key to it |
 
-After a move, the bounds of the ranges it moved keys between are
-written, one line each. A split or a merge cut off is finished by
-running it again.
-
-A move copies rows in batches of `--batch-bytes N` bytes, 262144 unless
-given, from 1 to 4194304, a quarter of the longest message a server
-takes by default. A larger batch moves the keys in fewer statements, and
-a smaller one holds back steps on the keys being moved for less time.
-A step held back by another, as a transaction that read the bounds a
-move changes, is tried again after waits that double from a millisecond,
-for as long as `--connect-timeout` says, or 30 seconds.
+Each VALUE is an SQL literal of the primary key's columns in order, as
+`100` or `'m'`. Once the statement succeeds the command says what it
+did. A hand-off refused while a range's bounds lock was held past
+LOCKS.TIMEOUT_MS fails with SQLCODE -911 and is run again by running
+the command again.
 [Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)
 shows a run.
 

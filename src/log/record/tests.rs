@@ -3,7 +3,7 @@
 
 use super::kinds::{COMMIT, USER};
 use super::*;
-use crate::bytes::Reader;
+use crate::bytes::{Put, Reader};
 use crate::db::{RoleMade, UserLimits, UserMade};
 use crate::error::Code;
 use crate::value::datetime::Now;

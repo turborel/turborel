@@ -47,6 +47,7 @@ mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
+mod handed;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;

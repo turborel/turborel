@@ -366,6 +366,7 @@ mod tests {
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
             global: 13,
             decided: vec![(vec![0, 1, 9], 12, vec![2, 3]), (Vec::new(), 0, Vec::new())],
+            bounds: (!clean).then(|| crate::span::Bounds::serving(2, crate::span::Interval::every(), (1, 3))),
         }
     }
 
@@ -374,8 +375,9 @@ mod tests {
     /// stream, highest id and highest commit timestamp apart, last
     /// commit's wall time, covered timestamp and the abort records past
     /// it, the highest commit timestamp a version may carry, definitions,
-    /// locators, the greatest global timestamp and the decisions kept
-    /// (D3777) read back as written.
+    /// locators, the greatest global timestamp, the decisions kept
+    /// (D3777) and a range's bounds, or none (D4190), read back as
+    /// written.
     #[test]
     fn an_image_reads_back_as_written() {
         let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
@@ -389,6 +391,9 @@ mod tests {
         assert_eq!((read.global, read.decided), (13, image(true).decided));
         assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
+        assert_eq!(read.bounds, None);
+        let bounded = Image::decode(&image(false).encode().unwrap(), &TypeRegistry::default()).unwrap();
+        assert_eq!(bounded.bounds, image(false).bounds);
     }
 
     /// The sections at an image's end, sign-ins, default roles, future
