@@ -1577,6 +1577,7 @@ as the core of its verification approach (§8).
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 | D3961 | A commit's wait for its own sync ends taking no worker's permit again, and the permit is taken by the session's next call of the request, so a request that ends with its commit queues for the workers once |
+| D3962 | The workers' permits are shared out over the processors, so a thread bound to one takes a permit under its processor's share and one given back wakes a waiter bound there first, and the system is asked which processor a thread runs on in `turborel-cpu` alone |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
@@ -47683,6 +47684,74 @@ leaves the permit owed, the next call takes it, a sync's wait still
 takes it again, and a request that ends owing it holds none after
 (`server/src/limit/waits.rs`).
 
+#### D3962. The workers' permits are shared out over the processors, so a thread bound to one takes a permit under its processor's share and one given back wakes a waiter bound there first, and the system is asked which processor a thread runs on in `turborel-cpu` alone
+
+SERVER.WORKERS bounds the statements that run at once over the whole
+server (D42). Where an operator binds the server's threads to
+processors, each to one, as a machine set apart for the server is often
+run, that count is not work-conserving. A request whose thread is bound
+to an idle processor can wait for a permit that threads bound to
+another processor hold, while those wait in turn for that one processor.
+Then processors idle while requests that could run on them wait, and
+others queue more threads than they run. Measured with the threads
+spread evenly over the processors, every processor idled part of the
+time under load, though requests always waited for a worker.
+
+Lozi et al., "The Linux Scheduler: a Decade of Wasted Cores", EuroSys
+2016, state the invariant kept here, that no processor sits idle while a
+thread that could run on it waits. Qin et al., "Arachne: Core-Aware
+Thread Management", OSDI 2018, make every decision about threads in
+terms of the cores they run on. Schroeder et al., "How to Determine a
+Good Multi-Programming Level for External Scheduling", ICDE 2006, bound
+the work in flight from outside the engine only as far as every
+resource stays busy.
+
+So the workers' limit is shared out over the processors the process may
+use, the limit over their number rounded up (`server/src/limit/
+cores.rs`). A thread bound to one processor alone takes a permit only
+while fewer than its processor's share are held by threads bound there,
+and fewer than the limit in all. One given back by a thread bound to a
+processor wakes a waiter bound to it if one waits, and else any waiter,
+as before. A waiter bound to a processor waits for either. So each
+processor runs as many statements as its share whatever the order its
+requests came in, and a permit it gives back goes to the requests that
+can use it. A thread free to move is held to the count of all alone,
+as the system moves it where a processor is free, and a share would
+only hold it back. No setting chooses this. Unbound, the server admits
+as before.
+
+Whether a thread is bound is read from its affinity through the
+standard library, at most once a second for each thread, so a thread
+bound after it started is soon seen bound. Which processor it runs on is
+asked of the system each time it takes a permit. On Linux that is
+`sched_getcpu` of the C library, which glibc and musl both give, and
+which reads the vDSO where Linux offers one, so no kernel is entered.
+Where no such call exists it tells none, and every thread takes under
+the count of all. A processor numbered past those the machine has
+online is counted in all alone.
+
+The call is the one unsafe line the server needs, so it sits in a crate
+of its own, `turborel-cpu`, the third exception to R-SAFE-1 after
+`turborel-simd` (D460) and `turborel-jemalloc` (D765). Its one block is
+that call, with its SAFETY comment, and the crate has their lints. The
+crate declares the C library's function itself, so it adds no
+dependency (D3, R-SAFE-4).
+
+Alternatives considered. A spreader that moves threads between
+processors from outside lost when measured, as it cannot see who holds a
+permit. Reading the processor from `/proc/thread-self/stat` needs no
+unsafe code, but it is a file opened and parsed for every permit taken.
+More workers than processors times the share only queue more threads on
+each processor. Waking a waiter on the same processor first without a
+share keeps whatever imbalance the order of requests made.
+
+A unit test shows a thread told a processor the system has
+(`cpu/src/lib.rs`). Unit tests of the limit show a bound thread held to
+its processor's share with room left in all, threads bound elsewhere and
+to a processor unknown still let in up to the limit, and one given back
+waking a waiter on its own processor ahead of an earlier waiter bound
+elsewhere (`server/src/limit.rs`).
+
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
 A node of a cluster that does not write a range sends a connection
@@ -47871,7 +47940,7 @@ file under a target's directory is a module of that target.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-SAFE-1 | No code is `unsafe`, but in two crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
+| R-SAFE-1 | No code is `unsafe`, but in three crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. In `turborel-cpu` (D3962) each block **shall** be the one call that asks which processor the calling thread runs on and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/`, `jemalloc/` and `cpu/` |
 | R-SAFE-2 | No code uses `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
 | R-SAFE-3 | `dyn Trait` **shall** be used only where the implementation is chosen at run time, where a closure is kept, or off the hot path. The uses are these: the extension points listed atop `src/db.rs` and the traits they hand out; the storage foundation's traits (D30); an internal strategy that a statement, a type or a setting chooses; a capability an object may or may not offer (`Option<&dyn …>`); a callback through a method of a trait object, since such a method cannot be generic; a closure kept in a value or passed down a recursion; a callback off the hot path; a row stream; and a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Where the type is known at compile time on a hot path, the code **shall** be generic instead. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
 | R-SAFE-4 | Each dependency **shall** have a §1 decision covering its rationale, version, license and review. Only the crates and features D3 lists may have any (D26, D42, D46, D48, D765). | review |

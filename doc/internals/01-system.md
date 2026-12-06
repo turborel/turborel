@@ -49,6 +49,7 @@ turborel-replication      turborel-plugin (the SDK)
 beside the core   turborel-lz4, turborel-aes    encodings, as plug-ins
                   turborel-simd                 kernels on vector instructions
                   turborel-jemalloc             the server program's allocator
+                  turborel-cpu                  the processor a thread runs on
 the build         turborel-icon                 the programs' icons, linked on Windows
 tools             xtask, turborel-test-support
 ```

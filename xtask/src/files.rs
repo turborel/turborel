@@ -30,6 +30,8 @@ pub const SIMD_DIR: &str = "simd/src";
 /// The jemalloc allocator's Rust sources, beside its vendored C (RULES.md
 /// D765).
 pub const JEMALLOC_DIR: &str = "jemalloc/src";
+/// The source of the processor a thread runs on (RULES.md D3962).
+pub const CPU_DIR: &str = "cpu/src";
 /// The programs' icons, which their build scripts link into them on
 /// Windows (RULES.md D1601).
 pub const ICON_DIR: &str = "icon/src";
@@ -56,6 +58,7 @@ pub const SOURCE_DIRS: &[&str] = &[
     SIMD_DIR,
     "simd/examples",
     JEMALLOC_DIR,
+    CPU_DIR,
     ICON_DIR,
     "support/src",
     "xtask/src",

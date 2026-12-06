@@ -1,0 +1,51 @@
+[package]
+name = "turborel-cpu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The processor a thread of turborel's server runs on, asked of the system."
+license = "BSD-2-Clause-Patent"
+repository = "https://github.com/turborel/turborel"
+readme = "../README.md"
+keywords = ["cpu", "scheduling", "database", "turborel"]
+categories = ["os", "database"]
+
+# The workspace's lints (RULES.md §3), but for `unsafe`: this crate is the
+# one place the system is asked which processor a thread runs on (RULES.md
+# D3962), its one unsafe block that call alone, with its SAFETY comment.
+[lints.rust]
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+doc_markdown = "allow"
+unnested_or_patterns = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+indexing_slicing = "warn"
+exit = "warn"
+arithmetic_side_effects = "warn"
+as_conversions = "warn"
+integer_division = "warn"
+default_numeric_fallback = "warn"
+wildcard_enum_match_arm = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+shadow_unrelated = "warn"
+mem_forget = "warn"
+mod_module_files = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "warn"

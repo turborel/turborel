@@ -81,7 +81,7 @@ impl Served {
         authenticators: Vec<Arc<dyn Authenticator>>,
         (shown, logins): (Arc<Shown>, Arc<Logins>),
     ) -> Arc<Served> {
-        Arc::new(Served { db, name: None, authenticators, workers: Arc::default(), shown, logins, closing: AtomicBool::new(false) })
+        Arc::new(Served { db, name: None, authenticators, workers: Arc::new(Limit::per_processor()), shown, logins, closing: AtomicBool::new(false) })
     }
 
     /// `opened`, served as the database `name` (`serving`).
@@ -95,7 +95,7 @@ impl Served {
             db: opened.database,
             name: Some(name.to_owned()),
             authenticators: opened.authenticators,
-            workers: Arc::default(),
+            workers: Arc::new(Limit::per_processor()),
             shown,
             logins: Arc::default(),
             closing: AtomicBool::new(false),

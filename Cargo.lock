@@ -757,6 +757,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "turborel-cpu"
+version = "0.1.0"
+
+[[package]]
 name = "turborel-icon"
 version = "0.1.0"
 
@@ -807,6 +811,7 @@ dependencies = [
  "tokio-rustls",
  "turborel",
  "turborel-client",
+ "turborel-cpu",
  "turborel-protocol",
  "turborel-replication",
  "turborel-simd",

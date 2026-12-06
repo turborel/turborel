@@ -40,6 +40,7 @@ turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "s
 turborel-test-support = { path = "../support", features = ["tls", "replication"] }
 # The OLTP example runs on the kernels turboreld registers.
 turborel-simd = { path = "../simd" }
+turborel-cpu = { path = "../cpu" }
 
 [lints]
 workspace = true

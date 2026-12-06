@@ -16,6 +16,9 @@
 //! The ones waiting are counted, alone on their cache line. So a worker
 //! that would give its permit up only to take it again at once keeps it
 //! while none waits (`Permit::lend`, RULES.md D815).
+//!
+//! The workers' limit is shared out over the processors too, for threads
+//! bound to one alone (`limit/cores.rs`, RULES.md D3962).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,6 +31,7 @@ use turborel::db::Database;
 use crate::settings::{WORKERS, count};
 use crate::shown::{Counted, Shown};
 
+mod cores;
 mod waits;
 
 pub(crate) use waits::Waits;
@@ -35,10 +39,19 @@ pub(crate) use waits::Waits;
 /// What is held, and who waits.
 #[derive(Default)]
 pub(crate) struct Limit {
-    held: Mutex<usize>,
+    held: Mutex<Counts>,
     freed: Notify,
     /// How many wait for one (`take`).
     waiting: Alone,
+    /// The limit shared over the processors, if it is (`limit/cores.rs`).
+    cores: Option<cores::Cores>,
+}
+
+/// How many are held, in all and by threads bound to each processor.
+#[derive(Default)]
+struct Counts {
+    all: usize,
+    on: Vec<usize>,
 }
 
 /// A count alone on its cache lines, so the workers reading it never take
@@ -65,40 +78,87 @@ impl Drop for Waiting<'_> {
     }
 }
 
-/// One held, given back when dropped.
-pub(crate) struct Held(Arc<Limit>);
+/// One held, given back when dropped, and the processor it is counted on.
+pub(crate) struct Held(Arc<Limit>, Option<usize>);
 
 impl Limit {
+    /// A limit shared over the processors, for threads bound to one
+    /// (RULES.md D3962).
+    pub(crate) fn per_processor() -> Limit {
+        Limit { cores: Some(cores::Cores::of_machine()), ..Limit::default() }
+    }
+
     /// One, if fewer than `limit` are held.
     pub(crate) fn try_take(self: &Arc<Self>, limit: usize) -> Option<Held> {
+        self.try_take_on(limit, None)
+    }
+
+    /// One, if fewer than `limit` are held, and, for a thread bound to
+    /// processor `cpu`, fewer than its share by threads bound there.
+    fn try_take_on(self: &Arc<Self>, limit: usize, cpu: Option<usize>) -> Option<Held> {
+        let cores = self.cores.as_ref();
+        let cpu = cores.and_then(|c| c.known(cpu));
         // Nothing panics while it is locked, so a poisoned lock is whole.
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if *held >= limit {
+        if held.all >= limit {
             return None;
         }
-        *held = held.saturating_add(1);
-        let room = *held < limit;
+        if let (Some(cpu), Some(cores)) = (cpu, cores) {
+            if held.on.len() <= cpu {
+                held.on.resize(cpu.saturating_add(1), 0);
+            }
+            let on = held.on.get_mut(cpu)?;
+            if *on >= cores.share(limit) {
+                return None;
+            }
+            *on = on.saturating_add(1);
+        }
+        held.all = held.all.saturating_add(1);
+        let room = held.all < limit;
         drop(held);
         if room {
             self.freed.notify_one();
         }
-        Some(Held(Arc::clone(self)))
+        Some(Held(Arc::clone(self), cpu))
     }
 
     /// One, once fewer than `limit()` are held. The limit is read each time
     /// one is given back.
     pub(crate) async fn take(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
+        self.take_on(limit, || None).await
+    }
+
+    /// `take`, for a thread bound to processor `cpu()`, if any, under its
+    /// share too. It waits for one given back there as well as anywhere.
+    async fn take_on(self: &Arc<Self>, limit: impl Fn() -> usize, cpu: impl Fn() -> Option<usize>) -> Held {
         let _waiting = Waiting::of(&self.waiting.0);
         loop {
+            let cpu = self.cores.as_ref().and_then(|c| c.known(cpu()));
+            let here = cpu.and_then(|c| self.cores.as_ref()?.waiter(c));
             // Waiting begins before the count is read, so one given back
             // between the two is not missed.
             let freed = self.freed.notified();
             tokio::pin!(freed);
             freed.as_mut().enable();
-            if let Some(held) = self.try_take(limit()) {
+            let (wake, _counted) = here.unzip();
+            let there = wake.map(Notify::notified);
+            tokio::pin!(there);
+            if let Some(there) = there.as_mut().as_pin_mut() {
+                there.enable();
+            }
+            if let Some(held) = self.try_take_on(limit(), cpu) {
                 return held;
             }
-            freed.await;
+            let freed_there = async {
+                match there.as_mut().as_pin_mut() {
+                    Some(woken) => woken.await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = freed => {}
+                () = freed_there => {}
+            }
         }
     }
 
@@ -109,16 +169,25 @@ impl Limit {
 
     /// How many are held.
     pub(crate) fn held(&self) -> usize {
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner)
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).all
     }
 }
 
 impl Drop for Held {
+    /// Gives it back. A waiter bound to its processor is woken if one
+    /// waits, else any (RULES.md D3962).
     fn drop(&mut self) {
-        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
-        *held = held.saturating_sub(1);
+        let (limit, cpu) = (&self.0, self.1);
+        let mut held = limit.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.all = held.all.saturating_sub(1);
+        if let Some(on) = cpu.and_then(|c| held.on.get_mut(c)) {
+            *on = on.saturating_sub(1);
+        }
         drop(held);
-        self.0.freed.notify_one();
+        let woke = cpu.zip(limit.cores.as_ref()).is_some_and(|(c, cores)| cores.wake(c));
+        if !woke {
+            limit.freed.notify_one();
+        }
     }
 }
 
@@ -189,10 +258,13 @@ impl Permit {
             return;
         }
         let most = || count(&self.db, WORKERS);
-        let held = self.workers.try_take(most()).unwrap_or_else(|| {
+        // [EXTENSION] RULES.md D3962. Under its processor's share too, if
+        // its thread is bound to one. The future runs on this thread, so
+        // the processor read as it waits is this thread's.
+        let held = self.workers.try_take_on(most(), cores::bound_here()).unwrap_or_else(|| {
             let _waiting = Counted::of(&self.shown, |s| &s.waiting);
             let began = Instant::now();
-            let held = handle.block_on(self.workers.take(most));
+            let held = handle.block_on(self.workers.take_on(most, cores::bound_here));
             self.waited = began.elapsed();
             held
         });
@@ -301,5 +373,60 @@ mod tests {
             drop(taken);
         });
         assert_eq!(workers.held(), 0);
+    }
+
+    /// A limit of `limit` shared over two processors, numbered 0 and 1.
+    fn over_two(limit: usize) -> (Arc<Limit>, usize) {
+        (Arc::new(Limit { cores: Some(cores::Cores::new(2, 2)), ..Limit::default() }), limit)
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3962. A thread bound to a processor
+    /// takes one only under that processor's share, the limit over the two
+    /// rounded up, though fewer than the limit are held in all. One bound
+    /// to the other processor, or to none, takes one still, up to the
+    /// limit. A processor the limit does not know is counted in all alone.
+    #[test]
+    fn a_bound_thread_takes_under_its_processors_share() {
+        let (limit, most) = over_two(5);
+        let first = [limit.try_take_on(most, Some(0)), limit.try_take_on(most, Some(0)), limit.try_take_on(most, Some(0))];
+        assert!(first.iter().all(Option::is_some), "three, a share of five over two rounded up");
+        assert!(limit.try_take_on(most, Some(0)).is_none(), "its share held, with room in all");
+        let other = (limit.try_take_on(most, Some(1)), limit.try_take_on(most, Some(7)));
+        assert!(other.0.is_some() && other.1.is_some(), "the other processor's, and one unknown");
+        assert!(limit.try_take_on(most, Some(1)).is_none(), "the limit held in all");
+        drop(first);
+        assert_eq!(limit.held(), 2);
+        assert!(limit.try_take_on(most, Some(0)).is_some());
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3962. One given back by a thread
+    /// bound to a processor wakes a waiter bound there, though a waiter
+    /// bound elsewhere came first. That one is let in by one given back on
+    /// its own processor. MC/DC of a waiter there against none.
+    #[test]
+    fn one_given_back_wakes_its_processors_waiter_first() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (limit, most) = over_two(3);
+        let held = [limit.try_take_on(most, Some(0)), limit.try_take_on(most, Some(0)), limit.try_take_on(most, Some(1))];
+        let wait = |cpu: usize| {
+            let limit = Arc::clone(&limit);
+            async move { limit.take_on(move || most, move || Some(cpu)).await }
+        };
+        runtime.block_on(async {
+            let elsewhere = tokio::spawn(wait(1));
+            tokio::task::yield_now().await;
+            let there = tokio::spawn(wait(0));
+            tokio::task::yield_now().await;
+            let [zero, _, one] = held;
+            drop(zero);
+            for _ in 0_u8..4 {
+                tokio::task::yield_now().await;
+            }
+            assert!(there.is_finished(), "its processor's waiter woken");
+            assert!(!elsewhere.is_finished(), "the first waiter, bound elsewhere, still waits");
+            drop(one);
+            let taken = elsewhere.await.unwrap();
+            assert_eq!(taken.1, Some(1), "let in on its own processor");
+        });
     }
 }
