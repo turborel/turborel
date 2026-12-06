@@ -228,17 +228,18 @@ fn made_patterns_matched_as_steps_find_what_the_matcher_of_threads_does() {
 fn literals_and_optional_groups_are_walked_as_the_matcher_of_threads_takes_them() {
     let alphabet = b"abcdefghijkl";
     for len in 1..=alphabet.len() {
-        let literal = super::Literal::of(alphabet.get(..len).unwrap().to_vec());
+        let octets: Vec<u8> = alphabet.iter().copied().take(len).collect();
+        let literal = super::Literal::of(octets.clone());
         for pad in [0_usize, 3, 8] {
-            let mut text = alphabet.get(..len).unwrap().to_vec();
+            let mut text = octets.clone();
             text.extend(std::iter::repeat_n(b'z', pad));
             assert_eq!(super::taken(&literal, &text, 0), Some(len), "{len} octets, {pad} past");
             for wrong in 0..len {
-                let mut changed = text.clone();
-                *changed.get_mut(wrong).unwrap() = b'Z';
+                let changed: Vec<u8> = text.iter().enumerate().map(|(n, &octet)| if n == wrong { b'Z' } else { octet }).collect();
                 assert_eq!(super::taken(&literal, &changed, 0), None, "{len} octets, {pad} past, {wrong} changed");
             }
-            assert_eq!(super::taken(&literal, text.get(..len.saturating_sub(1)).unwrap(), 0), None, "{len} octets cut short");
+            let short: Vec<u8> = octets.iter().copied().take(len.saturating_sub(1)).collect();
+            assert_eq!(super::taken(&literal, &short, 0), None, "{len} octets cut short");
         }
     }
     for (pattern, text) in [("^(a)?a$", "a"), ("^(a)?a$", "aa"), ("^(a)?(a)?a$", "a"), ("^(a)?(a)?a$", "aa"), ("^(a)?(b)?ab$", "ab")] {
