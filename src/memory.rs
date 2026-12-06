@@ -92,8 +92,8 @@ pub struct MemoryBudget {
     held: [Shard; SHARDS],
     /// The number of the next reservation.
     next: AtomicU64,
-    /// The connections of a server counted in, whose floors and least
-    /// copies the pool is held beside (RULES.md D3910).
+    /// The connections of a server counted in, whose floors the pool is
+    /// held beside (RULES.md D3910).
     pub(crate) connections: AtomicUsize,
     /// The copies of pages each of those connections' threads may keep.
     pub(crate) copies: AtomicUsize,
@@ -129,7 +129,7 @@ impl MemoryBudget {
     }
 
     /// \[DESIGN\] The bytes its reservations listed as `what` hold, as the
-    /// connections' charges (RULES.md D3910).
+    /// connections' floors (RULES.md D3910).
     pub fn reserved_for(&self, what: &str) -> usize {
         let mut bytes = 0_usize;
         for shard in &self.held {

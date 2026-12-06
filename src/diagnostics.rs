@@ -391,12 +391,13 @@ pub enum Event {
         limit: u64,
     },
     /// \[DESIGN\] Logins refused as the budget of the database they log in
-    /// to cannot hold their connections' charges (RULES.md D3910). Told at
+    /// to cannot hold their connections' floors, once the copies and the
+    /// pool gave way (RULES.md D3910). Told at
     /// most once a minute.
     ConnectionsOverMemory {
         /// The logins refused since the last told, this one among them.
         refused: u64,
-        /// The bytes the connections' charges hold of the budget.
+        /// The bytes the connections' floors and copies hold of the budget.
         charged: u64,
         /// The budget's limit.
         budget: u64,

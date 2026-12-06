@@ -43,7 +43,7 @@ use crate::value::{Decimal, Value};
 impl State {
     /// MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES as
     /// held to the limit followed (`memory::applied`).
-    /// The pool is held beside the connections' charges too (RULES.md
+    /// The pool is held beside the connections' floors too (RULES.md
     /// D3910).
     pub(crate) fn memory_sizes(&self) -> Sizes {
         let bytes = |key| settings::pool_bytes(self.settings.get(key));
@@ -62,8 +62,8 @@ impl State {
         (pool_beside(limit, held.budget, held.pool, self.connections_counted()), held.cache)
     }
 
-    /// The connections of a server counted in, whose floors and least
-    /// copies the pool is held beside (RULES.md D3910).
+    /// The connections of a server counted in, whose floors the pool is
+    /// held beside (RULES.md D3910).
     fn connections_counted(&self) -> usize {
         self.memory.connections()
     }

@@ -34,9 +34,9 @@ pub const CONNECTIONS_MEMORY: [Mutation; 8] = [
     Mutation {
         name: "connection-copies-unsized",
         package: Package::Core,
-        breaks: "the copies each connection's thread may keep are what the budget leaves beside a room (RULES.md D3910)",
+        breaks: "the copies each connection's thread may keep are what is free of the half the work grants do not share (RULES.md D3910)",
         file: CONNECTIONS,
-        original: "        let mut copies = copies_of(free, limit.checked_div(ROOM_PART).unwrap_or(0), held.0);\n",
+        original: "        let mut copies = copies_of(free, grants, held.0);\n",
         replacement: "        let mut copies = copies_of(usize::MAX, 0, held.0);\n",
         integration: &[MANY],
         unit: &[ADMITTED],

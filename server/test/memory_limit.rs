@@ -99,7 +99,7 @@ fn many_connections_shrink_the_copies_and_are_admitted() {
 /// of 96 MiB, the copies each thread may keep shrink as connections log
 /// in, the pool keeping its quarter of the limit. Past what the copies
 /// give back, the pool gives way to the connections' floors, down to a
-/// sixteenth of the budget. A login whose floor does not fit even then is
+/// work area's sixteenth of the budget. A login whose floor does not fit even then is
 /// refused (SQLSTATE 08004), never taken, counted, shown and told. As
 /// connections end, the copies and the pool grow back, and another logs
 /// in.

@@ -237,7 +237,8 @@ impl Services {
     }
 
     /// \[DESIGN\] One more login refused as the budget of `db`, the
-    /// database it logs in to, cannot hold its connection's charge, counted
+    /// database it logs in to, cannot hold its connection's floor once the
+    /// copies and the pool gave way, counted
     /// and told at most once a minute (RULES.md D3910).
     pub fn over_memory(&self, db: &Database) {
         self.served().shown.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
