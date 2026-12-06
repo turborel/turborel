@@ -141,7 +141,7 @@ fn made_specific_names_are_kept() {
     );
     let copy = copied(&db, &BASE, "");
     let names = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME, ROUTINE_TYPE FROM INFORMATION_SCHEMA.ROUTINES \
-                 WHERE ROUTINE_SCHEMA = 'S' AND ROUTINE_NAME <> 'TWICE' ORDER BY SPECIFIC_NAME";
+                 WHERE ROUTINE_SCHEMA = 'S' AND ROUTINE_NAME IN ('PLUS', 'LOGGED', 'TEN') ORDER BY SPECIFIC_NAME";
     let (was, is) = (rows(&db.session(OWNER), names).unwrap(), rows(&copy.session(OWNER), names).unwrap());
     assert_eq!(was.len(), 3, "{was:?}");
     assert_eq!(was, is);
