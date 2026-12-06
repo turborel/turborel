@@ -71,12 +71,12 @@ pub const PAGE_COPIES: [Mutation; 8] = [
     Mutation {
         name: "page-copies-uncapped",
         package: Package::Core,
-        breaks: "a pool keeps copies past a sixteenth of its frames, and charges the budget for them",
+        breaks: "a pool keeps copies past a sixteenth of its frames, more than its budget holds for them",
         file: COPIES,
         original: "|n: usize| (n < self.most).then(|| n.saturating_add(1))",
         replacement: "|n: usize| (n < usize::MAX).then(|| n.saturating_add(1))",
         integration: &[],
-        unit: &["disk::buffer::copies::tests::copies_are_charged_to_the_budget_up_to_their_most"],
+        unit: &["disk::buffer::copies::tests::copies_are_charged_to_the_budget_at_their_most"],
     },
     Mutation {
         name: "page-copies-walk-gives-up",

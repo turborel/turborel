@@ -43966,11 +43966,16 @@ one set of bytes between them.
 A pool keeps no more copies than a sixteenth of the frames it was made
 with (`FRAMES_A_COPY`), so a small pool's copies stay small beside it.
 Past that a set not full gives up its hand's way, and an empty one keeps
-nothing, the thread then holding a copy of its own as before. A pool made
-in a memory budget charges the bytes of each copy it keeps to a
-reservation of its own beside its frames', standing while the database is
-open and planned at the most its copies take (D38, D683). A thread's own
-copies beyond the pool's are not counted, as they never were.
+nothing, the thread then holding a copy of its own as before. A
+database's pool, made in a memory budget, reserves the most its copies
+take beside its frames as it stands, held whole and standing while the
+database is open (D38, D683). So no read that copies a node moves what
+the budget holds, and a statement's memory is still what it reserved
+alone. It is held even past the budget's limit, as the frames beside it
+were granted and it is at most a sixteenth of them. A pool that does
+not stand, as a statement's spill pool, reserves nothing for its copies.
+A thread's own copies beyond the pool's are not counted, as they never
+were.
 
 #### D3707. A read by key walks to its leaf through the copies, and reads in place each node below the root it keeps no current copy of
 

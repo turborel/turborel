@@ -13,9 +13,10 @@
 //! it, until each lets it go.
 //!
 //! A pool keeps at most a sixteenth as many copies as it has frames, and
-//! no more than its sets hold. A pool made in a memory budget charges the
-//! bytes of each copy it keeps to a reservation of its own, so what the
-//! copies take is counted as the frames are (RULES.md D38).
+//! no more than its sets hold. A database's pool reserves the most its
+//! copies take in its memory budget as it stands, beside its frames, so
+//! what the copies take is counted as the frames are and moves no count
+//! as a read copies a node (RULES.md D38).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -62,55 +63,49 @@ pub(super) struct Copies {
     most: usize,
     /// The copies it keeps now.
     kept: AtomicUsize,
-    /// What they are charged to, for a pool made in a memory budget.
+    /// The reservation of a pool made in a memory budget, holding the
+    /// most the copies take once the pool stands.
     charge: Mutex<Option<Reservation>>,
 }
 
 impl Copies {
-    /// The copies of a pool of `frames` frames, charged to nothing yet.
+    /// The copies of a pool of `frames` frames, charged to nothing.
     pub(super) fn of(frames: usize) -> Copies {
         let most = frames.checked_div(FRAMES_A_COPY).unwrap_or_default().min(SETS.saturating_mul(WAYS));
         Copies { sets: OnceLock::new(), most, kept: AtomicUsize::new(0), charge: Mutex::new(None) }
     }
 
-    /// Charges the copies from now on to `reservation`, which holds the
-    /// bytes of those kept already.
-    pub(super) fn charge_to(&self, mut reservation: Reservation, page: usize) {
-        reservation.resize_anyway(self.kept.load(Ordering::Acquire).saturating_mul(page));
+    /// Charges the copies to `reservation`, of the pool's memory budget,
+    /// once the pool stands (`Copies::stand`).
+    pub(super) fn charge_to(&self, reservation: Reservation) {
         *lock_builtin(&self.charge) = Some(reservation);
     }
 
-    /// The most bytes the copies take, for a reservation planned at that
-    /// (`Reservation::stand_up_to`), with pages of `page` bytes.
-    pub(super) fn most_bytes(&self, page: usize) -> usize {
-        self.most.saturating_mul(page)
-    }
-
-    /// Makes its reservation, if it has one, standing while the database
-    /// is open, planned at the most its copies take (RULES.md D683).
+    /// \[DESIGN\] Makes its reservation, if it has one, hold the most its
+    /// copies take, pages of `page` bytes, standing while the database is
+    /// open (RULES.md D3706, D683). It is held whole from the start, as
+    /// the frames' is, so no read that copies a node moves what the budget
+    /// holds. It is held even past the budget's limit, as the frames' bytes
+    /// beside it were granted already and a sixteenth of them at most is
+    /// asked here.
     pub(super) fn stand(&self, page: usize) {
         if let Some(held) = lock_builtin(&self.charge).as_mut() {
-            held.stand_up_to(self.most_bytes(page));
+            held.resize_anyway(self.most.saturating_mul(page));
+            held.stand();
         }
     }
 
-    /// Whether one more copy of `bytes` bytes may be kept. If so it is
-    /// counted, and charged to the reservation if there is one.
-    fn admit(&self, bytes: usize) -> bool {
+    /// Whether one more copy may be kept. If so it is counted.
+    fn admit(&self) -> bool {
         let next = |n: usize| (n < self.most).then(|| n.saturating_add(1));
         let mut seen = self.kept.load(Ordering::Acquire);
         loop {
             let Some(more) = next(seen) else { return false };
             match self.kept.compare_exchange_weak(seen, more, Ordering::AcqRel, Ordering::Acquire) {
-                Ok(_) => break,
+                Ok(_) => return true,
                 Err(now) => seen = now,
             }
         }
-        if let Some(held) = lock_builtin(&self.charge).as_mut() {
-            let now = held.bytes().saturating_add(bytes);
-            held.resize_anyway(now);
-        }
-        true
     }
 
     fn set(&self, hash: u64) -> Option<&Mutex<Set>> {
@@ -156,7 +151,7 @@ impl BufferPool {
         let at = if let Some(at) = placed {
             at
         } else {
-            if self.copies.admit(bytes.len()) {
+            if self.copies.admit() {
                 set.ways.push(copy);
                 return (bytes, stamp);
             }
@@ -239,31 +234,28 @@ mod tests {
         assert_eq!(pool.shared_copies(), 128, "as many as the frames allow, no more");
     }
 
-    /// Verifies: [DESIGN] RULES.md D3706, D38. A pool made in a memory
-    /// budget charges each copy it keeps to a reservation of its own, up
-    /// to the most its frames allow, a sixteenth of them, and none past.
+    /// Verifies: [DESIGN] RULES.md D3706, D38, D683. A database's pool,
+    /// made in a memory budget and standing, reserves the most its copies
+    /// take beside its frames, a sixteenth of them, from the start. Copies
+    /// kept up to that most and past it move nothing the budget holds. A
+    /// pool that does not stand reserves nothing for its copies.
     #[test]
-    fn copies_are_charged_to_the_budget_up_to_their_most() {
+    fn copies_are_charged_to_the_budget_at_their_most() {
         let budget = MemoryBudget::new(1 << 30);
-        let pool = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "pool").unwrap();
+        let alone = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "alone").unwrap();
+        assert_eq!(budget.reserved(), 64 * 4_096, "the frames alone");
+        drop(alone);
+        let pool = BufferPool::in_budget(&budget, (64 * 4_096, 4_096), "pool").unwrap().standing();
         let file = pool.add_pager(Arc::new(pager()));
         let reserved = budget.reserved();
-        // A page new to the pool holds no bytes till written, and a copy
-        // is charged the bytes it holds, so each is written with 1 KiB.
-        let ids: Vec<u64> = (0..40_u32)
-            .map(|_| {
-                let (id, mut page) = pool.new_page(file).unwrap();
-                *page = vec![1; 1_024];
-                id.0
-            })
-            .collect();
-        copy(&pool, file, ids[0]);
-        assert_eq!(budget.reserved(), reserved + 1_024, "one copy charged");
+        assert_eq!(reserved, 64 * 4_096 + 4 * 4_096, "the frames and a sixteenth of them");
+        assert_eq!(budget.standing(), reserved, "both standing");
+        let ids: Vec<u64> = (0..40_u32).map(|_| pool.new_page(file).unwrap().0.0).collect();
         for &id in &ids {
             copy(&pool, file, id);
         }
         assert_eq!(pool.shared_copies(), 4, "a sixteenth of 64 frames");
-        assert_eq!(budget.reserved(), reserved + 1_024 * 4, "charged up to the most, no more");
+        assert_eq!(budget.reserved(), reserved, "no copy moved it");
         drop(pool);
         assert_eq!(budget.reserved(), 0, "given back with the pool");
     }

@@ -746,13 +746,15 @@ SELECT RESERVED_BY, BYTES > 0 AS HELD FROM INFORMATION_SCHEMA.MEMORY_RESERVATION
 --------------------------------------------------------------+-------
  the pages of the pool in memory of the built-in engine and index methods /pages | TRUE
  the pool in memory of the built-in engine and index methods  | TRUE
-(2 rows)
+ the shared copies of the pool in memory of the built-in engine and index methods | TRUE
+(3 rows)
 ```
 
 The database here is kept in memory. It reserves the pool of its engine
-and index methods, and the pages its files hold of that pool, which grow
-as its tables do. One kept in a directory reserves the buffer pool of
-its data file.
+and index methods, the pages its files hold of that pool, which grow as
+its tables do, and the copies of hot pages the pool keeps for every
+session, at most a sixteenth of its frames. One kept in a directory
+reserves the buffer pool of its data file and its copies.
 
 CONNECTION_ATTRIBUTES and DATABASES show their rows to the database's
 owner alone, and DATABASE_COPIES to the owner and a holder of OPERATOR
