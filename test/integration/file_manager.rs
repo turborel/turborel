@@ -236,7 +236,7 @@ const CLOSED_ROWS: u32 = 3000;
 /// writes to `CLOSED_TABLES` tables of `CLOSED_ROWS` rows each, at
 /// FILES.MAX_OPEN `limit`, and how many files it holds.
 fn opens_closing(dir: &std::path::Path, limit: i128) -> (u64, usize) {
-    let measured = crate::common::measured::MeasuredFileSystem::new(os());
+    let measured = crate::common::measured::MeasuredFileSystem::new(Box::new(turborel::disk::io::OsFileSystem));
     let stats = measured.stats();
     let fs: Arc<dyn FileSystem> = Arc::new(measured);
     let db = Database::new();
