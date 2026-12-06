@@ -86,6 +86,9 @@ struct Kept {
     readers: Vec<Option<(Session, u64)>>,
     /// Databases opened again after a crash.
     opened: u64,
+    /// Of those, the databases that awaited their group's state, their
+    /// journal lost (RULES.md D3806).
+    awaited: u64,
     /// Transactions open as their database stopped serving or crashed.
     interrupted: u64,
     /// \[EXTENSION\] Whether plug-ins serve the replicas, so a driver's
@@ -132,6 +135,7 @@ impl Host for Files {
         };
         let db = Database::new();
         let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
+        self.kept().awaited += u64::from(Standby::awaits_state(&db));
         if let Some(spreading) = self.kept().spreading.clone() {
             db.set_spreader(Some(Arc::new(spreading.of(Arc::downgrade(&self.0), index)))).map_err(|e| e.to_string())?;
         }
@@ -550,6 +554,7 @@ impl Replicas {
             self.report.compared += 1;
         }
         self.report.reopened = self.runner.host.kept().opened;
+        self.report.awaited = self.runner.host.kept().awaited;
         self.report.interrupted = self.runner.host.kept().interrupted;
         self.report.node_stops = self.runner.host.kept().plugged.1;
         self.spread_told();

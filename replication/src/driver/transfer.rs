@@ -27,7 +27,10 @@
 //! (RULES.md D3622). An export whose records end before this replica's
 //! journal begins is never served, as a replica installing it could take
 //! nothing after it (RULES.md D3623). Each refusal is told, with its
-//! reason (RULES.md D3624).
+//! reason (RULES.md D3624). A replica asking again of a fresh export has
+//! the database take a checkpoint first, so a fetch refused as before its
+//! fetcher's journal is served the next time though the group writes
+//! nothing (RULES.md D3805).
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -129,7 +132,11 @@ impl Driver {
         let kept = {
             let mut core = self.core()?;
             core.watch.answering(from);
-            core.source.take()
+            let kept = core.source.take();
+            if kept.is_some() {
+                core.fetchers.insert(from);
+            }
+            kept
         };
         let served = match kept {
             Some(served) => Some(served),
@@ -176,7 +183,23 @@ impl Driver {
     /// made anew from nothing does, and a replica installing it could take
     /// nothing after it. The refusal is told once until its positions
     /// change (RULES.md D3624).
+    ///
+    /// \[DESIGN\] A replica that asked of an export served before asks
+    /// again of a fresh one as its fetch was refused, as one whose journal
+    /// begins after the export's records end refuses it, or let go. The
+    /// database then takes a checkpoint first, so the fresh export holds
+    /// what the database holds now, though no checkpoint was due, as in a
+    /// group that writes nothing (RULES.md D3805).
     fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
+        let again = {
+            let mut core = self.core()?;
+            let fetchers = std::mem::take(&mut core.fetchers);
+            core.fetchers.insert(from);
+            fetchers.contains(&from)
+        };
+        if again {
+            db.checkpoint_asked();
+        }
         let mut source = db.export()?;
         let through = records_through(&mut *source)?;
         let mut core = self.core()?;

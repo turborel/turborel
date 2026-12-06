@@ -68,7 +68,7 @@ pub(crate) fn calm_plan() -> Plan {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2]. Groups of three
+/// Verifies: [DESIGN] RULES.md D57, D3806 [VRR §4.1] [VRR §4.2]. Groups of three
 /// replicas each keep a real database driven by the crate's driver. They
 /// meet frames delayed, lost, duplicated and reordered, partitions,
 /// crashes and failing disks. Meanwhile the primary's database runs
@@ -79,8 +79,9 @@ pub(crate) fn calm_plan() -> Plan {
 /// by a primary stopped, backups promoted, and checkpoints of following
 /// databases. They are databases opened again from their files after a
 /// crash, which lost the writes not synced, and journals lost and
-/// recovered. They are state transfers, and reads served by backups, each
-/// holding its snapshot a while.
+/// recovered, a database whose journal was lost keeping its files and
+/// awaiting its group's state (RULES.md D3806). They are state transfers,
+/// and reads served by backups, each holding its snapshot a while.
 #[test]
 fn backups_hold_what_the_primary_holds() {
     let make: Make = Arc::new(make_vr);
@@ -102,6 +103,7 @@ fn backups_hold_what_the_primary_holds() {
     let (lost, transferred, read) =
         (met(|r| r.replication.journals_lost > 0), met(|r| r.replication.transfers > 0), met(|r| r.backup_reads > 0));
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
+    assert!(met(|r| r.awaited > 0) > 0, "no database awaited its group's state, its journal lost");
 }
 
 /// Verifies: [DESIGN] RULES.md D3803, D3800, D3801, D3802, D57 [VRR §4.2];

@@ -1467,6 +1467,8 @@ as the core of its verification approach (§8).
 | D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
 | D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
 | D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
+| D3805 | A replica asking again of a fresh export has the database take a checkpoint first, so a state refused as before is served the next time |
+| D3806 | A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand |
 
 ### The project
 
@@ -3647,10 +3649,10 @@ A database that follows a group refuses what it would log (SQLCODE
 (`Database::open_following`), since its log's later records may not be
 committed. It then follows at once the records its group knows committed
 (D1413). A log that lacks any record before that checkpoint's position,
-lost or cut back to where a state transfer left it, makes its files of no
-use, since the transactions open at the checkpoint cannot be undone
-without those records. The database is then made again from nothing and
-takes the group's state.
+as when it was lost, leaves its files unopenable, since the transactions
+open at the checkpoint cannot be undone without those records. The
+database then keeps its files, serves nothing, and takes the group's
+state (D3806).
 
 A deposed database is opened again in place from how it was first opened
 from its files, which it keeps from then on, whether it was created in
@@ -44010,7 +44012,7 @@ first opening opened refuses to find no catalog there whatever its log
 storage tells (`Opening::in_place`), so a driver a host gives is covered
 too. A directory may still be made anew on purpose, where its state files
 were given up. Clearing them (`clear_state_files`), as an install and a
-start whose journal no longer holds what its files need both do, first
+database awaiting its group's state given the whole log both do (D3806), first
 writes the file `remade`, synced with its directory, a kind of its own
 (`FileKind::Remade`) no export copies. The mark holds the id of the
 database whose files go, where it is known. An opening that finds the
@@ -44410,7 +44412,67 @@ replica event `serve_waits`, a warning, with `view`, `holds` and `op`,
 and the promotion is asked again once a delivery or an install brings
 its database to the log's end, if it is still that view's primary. The
 tests are the event's line of JSON (`turborel-server`'s
-`log/json/tests.rs`) and the whole kill (D3803).
+`log/json/tests.rs`), a primary promoted once a delivery gives it the
+rest (`turborel-replication`'s `test/driver.rs`) and once an install
+does (`test/installing.rs`), and the whole kill (D3803).
+
+#### D3805. A replica asking again of a fresh export has the database take a checkpoint first, so a state refused as before is served the next time
+
+A fetcher whose journal let records go refuses a state whose records end
+before its journal begins (D3802), and fetches again from the same
+member after `ROOM_WAIT_TICKS`. The member serving lets its export go
+meanwhile and takes a fresh one, but a fresh export is of the last
+checkpoint. In a group that writes nothing no checkpoint comes due, so
+the fetcher was refused the same state at every try and never caught
+up. Three designs were weighed. A new journal entry that begins the
+fetcher's log again would let it take the old state, but it changes the
+journal contract plug-ins implement. A flag in the fetch's requests
+would ask the member for a checkpoint, but every transfer, the
+plug-ins' too, would need to carry it. The driver serving knows already
+which replicas asked of its exports. It keeps them (`Core::fetchers`),
+and a replica that asked of one served before and asks of a fresh one
+has its fetch refused or let go behind it. The database then takes a
+checkpoint before the fresh export (`Standby::checkpoint_asked`, by
+default nothing), so the export holds what it holds now and the fetcher
+installs it. A checkpoint that fails is told as an event and the export
+of the last one is served. It costs a checkpoint only when a fetch
+comes again, which is rare beside the transfer it serves. The test
+serves a quiet member's state to a replica whose journal begins past
+its last checkpoint, which refuses it once and installs the next
+(`turborel-replication`'s `test/installing.rs`).
+
+#### D3806. A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand
+
+A replica's database whose journal holds less than its last checkpoint
+needs, as when `log/` was removed, cannot be recovered from its files.
+It was made anew over them as it opened, holding nothing. Its replica
+fetched the state if a member could give it, but meanwhile the node
+answered reads empty, a group of one served an empty database at once,
+and the files an operator could have restored from were gone. Now the
+opening keeps every file as it is and opens none (`Opening::awaited`),
+with the directory locked as an opened database's is. It is told as the
+event `log_lost`, an error, with where the log ends and what the
+checkpoint needs. The database holds the log through 0 and is held
+awaiting (`Held::Awaiting`), so it refuses reads and changes with
+SQLCODE -917, and its promotion is refused. Its driver asks
+`Standby::awaits_state` and waits to serve, told as `serve_waits`
+(D3804), though the log it took over is empty. Its replica fetches the
+state as for a database holding nothing (D57), and the install replaces
+its files whole, as a new member's. A member recovering from a primary
+whose log let nothing go is given the whole log instead, from its first
+record. The database is then made anew in its directory, the files
+given up and the directory marked made again first (D3620), and takes
+the log. Opened again in place meanwhile, it awaits still. If no member
+holds the state, the node stays so, serving nothing, its files kept, and
+the operator restores them from a backup or removes the directory so it
+joins as a new member. The simulator's lost journals keep the
+databases' files and count those that awaited the state, which its
+plan of databases must meet. The tests open a database whose journal
+was lost over its files, kept with its catalog unchanged and a read
+refused, then install the state, make one primary that waits and never
+serves, and give one the whole log (`turborel-replication`'s
+`test/installing.rs`), and write the event's line of JSON
+(`turborel-server`'s `log/json/tests.rs`).
 
 ## 2. Project layout
 

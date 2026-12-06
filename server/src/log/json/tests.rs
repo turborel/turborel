@@ -191,6 +191,17 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D3806. A replica's database whose log
+/// was lost is a line of JSON, an error naming where the log ends and what
+/// its last checkpoint needs.
+#[test]
+fn a_log_lost_is_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::LogLost { ends: 3, needs: 40 }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"error","event":"log_lost","ends":3,"needs":40}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D3804. A primary waiting to serve is
 /// a replica's line of JSON, a warning naming the view, where its
 /// database holds the log and where the log it took over ends.

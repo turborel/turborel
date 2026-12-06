@@ -113,11 +113,10 @@ the members answer it, the primary among them, and fetches the
 primary's database if its own is behind.
 
 A node whose `log/` directory is lost while its database's files remain
-starts over from nothing, as the files cannot be recovered without the
-log. It fetches the primary's database, and nothing need be copied by
-hand. The same holds for a node whose log does not reach back to its
-database's last checkpoint, as a crash just after it fetched a database
-can leave it. A node started over an empty directory without `--owner`
+cannot recover them without the log. It keeps them as they are, serves
+nothing, and fetches the primary's database, and nothing need be copied
+by hand ([The log kept](#the-log-kept)). The same holds for a node whose
+log does not reach back to its database's last checkpoint. A node started over an empty directory without `--owner`
 waits in the same way, since it cannot tell a new group from one that
 holds a log elsewhere. It is a new member, or one whose directory was
 lost, and takes the group's state.
@@ -980,10 +979,18 @@ file named `remade` in its directory. As it starts again, or as its
 replica starts again in place, it makes its database anew there,
 holding nothing, and fetches the state again.
 
-A node never makes its database anew over its log otherwise, but where
+A node never makes its database anew over its files otherwise. Where
 its log was lost and holds less than the last checkpoint of its files
-needs, as when `log/` was removed by hand. Its files are then of no use,
-and it makes its database anew and fetches the state. A
+needs, as when `log/` was removed by hand, its files cannot be opened.
+It keeps them as they are, opens none of them, and tells a `log_lost`
+event, an error, with where its log ends and what the checkpoint needs.
+It then serves nothing, not even reads, and fetches the group's state,
+which it installs whole as a new member does. Given the group's whole
+log from its first record instead, it makes its database anew then and
+takes the log. If no member holds the state, as when every member lost
+its log or the group has one member, the node waits so and never serves
+an empty database. Its files are then restored from a backup, or its
+directory removed so it joins again as a new member does. A
 directory that holds the log in `log/` but no `catalog.0` or
 `catalog.1`, as when they were removed by hand, is refused with SQLCODE
 -910, as the node starts and as its database is opened again in place,
@@ -1001,7 +1008,10 @@ asked, which tells where its state's records end and where its log
 begins, once until they change. It begins `not whole` on the node
 fetching, which tells what it found, or `before`, which tells where the
 state's records end and where its log begins. Either way the node
-fetches again after forty ticks.
+fetches again after forty ticks. A node asked again by the same member
+for a fresh transfer takes a checkpoint first, so a node refused as
+`before` is served the next time, even in a group that writes nothing
+and takes no checkpoint of its own.
 
 ## Seeding a new member
 

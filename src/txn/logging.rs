@@ -61,6 +61,10 @@ pub(crate) enum Held {
     /// reconfiguration (RULES.md D57). It serves nothing, not even reads,
     /// until the operator stops it.
     Retired,
+    /// \[DESIGN\] Its replica's log was lost, so none of its files are
+    /// opened, and it serves nothing, not even reads, until it takes its
+    /// group's state or whole log (RULES.md D3806).
+    Awaiting,
 }
 
 impl Held {
@@ -74,11 +78,14 @@ impl Held {
             Held::Following => "the database follows a log another replica writes, so it takes changes only once it is promoted",
             Held::Deposed => "the database was deposed as primary, so it takes no change until it is opened again",
             Held::Retired => "the database's replica was removed from its group, so it serves nothing until the server is stopped",
+            Held::Awaiting => {
+                "the database's log was lost, so its files are kept and it serves nothing until it takes its group's state (RULES.md D3806)"
+            }
         };
         let refused = SqlError::new(Code::TransactionState, format!("[DESIGN] RULES.md D57: {why}"));
         match self {
             Held::Retired => refused.with_state(SqlState::REMOVED),
-            Held::Following | Held::Deposed => refused,
+            Held::Following | Held::Deposed | Held::Awaiting => refused,
         }
     }
 }

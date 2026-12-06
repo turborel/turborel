@@ -193,14 +193,17 @@ impl Driver {
     /// promotion that fails as the service ends meanwhile is let go.
     /// \[DESIGN\] One whose database holds less waits, told, and is asked
     /// again once a delivery or an install gives it the rest (RULES.md
-    /// D3804).
+    /// D3804). One whose database awaits its group's state, its log lost,
+    /// waits so too, though the log it took over is empty, as a group of
+    /// one's is (RULES.md D3806).
     fn serve(self: &Arc<Self>, db: &dyn Standby, view: u64) -> Result<()> {
+        let awaits = db.awaits_state();
         let service = {
             let mut core = self.core()?;
             if core.serving != Some(view) {
                 return Ok(());
             }
-            if core.holds != core.op() {
+            if core.holds != core.op() || awaits {
                 let (holds, op) = (core.holds, core.op());
                 core.watch.serve_waits(view, holds, op);
                 core.owed = Some(view);

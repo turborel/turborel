@@ -1,9 +1,12 @@
 //! The mutations of a group killed whole and started again (RULES.md
-//! R-TEST-9, D3800 to D3804). A retention behind where a journal begins
+//! R-TEST-9, D3800 to D3806). A retention behind where a journal begins
 //! moves it back; an install of a state whose records begin before the
 //! journal is told from the state's position, or one whose records end
 //! before it is taken; a primary whose database holds less fails its
-//! driver, is never asked to serve again, or takes no install.
+//! driver, is never asked to serve again, or takes no install. A fetch
+//! asked again finds no checkpoint taken for it. A database whose log was
+//! lost is made anew over its files, answers reads, is promoted, or is
+//! not made anew for the group's whole log.
 
 use super::super::{Mutation, Package};
 
@@ -15,9 +18,11 @@ const HELD: &str = "replication/src/driver/held.rs";
 const INSTALLING: &str = "installing::a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_begins";
 /// The test of a primary waiting to serve.
 const WAITING: &str = "installing::a_primary_whose_database_holds_less_serves_once_it_takes_the_state";
+/// The test of a database whose log was lost keeping its files.
+const KEPT: &str = "installing::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WHOLE_KILL: [Mutation; 6] = [
+pub const WHOLE_KILL: [Mutation; 11] = [
     Mutation {
         name: "stale-retention-moves-back",
         package: Package::Replication,
@@ -76,6 +81,56 @@ pub const WHOLE_KILL: [Mutation; 6] = [
         original: "            if core.promoted || core.retired {",
         replacement: "            if core.serving.is_some() || core.retired {",
         integration: &[WAITING],
+        unit: &[],
+    },
+    Mutation {
+        name: "fetch-again-no-checkpoint",
+        package: Package::Replication,
+        breaks: "a replica asking again of a fresh export is served the old checkpoint's, so one refused as before never catches up in a quiet group",
+        file: DRIVER,
+        original: "            fetchers.contains(&from)\n",
+        replacement: "            fetchers.contains(&from) && from.0 == u32::MAX\n",
+        integration: &["installing::a_state_refused_before_the_journal_is_served_again_from_a_checkpoint_taken"],
+        unit: &[],
+    },
+    Mutation {
+        name: "lost-log-made-anew",
+        package: Package::Replication,
+        breaks: "a database whose log was lost is made anew over its files as it opens, which are gone and answer reads empty",
+        file: "src/db/standby/reopen.rs",
+        original: "            return self.await_state(fs, dir, options, &lost);",
+        replacement: "            super::import::clear_state_files(&**fs, dir, Some(&lost.database))?;",
+        integration: &[KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "awaiting-reads-served",
+        package: Package::Replication,
+        breaks: "a database awaiting its group's state answers reads, of nothing",
+        file: "src/db/running.rs",
+        original: "            Some(held @ (crate::txn::Held::Retired | crate::txn::Held::Awaiting)) => Err(held.refusal()),",
+        replacement: "            Some(held @ crate::txn::Held::Retired) => Err(held.refusal()),\n            Some(crate::txn::Held::Awaiting) => Ok(st),",
+        integration: &[KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "awaiting-primary-promoted",
+        package: Package::Replication,
+        breaks: "a primary whose database awaits its group's state is promoted, as a group of one's is at once, and fails its driver",
+        file: "replication/src/driver/effects.rs",
+        original: "            if core.holds != core.op() || awaits {",
+        replacement: "            if core.holds != core.op() || (awaits && view == u64::MAX) {",
+        integration: &["installing::a_primary_whose_log_was_lost_never_serves_an_empty_database"],
+        unit: &[],
+    },
+    Mutation {
+        name: "awaiting-not-made-anew-for-the-log",
+        package: Package::Replication,
+        breaks: "a database awaiting its group's state given the whole log refuses it, so its replica fails",
+        file: "src/db/standby.rs",
+        original: "        self.take_whole_log()?;\n",
+        replacement: "",
+        integration: &["installing::a_database_whose_log_was_lost_is_made_anew_for_the_whole_log"],
         unit: &[],
     },
 ];

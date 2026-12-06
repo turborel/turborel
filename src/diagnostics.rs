@@ -259,6 +259,17 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
+    /// \[DESIGN\] A replica's database, opened to follow, found the log its
+    /// replica keeps lost, ending at `ends`, before `needs`, the position
+    /// before which its last checkpoint needs every record, as when `log/`
+    /// was removed. Its files are kept, none opened, and it serves nothing
+    /// until it takes its group's state (RULES.md D3806). An error.
+    LogLost {
+        /// Where the log ends.
+        ends: u64,
+        /// The position before which the last checkpoint needs every record.
+        needs: u64,
+    },
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -489,7 +500,7 @@ impl Event {
             | Event::IndexUnfollowed { .. }
             | Event::ConnectionsRefused { .. }
             | Event::RolePassedOver { .. } => Level::Warning,
-            Event::AcceptFailed { .. } => Level::Error,
+            Event::AcceptFailed { .. } | Event::LogLost { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
             Event::Replica { change } => change.level(),
             Event::MemoryLimit { refused, .. } => {

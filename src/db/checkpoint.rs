@@ -400,7 +400,7 @@ impl State {
         // more.
         let through = match self.tx.held() {
             Some(crate::txn::Held::Following) => Lsn(lock_builtin(&self.tx.following).replayed.0.saturating_add(1)),
-            Some(crate::txn::Held::Deposed | crate::txn::Held::Retired) | None => log.end(),
+            Some(crate::txn::Held::Deposed | crate::txn::Held::Retired | crate::txn::Held::Awaiting) | None => log.end(),
         };
         self.capture_engines(through)?;
         let counted = self.tx.captured(through);
