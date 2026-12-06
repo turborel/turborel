@@ -1481,7 +1481,7 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
-| D3870 | A point read that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
+| D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
 
 ### The project
 
@@ -44924,7 +44924,7 @@ through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
 
-#### D3870. A point read that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go
+#### D3870. A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go
 
 A hint is the leaf a row was in when its entry was written (D500). A
 split moves half a leaf's rows right, and an update that lengthens rows
@@ -44948,13 +44948,17 @@ The tree's read of a row by its id tells, when the hint it started from
 was none, led to a leaf right of it, or led nowhere and it went down
 from the root, the leaf it found the row in, with the row and the hint
 the row was noted with (`hints::found_stale`, `engine/tree/near.rs`). A
-point read through an index takes each entry's row and hint under the
-index leaf's latch and lets the latch go before it reads the row
-(D881). Once the row is read, the index takes what the read told, if it
-is of that row and the row is noted still with the hint the read went
-by, and writes the leaf over the entry's hint where it lies, its count
-kept, under the index leaf's latch held alone (`BLinkIndex::refreshed`,
-`index/blink/value.rs`, `index/blink/encoded.rs`). A write of the row
+read through an index holds no index leaf's latch while it reads the
+row, as a point read lets it go once it has the entries (D881) and a
+search reads from a scan's copy. Once the row is read, the index takes
+what the read told, if it is of that row and the row is noted still with
+the hint the read went by, and writes the leaf over the entry's hint
+where it lies, its count kept, under the index leaf's latch held alone
+(`Index::mend_hint`, `BLinkIndex::refreshed`, `index/blink/value.rs`).
+A point read by a whole key mends in the index's own probe
+(`index/blink/encoded.rs`), and a search, a scan of a range and a join's
+probe where the entry pruning of D837 is made (`exec/entries.rs`,
+`exec/range/scan.rs`). A write of the row
 between the read and the mend notes the leaf it put the row in, which
 is newer, and the mend is not made. An entry already holding the leaf
 is left.
@@ -44966,16 +44970,15 @@ the change is not logged either. A crash that loses it, or a page read
 back with the old hint, costs the read it saved. Nothing reads a hint
 but to try a leaf, which is checked to be the key's (D500). The write
 takes the index leaf's latch alone once for each stale entry a read
-meets, after which reads of it are answered at the hint. A search of a
-range reads rows side by side from the leaf it remembers and seldom
-reads through a hint, so its entries are not mended. Formats stay at
-version 1.
+meets, after which reads of it are answered at the hint. A global
+index's entries, whose reads take no pruning, are not mended. Formats
+stay at version 1.
 
 A unit test tells a stale hint once and only of its row, and not after
 a write of the row (`engine/tree/hints.rs`). An integration test splits
 leaves by lengthening every row, reads sampled rows by their key twice,
-and shows the second reads all answered at their hints, none moved or
-missed (`test/integration/row_hints.rs`). The in-repo bench's scripted
+direct and prepared, and shows the second reads all answered at their
+hints, none moved or missed (`test/integration/row_hints.rs`). The in-repo bench's scripted
 workloads take a phase of writes before their timed runs
 (`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each.
 

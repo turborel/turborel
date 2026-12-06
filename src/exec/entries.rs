@@ -140,6 +140,9 @@ pub(in crate::exec) fn fetch(
         return Ok(None);
     };
     fetched(counts);
+    if let Some(pruning) = pruning {
+        pruning.mend(key, id);
+    }
     // \[DESIGN\] (RULES.md D501) A key of the row's own values is checked
     // in place, with no key made of the row.
     if projection.is_none() && !ix.is_collated() && !ix.has_expressions() {
@@ -184,6 +187,9 @@ pub(in crate::exec) fn fetch_encoded(
         return Ok(None);
     };
     fetched(counts);
+    if let Some(pruning) = pruning {
+        pruning.mend_encoded(key, id);
+    }
     made.clear();
     encode_columns(&row, &ix.columns, types, made)?;
     if made.as_slice() == key {

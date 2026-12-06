@@ -226,6 +226,8 @@ impl Reading<'_> {
             return Ok(false);
         }
         self.counts[1] = self.counts[1].saturating_add(1);
+        // A hint the read found stale is mended (RULES.md D3870).
+        self.index.mend_hint_encoded(entry.key, entry.row);
         // As `entries::fetch_encoded`, equal bytes are of equal values,
         // and bytes not equal are decoded and compared as values.
         key.clear();

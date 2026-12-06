@@ -229,19 +229,33 @@ fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3870, D3718. After rows split their leaves,
-/// the first point read of each sampled row by its key that meets a stale
-/// hint finds the row past it and gives the entry the row's leaf. So a
-/// second read of every one is answered at its hint, none moved or missed.
-/// Regression test (R-TEST-7). Without the fix a hint stale after a split
-/// stayed stale until its row was written again, and every read of the row
-/// followed a link or went down the tree.
+/// the first read of each sampled row by its key that meets a stale hint
+/// finds the row past it and gives the entry the row's leaf. So a second
+/// read of every one is answered at its hint, none moved or missed. Of
+/// direct statements, read by a search, and of a prepared one, read by the
+/// index's own probe of a whole key. Regression test (R-TEST-7). Without
+/// the fix a hint stale after a split stayed stale until its row was
+/// written again, and every read of the row followed a link or went down
+/// the tree.
 #[test]
 fn a_read_past_a_stale_hint_mends_it() {
+    let direct = |s: &Session, k: i64| read_key(s, "T", k);
+    let db = split_by_updates();
+    mended(&db.session("S"), direct);
     let db = split_by_updates();
     let s = db.session("S");
-    let [_, moved, missed, _] = counted(&s, ("S", "T"), |s| sampled().for_each(|k| read_key(s, "T", k)));
+    let read = s.prepare("SELECT K FROM T WHERE K = ?").unwrap();
+    mended(&s, |s, k| {
+        s.execute_prepared(&read, &[int(k)]).unwrap();
+    });
+}
+
+/// Shows the sampled rows of T read twice by `read`, the first time some
+/// past stale hints and the second all at their hints.
+fn mended(s: &Session, read: impl Fn(&Session, i64)) {
+    let [_, moved, missed, _] = counted(s, ("S", "T"), |s| sampled().for_each(|k| read(s, k)));
     assert!(moved + missed > 0, "splits left some hints stale");
-    let [found, moved, missed, absent] = counted(&s, ("S", "T"), |s| sampled().for_each(|k| read_key(s, "T", k)));
+    let [found, moved, missed, absent] = counted(s, ("S", "T"), |s| sampled().for_each(|k| read(s, k)));
     assert_eq!((moved, missed, absent), (0, 0, 0), "each stale hint mended by the read before");
     assert!(found >= u64::try_from(sampled().count()).unwrap(), "{found}");
 }

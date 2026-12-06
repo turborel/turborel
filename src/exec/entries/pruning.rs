@@ -53,6 +53,19 @@ impl Pruning {
         self.index.remove(key, id).is_ok()
     }
 
+    /// \[DESIGN\] (RULES.md D3870) Gives the entry of row `id` under `key`
+    /// the leaf the read that found the row found it in, if its hint was
+    /// stale or none (`Index::mend_hint`). As a pruning, it changes no
+    /// entry's key or row, and logs nothing.
+    pub(in crate::exec) fn mend(&self, key: &Key, id: RowId) {
+        self.index.mend_hint(key, id);
+    }
+
+    /// As `mend`, of an entry whose key is the bytes `key`.
+    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {
+        self.index.mend_hint_encoded(key, id);
+    }
+
     /// As `prune`, of an entry whose key is the bytes `key` of columns of
     /// `types` (`entries::fetch_encoded`), decoded only if the row is gone.
     /// A key that cannot be decoded is left, the entry collection's.

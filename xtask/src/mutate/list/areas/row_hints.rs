@@ -11,7 +11,7 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 20] = [
+pub const ROW_HINTS: [Mutation; 21] = [
     Mutation {
         name: "version-over-found-unnoted",
         package: Package::Core,
@@ -195,7 +195,7 @@ pub const ROW_HINTS: [Mutation; 20] = [
     Mutation {
         name: "stale-hint-never-mended",
         package: Package::Core,
-        breaks: "a point read's index never writes the leaf its read found over a stale hint (RULES.md D3870)",
+        breaks: "a point read by a whole key never writes the leaf its read found over a stale hint (RULES.md D3870)",
         file: "src/index/blink/encoded.rs",
         original: "            self.refreshed(key, row);\n",
         replacement: "",
@@ -211,5 +211,15 @@ pub const ROW_HINTS: [Mutation; 20] = [
         replacement: "    let _ = was;\n    (of == row).then_some(leaf)",
         integration: &[],
         unit: &["engine::tree::hints::tests::a_stale_hint_is_told_once_and_only_of_its_row"],
+    },
+    Mutation {
+        name: "stale-hint-never-mended-by-a-search",
+        package: Package::Core,
+        breaks: "a search's read of a row past a stale hint never gives its entry the row's leaf (RULES.md D3870)",
+        file: "src/exec/entries/pruning.rs",
+        original: "        self.index.mend_hint(key, id);\n    }\n\n    /// As `mend`, of an entry whose key is the bytes `key`.\n    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {\n        self.index.mend_hint_encoded(key, id);\n",
+        replacement: "        let _ = (key, id);\n    }\n\n    /// As `mend`, of an entry whose key is the bytes `key`.\n    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {\n        let _ = (key, id);\n",
+        integration: &["row_hints::a_read_past_a_stale_hint_mends_it"],
+        unit: &[],
     },
 ];

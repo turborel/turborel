@@ -5,7 +5,7 @@
 
 use super::{BLinkIndex, corrupt};
 use crate::engine::tree::{Updated, hints};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::index::Key;
 use crate::storage::RowId;
 
@@ -53,6 +53,24 @@ pub(super) fn hint_for(row: RowId, old: Option<&[u8]>) -> Result<u64> {
 }
 
 impl BLinkIndex {
+    /// The tree's key of the entry of `row` under `key`; refused if the
+    /// entry would not fit a node.
+    pub(super) fn entry(&self, key: &Key, row: RowId) -> Result<Vec<u8>> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        let most = self.tree.max_key();
+        if entry.len() > most {
+            return Err(SqlError::new(
+                Code::Unsupported,
+                format!(
+                    "[DESIGN] an index entry of {} bytes is longer than the limit of {most} bytes for this database's page size; a database created with a larger STORAGE.PAGE_BYTES holds longer entries",
+                    entry.len()
+                ),
+            ));
+        }
+        Ok(entry)
+    }
+
     /// \[DESIGN\] (RULES.md D3717) `Index::rehint`. The entry of `row` under
     /// `key`, if there, takes the leaf noted for the row on this thread as
     /// its hint, its count kept, written over where it lies, as a value no
@@ -73,6 +91,13 @@ impl BLinkIndex {
         let Some(leaf) = hints::take_stale(row) else { return false };
         let entry = [key, row.to_be_bytes().as_slice()].concat();
         self.rehint_entry(&entry, leaf).is_ok()
+    }
+
+    /// As `refreshed`, of an entry under `key`, encoded only if the read
+    /// found its hint stale.
+    pub(super) fn refreshed_of(&self, key: &Key, row: RowId) -> bool {
+        let Some(leaf) = hints::take_stale(row) else { return false };
+        self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf)).is_ok()
     }
 
     /// The entry whose tree key is `entry`, if there, takes `leaf` as its
