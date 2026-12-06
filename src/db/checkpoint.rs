@@ -182,6 +182,9 @@ impl Database {
             return Ok(());
         }
         self.checkpoint_closing(&files, &current).and_then(|()| super::backup::end_journal(&files))?;
+        // [EXTENSION] RULES.md D4150. Every durable record, the checkpoint's
+        // too, is archived before the database reports closed.
+        self.archive_at_stop();
         self.mark_closed();
         self.close_every_file(&current);
         // Another may open it now.

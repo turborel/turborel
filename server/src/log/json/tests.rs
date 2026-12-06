@@ -80,6 +80,8 @@ fn events_are_lines_of_json() {
             RECOVERED.to_owned(),
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
+        (Event::ArchivedAtStop { through: Some(1089) }, r#""level":"info","event":"archived_at_stop","through":1089}"#.to_owned()),
+        (Event::ArchivedAtStop { through: None }, r#""level":"info","event":"archived_at_stop","through":null}"#.to_owned()),
         (Event::Fenced, r#""level":"warning","event":"fenced"}"#.to_owned()),
         (Event::JournalDiscarded("0a1b".into()), r#""level":"warning","event":"journal_discarded","journal":"0a1b"}"#.to_owned()),
         (
@@ -119,6 +121,9 @@ fn events_are_lines_of_json() {
         "{failed}"
     );
     assert!(failed.ends_with(r#"the disk is full\t"}"#), "{failed}");
+    let behind = shown(&Event::ArchiveBehind { through: Some(7), error: SqlError::new(Code::Io, "[DESIGN] out of reach") });
+    assert!(behind.starts_with(&format!(r#"{head}"level":"warning","event":"archive_behind","through":7,"message":""#)), "{behind}");
+    assert!(behind.ends_with(r#"out of reach"}"#), "{behind}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D40, D2954. A change of the group's

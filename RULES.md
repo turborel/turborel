@@ -1586,6 +1586,9 @@ as the core of its verification approach (§8).
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
+| D4150 | A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived |
+| D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
+| D4152 | A replica group's primary archives as its node stops, before it is deposed |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48097,6 +48100,92 @@ members whose links each take a round trip of 600 ms, past the lease,
 and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
+
+#### D4150. A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived
+
+ARCHIVE.TIMEOUT_MS is the most a durable record waits to be archived
+(D163). A database stopped cleanly broke it, as the archiver wrote a
+segment only from its job, and the job is stopped before the close. A
+row committed after a backup and less than ARCHIVE.TIMEOUT_MS before a
+stop was in the database's directory and nowhere in the archive, so a
+restore of the backup through the archive lacked it. Media recovery
+from an archive copy and the log is only as complete as the log the
+archive holds (Gray and Reuter, "Transaction Processing: Concepts and
+Techniques", 1993, on media recovery), so a stop that leaves records
+out of it loses them for every restore once the directory is lost.
+
+So `close` archives after its closing checkpoint and before it reports
+closed, and before its files are closed (`archive_at_stop`,
+`db/backup/archive/stopping.rs`). It takes the forced round
+`archive_now` takes, so the records short of ARCHIVE.SEGMENT_BYTES go
+as a segment of their own, the checkpoint's record among them. That
+covers SIGTERM, Ctrl-C and the program's own stop, which close the
+database (D42), and CLOSE DATABASE on a server of several databases
+(D1551), which closes it the same way. The event `ArchivedAtStop`
+names the position of the last record archived.
+
+A segment is named by its timeline and its first and last positions
+(D163), and a round begins past the last segment the archive holds.
+So the segment written at a stop and the one written as the database
+runs again share no record, and a restore reads them in turn by their
+first positions, serving each record once (D164). Nothing is renamed
+or written over, as a target never replaces an object (D166).
+
+A database whose changes are held, a follower's or one deposed,
+archives nothing at its close, as it archives nothing while it runs.
+A primary's records are archived by D4152, and a member promoted goes
+on from the last segment any member archived (D1599).
+
+The tests are the program's own, stopped by SIGTERM, by its stop and
+by CLOSE DATABASE after a backup and a commit, each restored through
+the archive with every commit, and the core's close, whose segment and
+the next restore each row once. A mutation that drops the archive at
+the close fails them.
+
+#### D4151. A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind
+
+A stop must end. Its archive's wait is bounded by settings there
+already, never a number picked for it. ARCHIVE.TIMEOUT_MS is how long
+an operator lets a record wait, so the stop waits no longer for the
+target. SERVER.SHUTDOWN_TIMEOUT_MS is how long an operator lets a
+server's stop take for its statements (D42), so where a server
+declares it with a limit the archive's wait is held to it too, the
+lower of the two (`archive_stop_bound`). A database no server serves
+has ARCHIVE.TIMEOUT_MS alone.
+
+Only a failure of a target out of reach, SQLCODE -915, is tried again,
+each tenth of a second, the archiver's least wait. Any other refusal,
+a timeline taken (D1597) or an archive past the log (D165), is an
+answer waiting does not change (`archive_stop_retried`). The stop then
+goes on, and the event `ArchiveBehind`, a warning, names the position
+of the last record archived and why the rest were not, so an operator
+knows how far the archive goes. The log keeps the rest, which a
+checkpoint never truncates past the archive (D163), and the archiver
+takes them once the database runs again.
+
+The tests close a database whose target turned into a file, within its
+bound and telling the archive behind at its last segment, then archive
+the rest as it opens again, and stop the program so with
+SERVER.SHUTDOWN_TIMEOUT_MS of a second though ARCHIVE.TIMEOUT_MS is ten
+minutes. Mutations of the bound and of the failures tried again fail
+their unit tests, and one that tells nothing fails the close's test.
+
+#### D4152. A replica group's primary archives as its node stops, before it is deposed
+
+A replica's node deposes its database before the database closes, so
+it serves no more and closes as a replica's does, logging nothing
+(D57). A deposed database archives nothing (D163, D1599), so its close
+left the primary's last commits out of the archive, though its group
+committed them, until another member served long enough to archive
+them. The node's stop therefore archives first, while its database is
+the group's primary and its log the group's, as D4150 archives a
+database alone (`Replication::stop`). A follower's node archives
+nothing, as its changes are held.
+
+The test stops the primary of a group of three after a backup and a
+commit, while the others serve on and archive nothing within ten
+minutes, and restores the backup through the archive with both rows.
+A mutation that drops the archive at the node's stop fails it.
 
 ## 2. Project layout
 
