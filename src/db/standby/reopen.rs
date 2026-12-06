@@ -32,6 +32,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::super::files::{Mode, OpenOptions};
 use super::super::formats::FileFormats;
@@ -39,6 +40,7 @@ use super::super::image::Image;
 use super::super::recovery::{Definitions, Touched};
 use super::super::stores::StorePlace;
 use super::super::{Database, RecoveryReport, State, api};
+use crate::disk::block::DATABASE_ID_BYTES;
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::FileSystem;
 use crate::error::Result;
@@ -55,6 +57,24 @@ pub(in crate::db) struct Opening {
     pub(in crate::db) dir: PathBuf,
     pub(in crate::db) options: OpenOptions,
     pub(in crate::db) state: Arc<State>,
+    /// \[EXTENSION\] Whether that first opening ended opened, so every
+    /// opening of `dir` after it is one in place, which never makes the
+    /// database anew unless the directory is marked so (RULES.md D3620).
+    pub(in crate::db) opened: AtomicBool,
+}
+
+impl Opening {
+    /// How a database is first opened from `dir` of `fs` with `options`,
+    /// from `state`, not yet ended opened.
+    pub(in crate::db) fn first(fs: Arc<dyn FileSystem>, dir: PathBuf, options: OpenOptions, state: Arc<State>) -> Opening {
+        Opening { fs, dir, options, state, opened: AtomicBool::new(false) }
+    }
+
+    /// Whether an opening of `dir` is one in place, after the first ended
+    /// opened.
+    pub(in crate::db) fn in_place(&self, dir: &Path) -> bool {
+        self.opened.load(Ordering::Acquire) && self.dir == dir
+    }
 }
 
 impl Database {
@@ -75,8 +95,8 @@ impl Database {
         // [EXTENSION] RULES.md D3670. Before its files are looked at, or
         // cleared below, a directory holding a database kept alone is refused.
         self.directory_awaited(&**fs, dir, Mode::Follow)?;
-        if self.log_lost(fs, dir)? {
-            super::import::clear_state_files(&**fs, dir)?;
+        if let Some(id) = self.log_lost(fs, dir)? {
+            super::import::clear_state_files(&**fs, dir, Some(&id))?;
         }
         self.open_files_to(fs, dir, options, Mode::Follow)?;
         self.follow_committed()
@@ -113,9 +133,10 @@ impl Database {
     /// whose versions the checkpoint's pages hold. So the files are of no
     /// use, and the database is made again from nothing and takes the
     /// group's state (RULES.md D57). Only a database kept by a group, whose
-    /// log storage is set, is so.
-    fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<bool> {
-        let Some(logs) = self.log_storage_set()? else { return Ok(false) };
+    /// log storage is set, is so. Returns the id of the database the files
+    /// hold, if they are so.
+    fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<Option<[u8; DATABASE_ID_BYTES]>> {
+        let Some(logs) = self.log_storage_set()? else { return Ok(None) };
         let snapshot = self.snapshot()?;
         let reading = FileFormats {
             hash: snapshot.checksum_function(&snapshot.settings)?,
@@ -124,15 +145,16 @@ impl Database {
             encodings: snapshot.encodings.all()?,
         };
         let place = StorePlace::new(fs, dir, &reading);
-        let Some(catalog) = self.catalog_storage()?.open(&place)? else { return Ok(false) };
-        let Some(last) = catalog.last() else { return Ok(false) };
+        let Some(catalog) = self.catalog_storage()?.open(&place)? else { return Ok(None) };
+        let Some(last) = catalog.last() else { return Ok(None) };
         let image = Image::decode(&last, &snapshot.types)?;
         if image.through == Lsn(0) {
-            return Ok(false);
+            return Ok(None);
         }
-        let Some(log) = logs.open(&place)? else { return Ok(false) };
+        let Some(log) = logs.open(&place)? else { return Ok(None) };
         // The checkpoint holds every record before its position.
-        Ok(log.log.end() < image.through)
+        let cut = log.log.end() < image.through;
+        Ok(cut.then_some(image.database))
     }
 
     /// Once opened as `mode` says, from a checkpoint holding every record
@@ -216,6 +238,18 @@ impl Database {
         self.opening()?.ok_or_else(|| api(format!("[DESIGN] RULES.md D57: only a database opened from its files {deed}")))
     }
 
+    /// Refuses a database serving, which is deposed before `deed`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it serves.
+    pub(in crate::db) fn deposed_before(&self, deed: &str) -> Result<()> {
+        if self.snapshot()?.tx.held().is_none() {
+            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
+        }
+        Ok(())
+    }
+
     /// Ends its service in place and begins another over `opening`'s state,
     /// the one it was first opened with, its node's settings as they are
     /// now (`Settings::take_node_values`) and the defaults the memory limit
@@ -232,10 +266,8 @@ impl Database {
     /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
     /// cannot be taken.
     pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<()> {
+        self.deposed_before(deed)?;
         let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
-        }
         let files = self.files()?;
         // No checkpoint nor maintenance of the service ending meanwhile.
         let _checkpoint = files.as_ref().map(|files| files.checkpointer.taking.take("a checkpoint")).transpose()?;

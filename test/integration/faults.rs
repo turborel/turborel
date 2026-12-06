@@ -64,6 +64,8 @@ pub struct Rule {
     op: Op,
     /// Only on paths containing this.
     path: Option<String>,
+    /// Never on paths containing this.
+    except: Option<String>,
     /// Only reads and writes at or past this byte offset, and before `below`.
     from_offset: u64,
     below: u64,
@@ -77,7 +79,7 @@ pub struct Rule {
 impl Rule {
     /// Every `op` fails.
     pub fn fail(op: Op) -> Rule {
-        Rule { op, path: None, from_offset: 0, below: u64::MAX, skip: 0, times: None, effect: Effect::Fail }
+        Rule { op, path: None, except: None, from_offset: 0, below: u64::MAX, skip: 0, times: None, effect: Effect::Fail }
     }
 
     /// Every write is torn.
@@ -94,6 +96,13 @@ impl Rule {
     /// every platform.
     pub fn on(mut self, part: &str) -> Rule {
         self.path = Some(part.to_owned());
+        self
+    }
+
+    /// Never on paths containing `part`, its directories parted by `/` on
+    /// every platform.
+    pub fn except(mut self, part: &str) -> Rule {
+        self.except = Some(part.to_owned());
         self
     }
 
@@ -197,7 +206,8 @@ impl Faults {
         // Windows parts directories by `\`: a rule's `/` matches either.
         let shown = path.to_string_lossy().replace('\\', "/");
         let index = rules.iter().position(|r| {
-            r.op == op && (r.from_offset..r.below).contains(&offset) && r.path.as_deref().is_none_or(|p| shown.contains(p))
+            let named = r.path.as_deref().is_none_or(|p| shown.contains(p)) && !r.except.as_deref().is_some_and(|p| shown.contains(p));
+            r.op == op && (r.from_offset..r.below).contains(&offset) && named
         })?;
         let rule = &mut rules[index];
         if rule.skip > 0 {

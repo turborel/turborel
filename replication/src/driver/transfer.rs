@@ -13,18 +13,34 @@
 //! (`Output::FetchState`). The fetch is kept while the consensus asks again
 //! from the same replica. Its answers are taken until the export is whole,
 //! and then the database installs it (`Standby::import`).
+//!
+//! \[EXTENSION\] An install runs with the core's lock let go, so the
+//! consensus moves on meanwhile and may ask another fetch, as a view
+//! change does. That fetch would clear the staging the install reads, and
+//! its own staged files would be discarded as the install lets its export
+//! go. So no fetch begins while an install runs, and the last one asked
+//! begins once it ends (RULES.md D3621). The export fetched is found
+//! whole before the consensus is told of it or anything of the database
+//! goes. One that is not is let go and fetched again after a while, and
+//! an install that fails once it began has the replica started again,
+//! its database opened anew from nothing, so it fetches the state again
+//! (RULES.md D3622). An export whose records end before this replica's
+//! journal begins is never served, as a replica installing it could take
+//! nothing after it (RULES.md D3623). Each refusal is told, with its
+//! reason (RULES.md D3624).
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use turborel::db::{RECORDS_FILE, Standby, StateSource, decode_records};
-use turborel::error::Result;
+use turborel::db::{RECORDS_FILE, Standby, StateSource, check_whole, decode_records, records_through};
+use turborel::error::{Code, Result, SqlError};
 use turborel::files::Space;
 use turborel::log::Lsn;
 
-use super::{Core, Driver, Effect, misuse};
-use crate::transfer::stamp;
+use super::{Core, Driver, Effect, StateRefusal, misuse};
+use crate::transfer::{ROOM_WAIT_TICKS, stamp};
 use crate::{Input, Record, ReplicaId};
 
 /// \[EXTENSION\] An export served to the replicas fetching it.
@@ -40,6 +56,28 @@ pub(super) struct Served {
 /// it is let go, so a fetcher gone frees the checkpoints. It is a few
 /// heartbeats.
 pub(crate) const SOURCE_IDLE_TICKS: u64 = 20;
+
+/// \[EXTENSION\] What the driver keeps of a state transfer's install
+/// (RULES.md D3621, D3622).
+#[derive(Debug, Default)]
+pub(super) struct Installs {
+    /// Whether an install runs, the core's lock let go across it.
+    running: bool,
+    /// The replica of the last fetch the consensus asked while it ran,
+    /// begun once it ends.
+    asked: Option<ReplicaId>,
+    /// The replica an export fetched was refused of, fetched again once
+    /// these ticks pass.
+    again: Option<(ReplicaId, u64)>,
+}
+
+impl Installs {
+    /// Whether a fetch is still to come of an install, running, asked or
+    /// to be begun again.
+    pub(super) fn awaited(&self) -> bool {
+        self.running || self.asked.is_some() || self.again.is_some()
+    }
+}
 
 /// \[DESIGN\] The least time between two tellings of a fetch refused room,
 /// a minute, as a storage refusal is told (RULES.md D3422, D3661). A fetch
@@ -93,7 +131,12 @@ impl Driver {
             core.watch.answering(from);
             core.source.take()
         };
-        let mut served = kept.map_or_else(|| self.fresh_export(db), Ok)?;
+        let served = match kept {
+            Some(served) => Some(served),
+            None => self.fresh_export(db, from)?,
+        };
+        // Unanswered, the request is asked again, of a fresh export.
+        let Some(mut served) = served else { return Ok(()) };
         let answered = {
             let core = self.core()?;
             core.transfer.serve(&mut *served.source, (from, served.number), frame)
@@ -127,12 +170,27 @@ impl Driver {
         }
     }
 
-    /// A fresh export of the database, numbered.
-    fn fresh_export(&self, db: &dyn Standby) -> Result<Served> {
-        let source = db.export()?;
+    /// A fresh export of the database, numbered, for `from`. \[EXTENSION\]
+    /// It is none if its records end before the journal begins (RULES.md
+    /// D3623). Its database then holds less than the log let go, as one
+    /// made anew from nothing does, and a replica installing it could take
+    /// nothing after it. The refusal is told once until its positions
+    /// change (RULES.md D3624).
+    fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
+        let mut source = db.export()?;
+        let through = records_through(&mut *source)?;
         let mut core = self.core()?;
+        if let Some(through) = through.filter(|through| *through < core.first) {
+            let first = core.first;
+            let told = core.behind.replace((through, first));
+            if told != Some((through, first)) {
+                core.watch.refused(from, &StateRefusal::Behind { through, first });
+            }
+            return Ok(None);
+        }
+        core.behind = None;
         core.exports = core.exports.wrapping_add(1);
-        Ok(Served { source, idle: 0, number: stamp().wrapping_add(core.exports) })
+        Ok(Some(Served { source, idle: 0, number: stamp().wrapping_add(core.exports) }))
     }
 
     /// \[EXTENSION\] Installs the state transfer fetched.
@@ -151,16 +209,38 @@ impl Driver {
     /// then let go. The export served is let go first, as the database it
     /// is of is replaced, and its fetchers begin again.
     pub(super) fn install(&self, db: &dyn Standby) -> Result<()> {
-        let mut fetched = {
+        let (from, fetched) = {
             let mut core = self.core()?;
-            let Some((_, fetching)) = core.fetching.take() else { return Ok(()) };
+            let Some((from, fetching)) = core.fetching.take() else { return Ok(()) };
             if core.serving.is_some() || core.retired {
                 return Ok(());
             }
             core.source = None;
-            fetching.fetched()?
+            let fetched = fetching.fetched()?;
+            core.installs.running = true;
+            (from, fetched)
         };
-        let carried = records_of(&mut *fetched)?;
+        // The export fetched is dropped as this returns, its staging with it.
+        let installed = self.install_fetched(db, from, fetched);
+        let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+        core.installs.running = false;
+        let asked = core.installs.asked.take();
+        installed?;
+        match asked {
+            Some(asked) => core.fetch_from(asked),
+            None => Ok(()),
+        }
+    }
+
+    /// `install`'s work, of `fetched`, from `from`. An export not whole is
+    /// let go and fetched again (RULES.md D3622). An install that fails is
+    /// an I/O failure, so the replica is started again.
+    fn install_fetched(&self, db: &dyn Standby, from: ReplicaId, mut fetched: Box<dyn StateSource>) -> Result<()> {
+        let checked = check_whole(&mut *fetched).and_then(|()| records_of(&mut *fetched));
+        let carried = match checked {
+            Ok(carried) => carried,
+            Err(refused) => return self.fetch_again(from, fetched, &refused),
+        };
         if let Some((holds, records)) = carried {
             {
                 let mut core = self.core()?;
@@ -170,7 +250,7 @@ impl Driver {
                     core.step(Input::Persisted(at))?;
                 }
             }
-            let held = db.import(fetched)?;
+            let held = db.import(fetched).map_err(|e| failed_install(&e))?;
             if held != holds {
                 return Err(misuse(&format!(
                     "a state transfer installed holds the log through {}, its export through {}",
@@ -182,12 +262,39 @@ impl Driver {
             core.watch.installed(holds);
             return Ok(());
         }
-        let holds = db.import(fetched)?;
+        let holds = db.import(fetched).map_err(|e| failed_install(&e))?;
         let mut core = self.core()?;
         core.holds = holds;
         core.watch.installed(holds);
         core.step(Input::Installed { holds, records: Vec::new() })
     }
+
+    /// `fetched`, from `from`, let go with its staging, and fetched again
+    /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
+    /// drop the export it keeps and take a fresh one (RULES.md D3622). The
+    /// refusal is told with its error, `refused` (RULES.md D3624).
+    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &SqlError) -> Result<()> {
+        drop(fetched);
+        let mut core = self.core()?;
+        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });
+        core.installs.again = Some((from, ROOM_WAIT_TICKS));
+        Ok(())
+    }
+}
+
+/// \[EXTENSION\] An install's failure `e`, as an I/O failure, so the
+/// driver's job starts the replica again (RULES.md D1429, D3622). Its
+/// database, opened again in place, is made anew from nothing if the
+/// install had begun replacing its state, and its replica fetches the
+/// state again.
+fn failed_install(e: &SqlError) -> SqlError {
+    SqlError::new(
+        Code::Io,
+        format!(
+            "[EXTENSION] RULES.md D3622: a state transfer's install failed, so the replica starts again to fetch it again: {}",
+            e.described()
+        ),
+    )
 }
 
 /// \[DESIGN\] The STORAGE.MAX_BYTES that admits a fetch of an export of
@@ -256,6 +363,12 @@ impl Core {
     /// disturb it. One from another replica is let go, with its install if
     /// one is pending.
     pub(super) fn fetch_from(&mut self, from: ReplicaId) -> Result<()> {
+        // [EXTENSION] RULES.md D3621. None begins while an install runs.
+        if self.installs.running {
+            self.installs.asked = Some(from);
+            return Ok(());
+        }
+        self.installs.again = None;
         if self.fetching.as_ref().is_some_and(|(source, _)| *source == from) {
             return Ok(());
         }
@@ -287,8 +400,15 @@ impl Core {
 
     /// \[EXTENSION\] A tick of a state transfer. A request waited on is asked
     /// again. The export served is let go if no request asked of it for a
-    /// while, so checkpoints go on.
+    /// while, so checkpoints go on. A fetch whose export was refused begins
+    /// again once its wait is over (RULES.md D3622).
     pub(super) fn tick_transfer(&mut self) -> Result<()> {
+        if let Some((from, ticks)) = self.installs.again {
+            self.installs.again = ticks.checked_sub(1).map(|left| (from, left));
+            if ticks == 0 {
+                self.fetch_from(from)?;
+            }
+        }
         let asked = self.fetching.as_mut().and_then(|(from, fetching)| {
             fetching.waited();
             fetching.request().map(|request| (*from, request))
