@@ -20,7 +20,7 @@ use crate::common::{exec, rows};
 use full::FullDisk;
 
 /// A disk that fills and is freed, written once in `support/` for the tests of a replica's disk too (RULES.md R-TEST-10).
-#[path = "../../../support/src/full.rs"]
+#[path = "../../support/src/full.rs"]
 mod full;
 
 /// The longest the automatic test waits for the job to open the database
