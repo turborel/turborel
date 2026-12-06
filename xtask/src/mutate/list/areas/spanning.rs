@@ -23,22 +23,22 @@ const PIECES: &str = "span::map::tests::a_read_is_cut_into_the_pieces_each_range
 const READINGS: &str = "span::clock::tests::a_reading_is_past_every_one_taken_or_seen";
 const NAMED: &str = "span::clock::tests::a_clock_names_ranges_below_most_ranges_alone";
 /// The branches' tests.
-const KEPT_READ: &str = "branches::prepared::a_branch_prepared_keeps_what_it_read_and_wrote";
-const ORDERED: &str = "branches::prepared::branches_commit_in_global_order";
-const CRASHED: &str = "branches::prepared::a_branch_prepared_outlasts_a_crash";
-const PROMOTED: &str = "branches::prepared::a_promoted_standby_keeps_a_branch_prepared";
+const KEPT_READ: &str = "replicated_state::branches::prepared::a_branch_prepared_keeps_what_it_read_and_wrote";
+const ORDERED: &str = "replicated_state::branches::prepared::branches_commit_in_global_order";
+const CRASHED: &str = "replicated_state::branches::prepared::a_branch_prepared_outlasts_a_crash";
+const PROMOTED: &str = "replicated_state::branches::prepared::a_promoted_standby_keeps_a_branch_prepared";
 const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 /// The branches served's tests.
-const SERVED: &str = "branches::served::a_branch_writes_reads_undoes_and_commits_over_its_link";
-const OWN_USER: &str = "branches::served::a_branch_reads_and_writes_only_as_its_user_may";
+const SERVED: &str = "replicated_state::branches::served::a_branch_writes_reads_undoes_and_commits_over_its_link";
+const OWN_USER: &str = "replicated_state::branches::served::a_branch_reads_and_writes_only_as_its_user_may";
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
-const TAGGED: &str = "branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
-const COORDINATED: &str = "branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
+const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 /// A transaction of its own range alone's test.
-const ALONE: &str = "branches::routed::a_transaction_of_its_own_range_alone_commits_with_no_prepare";
+const ALONE: &str = "replicated_state::branches::routed::a_transaction_of_its_own_range_alone_commits_with_no_prepare";
 /// The decisions' tests.
-const TOLD_BY_ANCHOR: &str = "branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
-const ANCHORED: &str = "branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
+const TOLD_BY_ANCHOR: &str = "replicated_state::branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
+const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.

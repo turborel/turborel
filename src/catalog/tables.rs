@@ -1,9 +1,28 @@
 //! What a base table's description tells of its columns.
 
-use super::{ColumnDesc, TableDesc};
+use super::{ColumnDesc, QualifiedName, TableDesc};
 use crate::value::DataType;
 
 impl TableDesc {
+    /// The description of a table `name` with no column, constraint,
+    /// engine or option yet, of the first storage, persistent and untyped,
+    /// spanning no ranges.
+    #[must_use]
+    pub fn bare(name: &QualifiedName) -> Self {
+        Self {
+            periods: Vec::new(),
+            typed: None,
+            name: name.clone(),
+            columns: Vec::new(),
+            constraints: Vec::new(),
+            engine: String::new(),
+            options: Vec::new(),
+            generation: 0,
+            temporary: None,
+            span: 0,
+        }
+    }
+
     /// The position of the column named `name`, if the table has one.
     pub fn column(&self, name: &str) -> Option<usize> {
         self.columns.iter().position(|c| c.name == name)

@@ -18,7 +18,7 @@ use super::limit::ordered_and_limited;
 use super::query::{Nesting, bind_ordered};
 use super::set_functions::column_references;
 use super::set_operations::bind_query_expression;
-use super::views::{Source, unconstrained};
+use super::views::Source;
 use super::window::has_window_function;
 use super::with::{site_of, with_scope};
 use super::{Binder, Bound, Context, OutColumn, Scope, rule};
@@ -451,7 +451,7 @@ impl Ordered {
 fn over_result(cx: Context<'_>, columns: &[OutColumn], v: &ValueExpression) -> Result<(Expr, OutColumn)> {
     let name = QualifiedName { auth: String::new(), ident: String::new() };
     let descs = columns.iter().enumerate().map(|(k, c)| column_of(k, c)).collect();
-    let desc = crate::catalog::TableDesc { columns: descs, ..unconstrained(&name) };
+    let desc = crate::catalog::TableDesc { columns: descs, ..crate::catalog::TableDesc::bare(&name) };
     let source = Source::Derived(LogicalPlan::Values { rows: Vec::new(), types: Vec::new() });
     let item = FromItem::alone(name, 0, (desc, source));
     let visible = (0..columns.len()).map(|k| (0, k)).collect();

@@ -564,9 +564,7 @@ impl Txn {
             st.statement_savepoints.clear();
             st.statement_from = None;
             st.clear_marks();
-            if let Some(spanned) = st.spanned.as_mut() {
-                spanned.begin_statement();
-            }
+            st.spanned.iter_mut().for_each(crate::span::branches::Spanned::begin_statement);
             self.settle_places(&mut st);
             st.undo.loads()
         };

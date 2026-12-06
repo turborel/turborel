@@ -24,6 +24,11 @@ use crate::common::{Scratch, after_crash, contents, exec, number, os, rows};
 use crate::file_manager::keeping;
 use crate::table_settings::{Calls, Noted};
 
+/// Transactions with branches on other ranges, whose prepared branches
+/// and decisions are state the log carries (RULES.md D3777), nested here
+/// so the binary's module list keeps its length.
+mod branches;
+
 /// The users whose sessions the state is read through, the schemas'
 /// owners, and the database's owner, once set, who alone sees USERS.
 const READERS: [&str; 3] = ["APP", "B", "U"];

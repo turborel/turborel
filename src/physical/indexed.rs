@@ -276,9 +276,7 @@ impl PhysicalPlanner<'_> {
             None => keys.to_vec(),
         };
         let desc = self.db.catalog.table(table)?;
-        // [EXTENSION] A table whose rows lie on other ranges too is probed
-        // by its whole primary key alone, each key sent to the range
-        // holding it (`exec/join/indexed/spanned.rs`, RULES.md D3774).
+        // [EXTENSION] A table spanning ranges is probed by its whole primary key alone (`exec/join/indexed/spanned.rs`, RULES.md D3774).
         let reaching = crate::exec::reach::table_reaches(self.db, table);
         // [EXTENSION] a partitioned table's are its partitions' and its
         // global ones (`indexed/routed.rs`, RULES.md D156).

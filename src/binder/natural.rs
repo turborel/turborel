@@ -56,7 +56,7 @@ pub(super) fn natural(
         return Ok((None, None));
     }
     let name = QualifiedName { auth: String::new(), ident: format!("#{}", from.items.len()) };
-    let desc = TableDesc { columns: descs, ..super::views::unconstrained(&name) };
+    let desc = TableDesc { columns: descs, ..TableDesc::bare(&name) };
     from.items.push(FromItem {
         correlation: Some(name.ident.clone()),
         table: name,

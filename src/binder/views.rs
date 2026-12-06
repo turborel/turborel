@@ -138,7 +138,7 @@ pub(super) fn named(db: &State, name: &QualifiedName, reader: Reader<'_>) -> Res
     }
     if let Some(view) = system::view(name) {
         let bound = bind_system_view(db, view, reader)?;
-        let desc = TableDesc { columns: described(&bound.columns), ..unconstrained(name) };
+        let desc = TableDesc { columns: described(&bound.columns), ..TableDesc::bare(name) };
         return Ok(Named { desc, source: Source::Derived(bound.plan) });
     }
     // [§21.1] The database's own tables there, of kept totals, as the
@@ -151,7 +151,7 @@ pub(super) fn named(db: &State, name: &QualifiedName, reader: Reader<'_>) -> Res
     }
     let undefined = || rule(format!("[X3.135-1986 §5.4 SR5] table {name} is not defined")).about(Subject::table(name.parts()));
     let view = db.catalog.view(name).ok_or_else(undefined)?;
-    let desc = TableDesc { columns: view.columns.clone(), typed: view.typed.clone(), ..unconstrained(name) };
+    let desc = TableDesc { columns: view.columns.clone(), typed: view.typed.clone(), ..TableDesc::bare(name) };
     Ok(Named { desc, source: expand(db, view, reader)? })
 }
 
@@ -173,23 +173,6 @@ pub fn table_columns(db: &State, name: &QualifiedName, user: Principal<'_>) -> R
         expanded: 0,
     };
     Ok(named(db, name, reader)?.desc)
-}
-
-/// The description of a view `name`, its columns yet to be given. It has
-/// no constraint or engine.
-pub(super) fn unconstrained(name: &QualifiedName) -> TableDesc {
-    TableDesc {
-        periods: Vec::new(),
-        typed: None,
-        name: name.clone(),
-        columns: Vec::new(),
-        constraints: Vec::new(),
-        engine: String::new(),
-        options: Vec::new(),
-        generation: 0,
-        temporary: None,
-        span: 0,
-    }
 }
 
 /// The columns of a view whose query's result has `columns`.

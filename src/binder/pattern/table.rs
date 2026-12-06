@@ -13,7 +13,7 @@ use crate::ast::{EmptyMatches, RecognizedTable, RowPatternRecognition, RowsPerMa
 use crate::binder::composite::{grouping_operand, ordering_operand};
 use crate::binder::dependencies::Known;
 use crate::binder::from::{Bounds, From, FromItem, bind_reference, from_plan};
-use crate::binder::views::{Source, unconstrained};
+use crate::binder::views::Source;
 use crate::binder::{Binder, Context, rule};
 use crate::catalog::{ColumnDesc, QualifiedName, TableDesc};
 use crate::error::{At, Code, Result, SqlError};
@@ -80,7 +80,7 @@ pub(in crate::binder) fn recognized(b: Bounds<'_>, r: &RecognizedTable, offset: 
     // every other (UV081). It is the empty name, which no <correlation
     // name> can be.
     let name = QualifiedName { auth: String::new(), ident: String::new() };
-    let desc = TableDesc { columns, ..unconstrained(&name) };
+    let desc = TableDesc { columns, ..TableDesc::bare(&name) };
     let mut item = FromItem::alone(name, r.at, (desc, Source::Derived(plan)));
     item.correlation.clone_from(&r.correlation);
     item.offset = offset;
