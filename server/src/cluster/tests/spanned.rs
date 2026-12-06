@@ -160,7 +160,7 @@ fn a_standby_that_takes_its_range_takes_its_range_links() {
     let hub = listening_at(&link_of(6));
     let follow = FollowConfig { listen: Some(hub.clone()), standby: true };
     let standby = FollowerNode::start(&standby_db, &compute_config(2, &log_nodes, &listen), (&follow, Some(runtime.handle()))).unwrap();
-    let follows = || standby_db.session("APP").run("SELECT COUNT(*) FROM T");
+    let follows = || rows(&standby_db.session("APP"), "SELECT COUNT(*) FROM T");
     assert!(eventually(|| follows().is_ok()), "the standby follows range 2: {:?}", follows().err());
     two.stop();
     assert!(eventually(|| standby.epoch().is_some()), "the standby takes range 2");
