@@ -39,7 +39,7 @@
 use std::collections::BTreeMap;
 
 use super::bounded::MARKS_OCTETS;
-use super::compile::{Inst, Program};
+use super::compile::{Inst, Program, past};
 use super::text::{Lines, Text};
 use crate::error::Result;
 
@@ -53,16 +53,16 @@ use crate::error::Result;
 pub(super) const OCTETS_MOST: usize = MARKS_OCTETS;
 
 /// The characters whose steps a state keeps: ASCII's, after them a CR
-/// before an LF, and every character past ASCII of a program that tells
-/// none of them from another.
-const KEPT: usize = 130;
+/// before an LF, and after that each class of the characters past ASCII
+/// of a program that reads them in few (`compile/past.rs`).
+const KEPT: usize = PAST + past::MOST;
 
 /// Where a state keeps the step of a CR before an LF.
 const CR_BEFORE_LF: usize = 128;
 
-/// \[DESIGN\] (RULES.md D1345) Where a state keeps the step of every
-/// character past ASCII, of a program that reads them all alike
-/// (`compile/past.rs`).
+/// \[DESIGN\] (RULES.md D1345, D3650) Where a state keeps the steps of
+/// the characters past ASCII, that of their first class, the others'
+/// after it, of a program that reads them in few (`compile/past.rs`).
 const PAST: usize = 129;
 
 /// A step not yet found.
@@ -191,7 +191,7 @@ impl Dfa {
     /// tried again, and none past `OCTETS_MOST`.
     fn step(&mut self, program: &Program, state: u32, (c, crlf): (char, bool)) -> Option<u32> {
         let ascii = usize::try_from(u32::from(c)).ok().filter(|&at| at < CR_BEFORE_LF);
-        let past = || program.passed.past.as_ref().map(|_| PAST);
+        let past = || program.passed.past.as_ref().map(|past| PAST.saturating_add(past.class(u32::from(c))));
         let slot = if crlf { Some(CR_BEFORE_LF) } else { ascii.or_else(past) };
         let from = self.states.get(index(state))?;
         if let Some(kept) = slot.and_then(|at| from.next.get(at)).copied().filter(|&next| next != UNKNOWN) {
