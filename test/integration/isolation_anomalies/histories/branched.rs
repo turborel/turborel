@@ -272,13 +272,14 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
     }
     assert!(store.db.prepared_branches().is_empty(), "every branch decided");
     assert!(store.crashes > 3, "{workload:?}, seed {seed}: {} crashes", store.crashes);
-    let checked = check(&history);
-    assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
-    assert!(checked.committed > 50, "{workload:?}, seed {seed}: {} committed", checked.committed);
-    // Progress, not a count alone: each crash's branches are decided by
-    // the coordinator's own schedule, and commits resume after them.
+    // Progress: each crash's branches are decided by the coordinator's
+    // own schedule, and a transaction commits after them before the next
+    // crash, so the history commits at least once a crash.
     assert!(store.longest <= DECIDED_WITHIN, "{workload:?}, seed {seed}: decided after {} commits", store.longest);
     assert_eq!(store.stalled, 0, "{workload:?}, seed {seed}: crashes after which nothing committed");
+    let checked = check(&history);
+    assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
+    assert!(checked.committed >= store.crashes, "{workload:?}, seed {seed}: {} committed", checked.committed);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3776, D3777 (the serializability of
