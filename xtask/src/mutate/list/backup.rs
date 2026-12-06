@@ -1,12 +1,13 @@
 //! Mutations of backups, the archive of the log and recovery to a point
 //! in time (RULES.md R-TEST-9, D160 to D166, D1590 to D1597), and of the
 //! fence of a database's files that a restored database's earlier opener
-//! meets (D56).
+//! meets (D56), and of a directory target's directories left empty
+//! (D4090).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of backups broken alone, and the tests that fail.
-pub const BACKUP: [Mutation; 36] = [
+pub const BACKUP: [Mutation; 37] = [
     Mutation {
         name: "fence-ignores-a-taken-lock",
         package: Package::Core,
@@ -138,6 +139,16 @@ pub const BACKUP: [Mutation; 36] = [
             "backup_targets::a_directory_target_keeps_the_contract",
             "backup_targets::a_directory_object_is_never_replaced_by_a_second_upload",
         ],
+        unit: &[],
+    },
+    Mutation {
+        name: "backup-target-emptied-kept",
+        package: Package::Core,
+        breaks: "a directory target keeps the directories its objects removed left empty",
+        file: "src/backup/directory.rs",
+        original: "            Self::remove_if_empty(&dir)?;",
+        replacement: "            let _ = &dir;",
+        integration: &["backup_targets::a_directory_target_removes_the_directories_left_empty"],
         unit: &[],
     },
     Mutation {

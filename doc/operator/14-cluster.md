@@ -261,7 +261,8 @@ It is closed, and its pages stay in the store and its log on the log
 nodes, so this page node or another takes it on again later where it
 was. A range named by CLUSTER.DROP_RANGES is dropped. The page node
 lets it go, removes its pages from its store and its log from every log
-node, and asks again each tick until every log node has answered. A
+node, and asks again each tick until every log node has answered. In a
+`dir:` store the directories that held its pages are removed too. A
 range named by both settings is refused, and nothing changes until one
 of them is put right.
 
@@ -289,22 +290,32 @@ A range dropped cannot be had back except from a backup. The compute
 node writing it and each follower of it find within a few seconds that
 no log node holds it any more, and stop, saying so. A range dropped is
 taken out of CLUSTER.DROP_RANGES once the page node has done it, since a
-range of that number named again is made new. Once every range it names
-is gone from the store and from every log node, the page node gives the
-setting its default, as `SET DATABASE` with DEFAULT does, and tells the
-event `drop_settings_emptied` naming the ranges dropped. A later SIGHUP
-does not set it again from a line unchanged.
+range of that number named again is made new, empty. Once every range
+the setting names is gone from the store and from every log node, the
+page node gives the setting its default, as `SET DATABASE` with DEFAULT
+does, and tells the event `drop_settings_emptied` naming the ranges
+dropped. INFORMATION_SCHEMA.SETTINGS then shows CLUSTER.DROP_RANGES
+empty, its source DEFAULT.
 
 The page node keeps a record of its drops in its directory,
 `cluster/drop`, written before a drop begins and again once it is done.
-A start whose CLUSTER.DROP_RANGES names only ranges the record says were
-dropped, as `--set` or the file gives it again, empties the setting
-first and drops nothing, so a range of that number CLUSTER.RANGES names
-now is kept. A drop cut short by a crash is finished as the node starts
-again, whether or not the setting still names it, and a range of it
-that CLUSTER.RANGES names is refused until it is. To drop a range of the
-same number again, set CLUSTER.DROP_RANGES by `SET DATABASE` or change
-its line in the file.
+The node empties its own setting and never rewrites the configuration
+file or its command line. A value there stays as the operator wrote it,
+and the node takes it as done. A start whose CLUSTER.DROP_RANGES names
+only ranges the record says were dropped, as `--set` or the file gives
+it again, empties the setting first, tells the same event, and drops
+nothing. So a range of that number that CLUSTER.RANGES names now is
+kept, or made new if no log node holds it, and never refused as named
+by both settings. A later SIGHUP does not set the setting again from a
+line unchanged. A drop cut short by a crash is finished as the node
+starts again, whether or not the setting still names it, and a range of
+it that CLUSTER.RANGES names is refused until it is.
+
+To drop a range of the same number again, set CLUSTER.DROP_RANGES by
+`SET DATABASE`. Through the file, take the line out and send SIGHUP,
+then put it back and send SIGHUP again, as a line unchanged is not
+taken. A value `--set` gave is taken again neither by SIGHUP nor by a
+start after its drop, so drop that range again by `SET DATABASE`.
 
 ## A range seeded from a backup
 

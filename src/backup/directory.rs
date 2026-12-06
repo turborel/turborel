@@ -6,7 +6,9 @@
 //! link fails if the object exists, so an object is never replaced, even
 //! by two uploads of one name finishing at once. So an object is there
 //! whole or not at all, whatever crash comes. Uploads a crash left behind
-//! are never listed.
+//! are never listed. The directories of a space whose objects are all
+//! removed, as a range a page node drops, are removed by
+//! `remove_emptied` (RULES.md D4090).
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
@@ -78,6 +80,29 @@ impl DirectoryTarget {
         }
         Ok(())
     }
+
+    /// Removes `dir` if it holds no file at any depth, each directory under
+    /// it the deepest first, and syncs the directory each was in, so the
+    /// removal lasts as an object's making does. Whether `dir` was removed.
+    fn remove_if_empty(dir: &Path) -> Result<bool> {
+        let mut kept = false;
+        for path in OsFileSystem.read_dir(dir)? {
+            if !(path.is_dir() && Self::remove_if_empty(&path)?) {
+                kept = true;
+            }
+        }
+        if kept {
+            return Ok(false);
+        }
+        std::fs::remove_dir(dir).map_err(|e| unremoved(dir, &e))?;
+        dir.parent().map_or(Ok(()), |parent| OsFileSystem.sync_dir(parent))?;
+        Ok(true)
+    }
+}
+
+/// The failure to remove the directory `dir`, emptied.
+fn unremoved(dir: &Path, e: &std::io::Error) -> SqlError {
+    SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D4090: the directory {} could not be removed: {e}", dir.display()))
 }
 
 /// The failure to link `from` to `to`.
@@ -207,6 +232,18 @@ impl BackupTarget for DirectoryTarget {
             return Err(no_object(name));
         }
         OsFileSystem.open(&path, OpenMode::ReadOnly)?.size()
+    }
+
+    /// Removes the directories under the parts `within` that hold no
+    /// object, `within`'s own among them, the deepest first. A directory
+    /// still holding a file, an upload a crash left among them, is kept.
+    fn remove_emptied(&self, within: &str) -> Result<()> {
+        check_name(within)?;
+        let dir = self.path(within);
+        if OsFileSystem.exists(&dir)? {
+            Self::remove_if_empty(&dir)?;
+        }
+        Ok(())
     }
 }
 
