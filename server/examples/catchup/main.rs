@@ -94,7 +94,7 @@ fn main() {
         let proxies = delayed::Proxies::over(&nodes, Duration::from_millis(delay));
         let reader = LogClient::new(1, &proxies.addresses(), None, (WAIT, TICK));
         for size in SIZES {
-            let case = Case::new(format!("read {delay} ms each way, {} KiB asked", size >> 10), "MiB").bytes(1 << 20_u32);
+            let case = Case::new(format!("read {delay} ms each way, {} KiB asked", size >> 10_u32), "MiB").bytes(1 << 20_u32);
             bench.measure(case, || (caught_up(&reader, size, last) >> 20_u32) as u64);
         }
     }
