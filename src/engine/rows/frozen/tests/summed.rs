@@ -12,11 +12,11 @@ const PAST_HALF: i128 = 90_000_000_000_000_000_000_000_000_000_000_000_000;
 
 /// Of `table`'s pieces for `tx` of `columns`, the sums of the first column
 /// asked for of each piece given whole, and the rows given by batch.
-fn sums(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> (Vec<Option<Decimal>>, usize) {
+fn sums(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> (Vec<Option<(i128, u32)>>, usize) {
     let (mut sums, mut batched) = (Vec::new(), 0_usize);
     for piece in Arc::clone(table).summarized(tx, columns).unwrap() {
         match piece.unwrap() {
-            Piece::Whole { columns, .. } => sums.push(columns[0].sum),
+            Piece::Whole { columns, .. } => sums.push(columns[0].sum.map(|d| (d.units, d.scale))),
             Piece::Batch(batch) => batched = batched.checked_add(batch.rows).unwrap(),
         }
     }
@@ -24,8 +24,8 @@ fn sums(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> (Vec<Option<Decim
 }
 
 /// The sum of `from..to`.
-fn sum_of(from: i128, to: i128) -> Option<Decimal> {
-    Some(Decimal::new((from..to).sum(), 0))
+fn sum_of(from: i128, to: i128) -> Option<(i128, u32)> {
+    Some(((from..to).sum(), 0))
 }
 
 /// Verifies: [DESIGN] RULES.md D4020, D1181, sums of groups given whole.
@@ -59,6 +59,6 @@ fn a_group_whose_sum_is_not_known_is_read_by_batch() {
         table.insert(NO_TRANSACTION, vec![Value::Exact(Decimal::new(huge, 0)), Value::Char(format!("v{n}").into())]).unwrap();
     }
     ended(&table, 1);
-    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![Some(Decimal::new(2048, 0))], 2048 + 904));
+    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![Some((2048, 0))], 2048 + 904));
     assert_eq!(sums(&table, NO_TRANSACTION, &[1]), (vec![None, None], 904), "the texts alone");
 }

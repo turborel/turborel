@@ -26,9 +26,14 @@ fn summed_row(n: i128) -> Row {
     vec![int(n), Value::Char(format!("t{n}").into()), money, Value::Exact(Decimal::new(huge, 0))]
 }
 
+/// `sum` as its units and scale, to compare.
+fn pair(sum: Option<Decimal>) -> Option<(i128, u32)> {
+    sum.map(|d| (d.units, d.scale))
+}
+
 /// Of `zones`, those of rows holding a value not null, each with its sum.
-fn sums(zones: &[Zone]) -> Vec<Option<Decimal>> {
-    zones.iter().filter(|z| z.nulls < z.run.rows).map(|z| z.sum).collect()
+fn sums(zones: &[Zone]) -> Vec<Option<(i128, u32)>> {
+    zones.iter().filter(|z| z.nulls < z.run.rows).map(|z| pair(z.sum)).collect()
 }
 
 /// The units of the exact values not null of column `c` of rows `from` to
@@ -69,15 +74,15 @@ fn a_group_keeps_each_chunks_sum_and_its_summary_theirs() {
         let why = format!("rows {by_rows}, pax {pax}");
         for (c, scale) in [(0_usize, 0_u32), (2, 2), (3, 0)] {
             for z in group.zones(c).unwrap().unwrap() {
-                let expected = units(c, (z.run.first, z.run.first + z.run.rows)).and_then(|u| u.map(|u| Decimal::new(u, scale)));
-                assert_eq!(z.sum, expected, "{why}: column {c}, chunk from {}", z.run.first);
+                let expected = units(c, (z.run.first, z.run.first + z.run.rows)).and_then(|u| u.map(|u| (u, scale)));
+                assert_eq!(pair(z.sum), expected, "{why}: column {c}, chunk from {}", z.run.first);
             }
         }
-        assert_eq!(summary.columns[0].sum, Some(Decimal::new(units(0, (0, ALL_ROWS)).unwrap().unwrap(), 0)), "{why}");
-        assert_eq!(summary.columns[2].sum, Some(Decimal::new(units(2, (0, ALL_ROWS)).unwrap().unwrap(), 2)), "{why}");
+        assert_eq!(pair(summary.columns[0].sum), Some((units(0, (0, ALL_ROWS)).unwrap().unwrap(), 0)), "{why}");
+        assert_eq!(pair(summary.columns[2].sum), Some((units(2, (0, ALL_ROWS)).unwrap().unwrap(), 2)), "{why}");
         assert!(sums(group.zones(1).unwrap().unwrap()).iter().all(Option::is_none) && summary.columns[1].sum.is_none(), "{why}");
         assert_eq!(units(3, (0, ALL_ROWS)), Some(None), "the huge column's sum passes 128 bits");
-        assert_eq!(summary.columns[3].sum, None, "{why}: past 128 bits");
+        assert_eq!(pair(summary.columns[3].sum), None, "{why}: past 128 bits");
         assert!(sums(group.zones(3).unwrap().unwrap()).iter().any(Option::is_none), "{why}: a chunk past 128 bits");
     }
 }
@@ -103,13 +108,13 @@ fn sums_read_back_from_a_header_and_a_directory() {
     let mut bytes = Vec::new();
     put_summary(&mut bytes, &summary, &KINDS).unwrap();
     let held = read_summaries(&bytes, &KINDS).unwrap();
-    let sums_of = |s: &Summary| s.columns.iter().map(|o| o.sum).collect::<Vec<_>>();
+    let sums_of = |s: &Summary| s.columns.iter().map(|o| pair(o.sum)).collect::<Vec<_>>();
     assert_eq!(sums_of(&held[0]), sums_of(&Summary::of(&group, group.header[0]).unwrap()));
     let nulls: Vec<Row> = (0..10).map(|n| vec![int(n), Value::Null, Value::Null, Value::Null]).collect();
     let ids: Vec<RowId> = (1..=10).collect();
     let empty = Group::write(&pages, &KINDS, (&ids, &nulls), (&[], &[], &[])).unwrap();
     let of_nulls = Summary::of(&empty, empty.header[0]).unwrap();
-    assert_eq!(of_nulls.columns[2].sum, Some(Decimal::new(0, 0)), "all null");
+    assert_eq!(pair(of_nulls.columns[2].sum), Some((0, 0)), "all null");
     assert!(sums(empty.zones(2).unwrap().unwrap()).is_empty(), "no chunk of a value");
 }
 

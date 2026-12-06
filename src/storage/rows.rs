@@ -181,7 +181,7 @@ pub enum Piece {
 
 /// \[DESIGN\] (RULES.md D1181, D4020) Of a column of rows given whole
 /// (`Piece::Whole`), what is known of its values with none of them read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Summarized {
     /// How many are null.
     pub nulls: u64,
