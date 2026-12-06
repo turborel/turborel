@@ -76,6 +76,7 @@ mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
+mod header_reads;
 mod held_frees;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
 mod client_memory;
@@ -311,7 +312,7 @@ fn second() -> [&'static [Mutation]; 48] {
 
 /// The planner's newest areas, in the order they run, then the statistics
 /// views' later ones, as `last` holds no more.
-fn planner() -> [&'static [Mutation]; 19] {
+fn planner() -> [&'static [Mutation]; 20] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -332,6 +333,7 @@ fn planner() -> [&'static [Mutation]; 19] {
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
         &statistics_views::STATISTICS_VIEWS,
+        &header_reads::HEADER_READS,
     ]
 }
 

@@ -2,7 +2,10 @@
 //! limit, in bytes, on the memory its caches and work areas hold, and each
 //! draws on it by reserving a share. A buffer pool reserves its frames'
 //! pages as it is made, and holds them until it is dropped. A reservation
-//! that would pass the limit is refused (SQLCODE -918). Lowering the limit
+//! that would pass the limit first asks the caches registered as yielding
+//! to give back what it is short of, and is tried once more (RULES.md
+//! D3858, `memory/yielding.rs`). If it still would, it is refused (SQLCODE
+//! -918). Lowering the limit
 //! takes nothing back. It limits the reservations made after. A limit
 //! lowered as the memory limit the budget follows falls may keep a grace
 //! of the limit before, under which reservations are still granted until
@@ -35,11 +38,13 @@ use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
 
 mod limit;
+mod yielding;
 
 pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of};
 pub use limit::{
     Contained, Followed, GivenLimit, LimitSource, MemoryShown, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
+pub use yielding::Yields;
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several
@@ -91,6 +96,9 @@ pub struct MemoryBudget {
     held: [Shard; SHARDS],
     /// The number of the next reservation.
     next: AtomicU64,
+    /// The holders that give back what they hold when it is short
+    /// (RULES.md D3858).
+    yielding: yielding::Yielding,
 }
 
 impl MemoryBudget {
@@ -105,6 +113,7 @@ impl MemoryBudget {
             planned: AtomicUsize::new(0),
             held: std::array::from_fn(|_| Mutex::new(BTreeMap::new())),
             next: AtomicU64::new(0),
+            yielding: yielding::Yielding::default(),
         })
     }
 
@@ -198,9 +207,28 @@ impl MemoryBudget {
         Ok(Reservation { budget: Arc::clone(self), bytes, held, id })
     }
 
+    /// \[DESIGN\] (RULES.md D3858) Registers `holder` as one that gives
+    /// back what it holds when a reservation is short (`Yields`).
+    pub fn register_yielding(&self, holder: std::sync::Weak<dyn Yields>) {
+        self.yielding.register(holder);
+    }
+
+    /// Counts `bytes` more reserved, for `what`, as `fits` does. If they do
+    /// not fit, the yielding holders are asked to give back what is short,
+    /// and they are tried once more (RULES.md D3858).
+    fn take(&self, bytes: usize, what: &str) -> Result<()> {
+        let Err(refused) = self.fits(bytes, what) else { return Ok(()) };
+        let limit = self.limit().max(self.grace());
+        let short = self.reserved.load(Ordering::Acquire).saturating_add(bytes).saturating_sub(limit);
+        if self.yielding.ask(short) == 0 {
+            return Err(refused);
+        }
+        self.fits(bytes, what)
+    }
+
     /// Counts `bytes` more reserved, for `what`, if they fit its limit, or
     /// past it while this thread undoes work (`Undoing`).
-    fn take(&self, bytes: usize, what: &str) -> Result<()> {
+    fn fits(&self, bytes: usize, what: &str) -> Result<()> {
         let (limit, undoing) = (self.limit().max(self.grace()), Undoing::active());
         let mut reserved = self.reserved.load(Ordering::Acquire);
         loop {

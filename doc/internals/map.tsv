@@ -658,7 +658,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	3c3df8dcd10fb3b9	
+10-runtime	chapter	-	f60f628ca22e9134	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -698,6 +698,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D38	2274628ff1bacfe1	
+10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -712,7 +713,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory.rs#MemoryBudget	538e3b289c198608	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	

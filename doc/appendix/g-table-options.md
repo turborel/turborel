@@ -257,11 +257,12 @@ greatest values and nulls. A query passes over a group whose summary
 says no row of it can match, without reading more of it. The rest of
 what describes a group, of each 1,024 rows of each column, is read as a
 query needs it. Some of it is kept for the queries after, reserved of
-MEMORY.BUDGET_BYTES. COLUMNSTORE.HEADER_CACHE_BYTES bounds how much, by
-default a 64th of the budget, which is 16 MiB of the default budget.
-INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
-frozen row groups, a MiB at a time. What was read longest ago is given up
-first, and read again when it is needed.
+MEMORY.BUDGET_BYTES. By default as much is kept as the budget has room
+for, and it is given back first when a query, a sort or the pool needs
+the memory. COLUMNSTORE.HEADER_CACHE_BYTES set to a number of bytes
+bounds it. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the
+headers of frozen row groups, a MiB at a time. What was read longest ago
+is given up first, and read again when it is needed.
 
 ### Choosing a store
 

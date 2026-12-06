@@ -143,9 +143,9 @@ pub const STATS: [Mutation; 21] = [
     Mutation {
         name: "header-bound-no-share",
         package: Package::Core,
-        breaks: "a setting of -1 holds no headers, not a share of the memory budget",
+        breaks: "a setting of -1 holds no headers, not as many as the memory budget has room for",
         file: "src/engine/columns/cache.rs",
-        original: "        return budget.checked_div(BUDGET_SHARE).unwrap_or(0);",
+        original: "        return budget;",
         replacement: "        return 0;",
         integration: &[],
         unit: &["engine::columns::cache::tests::a_bound_changed_takes_effect_at_once"],
