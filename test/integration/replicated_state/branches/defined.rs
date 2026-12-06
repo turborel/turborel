@@ -135,8 +135,7 @@ fn a_branch_changes_definitions_or_rows_not_both() {
 /// Three ranges of one spanning database, databases of this process: range
 /// 1's the coordinator's, given the ranger, each with schema APP and told
 /// its bounds, range 1 below 2 below 3. Range 2 holds the keys of the
-/// first table range 1 makes, its tag the first range 1 draws, and range
-/// 3 those of every later one.
+/// tables range 1 makes, their tags those range 1 draws.
 fn chain() -> ([Database; 3], Arc<LocalRanges>) {
     let dbs: [Database; 3] = std::array::from_fn(|_| {
         let db = Database::new();
@@ -149,8 +148,8 @@ fn chain() -> ([Database; 3], Arc<LocalRanges>) {
     ranges.hold(3, &dbs[2]);
     let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
     dbs[0].set_ranger(Some(given)).unwrap();
-    let first = ((1_u64 << 40_u32) + 1_u64).to_be_bytes().to_vec();
-    let second = ((1_u64 << 40_u32) + 2_u64).to_be_bytes().to_vec();
+    let first = (1_u64 << 40_u32).to_be_bytes().to_vec();
+    let second = (2_u64 << 40_u32).to_be_bytes().to_vec();
     dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(first.clone()) }, (0, 2))).unwrap();
     dbs[1].set_span_bounds(Bounds::serving(2, Interval { low: first, high: Some(second.clone()) }, (1, 3))).unwrap();
     dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: second, high: None }, (2, 0))).unwrap();

@@ -14,6 +14,7 @@ use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::settings::COMMIT_SYNC;
 use crate::span::PreparedBranch;
+use crate::txn::Txn;
 pub(in crate::db) use defining::spreads;
 
 impl Session {
@@ -49,7 +50,7 @@ impl Session {
         // A branch kept again after a crash makes its rows again before
         // its definitions are published, so one does not change both
         // (RULES.md D3780).
-        let mixed = self.inner.borrow().staged.is_some() && !tx.written_tables().is_empty();
+        let mixed = self.inner.borrow().staged.is_some() && self.wrote_rows(st, &tx);
         let checked = checked.and_then(|()| if mixed { Err(mixing()) } else { Ok(()) });
         if let Err(e) = checked {
             // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
@@ -72,6 +73,21 @@ impl Session {
 /// Invalid transaction state: schema and data statement mixing not
 /// supported [ISO/IEC 9075-2:2023 §9.17 GR11].
 const SCHEMA_AND_DATA_MIXING: SqlState = SqlState::of_bytes(*b"25007");
+
+impl Session {
+    /// Whether `tx` wrote rows of a table as `st` publishes it, not of one
+    /// its staged definitions made or gave new storage, whose rows they
+    /// carry (RULES.md D3780).
+    pub(in crate::db) fn wrote_rows(&self, st: &Arc<State>, tx: &Txn) -> bool {
+        let staged = self.inner.borrow().staged.is_some();
+        let seen = if staged { self.definitions(Arc::clone(st)).ok() } else { None };
+        tx.written_tables().iter().any(|t| match (st.catalog.table(t), seen.as_ref().map_or(st.catalog.table(t), |s| s.catalog.table(t))) {
+            (Some(published), Some(staged)) => published.generation == staged.generation,
+            (Some(_), None) => true,
+            (None, _) => false,
+        })
+    }
+}
 
 /// \[EXTENSION\] SQLSTATE 25007, of a transaction over ranges that
 /// changed both definitions and rows (RULES.md D3780).

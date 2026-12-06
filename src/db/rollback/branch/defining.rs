@@ -56,7 +56,8 @@ impl Session {
         let staged = self.staged_count();
         let done = run()?;
         let Err(refused) = self.spread_definition(st, sql) else { return Ok(done) };
-        if let Some(tx) = self.inner.borrow().tx.clone() {
+        let tx = self.inner.borrow().tx.clone();
+        if let Some(tx) = tx {
             let cancelled = if self.staged_count() > staged { self.cancel_definitions(&tx, staged) } else { Ok(()) };
             tx.undo_spanned().and(cancelled)?;
         }
@@ -88,7 +89,9 @@ impl Session {
         // transaction, which the branches take again alike.
         let tables = seen.catalog.tables();
         let made = tables.iter().filter(|t| t.span != 0 && st.catalog.table(&t.name).is_none_or(|p| p.span != t.span));
-        let tags = made.map(|t| (t.name.clone(), t.span)).collect();
+        let tags: Vec<_> = made.map(|t| (t.name.clone(), t.span)).collect();
+        // Made again here, as it may be at the commit, they take the same.
+        ranging.give(tags.clone());
         let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags });
         tx.spanned(|spanned| {
             spanned.as_mut().map_or(Ok(()), |spanned| defined_on_chain(spanned, (own.range, own.below, own.above), &define))

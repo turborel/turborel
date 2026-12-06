@@ -21,7 +21,8 @@ impl Session {
         let ranging = {
             let call = self.enter()?;
             let st = call.state();
-            if self.inner.borrow().tx.as_ref().is_some_and(|tx| !tx.written_tables().is_empty()) {
+            let tx = self.inner.borrow().tx.clone();
+            if tx.is_some_and(|tx| self.wrote_rows(st, &tx)) {
                 return Err(mixing());
             }
             st.jobs.ranging().give(define.tags.clone());
