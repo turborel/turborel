@@ -18,10 +18,12 @@ fn again(message: &Message) -> (Vec<u8>, Message) {
 /// back as it was written: an open at each isolation level with and
 /// without a role, a scan of an interval, a get of keys, a write of each change by key
 /// and by row id, the marks and ends, a fetch of row ids, rows, counts, a
-/// prepare time, a failure whose code, SQLSTATE and message survive, and
-/// an away with and without an end to the keys it names. A kind no
-/// message has, an isolation level past 4, a change of kind 7 and an away
-/// whose end is marked 2 are refused as malformed, SQLCODE -919.
+/// prepare time, a failure whose code, SQLSTATE and message survive, an
+/// away with and without an end to the keys it names, the savepoints and
+/// a rollback to one, an outcome asked and each decision. A kind no
+/// message has, an isolation level past 4, a change of kind 7, an away
+/// whose end is marked 2 and a decision marked 4 are refused as
+/// malformed, SQLCODE -919.
 #[test]
 fn every_message_of_a_branch_reads_back_as_written() {
     let levels =
@@ -64,6 +66,10 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Fetch(table.clone(), vec![1, u64::MAX]),
         Message::Away(2, 5, Interval { low: vec![0, 1], high: Some(vec![9]) }),
         Message::Away(0, 0, Interval::every()),
+        Message::Outcome(vec![0, 0, 0, 0, 0, 0, 0, 1, 9], 3),
+        Message::Decided(Decision::Committed(u64::MAX)),
+        Message::Decided(Decision::Aborted),
+        Message::Decided(Decision::Undecided),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -84,8 +90,29 @@ fn every_message_of_a_branch_reads_back_as_written() {
     bad_change[kind_at] = 7;
     let mut bad_away = Message::Away(1, 3, Interval::every()).encode();
     *bad_away.last_mut().unwrap() = 2;
-    for bad in [vec![11_u8], bad_level, bad_change, bad_away] {
+    let bad_decided = vec![DECIDED, 4];
+    for bad in [vec![19_u8], bad_level, bad_change, bad_away, bad_decided] {
         let malformed = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
         assert_eq!(malformed.code, Code::Connection, "{bad:?}: {malformed}");
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788. A rows message a branch builds a
+/// row at a time reads back whole, its count little-endian as every
+/// integer of the link is: 300 rows, past what one octet counts, come
+/// back as 300, each as it was pushed, and an empty one as none.
+#[test]
+fn rows_built_a_row_at_a_time_read_back_whole() {
+    let mut out = RowsOut::default();
+    for n in 0..300 {
+        out.push(&vec![int(n), Value::Null]);
+    }
+    assert_eq!(out.size().1, 300);
+    let Message::Rows(rows) = Message::decode(&out.finished(), &TypeRegistry::builtin()).unwrap() else { panic!("rows") };
+    assert_eq!(rows.len(), 300);
+    for (n, row) in rows.iter().enumerate() {
+        assert_eq!(row.first().map(ToString::to_string), Some(n.to_string()));
+    }
+    let Message::Rows(none) = Message::decode(&RowsOut::default().finished(), &TypeRegistry::builtin()).unwrap() else { panic!("rows") };
+    assert!(none.is_empty());
 }

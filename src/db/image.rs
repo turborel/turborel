@@ -142,6 +142,10 @@ pub(super) struct Image {
     /// \[EXTENSION\] The greatest global timestamp a commit had named
     /// (RULES.md D3777), 0 for an image that ends before it.
     pub(super) global: Timestamp,
+    /// \[EXTENSION\] The decisions of transactions over ranges anchored
+    /// here, kept for branches yet to learn them: each one's name, global
+    /// timestamp and those branches' ranges (RULES.md D3777).
+    pub(super) decided: Vec<(Vec<u8>, Timestamp, Vec<u64>)>,
 }
 
 impl Image {
@@ -197,6 +201,13 @@ impl Image {
         crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
         crate::catalog::comments::put_comments(&mut out, &self.snapshot.comments);
         out.put_u64(self.global);
+        out.put_u32(count_of(self.decided.len()));
+        for (name, global, ranges) in &self.decided {
+            out.put_bytes(name);
+            out.put_u64(*global);
+            out.put_u32(count_of(ranges.len()));
+            ranges.iter().for_each(|range| out.put_u64(*range));
+        }
         Ok(out)
     }
 
@@ -212,6 +223,7 @@ impl Image {
         fits(self.indexes.len(), "an image's list of indexes")?;
         fits(self.covered.abandoned().len(), "an image's list of abort records")?;
         fits(self.streams.len().saturating_add(1), "an image's list of log streams")?;
+        fits(self.decided.len(), "an image's list of decisions kept")?;
         self.snapshot.sized()
     }
 
@@ -284,6 +296,7 @@ impl Image {
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
         snapshot.comments = crate::catalog::comments::comments(&mut r)?;
         let global = if r.at_end() { 0 } else { r.u64()? };
+        let decided = if r.at_end() { Vec::new() } else { decisions(&mut r)? };
         r.finish()?;
         Ok(Image {
             features,
@@ -301,8 +314,19 @@ impl Image {
             tables,
             indexes,
             global,
+            decided,
         })
     }
+}
+
+/// \[EXTENSION\] The decisions kept that `Image::encode` wrote.
+fn decisions(r: &mut Reader<'_>) -> Result<Vec<(Vec<u8>, Timestamp, Vec<u64>)>> {
+    (0..r.u32()?)
+        .map(|_| {
+            let (name, global) = (r.bytes()?.to_vec(), r.u64()?);
+            Ok((name, global, (0..r.u32()?).map(|_| r.u64()).collect::<Result<_>>()?))
+        })
+        .collect()
 }
 
 // Unit tests. An image reads back as written, and malformed ones are
@@ -329,6 +353,7 @@ mod tests {
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
             global: 13,
+            decided: vec![(vec![0, 1, 9], 12, vec![2, 3]), (Vec::new(), 0, Vec::new())],
         }
     }
 
@@ -337,8 +362,8 @@ mod tests {
     /// stream, highest id and highest commit timestamp apart, last
     /// commit's wall time, covered timestamp and the abort records past
     /// it, the highest commit timestamp a version may carry, definitions,
-    /// locators and the greatest global timestamp (D3777) read back as
-    /// written.
+    /// locators, the greatest global timestamp and the decisions kept
+    /// (D3777) read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
         let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
@@ -349,7 +374,7 @@ mod tests {
         assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
-        assert_eq!(read.global, 13);
+        assert_eq!((read.global, read.decided), (13, image(true).decided));
         assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
@@ -415,8 +440,9 @@ mod tests {
     /// log of statements is on with the log's entries, the privileges on
     /// many schemas' future objects, and the remarks, are kept at an
     /// image's end in that order, followed by the greatest global timestamp
-    /// (D3777), and read back. An image that ends before that timestamp
-    /// reads it as 0, and one that ends before any of the sections, as one
+    /// and the decisions kept (D3777), and read back. An image that ends
+    /// before the decisions keeps none, one that ends before that
+    /// timestamp reads it as 0, and one that ends before any of the sections, as one
     /// of each earlier shape does, reads whole, with those it holds as
     /// written and none of the rest, so its users sign in as their
     /// verifiers say, have no default role, no future privileges, refuse no
@@ -428,7 +454,10 @@ mod tests {
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", kept.snapshot));
-        let mut cut = 8;
+        let decided: usize = 4 + kept.decided.iter().map(|(name, _, ranges)| 16 + name.len() + 8 * ranges.len()).sum::<usize>();
+        let undecided = Image::decode(&bytes[..bytes.len() - decided], &TypeRegistry::default()).unwrap();
+        assert_eq!((read.decided, undecided.global, undecided.decided.len()), (kept.decided.clone(), 13, 0));
+        let mut cut = decided + 8;
         let before = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
         assert_eq!((read.global, before.global), (13, 0));
         assert_eq!(format!("{:?}", before.snapshot), format!("{:?}", kept.snapshot));

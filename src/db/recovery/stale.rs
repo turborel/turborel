@@ -59,6 +59,7 @@ impl Database {
             | Change::Prepared { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
+            | Change::Forgotten { .. }
             | Change::StatementUndone { .. }
             | Change::Schema { .. }
             | Change::Defined { .. }

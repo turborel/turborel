@@ -417,14 +417,20 @@ alone (`served/keyed.rs`), undone whole if any change fails, since checks
 and triggers run where the statement runs. A mark begins a statement and
 an undo cancels what it did since. A branch whose link is lost before it
 prepared is rolled back, and one prepared answers with its writer's
-clock reading and waits for its decision (D3776).
+clock reading and waits for its decision (D3776). One whose link is lost
+after it prepared asks its anchor range for the decision over a link
+that opens with an outcome asked (`branch/outcome.rs`, D3777).
 
 The node a session reached coordinates the session's transactions
 (D3773). A transaction keeps its branches in its bookkeeping
 (`span/branches.rs`), each opened at its first message
 (`Session::ask_branch`). Its commit (`txn/spanned.rs`) prepares every
 branch and then the transaction itself as a branch of its anchor range,
-and commits each at the greatest prepare time. A refusal or a lost link
+and commits each at the greatest prepare time, the anchor's first
+(`txn/spanned/commit.rs`). The anchor's commit record is the decision,
+which it keeps for the branches not yet known to have learned it, and an
+end record lets it go once all have (`txn/branches/decided.rs`): the
+presumed abort of two-phase commit (D3777). A refusal or a lost link
 before every branch prepared rolls them all back.
 
 A row whose key another range holds is written there (D3775). The

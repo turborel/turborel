@@ -102,6 +102,10 @@ struct Replaying {
     /// The stale entries of indexes whose structure the log holds, taken
     /// back once every record is replayed (`recovery/stale.rs`).
     deferred: Vec<(String, RowId, Key)>,
+    /// \[EXTENSION\] The anchor's branches prepared and not yet ended, by
+    /// transaction, with their names and other ranges, whose commits are
+    /// their transactions' decisions (RULES.md D3777).
+    anchors: HashMap<TxId, (Vec<u8>, Vec<u64>)>,
 }
 
 impl Replaying {
@@ -229,7 +233,8 @@ impl Database {
         let keeping = matches!(definitions, Definitions::Following(_));
         let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
-        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new() };
+        let mut replaying =
+            Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new(), anchors: HashMap::new() };
         for read in records {
             let (lsn, record) = read?;
             report.records = report.records.saturating_add(1);
@@ -310,6 +315,7 @@ impl Database {
             | Change::Commit { .. }
             | Change::Abort { .. }
             | Change::Prepared { .. }
+            | Change::Forgotten { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::LobPut { .. }
@@ -353,15 +359,28 @@ impl Database {
             definition @ (Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_)) => {
                 replaying.pending.entry(tx).or_default().push((lsn, definition));
             }
-            Change::Commit { .. } => self.committed((lsn, tx), replaying, report)?,
+            Change::Commit { global, .. } => {
+                // [EXTENSION] RULES.md D3777. An anchor's commit is its transaction's decision, kept.
+                if let Some((name, ranges)) = replaying.anchors.remove(&tx) {
+                    self.snapshot()?.tx.branches.decide(&name, global, &ranges);
+                }
+                self.committed((lsn, tx), replaying, report)?;
+            }
             Change::Abort { .. } => {
                 replaying.pending.remove(&tx);
                 replaying.lobs.remove(&tx);
+                replaying.anchors.remove(&tx);
             }
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
             // [EXTENSION] RULES.md D3776. Noted by analysis, and kept again once the log is read (`recovery/branches.rs`).
-            Change::Checkpoint | Change::RestorePoint { .. } | Change::Prepared { .. } => {}
+            Change::Prepared { name, ranges, .. } => {
+                if !ranges.is_empty() {
+                    replaying.anchors.insert(tx, (name, ranges));
+                }
+            }
+            Change::Forgotten { name } => self.snapshot()?.tx.branches.forget(&name),
+            Change::Checkpoint | Change::RestorePoint { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
@@ -457,6 +476,7 @@ impl Database {
                 | Change::Commit { .. }
                 | Change::Abort { .. }
                 | Change::Prepared { .. }
+                | Change::Forgotten { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
                 | Change::StatementLogged(_)

@@ -111,3 +111,21 @@ fn explain_names_the_reads_that_reach_other_ranges() {
     let shown = rows(&plain.session("APP"), "EXPLAIN SELECT V FROM T").unwrap().join("\n");
     assert!(!shown.contains("reaches other ranges"), "{shown}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D3774, D3788. A branch's answer of more
+/// rows than one octet counts comes back whole across the link: 400 rows
+/// on range 2, read by a scan and by an index join of their keys, are each
+/// counted and summed whole.
+#[test]
+fn an_answer_of_many_rows_comes_back_whole() {
+    let (dbs, _ranges) = filled();
+    let s = dbs[0].session("APP");
+    let ts: Vec<String> = (2000..2400).map(|k| format!("({k}, 1)")).collect();
+    exec(&s, &format!("INSERT INTO T VALUES {}", ts.join(", "))).unwrap();
+    let ls: Vec<String> = (2000..2400).map(|k| format!("({k}, {k})")).collect();
+    exec(&s, &format!("INSERT INTO L VALUES {}", ls.join(", "))).unwrap();
+    s.commit().unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*), SUM(V) FROM T WHERE K BETWEEN 2000 AND 2399").unwrap(), strings(&["400,400"]));
+    assert_eq!(rows(&s, "SELECT COUNT(*), SUM(T.V) FROM L, T WHERE T.K = L.B AND L.A >= 2000").unwrap(), strings(&["400,400"]));
+    s.commit().unwrap();
+}

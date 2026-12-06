@@ -239,12 +239,23 @@ const WRITERS: [Writer; 35] = [
     },
     // [EXTENSION] RULES.md D3776, D3777. A branch prepared, then committed.
     Writer {
-        kind: 36,
+        kind: 37,
         run: |db| {
             let s = db.session("APP");
             s.run("INSERT INTO T VALUES (102, 'branch')").unwrap();
-            s.prepare_branch(b"branch", 1).unwrap();
+            s.prepare_branch(b"branch", 1, &[]).unwrap();
             db.commit_branch(b"branch", 2).unwrap();
+        },
+    },
+    // [EXTENSION] RULES.md D3777. An anchor's decision, learned by its one other range and let go.
+    Writer {
+        kind: 38,
+        run: |db| {
+            let s = db.session("APP");
+            s.run("INSERT INTO T VALUES (103, 'anchor')").unwrap();
+            s.prepare_branch(b"anchor", 1, &[2]).unwrap();
+            db.commit_branch(b"anchor", 2).unwrap();
+            assert_eq!(db.branch_outcome(b"anchor", 2).unwrap(), turborel::span::wire::Decision::Committed(2));
         },
     },
 ];

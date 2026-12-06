@@ -114,6 +114,7 @@ impl Analysis {
             | Change::Reconfiguration { .. }
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }
+            | Change::Forgotten { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::Trained { .. }

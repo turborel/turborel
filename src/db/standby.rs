@@ -235,6 +235,8 @@ fn scope(record: &Record) -> Scope {
         | Change::Sequence { .. }
         | Change::Checkpoint
         | Change::RestorePoint { .. }
+        // [EXTENSION] RULES.md D3777. Its transaction ended before it.
+        | Change::Forgotten { .. }
         | Change::Stale { .. }
         | Change::LobStale { .. }
         | Change::Trained { .. }

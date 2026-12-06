@@ -189,7 +189,7 @@ impl Store for Branched {
         self.time = self.time.max(self.db.greatest_global()) + 1;
         let name = format!("branch {}", self.commits).into_bytes();
         let time = self.time;
-        if let Err(e) = self.session(session).prepare_branch(&name, time) {
+        if let Err(e) = self.session(session).prepare_branch(&name, time, &[]) {
             refused(&e);
             return Outcome::Aborted;
         }

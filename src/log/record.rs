@@ -184,13 +184,24 @@ pub enum Change {
     /// for its transaction's decision. Recovery and a database promoted
     /// keep it prepared (RULES.md D3776).
     Prepared {
-        /// Its branch's name, as its transaction's record names it.
+        /// Its branch's name, its transaction's, the same on every range.
         name: Vec<u8>,
         /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
         time: u64,
         /// The tables it joined. Kept again, it counts as having read each
         /// whole.
         joined: Vec<QualifiedName>,
+        /// Of the branch on its transaction's anchor range, the other
+        /// ranges its transaction has branches on, whose decision its
+        /// commit record makes; none for another branch (RULES.md D3777).
+        ranges: Vec<u64>,
+    },
+    /// \[EXTENSION\] Every branch of the transaction over ranges named
+    /// `name`, committed on its anchor range, has learned its decision, so
+    /// the anchor no longer keeps it to answer them (RULES.md D3777).
+    Forgotten {
+        /// The transaction's name.
+        name: Vec<u8>,
     },
     /// The transaction was rolled back.
     Abort {
@@ -532,7 +543,8 @@ impl Record {
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
             Change::Commit { at, wall, floor, global } => marks::put_commit(out, (*at, *wall), *floor, *global),
-            Change::Prepared { name, time, joined } => marks::put_prepared(out, name, *time, joined),
+            Change::Prepared { name, time, joined, ranges } => marks::put_prepared(out, (name, *time), joined, ranges),
+            Change::Forgotten { name } => out.put_bytes(name),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}

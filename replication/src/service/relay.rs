@@ -8,14 +8,16 @@
 //! Each record of the group's log is wrapped by a tag byte, so a client's
 //! records and the service's own are told apart. A client's record is
 //! DATA. A claim, by which a writer fences every earlier one, is CLAIM,
-//! holding the writer's nonce and address. Its epoch is the position the
+//! holding the writer's nonce, the address clients find it at, and the
+//! address it takes range links at, empty if none (RULES.md D3788). Its
+//! epoch is the position the
 //! claim took, which no other committed record takes, so two writers never
 //! hold one epoch. FLOOR names the position below which a page node holds
 //! the records in a checkpoint, so they may go.
 //!
 //! ```text
 //! DATA   0 | record
-//! CLAIM  1 | nonce u64 | address
+//! CLAIM  1 | nonce u64 | address | range-link address
 //! FLOOR  2 | through u64
 //! ```
 //!

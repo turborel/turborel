@@ -76,8 +76,8 @@ impl Session {
 impl Session {
     /// \[EXTENSION\] Gives the base tables `tags` names the span tags
     /// their definitions take in place of drawing them, as a branch running
-    /// a definition the coordinator drew them for does (RULES.md D3771,
-    /// D3786). A tag given is taken by the next definition of its table.
+    /// a definition the coordinator drew them for does (RULES.md
+    /// D3771). A tag given is taken by the next definition of its table.
     ///
     /// # Errors
     ///

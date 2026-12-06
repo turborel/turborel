@@ -57,14 +57,17 @@ pub(super) const USER_STATEMENT_LOG: u8 = 34;
 pub(super) const STATEMENT_LOGGED: u8 = 35;
 /// \[EXTENSION\] A branch of a transaction over ranges prepared (RULES.md
 /// D3776).
-pub(super) const PREPARED: u8 = 36;
+pub(super) const PREPARED: u8 = 37;
+/// \[EXTENSION\] A transaction over ranges whose every branch learned its
+/// decision, forgotten by its anchor range (RULES.md D3777).
+pub(super) const FORGOTTEN: u8 = 38;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 36] = [
+pub const KINDS: [u8; 37] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -101,6 +104,7 @@ pub const KINDS: [u8; 36] = [
     USER_STATEMENT_LOG,
     STATEMENT_LOGGED,
     PREPARED,
+    FORGOTTEN,
 ];
 
 /// \[DESIGN\] The kinds written only through a replicated log (RULES.md
@@ -122,6 +126,7 @@ impl Change {
             Change::Commit { .. } => COMMIT,
             Change::Abort { .. } => ABORT,
             Change::Prepared { .. } => PREPARED,
+            Change::Forgotten { .. } => FORGOTTEN,
             Change::Checkpoint => CHECKPOINT,
             Change::StatementUndone { .. } => STATEMENT_UNDONE,
             Change::Stale { .. } => STALE,

@@ -1,5 +1,5 @@
-//! \[EXTENSION\] A database spanning a cluster's ranges (RULES.md D3770 to
-//! D3799). The ranges of a cluster linked by their bounds into one chain
+//! \[EXTENSION\] A database spanning a cluster's ranges (RULES.md D3771 to
+//! D3788). The ranges of a cluster linked by their bounds into one chain
 //! are one database, a spanning database. Each holds the whole catalog
 //! and the rows whose keys fall in its bounds. A statement is planned on
 //! the node its session reached and runs there, the rows of other ranges
@@ -42,7 +42,7 @@ pub use map::RangeMap;
 /// D3777).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedBranch {
-    /// Its name, as its transaction's record names it.
+    /// Its name, its transaction's, the same on every range.
     pub name: Vec<u8>,
     /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
     pub time: u64,

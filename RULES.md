@@ -41200,7 +41200,8 @@ A member of a range's log group is the replica driver (D1635) whose
 standby is a relay (`replication/service/relay.rs`), which holds no
 database. Each record of the group's log is tagged as a client's record,
 a claim or a floor. A claim names its writer's nonce and the address
-clients find it at, and its position is its epoch. An append names the
+clients find it at, and the address it takes range links at, empty if
+none (D3788), and its position is its epoch. An append names the
 writer's epoch and nonce, and the relay appends it only if the claim in
 force is that writer's of that epoch, and refuses others as fenced, so a
 writer once claimed past appends nothing more. The service enforces that
@@ -41919,15 +41920,17 @@ serves as each, and one naming none serves as any while the cluster is
 OPEN and as none while it is CLOSED (D3760). A name of the scheme that
 is no role serves as nothing, so a mistake refuses rather than widens.
 
-The hub of a log or page node reads the asker's roles beside its ranges
-and checks each request against the table `cluster/roles.rs` holds and
-the operator's chapter prints, before the ranges. A member's link of a
+The hub of a log, page or compute node reads the asker's roles beside
+its ranges and checks each request against the table `cluster/roles.rs`
+holds and the operator's chapter prints, before the ranges. A member's link of a
 log group is a log node's alone. STATUS and READ are a compute node's, a
 follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
 page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
 PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
-are a compute node's, the writer's (D3740, D3741, D3742). The table is
+are a compute node's, the writer's (D3740, D3741, D3742). A range link
+of a spanning database is a compute node's, taken by another range's
+compute node (D3788). The table is
 a match over every request, so a request kind added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
@@ -42245,9 +42248,37 @@ later reads a hybrid time past every global timestamp committed there,
 which recovery reads back from commit records and checkpoints carry. So a
 snapshot sees the transactions over ranges committed on a range as a run
 of their global order. A branch is named once while prepared, and told to
-commit once. One that wrote nothing ends as one rolled back does. A
-commit whose record's sync failed is held in doubt (D25).
-`src/txn/branches.rs`, `src/db/rollback/branch.rs`.
+commit once. One that wrote nothing ends as one rolled back does, but
+the anchor's. A commit whose record's sync failed is held in doubt (D25).
+
+A branch must learn its transaction's decision however its link fares,
+and a prepared branch that waits forever holds its locks forever. The
+commit is two-phase under presumed abort, after Mohan, Lindsay and
+Obermarck, "Transaction Management in the R* Distributed Database
+Management System" (ACM TODS 11(4), 1986). The coordinator's own branch
+on the anchor range prepares last, its prepare record naming the other
+ranges, and commits first. Its commit record is the decision, durable
+before any other branch is told, and the anchor keeps the decision for
+each branch not yet known to have learned it. A branch prepared whose
+link is lost, or kept again after a crash with none, asks the anchor,
+the range its name begins with, over a range link of its own (OUTCOME,
+D3788) through the job `turborel-branch-outcomes`, again each second
+until it learns. The anchor answers committed while it keeps the
+decision, not yet decided while the transaction is committing there or
+its branch is prepared, and else rolled back, since a transaction it
+keeps no record of has not committed and never will. Once every branch
+has learned it, an end record lets the decision go. Replay keeps
+decisions again from prepare and commit records, the end record lets
+them go, and a checkpoint's image carries those kept. The end record
+is not synced: one lost leaves the decision kept, and a branch asking
+again is answered as before. An anchor's branch a crash leaves prepared
+is not kept again, its coordinator gone, so it rolls back, as a branch
+asking is told. Presumed commit was ruled out, as it must log the
+coordinator's start before any branch prepares, a synced record on
+every transaction over ranges to spare one on those that abort.
+`src/txn/branches.rs`, `src/txn/branches/decided.rs`,
+`src/txn/spanned/commit.rs`, `src/db/rollback/branch.rs`,
+`src/db/rollback/branch/outcome.rs`.
 
 #### D3779. A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told
 
@@ -42291,11 +42322,13 @@ and the rest run where the statement runs, so a write on a branch
 changes rows found by primary key and their index entries alone, and is
 undone whole if any change fails. A statement's mark and undo span every
 branch it touched. A branch whose link is lost before it prepared rolls
-back, and one prepared waits for its decision link or none (D3776). A
+back, and one prepared waits for its decision link or none (D3776),
+asking its anchor's writer for it over a link that opens with OUTCOME
+and is answered DECIDED (D3777). A
 protocol of requests answered one at a time on the service link was
 ruled out, as a scan streams rows and a branch lives for a transaction.
 `src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
-`server/src/replication/spans.rs`.
+`src/db/rollback/branch/outcome.rs`, `server/src/replication/spans.rs`.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

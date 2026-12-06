@@ -10,7 +10,8 @@
 //!   open (1):     name bytes | authorization identifier | role u8, 1 then
 //!                 its name | level u8 (1 READ UNCOMMITTED, 2 READ
 //!                 COMMITTED, 3 REPEATABLE READ, 4 SERIALIZABLE) | seen u64
-//!   scan (2):     span tag u64 | keys | fragment bytes
+//!   scan (2):     span tag u64 | keys | fragment bytes | runtime
+//!                 filters bytes, empty for none
 //!   get (3):      table (schema, name) | keys (count u32, each a row)
 //!   write (4):    table | changes (count u32, each: 1 then a row
 //!                 inserted, 2 then a key and its row's new values, 3 then
@@ -23,6 +24,9 @@
 //!   commit (8):   global u64, 0 for a branch not prepared
 //!   abort (9)
 //!   fetch (10):   table | row ids (count u32, each u64)
+//!   savepoints (11): ids (count u32, each u64)
+//!   rollback to (12): id u64
+//!   outcome (13): name bytes | the asking range u64
 //! from the branch:
 //!   opened (20)
 //!   rows (21):    rows (count u32, each a row)
@@ -30,22 +34,29 @@
 //!   prepared (23): time u64
 //!   failed (24):  the error
 //!   away (25):    below u64 | above u64 | the keys it holds
+//!   decided (26): u8 1 then the global timestamp u64 for committed, 2
+//!                 for rolled back, 3 for not yet decided
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
 //! ```
 //!
-//! A branch answers each message to it, but mark, with one message, and a
-//! scan, a get or a fetch with rows messages before its done, which counts
-//! them. A fetch's rows are one a row id asked, in order, a row of no
+//! A branch answers each message to it, but mark and savepoints, with one
+//! message, and a scan, a get or a fetch with rows messages before its
+//! done, which counts them. A fetch's rows are one a row id asked, in order, a row of no
 //! values for one it finds no row of. A write's done counts the rows it
 //! changed, a key it finds no row of changing none. A row id is a branch's
 //! own (`span/remote.rs`). A write of a key the range does not hold
 //! changes nothing and answers away, naming the keys the range holds and
 //! the ranges toward lower and higher keys, or its peer both ways while
-//! keys move to or from it (RULES.md D3772). Each answer that can carry the writer's hybrid clock
-//! reading does so through the prepare time alone, and every message to
-//! the branch that begins or ends it carries what the asking node's clock
-//! saw (RULES.md D3779).
+//! keys move to or from it (RULES.md D3772). The writer's hybrid clock
+//! reading reaches the asking node through the prepare time alone, and
+//! the asking node's reaches the writer through open and prepare, the
+//! messages after which the branch takes a time (RULES.md D3779).
+//!
+//! An outcome opens a link of its own, with no open before it. A branch
+//! prepared whose link was lost sends it to its transaction's anchor
+//! range, the one its name begins with, which answers decided (RULES.md
+//! D3777).
 
 #[cfg(test)]
 mod tests;
@@ -87,6 +98,8 @@ pub const FETCH: u8 = 10;
 pub const SAVEPOINTS: u8 = 11;
 /// \[EXTENSION\] ROLLBACK TO.
 pub const ROLLBACK_TO: u8 = 12;
+/// \[EXTENSION\] OUTCOME.
+pub const OUTCOME: u8 = 13;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -99,6 +112,8 @@ pub const PREPARED: u8 = 23;
 pub const FAILED: u8 = 24;
 /// \[EXTENSION\] AWAY.
 pub const AWAY: u8 = 25;
+/// \[EXTENSION\] DECIDED.
+pub const DECIDED: u8 = 26;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a branch";
@@ -153,6 +168,18 @@ pub struct Scan {
     pub told: Vec<u8>,
 }
 
+/// \[EXTENSION\] What the anchor range of a transaction over ranges
+/// answers of its decision (RULES.md D3777).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    /// It committed at this global timestamp.
+    Committed(u64),
+    /// It rolled back, or is presumed to have, as no record of it is kept.
+    Aborted,
+    /// It is not yet decided.
+    Undecided,
+}
+
 /// \[EXTENSION\] A message of a branch.
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -184,6 +211,9 @@ pub enum Message {
     /// those after it released. A savepoint it has not is one it did
     /// nothing since.
     RollbackTo(u64),
+    /// Asks the decision of the transaction of this name, for a branch on
+    /// this range.
+    Outcome(Vec<u8>, u64),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -197,6 +227,8 @@ pub enum Message {
     /// A write's key is not the range's: the ranges toward lower and
     /// higher keys, and the keys the range holds.
     Away(u64, u64, Interval),
+    /// The decision an outcome asked.
+    Decided(Decision),
 }
 
 /// The byte of `level`.
@@ -245,6 +277,19 @@ impl Message {
                 ids.iter().for_each(|id| out.put_u64(*id));
             }
             Message::RollbackTo(id) => put_number(&mut out, ROLLBACK_TO, *id),
+            Message::Outcome(name, range) => {
+                out.put_u8(OUTCOME);
+                out.put_bytes(name);
+                out.put_u64(*range);
+            }
+            Message::Decided(decision) => {
+                out.put_u8(DECIDED);
+                match decision {
+                    Decision::Committed(global) => put_number(&mut out, 1, *global),
+                    Decision::Aborted => out.put_u8(2),
+                    Decision::Undecided => out.put_u8(3),
+                }
+            }
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -302,6 +347,13 @@ impl Message {
                 Message::Savepoints((0..count).map(|_| r.u64()).collect::<Result<_>>()?)
             }
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
+            OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
+            DECIDED => Message::Decided(match r.u8()? {
+                1 => Decision::Committed(r.u64()?),
+                2 => Decision::Aborted,
+                3 => Decision::Undecided,
+                other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
+            }),
             FETCH => {
                 let table = table(&mut r)?;
                 let count = r.u32()?;
@@ -416,7 +468,7 @@ impl RowsOut {
     /// Its bytes, its count in its place.
     pub fn finished(mut self) -> Vec<u8> {
         if let Some(at) = self.out.get_mut(1..5) {
-            at.copy_from_slice(&count_of(self.count).to_be_bytes());
+            at.copy_from_slice(&count_of(self.count).to_le_bytes());
         }
         self.out
     }

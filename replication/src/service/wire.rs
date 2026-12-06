@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! STATUS  group                    CREATE  group
-//! CLAIM   group nonce address      APPEND  group epoch nonce count (record)*
+//! CLAIM   group nonce address link APPEND  group epoch nonce count (record)*
 //! SYNC    group through            READ    group from most
 //! FLOOR   group through            PIN     group holder
 //! UNPIN   group holder             GET     group name offset most

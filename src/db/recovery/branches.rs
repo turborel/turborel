@@ -66,7 +66,12 @@ impl Database {
         let mut left: Vec<Left> = open
             .into_iter()
             .filter_map(|(tx, _, change)| {
-                if let Change::Prepared { name, time, joined } = change {
+                // An anchor's branch left undecided is rolled back, as its
+                // coordinator is gone, and as an outcome asked of it is
+                // presumed (`txn/branches/decided.rs`, RULES.md D3777).
+                if let Change::Prepared { name, time, joined, ranges } = change
+                    && ranges.is_empty()
+                {
                     Some(Left { tx, name, time, joined, changes: Vec::new() })
                 } else {
                     None
@@ -119,8 +124,10 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            st.prepare(&tx, &branch.name, branch.time)?;
+            st.prepare(&tx, (&branch.name, branch.time), &[])?;
+            st.tx.branches.unserve(&branch.name);
         }
+        self.request_outcomes();
         Ok(())
     }
 }

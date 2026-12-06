@@ -4,12 +4,13 @@
 //! `Database::serve_branch`, as the server's range link would. One
 //! counting clock stands for every range's hybrid clock, which keeps its
 //! readings rising across them all. A test may lose every link at once,
-//! as a coordinator's crash loses them. The ranges count the messages the
-//! coordinator sends, and may hold each one a while before it goes, as a
-//! link of that delay would.
+//! as a coordinator's crash loses them, or the link the next message of a
+//! kind is sent on, as a link cut as it is sent. The ranges count the
+//! messages the coordinator sends, and may hold each one a while before
+//! it goes, as a link of that delay would.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -114,6 +115,9 @@ pub struct LocalRanges {
 struct Sent {
     count: AtomicU64,
     delay_micros: AtomicU64,
+    /// The kind of the next message whose link is lost as it is sent, 0
+    /// for none.
+    cut: AtomicU8,
 }
 
 impl LocalRanges {
@@ -150,6 +154,13 @@ impl LocalRanges {
         self.sent.delay_micros.store(micros, Ordering::SeqCst);
     }
 
+    /// Loses the link the next message of kind `kind` is sent on, in its
+    /// place, as a link cut as the message is sent: the sender is told the
+    /// link was lost, and the branch hears it closed.
+    pub fn cut_at(&self, kind: u8) {
+        self.sent.cut.store(kind, Ordering::SeqCst);
+    }
+
     /// Loses every link opened, as a coordinator's crash does, and gives
     /// how each branch's service ended.
     pub fn lose_links(&self) -> Vec<Result<()>> {
@@ -175,6 +186,11 @@ impl BranchLink for Shared {
         let delay = self.1.delay_micros.load(Ordering::SeqCst);
         if delay > 0 {
             thread::sleep(Duration::from_micros(delay));
+        }
+        let kind = message.first().copied().unwrap_or(0);
+        if kind != 0 && self.1.cut.compare_exchange(kind, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            self.0.close();
+            return Err(lost());
         }
         self.0.send(message)
     }

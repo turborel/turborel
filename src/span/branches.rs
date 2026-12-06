@@ -18,10 +18,11 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 use crate::value::types::TypeRegistry;
 
-/// \[DESIGN\] How long the coordinator waits for one answer of a branch
-/// between two tries of its link. A link lost is told by the link itself,
-/// within its own timeout.
-const LOOK: Duration = Duration::from_millis(100);
+/// \[DESIGN\] How long a node waits for one answer over a range link
+/// between two tries of it, as the coordinator does of a branch and a
+/// branch of its anchor (`db/rollback/branch/outcome.rs`). A link lost is
+/// told by the link itself, within its own timeout.
+pub(crate) const LOOK: Duration = Duration::from_millis(100);
 
 /// \[EXTENSION\] A branch of the transaction on another range.
 pub struct Branch {
@@ -140,7 +141,7 @@ impl Branch {
             match Message::decode(&bytes, types)? {
                 Message::Rows(more) => rows.extend(more),
                 Message::Failed(e) => return Err(e),
-                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_) | Message::Away(..)) => {
+                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_) | Message::Away(..) | Message::Decided(_)) => {
                     return Ok(Answered { rows, last });
                 }
                 other @ (Message::Open(_)
@@ -154,7 +155,8 @@ impl Branch {
                 | Message::Abort
                 | Message::Fetch(..)
                 | Message::Savepoints(_)
-                | Message::RollbackTo(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::RollbackTo(_)
+                | Message::Outcome(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }

@@ -198,7 +198,7 @@ impl Ranging {
     }
 
     /// \[EXTENSION\] Gives the tables `tags` names the tags their
-    /// definitions take in place of drawing (RULES.md D3786).
+    /// definitions take in place of drawing (RULES.md D3771).
     pub(crate) fn give(&self, tags: Vec<(QualifiedName, u64)>) {
         self.given.lock().unwrap_or_else(PoisonError::into_inner).extend(tags);
     }

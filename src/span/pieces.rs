@@ -61,8 +61,10 @@ impl Spanned {
     /// # Errors
     ///
     /// The error a branch answers with. SQLCODE -919 if a link is lost.
-    /// SQLSTATE 08T03 if no range is known toward a part, or the ranges
-    /// sent it on more than `FORWARDS` times.
+    /// SQLSTATE 08T03 if no range is known toward a part, or some piece
+    /// is still unread after twice `FORWARDS` rounds: a piece may be sent
+    /// on as often as a forward is, and wait a round besides where a range
+    /// is asked another piece first.
     pub(crate) fn scanned(
         &mut self,
         ranging: &Ranging,

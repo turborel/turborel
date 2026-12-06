@@ -428,6 +428,15 @@ sees the transactions over ranges committed on a range as a run of their
 global order, never one without another before it. The wait is for
 decisions and for commits ahead in that order, which wait for no lock.
 
+The branch on the transaction's anchor range is the coordinator's own.
+It prepares last, naming the other ranges, and commits first, and its
+commit record is the decision (D3777). The database keeps the decision
+until every other branch is known to have learned it
+(`txn/branches/decided.rs`). A branch whose link is lost after it
+prepared asks the anchor, which answers from the decision kept, not yet
+decided while the transaction is committing there, and else rolled
+back, as it commits nothing it keeps no record of.
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,

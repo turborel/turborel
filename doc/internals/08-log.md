@@ -70,7 +70,8 @@ outside any txn   a setting, a user, an owner, a user's leave to create
                   off, a statement that log keeps, a sequence's
                   resume point, what an index trained
 ends and marks    commit, abort, a statement undone, a branch
-                  over ranges prepared
+                  over ranges prepared, a decision over ranges
+                  let go
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
 ```
@@ -211,11 +212,12 @@ txn 7  GROUP_LOADED  facts   rows first..last  extent        written at once
 txn 7  UPDATE        items   row 41            before, after held
 txn 7  INSERT        events  row 900           after         held
 txn 7  COMMIT        timestamp, wall time,     written with the held two
-                     floor
+                     floor, global
 ```
 
 Here `items` is a row table, and `events` and `facts` are column
-tables. A group's record is the one row record not held to its commit
+tables. The global timestamp is 0, as the transaction runs on one range
+(8.9). A group's record is the one row record not held to its commit
 (8.4). It is written as soon as its group is, after whatever the
 transaction holds, so order is kept. Until its transaction commits, the
 group is stamped with it, and no other transaction sees it (D533). After
@@ -515,6 +517,19 @@ joined, which refuses more than it must and never less. Commit records
 name the global timestamps of the branches that committed, and a
 checkpoint's image carries the greatest of them, so a range's clock
 reads past them however far back its log is cut (D3777).
+
+The branch on a transaction's anchor range is the coordinator's own,
+and its prepare record names the transaction's other ranges. Its commit
+record is the transaction's decision, made durable before any other
+branch is told, and the anchor keeps the decision for the branches that
+have not learned it. Replay keeps it again from the two records, and a
+checkpoint's image carries those kept. Once every branch has learned it,
+an end record lets it go, and is not synced, since one lost leaves the
+decision kept and a branch asking again is answered as before. An
+anchor's branch the log leaves prepared and undecided is not kept
+again, as its coordinator is gone, and a branch asking of it is told it
+rolled back: the anchor commits nothing it keeps no record of, the
+presumed abort of two-phase commit (D3777).
 
 ## 8.10 Torn tails and damage
 

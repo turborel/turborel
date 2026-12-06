@@ -34,10 +34,13 @@ const OWN_USER: &str = "branches::served::a_branch_reads_and_writes_only_as_its_
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
 const TAGGED: &str = "branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// The decisions' tests.
+const LEARNED: &str = "branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
+const ANCHORED: &str = "branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 18] = [
+pub const SPANNING: [Mutation; 20] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -171,10 +174,10 @@ pub const SPANNING: [Mutation; 18] = [
     Mutation {
         name: "span-served-user",
         package: Package::Core,
-        breaks: "a branch reads a table its user holds no privilege on",
+        breaks: "a branch reads by key a table its user holds no privilege on",
         file: "src/db/rollback/branch/served/keyed.rs",
-        original: "        if !privileges(st, open, table).0.select {",
-        replacement: "        if false {",
+        original: "        if !privileges(st, open, table).0.select {\n            return Err(not_allowed(\"SELECT\", table));\n        }\n        if let (Some(bounds), Some(keyed))",
+        replacement: "        if false {\n            return Err(not_allowed(\"SELECT\", table));\n        }\n        if let (Some(bounds), Some(keyed))",
         integration: &[OWN_USER],
         unit: &[],
     },
@@ -193,7 +196,7 @@ pub const SPANNING: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a transaction with branches commits on its own range alone, its branches rolled back as their links close",
         file: "src/txn/spanned.rs",
-        original: "            Some(spanned) => commit::committed(self, tx, &spanned),",
+        original: "            Some(mut spanned) => commit::committed(self, tx, &mut spanned),",
         replacement: "            Some(_) => self.commit(tx),",
         integration: &[COORDINATED],
         unit: &[],
@@ -216,6 +219,26 @@ pub const SPANNING: [Mutation; 18] = [
         original: "        if let Some(given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).remove(name) {",
         replacement: "        if let Some(given) = None::<u64> {",
         integration: &[TAGGED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor keeps no decision of a transaction it committed, so a branch that lost its COMMIT is told it rolled back",
+        file: "src/txn/branches.rs",
+        original: "                self.decide(name, global, &branch.ranges);\n",
+        replacement: "",
+        integration: &[LEARNED, ANCHORED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-decision-replayed",
+        package: Package::Core,
+        breaks: "a decision kept is lost at a crash, so a range asking after it is told its transaction rolled back",
+        file: "src/db/recovery.rs",
+        original: "                    self.snapshot()?.tx.branches.decide(&name, global, &ranges);\n",
+        replacement: "                    drop((name, global, ranges));\n",
+        integration: &[ANCHORED],
         unit: &[],
     },
 ];

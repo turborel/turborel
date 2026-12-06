@@ -4,6 +4,7 @@
 //! statement does.
 
 mod coordinated;
+mod outcome;
 mod served;
 
 use std::sync::Arc;
@@ -16,6 +17,10 @@ use crate::span::PreparedBranch;
 impl Session {
     /// \[EXTENSION\] Prepares the session's transaction as the branch `name`
     /// of a transaction over ranges, at hybrid time `time` (RULES.md D3776).
+    /// `ranges` are none for a branch on another range than its
+    /// transaction's anchor. For the anchor's own branch they are the other
+    /// ranges, and its commit is the transaction's decision, kept for them
+    /// until each learned it (`Database::branch_outcome`, RULES.md D3777).
     /// Its reserved increments are applied and its deferred constraints
     /// checked first, as for a commit. The session then holds no
     /// transaction, and its database keeps the branch, with its locks and
@@ -30,17 +35,18 @@ impl Session {
     /// table. SQLCODE -910 for a branch of that name prepared already, or
     /// if called back from a plug-in. The log's, if the prepare record
     /// cannot be written or synced, the branch then kept all the same.
-    pub fn prepare_branch(&self, name: &[u8], time: u64) -> Result<()> {
+    pub fn prepare_branch(&self, name: &[u8], time: u64, ranges: &[u64]) -> Result<()> {
         let call = self.enter()?;
-        self.db.noted(self.prepare_in(call.state(), name, time))
+        self.db.noted(self.prepare_in(call.state(), (name, time), ranges))
     }
 
     /// `prepare_branch`'s work in the snapshot `st`.
-    fn prepare_in(&self, st: &Arc<State>, name: &[u8], time: u64) -> Result<()> {
+    fn prepare_in(&self, st: &Arc<State>, (name, time): (&[u8], u64), ranges: &[u64]) -> Result<()> {
         let tx = self.ensure_transaction(st);
         let checked = st.fold(&tx).and_then(|()| self.check_at_commit(st, &tx)).and_then(|()| st.commit_admitted(&tx));
-        // Its definitions would be published as it commits, on every range
-        // at once, which a branch does not yet do.
+        // A definition is published as its transaction commits, which a
+        // branch cannot do on every range at once, so a branch defines
+        // nothing (RULES.md D3776).
         let defined = if self.inner.borrow().staged.is_some() {
             Err(SqlError::new(
                 Code::Unsupported,
@@ -57,7 +63,7 @@ impl Session {
         let ending = self.end_transaction();
         let Some(ended) = ending else { return Ok(()) };
         ended.set_sync_commit(st.settings.is_on(COMMIT_SYNC));
-        let prepared = st.prepare(&ended, name, time);
+        let prepared = st.prepare(&ended, (name, time), ranges);
         self.locators_ended(false);
         self.temporaries_ended(st, Some(ended.id));
         prepared

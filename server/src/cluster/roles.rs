@@ -5,11 +5,12 @@
 //! A certificate whose subject alternative names hold a uniform resource
 //! identifier `turborel:role:NAME` serves its holder as a node of that
 //! role, NAME one of `log`, `pages`, `compute` and `follower`, of any case,
-//! and one naming several serves as each. A log or page node takes a
-//! request only of a node whose certificate names a role that asks it
-//! (`asked`), so a range's compute certificate opens no member link of a
-//! log group and sends no FLOOR, and a page node's claims no range. The
-//! table is the one the operator's chapter prints.
+//! and one naming several serves as each. A log, page or compute node
+//! takes a request only of a node whose certificate names a role that
+//! asks it (`asked`, `Admission::span`), so a range's compute certificate
+//! opens no member link of a log group and sends no FLOOR, and a page
+//! node's claims no range and opens no range link. The table is the one
+//! the operator's chapter prints.
 //!
 //! | Request | Asked by |
 //! |---|---|

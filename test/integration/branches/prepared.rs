@@ -14,6 +14,7 @@ use turborel::db::{Database, OpenOptions, Standby};
 use turborel::error::{Code, SqlState};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::span::PreparedBranch;
+use turborel::span::wire::Decision;
 use turborel::txn::LockWait;
 
 use crate::common::{Scratch, after_crash, exec, rows};
@@ -49,7 +50,7 @@ fn prepared(db: &Database, name: &str, time: u64, sql: &[&str]) {
     for statement in sql {
         exec(&s, statement).unwrap();
     }
-    s.prepare_branch(name.as_bytes(), time).unwrap();
+    s.prepare_branch(name.as_bytes(), time, &[]).unwrap();
     assert_eq!(s.transaction(), None, "the session holds no transaction once its branch prepared");
 }
 
@@ -96,13 +97,13 @@ fn a_branch_is_named_once() {
     prepared(&db, "b", 5, &["UPDATE T SET V = 0 WHERE K = 1"]);
     let s = db.session("APP");
     exec(&s, "UPDATE T SET V = 0 WHERE K = 2").unwrap();
-    assert_eq!(s.prepare_branch(b"b", 6).err().map(|e| e.code), Some(Code::Api));
+    assert_eq!(s.prepare_branch(b"b", 6, &[]).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(db.commit_branch(b"none", 7).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(db.rollback_branch(b"none").err().map(|e| e.code), Some(Code::Api));
     db.commit_branch(b"b", 7).unwrap();
     assert_eq!(db.commit_branch(b"b", 8).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(table(&db), ["1,0", "2,20", "3,30"]);
-    db.session("APP").prepare_branch(b"empty", 9).unwrap();
+    db.session("APP").prepare_branch(b"empty", 9, &[]).unwrap();
     db.commit_branch(b"empty", 9).unwrap();
 }
 
@@ -137,7 +138,7 @@ fn branches_prepared_side_by_side_are_ordered() {
     prepared(&db, "first", 5, &["UPDATE T SET V = (SELECT V FROM T WHERE K = 1) WHERE K = 2"]);
     let s = db.session("APP");
     exec(&s, "UPDATE T SET V = 0 WHERE K = 1").unwrap();
-    let e = s.prepare_branch(b"second", 6).unwrap_err();
+    let e = s.prepare_branch(b"second", 6, &[]).unwrap_err();
     assert_eq!((e.code, e.state), (Code::Conflict, Some(SqlState::SERIALIZATION_FAILURE)));
     assert_eq!(s.transaction(), None);
     db.commit_branch(b"first", 6).unwrap();
@@ -230,6 +231,45 @@ fn a_branch_prepared_outlasts_a_crash() {
     assert_eq!(table(&again), ["1,12", "2,20", "5,50"]);
     assert_eq!(again.greatest_global(), 23, "read back from the log");
     drop((crashed, db));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3777 (presumed abort). An anchor's
+/// branch committed keeps its transaction's decision for its other
+/// ranges, 2 and 3, through a crash and a checkpoint, answering each that
+/// asks committed at its global timestamp. Once both learned it, the
+/// anchor lets it go, and a crash later answers rolled back, as of any
+/// transaction it keeps no decision of. An anchor's branch prepared and
+/// undecided at a crash is not kept again, its coordinator gone, and is
+/// answered rolled back.
+#[test]
+fn an_anchor_keeps_its_decision_until_every_range_learned_it() {
+    let scratch = Scratch::new("branch-anchor");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db
+    };
+    let crashed = open();
+    base(&crashed);
+    let s = crashed.session("APP");
+    exec(&s, "UPDATE T SET V = 11 WHERE K = 1").unwrap();
+    s.prepare_branch(b"decided", 41, &[2, 3]).unwrap();
+    crashed.commit_branch(b"decided", 42).unwrap();
+    exec(&s, "UPDATE T SET V = 22 WHERE K = 2").unwrap();
+    s.prepare_branch(b"undecided", 43, &[2]).unwrap();
+    let db = open();
+    assert!(db.prepared_branches().is_empty(), "an anchor's branch undecided is not kept again");
+    assert_eq!(table(&db), ["1,11", "2,20", "3,30"]);
+    assert_eq!(db.branch_outcome(b"undecided", 2).unwrap(), Decision::Aborted);
+    assert_eq!(db.branch_outcome(b"decided", 2).unwrap(), Decision::Committed(42));
+    db.checkpoint().unwrap();
+    let again = open();
+    assert_eq!(again.branch_outcome(b"decided", 2).unwrap(), Decision::Committed(42), "asked again, as before");
+    assert_eq!(again.branch_outcome(b"decided", 3).unwrap(), Decision::Committed(42));
+    let last = open();
+    assert_eq!(last.branch_outcome(b"decided", 3).unwrap(), Decision::Aborted, "let go");
+    drop((crashed, db, again));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3776, D57 (a branch kept again by a

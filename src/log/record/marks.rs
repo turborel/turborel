@@ -1,9 +1,11 @@
-//! \[EXTENSION\] The records recovery to a point stops at (RULES.md D164).
-//! One is a commit, with the time it committed by the database's clock. The
-//! other is a restore point, with its name. Neither is ever sealed
-//! (`log/sealed.rs`), because neither holds a row. So a restore reads them
-//! from a record's bytes without the database's types or keys
-//! (`commit_wall`, `point_name`).
+//! \[EXTENSION\] The records that mark where a transaction stands. Two are
+//! those recovery to a point stops at (RULES.md D164). One is a commit,
+//! with the time it committed by the database's clock. The other is a
+//! restore point, with its name. Neither is ever sealed (`log/sealed.rs`),
+//! because neither holds a row. So a restore reads them from a record's
+//! bytes without the database's types or keys (`commit_wall`,
+//! `point_name`). The third is a branch's prepare record, which no
+//! recovery stops at (RULES.md D3776).
 
 use super::fields::{put_table, table};
 use super::kinds::{COMMIT, RESTORE_POINT};
@@ -35,13 +37,18 @@ pub(super) fn commit(r: &mut Reader<'_>) -> Result<Change> {
 }
 
 /// \[EXTENSION\] Writes a prepare record's body, its branch's name, its
-/// hybrid time and the tables it joined (RULES.md D3776).
-pub(super) fn put_prepared(out: &mut Vec<u8>, name: &[u8], time: u64, joined: &[QualifiedName]) {
+/// hybrid time, the tables it joined and, of an anchor's branch, the
+/// other ranges of its transaction (RULES.md D3776, D3777).
+pub(super) fn put_prepared(out: &mut Vec<u8>, (name, time): (&[u8], u64), joined: &[QualifiedName], ranges: &[u64]) {
     out.put_bytes(name);
     out.put_u64(time);
     out.put_u32(u32::try_from(joined.len()).unwrap_or(u32::MAX));
     for table in joined {
         put_table(out, table);
+    }
+    out.put_u32(u32::try_from(ranges.len()).unwrap_or(u32::MAX));
+    for range in ranges {
+        out.put_u64(*range);
     }
 }
 
@@ -54,7 +61,8 @@ pub(super) fn prepared(r: &mut Reader<'_>) -> Result<Change> {
     for _ in 0..count {
         joined.push(table(r)?);
     }
-    Ok(Change::Prepared { name, time, joined })
+    let ranges = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<u64>>>()?;
+    Ok(Change::Prepared { name, time, joined, ranges })
 }
 
 /// Writes a restore point's body, its name and wall time.

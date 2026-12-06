@@ -456,6 +456,13 @@ range the transaction wrote on. EXPLAIN names the reads that reach other
 ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
 its range takes its range links too, at its CLUSTER.LISTEN.
 
+The commit of a transaction over ranges is decided on the range of the
+node running it. A range whose branch of it prepared and then lost its
+link, or whose writer restarted, asks that range for the decision
+through the job `turborel-branch-outcomes`, each second until it hears
+one, and holds the branch's locks until then. A transaction the
+deciding range keeps no record of is told it rolled back.
+
 ## Sending clients to their range
 
 A client need not know which compute node writes which range. A

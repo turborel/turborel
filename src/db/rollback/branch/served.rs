@@ -11,6 +11,9 @@
 //! A branch ends committed, rolled back or prepared. A link lost before
 //! the branch prepared rolls it back. A branch prepared stays, link or
 //! none, until its transaction's decision reaches it (RULES.md D3776).
+//! Once its link is lost it asks its anchor range for the decision
+//! (`outcome.rs`, RULES.md D3777). A link that opens with an outcome
+//! asked is a branch on another range asking this one, its anchor.
 
 mod keyed;
 mod saved;
@@ -48,20 +51,25 @@ impl Database {
 
     /// \[EXTENSION\] (RULES.md D3788) Makes `ranger` what this database
     /// knows of the ranges of its spanning database and how it reaches
-    /// their writers, or none.
+    /// their writers, or none. The branches prepared here with no link
+    /// then ask their anchor ranges their decisions through it (RULES.md
+    /// D3777).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn set_ranger(&self, ranger: Option<Arc<dyn Ranger>>) -> Result<()> {
         self.snapshot()?.jobs.ranging().set(ranger);
+        self.request_outcomes();
         Ok(())
     }
 
     /// \[EXTENSION\] (RULES.md D3788) Serves the branch another node opens
     /// over `link`, until it ends or the link is lost. Its hybrid times
     /// are read from and moved by `ranger`'s clock. A link that opens with
-    /// another message ends with nothing done.
+    /// an outcome asked is answered the decision this range, the
+    /// transaction's anchor, holds (`Database::branch_outcome`). One that
+    /// opens with another message ends with nothing done.
     ///
     /// # Errors
     ///
@@ -69,7 +77,14 @@ impl Database {
     /// sent back, and ends nothing.
     pub fn serve_branch(&self, link: &dyn BranchLink, ranger: &dyn Ranger) -> Result<()> {
         let types = self.snapshot()?.types.clone();
-        let Some(Message::Open(open)) = next(link, &types)? else { return Ok(()) };
+        let open = match next(link, &types)? {
+            Some(Message::Open(open)) => open,
+            Some(Message::Outcome(name, range)) => {
+                let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
+                return link.send(answer.encode());
+            }
+            _ => return Ok(()),
+        };
         ranger.saw(open.seen);
         let session = match begun(self, &open) {
             Ok(session) => session,
@@ -89,13 +104,20 @@ impl Database {
     }
 
     /// Waits on `link` for the decision of the branch `name`, prepared,
-    /// and applies it. A link lost leaves the branch prepared, for its
-    /// transaction's record to decide.
+    /// and applies it. A link lost leaves the branch prepared, and it asks
+    /// its anchor range for the decision (`outcome.rs`).
     fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &TypeRegistry) -> Result<()> {
+        let lost = || {
+            if let Ok(st) = self.snapshot() {
+                st.tx.branches.unserve(name);
+            }
+            self.request_outcomes();
+            Ok(())
+        };
         loop {
-            let Ok(heard) = next(link, types) else { return Ok(()) };
+            let Ok(heard) = next(link, types) else { return lost() };
             let ended = match heard {
-                None => return Ok(()),
+                None => return lost(),
                 Some(Message::Commit(global)) => self.commit_branch(name, global),
                 Some(Message::Abort) => self.rollback_branch(name),
                 Some(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch prepared takes only its decision")),
@@ -178,7 +200,7 @@ fn answered(
         Message::Prepare(seen) => {
             ranger.saw(seen);
             let time = ranger.now();
-            session.prepare_branch(&open.name, time)?;
+            session.prepare_branch(&open.name, time, &[])?;
             link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
         }
         Message::Commit(_) => {
@@ -195,6 +217,8 @@ fn answered(
         | Message::Done(_)
         | Message::Prepared(_)
         | Message::Failed(_)
-        | Message::Away(..) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
+        | Message::Away(..)
+        | Message::Outcome(..)
+        | Message::Decided(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
     }
 }

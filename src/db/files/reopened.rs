@@ -39,6 +39,8 @@ impl Database {
             // [EXTENSION] RULES.md D2985. A record of the log is taken from
             // the image's position on, as the image holds those before.
             st.ran.statement_log.install(&image.snapshot.statement_logs.1, image.through.0);
+            // [EXTENSION] RULES.md D3777. Before the replay, whose commits and ends change them.
+            st.tx.branches.restore(&image.decided);
             Ok(())
         })?;
         let snapshot = self.snapshot()?;
