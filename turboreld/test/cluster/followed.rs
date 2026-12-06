@@ -10,7 +10,8 @@
 use std::net::SocketAddr;
 
 use turborel_client::connection::Trust;
-use turborel_client::target::{Target, Timeouts, connect_offering};
+use turborel_client::target::{Target, connect_offering};
+use turborel_client::timeouts::Timeouts;
 use turborel_client::told::Offer;
 use turborel_test_support::client::rows;
 

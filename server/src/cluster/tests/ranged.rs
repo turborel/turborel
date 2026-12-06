@@ -5,6 +5,9 @@
 
 use std::net::TcpStream;
 use std::sync::Arc;
+use std::thread::JoinHandle;
+
+use tokio::sync::oneshot;
 
 use turborel::db::Database;
 use turborel::error::{Code, SqlState};
@@ -13,7 +16,6 @@ use turborel_client::connection::{Connection, Trust};
 use turborel_client::told::Offer;
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
-use turborel_test_support::server::{Running, start_at};
 use turborel_test_support::tls::pki;
 
 use super::super::logs::LogNode;
@@ -23,7 +25,9 @@ use super::nodes::{LogNodes, log_service, page_node_of};
 use super::roled::presenting;
 use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::auth::{Authenticator, Trust as Trusted};
-use crate::settings::REPLICATION_TLS;
+use crate::native::Native;
+use crate::server::{Protocol, Server};
+use crate::settings::{PORT, REPLICATION_TLS};
 use crate::settings::cluster::{ADDRESS, CLOSED, LOG_NODES, PAGE_NODES, RANGES, ROLE};
 
 /// Three log nodes and a page node keeping ranges 1, 2 and 3.
@@ -56,12 +60,13 @@ impl Cluster {
     /// clients at `port`, owned by OWNER.
     pub(super) fn home(&self, ranges: &str, port: u16) -> Database {
         let listed: Vec<String> = self.log_nodes.iter().map(|(id, at)| format!("{}={at}", id.0)).collect();
+        let listed = listed.join(",");
         let address = format!("127.0.0.1:{port}");
         let given = [
             (REPLICATION_TLS, "OFF"),
             (ROLE, "COMPUTE"),
             (RANGES, ranges),
-            (LOG_NODES, listed.join(",").as_str()),
+            (LOG_NODES, listed.as_str()),
             (PAGE_NODES, self.listen.as_str()),
             (ADDRESS, address.as_str()),
         ];
@@ -85,12 +90,57 @@ pub(super) fn trusting() -> Arc<dyn RangeMaker> {
     Arc::new(Plain::authenticating(Arc::new(|_: &Database| Ok(vec![Arc::new(Trusted) as Arc<dyn Authenticator>]))))
 }
 
-/// A server of `home` at `port`, its node serving its ranges beside it.
-pub(super) fn served(home: &Database, node: &RangesNode, port: u16) -> (Running, String) {
+/// A server of a node's own database, run on a thread of its own until it
+/// is stopped.
+pub(super) struct Serving {
+    stop: Option<oneshot::Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Serving {
+    /// Stops the server, and waits until it has.
+    pub(super) fn stop(mut self) {
+        self.halt();
+    }
+
+    fn halt(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            // The server may have stopped already.
+            drop(stop.send(()));
+        }
+        if let Some(thread) = self.thread.take() {
+            thread.join().unwrap();
+        }
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.halt();
+    }
+}
+
+/// A server of `home` at `port`, trusting clients of this machine, its
+/// node serving its ranges beside it, and the address it listens at.
+pub(super) fn served(home: &Database, node: &RangesNode, port: u16) -> (Serving, String) {
     let address = listening_at(&format!("127.0.0.1:{port}"));
-    let running = start_at(home, port);
-    node.serve(&running.databases).unwrap();
-    (running, address)
+    home.set_setting_default(PORT, &Value::Exact(Decimal::new(i128::from(port), 0))).unwrap();
+    let mut server = Server::new(home.clone()).unwrap();
+    server.add_authenticator(Arc::new(Trusted)).unwrap();
+    node.serve(&server.databases()).unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let (tell, told) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        let runtime = crate::runtime::runtime(Some(2)).unwrap();
+        runtime.block_on(async move {
+            let native: Arc<dyn Protocol> = Arc::new(Native);
+            let endpoints = crate::listening::bind(server.database(), &native).await.unwrap();
+            tell.send(()).unwrap();
+            server.serve(endpoints, async { drop(stopped.await) }).await;
+        });
+    });
+    told.recv().unwrap();
+    (Serving { stop: Some(stop), thread: Some(thread) }, address)
 }
 
 /// A connection of APP to `address` offering `offer`, or the SQLSTATE of

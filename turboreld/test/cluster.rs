@@ -23,7 +23,8 @@ use std::time::{Duration, Instant};
 
 use turborel_client::connection::Trust;
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
-use turborel_client::target::{Target, Timeouts, connect_offering};
+use turborel_client::target::{Target, connect_offering};
+use turborel_client::timeouts::Timeouts;
 use turborel_client::told::Offer;
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
