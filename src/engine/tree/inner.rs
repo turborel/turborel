@@ -62,6 +62,9 @@ struct Copy {
     id: u64,
     stamp: Stamp,
     bytes: Bytes,
+    /// The same bytes, held here so a walk through the copy reaches them
+    /// with one load, not through the thread's count first.
+    shared: Arc<[u8]>,
     parsed: Parsed,
     used: bool,
 }
@@ -100,7 +103,8 @@ impl Copies {
         let found = self.at.get(&(file, id)).copied();
         if found.is_none() && self.kept.len() < KEPT {
             self.at.insert((file, id), self.kept.len());
-            self.kept.push(Copy { file, id, stamp, bytes, parsed, used: true });
+            let shared = Arc::clone(&*bytes);
+            self.kept.push(Copy { file, id, stamp, bytes, shared, parsed, used: true });
             return;
         }
         let at = found.unwrap_or_else(|| self.victim());
@@ -109,7 +113,8 @@ impl Copies {
             self.at.remove(&(old.file, old.id));
             self.at.insert((file, id), at);
         }
-        *old = Copy { file, id, stamp, bytes, parsed, used: true };
+        let shared = Arc::clone(&*bytes);
+        *old = Copy { file, id, stamp, bytes, shared, parsed, used: true };
     }
 }
 
@@ -214,7 +219,7 @@ pub(super) fn read_at<'p>(
 fn child_in_copy(pool: &BufferPool, (file, id): (FileId, u64), key: &[u8]) -> Option<(u64, u8)> {
     COPIES.with(|copies| {
         let mut copies = copies.try_borrow_mut().ok()?;
-        child_in(&copies.current(pool, (file, id))?.bytes, key)
+        child_in(&copies.current(pool, (file, id))?.shared, key)
     })
 }
 
