@@ -1335,6 +1335,23 @@ as the core of its verification approach (§8).
 | D3736 | A store that keeps none of a database's history shows none counted |
 | D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
 | D3738 | A restore point no kept checkpoint names is found in the log |
+| D3739 | A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store |
+| D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
+| D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
+| D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
+| D3761 | A node's certificate names its roles, and each request is taken only of a role its table names |
+| D3762 | A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own |
+| D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
+| D3610 | A connection naming its range is sent on to the range's writer, never carried on |
+| D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
+| D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
+| D3613 | A step on a key a range does not hold is sent on toward it, and the client learns |
+| D3614 | A split narrows the source before it copies, and serves the target after |
+| D3615 | A merge copies into the range below, widens it, and forwards the range merged away |
+| D3616 | A key being moved is held back by the target, never served twice |
+| D3617 | A range merged away is never given keys again |
+| D3618 | Splits and merges are calls of the ranges client, not SQL statements |
+| D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -1481,8 +1498,100 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3740 | A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout |
+| D3741 | A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub |
+| D3742 | The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago |
+| D3743 | A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay |
+| D3744 | A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts |
+| D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
+
+#### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
+
+A follower whose CLUSTER.LISTEN names an address, or whose
+CLUSTER.STANDBY is ON, sends request FOLLOW to its range's log primary
+each tick, naming a number of its own and the address where it takes a
+part's links, empty if it takes none. The primary notes it in memory,
+never in the group's log, and offers it to the writer while it asked
+within the lease, the consensus's view timeout, as a primary not heard
+for that long is given up. A primary new to the group knows no follower
+until each asks again, within a tick. A follower naming no address is
+noted and offered to no writer. FOLLOW and its answer HEARD are new
+kinds of the service link, grown within version 1. A follower's hub at
+CLUSTER.LISTEN takes a part's links and no other request.
+
+#### D3741. A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub
+
+A compute node started by `turboreld` asks its range's log primary each
+tick for the followers, by request FOLLOWERS naming its nonce, answered
+with their addresses, and registers a spreader over them, so
+EXECUTOR.SPREAD_MEMBERS asks parts of them as a replica asks the
+members of its group (D1511 to D1519). A follower keeps the number it
+was first given while the writer runs. A part's link is a connection to
+the follower's hub, secured by the member TLS of REPLICATION.TLS and
+bound as the certificates at its ends allow (D3590). It begins with the
+parts' hello, `TBPART`, and an offer naming the range, answered with the
+follower's own and the threads it states, and then carries the part as
+a member's link does. A follower serves a part at the part's snapshot
+once it replayed through the part's position, and else declines it,
+which the writer reads itself (D1512). A writer whose claim is not in
+force is refused FOLLOWERS as fenced.
+
+#### D3742. The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago
+
+A writer's FOLLOWERS is its sign that it lives. The primary notes the
+time of each from the writer of the claim in force, and answers a
+follower's FOLLOW with HEARD, the milliseconds since. A claim the
+primary has not heard its writer under yet counts as heard when the
+primary first sees it, so a primary new to the group, or a claim new to
+it, gives its writer the whole wait before anyone takes it for lost. A
+writer's ask that fails is asked again at the next tick.
+
+#### D3743. A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay
+
+A standby follower that is told HEARD of at least twice the view
+timeout in ticks takes the range. The view timeout is how long the log
+group takes to give up a silent primary, and a writer's asks wait out
+such a change, so the standby waits that long for the silence to mean
+anything and as long again for a change of the log's primary the writer
+waits on. It claims the range, which fences the writer, whose appends
+are then refused (D3107), replays the log from where it stands through
+its claim and is promoted. Its database is the one it followed, opened
+nowhere again, so the change costs the replay of what it had not
+replayed yet. It then writes and is watched as a compute node is,
+spreading over the followers if started by `turboreld`. A claim that
+fails leaves it following, to stand by again. A replay or promotion that
+fails after its claim leaves it to serve again at its next watch, as a
+compute node's failed log does (D3116). Two standbys may both take the
+range, and the later claim wins, the earlier stopping at its next
+commit as a writer fenced does. A transaction answered as committed by the writer before is in
+the log the standby replays, and one the writer commits after the claim
+is refused, so every committed transaction holds whole on the standby.
+The test runs transfers between accounts on the writer as it falls
+silent, and finds every transfer answered on either writer kept and
+every balance what the ledger moved (`cluster/tests/standby.rs`).
+
+#### D3744. A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts
+
+A page node's CLUSTER.RANGES says which ranges it keeps, whether it
+changes while the node runs (D3602) or between two starts. A range it
+kept before and no longer names is let go, its group kept on the log
+nodes and its pages in the store, so this node or another takes it on
+later where it was. Only CLUSTER.DROP_RANGES drops a range, and a node
+started with it naming a range drops that range as it starts, its group
+on every log node and its pages in the store, as it would while running
+(D3603). So a setting mistyped at a start loses nothing.
+
+#### D3745. A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES
+
+A page node showed in CLUSTER_RANGES the log node that last gave it an
+answer only a primary gives, and that answer's view, which its manual
+said it does not know. It reads the log from whichever log node answers,
+and asks the primary only now and then, so what it last met may be long
+gone. It now shows both NULL, as its manual says.
+
+Regression test (R-TEST-7). A page node showed LOG_PRIMARY 1.
 
 ### The project
 
@@ -41420,6 +41529,7 @@ object of the store's layout, which an opener of before ignores, so the
 format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
 STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
 the program restores into a store too.
+
 #### D3600. A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log
 
 A database of its own is moved into a cluster as a range by seeding the
@@ -41441,8 +41551,11 @@ own positions and syncs them, and only then renames the seeding path to
 the range's and opens the range as any. A failure drops the group and
 removes the seeding path. A group held with a seeding path and no
 range's path is a seed cut short, undone the same way and seeded anew.
-Pages in the store with no group are never seeded over. The seed
-settings are node settings taken at once, and apply to every range made
+A restore records its directory standalone (D3670), and a following
+database refuses such a directory, so a restore whose records are kept
+for the range's log records the seeding path a member's once its own
+recovery is done. Pages in the store with no group are never seeded
+over. The seed settings are node settings taken at once, and apply to every range made
 new while they are set.
 
 #### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go
@@ -41671,6 +41784,201 @@ from the oldest kept checkpoint's start for a restore point of that
 name, its position the copy's point. The test
 `a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
 
+#### D3739. A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store
+
+A copy's files are its parent's objects, read from the parent's space
+(D3732), and CLUSTER.RANGE_STORES keeps sets of ranges in stores apart
+so each owner's credential reads its own alone (D3762). A copy kept in
+another store than its parent's would read the parent's store through
+the copy's range, so the page node refuses a copy as a range the
+setting keeps elsewhere, SQLCODE -910, saying to name both in one set.
+Each range is taken where it is placed, or where the setting would
+place it if no object of it is named yet, and asking places neither, so
+a range not yet placed still follows a change (D3763). Ranges in the
+default store are kept together. The test
+`ranges_are_together_only_in_one_store` holds it.
+
+#### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
+
+A database moved into a cluster may have to go back to a point before a
+mistake, as a restore may (D164). So a seed (D3600) takes its target from
+three settings that mirror `turboreld --restore`'s options and read their
+values the same way. CLUSTER.SEED_UNTIL_TIME is a timestamp of UTC unless
+it writes its zone, CLUSTER.SEED_UNTIL_LSN a log position, 0 for none,
+and CLUSTER.SEED_UNTIL_POINT a restore point's name, taken in capitals.
+The seed chooses its backup for that target as a restore does (D1590)
+and recovers to it. At most one is set, and a time or a point needs
+CLUSTER.SEED_ARCHIVE, as a restore needs its archive for them. Settings
+that break this are refused before anything changes, as a page node
+starts or as its watch takes the settings, so a seed never runs to a
+place the operator did not name. They are live, as the other seed
+settings are, so a range is seeded to a point while its page node runs,
+the seed settings set first and CLUSTER.RANGES then naming the range.
+The time and the point are seen as the seed's backup and archive are,
+by the owner and a holder of BACKUP alone (D3520).
+
+#### D3609. A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported
+
+A restore by `turboreld --restore` reports the backup it restored, why
+it was chosen, the records it replayed, the last of them and the
+timeline it began. A seed runs inside a page node with no terminal to
+report to, so the node tells the same facts through its sink as the
+event `Event::Restored`, with the range's number, once the range is
+renamed into place and before it opens. The JSON log writes it as the
+event `restored`. The restore records itself in the range's history as
+any restore does, so the range's own record and the operator's
+log agree on what was restored.
+
+#### D3610. A connection naming its range is sent on to the range's writer, never carried on
+
+A client of a cluster had to know which compute node wrote each range.
+A writer moves as compute nodes are started, stopped or replaced, so
+that knowledge went stale. Now a connection may name its range, and any
+compute node takes it. A node that writes the range serves it. Any other
+asks the log nodes for the range's claim, whose leader is the writer's
+CLUSTER.ADDRESS, and refuses the connection before sign-in with SQLSTATE
+08T03, SQLCODE -919, the address its detail. The client connects there.
+The node does not carry the session on to the writer itself. Each range
+is a database of its own, with its own users (D3108), a SCRAM proof
+binds the channel the client opened, and a node carrying every byte of
+another's sessions would double their path. A refusal costs one round
+trip, once, as the client keeps the writer it found. A server of no
+cluster refuses a connection naming a range with 08004, as one naming a
+database it does not serve. A follower of the range (D3606) sends the
+connection on too, since a client naming its range asks for the range's
+writer. The client library follows 08T03 by the
+connection setting `range`, at most three sends in a row, and by
+`ranges::through`, which keeps the writer it found for each range.
+
+#### D3611. The range a connection names travels as a Hello attribute under the capability `range`
+
+A new tag of Hello would be read by no server of an earlier release,
+which fails a connection carrying a tag it does not take. A Hello
+attribute is read by every server and shown, and a client asks for the
+capability `range` to say the attribute means a range. A server acts on
+the attribute only when the capability is asked, so a client of an
+earlier release that happened to send an attribute of that name is
+served as before. A client of this release asks for `range` by default,
+naming a range or not, as asking says too that it reads the bounds a
+range keeps (D3619). A server of an earlier release ignores the name it
+does not know. Protocol version 1 grows only so.
+
+#### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
+
+A key's range was the client's `Route`, a function each client held, so
+no range could give keys away while clients ran. Now a range may keep
+its bounds in the table BOUNDS of the client's schema, one row of its
+state, its lowest key, the key past its last or none, the ranges below
+and above it, and the peer of a move. The states are S serving, I
+incoming, M merging and F forwarded. The row is a range's own, in its
+own database, so it changes with the range's own commits and the log
+nodes need know nothing of keys. Keys are compared as Rust compares
+strings, by their bytes, never by SQL's collation, which pads with
+spaces and may fold case, so a client, a move and a range agree on every
+key. A range that keeps no row holds what its client's `Route` sends it,
+as before bounds, and `bound` gives one range every key, from which
+splits divide them.
+
+#### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
+
+Each step of a transaction over ranges reads BOUNDS inside its own
+SERIALIZABLE transaction, so certification orders every step against
+every change of the bounds (D3109). A step on a key the range does not
+hold runs nothing and answers the range toward the key, BELOW or ABOVE,
+and the bounds the range holds. The client notes them and asks there. A
+client so learns each range's bounds, and sends a key to the range it
+learned takes it, else to its `Route`. A key's range is reached in as
+many hops as there are ranges between, at most 64, past which the step
+fails with 08T03. A record of a transaction stays on its anchor, and a
+forwarded anchor sends its records on too. Every client of ranges that
+keep bounds must be of a release that reads them, since an earlier
+client would write a key where it no longer belongs, and a range of a
+cluster refuses one that does not (D3619).
+
+#### D3614. A split narrows the source before it copies, and serves the target after
+
+A split of range A at key k into range B, empty and keeping no bounds,
+marks B incoming, peer A, holding k up to A's end. It then ends A at k
+with B above it, copies A's rows from k up to B a batch at a time, marks
+B serving, removes the moved rows from A, and tells the range above A
+that B is below it now. From the moment A is narrowed it serves none of
+the moved keys, and B serves none until its copy is done, so no key is
+served by two ranges. A step that read A's old bounds and commits after
+the narrowing is refused by certification, as the narrowing wrote the
+row it read. Each batch is written in one transaction that removes rows
+of the same keys first, so a batch copied twice is copied once. Each
+change of bounds is made only if they are still those read. So a split
+cut off anywhere is finished by running it again, which finds where it
+stopped by the two ranges' bounds.
+A step of a move that conflicts with a transaction that read the
+bounds it changes is run again, for as long as a step held back by a
+move is asked again, ten seconds, as the bounds it set are the next
+run's start. So a move under concurrent writes fails only if conflicts
+outlast that.
+
+#### D3615. A merge copies into the range below, widens it, and forwards the range merged away
+
+A merge of range B into range A, the range next below it, marks B
+merging, peer A. It copies B's rows and B's records of transactions to
+A, widens A over B's keys with B's neighbor above, marks B forwarded,
+removes B's rows and records, and tells the range above B that A is
+below it now. While B is merging it serves nothing, and A serves B's
+keys only once widened, after every row is copied. A record goes with
+the rows, so a transaction anchored on B is decided at A, and a step on
+B's records is sent to A. A merge cut off is finished by running it
+again, as a split is.
+
+#### D3616. A key being moved is held back by the target, never served twice
+
+A step on a key whose range is incoming or merging runs nothing and is
+asked again a moment later, for ten seconds at most, after which it
+fails as a conflict to be run again. A move holds a key back for the
+copy of the batches before the move's next change of bounds, so a step
+waits briefly. Serving the key at both ranges while it moved, or at the
+source until the copy ended, would let two transactions each see a
+value the other overwrote.
+
+#### D3617. A range merged away is never given keys again
+
+An intent names its transaction's anchor by number, and a range that
+meets one asks the anchor's record. A range merged away forwards those
+asks to the range it merged into. If its number were given keys again,
+an intent naming it would be decided by a record that is not its own.
+So a range forwarded stays forwarded, refuses to be split into, and its
+page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
+as a dropped range answers no step and an intent anchored there could
+no longer be decided. It holds no row, so it costs its page node and
+the log nodes only an idle group.
+
+#### D3618. Splits and merges are calls of the ranges client, not SQL statements
+
+Bounds, splits and merges are those of the ranges client's keys, kept in
+its schema, so they are calls of that client, `bound`, `split`, `merge`
+and `bounds`, beside those that run its transactions. An SQL statement
+for them would need syntax of its own while the tables they move are
+the client's. An operator runs them by `turborel range`, a command of the
+client program that makes those calls, as `turborel admin` runs the
+server's administration. It takes the connection options of any
+session, so each range is reached over TLS of the mode given, every node
+verified for its own host, and the user proved by password or
+certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
+its page node, as any range is.
+
+#### D3619. A range that keeps bounds refuses a client that does not ask for `range`
+
+A client of an earlier release reads no bounds. On a range that keeps
+them it would send a step on a key the range gave away to that range
+anyway, and write a key the range no longer holds. A client of this
+release asks for the capability `range` by default (D3611), so a
+compute node or a follower whose range keeps bounds refuses, before
+sign-in, a Hello that does not ask for it, with SQLSTATE 08T04, SQLCODE
+-919, which a client does not retry. A range keeps bounds when a table
+BOUNDS of some schema holds a row, which the node reads from its
+catalog, so no format changes and the client's schema need not be known.
+A range that keeps none, and a server of no cluster, serve such a client
+as before. A client of this release that writes the ranges' tables by
+plain SQL is the user's own doing, as for any table.
+
 #### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
 
 An error of SQLSTATE class 28 with SQLCODE -919 is the connection's.
@@ -41700,6 +42008,125 @@ transaction with no record in the log, now stops the database's changes
 too, as one refused for room does, since a log that refuses the range
 takes no change of it anyway. Only the SQLCODE a server sends changes,
 so the protocol stays version 1.
+
+#### D3760. A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN
+
+A certificate that named no range served every range (D3590), and with
+REPLICATION.TLS OFF nothing was bound at all, so the binding failed open.
+The node setting CLUSTER.CERTIFICATES now says which links a node takes.
+CLOSED, a log or page node takes a request only of a certificate that
+names a role (D3761), and, when every role by which the asker may ask
+the request is a compute node's or a follower's, only if it names its
+ranges too. A page node's and a log node's certificates hold every
+range they are given, and need name none. A closed hub takes no plain
+link, so a closed node with REPLICATION.TLS OFF refuses to start with
+SQLCODE -910, saying how to open it, rather than start and refuse every
+request. Each node checks its own certificate the same way as it starts
+(D3761). OPEN, a certificate naming no role serves as any and one naming
+no range serves every range, and plain links are taken, as before.
+
+It is CLOSED by default, as a cluster's certificates decide who may
+write each range, and a default that serves every range to a
+certificate that forgot to name one is the failure the binding exists
+to stop. The default breaks the quick start of a cluster on one machine
+over plain links, which the operator's chapter now opens with
+`--set CLUSTER.CERTIFICATES=OPEN` beside `--set REPLICATION.TLS=OFF`,
+and a cluster whose certificates name no role, which is opened the same
+way or given certificates that name one. The quick start over TLS shows
+each node's certificate of its role. The setting is a node's, read as
+it starts, seen by every user, as it names no address. Any value but
+OPEN is taken as CLOSED, so a value not read refuses. The refusal of a
+request is UNBOUND, saying why, which the asker reports with SQLSTATE
+28T02 and SQLCODE -104 (D3720), so the protocol is unchanged.
+
+#### D3761. A node's certificate names its roles, and each request is taken only of a role its table names
+
+A certificate bound ranges but no role, so a range's compute certificate
+could open a member's link of the range's log group, tell the group its
+floor or make groups. A certificate now names the roles its holder
+serves as by subject alternative names that are uniform resource
+identifiers `turborel:role:NAME`, NAME one of `log`, `pages`, `compute`
+and `follower`, the scheme and the name of any case. One naming several
+serves as each, and one naming none serves as any while the cluster is
+OPEN and as none while it is CLOSED (D3760). A name of the scheme that
+is no role serves as nothing, so a mistake refuses rather than widens.
+
+The hub of a log or page node reads the asker's roles beside its ranges
+and checks each request against the table `cluster/roles.rs` holds and
+the operator's chapter prints, before the ranges. A member's link of a
+log group is a log node's alone. STATUS and READ are a compute node's, a
+follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
+page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
+PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
+FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
+are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
+makes one range a copy of another, is a compute node's, taken only if
+the asker binds both ranges (D3730). The table is a match over every
+request, so a request kind added later is given its
+roles where it is added. A request asked by a role the certificate does
+not name is answered UNBOUND, and a member's or a part's link so
+refused is closed, a member's told once. A node's own certificate naming other roles
+than its own, or, CLOSED, none, or of a compute node or follower naming
+no range, refuses its start with SQLSTATE 28T02, as one not binding its
+ranges does (D3590). A follower with CLUSTER.STANDBY ON claims and
+writes its range once it takes it (D3743), so it starts only if its own
+certificate serves as a compute node's too. The role is checked by the
+node asked, as the ranges are, and a client does not check the node it
+asks, which its authority's name check already ties to an address.
+
+#### D3762. A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own
+
+A page node keeps every range in the one store CLUSTER.STORE names, so
+one credential of that store reads every range it keeps, whoever owns
+each. The node setting CLUSTER.RANGE_STORES names sets of ranges, each
+its ranges by commas, =, and a target's location, the sets apart by
+semicolons, as BACKUP.TARGETS separates its locations. Each set is kept
+in its own target, opened by its location as a backup's is, and so by
+the credential its provider takes from it. A range in no set is kept in
+CLUSTER.STORE. A range named twice, a set naming no range or no store,
+and a location named twice or the same as CLUSTER.STORE's are refused
+as the node starts, SQLCODE -910, as two sets in one store would share
+its credential. The setting names targets, so it is seen as
+CLUSTER.STORE is (D3520).
+
+The node sees one target that sends each object to the store of the
+range whose space holds it, as every object of a range's database is in
+its space (D1534), and every other object to CLUSTER.STORE's. The space
+a range is seeded at before it is renamed into its own (D3600) is the
+range's too, so a seed writes its range's store alone and its rename
+stays within it. An upload
+is kept with its store until it is finished or abandoned. A list whose
+prefix lies within one range's space asks that store alone, and any
+other asks each store and keeps of each the objects it keeps, so an
+object a store holds of a range it does not keep is never listed, and
+no store format changes. The setting is read as the node starts, as
+CLUSTER.STORE is, and again as it runs (D3763).
+
+#### D3763. CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed
+
+A range a page node opens while it runs, as a later change of its
+ranges will bring, goes to the store the setting names then, not as it
+stood at the start. So the setting takes effect at once, never pending,
+and SIGHUP takes it again from the configuration file, as it takes
+BACKUP.TARGETS (D3054). The node's other cluster settings are read at
+the start, so this one is the first a page node takes as it runs. Each
+range's thread reads it at each tick, before it opens or follows its
+range, which is cheap beside the work of a tick, so a change is taken
+within a tick and no hook on the setting is needed.
+
+A range is placed as one of its objects is first named, in the store
+the setting then names, and stays there while the node runs. A change
+that would keep a range placed in another store is refused whole, and
+so is one moving a range not yet placed whose store holds objects of it
+already. Moving a range's objects between stores as it is followed would
+leave a checkpoint half in each, and a store's credential is the
+operator's to give, so a range moves only with the node stopped, its
+objects copied. The refusal names the range and both stores, SQLCODE
+-910, and is told once in the event log, as a change SIGHUP cannot take
+is, every range staying where it was. A store the change names is
+opened once and kept while the node runs, so an upload begun stays with
+its store. A malformed text or a store that cannot be opened is refused
+alike, told once.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

@@ -1,10 +1,28 @@
-//! \[EXTENSION\] A refusal of a service link's request, its own kind and
-//! then what it carries (RULES.md D3102).
+//! \[EXTENSION\] A status and a refusal of a service link, as an answer
+//! carries them (RULES.md D3102, `wire.rs`).
 
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
 
-use super::Refusal;
+use super::{Refusal, Status};
+use crate::Lsn;
+
+/// Writes `status`.
+pub(super) fn put_status(out: &mut Vec<u8>, status: &Status) {
+    out.put_u8(u8::from(status.known));
+    out.put_u8(u8::from(status.serving));
+    out.put_u64(status.committed.0);
+    out.put_u64(status.epoch);
+    out.put_str(&status.leader);
+    out.put_u64(status.nonce);
+    out.put_u64(status.floor.0);
+}
+
+/// The status `r` holds next.
+pub(super) fn status(r: &mut Reader<'_>) -> Result<Status> {
+    let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
+    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, nonce: r.u64()?, floor: Lsn(r.u64()?) })
+}
 
 /// The refusals' own kinds.
 const NOT_PRIMARY: u8 = 1;

@@ -174,7 +174,9 @@ impl Database {
     /// returned, each at its position (RULES.md D3600). So a program that
     /// keeps the database's log elsewhere, as a cluster's range is kept,
     /// gives it those records, and the database opened from that log
-    /// recovers from its last checkpoint as it would from its own log.
+    /// recovers from its last checkpoint as it would from its own log. Its
+    /// directory is recorded a member's, as it follows that log (RULES.md
+    /// D3670).
     ///
     /// # Errors
     ///
@@ -279,13 +281,12 @@ impl Database {
         };
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
         self.begin_timeline(timeline, lineage)?;
-        // A restore whose records are kept seeds a cluster's range, a member
-        // of its group from then on, as its page node follows it (RULES.md
-        // D3670, D3600), recorded before the checkpoint that keeps it.
-        if keep {
-            record_member_file(&**fs, staged, MEMBER)?;
-        }
         self.checkpoint()?;
+        // [EXTENSION] RULES.md D3670. One whose records are kept for a log
+        // elsewhere is a cluster range's, which follows its group's log, so
+        // it is recorded a member's once its own opening, alone, is done
+        // and while the store still holds it (D3600).
+        keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;
         self.close()?;
         Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))
     }

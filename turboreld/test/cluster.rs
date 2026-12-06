@@ -6,9 +6,12 @@
 //! new directory replaces with no data moved, a log node, and the page
 //! node; and while range 1's compute node is cut off from every log and
 //! page node and joined again. The history checker finds nothing
-//! SERIALIZABLE excludes, and the bank's total holds.
+//! SERIALIZABLE excludes, and the bank's total holds. A client sent to its
+//! range's writer by any node, and ranges split and merged as clients
+//! write, are in `cluster/routed.rs`.
 
 mod links;
+mod routed;
 
 use std::fmt::Write as _;
 use std::process::{Child, Command, Stdio};
@@ -16,8 +19,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use turborel_client::connection::{self, Trust};
+use turborel_client::connection::Trust;
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::target::{Target, connect_to};
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
@@ -51,6 +55,9 @@ fn line(scratch: &Scratch, pki: &Pki, (name, role): (&str, &str), (logs, pages):
         ("CLUSTER.ROLE", role.into()),
         ("CLUSTER.LOG_NODES", logs.join(",")),
         ("CLUSTER.PAGE_NODES", format!("localhost:{pages}")),
+        // Every node presents the one certificate, which names no role,
+        // so the cluster is opened to it (RULES.md D3760).
+        ("CLUSTER.CERTIFICATES", "OPEN".into()),
     ];
     settings.extend(more.iter().cloned());
     let mut line = vec!["--dir".to_owned(), scratch.path(name).display().to_string()];
@@ -110,7 +117,7 @@ impl Cluster {
         let ports = self.nodes.ports.compute;
         let connect: Connect = Arc::new(move |range| {
             let port = ports[usize::try_from(range - 1).unwrap()];
-            let mut connection = connection::connect(("127.0.0.1", port), "X", &mut Trust)?;
+            let mut connection = connect_to(&Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))), "X", &mut Trust)?;
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });

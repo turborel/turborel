@@ -39,51 +39,118 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
+| CLUSTER.LISTEN | log and page nodes and followers | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part of its writer's queries |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
 | CLUSTER.SEED_ARCHIVE | page nodes | the archive a range made new is recovered through past its backup, to its end; empty, the backup alone |
+| CLUSTER.SEED_UNTIL_TIME | page nodes | the instant a seed recovers to, as `--until-time` takes it; empty, the default, to the end |
+| CLUSTER.SEED_UNTIL_LSN | page nodes | the log position a seed recovers through, as `--until-lsn` takes it; 0, the default, to the end |
+| CLUSTER.SEED_UNTIL_POINT | page nodes | the restore point a seed recovers to, as `--until-point` takes it; empty, the default, to the end |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
 | CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
 | CLUSTER.RANGE_KEEP_SECONDS | page nodes | how long each checkpoint of a range is kept, each range by commas its number, =, and seconds, over CLUSTER.KEEP_SECONDS, taken while it runs; empty, the default, none |
+| CLUSTER.STANDBY | followers | ON, a follower takes its range's writes once the writer falls silent; OFF, the default, it serves reads alone |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
+| CLUSTER.RANGE_STORES | page nodes | the ranges kept in stores of their own, each set its ranges by commas, =, and a target's location, by semicolons ([Ranges of different owners](#ranges-of-different-owners)) |
+| CLUSTER.CERTIFICATES | every node | CLOSED, the default, takes only certificates naming the asker's role, and a compute node's or follower's ranges too, over TLS; OPEN takes those naming none and plain links too |
 
 The links between nodes are secured as a replica group's members are,
 by mutual TLS, with REPLICATION.CA, REPLICATION.TLS_CERTIFICATE and
 REPLICATION.TLS_KEY, or SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY when
-those are empty ([Replication](09-replication.md)). REPLICATION.TLS OFF
-leaves the links plain, for a cluster on one machine alone. Every node
+those are empty ([Replication](09-replication.md)), each node presenting
+a certificate of its own ([Certificates](#certificates)).
+REPLICATION.TLS OFF leaves the links plain, for a cluster on one machine
+alone, which then sets CLUSTER.CERTIFICATES OPEN on every node. Every node
 ticks every REPLICATION.TICK_MS, which sets how soon a log node that
 stopped is given up. Each setting is in
 [Appendix C](../appendix/c-settings.md).
 
-## Certificates bound to ranges
+## Certificates
 
-A node's certificate may bind it to ranges. Each subject alternative
-name that is a uniform resource identifier `turborel:range:N` binds its
-holder to range N, and a certificate may list several. One that lists
-none serves every range, as a log node's does, so a cluster whose
-certificates name no range works as before.
+A node's certificate says what its holder may do in the cluster, by
+subject alternative names that are uniform resource identifiers. Each
+`turborel:role:NAME` names a role it serves as, NAME one of `log`,
+`pages`, `compute` and `follower`, and each `turborel:range:N` binds it
+to range N. A certificate may name several of each, and the scheme and
+names are read whatever their case.
 
 ```text
-subjectAltName = DNS:compute1, URI:turborel:range:1
+log1      subjectAltName = DNS:log1, URI:turborel:role:log
+pages     subjectAltName = DNS:pages, URI:turborel:role:pages
+compute1  subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
 ```
 
-A log or page node takes a request of a range only if the certificate
-of the node asking and its own both bind it. So a compute node issued
-for range 1 cannot claim, write or read range 2, and a page node issued
-for ranges 1 and 2 keeps no other. A request refused so fails with
+Turborel issues no node certificates. `turboreld tls init` makes a
+database's own server certificate, by an authority whose key it drops,
+so it signs no other. A node's certificate comes from the cluster's own
+authority, whose certificate every node's REPLICATION.CA names, and the
+lines above go in its extensions. Each serves both ends of a mutual TLS
+link, so it is for clients and servers both. With the OpenSSL tools,
+compute node 1's extensions are written to `compute1.ext`.
+
+```text
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth, clientAuth
+subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+Its key and request are made, the authority of `ca.pem` and `ca.key`
+signs it with those extensions, and the names it holds are shown.
+
+```sh
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout compute1.key -subj /CN=compute1 -out compute1.csr
+openssl x509 -req -in compute1.csr -CA ca.pem -CAkey ca.key -days 365 \
+  -extfile compute1.ext -out compute1.pem
+openssl x509 -in compute1.pem -noout -ext subjectAltName
+```
+
+```text
+X509v3 Subject Alternative Name:
+    DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+An authority that takes requests rather than extension files is given
+the same names, each `URI:` one a uniform resource identifier of the
+subject alternative names.
+
+A log or page node takes a request only if the certificate of the node
+asking names a role that asks it, as the table says, and only of a
+range that certificate and the node's own both bind. So a compute node
+issued for range 1 cannot claim, write or read range 2, cannot open a
+member's link of a log group or tell its floor, and a page node issued
+for ranges 1 and 2 keeps no other.
+
+| Request | Asked by |
+|---|---|
+| a member's link of a range's log group | log |
+| STATUS and READ, a range's state and log | compute, follower, pages |
+| CREATE, CREATEAT, DROP and FLOOR, a range made, made at a base or dropped, and its log let go below a checkpoint | pages |
+| CLAIM, APPEND and SYNC, a range's writer and its commits | compute |
+| PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
+| FOLLOW, a follower taking parts of its writer's queries | follower |
+| FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
+| COPY, a range made a copy of another, both bound | compute |
+
+CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
+certificate that names a role, and one of a compute node or a follower
+only if it names its ranges too, since a certificate naming no range
+would serve every range. It takes no plain link, so a node closed with
+REPLICATION.TLS OFF refuses to start, SQLCODE -910, saying so. OPEN, a
+certificate naming no role serves as any and one naming no range serves
+every range, and plain links are taken. A request refused fails with
 SQLSTATE 28T02 and SQLCODE -104, saying whether the asker's certificate
-or the node's own does not bind the range. A statement of a compute
+or the node's own does not serve it and why. A statement of a compute
 node's client refused so fails alone, and its session and connection go
-on. A page or compute node whose own
-certificate does not bind each range of its CLUSTER.RANGES refuses to
-start with the same SQLSTATE, naming the range. A name of the scheme
-that is no range number binds to nothing, so a mistake in a
-certificate refuses rather than widens what its holder may do. With
-REPLICATION.TLS OFF no certificate is presented and nothing is bound.
+on. Each node checks its own certificate the
+same way as it starts, and one that would be refused, of another role
+or not binding each range of its CLUSTER.RANGES, refuses to start with
+the same SQLSTATE. A name of either scheme that is no role or range
+serves as nothing, so a mistake in a certificate refuses rather than
+widens what its holder may do.
 
 ## Starting a cluster
 
@@ -97,7 +164,7 @@ turboreld --dir /srv/log1 \
   --set CLUSTER.ROLE=LOG --set CLUSTER.NODE=1 \
   --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
   --set REPLICATION.CA=/etc/turborel/ca.pem \
-  --set SERVER.TLS_CERTIFICATE=/etc/turborel/node.pem --set SERVER.TLS_KEY=/etc/turborel/node.key
+  --set SERVER.TLS_CERTIFICATE=/etc/turborel/log1.pem --set SERVER.TLS_KEY=/etc/turborel/log1.key
 
 turboreld --dir /srv/pages \
   --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1,2 \
@@ -111,10 +178,45 @@ turboreld --dir /srv/compute1 \
 ```
 
 Log nodes 2 and 3 are started as log node 1 is, each with its own
-CLUSTER.NODE. A compute node's directory holds nothing, and a log or
+CLUSTER.NODE. Each node presents its own certificate, of its role, as
+[Certificates](#certificates) shows, the page node's naming the role
+`pages` and each compute node's the role `compute` and its range. A compute node's directory holds nothing, and a log or
 page node's directory holds its own users and settings, as any
 database's does. Clients connect to a compute node as to any server,
 on SERVER.PORT.
+
+A cluster on one machine may leave its links plain. Each node is then
+given `--set REPLICATION.TLS=OFF --set CLUSTER.CERTIFICATES=OPEN`, and
+no certificate. Here a compute node of such a cluster shows the
+setting.
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'CLUSTER.CERTIFICATES';
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE
+--------------------------------------------------------------+--------------------------------------------------------------
+ CLUSTER.CERTIFICATES                                         | OPEN
+(1 row)
+```
+
+A range has no owner until a compute node writing it starts with
+`--owner NAME`, which makes NAME the range's first user and its owner.
+The owner is then in the range itself, in its log and its pages, so
+every later compute node and follower of the range has it, wherever it
+starts. `--owner` on a later compute node changes nothing, as on any
+database that has an owner, and the event log says so, `owner_kept`.
+Until a compute node has started with `--owner`, no one can sign in to
+the range.
+
+A compute node reads its pages as of the checkpoint it started from,
+which its page node keeps for CLUSTER.KEEP_SECONDS after a newer one,
+a day by default. So a compute node, and a follower too, must be
+started again within CLUSTER.KEEP_SECONDS of its start. One that runs
+longer fails to read a page its checkpoint held once that checkpoint is
+gone.
 
 A compute node listens for clients only once its range takes writes,
 and then writes its listening line to standard error. The cluster is
@@ -124,7 +226,7 @@ cause and never listens.
 
 ## Adding and dropping ranges
 
-A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the two seed
+A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 settings while it runs, from its configuration file when it is sent
 SIGHUP or from `SET DATABASE` by a user allowed to, and acts within a
 tick. A value `--set` gave is kept over the file's, as for every
@@ -138,6 +240,14 @@ lets it go, removes its pages from its store and its log from every log
 node, and asks again each tick until every log node has answered. A
 range named by both settings is refused, and nothing changes until one
 of them is put right.
+
+A page node started again does the same with the ranges its settings
+name then. A range it kept before and no longer names is let go, its
+pages and log kept, and only CLUSTER.DROP_RANGES drops one, as the node
+starts as well as while it runs. So a page node started with
+CLUSTER.RANGES=1,3 that kept range 2 before leaves range 2 whole, for a
+later start or another page node, and one started with
+CLUSTER.DROP_RANGES=2 removes it.
 
 ```toml
 # /etc/turborel/pages.toml, the page node's --config: it keeps ranges 1,
@@ -169,6 +279,32 @@ its store, writes the restore's own records to the range's log, and
 only then opens the range, which shows SEEDING meanwhile. A compute
 node waits for the range to be open before it claims it.
 
+A range is seeded as its page node starts, CLUSTER.RANGES naming it
+and the seed settings given with `--set` or in the configuration file,
+or while the node runs, the seed settings set first and CLUSTER.RANGES
+then naming the range. The seed recovers to the archive's end, or
+stops where one of CLUSTER.SEED_UNTIL_TIME, CLUSTER.SEED_UNTIL_LSN and
+CLUSTER.SEED_UNTIL_POINT says, as `turboreld --restore` stops at
+`--until-time`, `--until-lsn` or `--until-point`, and chooses its
+backup as that restore does. At most one of them is set, and a time or
+a restore point is reached through the archive alone, so it needs
+CLUSTER.SEED_ARCHIVE. A page node given settings that break these rules
+does not start, and one running takes on no range while they stand, its
+log telling why. A range a
+page node seeds is told in its log as the event `restored`, with the
+range, the backup restored, why it was chosen, the records replayed,
+the last record and the timeline the range begins, as `turboreld
+--restore` reports a restore ([Diagnostics](08-diagnostics.md)), and
+its history records the restore as any restore's does.
+
+```sh
+turboreld --dir /srv/pages \
+  --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.SEED_BACKUP=dir:/backups/sales --set CLUSTER.SEED_ARCHIVE=dir:/archive/sales \
+  --set CLUSTER.SEED_UNTIL_POINT=BEFORE_LOAD ...
+```
+
 A seed reads its backup and archive with Turborel's built-in encodings
 and targets, as a restore from a database of nothing does, so a backup
 written through a plug-in's target or under a plug-in's encryption is
@@ -185,8 +321,11 @@ set, so they are emptied once the range is seeded.
 ## Followers
 
 A follower serves one range's reads, so reads spread over more machines
-than the one writing the range. It is started as a compute node is,
-with CLUSTER.ROLE FOLLOWER and no CLUSTER.ADDRESS, and keeps no file.
+than the one writing the range. It may also run parts of the writer's
+queries, and stand by to take the range when the writer fails. It is
+started as a compute node is, with CLUSTER.ROLE FOLLOWER, and keeps no
+file. It needs CLUSTER.ADDRESS only if it stands by, as the address it
+then writes at.
 
 ```sh
 turboreld --dir /srv/follower1 \
@@ -208,17 +347,180 @@ longer than CLUSTER.KEEP_SECONDS is started again within it. A follower
 that loses the log nodes holds what it read and catches up once they
 are back.
 
+A follower whose CLUSTER.LISTEN names a host and port takes parts of
+its writer's queries there. It tells the log nodes so each tick, and the
+writer learns from them each tick which followers take parts, so a
+session on the writer that sets EXECUTOR.SPREAD_MEMBERS has the
+parallel parts of its queries read partly on those followers, as on the
+members of a replica group ([Replication](09-replication.md)). EXPLAIN
+on the writer then shows a part spread over up to so many members, and
+EXPLAIN ANALYZE the morsels they gave. A follower reads a part at the
+statement's own snapshot, once it has replayed the log that far, and
+otherwise declines it, so the writer reads it itself and the rows are
+the same either way. A part's link is secured by REPLICATION.TLS as the
+node's other links are, and a follower takes it only of a certificate
+naming the role `compute` and the range. A follower that stops taking
+parts is left out within the log's view timeout, ten ticks.
+
+A follower whose CLUSTER.STANDBY is ON is a warm standby. The writer
+tells the log nodes it lives each tick, and once they have not heard it
+for twice their view timeout, two seconds at the default tick, the
+standby takes the range. It claims it, which fences the writer, so a
+commit the writer tries after is refused, replays from where it stands
+through its claim, and writes from then on, taking clients on SERVER.PORT
+and naming CLUSTER.ADDRESS to clients that ask for the range's writer.
+It reopens nothing and reads no checkpoint anew, so it takes the range
+in the time the log nodes take to notice the silence and the few
+records it had not yet replayed. Every commit the writer answered before
+holds on it. One standby for each range is enough. Two may both take
+the range, and then the later claim wins and the other stops at its
+next commit. A standby writes the range once it takes it, so its
+certificate names the role `compute` beside `follower`, and with
+CLUSTER.CERTIFICATES CLOSED one that does not name both does not start.
+
+```sh
+turboreld --dir /srv/standby1 \
+  --set CLUSTER.ROLE=FOLLOWER --set CLUSTER.RANGES=1 --set CLUSTER.STANDBY=ON \
+  --set CLUSTER.LISTEN=standby1:7432 --set CLUSTER.ADDRESS=standby1:7422 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.PAGE_NODES=pages:7431 ...
+```
+
+## Ranges of different owners
+
+A page node keeps every range in the store CLUSTER.STORE names, so one
+credential of that store reads all of them. CLUSTER.RANGE_STORES keeps
+sets of ranges apart, each in a store of its own, so ranges of
+different owners share no store and no credential. Each set is its
+ranges by commas, =, and its store's location, named as a backup's is,
+and sets are separated by semicolons. A range it names in no set is
+kept in CLUSTER.STORE.
+
+```sh
+turboreld --dir /srv/pages \
+  --set CLUSTER.ROLE=PAGES --set CLUSTER.LISTEN=pages:7431 --set CLUSTER.RANGES=1,2,3 \
+  --set CLUSTER.STORE=dir:/mnt/store \
+  --set 'CLUSTER.RANGE_STORES=2=dir:/mnt/owner-b; 3=dir:/mnt/owner-c' ...
+```
+
+Every object of a range is in its store and in no other, the store
+reached by the credential its location gives, so the store of range 2
+holds nothing of ranges 1 and 3. A range named for two stores, a set
+naming no range, and a location named twice or the same as
+CLUSTER.STORE's are refused as the node starts, SQLCODE -910. A compute
+node reads a range's objects from its page node as before, and the
+page node gives it only the objects of the ranges its certificate binds.
+
+The setting takes effect at once. Changed in the configuration file,
+it is taken again on SIGHUP, as BACKUP.TARGETS is, and each range's
+thread reads it within a tick. A range is placed in its store as the
+node first names one of its objects, and stays there while the node
+runs, so the change keeps only the ranges not placed yet, as a range
+opened later. A change that would move a range placed, or one whose
+store already holds objects of it, is refused whole, SQLCODE -910, and
+told once in the event log, naming the range and both stores. Every
+range then stays where it was.
+
+```text
+[EXTENSION] RULES.md D3763: range 2 is kept in dir:/mnt/owner-b already, so CLUSTER.RANGE_STORES cannot move it to dir:/mnt/owner-d; the stores stay as they were, and a range is moved only with the node stopped
+```
+
+A range is moved with the node stopped, its objects copied to the new
+store, and the node started with the setting naming it.
+
 ## Transactions over ranges
 
 A transaction within one range runs on that range's compute node as on
 any database. A transaction over several ranges is run by its client,
 through `turborel_client::ranges`, which keeps a schema of tables in
 each range (RANGES unless named) and coordinates the ranges' compute
-nodes. Its client says which range holds each key and how to connect
-to each range's writer. A transaction so run is serializable. One
-refused for a conflict is rolled back and is run again, as SQLSTATE
-40001 says. One whose commit was asked and never answered may have
-committed, and is told so. The Client Reference has the calls.
+nodes. A transaction so run is serializable. One refused for a conflict
+is rolled back and is run again, as SQLSTATE 40001 says. One whose
+commit was asked and never answered may have committed, and is told so.
+The Client Reference has the calls.
+
+## Sending clients to their range
+
+A client need not know which compute node writes which range. A
+connection that names its range, by the connection setting `range` or
+through the ranges client, may be made to any compute node. A compute
+node that writes that range serves it. Any other, or a follower, asks
+the log nodes
+which node writes the range now and refuses the connection with
+SQLSTATE 08T03, the writer's CLUSTER.ADDRESS its detail, and the client
+connects there. So a client is told one compute node, or a few, and
+finds every writer, wherever a writer is started or moved. The node
+never carries the connection on itself, since each range keeps its own
+users and the client signs in to the writer as to any database. A
+connection URI names the range so, `turborel://app@compute1:7422/?range=2`
+([Connecting](../client/04-library-connections.md)).
+
+A server that is no node of a cluster refuses a connection naming a
+range with SQLSTATE 08004. A connection that does not name a range is
+served by any server as before.
+
+## Splitting and merging ranges
+
+A range may be given bounds, the keys of the ranges client it holds,
+from its lowest key up to the key past its last. A client asks a range
+for a key, and a range that does not hold the key tells the client the
+range toward it and what it holds itself, so the client goes there and
+remembers. Bounds are given once, to one range that then holds every
+key, and later splits and merges divide them. A range that keeps no
+bounds holds the keys its client's own route sends it, as before.
+
+A split moves the keys of one range from a key up to another range,
+which holds nothing and was made by its page node already. A merge
+moves every key and record of a range into the range next below it.
+Both run while transactions run. A key is held by one range at every
+moment, and a step on a key being moved waits until the move commits
+the batch that holds it. A transaction that read keys a move changed
+is refused with SQLSTATE 40001 and is run again. A split or a merge cut
+off by a failure is finished by running it again. A range merged away
+holds nothing from then on and sends every step to the range it was
+merged into, and its number is never given keys again, since a
+transaction's record may still name it. Its page node keeps it, and it
+is never named by CLUSTER.DROP_RANGES, as a transaction anchored there
+could no longer be decided.
+
+A split takes an empty range made by its page node, as
+[Adding and dropping ranges](#adding-and-dropping-ranges) tells, so a
+range is first named in CLUSTER.RANGES and then split into.
+
+Splits and merges are calls of the ranges client, `split`, `merge` and
+`bound`, which the Client Reference has, and an operator runs them with
+`turborel range`
+([Ranges](../client/02-turborel-commands.md#ranges)), naming any node
+with the connection options of any `turborel` session, over TLS and
+with the user's password or certificate. Each command writes the bounds
+of the ranges it names. Here OPS, its password in TURBOREL_PASSWORD,
+gives range 1 every key, at compute node 1.
+
+```
+$ turborel range -h compute1 -p 7422 -U ops --tls ca.pem bound 1
+range 1 serving low "" high none below 0 above 0 peer 0
+```
+
+Once clients have written keys on both sides of `m`, range 1 is split
+at `m` into range 2, which its page node made, and range 2 is merged
+back. The commands are given at compute node 2, which sends each
+connection for range 1 on to compute node 1. A range merged away is
+forwarded to the range it merged into.
+
+```
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem split 1 m 2
+range 1 serving low "" high "m" below 0 above 2 peer 0
+range 2 serving low "m" high none below 1 above 0 peer 1
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 1 2
+range 1 serving low "" high none below 0 above 0 peer 0
+range 2 forwarded low "m" high none below 1 above 0 peer 1
+```
+
+Every client of ranges that keep bounds must be of a release that reads
+them. A compute node or a follower whose range keeps bounds refuses a
+client of an earlier release before sign-in with SQLSTATE 08T04, as it
+would write keys the range no longer holds. A range that keeps none
+serves it as before.
 
 ## When a node fails
 
@@ -227,7 +529,7 @@ committed, and is told so. The Client Reference has the calls.
 | A log node | its ranges go on while most log nodes stand; a log node started again catches up from the others |
 | Most log nodes | commits wait for CLUSTER.LOG_WAIT_MS, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
-| A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
+| A compute node | its range takes no writes until a compute node is started for it, anywhere, or a standby follower takes it within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
@@ -281,8 +583,9 @@ the position the checkpoint a compute node opened from holds the log
 through, or of the newest its page node keeps. LOG_POSITION is through
 where the range's log is known committed, or on a page node replayed.
 A column a node cannot know is NULL. A log node knows no page node or
-checkpoint, a page node no writer, claim or view, and a page node reads
-the log from whichever log node answers, so it shows no primary.
+checkpoint. A page node knows no writer, claim or view, and it reads
+the log from whichever log node answers, so it shows LOG_PRIMARY and
+LOG_VIEW_NUMBER NULL.
 
 KEEP_SECONDS, CURRENT_BYTES and RETAINED_BYTES are known on a page node
 alone, and NULL on the others. KEEP_SECONDS is how long the page node
@@ -398,6 +701,8 @@ POINT mean what they mean for a database kept in a store. A restore
 point the range made is found in its log when no checkpoint kept tells
 of it. A point before the range's newest checkpoint needs an older one
 kept, as CLUSTER.KEEP_SECONDS or CLUSTER.RANGE_KEEP_SECONDS keeps them.
+The copy reads the range's pages, so CLUSTER.RANGE_STORES must keep both
+in one store, and a copy as a range it keeps elsewhere is refused.
 
 A copy is made whole or not at all. One the page node stops making, as
 it fails, is marked in the store as not yet whole, and no node opens it.

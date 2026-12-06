@@ -318,6 +318,9 @@ impl LogMember {
             | Request::List { .. }
             | Request::Size { .. }
             | Request::Copy { .. } => Err(misuse("a log node keeps no store, so ask a page node")),
+            // Followers are the node's to note, beside its members
+            // (RULES.md D3740).
+            Request::Follow { .. } | Request::Followers { .. } => Err(misuse("a group's member notes no follower")),
         }
     }
 

@@ -21,6 +21,8 @@ fn requests() -> Vec<Request> {
         Request::Size { group: 12, name: "-c/1/0.1".into() },
         Request::CreateAt { group: 13, base: Lsn(1 << 40) },
         Request::Drop { group: 14 },
+        Request::Follow { group: 15, holder: 77, address: "f1:7450".into() },
+        Request::Followers { group: 16, nonce: 99 },
         Request::Copy { group: 15, to: 7, point: CopyPoint::End },
         Request::Copy { group: 15, to: 8, point: CopyPoint::Position(Lsn(42)) },
         Request::Copy { group: 15, to: 9, point: CopyPoint::Time(-5) },
@@ -42,6 +44,7 @@ fn answers() -> Vec<Answer> {
         Answer::Bytes(vec![1, 2, 3]),
         Answer::Names(vec!["a".into(), "b".into()]),
         Answer::Size(1 << 40),
+        Answer::Heard(250),
         Answer::Copied(Copied { checkpoint: Lsn(10), branch: Lsn(14), records: 3, timeline: 2 }),
         Answer::Refused(Refusal::NotPrimary(Some(2))),
         Answer::Refused(Refusal::NotPrimary(None)),
@@ -54,10 +57,11 @@ fn answers() -> Vec<Answer> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730. Every
-/// request and answer is read back as it was written, its group kept, a
-/// creation at a base, a drop and a copy at each kind of point among them,
-/// and each kind's first byte is
+/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730,
+/// D3740, D3741, D3742. Every request and answer is read back as it was
+/// written, its group kept, a creation at a base, a drop, a copy at each
+/// kind of point, a follower's FOLLOW, a writer's FOLLOWERS and the answers
+/// HEARD and COPIED among them, and each kind's first byte is
 /// one the registry names. Among the refusals is that of a group a node's
 /// certificate does not bind.
 #[test]
@@ -75,6 +79,7 @@ fn every_message_is_read_back_as_written() {
     assert_eq!(Request::Append { group: 4, epoch: 1, nonce: 2, records: Vec::new() }.group(), 4);
     assert_eq!(Request::CreateAt { group: 13, base: Lsn(9) }.group(), 13);
     assert_eq!(Request::Drop { group: 14 }.group(), 14);
+    assert_eq!(Request::Followers { group: 16, nonce: 1 }.group(), 16);
     let copy = Request::Copy { group: 1, to: 7, point: CopyPoint::End };
     assert_eq!((copy.group(), copy.groups()), (1, vec![1, 7]), "a copy acts on its range and on the copy's");
     assert_eq!(Request::Drop { group: 14 }.groups(), [14]);

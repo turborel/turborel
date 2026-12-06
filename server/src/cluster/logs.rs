@@ -20,6 +20,10 @@
 //! dropped has its member stopped and its directory removed (RULES.md
 //! D3603).
 //!
+//! The primary of a range's group notes its followers and when it last
+//! heard the range's writer, in memory (`logs/followed.rs`, RULES.md
+//! D3740, D3742).
+//!
 //! The node shows its log nodes, its ranges and each range's group in
 //! INFORMATION_SCHEMA's cluster views (`logs/shown.rs`, RULES.md D3551).
 //!
@@ -45,10 +49,12 @@ use turborel_replication::driver::{Blocking, Ticks};
 use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Request, Status, group_dir};
 use turborel_replication::{Configuration, DriverJob, Joined, Lsn, Member, ReplicaId, WholeFiles, staging_dir};
 
+use self::followed::{Followed, lease_ticks};
 use self::shown::GroupWatch;
 use super::shown as cluster_shown;
 use crate::replication::{Hub, Links, Serve, TcpTransport};
 
+mod followed;
 mod shown;
 
 /// The directory of a node's groups within its own.
@@ -88,6 +94,8 @@ struct Groups {
     runtime: Handle,
     config: LogConfig,
     held: Mutex<BTreeMap<u64, Arc<Held>>>,
+    /// What its groups' primaries heard of followers and writers.
+    followed: Followed,
 }
 
 /// \[EXTENSION\] A log node started.
@@ -127,7 +135,9 @@ impl LogNode {
         }
         let (listen, tick) = (config.listen.clone(), config.tick);
         let kept = kept_groups(&OsFileSystem, &config.dir.join(GROUPS_DIR))?;
-        let groups = Arc::new(Groups { db: db.clone(), runtime: runtime.clone(), config, held: Mutex::default() });
+        let lease = tick.saturating_mul(u32::try_from(lease_ticks()).unwrap_or(u32::MAX));
+        let followed = Followed::new(lease);
+        let groups = Arc::new(Groups { db: db.clone(), runtime: runtime.clone(), config, held: Mutex::default(), followed });
         for group in kept {
             groups.open(group, None)?;
         }
@@ -231,6 +241,7 @@ impl Groups {
     /// asked again does nothing more.
     fn dropped(&self, group: u64) -> Result<()> {
         let taken = self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&group);
+        self.followed.forget(group);
         if let Some(held) = taken {
             held.stop("the range was dropped");
         }
@@ -268,6 +279,8 @@ fn unheld(request: &Request) -> Answer {
         Request::Create { .. }
         | Request::CreateAt { .. }
         | Request::Drop { .. }
+        | Request::Follow { .. }
+        | Request::Followers { .. }
         | Request::Claim { .. }
         | Request::Append { .. }
         | Request::Sync { .. }
@@ -289,6 +302,9 @@ impl Serve for Groups {
             return self.dropped(group).map_or_else(|e| Answer::Refused(Refusal::Failed(e.to_string())), |()| Answer::Done);
         }
         if let Some(held) = self.held(group) {
+            if let Some(heard) = self.followed.answer(request, (&held.member.status(), held.member.primary())) {
+                return heard;
+            }
             return self.admitted(request).unwrap_or_else(|| held.member.handle(request, true));
         }
         let made = match request {
@@ -306,6 +322,8 @@ impl Serve for Groups {
             | Request::List { .. }
             | Request::Size { .. }
             | Request::Drop { .. }
+            | Request::Follow { .. }
+            | Request::Followers { .. }
             | Request::Copy { .. } => None,
         };
         if let Some(base) = made {

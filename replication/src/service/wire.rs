@@ -12,6 +12,7 @@
 //! UNPIN   group holder             GET     group name offset most
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
+//! FOLLOW  group holder address     FOLLOWERS group nonce
 //! COPY    group to point
 //! ```
 //!
@@ -30,11 +31,11 @@ use crate::Lsn;
 use crate::capabilities::service as kinds;
 
 mod points;
-mod refusals;
+mod told;
 
 pub use points::{Copied, CopyPoint};
 use points::{point, put_point};
-use refusals::{put_refusal, refusal};
+use told::{put_refusal, put_status, refusal, status};
 
 /// What a message is called in errors.
 const WHAT: &str = "a service link's message";
@@ -158,6 +159,24 @@ pub enum Request {
         /// The group.
         group: u64,
     },
+    /// The follower `holder` takes parts of `group`'s queries at
+    /// `address`, for a while; answered HEARD (RULES.md D3740, D3742).
+    Follow {
+        /// The group.
+        group: u64,
+        /// The follower's own number, new at each start.
+        holder: u64,
+        /// Where it takes a part's links.
+        address: String,
+    },
+    /// The followers of `group` heard lately, asked by the writer `nonce`,
+    /// which the asking tells is alive (RULES.md D3741, D3742).
+    Followers {
+        /// The group.
+        group: u64,
+        /// The writer's nonce, as its claim names it.
+        nonce: u64,
+    },
     /// Make range `to` a copy of range `group` as of `point`, its own group
     /// on the log nodes and its pages shared with `group`'s in the page
     /// node's store, which keeps it (RULES.md D3730).
@@ -265,6 +284,9 @@ pub enum Answer {
     Names(Vec<String>),
     /// An object's size.
     Size(u64),
+    /// The milliseconds since the writer of the claim in force was last
+    /// heard, as the primary answering knows (RULES.md D3742).
+    Heard(u64),
     /// A copy of a range made (RULES.md D3730).
     Copied(Copied),
     /// Refused.
@@ -289,6 +311,8 @@ impl Request {
             | Request::Size { group, .. }
             | Request::CreateAt { group, .. }
             | Request::Drop { group }
+            | Request::Follow { group, .. }
+            | Request::Followers { group, .. }
             | Request::Copy { group, .. } => *group,
         }
     }
@@ -310,7 +334,9 @@ impl Request {
             | Request::List { .. }
             | Request::Size { .. }
             | Request::CreateAt { .. }
-            | Request::Drop { .. } => vec![self.group()],
+            | Request::Drop { .. }
+            | Request::Follow { .. }
+            | Request::Followers { .. } => vec![self.group()],
         }
     }
 
@@ -346,7 +372,11 @@ impl Request {
                 out.put_u64(from.0);
                 out.put_u32(*most);
             }
-            Request::Pin { holder, .. } | Request::Unpin { holder, .. } => out.put_u64(*holder),
+            Request::Pin { holder, .. } | Request::Unpin { holder, .. } | Request::Followers { nonce: holder, .. } => out.put_u64(*holder),
+            Request::Follow { holder, address, .. } => {
+                out.put_u64(*holder);
+                out.put_str(address);
+            }
             Request::Get { name, offset, most, .. } => {
                 out.put_str(name);
                 out.put_u64(*offset);
@@ -378,6 +408,8 @@ impl Request {
             Request::Size { .. } => kinds::SIZE,
             Request::CreateAt { .. } => kinds::CREATE_AT,
             Request::Drop { .. } => kinds::DROP,
+            Request::Follow { .. } => kinds::FOLLOW,
+            Request::Followers { .. } => kinds::FOLLOWERS,
             Request::Copy { .. } => kinds::COPY,
         }
     }
@@ -456,7 +488,7 @@ impl Answer {
                     out.put_str(name);
                 }
             }
-            Answer::Size(size) => out.put_u64(*size),
+            Answer::Size(size) | Answer::Heard(size) => out.put_u64(*size),
             Answer::Copied(copied) => {
                 out.put_u64(copied.checkpoint.0);
                 out.put_u64(copied.branch.0);
@@ -481,6 +513,7 @@ impl Answer {
             Answer::Bytes(_) => kinds::BYTES,
             Answer::Names(_) => kinds::NAMES,
             Answer::Size(_) => kinds::SIZE_IS,
+            Answer::Heard(_) => kinds::HEARD,
             Answer::Copied(_) => kinds::COPIED,
             Answer::Refused(_) => kinds::REFUSED,
         }
@@ -511,6 +544,7 @@ impl Answer {
                 Answer::Names((0..count).map(|_| r.str()).collect::<Result<_>>()?)
             }
             kinds::SIZE_IS => Answer::Size(r.u64()?),
+            kinds::HEARD => Answer::Heard(r.u64()?),
             kinds::COPIED => {
                 Answer::Copied(Copied { checkpoint: Lsn(r.u64()?), branch: Lsn(r.u64()?), records: r.u64()?, timeline: r.u32()? })
             }
@@ -520,23 +554,6 @@ impl Answer {
         r.finish()?;
         Ok(answer)
     }
-}
-
-/// Writes `status`.
-fn put_status(out: &mut Vec<u8>, status: &Status) {
-    out.put_u8(u8::from(status.known));
-    out.put_u8(u8::from(status.serving));
-    out.put_u64(status.committed.0);
-    out.put_u64(status.epoch);
-    out.put_str(&status.leader);
-    out.put_u64(status.nonce);
-    out.put_u64(status.floor.0);
-}
-
-/// The status `r` holds next.
-fn status(r: &mut Reader<'_>) -> Result<Status> {
-    let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
-    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, nonce: r.u64()?, floor: Lsn(r.u64()?) })
 }
 
 /// Writes the records read, through where the log is committed and each

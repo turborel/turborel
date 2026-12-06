@@ -15,7 +15,9 @@
 //! the node claims it, which takes the position before the first, and
 //! appends them, each at its own position, and syncs them. The seed's path
 //! is then renamed to the range's, and the range is opened as any is,
-//! following its log from its checkpoint.
+//! following its log from its checkpoint. A restore whose records are
+//! kept records its directory a member's, as the range follows its
+//! group's log (RULES.md D3670).
 //!
 //! A failure before the rename drops the group and removes the seed's
 //! path, so the next try begins again. A crash after the group was made
@@ -29,7 +31,7 @@ use std::sync::Arc;
 
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
-use turborel::db::backup::RestoreOptions;
+use turborel::db::backup::{RestoreOptions, RestoreReport};
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
@@ -49,6 +51,8 @@ pub struct RangeSeed {
     /// The location of the archive whose records past the backup are
     /// replayed, if any.
     pub archive: Option<String>,
+    /// Where its recovery stops, as a restore's does (RULES.md D3608).
+    pub until: RecoveryTarget,
 }
 
 /// \[EXTENSION\] The path a range is seeded at before it is renamed to
@@ -65,14 +69,14 @@ fn refused(why: &str) -> SqlError {
 impl Ranges {
     /// Readies `range`, which has a seed, to be opened: seeded from `seed`
     /// if no log node holds it, and a seed of it cut short undone, as the
-    /// module says.
+    /// module says. What the restore did, if it was seeded now.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the log nodes do not all answer, its pages are in
     /// the store with no log, or a seed cut short was undone; as the
     /// restore or the log fails.
-    pub(super) fn seeded(&self, range: &Range, seed: &RangeSeed) -> Result<()> {
+    pub(super) fn seeded(&self, range: &Range, seed: &RangeSeed) -> Result<Option<RestoreReport>> {
         let n = range.number;
         let statuses = range.client.statuses();
         if statuses.values().any(Result::is_err) {
@@ -83,7 +87,7 @@ impl Ranges {
         let (pages, staged) = (range_path(n), seeding_path(n));
         if fs.exists(&pages)? {
             if held {
-                return Ok(());
+                return Ok(None);
             }
             return Err(refused(&format!(
                 "range {n}'s pages are in the store while no log node holds its log, so it is not seeded over them"
@@ -97,17 +101,18 @@ impl Ranges {
         if held {
             // Made by another without a seed, as a range named at another
             // page node may be: it is opened as made.
-            return Ok(());
+            return Ok(None);
         }
         range.seeding.store(true, std::sync::atomic::Ordering::Release);
         let seeded = seed_range(&fs, range, seed);
         range.seeding.store(false, std::sync::atomic::Ordering::Release);
-        seeded
+        seeded.map(Some)
     }
 }
 
-/// Seeds `range` in `fs` from `seed`, as the module says.
-fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Result<()> {
+/// Seeds `range` in `fs` from `seed`, as the module says. What the
+/// restore did.
+fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Result<RestoreReport> {
     let staged = seeding_path(range.number);
     if fs.exists(&staged)? {
         fs.remove_tree(&staged)?;
@@ -117,10 +122,10 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
         location: seed.backup.clone(),
         backup: String::new(),
         archive: seed.archive.clone(),
-        target: RecoveryTarget::End,
+        target: seed.until.clone(),
         timeline: None,
     };
-    let (_, records) = Database::new().restore_kept(fs, &options)?;
+    let (report, records) = Database::new().restore_kept(fs, &options)?;
     if let Err(e) = logged(&range.client, range.number, &records) {
         // The failure is what is told; the group and the seed's path go,
         // so the next try begins again.
@@ -130,7 +135,8 @@ fn seed_range(fs: &Arc<dyn FileSystem>, range: &Range, seed: &RangeSeed) -> Resu
     }
     let pages = range_path(range.number);
     fs.rename(&staged, &pages)?;
-    pages.parent().map_or(Ok(()), |parent| fs.sync_dir(parent))
+    pages.parent().map_or(Ok(()), |parent| fs.sync_dir(parent))?;
+    Ok(report)
 }
 
 /// Makes range `number`'s group, through `client`, with its log beginning

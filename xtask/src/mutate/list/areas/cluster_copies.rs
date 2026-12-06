@@ -1,9 +1,9 @@
 //! The mutations of copies of a range and each range's keep (RULES.md
-//! R-TEST-9, D3730 to D3738). A copy handed to the page node, marked until
+//! R-TEST-9, D3730 to D3739). A copy handed to the page node, marked until
 //! whole, undone when cut short, served its parents' objects, a parent
 //! dropped before its copies, a restore point found in the log, a range's
-//! own keep, its floor, its bytes shown, the compute node's history and the
-//! keeps checked, each broken.
+//! own keep, its floor, its bytes shown, the compute node's history, the
+//! keeps checked and a copy kept in its parent's store, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -14,9 +14,12 @@ const CUT: &str = "cluster::tests::copied::a_copy_cut_short_is_undone_and_made_a
 /// The test of each range's keep honoured by its sweep.
 const KEPT: &str = "cluster::tests::copied::a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep";
 
+/// The test of ranges kept together in one store.
+const TOGETHER: &str = "cluster::stores::tests::ranges_are_together_only_in_one_store";
+
 /// Each mechanism of a range's copies and keeps taken away, which its
 /// tests must then fail.
-pub const CLUSTER_COPIES: [Mutation; 11] = [
+pub const CLUSTER_COPIES: [Mutation; 12] = [
     Mutation {
         name: "copies-not-handed",
         package: Package::Server,
@@ -126,5 +129,15 @@ pub const CLUSTER_COPIES: [Mutation; 11] = [
         replacement: "        if keeps.insert(range, seconds).is_some() && range == 0 {",
         integration: &[],
         unit: &["cluster::tests::each_ranges_keep_is_what_the_setting_says"],
+    },
+    Mutation {
+        name: "copies-across-stores",
+        package: Package::Server,
+        breaks: "two ranges in different stores count as kept together, so a copy reads another owner's store",
+        file: "server/src/cluster/stores.rs",
+        original: "        Ok(kept(a) == kept(b))",
+        replacement: "        Ok(kept(a) == kept(b) || a != b)",
+        integration: &[],
+        unit: &[TOGETHER],
     },
 ];

@@ -34,7 +34,7 @@
 mod alive;
 mod asking;
 mod frames;
-mod hello;
+pub(super) mod hello;
 mod hub;
 mod linked;
 mod queue;

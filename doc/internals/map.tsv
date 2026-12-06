@@ -691,7 +691,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	cf4dbab197382109	
-11-server	chapter	-	71be966587b4dfa0	
+11-server	chapter	-	5b732a0e8474bfb5	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -756,6 +756,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
+11-server	decision	D3610	dece7d068135ee39	
+11-server	decision	D3611	fe5bce247b69f6a6	
+11-server	decision	D3619	be2c301259a71853	
 11-server	decision	D3830	455d1a9a81dbd2c3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
@@ -777,8 +780,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
-11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	7e78c2060bf9362a	
+11-server	tree	server/src/native	0a22c7b215cc4c4d	
+12-replication	chapter	-	09bb09ac9901f8ac	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -991,7 +994,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	fe1957bc8afb080a	
+14-cluster	chapter	-	4222597e6219b469	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1012,15 +1015,27 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
-14-cluster	decision	D3600	03c5a82e3ccafc14	
-14-cluster	decision	D3601	baf797fc7bb2681b	
+14-cluster	decision	D3600	c52e3f636ab9e508	
+14-cluster	decision	D3601	baf797fc7bb2681b	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3602	c4adc7ee02d529d3	
-14-cluster	decision	D3603	110bc8d3a5a77c99	
-14-cluster	decision	D3604	71962578683c674b	
+14-cluster	decision	D3603	110bc8d3a5a77c99	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3604	71962578683c674b	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3605	5d41da6741e99988	
 14-cluster	decision	D3606	feb4b73ed65f73ce	
 14-cluster	decision	D3607	41a501279b2730d3	
+14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
+14-cluster	decision	D3609	ff3d9ff2cf06e874	
+14-cluster	decision	D3610	dece7d068135ee39	
+14-cluster	decision	D3611	fe5bce247b69f6a6	
+14-cluster	decision	D3612	5a4e58c9f279f94b	
+14-cluster	decision	D3613	50811d3574746e61	
+14-cluster	decision	D3614	82a2e184e7156b86	
+14-cluster	decision	D3615	f8010bc9bbc959b6	
+14-cluster	decision	D3616	bfa76dfdc56bba4e	
+14-cluster	decision	D3617	205a5c654c6bb6a7	
+14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
+14-cluster	decision	D3670	ef0c86a734489694	
 14-cluster	decision	D3730	4b1d115b1ff6fb64	
 14-cluster	decision	D3731	35b95853f497c339	
 14-cluster	decision	D3732	882b4bb5108f5c19	
@@ -1030,8 +1045,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3736	26d3917102e086f5	
 14-cluster	decision	D3737	ecbc2e6f87e1b26f	
 14-cluster	decision	D3738	732f3d464c076cce	
+14-cluster	decision	D3739	0000000000000000	
+14-cluster	decision	D3740	7ff7cccd2685c7f5	
+14-cluster	decision	D3741	a10060903c98db19	
+14-cluster	decision	D3742	3023b794c3864290	
+14-cluster	decision	D3743	f1b5d615c3a12d28	
+14-cluster	decision	D3744	444e59e5019859ae	
+14-cluster	decision	D3745	98476ad45368e99e	
+14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
+14-cluster	decision	D3761	540aec8ed1b246e9	
+14-cluster	decision	D3762	01f142136132867f	
+14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	42a9b65c6100431f	
+14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	54a593b77d29c5fd	
+14-cluster	tree	server/src/cluster	602de1264bd2d46e	

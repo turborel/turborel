@@ -22,7 +22,9 @@
 //! A copy that fails is undone: its group dropped from every log node, its
 //! space removed and its pin let go. A copy cut short by a crash leaves its
 //! space marked, which no opener takes, and is undone the same way when a
-//! copy as its range is asked again. Copies are made one at a time.
+//! copy as its range is asked again. Copies are made one at a time, and
+//! only as a range CLUSTER.RANGE_STORES keeps in the parent's store, as
+//! the copy's files are the parent's objects (RULES.md D3739).
 
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -92,6 +94,16 @@ impl Ranges {
             && super::super::dropped_ranges(db)?.contains(&to)
         {
             return Err(refused(&format!("range {to} is named by CLUSTER.DROP_RANGES")));
+        }
+        if let Some(placing) = &self.placing
+            && !placing.together(group, to)?
+        {
+            return Err(SqlError::new(
+                Code::Api,
+                format!(
+                    "[EXTENSION] RULES.md D3739: CLUSTER.RANGE_STORES keeps range {to} in another store than range {group}, whose pages a copy shares, so name both in one set to copy it"
+                ),
+            ));
         }
         let clients = self.clients.get().ok_or_else(|| refused("the page node makes no client of a range"))?;
         let client = clients(to);

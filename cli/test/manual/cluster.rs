@@ -1,7 +1,8 @@
 //! The examples of the Operator's Guide's chapter of the cluster, run as
 //! printed, on a cluster in one process of three log nodes, a page node
 //! keeping range 1, and a compute node writing it, each started from its
-//! settings as `turboreld` starts it, linked over TCP in the clear.
+//! settings as `turboreld` starts it, linked over TCP in the clear, so
+//! opened to plain links by CLUSTER.CERTIFICATES OPEN.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::value::{Decimal, Value};
 use turborel_server::cluster::{self, Node};
-use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, ROLE};
+use turborel_server::settings::cluster::{ADDRESS, CERTIFICATES, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, OPEN, PAGE_NODES, PAGES, ROLE};
 use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
 use turborel_test_support::ports::{ports, release};
 
@@ -22,19 +23,22 @@ use crate::common::Scratch;
 const COMPUTE_ADDRESS: &str = "compute1:7422";
 
 /// A node of the cluster, started, and its database.
-struct Started {
-    node: Node,
-    db: Database,
+pub(super) struct Started {
+    pub(super) node: Node,
+    pub(super) db: Database,
 }
 
 /// A node's database, its settings declared, the links in the clear, and
 /// `given` set, each a whole number or text.
-fn configured(given: &[(&str, &str)]) -> Database {
+pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
     let text = |s: &str| Value::Char(s.into());
     db.set_setting(REPLICATION_TLS, &text("OFF")).unwrap();
+    // Links in the clear are taken only by nodes opened to them, as the
+    // chapter tells a cluster on one machine (RULES.md D3760).
+    db.set_setting(CERTIFICATES, &text(OPEN)).unwrap();
     // Ticks slow enough that a log node under a test suite's load keeps
     // hearing the others.
     db.set_setting(TICK_MS, &Value::Exact(Decimal::new(50, 0))).unwrap();
@@ -48,7 +52,7 @@ fn configured(given: &[(&str, &str)]) -> Database {
 /// The node `db`'s settings make, on `runtime`, its own database opened
 /// first from `dir` if it keeps one, as `turboreld` starts a log or page
 /// node; a compute node keeps none.
-fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
+pub(super) fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
     if let Some(dir) = dir {
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
@@ -58,14 +62,14 @@ fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) 
 }
 
 /// Makes OWNER, of the verifier `x`, the owner of `db`.
-fn owned(db: &Database) {
+pub(super) fn owned(db: &Database) {
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
 }
 
 /// The rows the query `sql` gives as OWNER on `db`, each its values
 /// apart by commas, or the error it fails with.
-fn table(db: &Database, sql: &str) -> Vec<String> {
+pub(super) fn table(db: &Database, sql: &str) -> Vec<String> {
     let mut found = Vec::new();
     let session = db.session("OWNER");
     let mut cursor = match session.open_cursor(sql) {
@@ -85,7 +89,7 @@ fn table(db: &Database, sql: &str) -> Vec<String> {
 }
 
 /// Whether `done` comes true within thirty seconds.
-fn eventually(done: impl Fn() -> bool) -> bool {
+pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(30) {
         if done() {
@@ -97,11 +101,11 @@ fn eventually(done: impl Fn() -> bool) -> bool {
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553,
-/// D3730. The examples of the chapter of the cluster run as printed, by
-/// OWNER, each node's owner, those of CLUSTER_LOG_GROUPS on log node 1,
-/// once it knows range 1's writer and a primary of its group, and the rest
-/// on the compute node, its copy of range 1 as range 2 made by the page
-/// node.
+/// D3730, D3760. The examples of the chapter of the cluster run as
+/// printed, by OWNER, each node's owner, those of CLUSTER_LOG_GROUPS on log
+/// node 1, once it knows range 1's writer and a primary of its group, and
+/// the rest on the compute node, its copy of range 1 as range 2 made by the
+/// page node.
 #[test]
 fn the_cluster_examples_run_as_printed() {
     let scratch = Scratch::new("manual-cluster");
@@ -149,7 +153,7 @@ fn the_cluster_examples_run_as_printed() {
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 4, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 5, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());

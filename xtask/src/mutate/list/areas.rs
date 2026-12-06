@@ -13,11 +13,13 @@ mod budget;
 mod bulk;
 mod call_modes;
 mod capabilities;
+mod certificate_roles;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
 mod cluster_copies;
+mod cluster_followers;
 mod cluster_ranges;
 mod cluster_views;
 mod coded_hashes;
@@ -371,7 +373,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 45] {
+fn grouping() -> [&'static [Mutation]; 47] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -416,8 +418,10 @@ fn grouping() -> [&'static [Mutation]; 45] {
         &histories::HISTORIES,
         &histories::CLUSTER,
         &cluster_ranges::CLUSTER_RANGES,
+        &cluster_followers::CLUSTER_FOLLOWERS,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
+        &certificate_roles::CERTIFICATE_ROLES,
     ]
 }
 
