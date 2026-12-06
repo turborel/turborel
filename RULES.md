@@ -1531,6 +1531,8 @@ as the core of its verification approach (§8).
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
+| D3852 | A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root |
+| D3853 | One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45894,6 +45896,69 @@ Rejected. A vectored read straight into the page, which would skip the
 copy, needs a call the standard library does not yet make stable, or
 unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
 one block would change the side file's format and undo D3490.
+
+#### D3852. A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root
+
+A table of the column store keeps a summary of each of its groups in its
+directory. Each group published stored the whole directory again, every
+summary on a new chain of pages, then read the chain it replaced back to
+free it, its pages tested for a loop one by one. A load writes a group
+for each batch it is sent, so each publish wrote and read more the more
+groups the load had made, and a load cost the square of its groups. On a
+large load most of the server's time went to storing the directory.
+
+The summaries are now kept on leaves, each a chain of pages holding the
+summaries of a run of groups in row id order, under a root that holds
+the count, the stamps of the groups made by a transaction open, and each
+leaf's first page and number of groups (`frozen/paged.rs`). A publish
+keeps every leaf written whole whose groups are still its own at its
+place, and writes again only the others, with the groups between them,
+and the root. The table holds the pages of its root and leaves in
+memory, so the publish frees those it replaced and reads nothing. A load
+that adds a group at the end so writes its last leaf and the root, as
+the upper level of a log-structured merge tree is the only part written
+each time while its leaves are written once (O'Neil, Cheng, Gawlick and
+O'Neil, "The Log-Structured Merge-Tree", Acta Informatica 33, 1996).
+
+A leaf holds as many groups as make least the bytes a publish writes.
+That is its own k summaries of m bytes each and 16 bytes of the root for
+each of the n over k leaves, a sum least at k the square root of 16 n
+over m, and never fewer than fill a page. The new leaves and root are
+written first, the meta page then names the new root, and only then are
+the old root and the leaves replaced freed, so the directory the meta
+page names is whole at every point, as the one chain was. The root's
+first page begins with the count, its high bit set if stamps follow, so
+recovery still tells from that page alone whether the directory holds a
+group of a load open (D1496). The stamps are kept only of such groups,
+each with its place, not one for every group. The format changes in
+place and stays version 1.
+
+Unit tests (`frozen/paged/tests.rs`) check the size of a leaf against
+its derivation, a root read back with its stamps and leaves and refused
+as corrupt when a stamp names no group, its leaves do not hold its
+count, it is cut short or has bytes past its end, the pages each of
+forty-eight publishes writes staying as many as the groups grow while
+the table is opened again with the same groups, and a publish failed at
+each of its writes leaving the directory the meta page names whole.
+
+#### D3853. One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in
+
+A publish made the next directory, stored it and swapped it in, all
+under the directory's write lock. Every scan, every read of a row and
+every load that asks for the directory waited for the store, so the
+sessions of a load ran one at a time though each encodes its groups on
+its own.
+
+A publish now takes a lock of its own (`Frozen::publishing`), so
+publishes still follow one another and each is made of the directory
+that stands. It makes the next directory from that one, stores it
+(D3852), and only then takes the directory's lock to swap it in. The
+other writers of the directory put another of the same groups in its
+place, and a publish's swap after them gives the same groups and the
+group it added, so nothing they did is lost. Recovery stores the
+directory it settles under the same lock. A unit test checks that each
+write of a publish is made with the directory's lock free
+(`frozen/paged/tests.rs`).
 
 ## 2. Project layout
 

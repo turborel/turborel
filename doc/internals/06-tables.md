@@ -166,7 +166,13 @@ table opened reads it only as a statement first needs it, or as the
 maintenance job reads it soon after the open, so a start does not read
 more the more groups there are. Recovery reads it before it settles the
 groups of loads a crash left open, unless its first page says it holds
-none (D1496).
+none (D1496). The summaries lie on leaves under a small root, so a group
+published writes again only the leaves whose groups changed and the
+root, and a load that adds groups at the end writes its last leaf alone,
+however many groups came before (D3852). One publish at a time stores
+the next directory under a lock of its own and takes the directory's
+lock only to swap it in, so no reader and no other load waits while it
+is written (D3853).
 
 A frozen row has no versions, because every reader sees the same value.
 A change to it is made in the tree, over a version that holds its
