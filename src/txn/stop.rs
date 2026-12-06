@@ -402,7 +402,7 @@ mod tests {
         let shared = Arc::new(crate::txn::Transactions::default());
         let origin = Arc::new(crate::txn::Origin::new(&shared, None, crate::txn::UndoSpace::default()));
         let stop = Arc::new(Stop::default());
-        let begin = |stop| origin.begin((crate::txn::LockWait::NoWait, crate::txn::Reading::Serializable, stop));
+        let begin = |cancel| origin.begin((crate::txn::LockWait::NoWait, crate::txn::Reading::Serializable, cancel));
         let (ended, open) = (begin(Arc::clone(&stop)), begin(Arc::default()));
         assert!(shared.stop_of(ended.id).is_some_and(|found| Arc::ptr_eq(&found, &stop)), "its own stop, while open");
         assert_eq!(stop.activity().now().transaction.map(|(tx, _)| tx), Some(ended.id));
