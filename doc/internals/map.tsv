@@ -909,9 +909,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3800	af676a448821897c	
 12-replication	decision	D3801	4192ad6bfab8a9f2	
 12-replication	decision	D3802	50b65aece149caa8	
-12-replication	decision	D3804	847f63a930d17b43	
-12-replication	decision	D3805	d26c0bbed7c2c8c6	
-12-replication	decision	D3806	380ed40e0445fd50	
+12-replication	decision	D3804	173b17c63cd41688	the decisions changed only in where their tests stand and in naming the lost log a replica event
+12-replication	decision	D3805	a78067e79634d044	the decisions changed only in where their tests stand and in naming the lost log a replica event
+12-replication	decision	D3806	33469e7daf4a9dda	the decisions changed only in where their tests stand and in naming the lost log a replica event
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
