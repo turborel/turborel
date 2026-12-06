@@ -474,7 +474,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains, beside main's commit wait and hints, the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	fa08838626fcdac4	
+08-log	chapter	-	0d79d1af922f82a2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -553,6 +553,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
+08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -577,7 +578,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	72c1023660ff6827	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	320fb739b746bbbb	
+09-storage	chapter	-	2b6aaa6eadc0b988	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -641,6 +642,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
 09-storage	decision	D3926	0b4c25282878e69b	
+09-storage	decision	D4040	dac9d7938b93ca1f	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -661,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
-09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
+09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 10-runtime	chapter	-	3c3df8dcd10fb3b9	
@@ -821,7 +823,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	81507e595540a42b	
+12-replication	chapter	-	54a76d2c0ef6f4c3	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -963,6 +965,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3921	e78a4840494ea24e	
 12-replication	decision	D3926	0b4c25282878e69b	
 12-replication	decision	D3928	728aee65388f6c5c	
+12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	

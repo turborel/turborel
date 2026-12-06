@@ -21,9 +21,10 @@ use crate::settings::Configurable;
 ///   between runs. The database then makes it anew and replays the log.
 /// * `checkpoint(at)` is called with no change half made, and captures
 ///   every change logged before `at`. Once `checkpoint_finish` then
-///   succeeds, they are durable in the engine, and each table's
-///   `durable_through` is at least `at`. Changes made between the two are
-///   not part of the checkpoint.
+///   succeeds, they are durable in the engine, or prepared to be its once
+///   the checkpoint's image is recorded and `checkpoint_commit` is called
+///   (RULES.md D4040), and each table's `durable_through` is at least `at`.
+///   Changes made between the two are not part of the checkpoint.
 /// * `attach` is called once, as the engine is registered, before any other
 ///   method but `name`. It reserves the memory its caches hold from the
 ///   `Host`'s budget, and gives it back as they are dropped (RULES.md D38).
@@ -87,6 +88,14 @@ pub trait StorageEngine: Send + Sync {
     fn open_table(&self, _desc: &TableDesc, _locator: &[u8]) -> Result<Option<Box<dyn TableStorage>>> {
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D4040) Whether its capture seals a batch that
+    /// only the checkpoint's image commits. Such an engine captures after
+    /// every other and after the plug-ins' directories are sealed, so a
+    /// capture failing before it leaves no batch of its sealed. The default
+    /// is false.
+    fn captures_last(&self) -> bool {
+        false
+    }
     /// Captures every change logged before position `at`, for
     /// `checkpoint_finish` to make durable (RULES.md D25,
     /// `db/checkpoint.rs`). It is called with writers held, so it should be
@@ -101,14 +110,28 @@ pub trait StorageEngine: Send + Sync {
     }
     /// Makes what the last `checkpoint` captured durable, while writers go
     /// on. What it wrote to its directory declared shadowed
-    /// (`PluginFiles::declare`, RULES.md D56) is durable already. The
-    /// default does nothing.
+    /// (`PluginFiles::declare`, RULES.md D56) is prepared already, to be
+    /// the directory's once the checkpoint's image is recorded (RULES.md
+    /// D4040). An engine whose files are shadowed prepares their batch so
+    /// here, and commits it in `checkpoint_commit`. The default does
+    /// nothing.
     ///
     /// # Errors
     ///
     /// The engine cannot write or sync its files. The checkpoint fails, and
     /// the last one stands.
     fn checkpoint_finish(&self) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D4040) Commits what `checkpoint_finish`
+    /// prepared, once the checkpoint's image is recorded. The default does
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot write or sync its files. The image stands, and
+    /// what was prepared is committed as the database opens again.
+    fn checkpoint_commit(&self) -> Result<()> {
         Ok(())
     }
 }
