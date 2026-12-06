@@ -6,11 +6,15 @@
 //! the page node keeping the range by RESTORE with the order, which the
 //! page node claims the range by, and waits for its answer.
 //!
-//! Once the page node answered, restored or refused, or the answer was
-//! lost, the node, which fenced itself, joins the range again as it was
-//! made (`rejoin`). A restore decided and not yet finished refuses the
-//! checkpoint it pins, so it joins once the page node finished it, and a
-//! join that fails within its patience is left to its watch. To join, it is
+//! A refusal the page node made before deciding the restore leaves the
+//! range as it was, and so does a fence that failed, so the node claims it
+//! again as its writer and serves on, its sessions kept, unless another
+//! claimed the range meanwhile. Otherwise, once
+//! the page node answered or refused, or the answer was lost, the node
+//! joins the range again as it was made (`rejoin`). A restore decided and
+//! not yet finished refuses the checkpoint it pins, so it joins once the
+//! page node finished it, and a join that fails within its patience is
+//! left to its watch. To join, it is
 //! deposed, pins the newest checkpoint, which no page node answers until
 //! the restored range is open, claims the range again, and opens its
 //! database again in place over a store of that checkpoint
@@ -75,8 +79,17 @@ impl Writer {
         let nonce = ordered::nonce_of(group, &order);
         self.restoring.store(true, Ordering::Release);
         self.entered(Phase::Restoring);
-        let asked = self.log.client().claim(nonce, "").and_then(|_| store.restore_range(target, &order));
-        match self.rejoin() {
+        let fence = self.log.client().claim(nonce, "");
+        let asked = fence.as_ref().map_err(Clone::clone).and_then(|_| store.restore_range(target, &order));
+        // A refusal before anything was decided leaves the range as it was,
+        // so it claims again and serves on, unless another claimed since.
+        let untouched = match (&fence, &asked) {
+            (Err(_), _) => true,
+            (Ok(_), Err(e)) => e.msg.ends_with(ordered::UNCHANGED) && self.log.client().status().is_ok_and(|s| s.nonce == nonce),
+            (Ok(_), Ok(_)) => false,
+        };
+        let joined = if untouched { self.log.claim(self.nonce, &self.address).map(|_| ()) } else { self.rejoin() };
+        match joined {
             Ok(()) => {
                 self.serving.store(true, Ordering::Release);
                 self.entered(Phase::Serving);

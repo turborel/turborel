@@ -53,7 +53,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Copied, CopyPoint};
 
 use super::super::client::LogClient;
-use super::super::roles::ordered::nonce_of;
+use super::super::roles::ordered::{UNCHANGED, nonce_of};
 use super::super::routing::BOUNDS;
 use super::seeded::appended;
 use super::{PageNode, Range, Ranges, range_path};
@@ -111,7 +111,12 @@ impl Ranges {
         if self.manual {
             return Err(refused("a page node stepped by hand restores no range"));
         }
-        let made = self.decided(&range, &target_of(point), order)?;
+        // Refused before the intent, the range is unchanged, which the
+        // compute node is told so it serves on (RULES.md D3750).
+        let made = self.decided(&range, &target_of(point), order).map_err(|mut e| {
+            e.msg.push_str(UNCHANGED);
+            e
+        })?;
         #[cfg(test)]
         cut::point(group, cut::Step::Decided)?;
         self.open_again(group)?;

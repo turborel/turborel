@@ -30,6 +30,11 @@ use aws_lc_rs::digest::{SHA256, digest};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
+/// \[EXTENSION\] How a page node's refusal of a restore ends when it
+/// refused before deciding, so the range is unchanged and its compute node
+/// claims it again and serves on (RULES.md D3750).
+pub const UNCHANGED: &str = ", and the range is unchanged";
+
 /// \[EXTENSION\] The bytes of an order.
 pub const ORDER_BYTES: usize = 32;
 

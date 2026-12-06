@@ -41871,8 +41871,11 @@ range, and the hub takes no other claim of a page node's of a range a
 writer claimed (D3881). The intent keeps the order, so the page node
 claims by it again as it finishes the restore, and the compute node's
 own next claim ends it. The page node answers once the range is
-restored and open again, and the compute node, which fenced itself,
-joins the range again whether the restore was made or refused. An
+restored and open again. A refusal made before the intent leaves the
+range as it was, and the page node's message says so, so the compute
+node claims the range again and serves on, its sessions kept, unless
+another claimed it meanwhile. Otherwise the compute node joins the
+range again (D3753). An
 answer lost is SQLSTATE 40003, statement completion unknown [ISO/IEC
 9075-2:2023 §4.44], as the restore may have been decided. A point no kept
 checkpoint and the log after it reach, past the log's end or later than

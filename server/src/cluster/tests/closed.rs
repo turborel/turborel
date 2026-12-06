@@ -215,9 +215,9 @@ fn a_closed_page_node_fences_a_writer_only_by_its_order() {
     let pages = client(&authority, 1, &nodes, &PAGES_ONE);
     let unordered = pages.claim_ordered(&order).unwrap_err();
     assert!(unordered.msg.contains("ordered restored by no claim"), "a writer serving: {unordered}");
-    let log = nodes.values().next().unwrap();
+    let first = nodes.values().next().unwrap();
     let by_compute =
-        answer(&authority, log, &["turborel:role:compute", "turborel:range:1"], &Request::Ordered { group: 1, order: order.clone() });
+        answer(&authority, first, &["turborel:role:compute", "turborel:range:1"], &Request::Ordered { group: 1, order: order.clone() });
     assert!(refused(&by_compute, "ORDERED"), "a compute node's: {by_compute:?}");
 
     let epoch = writer.claim(ordered::nonce_of(1, &order), "").unwrap();

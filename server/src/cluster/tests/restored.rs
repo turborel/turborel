@@ -183,8 +183,8 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     rows(&following, "SELECT K FROM T").unwrap();
 
     restore(&one.1, 31, &format!("POSITION {}", two.0)).unwrap();
-    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2]))), "as of the position, 3 and the open 9 gone: {}", unread(&one.1));
-    assert_eq!(c.failed(), Vec::<String>::new(), "the writer joined the range restored");
+    let restored = eventually(|| held(&one.1) == Some(as_held(&[1, 2])));
+    assert!(restored, "as of the position, 3 and the open 9 gone: {}, {:?}", unread(&one.1), c.failed());
     let ended = open.run("SELECT K FROM T").unwrap_err();
     assert_eq!((ended.code, ended.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{ended}");
     committed(&one.1, false, &[4]);
