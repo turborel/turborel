@@ -191,7 +191,8 @@ pub(crate) fn taken(db: &Database, dir: &Path) -> Result<(), String> {
     if !(chain.is_file() && key.is_file()) {
         return Ok(());
     }
-    let given = |name: &str, value: &str| db.set_setting_default(name, &Value::Char(value.into())).map_err(|e| format!("cannot set {name}: {e}"));
+    let given =
+        |name: &str, value: &str| db.set_setting_default(name, &Value::Char(value.into())).map_err(|e| format!("cannot set {name}: {e}"));
     given(TLS_CERTIFICATE, &chain.display().to_string())?;
     given(TLS_KEY, &key.display().to_string())?;
     given(TLS, ON)
