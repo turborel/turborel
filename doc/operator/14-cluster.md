@@ -50,7 +50,8 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.SEED_UNTIL_LSN | page nodes | the log position a seed recovers through, as `--until-lsn` takes it; 0, the default, to the end |
 | CLUSTER.SEED_UNTIL_POINT | page nodes | the restore point a seed recovers to, as `--until-point` takes it; empty, the default, to the end |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
-| CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
+| CLUSTER.LOG_WAIT_MS | every node | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own, and every node waits as long for another node to answer as it starts or copies a range |
+| CLUSTER.REQUEST_BYTES | page and compute nodes and followers | the bytes of records a node asks the log nodes for in one request as it catches up on a range's log |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
 | CLUSTER.RANGE_KEEP_SECONDS | page nodes | how long each checkpoint of a range is kept, each range by commas its number, =, and seconds, over CLUSTER.KEEP_SECONDS, taken while it runs; empty, the default, none |
 | CLUSTER.STANDBY | followers | ON, a follower takes its range's writes once the writer falls silent; OFF, the default, it serves reads alone |
@@ -66,7 +67,10 @@ a certificate of its own ([Certificates](#certificates)).
 REPLICATION.TLS OFF leaves the links plain, for a cluster on one machine
 alone, which then sets CLUSTER.CERTIFICATES OPEN on every node. Every node
 ticks every REPLICATION.TICK_MS, which sets how soon a log node that
-stopped is given up. Each setting is in
+stopped is given up. A page node's ranges share its STORAGE.CACHE_BYTES
+for the caches of their pages, evenly, and a compute node's or a
+follower's range has it whole, each counted in the node's
+MEMORY.BUDGET_BYTES. Each setting is in
 [Appendix C](../appendix/c-settings.md).
 
 ## Certificates
@@ -589,8 +593,9 @@ from, which its page node keeps for CLUSTER.KEEP_SECONDS after a newer
 one, so a compute node that runs longer than that is started again
 within it.
 
-A compute node waits up to a minute at the default tick for the log
-nodes to know its range and for a page node to have opened it. A page
+A compute node waits up to CLUSTER.LOG_WAIT_MS at each step of its
+start for the log nodes to know its range and for a page node to have
+opened it. A page
 node that cannot open a range keeps trying, logs each failure, and tells
 a compute node asking for the range why, so the compute node's own
 failure to start names the cause.
@@ -787,8 +792,8 @@ checkpoints keep, and refuses one there is no room for with SQLSTATE
 53100, before the range takes any of it, and the change the compute
 node writing the range was making fails with it. A log node catching up stages what it
 fetches within the limit too, waiting for room rather than stopping,
-and keeps at most an eighth of the limit of each range's journal behind
-its floor.
+and keeps no more of each range's journal behind its floor than the
+room the limit leaves free.
 
 A range's member on a log node that stops on a failed write of its
 journal, as a full disk or the limit makes it, is started again in place

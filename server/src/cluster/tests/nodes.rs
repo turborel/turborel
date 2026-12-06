@@ -13,17 +13,28 @@ use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
 use super::super::compute::{ComputeConfig, ComputeNode};
+use super::super::logs::LogNode;
 use super::super::pages::{PageNode, PagesConfig, RangeSeed};
 use super::super::stores::RangeStores;
-use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
+use super::{addresses, configured, eventually, listening_at, log_node_ticking, node_ports};
 use crate::settings::REPLICATION_TLS;
 use crate::settings::cluster::{DROP_RANGES, RANGES};
 
 /// The log nodes, by number.
 pub(super) type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
 
-/// The tick of the nodes.
-pub(super) const TICK: Duration = Duration::from_millis(20);
+/// The tick of the nodes, REPLICATION.TICK_MS's default. A view timeout
+/// and a writer's wait are counted in ticks, a second and ten seconds at
+/// this one, so a machine loaded with other tests that holds a node's
+/// threads back for a moment is no lost primary and no node gone, as it is
+/// none to a node serving at the default.
+pub(super) const TICK: Duration = Duration::from_millis(100);
+
+/// The three log nodes `log_nodes` names, kept under `scratch`, on
+/// `runtime`, each ticking every `TICK`.
+pub(super) fn log_service(scratch: &Scratch, runtime: &tokio::runtime::Runtime, log_nodes: &LogNodes) -> Vec<(LogNode, Database)> {
+    (1..=3).map(|me| log_node_ticking(scratch, runtime, (me, log_nodes), (TICK, None))).collect()
+}
 
 /// A compute node writing `range` over `log_nodes` and `page`, and its
 /// database.
@@ -45,6 +56,7 @@ pub(super) fn compute_config(range: u64, log_nodes: &LogNodes, page: &str) -> Co
         log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(30),
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
     }
 }
 
@@ -85,8 +97,10 @@ pub(super) fn page_node_dropping(
         ranges: ranges.to_vec(),
         log_nodes: log_nodes.clone(),
         tick: TICK,
+        log_wait: Duration::from_secs(10),
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed,
     };
     (PageNode::start(&page_db, runtime, store, config).unwrap(), page_db)
@@ -107,7 +121,7 @@ fn compute_nodes_write_ranges_kept_by_a_page_node() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (pages, _page_db) = page_node(&scratch, runtime.handle(), &listen, &log_nodes);
     assert!(

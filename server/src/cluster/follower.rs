@@ -52,9 +52,6 @@ use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
 use crate::replication::{Ask, Asking, Hub, Serve, TcpTransport, client_tls};
 
-/// \[DESIGN\] The bytes of records a follower replays at once.
-const FOLLOW_BYTES: u32 = 4 << 20;
-
 /// \[DESIGN\] The ticks a standby waits after the writer was last heard
 /// before it takes the range. The writer is heard each tick. The log
 /// group gives up a silent primary after its view timeout, and the
@@ -126,8 +123,12 @@ impl FollowerNode {
     /// the database fails to open or follow, or the hub fails to listen.
     pub fn start(db: &Database, config: &ComputeConfig, (follow, runtime): (&FollowConfig, Option<&Handle>)) -> Result<FollowerNode> {
         let tls = client_tls(db)?;
-        let wait = config.tick.saturating_mul(100);
-        let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)));
+        // A page node is waited for as long as most log nodes are
+        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
+        let wait = config.log_wait;
+        let client = Arc::new(
+            LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
+        );
         let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
         let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
         FollowerNode::start_over(db, config, (follow, runtime), (client, pages))
@@ -239,9 +240,10 @@ impl Follower {
         })?;
         let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let wait = (config.tick.saturating_mul(100), config.tick);
+        let wait = (config.log_wait, config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
-        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
+        // Reserved of the node's budget, as a compute node's (RULES.md D3920).
+        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: Some(db.memory_budget()?) };
         let store: Arc<dyn ArchiveTarget> = Arc::<PagesTarget>::clone(&target);
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(store, options)?);
         let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
@@ -261,7 +263,7 @@ impl Follower {
             hub: OnceLock::new(),
             links: Mutex::new(None),
         };
-        let read = |next: Lsn| follower.client.read(next, FOLLOW_BYTES);
+        let read = |next: Lsn| follower.client.read_next(next);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| follower.replay(records);
         follow::caught_up((committed, Lsn(holds.0.saturating_add(1))), (&**clock, config.patience, config.tick), read, replay)?;
         Ok(follower)
@@ -298,7 +300,7 @@ impl Follower {
     /// the range was dropped.
     fn watch_once(&self) -> bool {
         let from = Lsn(self.replayed.load(Ordering::Acquire).saturating_add(1));
-        if let Err(e) = self.client.read(from, FOLLOW_BYTES).and_then(|(_, records)| self.replay(records)) {
+        if let Err(e) = self.client.read_next(from).and_then(|(_, records)| self.replay(records)) {
             if self.client.held_by_none() {
                 let _stopped = self.db.stop_node(&dropped(self.client.group()).msg);
                 return false;

@@ -42,6 +42,9 @@ pub struct LogClient {
     wait: (Duration, Duration),
     /// The time it waits by.
     clock: Arc<dyn Clock>,
+    /// The bytes of records a read asks for, or an append carries, at once
+    /// (CLUSTER.REQUEST_BYTES, RULES.md D3922).
+    request_bytes: u32,
 }
 
 impl LogClient {
@@ -64,7 +67,21 @@ impl LogClient {
     pub fn over(group: u64, nodes: BTreeMap<u32, Arc<dyn Ask>>, wait: (Duration, Duration)) -> LogClient {
         let first = nodes.keys().next().copied().unwrap_or(0);
         let answered = (AtomicU32::new(0), Mutex::new(None));
-        LogClient { group, nodes, primary: AtomicU32::new(first), answered, wait, clock: wall() }
+        let request_bytes = crate::settings::cluster::DEFAULT_REQUEST_BYTES;
+        LogClient { group, nodes, primary: AtomicU32::new(first), answered, wait, clock: wall(), request_bytes }
+    }
+
+    /// \[EXTENSION\] It, asking for `bytes` of records at once, and
+    /// appending as many in one request (CLUSTER.REQUEST_BYTES, RULES.md
+    /// D3922).
+    #[must_use]
+    pub fn asking(self, bytes: u32) -> LogClient {
+        LogClient { request_bytes: bytes, ..self }
+    }
+
+    /// \[EXTENSION\] The bytes of records it asks for, or appends, at once.
+    pub fn request_bytes(&self) -> u32 {
+        self.request_bytes
     }
 
     /// \[EXTENSION\] It, waiting by `clock`, as a simulator gives it.
@@ -320,6 +337,16 @@ impl LogClient {
     /// again, and how long between.
     pub fn timing(&self) -> (&dyn Clock, Duration, Duration) {
         (&*self.clock, self.wait.0, self.wait.1)
+    }
+
+    /// \[EXTENSION\] The records from `from` as `read` gives them, about
+    /// its request bytes of them at most.
+    ///
+    /// # Errors
+    ///
+    /// As `read`.
+    pub fn read_next(&self, from: Lsn) -> Result<Read> {
+        self.read(from, self.request_bytes)
     }
 
     /// \[EXTENSION\] The records committed from `from`, of about `most`

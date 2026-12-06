@@ -47,10 +47,6 @@ use super::seeded::logged_from;
 use super::{Open, PageNode, Range, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
-/// \[DESIGN\] The most ticks a copy waits for its parent to replay its
-/// log through the commit its group knows.
-const REPLAY_TICKS: u32 = 500;
-
 /// An error of a copy of a range.
 fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3730: {why}"))
@@ -149,7 +145,9 @@ impl Ranges {
             if records.is_empty() && committed.0 >= through && open.replayed.load(Ordering::Acquire) == replayed {
                 return Ok(());
             }
-            if began.elapsed() > self.config.tick.saturating_mul(REPLAY_TICKS) {
+            // As long as a node waits for most log nodes, as the parent's
+            // replay is the log nodes' answers (RULES.md D3923).
+            if began.elapsed() > self.config.log_wait {
                 return Err(refused(&format!("the range has not replayed its log through position {through} yet")));
             }
             std::thread::sleep(self.config.tick);

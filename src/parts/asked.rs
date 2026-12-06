@@ -21,8 +21,14 @@ use crate::physical::Count;
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
 
-/// \[DESIGN\] How long a member waiting to have applied through a part's
-/// position waits between two looks, as a READ_AFTER wait does.
+/// \[DESIGN\] (RULES.md D3936) How long a member waiting to have applied
+/// through a part's position waits between two looks, as a READ_AFTER
+/// wait does. Nothing wakes it as the log is applied, so the look is late
+/// by up to its period, which the part's start then waits. A look is a
+/// wake of a thread and a read of a position, a few microseconds (Li,
+/// Ding and Shen, "Quantifying the cost of context switch", ExpCS 2007),
+/// so at 5 ms a waiter spends about a thousandth of a processor, and the
+/// delay stays within one commit's flush and round trip to its group.
 const LOOK: Duration = Duration::from_millis(5);
 
 /// What opens a part on each member, its morsels and threads aside.

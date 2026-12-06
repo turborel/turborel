@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 50] = [
+pub const VECTOR_INDEXES: [Mutation; 54] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -510,5 +510,45 @@ pub const VECTOR_INDEXES: [Mutation; 50] = [
         replacement: "results.peek().is_some_and(|far| near >= *far)",
         integration: &[],
         unit: &["engine::hnsw::tests::ties::a_search_among_equal_distances_stops_once_it_holds_ef_d2841"],
+    },
+    Mutation {
+        name: "ivf-probes-count-deleted",
+        package: Package::Core,
+        breaks: "the probes an accuracy asks are those measured on live lists, though a fifth of their entries may be deleted (D3930)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "measured.saturating_mul(live.saturating_add(dead))",
+        replacement: "measured.saturating_mul(live)",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_probes_of_an_accuracy_count_the_deleted_entries"],
+    },
+    Mutation {
+        name: "diskann-rowmap-probes",
+        package: Package::Core,
+        breaks: "one collision of a row's hashes refuses its vector, with no probe left to move to (D3933)",
+        file: "src/engine/diskann/rowmap.rs",
+        original: "pub(super) const PROBES: u64 = 2;",
+        replacement: "pub(super) const PROBES: u64 = 1;",
+        integration: &[],
+        unit: &["engine::diskann::tests::fresh::a_row_whose_probes_are_all_taken_refuses_another_vector"],
+    },
+    Mutation {
+        name: "vector-spot-sample",
+        package: Package::Core,
+        breaks: "a metric broken on a tenth of pairs passes the build's spot check more than one time in twenty (D3934)",
+        file: "src/index/vector/index/loads.rs",
+        original: "const SPOT_SAMPLE: usize = 9;",
+        replacement: "const SPOT_SAMPLE: usize = 8;",
+        integration: &[],
+        unit: &["index::vector::index::loads::tests::the_spot_sample_is_the_fewest_that_find_a_tenth_broken"],
+    },
+    Mutation {
+        name: "diskann-most-rounds",
+        package: Package::Core,
+        breaks: "a filtered search's doublings stop before a list of one could hold every node a u32 numbers (D3932)",
+        file: "src/engine/diskann/beam.rs",
+        original: "pub(crate) const MOST_ROUNDS: u32 = u32::BITS + 1;",
+        replacement: "pub(crate) const MOST_ROUNDS: u32 = u32::BITS;",
+        integration: &[],
+        unit: &["engine::diskann::tests::fresh::the_most_rounds_reach_every_node"],
     },
 ];

@@ -355,6 +355,17 @@ impl Jobs {
         }
     }
 
+    /// Wakes job `id` of `db`'s thread `after` from now, started if it has
+    /// none, without asking for the job, so its work runs then under
+    /// AUTOMATIC alone and shows as due meanwhile under none. Under MANUAL
+    /// and PAUSED no thread runs, and it does nothing.
+    pub(crate) fn wake_after(&self, id: JobId, db: &Database, policy: JobPolicy, after: Duration) {
+        let Some(job) = self.job(id) else { return };
+        if policy == JobPolicy::Automatic {
+            self.threaded(&job, db, after);
+        }
+    }
+
     /// Wakes `job`'s thread, started if it has none, `after` from now,
     /// unless `db` is closing.
     fn threaded(&self, job: &Arc<Job>, db: &Database, after: Duration) {

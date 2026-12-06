@@ -43,9 +43,11 @@ use crate::storage::Row;
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
-/// \[DESIGN\] The most characters of a plan's text kept, and shown. A plan
-/// of a hundred operators, each a line of its own, fits, and the plans kept
-/// under the default STATEMENTS.KEPT hold at most this a thousand times.
+/// \[DESIGN\] (RULES.md D3940) The most characters of a plan's text kept,
+/// and shown, the length of the column that shows it, so a bound of a
+/// table's layout and no tuning value. A plan of a hundred operators, each
+/// a line of its own, fits, and the plans kept under the default
+/// STATEMENTS.KEPT hold at most this a thousand times.
 pub const PLAN_LENGTH: u32 = 16_384;
 
 /// A plan listed.

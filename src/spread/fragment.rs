@@ -67,6 +67,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::{Db, Shipments};
 use crate::fulltext::shipped::Shipped;
 use crate::physical::{NodeCount, Plan};
+use crate::spill::{DEFAULT_WORK_MEMORY, WORK_FLOOR};
 use crate::storage::Cuts;
 use crate::value::Value;
 
@@ -82,9 +83,14 @@ const KEY_CUTS: u8 = 2;
 /// What a fragment's bytes are, for messages.
 const WHAT: &str = "fragment of a query";
 
-/// \[DESIGN\] The most indexes a part carries ranking statistics of. A
-/// statement ranks by the few indexes its Rank calls name.
-const MOST_RANKED: usize = 16;
+/// \[DESIGN\] (RULES.md D3931) The most indexes a part carries ranking
+/// statistics of, as many as the default work area holds of the most one
+/// index's take (`MOST_TERMS`, held to `WORK_FLOOR`). So what a member
+/// holds to rank one part is no more than one operator may by default.
+const MOST_RANKED: usize = match DEFAULT_WORK_MEMORY.checked_div(WORK_FLOOR) {
+    Some(indexes) => indexes,
+    None => 0,
+};
 
 /// \[DESIGN\] (RULES.md D1507) A part received, as a member runs it.
 pub struct Fragment {

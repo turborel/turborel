@@ -80,10 +80,13 @@ const JOURNAL: &str = "turborel-journal";
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
 pub(super) const AGAIN: Duration = Duration::from_secs(1);
-/// \[DESIGN\] How often the memory job reads the limit again while one is
-/// followed, a second. A reading costs a few small files' reads, and a
-/// container's change is then taken within the seconds it asks (RULES.md
-/// D2960).
+/// \[DESIGN\] (RULES.md D2960, D3940) How often the memory job reads the
+/// limit again while one is followed, a second. A reading is a few small
+/// files' reads, tens of microseconds, so the job costs a few parts in a
+/// hundred thousand of a processor. A limit is changed by an operator or
+/// an orchestrator, at a person's pace, and a pool shrinks over many
+/// seconds of evictions, so a second is felt as at once, and a shorter
+/// pace gains nothing the eviction would not lose.
 pub(in crate::db) const WATCH: Duration = Duration::from_secs(1);
 
 /// A database's jobs, its snapshots' (`State::jobs`), and the turn its
@@ -288,6 +291,12 @@ impl Database {
     /// Asks for the job asking the decisions of branches with no link.
     pub(super) fn request_branch_outcomes(&self) {
         self.background().jobs.request(self.background().outcomes, self, self.job_policy());
+    }
+
+    /// Wakes the checkpoint job's thread `after` from now, to look whether a
+    /// checkpoint came due by time (RULES.md D3960).
+    pub(super) fn request_checkpoint_after(&self, after: Duration) {
+        self.background().jobs.wake_after(self.background().checkpoint, self, self.job_policy(), after);
     }
 
     /// Asks for the job reading the memory limit again.

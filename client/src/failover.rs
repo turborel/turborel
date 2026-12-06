@@ -13,7 +13,7 @@
 //! node that does, SQLSTATE 08T03, which is tried next
 //! (`failover/sent.rs`, RULES.md D3610).
 
-mod again;
+pub(crate) mod again;
 mod sent;
 
 pub(crate) use sent::{host_of, sent_on};
@@ -45,9 +45,16 @@ const INCREMENT: u64 = 1_442_695_040_888_963_407;
 /// \[DESIGN\] The high bits of its state taken for each draw, the low
 /// bits of a linear congruential generator being the weakest.
 const DRAW_SHIFT: u32 = 33;
-/// \[DESIGN\] The most times one host's connection is sent on to another
-/// node, as a node sends a client to the writer its range's claim names.
-const SENDS: u32 = 3;
+/// \[DESIGN\] The most times one connection is sent on to another node,
+/// as a node sends a client to the writer its range's claim names
+/// (RULES.md D3924). The first send reaches the writer the claim named
+/// as the node answered. A second is needed only if a new writer claimed
+/// the range while the client connected, and no node claims twice within
+/// one connect, as a claim follows the opening of the range from a
+/// checkpoint, many round trips long. So two sends reach any writer
+/// that stays for one connect, and a third would only chase one that
+/// does not.
+pub(crate) const SENDS: u32 = 2;
 
 /// What gives the ways to reach a host, each with what it is called.
 type Targets<'a> = dyn Fn(&Host) -> Vec<(String, Result<Target>)> + 'a;

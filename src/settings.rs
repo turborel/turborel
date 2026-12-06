@@ -8,6 +8,7 @@
 
 mod backup;
 mod builtin;
+mod checkpoint;
 mod cluster;
 mod configurable;
 mod debugger;
@@ -54,6 +55,7 @@ pub use builtin::{
     STATEMENT_TIMEOUT_MS, SWITCHES, SYSTEM_CACHE_BYTES, TABLES_ENGINE, TABLES_UNIQUE_INDEX_METHOD, TRANSACTION_ISOLATION,
     TRANSACTION_STRICT, XQUERY_STATIC_TYPING,
 };
+pub use checkpoint::CHECKPOINT_AFTER_MS;
 pub use cluster::{CLUSTER_BATCH_BYTES, CLUSTER_BATCH_CHANGES};
 pub use configurable::Configurable;
 pub use debugger::DEBUGGER_PAUSE_TIMEOUT_MS;

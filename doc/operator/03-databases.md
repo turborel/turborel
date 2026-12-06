@@ -317,8 +317,14 @@ A checkpoint writes the changes since the last to the data file, so a
 recovery reads the log only from there. One is due once
 CHECKPOINT.AFTER_CHANGES row changes have been logged, 4,000,000 by
 default, or once the data file's side file holds CHECKPOINT.AFTER_BYTES
-bytes, 1 GiB by default. The database's checkpoint thread takes it, so
-no transaction waits for it. Each is told in the event log,
+bytes, 1 GiB by default. One is also due once CHECKPOINT.AFTER_MS
+milliseconds have passed since the last ended, two minutes by default,
+if anything was logged since. So a database that writes slowly, or a
+load with the other two raised, still lets its log go at least that
+often, and a recovery replays at most about that much of it. A database
+that logs nothing takes none by time, and zero takes none by time at
+all. The database's checkpoint thread takes it, so no transaction waits
+for it. Each is told in the event log,
 `checkpoint_taken`, with how long it took, how long writers waited for
 it, and the pages it wrote. One
 that fails leaves the changes since the last counted, so the next is due
@@ -558,10 +564,14 @@ pool of any use does, no statement takes the files past the limit.
 The files the database grows on its own stay within the limit too.
 
 - A checkpoint comes due once the log since the last and the side
-  files, counted three times as the room above counts them, take a
-  quarter of the limit, however far CHECKPOINT.AFTER_BYTES and
-  CHECKPOINT.AFTER_CHANGES are. So the log a recovery reads after a
-  crash is bounded by the limit, not by those settings.
+  files, counted three times as the room above counts them, are as much
+  as the room the limit still leaves free, however far
+  CHECKPOINT.AFTER_BYTES and CHECKPOINT.AFTER_CHANGES are. So a
+  checkpoint begins while the writes that go on as it runs have as much
+  room again as those that made it due, and the log a recovery reads
+  after a crash is bounded by the limit, not by those settings. A
+  database whose data nearly fills the limit checkpoints as often as it
+  gives anything back, as only a checkpoint makes room.
 - A write that grows a spill file, of a query or of a recovery reading
   the log, is admitted as a change is. One that would pass the limit is
   refused with SQLSTATE 53100. The statement fails, and an opening fails
@@ -579,8 +589,11 @@ The files the database grows on its own stay within the limit too.
   `cluster/` count as written, and an append the limit leaves no room
   for is refused with SQLSTATE 53100, none of it taken
   ([The cluster](14-cluster.md)).
-- On a replica, REPLICATION.RETAIN_BYTES is held to an eighth of the
-  limit, and a `storage_retained` event says so as it begins to hold.
+- On a replica, REPLICATION.RETAIN_BYTES is held to the room the limit
+  leaves free as the checkpoint ends, so the log kept for members behind
+  never takes more than it leaves for new data, and gives way first as
+  the data grows. A `storage_retained` event says so as it begins to
+  hold.
 
 One file lies outside this, bounded by a setting of its own. The log's
 current segment may grow past LOG.SEGMENT_BYTES while a new one cannot
