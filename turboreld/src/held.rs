@@ -15,6 +15,8 @@
 //! BACKUP.TARGETS, the node's bound on where backups go, is taken again
 //! alike, a line taken out allowing every target again (RULES.md D3054),
 //! and so is USERS.PINNED, a line taken out pinning no user (D3381).
+//! So is a page node's CLUSTER.RANGE_STORES, which keeps the ranges not
+//! yet placed in the stores it now names (D3763).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -29,10 +31,18 @@ use turborel::value::Value;
 use crate::config_file;
 
 /// The settings SIGHUP takes again, the hold's, those an operator
-/// changes with no session, the targets backups may name and the users
-/// pinned (RULES.md D2488, D3007, D3054, D3381).
-const RETAKEN: [&str; 6] =
-    ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS", "USERS.PINNED"];
+/// changes with no session, the targets backups may name, the users
+/// pinned and the stores a page node keeps ranges apart in (RULES.md
+/// D2488, D3007, D3054, D3381, D3763).
+const RETAKEN: [&str; 7] = [
+    "DATABASE.HOLD",
+    "DATABASE.HOLD_MESSAGE",
+    "STORAGE.MAX_BYTES",
+    "SERVER.TLS_CLIENT_CA",
+    "BACKUP.TARGETS",
+    "USERS.PINNED",
+    "CLUSTER.RANGE_STORES",
+];
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.
@@ -293,5 +303,24 @@ mod tests {
         std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n").unwrap();
         Held::new(db.clone(), Some(file), &given).retake();
         assert_eq!(value(&db, "STORAGE.MAX_BYTES"), "2000000000", "--set wins");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3763. A reload takes a page node's
+    /// CLUSTER.RANGE_STORES from the file as it is, and a line taken out
+    /// puts it back to empty, which the page node then takes as it takes
+    /// any change, refusing one that would move a range placed.
+    #[test]
+    fn a_reload_takes_the_stores_of_ranges_from_the_file() {
+        let scratch = Scratch::new("turboreld-held-range-stores");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        turborel_server::settings::declare_replication(&db).unwrap();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        std::fs::write(&file, "[CLUSTER]\nRANGE_STORES = '3=dir:/mnt/c'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.RANGE_STORES"), "3=dir:/mnt/c");
+        std::fs::write(&file, "").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.RANGE_STORES"), "", "put back as the file no longer names it");
     }
 }

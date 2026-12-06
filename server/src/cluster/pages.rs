@@ -45,6 +45,7 @@ use turborel_replication::{Lsn, ReplicaId};
 use super::client::LogClient;
 use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
+use super::stores::RangeStores;
 use crate::replication::{Hub, Serve, TcpTransport, client_tls};
 
 mod shown;
@@ -100,6 +101,9 @@ struct Range {
 struct Ranges {
     kept: BTreeMap<u64, Arc<Range>>,
     store: Arc<dyn BackupTarget>,
+    /// The stores of CLUSTER.RANGE_STORES, taken again at each tick, if
+    /// the node is started from its settings (RULES.md D3763).
+    placing: Option<Arc<RangeStores>>,
     stopping: AtomicBool,
     config: PagesConfig,
     /// Whether its ranges' databases run their jobs only when asked, as a
@@ -135,19 +139,21 @@ pub fn store_of(db: &Database, dir: &Path, location: &str) -> Result<Arc<dyn Bac
 }
 
 impl PageNode {
-    /// \[EXTENSION\] Starts the page node `config` says over `store`, its
-    /// hub listening on `runtime`, each range on a thread of its own.
+    /// \[EXTENSION\] Starts the page node `config` says over `stores`, its
+    /// hub listening on `runtime`, each range on a thread of its own,
+    /// which takes CLUSTER.RANGE_STORES again at each tick (RULES.md D3763).
     ///
     /// # Errors
     ///
     /// As the hub fails to listen, or a thread cannot be made.
-    pub fn start(db: &Database, runtime: &Handle, store: Arc<dyn BackupTarget>, config: PagesConfig) -> Result<PageNode> {
+    pub fn start(db: &Database, runtime: &Handle, stores: Arc<RangeStores>, config: PagesConfig) -> Result<PageNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
         let client = |&range: &u64| (range, Arc::new(LogClient::new(range, &config.log_nodes, tls.as_ref(), (wait, config.tick))));
         let clients = config.ranges.iter().map(client).collect();
         let (listen, tick) = (config.listen.clone(), config.tick);
-        let mut node = PageNode::start_over(db, store, config, clients)?;
+        let store: Arc<dyn BackupTarget> = Arc::<RangeStores>::clone(&stores);
+        let mut node = PageNode::begun(db, (store, Some(stores)), config, clients)?;
         let serve: Arc<dyn Serve> = Arc::<Ranges>::clone(&node.ranges);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
         hub.serve(runtime, db)?;
@@ -168,7 +174,18 @@ impl PageNode {
         config: PagesConfig,
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
-        let ranges = Ranges::of(store, config, clients, false);
+        PageNode::begun(db, (store, None), config, clients)
+    }
+
+    /// Starts as `start_over` says over `kept.0`, its stores `kept.1` taken
+    /// again at each tick if given.
+    fn begun(
+        db: &Database,
+        (store, placing): (Arc<dyn BackupTarget>, Option<Arc<RangeStores>>),
+        config: PagesConfig,
+        clients: BTreeMap<u64, Arc<LogClient>>,
+    ) -> Result<PageNode> {
+        let ranges = Ranges::of((store, placing), config, clients, false);
         cluster_shown::register(db, &ranges, false)?;
         let mut threads = Vec::new();
         for range in ranges.kept.values() {
@@ -189,7 +206,7 @@ impl PageNode {
     /// at each `run_due`, as a simulator calls them, so a run is the same
     /// each time its seed is (RULES.md D3113).
     pub fn stepped(store: Arc<dyn BackupTarget>, config: PagesConfig, clients: BTreeMap<u64, Arc<LogClient>>) -> PageNode {
-        PageNode { ranges: Ranges::of(store, config, clients, true), hub: None, threads: Mutex::default() }
+        PageNode { ranges: Ranges::of((store, None), config, clients, true), hub: None, threads: Mutex::default() }
     }
 
     /// \[EXTENSION\] Keeps each range a step, as its thread does at each
@@ -257,13 +274,19 @@ impl PageNode {
 }
 
 impl Ranges {
-    /// The ranges of `clients`, kept in `store` as `config` says.
-    fn of(store: Arc<dyn BackupTarget>, config: PagesConfig, clients: BTreeMap<u64, Arc<LogClient>>, manual: bool) -> Arc<Ranges> {
+    /// The ranges of `clients`, kept in `store` as `config` says, `placing`
+    /// taken again at each tick if given.
+    fn of(
+        (store, placing): (Arc<dyn BackupTarget>, Option<Arc<RangeStores>>),
+        config: PagesConfig,
+        clients: BTreeMap<u64, Arc<LogClient>>,
+        manual: bool,
+    ) -> Arc<Ranges> {
         let made = |(number, client): (u64, Arc<LogClient>)| {
             (number, Arc::new(Range { number, client, open: OnceLock::new(), failed: Mutex::default() }))
         };
         let kept = clients.into_iter().map(made).collect();
-        Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config, manual })
+        Arc::new(Ranges { kept, store, placing, stopping: AtomicBool::new(false), config, manual })
     }
 
     /// Whether the node stops.
@@ -281,8 +304,12 @@ impl Ranges {
 
     /// Keeps `range` a step: made and opened, or followed. How long to
     /// wait before the next: none after records replayed, a tick when none
-    /// came, ten after a failure, told through `db`.
+    /// came, ten after a failure, told through `db`. CLUSTER.RANGE_STORES
+    /// is taken again first, so a range opened is placed as it now says.
     fn keep_once(&self, range: &Range, db: &Database) -> Duration {
+        if let Some(placing) = &self.placing {
+            placing.retake(db);
+        }
         let kept = match range.open.get() {
             Some(open) => follow(range, open),
             None => self.open(range).map(|open| {

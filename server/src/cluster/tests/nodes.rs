@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use turborel::backup::{BackupTarget, DirectoryTarget};
+use turborel::backup::DirectoryTarget;
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
@@ -14,6 +14,7 @@ use turborel_test_support::database::rows;
 
 use super::super::compute::{ComputeConfig, ComputeNode};
 use super::super::pages::{PageNode, PagesConfig};
+use super::super::stores::RangeStores;
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
 
@@ -50,7 +51,7 @@ pub(super) fn page_node(scratch: &Scratch, runtime: &tokio::runtime::Handle, lis
     let page_db = configured(&[(REPLICATION_TLS, "OFF")]);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
-    let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap());
+    let store = Arc::new(RangeStores::new(Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap()), "store"));
     let config = PagesConfig {
         listen: listen.to_owned(),
         ranges: vec![1, 2],

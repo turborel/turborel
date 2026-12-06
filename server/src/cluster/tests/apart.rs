@@ -1,17 +1,20 @@
 //! A page node keeping range 2 in a store of its own (RULES.md D3762):
 //! each range's objects in its own store alone, so the credential of one
 //! reads nothing of the other, and a compute node writing the range kept
-//! apart as any other.
+//! apart as any other. A change of the setting that would move the
+//! range placed is refused, told, and the range stays (RULES.md D3763).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use turborel::backup::{BackupTarget, DirectoryTarget};
 use turborel::db::OpenOptions;
+use turborel::diagnostics::{Diagnostics, Event};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::space_name;
 use turborel::error::Code;
+use turborel::value::Value;
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
@@ -20,6 +23,18 @@ use super::super::stores;
 use super::nodes::compute;
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
+use crate::settings::cluster::RANGE_STORES;
+
+/// Keeps the messages of the failures told.
+struct Failures(Arc<Mutex<Vec<String>>>);
+
+impl Diagnostics for Failures {
+    fn event(&self, event: &Event) {
+        if let Event::Failed(e) = event {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner).push(e.msg.clone());
+        }
+    }
+}
 
 /// Verifies: [EXTENSION] RULES.md D3762. A page node keeps ranges 1 and 2,
 /// range 2 named in CLUSTER.RANGE_STORES with a directory of its own and
@@ -28,7 +43,10 @@ use crate::settings::REPLICATION_TLS;
 /// store and none in CLUSTER.STORE's, which holds range 1's, so range 2's
 /// store, opened as its credential would open it, lists no object of
 /// range 1 and reads none (SQLCODE -910), and CLUSTER.STORE's reads none
-/// of range 2.
+/// of range 2. Verifies: [EXTENSION] RULES.md D3763. CLUSTER.RANGE_STORES
+/// changed as the node runs to keep range 2 in another store is refused,
+/// told once in the event log naming the range and both stores. The page
+/// node follows range 2 still, and the store named after holds nothing.
 #[test]
 fn a_range_kept_apart_is_in_its_own_store_alone() {
     let scratch = Scratch::new("ranges_apart");
@@ -37,12 +55,14 @@ fn a_range_kept_apart_is_in_its_own_store_alone() {
     let log_nodes = addresses(&ports[..3]);
     let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
-    let page_db = configured(&[(REPLICATION_TLS, "OFF")]);
-    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
     let (one_dir, two_dir) = (scratch.path("owner1"), scratch.path("owner2"));
     let default = format!("dir:{}", one_dir.display());
     let apart = format!("2=dir:{}", two_dir.display());
+    let page_db = configured(&[(REPLICATION_TLS, "OFF"), (RANGE_STORES, apart.as_str())]);
+    let failures = Arc::new(Mutex::new(Vec::new()));
+    page_db.set_diagnostics(Box::new(Failures(Arc::clone(&failures)))).unwrap();
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
     let store = stores::of(&page_db, &scratch.path("pages"), (default.as_str(), apart.as_str())).unwrap();
     let config = PagesConfig {
         listen: listen.clone(),
@@ -73,6 +93,23 @@ fn a_range_kept_apart_is_in_its_own_store_alone() {
     let theirs = in_one.iter().find(|n| n.starts_with(&space_one)).unwrap();
     assert_eq!(two_store.read(theirs, 0, 16).unwrap_err().code, Code::Api, "range 2's store reads no object of range 1");
     assert_eq!(one_store.read(&in_two[0], 0, 16).unwrap_err().code, Code::Api, "CLUSTER.STORE reads no object of range 2");
+
+    let three_dir = scratch.path("owner3");
+    let moved = format!("2=dir:{}", three_dir.display());
+    page_db.set_setting(RANGE_STORES, &Value::Char(moved.as_str().into())).unwrap();
+    let refusals = || {
+        failures.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|m| m.contains("cannot move")).cloned().collect::<Vec<_>>()
+    };
+    assert!(eventually(|| !refusals().is_empty()), "the change is refused and told");
+    s.run("INSERT INTO T VALUES (3)").unwrap();
+    s.commit().unwrap();
+    let three =
+        || pages.database(2).is_some_and(|db| rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").is_ok_and(|r| r == ["2", "3"]));
+    assert!(eventually(three), "the page node follows range 2 still");
+    let told = refusals();
+    assert_eq!(told.len(), 1, "told once: {told:?}");
+    assert!(told[0].contains("range 2") && told[0].contains(&apart[2..]) && told[0].contains(&moved[2..]), "{told:?}");
+    assert!(DirectoryTarget::new("owner3", &three_dir).unwrap().list("").unwrap().is_empty(), "nothing moved to the store named after");
     two.stop();
     drop(two_db.close());
     pages.stop();

@@ -1322,6 +1322,7 @@ as the core of its verification approach (§8).
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
 | D3761 | A node's certificate names its roles, and each request is taken only of a role its table names |
 | D3762 | A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own |
+| D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -41502,9 +41503,35 @@ its space (D1534), and every other object to CLUSTER.STORE's. An upload
 is kept with its store until it is finished or abandoned. A list whose
 prefix lies within one range's space asks that store alone, and any
 other asks each store and keeps of each the objects it keeps, so an
-object a store holds of a range it does not keep is never listed. So
-the page node needs no other change, and no store format changes. The
-setting is read as the node starts, as CLUSTER.STORE is.
+object a store holds of a range it does not keep is never listed, and
+no store format changes. The setting is read as the node starts, as
+CLUSTER.STORE is, and again as it runs (D3763).
+
+#### D3763. CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed
+
+A range a page node opens while it runs, as a later change of its
+ranges will bring, goes to the store the setting names then, not as it
+stood at the start. So the setting takes effect at once, never pending,
+and SIGHUP takes it again from the configuration file, as it takes
+BACKUP.TARGETS (D3054). The node's other cluster settings are read at
+the start, so this one is the first a page node takes as it runs. Each
+range's thread reads it at each tick, before it opens or follows its
+range, which is cheap beside the work of a tick, so a change is taken
+within a tick and no hook on the setting is needed.
+
+A range is placed as one of its objects is first named, in the store
+the setting then names, and stays there while the node runs. A change
+that would keep a range placed in another store is refused whole, and
+so is one moving a range not yet placed whose store holds objects of it
+already. Moving a range's objects between stores as it is followed would
+leave a checkpoint half in each, and a store's credential is the
+operator's to give, so a range moves only with the node stopped, its
+objects copied. The refusal names the range and both stores, SQLCODE
+-910, and is told once in the event log, as a change SIGHUP cannot take
+is, every range staying where it was. A store the change names is
+opened once and kept while the node runs, so an upload begun stays with
+its store. A malformed text or a store that cannot be opened is refused
+alike, told once.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

@@ -116,7 +116,6 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  CLUSTER.NODE                                                 | START
  CLUSTER.PAGE_NODES                                           | START
  CLUSTER.RANGES                                               | START
- CLUSTER.RANGE_STORES                                         | START
  CLUSTER.ROLE                                                 | START
  CLUSTER.STORE                                                | START
  PLUGINS.HOST                                                 | START
@@ -138,7 +137,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(49 rows)
+(48 rows)
 ```
 
 A setting fixed when the database is made is refused after.

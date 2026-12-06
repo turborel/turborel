@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use turborel::backup::{BackupTarget, DirectoryTarget};
+use turborel::backup::DirectoryTarget;
 use turborel::db::{Database, OpenOptions};
 use turborel::diagnostics::{Diagnostics, Event, ReplicaChange};
 use turborel::disk::io::FileSystem;
@@ -26,6 +26,7 @@ use super::super::client::LogClient;
 use super::super::logs::{LogConfig, LogNode};
 use super::super::pages::{PageNode, PagesConfig};
 use super::super::roles::{CertifiedRole, own_fits};
+use super::super::stores::RangeStores;
 use super::certified::log_node;
 use super::{configured, eventually, listening_at, node_ports};
 use crate::replication::{Asking, client_tls};
@@ -151,7 +152,7 @@ fn closed_page_node(
     let page_db = presenting(authority, "pages", &["turborel:role:pages"], CLOSED);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
-    let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap());
+    let store = Arc::new(RangeStores::new(Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap()), "store"));
     let config = PagesConfig {
         listen: listen.to_owned(),
         ranges: vec![1],

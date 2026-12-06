@@ -136,3 +136,32 @@ fn a_link_takes_a_request_of_a_named_role_and_closed_a_bound_range() {
     assert_eq!(Admission::OPEN.request(&claim), None);
     assert_eq!(Admission::OPEN.member(4), None);
 }
+
+/// The certificate the operator's chapter makes for compute node 1 with
+/// a standard authority's tools, its subject alternative names
+/// `DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1`.
+const ISSUED_ELSEWHERE: &str = "-----BEGIN CERTIFICATE-----
+MIIB6DCCAY+gAwIBAgIUOuWRKBkEcl0dcTgEG6FNGKIKc1EwCgYIKoZIzj0EAwIw
+FTETMBEGA1UEAwwKY2x1c3Rlci1jYTAeFw0yNjEyMDYwMDQ5NTNaFw0yNzEyMDYw
+MDQ5NTNaMBMxETAPBgNVBAMMCGNvbXB1dGUxMFkwEwYHKoZIzj0CAQYIKoZIzj0D
+AQcDQgAERZ6XU2k2pvZwtky7ruhR7N+ZtlFvMkva8Jjf1Dk34Q7toP1n19vF47Ww
+/WjoslSs2Z3RiJ1WvbbBg/de1BsoBaOBvjCBuzAMBgNVHRMBAf8EAjAAMA4GA1Ud
+DwEB/wQEAwIHgDAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwPAYDVR0R
+BDUwM4IIY29tcHV0ZTGGFXR1cmJvcmVsOnJvbGU6Y29tcHV0ZYYQdHVyYm9yZWw6
+cmFuZ2U6MTAdBgNVHQ4EFgQUb/g5nGjqADF3WlHiH7lbHLccQx8wHwYDVR0jBBgw
+FoAUIIfGV2yYVtty4udqfhwGArLFlTkwCgYIKoZIzj0EAwIDRwAwRAIgGu9yfL0I
+/xx2yt79b/yvRdWNZR4eS01qbr5nR7Glm/kCICsfaV2hao+4UMyNrebQ8U6IrD8C
++MFYdLHiqtVTnrFJ
+-----END CERTIFICATE-----
+";
+
+/// Verifies: [EXTENSION] RULES.md D3761. A certificate a standard
+/// authority issued from the extension lines the operator's chapter
+/// gives serves as a compute node bound to range 1 alone, so the lines
+/// are ones the node reads as the chapter says.
+#[test]
+fn a_certificate_issued_from_the_chapters_lines_serves_as_they_say() {
+    let der = CertificateDer::from_pem_slice(ISSUED_ELSEWHERE.as_bytes()).unwrap();
+    assert_eq!(Roles::of(&der), named(&[CertifiedRole::Compute]));
+    assert_eq!(Binding::of(&der), one());
+}

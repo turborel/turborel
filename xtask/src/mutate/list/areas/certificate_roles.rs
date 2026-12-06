@@ -7,7 +7,9 @@
 //! closed hub over plain links, a node that starts as a role its own
 //! certificate does not name, and stores that keep a range's objects in
 //! the default store, list another store's strays, or share a location
-//! or a range (RULES.md R-TEST-9, D3760, D3761, D3762).
+//! or a range, and a change of the stores as the node runs told again,
+//! moving a range placed, or never taken (RULES.md R-TEST-9, D3760,
+//! D3761, D3762, D3763).
 
 use super::super::{Mutation, Package};
 
@@ -25,10 +27,14 @@ const OWN: &str = "cluster::tests::roled::a_closed_node_takes_no_plain_link_and_
 const APART: &str = "cluster::stores::tests::each_range_kept_apart_is_in_its_own_store_alone";
 /// The unit tests of CLUSTER.RANGE_STORES read.
 const SETS: &str = "cluster::stores::tests::range_stores_name_sets_each_in_a_store_of_its_own";
+/// The unit tests of CLUSTER.RANGE_STORES taken again.
+const RETAKEN: &str = "cluster::stores::tests::a_set_taken_again_keeps_each_range_not_yet_placed";
+/// The test of a page node keeping a range apart.
+const NODE_APART: &str = "cluster::tests::apart::a_range_kept_apart_is_in_its_own_store_alone";
 
 /// The mutations of roles, closed certificates and stores apart, in the
 /// order they run.
-pub const CERTIFICATE_ROLES: [Mutation; 13] = [
+pub const CERTIFICATE_ROLES: [Mutation; 18] = [
     Mutation {
         name: "roles-every-role",
         package: Package::Server,
@@ -114,8 +120,8 @@ pub const CERTIFICATE_ROLES: [Mutation; 13] = [
         package: Package::Server,
         breaks: "a range kept apart has its objects in the default store",
         file: "server/src/cluster/stores.rs",
-        original: "        self.spaces.iter().find(|(space, _)| inside(space)).map(|(_, index)| *index)",
-        replacement: "        self.spaces.iter().find(|(space, _)| inside(space) && false).map(|(_, index)| *index)",
+        original: "        let Some(range) = range_of(name) else { return Ok(None) };",
+        replacement: "        let Some(range) = range_of(name).filter(|_| false) else { return Ok(None) };",
         integration: &[],
         unit: &[APART, "cluster::tests::apart::a_range_kept_apart_is_in_its_own_store_alone"],
     },
@@ -124,8 +130,8 @@ pub const CERTIFICATE_ROLES: [Mutation; 13] = [
         package: Package::Server,
         breaks: "a list of the stores names an object a store holds of a range it does not keep",
         file: "server/src/cluster/stores.rs",
-        original: ".filter(|name| self.keeper(name) == keeper));",
-        replacement: ".filter(|_| true));",
+        original: "                if self.keeper(&name)? == keeper {",
+        replacement: "                if true {",
         integration: &[],
         unit: &[APART],
     },
@@ -158,5 +164,55 @@ pub const CERTIFICATE_ROLES: [Mutation; 13] = [
         replacement: "        Value::Char(OPEN.into()),",
         integration: &["settings::appendix_c_lists_every_setting_as_declared"],
         unit: &[],
+    },
+    Mutation {
+        name: "stores-refused-again",
+        package: Package::Server,
+        breaks: "a change of CLUSTER.RANGE_STORES refused is refused and told again at each tick",
+        file: "server/src/cluster/stores.rs",
+        original: "            if plan.text == text || plan.refused.as_deref() == Some(text) {",
+        replacement: "            if plan.text == text {",
+        integration: &[],
+        unit: &[RETAKEN, NODE_APART],
+    },
+    Mutation {
+        name: "stores-placed-moved",
+        package: Package::Server,
+        breaks: "a change of CLUSTER.RANGE_STORES moves a range placed that holds no object yet",
+        file: "server/src/cluster/stores.rs",
+        original: "            if plan.placed.contains_key(&range) || !store.list(&format!(\"{}/\", space_name(&range_path(range))))?.is_empty() {",
+        replacement: "            if false || !store.list(&format!(\"{}/\", space_name(&range_path(range))))?.is_empty() {",
+        integration: &[],
+        unit: &[RETAKEN],
+    },
+    Mutation {
+        name: "stores-objects-moved",
+        package: Package::Server,
+        breaks: "a change of CLUSTER.RANGE_STORES moves a range not yet placed whose store holds objects of it",
+        file: "server/src/cluster/stores.rs",
+        original: "            if plan.placed.contains_key(&range) || !store.list(&format!(\"{}/\", space_name(&range_path(range))))?.is_empty() {",
+        replacement: "            if plan.placed.contains_key(&range) || false {",
+        integration: &[],
+        unit: &[RETAKEN],
+    },
+    Mutation {
+        name: "stores-never-placed",
+        package: Package::Server,
+        breaks: "a range named is never placed, so a change moves it",
+        file: "server/src/cluster/stores.rs",
+        original: "        Ok(*plan.placed.entry(range).or_insert(named))",
+        replacement: "        Ok(named)",
+        integration: &[],
+        unit: &[RETAKEN],
+    },
+    Mutation {
+        name: "pages-stores-not-retaken",
+        package: Package::Server,
+        breaks: "a page node never takes CLUSTER.RANGE_STORES again as it runs",
+        file: "server/src/cluster/pages.rs",
+        original: "            placing.retake(db);",
+        replacement: "            let _unused = (placing, db);",
+        integration: &[],
+        unit: &[NODE_APART],
     },
 ];

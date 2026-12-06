@@ -8,7 +8,7 @@
 //! node keeps apart, each set in its own store (RULES.md D3762). Those that name a node's address or a target are seen as a replica's
 //! members are, and CLUSTER.ROLE by everyone (RULES.md D3520).
 
-use turborel::settings::{Definition, Kind};
+use turborel::settings::{Definition, Effect, Kind};
 use turborel::value::Value;
 
 use super::{MAX_TEXT, addressed, node, whole};
@@ -158,11 +158,16 @@ fn pages() -> [Definition; 3] {
             empty(),
             "The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.",
         ),
-        addressed(
-            RANGE_STORES,
-            Kind::Text { max: MAX_TEXT },
-            empty(),
-            "The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none.",
-        ),
+        // Taken as the node runs, by SIGHUP from the file, for each range
+        // not yet placed (RULES.md D3763).
+        Definition {
+            effect: Effect::Statement,
+            ..addressed(
+                RANGE_STORES,
+                Kind::Text { max: MAX_TEXT },
+                empty(),
+                "The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.",
+            )
+        },
     ]
 }

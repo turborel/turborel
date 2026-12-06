@@ -73,6 +73,41 @@ pages     subjectAltName = DNS:pages, URI:turborel:role:pages
 compute1  subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
 ```
 
+Turborel issues no node certificates. `turboreld tls init` makes a
+database's own server certificate, by an authority whose key it drops,
+so it signs no other. A node's certificate comes from the cluster's own
+authority, whose certificate every node's REPLICATION.CA names, and the
+lines above go in its extensions. Each serves both ends of a mutual TLS
+link, so it is for clients and servers both. With the OpenSSL tools,
+compute node 1's extensions are written to `compute1.ext`.
+
+```text
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth, clientAuth
+subjectAltName = DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+Its key and request are made, the authority of `ca.pem` and `ca.key`
+signs it with those extensions, and the names it holds are shown.
+
+```sh
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout compute1.key -subj /CN=compute1 -out compute1.csr
+openssl x509 -req -in compute1.csr -CA ca.pem -CAkey ca.key -days 365 \
+  -extfile compute1.ext -out compute1.pem
+openssl x509 -in compute1.pem -noout -ext subjectAltName
+```
+
+```text
+X509v3 Subject Alternative Name:
+    DNS:compute1, URI:turborel:role:compute, URI:turborel:range:1
+```
+
+An authority that takes requests rather than extension files is given
+the same names, each `URI:` one a uniform resource identifier of the
+subject alternative names.
+
 A log or page node takes a request only if the certificate of the node
 asking names a role that asks it, as the table says, and only of a
 range that certificate and the node's own both bind. So a compute node
@@ -185,6 +220,23 @@ naming no range, and a location named twice or the same as
 CLUSTER.STORE's are refused as the node starts, SQLCODE -910. A compute
 node reads a range's objects from its page node as before, and the
 page node gives it only the objects of the ranges its certificate binds.
+
+The setting takes effect at once. Changed in the configuration file,
+it is taken again on SIGHUP, as BACKUP.TARGETS is, and each range's
+thread reads it within a tick. A range is placed in its store as the
+node first names one of its objects, and stays there while the node
+runs, so the change keeps only the ranges not placed yet, as a range
+opened later. A change that would move a range placed, or one whose
+store already holds objects of it, is refused whole, SQLCODE -910, and
+told once in the event log, naming the range and both stores. Every
+range then stays where it was.
+
+```text
+[EXTENSION] RULES.md D3763: range 2 is kept in dir:/mnt/owner-b already, so CLUSTER.RANGE_STORES cannot move it to dir:/mnt/owner-d; the stores stay as they were, and a range is moved only with the node stopped
+```
+
+A range is moved with the node stopped, its objects copied to the new
+store, and the node started with the setting naming it.
 
 ## Transactions over ranges
 

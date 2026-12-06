@@ -27,6 +27,12 @@
 //! ranges too. A node so closed takes no plain link, so with
 //! REPLICATION.TLS OFF it refuses to start, saying how to open it. Each
 //! node checks its own certificate the same way as it starts.
+//!
+//! A request kind added later takes its row here and its arm in `asked`.
+//! CREATE_AT and DROP, which make a range at a position and drop one, are
+//! asked by the pages role alone, as CREATE is. A follower checks its own
+//! certificate as `cluster::start` starts it, with
+//! `own_fits(db, CertifiedRole::Follower, ranges)`, as each role does.
 
 use std::collections::BTreeSet;
 
