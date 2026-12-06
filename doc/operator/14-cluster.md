@@ -745,8 +745,8 @@ checkpoints keep, and refuses one there is no room for with SQLSTATE
 53100, before the range takes any of it, and the change the compute
 node writing the range was making fails with it. A log node catching up stages what it
 fetches within the limit too, waiting for room rather than stopping,
-and keeps at most an eighth of the limit of each range's journal behind
-its floor.
+and keeps no more of each range's journal behind its floor than the
+room the limit leaves free.
 
 A range's member on a log node that stops on a failed write of its
 journal, as a full disk or the limit makes it, is started again in place

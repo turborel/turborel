@@ -1431,8 +1431,8 @@ as the core of its verification approach (§8).
 | D3411 | A generated specific name never changes once given, and a number a failed statement or a transaction rolled back took is skipped |
 | D3412 | A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then |
 | D3413 | No other name made of no written one is numbered across the database, so none needs a counter |
-| D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
-| D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
+| D3420 | A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it |
+| D3421 | Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites |
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
@@ -42360,8 +42360,9 @@ tool and a page of options. So `turboreld --dir PATH tls init [--name
 NAME]...` makes, on a database no server holds, a certificate authority
 of the database's own and a server certificate it signs, of
 `localhost`, 127.0.0.1, ::1 and each name given, ECDSA P-256 and valid
-ten years from the day (to the 28th of the month, so a 29th of
-February made into a common year still exists). It writes PATH/tls/ca.pem,
+for the years `--valid-years` gives, two by default (D3927), from the
+day (to the 28th of the month, so a 29th of February made into a common
+year still exists). It writes PATH/tls/ca.pem,
 chain.pem and key.pem, the key readable by its owner alone on Unix, and
 sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
 kept with the database as any setting. A client trusting `ca.pem`
@@ -43533,7 +43534,7 @@ orders of creation name nothing. A trigger's is seen only as its place
 among its table's, whose exclusive lock its definition holds, so no other
 transaction defines one of that table meanwhile.
 
-#### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
+#### D3420. A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it
 
 Members of a group under a limit of 256 MiB were found with files
 past it, though every change was admitted (D1482). A checkpoint
@@ -43541,26 +43542,26 @@ came due only at CHECKPOINT.AFTER_BYTES, a GiB, or AFTER_CHANGES, so
 under a smaller limit none was ever taken. The log and the side files
 grew until they took the room, and each recovery read the whole log
 again. A checkpoint is the only thing that gives that room back, so it
-comes due as well once what it gives back reaches `CHECKPOINT_SHARE`, a
-quarter, of the limit (`Registry::checkpoint_owed`). The side files
-count thrice, as the reserve counts them, once as written and twice as a
-checkpoint may stage them (D1482). A quarter leaves three for the data
-the database holds, the reserve and the other bounded shares of this
-block, and it stays more than a segment for any limit that admits one.
+comes due as well once what it gives back reaches a quarter of the
+limit (`Registry::checkpoint_owed`). The side files count thrice, as the
+reserve counts them, once as written and twice as a checkpoint may stage
+them (D1482). D3926 replaced the quarter, a choice, by the room the
+limit leaves free, so the point a checkpoint comes due follows the data.
 With no limit nothing changes. The test fills a database under a limit
 of 16 MiB and waits for a checkpoint, which never came before
 (`test/integration/storage_bounds.rs`).
 
-#### D3421. Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites
+#### D3421. Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites
 
 REPLICATION.RETAIN_BYTES keeps 256 MiB of the log before a checkpoint
 by default, for a member behind to fetch the log rather than the state.
 Under a limit no larger the log alone could fill it. Retention keeps the
-least of what the setting asks and `RETAINED_SHARE`, an eighth, of its
-database's limit (`Space::retained`), read from the room its driver
-shares (D1483). An eighth beside the checkpoint's quarter (D3420) leaves
-a log within three eighths of the limit, and a member further behind
-fetches the state, as one behind the window always did (D57). When the
+least of what the setting asks and a bound of its database's limit
+(`Space::retained`), read from the room its driver shares (D1483). The
+bound was an eighth of the limit, which D3926 replaced by the room the
+limit leaves free as the checkpoint ends, so the log kept never takes
+more than it leaves for new data. A member further behind fetches the
+state, as one behind the window always did (D57). When the
 bound bites anew the database is told once, with what was kept, what was
 asked and the limit (`StorageBound::Retained`, the line
 `storage_retained`), so an operator sees why a member fetched state. The
@@ -43642,7 +43643,7 @@ version 1 peer sends it and one reading it gives an error rather than a
 wrong answer. A group's transfer stages through the staging file system,
 admitted and waiting as a replica's does (D3423), what a fetch left is
 removed as the group opens, and the bytes a journal retains are held to
-`RETAINED_SHARE` of the limit (D3421). The test opens a log node's
+the room the limit leaves free (D3421, D3926). The test opens a log node's
 database from its directory, sees the journal counted, and has an
 append past the limit refused while smaller ones go on
 (`server/src/cluster/tests/storage.rs`).
@@ -43701,9 +43702,9 @@ take the memory budget, so the spill stays. Reserving its room on every
 member was weighed. The group's room (D1483) would then keep, beside
 the reserve, room for what a recovery may spill, so the primary would
 refuse changes while a member could not open again. That room is bounded
-by the log since the last checkpoint, which D3420 keeps within a quarter
-of the limit, but keeping a quarter more free on every member would
-refuse a quarter of every limit to the data for an event that a raised
+by the log since the last checkpoint, which D3420 and D3926 keep within
+the room the limit leaves free, but keeping as much more free on every
+member would refuse that room to the data for an event that a raised
 limit or a freed file ends. So the spill is admitted as before, against
 the member's own limit, and a refusal is a wait that the operator ends,
 told as it begins, not a halt. The test fills a group of three, sets

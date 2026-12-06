@@ -1,6 +1,7 @@
 //! What a replica keeps on its own, held within its database's
-//! STORAGE.MAX_BYTES (RULES.md D3421, D3423). Retention keeps no more of
-//! the log than its share of the limit, and says so as the bound bites. A
+//! STORAGE.MAX_BYTES (RULES.md D3421, D3423, D3926). Retention keeps no
+//! more of the log than the room the limit leaves free, and says so as the
+//! bound bites. A
 //! state transfer whose staged write the limit refuses lets what it staged
 //! go and waits, rather than failing, and fetches once there is room.
 

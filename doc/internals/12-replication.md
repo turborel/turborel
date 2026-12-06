@@ -326,10 +326,11 @@ A replica keeps a window of the group's log, bounded by a setting, and
 lets go of records its database already holds in its files (D57). A
 backup replica behind by less than the window catches up from the log. A
 backup replica behind by more takes the primary's state, by state
-transfer. Under its database's limit on bytes the window is held to a
-share of that limit, read from the room its driver shares, and the
-database is told once as the share begins to bind (D3421), so the log
-never takes the room the limit leaves.
+transfer. Under its database's limit on bytes the window is held to the
+room that limit leaves free, read from the room its driver shares, and
+the database is told once as that bound begins to bind (D3421, D3926),
+so the log kept never takes more of the limit than it leaves for new
+data.
 
 The window is held in memory, and counted against the database's memory
 budget as one reservation, `replication log`, with the logs of other
