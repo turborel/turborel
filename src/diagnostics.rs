@@ -54,8 +54,7 @@ pub enum Level {
 }
 
 impl Level {
-    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order
-    /// of the levels.
+    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order of the levels.
     pub const WORDS: [&'static str; 3] = ["ERROR", "WARNING", "INFO"];
 
     /// The level `word` names, INFO for any other.
@@ -261,8 +260,7 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
-    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md
-    /// D3609).
+    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
