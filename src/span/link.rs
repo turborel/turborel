@@ -99,7 +99,7 @@ impl Ranging {
             return Some(given);
         }
         let own = self.get()?.own();
-        let anchor = (own < 1_u64 << (u64::BITS - COUNTER_BITS)).then(|| own << COUNTER_BITS)?;
+        let anchor = (own < 1_u64 << (u64::BITS - COUNTER_BITS)).then_some(own << COUNTER_BITS)?;
         let floor = held.filter(|t| t >> COUNTER_BITS == own).fold(anchor, u64::max);
         let mut last = self.drawn.load(Ordering::Acquire);
         loop {
