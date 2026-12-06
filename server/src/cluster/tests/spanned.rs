@@ -127,7 +127,8 @@ fn committed(ranges: &Spanning, two: &Database) {
 fn decided(ranges: &Spanning, two: &Database) {
     let second = opened(ranges, b"second");
     let update = Message::Write(table(), vec![Change::Update(vec![int(1)], vec![int(1), int(11)])]);
-    assert!(matches!(asked(&*second, &update), Message::Done(1)));
+    let updated = asked(&*second, &update);
+    assert!(matches!(updated, Message::Done(1)), "{updated:?}");
     let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now())) else { panic!("not prepared") };
     ranges.saw(time);
     assert!(ranges.now() > time, "range 1's clock moved past range 2's prepare time");
@@ -159,7 +160,8 @@ fn a_standby_that_takes_its_range_takes_its_range_links() {
     let hub = listening_at(&link_of(6));
     let follow = FollowConfig { listen: Some(hub.clone()), standby: true };
     let standby = FollowerNode::start(&standby_db, &compute_config(2, &log_nodes, &listen), (&follow, Some(runtime.handle()))).unwrap();
-    assert!(eventually(|| standby_db.session("APP").run("SELECT COUNT(*) FROM T").is_ok()), "the standby follows range 2");
+    let follows = || standby_db.session("APP").run("SELECT COUNT(*) FROM T");
+    assert!(eventually(|| follows().is_ok()), "the standby follows range 2: {:?}", follows().err());
     two.stop();
     assert!(eventually(|| standby.epoch().is_some()), "the standby takes range 2");
     let client = LogClient::new(2, &log_nodes, None, (TICK.saturating_mul(100), TICK));
