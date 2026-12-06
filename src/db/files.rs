@@ -79,6 +79,7 @@ use crate::index::{
     AdjacencyMethod, BTreeMethod, FullTextMethod, HashMethod, JsonMethod, LabelsMethod, RTreeMethod, ReachabilityMethod, XmlMethod, xml,
 };
 use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
+use crate::settings::Settings;
 use crate::value::Value;
 
 mod found;
@@ -430,20 +431,16 @@ impl Database {
         };
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
             record_if(&**fs, dir, unrecorded)?;
-            let mut layout = snapshot.layout(&snapshot.settings)?;
-            layout.pool_bytes = self.opening_sizes(&snapshot, &snapshot.settings)?;
-            let place = Place::new(fs, dir, layout, (options, held, self.events()));
+            let place = Place::new(fs, dir, self.opening_layout(&snapshot, &snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
             return self.create_files(place, &started, mode);
         };
         let image = running::as_left(fs, dir, found.last().map(|record| Image::decode(&record, &snapshot.types)).transpose()?)?;
         let recorded = |name: &str| image.as_ref().and_then(|i| i.snapshot.setting(name)).cloned();
         let values = snapshot.recorded(&recorded)?;
-        let mut layout = snapshot.layout(&values)?;
         // The budget the pool is made in, before the definitions are made
-        // again, and the pool, of the settings given before it opened, else
-        // those recorded, and the limit they say.
-        layout.pool_bytes = self.opening_sizes(&snapshot, &values)?;
+        // again, of the settings given before it opened, else those recorded.
+        let mut layout = self.opening_layout(&snapshot, &values)?;
         // Its log opened syncing as it last did, until its settings say.
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
@@ -466,6 +463,15 @@ impl Database {
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;
         record_if(&**fs, dir, unrecorded).map(|()| opened)
+    }
+
+    /// The layout of the files of a database opening, as `values` say, its
+    /// pool and budget sized of the limit they give (`opening_sizes`,
+    /// RULES.md D3913).
+    fn opening_layout(&self, st: &State, values: &Settings) -> Result<FileLayout> {
+        let mut layout = st.layout(values)?;
+        layout.pool_bytes = self.opening_sizes(st, values)?;
+        Ok(layout)
     }
 
     /// Reopens the database at `place` from `image`, if it was closed
