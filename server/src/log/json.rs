@@ -169,9 +169,8 @@ fn fields(json: &mut Json, event: &Event) {
         }
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
-        Event::LoginFailed { user, peer, mechanism, message } => {
-            json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
-        }
+        Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
+        Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, refused } => {
@@ -179,6 +178,16 @@ fn fields(json: &mut Json, event: &Event) {
         }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
+    }
+}
+
+/// A login, `event`, of `who`, its user, peer and mechanism, refused for
+/// `message` if it was (RULES.md D43, D3571).
+fn login(json: &mut Json, event: &str, who: [&str; 3], message: Option<&str>) {
+    let [user, peer, mechanism] = who;
+    json.texts(&[("event", event), ("user", user), ("peer", peer), ("mechanism", mechanism)]);
+    if let Some(message) = message {
+        json.text("message", message);
     }
 }
 

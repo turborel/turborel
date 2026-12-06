@@ -106,7 +106,7 @@ pub enum ReplicaChange {
     StateRefused {
         /// The member asked, or asking.
         member: u32,
-        /// Why, `behind` or `not whole` first.
+        /// Why, `behind`, `not whole` or `before` first.
         why: String,
     },
     /// \[DESIGN\] The database, to serve `view` as its primary, holds the

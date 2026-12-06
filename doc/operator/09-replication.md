@@ -345,6 +345,14 @@ its true lag, and of one that falls behind it grows. Both are 0 of a
 member that lacks nothing and of the primary itself. On any other node,
 and of a consensus plug-in that does not tell them, they are null.
 
+Every node shows on its own row where it stands. APPLIED_LSN is the
+position of the group's log its database applied, the end of the log on
+the primary, and COMMITTED_LSN the position it knows the log committed
+through. Read
+on each node, they tell how far each has come, a backup as the primary.
+The rows of the other members show them null, as a node knows another's
+position only as the lag the primary measures.
+
 It is the owner's to read, and a holder's of REPLICATION_ADMIN. A commit
 on the primary returns once a majority holds the change, so while fewer
 nodes are up, commits wait.

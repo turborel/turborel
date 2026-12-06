@@ -155,16 +155,16 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
     }
 
+    fn refused(&self, member: ReplicaId, refusal: &StateRefusal) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::StateRefused { member: member.0, why: refusal_text(refusal) } });
+    }
+
     fn transfer_refused(&self, from: ReplicaId, bytes: u64, needs: u64) {
         self.db.tell(&Event::Replica { change: ReplicaChange::TransferRefused { from: from.0, bytes, needs } });
     }
 
     fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
         self.db.tell(&Event::Replica { change: ReplicaChange::ServeWaits { view, holds: holds.0, op: op.0 } });
-    }
-
-    fn refused(&self, member: ReplicaId, refusal: &StateRefusal) {
-        self.db.tell(&Event::Replica { change: ReplicaChange::StateRefused { member: member.0, why: refusal_text(refusal) } });
     }
 
     /// The epoch, as the replica opens, which the links show. A

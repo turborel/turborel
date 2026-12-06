@@ -117,8 +117,11 @@ fn a_group_recovers_its_owners_lost_password() {
         assert!(!signs_in(node, "secret"), "the old one no more");
     }
     assert!(eventually(|| !scratch.path("node1").join("owner-recovery").exists()), "the request removed");
-    let log = std::fs::read_to_string(scratch.path("node1.log")).unwrap();
-    assert_eq!(log.matches(r#""change":"owner_recovered""#).count(), 1, "{log}");
+    // Told after the request is removed, and written by the log's own
+    // thread in its time.
+    let recovered = || std::fs::read_to_string(scratch.path("node1.log")).unwrap().matches(r#""change":"owner_recovered""#).count();
+    assert!(eventually(|| recovered() > 0), "owner_recovered told");
+    assert_eq!(recovered(), 1, "told once");
     let inserted = eventually(|| [&first, &second].iter().any(|n| done_at_once(n, "INSERT INTO T VALUES (3)")));
     assert!(inserted, "the group takes changes after");
 
