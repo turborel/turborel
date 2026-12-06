@@ -252,7 +252,7 @@ impl Database {
         let open = analysis.open_branches();
         let defined = open.iter().filter_map(|(tx, ..)| Some((*tx, replaying.pending.remove(tx)?.into_iter().map(|(_, c)| c).collect())));
         let defined: HashMap<TxId, Vec<Change>> = defined.collect();
-        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, (open, defined))? };
+        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, open, defined)? };
         self.snapshot()?.tx.branches.leave(left);
         self.snapshot()?.tx.branches.saw(analysis.global);
         // The large objects no row names now are freed. They are those of

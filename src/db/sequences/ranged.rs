@@ -140,11 +140,13 @@ impl State {
                     | Message::Savepoints(_)
                     | Message::RollbackTo(_)
                     | Message::Outcome(..)
+                    | Message::Define(_)
                     | Message::Match(_)
                     | Message::Next(..)
                     | Message::Opened
                     | Message::Prepared(_)
-                    | Message::Decided(_)) => {
+                    | Message::Decided(_)
+                    | Message::Defined(..)) => {
                         return Err(SqlError::new(
                             Code::Connection,
                             format!("[EXTENSION] RULES.md D3787: a range answered NEXT with {other:?}"),

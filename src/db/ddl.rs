@@ -48,6 +48,10 @@ use crate::settings::{FUNCTION_CALLS, XQUERY_STATIC_TYPING};
 use crate::storage::TableStorage;
 use crate::txn::{LockMode, Timestamp, Txn};
 
+/// \[EXTENSION\] What publishes a transaction's definitions, `Staged`,
+/// with its commit timestamp, as it commits (RULES.md D3780).
+pub(crate) type Publish<'p> = dyn FnMut(&Staged, Timestamp) -> Result<()> + 'p;
+
 /// The definitions a transaction changed, not yet published. A branch of
 /// a transaction over ranges keeps its own while it is prepared
 /// (`txn/branches.rs`, RULES.md D3780).
@@ -513,9 +517,9 @@ impl Database {
     pub(super) fn commit_staged(&self, tx: &Arc<Txn>, staged: Option<Staged>, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
-        let outcome = current.commit_spanning(tx, staged, &mut |staged, at| {
+        let outcome = current.commit_spanning(tx, staged, &mut |defined, at| {
             committed.set(true);
-            taken = self.published(staged, at)?;
+            taken = self.published(defined, at)?;
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);

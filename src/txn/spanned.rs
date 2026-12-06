@@ -8,8 +8,8 @@ mod commit;
 
 use std::sync::Arc;
 
-use super::{Timestamp, Txn};
-use crate::db::{Staged, State};
+use super::Txn;
+use crate::db::{Publish, Staged, State};
 use crate::error::Result;
 use crate::span::branches::Spanned;
 
@@ -53,12 +53,7 @@ impl State {
     /// As `commit`'s. A branch's refusal, every branch and `tx` then
     /// rolled back. SQLCODE -919 if a branch's link was lost before the
     /// transaction was decided, every branch and `tx` then rolled back.
-    pub(crate) fn commit_spanning(
-        &self,
-        tx: &Arc<Txn>,
-        staged: Option<Staged>,
-        publish: &mut dyn FnMut(&Staged, Timestamp) -> Result<()>,
-    ) -> Result<()> {
+    pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>, staged: Option<Staged>, publish: &mut Publish<'_>) -> Result<()> {
         self.jobs.ranging().ended(tx.id);
         // One that opened no branch, with nothing queued for one, as a
         // change queued opens its branch, commits as any transaction does.

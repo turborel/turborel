@@ -3,9 +3,9 @@
 //! databases of this process, range 1's the coordinator's, each branch
 //! served on a thread over a link of channels
 //! (`turborel_test_support::spans`). Range 1 holds the rows of P keyed
-//! below 1000, range 2 those of P from 1000 and those of C below 1000,
-//! and range 3 the rest of C, the rows of N and the entries of P's UNIQUE
-//! column U, whose tags follow C's.
+//! below 1000, range 2 those of P from 1000, the entries of P's UNIQUE
+//! column U, whose tag follows P's, and the rows of C keyed below 1000,
+//! and range 3 the rest of C and the rows of N.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -20,15 +20,16 @@ use turborel_test_support::spans::LocalRanges;
 
 use crate::common::{exec, rows};
 
-/// The schema: P keyed by K with a UNIQUE column U, C whose P cascades
-/// from P and whose Q is checked at commit, N whose U references P's U,
-/// and the sequence generator S.
-const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP \
-    CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE) \
-    CREATE TABLE C (K INTEGER NOT NULL PRIMARY KEY, P INTEGER REFERENCES P ON DELETE CASCADE, \
-                    Q INTEGER REFERENCES P DEFERRABLE INITIALLY DEFERRED) \
-    CREATE TABLE N (K INTEGER NOT NULL PRIMARY KEY, U INTEGER REFERENCES P (U)) \
-    CREATE SEQUENCE S";
+/// The definitions: P keyed by K with a UNIQUE column U, C whose P
+/// cascades from P and whose Q is checked at commit, N whose U references
+/// P's U, and the sequence generator S.
+const DEFINITIONS: [&str; 4] = [
+    "CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE)",
+    "CREATE TABLE C (K INTEGER NOT NULL PRIMARY KEY, P INTEGER REFERENCES P ON DELETE CASCADE, \
+                     Q INTEGER REFERENCES P DEFERRABLE INITIALLY DEFERRED)",
+    "CREATE TABLE N (K INTEGER NOT NULL PRIMARY KEY, U INTEGER REFERENCES P (U))",
+    "CREATE SEQUENCE S",
+];
 
 fn name(ident: &str) -> QualifiedName {
     QualifiedName { auth: "APP".into(), ident: ident.into() }
@@ -38,34 +39,48 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// A database logging to a log of its own.
+/// A database logging to a log of its own, with schema APP.
 fn empty() -> Database {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP").unwrap();
     db
 }
 
-/// The three ranges, range 1's database given the ranger, the schema made
-/// on each with the tags range 1 drew, and each told its bounds.
+/// Range `range`'s bounds, from `low` up to `high`, between `next`.
+fn bounds(range: u64, (low, high): (Vec<u8>, Option<Vec<u8>>), next: (u64, u64)) -> Bounds {
+    Bounds::serving(range, Interval { low, high }, next)
+}
+
+/// The three ranges, range 1's database given the ranger, chained 1, 2,
+/// 3. The definitions run on range 1 reach the others, the entries of
+/// P's U among them with the tag range 1 drew, and each range is then
+/// told the bounds the tests ask.
 fn three() -> ([Database; 3], Arc<LocalRanges>) {
-    let dbs = [empty(), empty(), empty()];
+    let dbs: [Database; 3] = std::array::from_fn(|_| empty());
     let ranges = LocalRanges::new(1);
     ranges.hold(2, &dbs[1]);
     ranges.hold(3, &dbs[2]);
     let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
     dbs[0].set_ranger(Some(given)).unwrap();
-    dbs[0].schema(SCHEMA).unwrap();
+    let (first, second) = (vec![1], vec![2]);
+    dbs[0].set_span_bounds(bounds(1, (Vec::new(), Some(first.clone())), (0, 2))).unwrap();
+    dbs[1].set_span_bounds(bounds(2, (first, Some(second.clone())), (1, 3))).unwrap();
+    dbs[2].set_span_bounds(bounds(3, (second, None), (2, 0))).unwrap();
+    let s = dbs[0].session("APP");
+    for sql in DEFINITIONS {
+        exec(&s, sql).unwrap();
+    }
+    s.commit().unwrap();
     let tags = dbs[0].span_tags().unwrap();
-    assert_eq!(tags.len(), 4, "P, C, N and the entries of P's U span the ranges");
+    assert_eq!(tags.len(), 4, "P, C, N and the entries of P's U span the ranges: {tags:?}");
     for db in &dbs[1..] {
-        db.session("APP").set_span_tags(tags.clone()).unwrap();
-        db.schema(SCHEMA).unwrap();
         assert_eq!(db.span_tags().unwrap(), tags);
     }
     let (p, c) = (dbs[0].span_key(&name("P"), &[int(1000)]).unwrap(), dbs[0].span_key(&name("C"), &[int(1000)]).unwrap());
-    dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(p.clone()) }, (0, 2))).unwrap();
-    dbs[1].set_span_bounds(Bounds::serving(2, Interval { low: p, high: Some(c.clone()) }, (1, 3))).unwrap();
-    dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: c, high: None }, (2, 0))).unwrap();
+    dbs[0].set_span_bounds(bounds(1, (Vec::new(), Some(p.clone())), (0, 2))).unwrap();
+    dbs[1].set_span_bounds(bounds(2, (p, Some(c.clone())), (1, 3))).unwrap();
+    dbs[2].set_span_bounds(bounds(3, (c, None), (2, 0))).unwrap();
     (dbs, ranges)
 }
 
@@ -80,7 +95,7 @@ fn read(db: &Database, sql: &str) -> Vec<String> {
 /// Verifies: [EXTENSION] RULES.md D3784. A UNIQUE column of P, whose
 /// columns leave out its primary key, holds over the ranges: a value P
 /// holds on range 1 is refused to a row of range 2, SQLCODE -201, by its
-/// entry on range 3, and to a row of range 1 updated to it; a value freed
+/// entry on range 2, and to a row of range 1 updated to it; a value freed
 /// by an update is taken again; an update of a row's own value keeps it;
 /// and rows whose U is null are many. The entries are where their keys
 /// go, and none is left of a row deleted.

@@ -1372,8 +1372,10 @@ as the core of its verification approach (§8).
 | D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
+| D3780 | A branch that changed definitions keeps them while prepared and publishes them as it commits, and changes definitions or rows, not both |
 | D3784 | A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns |
 | D3785 | A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level |
+| D3786 | A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches |
 | D3787 | A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps |
 | D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
@@ -42758,8 +42760,8 @@ Transaction Scheduling", 1991). Giving up its reads at prepare was ruled
 out, as two branches on two ranges could each write what the other read.
 A branch refused as it prepares is told so once the commits taken by
 then are durable (D441), as it has no commit timestamp of its own to wait
-for. A transaction that changed definitions or wrote a temporary table is not
-prepared. Recovery and a promoted standby keep a branch left prepared
+for. A transaction that wrote a temporary table is not prepared, and one
+that changed definitions prepares as D3780 says. Recovery and a promoted standby keep a branch left prepared
 again. An abort record ends its old transaction, and a transaction of its
 own makes its changes again and counts as having read the whole of each
 table the branch joined, since its reads are not logged. No branch kept
@@ -42842,6 +42844,24 @@ count are told apart by the clock's logical step. A wall clock in
 microseconds with fewer range bits was ruled out, as it would bound
 either the ranges or the years too tightly. `src/span/clock.rs`.
 
+#### D3780. A branch that changed definitions keeps them while prepared and publishes them as it commits, and changes definitions or rows, not both
+
+A branch whose transaction changed definitions prepares as any other
+(D3776). The definitions it staged are kept with it while it waits, seen
+by no other session, and published as its commit is, at its commit
+timestamp, or discarded as it rolls back. Its log records hold the
+changes, so recovery and a promoted standby keep a branch left prepared
+again with its definitions staged anew from those records. A branch
+changes definitions or rows, not both, as one kept again makes its rows
+again before its definitions would be published, and they could not
+refer to each other. A branch that wrote rows is refused a definition,
+and one that changed definitions is refused rows, with SQLSTATE 25007,
+which ISO/IEC 9075-2:2023 §9.17 GR11 gives a transaction that mixes
+schema and data statements where an implementation does not support it
+(Feature T670). A transaction over ranges may still do both on its own
+range. `src/txn/branches.rs`, `src/db/rollback/branch.rs`,
+`src/db/recovery/branches.rs`.
+
 #### D3784. A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns
 
 A row's key in a spanning database leads with its primary key (D3771),
@@ -42906,6 +42926,26 @@ the parent's range from there, a second hop for nothing.
 `src/db/integrity/references/spanned.rs`,
 `src/db/rollback/branch/served/keyed.rs`.
 
+#### D3786. A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches
+
+Every range of a spanning database holds the whole catalog. A statement
+that changes definitions, privileges, users or roles, indexes or the
+database's settings, run on one node, is sent with the session's default
+schema as DEFINE (D3788) to its transaction's branch on every other
+range, the tables it made taking the span tags drawn on the first node
+(D3771). The ranges are found from the node's own bounds and those next
+to each range that ran it, which each answers with, so a range the
+node's map does not know yet is still reached. A range that refuses the
+definition fails the statement, which is undone on every range, and the
+transaction's end commits the definitions on every range at once or on
+none (D3777, D3780). A branch's own session sends nothing on. A
+definition's CURRENT_TIMESTAMP is read on each range, and statements
+that take effect outside a transaction, such as CREATE INDEX, a user's
+change and SET DATABASE, apply on each range as they run there. A
+catalog held by one range alone was ruled out, as every statement would
+then wait on that range. `src/db/rollback/branch/defining.rs`,
+`src/db/rollback/branch/served/defined.rs`, `src/span/wire/define.rs`.
+
 #### D3787. A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps
 
 A sequence generator's current base value is outside every transaction
@@ -42924,7 +42964,6 @@ skipped, never given twice. Values drawn on two nodes interleave, as the
 standard asks only that no value be given twice [§9.35 GR3]. Asking the
 generator's range for every value was ruled out, as each draw would
 cost a round trip. `src/db/sequences/ranged.rs`.
-
 #### D3788. The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users
 
 A compute node whose CLUSTER.LISTEN names an address takes range links

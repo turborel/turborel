@@ -141,7 +141,12 @@ impl Branch {
             match Message::decode(&bytes, types)? {
                 Message::Rows(more) => rows.extend(more),
                 Message::Failed(e) => return Err(e),
-                last @ (Message::Done(_) | Message::Opened | Message::Prepared(_) | Message::Away(..) | Message::Decided(_)) => {
+                last @ (Message::Done(_)
+                | Message::Opened
+                | Message::Prepared(_)
+                | Message::Away(..)
+                | Message::Decided(_)
+                | Message::Defined(..)) => {
                     return Ok(Answered { rows, last });
                 }
                 other @ (Message::Open(_)
@@ -157,6 +162,7 @@ impl Branch {
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
+                | Message::Define(_)
                 | Message::Match(_)
                 | Message::Next(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
