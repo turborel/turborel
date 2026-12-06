@@ -91,7 +91,7 @@ pub mod restores;
 pub mod rng;
 #[cfg(feature = "server")]
 pub mod server;
-#[cfg(feature = "database")]
+#[cfg(feature = "spans")]
 pub mod spans;
 #[cfg(feature = "database")]
 pub mod stack;

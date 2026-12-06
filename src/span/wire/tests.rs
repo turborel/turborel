@@ -78,7 +78,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Decided(Decision::Committed(u64::MAX)),
         Message::Decided(Decision::Aborted),
         Message::Decided(Decision::Undecided),
-        Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags: vec![(table(), 1_u64 << 40)] }),
+        Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags: vec![(table(), 1_u64 << 40_u32)] }),
         Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new() }),
         Message::Defined(0, 3),
         Message::Match(Matched {

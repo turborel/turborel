@@ -149,8 +149,8 @@ fn chain() -> ([Database; 3], Arc<LocalRanges>) {
     ranges.hold(3, &dbs[2]);
     let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
     dbs[0].set_ranger(Some(given)).unwrap();
-    let first = ((1_u64 << 40) + 1).to_be_bytes().to_vec();
-    let second = ((1_u64 << 40) + 2).to_be_bytes().to_vec();
+    let first = ((1_u64 << 40_u32) + 1_u64).to_be_bytes().to_vec();
+    let second = ((1_u64 << 40_u32) + 2_u64).to_be_bytes().to_vec();
     dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(first.clone()) }, (0, 2))).unwrap();
     dbs[1].set_span_bounds(Bounds::serving(2, Interval { low: first, high: Some(second.clone()) }, (1, 3))).unwrap();
     dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: second, high: None }, (2, 0))).unwrap();
