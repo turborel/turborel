@@ -18,8 +18,11 @@
 //! deposed, pins the newest checkpoint, which no page node answers until
 //! the restored range is open, claims the range again, and opens its
 //! database again in place over a store of that checkpoint
-//! (`Database::reopen_over`), follows the log through its claim and is
-//! promoted. Opened again, the database ends its service, so every
+//! (`Database::reopen_over_to_write`), follows the log through its claim
+//! and is promoted. Until then it is being opened, so a statement is
+//! refused with SQLSTATE 08T02, as by any database opened again, and none
+//! meets it following the log before it writes (RULES.md D4210). Opened
+//! again, the database ends its service, so every
 //! session of the node is refused from then on with SQLCODE -919
 //! (SQLSTATE 08006), and any transaction it had open is rolled back, as a
 //! lost connection's is [ISO/IEC 9075-2:2023 §4.43.5]. ALTER RANGE itself
@@ -129,14 +132,52 @@ impl Writer {
         let options = StoreOptions { cache_bytes: self.cache_bytes, local, budget: None };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::<PagesTarget>::clone(&target), options)?);
         patiently(&**clock, (*patience, *tick), || self.log.claim(self.nonce, &self.address))?;
-        let holds = self.db.reopen_over(&fs)?;
+        // [EXTENSION] RULES.md D4210. Being opened until it is promoted, so
+        // a statement meanwhile is refused as by a database opened again,
+        // never as by one that follows.
+        let holds = self.db.reopen_over_to_write(&fs)?;
         *self.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(target);
         self.pages.1.store(through, Ordering::Release);
+        #[cfg(test)]
+        held::point(group);
         self.serve_from(holds)
     }
 
     /// Its store over the page nodes, once made.
     pub(super) fn target(&self) -> Option<Arc<PagesTarget>> {
         self.pages.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+/// A join held once the database is opened again, before it follows the
+/// log and is promoted, as a test holds it there (RULES.md D4210).
+#[cfg(test)]
+pub(crate) mod held {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+
+    /// The joins to hold, by their range: the end told once a join is held
+    /// there, and the end that lets it go on.
+    static HELD: Mutex<BTreeMap<u64, (Sender<()>, Receiver<()>)>> = Mutex::new(BTreeMap::new());
+
+    /// Holds the next join of range `range` there. Gives the end told once
+    /// it is held, and the end that lets it go on, as by a send or a drop.
+    pub(crate) fn hold(range: u64) -> (Receiver<()>, Sender<()>) {
+        let (reached, at) = channel();
+        let (go, gone) = channel();
+        HELD.lock().unwrap().insert(range, (reached, gone));
+        (at, go)
+    }
+
+    /// Holds the join of range `range` there, once, if it is to be held,
+    /// until the test lets it go on.
+    pub(super) fn point(range: u64) {
+        let taken = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&range);
+        if let Some((reached, gone)) = taken {
+            // A test that stopped waiting holds nothing.
+            drop(reached.send(()));
+            drop(gone.recv());
+        }
     }
 }

@@ -5,8 +5,9 @@
 //! it, a change of bounds unseen, changed back or undone, a page node's
 //! claim taken without its order, a journal kept over the decision or
 //! named by the space put back, the restored range's records let go, and
-//! a range shown other than RESTORING while it is restored, each broken
-//! (D4101).
+//! a range shown other than RESTORING while it is restored (D4101), and a
+//! compute node taking statements as it follows the log before it writes
+//! the restored range (D4210), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -22,10 +23,12 @@ const ORDERED: &str = "cluster::roles::ordered::tests::a_page_node_claims_a_rang
 const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_is_a_change";
 /// The test of a page node showing a restore RESTORING whole.
 const SHOWN: &str = "cluster::tests::restored::a_page_node_shows_its_range_restoring_until_it_opens_again";
+/// The test of a compute node opened again to write the restored range.
+const TO_WRITE: &str = "cluster::tests::restored::a_range_opened_again_to_write_takes_no_statement_until_it_writes";
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 17] = [
+pub const CLUSTER_RESTORES: [Mutation; 18] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -195,5 +198,15 @@ pub const CLUSTER_RESTORES: [Mutation; 17] = [
         replacement: "        if true {\n",
         integration: &[],
         unit: &[CUT],
+    },
+    Mutation {
+        name: "restore-joined-following",
+        package: Package::Server,
+        breaks: "a compute node joining its restored range takes statements once its database follows the log, before it writes",
+        file: "server/src/cluster/compute/restore.rs",
+        original: "let holds = self.db.reopen_over_to_write(&fs)?;",
+        replacement: "let holds = self.db.reopen_over(&fs)?;",
+        integration: &[],
+        unit: &[TO_WRITE],
     },
 ];

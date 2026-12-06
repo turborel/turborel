@@ -892,9 +892,10 @@ range was restored is then seen once the compute node writes it again.
 A statement on the compute node while the range is restored is not
 held until the restore ends. A read is answered from what the node
 holds, the range as it was, and a change is not committed, as the node
-has fenced itself. As the node opens the restored range, a statement is
-refused with SQLSTATE 08T02, as by a database being opened again, and
-then its session ends with SQLSTATE 08006. Holding the statement would
+has fenced itself. From when the node opens the restored range until
+it writes it, a statement is refused with SQLSTATE 08T02, as by a
+database being opened again, and then its session ends with SQLSTATE
+08006. Holding the statement would
 gain nothing, since what it reads belongs to the history the restore
 undoes and its session ends with the restore. The client connects again
 and runs it once the compute node shows the range SERVING. A

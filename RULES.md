@@ -1599,6 +1599,7 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48463,6 +48464,34 @@ short for RESTORING (D4101), not a refusal of the restore. The test
 reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
+
+#### D4210. A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log
+
+A compute node joins its range restored in place by opening its
+database again over the restored range's checkpoint, following the log
+through its claim and being promoted (D3753). The opening ended once
+the database followed, so from then until the promotion a statement was
+taken by a database that follows. A read was answered from the restored
+range, and a change was refused with SQLSTATE 25000 as by a database that
+follows another replica's log, though no other replica writes the range
+and the node was about to. A client that read the restored range and
+then wrote met that refusal, which names no failure to try again after,
+and the test of a restore cut short met it now and then as it wrote on
+once the restored range read back. A replica in recovery takes no part
+in serving requests until it holds the state it recovers [VRR §4.3],
+and the node's database recovers the restored range until it writes it.
+So the node opens it again to write (`Database::reopen_over_to_write`),
+and the database stays being opened until the promotion ends that.
+Until then a login and a statement are refused with SQLSTATE 08T02, as
+by any database being opened again (D3827, D4102), and the client
+connects again. A follower, which never writes, takes statements once
+its database is open, as before. A join that fails after the opening
+leaves the database being opened, and the watch's next try opens it
+again (D3116). The test holds a join once the database is opened and
+before it is promoted, and finds a read and a change both refused with
+08T02 and the node writing once ALTER RANGE answers
+(`cluster/tests/restored.rs`). A mutation that opens the service with
+the database following is caught.
 
 
 #### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short

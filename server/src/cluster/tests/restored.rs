@@ -13,7 +13,7 @@ use turborel::error::{Code, SqlState};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
-use super::super::compute::ComputeNode;
+use super::super::compute::{ComputeNode, join_held};
 use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::logs::LogNode;
 use super::super::pages::PageNode;
@@ -306,6 +306,40 @@ fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
         answered && read.first().is_some_and(|n| n == "3") && read.last().is_some_and(|n| n == "2"),
         "the compute node's reads {read:?}"
     );
+    one.0.stop();
+    drop(one.1.close());
+    c.stop();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4102, D4210. Held once its database is
+/// opened again over the restored range, before it follows the log and is
+/// promoted, the compute node refuses a read and a change alike with
+/// SQLSTATE 08T02, as a database being opened again does, and once ALTER
+/// RANGE answers it writes the restored range.
+///
+/// Regression test (R-TEST-7). The database took statements from its
+/// opening on, following the log until it was promoted, so a change
+/// meanwhile was refused as by a database that follows another writer's
+/// log, which the test of a restore cut short met as it wrote on.
+#[test]
+fn a_range_opened_again_to_write_takes_no_statement_until_it_writes() {
+    let c = Cluster::new("ranges_reopened_to_write", 36);
+    let one = c.writer();
+    committed(&one.1, true, &[1, 2]);
+    one.1.create_restore_point("TWO").unwrap();
+    committed(&one.1, false, &[3]);
+    std::thread::scope(|scope| {
+        let (reached, go) = join_held::hold(36);
+        let asked = scope.spawn(|| restore(&one.1, 36, "RESTORE POINT TWO"));
+        reached.recv_timeout(JOINING).expect("the join is held once the database is opened again");
+        assert_eq!(rows(&one.1.session("APP"), "SELECT K FROM T"), Err(Code::Connection), "a read");
+        let change = one.1.session("APP").run("INSERT INTO T VALUES (4)").unwrap_err();
+        assert_eq!((change.code, change.sqlstate()), (Code::Connection, SqlState::REOPENING), "a change: {change}");
+        go.send(()).unwrap();
+        asked.join().unwrap().unwrap();
+    });
+    committed(&one.1, false, &[4]);
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 4])), "it writes the restored range");
     one.0.stop();
     drop(one.1.close());
     c.stop();
