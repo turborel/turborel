@@ -8,11 +8,10 @@ use tokio::runtime::Runtime;
 use turborel::db::Database;
 use turborel::value::Value;
 use turborel_server::settings::{REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, TLS, TLS_CERTIFICATE, TLS_KEY};
-use turborel_test_support::database::rows;
 use turborel_test_support::tls::{Identity, Pki, Usages, issued};
 
 use crate::common::{Scratch, over_tls, pki, start, state};
-use crate::replication::{Node, eventually, on_primary, ports, schema_once, start_with};
+use crate::replication::{Node, eventually, holds_key, on_primary, ports, schema_once, start_with};
 
 /// The path `path` as the text a setting takes.
 fn at(path: &std::path::Path) -> String {
@@ -41,7 +40,7 @@ fn committed(nodes: &[Node], k: u32) -> &Node {
     on_primary(nodes, |db| {
         schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)")?;
         let s = db.session("Y");
-        if !rows(&s, &format!("SELECT K FROM T WHERE K = {k}"))?.is_empty() {
+        if holds_key(&s, "T", k)? {
             return Ok(());
         }
         s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;

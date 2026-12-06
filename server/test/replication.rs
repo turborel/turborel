@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::{Database, OpenOptions, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
@@ -146,6 +146,14 @@ pub(crate) fn schema_once(db: &Database, name: &str, sql: &str) -> Result<(), Co
     Ok(())
 }
 
+/// Whether `s` reads the row of key `k` in `table`, whose key is K. A step
+/// `on_primary` retries may have committed its rows on an earlier try,
+/// before its node lost its service and the try was refused, and they are
+/// not written again.
+pub(crate) fn holds_key(s: &Session, table: &str, k: impl std::fmt::Display) -> Result<bool, Code> {
+    Ok(!rows(s, &format!("SELECT K FROM {table} WHERE K = {k}"))?.is_empty())
+}
+
 /// The node of `nodes` serving as primary, once one does and its writes
 /// commit, a schema of `name` and a number made there.
 pub(crate) fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
@@ -239,7 +247,7 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
         }
         schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)")?;
         let s = db.session("Y");
-        if !rows(&s, "SELECT K FROM T")?.is_empty() {
+        if holds_key(&s, "T", 1)? {
             return Ok(());
         }
         s.run("INSERT INTO T VALUES (1), (2)").map_err(|e| e.code)?;
@@ -365,6 +373,9 @@ fn nodes_are_added_and_removed_by_reconfiguration() {
     on_primary(&nodes, |db| schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     on_primary(&nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", 1)? {
+            return Ok(());
+        }
         s.run("INSERT INTO T VALUES (1), (2)").map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
@@ -412,6 +423,9 @@ fn nodes_are_added_and_removed_by_reconfiguration() {
     }
     on_primary(&nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", 3)? {
+            return Ok(());
+        }
         s.run("INSERT INTO T VALUES (3)").map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });

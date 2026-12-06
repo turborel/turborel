@@ -12,7 +12,7 @@ use turborel_client::connection::{self, Connection, Trust};
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 
 use crate::common::{Running, Scratch};
-use crate::replication::{Node, eventually, on_primary, ports, primary, schema_once, start, start_with};
+use crate::replication::{Node, eventually, holds_key, on_primary, ports, primary, schema_once, start, start_with};
 
 /// Node `node`'s member number.
 fn me(node: &Node) -> u32 {
@@ -23,6 +23,9 @@ fn me(node: &Node) -> u32 {
 fn insert(nodes: &[Node], k: u32) {
     on_primary(nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", k)? {
+            return Ok(());
+        }
         s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
@@ -314,6 +317,9 @@ fn a_deposed_primary_whose_catalog_is_gone_refuses_rather_than_creating() {
     owned(&nodes);
     on_primary(&nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", 2)? {
+            return Ok(());
+        }
         for k in 2..=500 {
             s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
         }

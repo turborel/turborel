@@ -13,7 +13,7 @@ use turborel_replication::driver::LOG_HELD;
 use turborel_test_support::database::rows;
 
 use crate::common::Scratch;
-use crate::replication::{Node, eventually, on_primary, ports, primary, schema_once, start};
+use crate::replication::{Node, eventually, holds_key, on_primary, ports, primary, schema_once, start};
 
 /// The budget each member runs with, 32 MiB, so the rows written pass it
 /// and the peak its log may reach.
@@ -81,6 +81,9 @@ fn written(nodes: &[Node], from: u64) -> u64 {
         let keys = next;
         on_primary(nodes, |db| {
             let s = db.session("Y");
+            if holds_key(&s, "R", keys)? {
+                return Ok(());
+            }
             for k in keys..keys + BATCH {
                 s.run(&format!("INSERT INTO R VALUES ({k}, '{filler}')")).map_err(|e| e.code)?;
             }
