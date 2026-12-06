@@ -41886,7 +41886,7 @@ cluster refuses a connection naming a range with 08004, as one naming a
 database it does not serve. A follower of the range (D3606) sends the
 connection on too, since a client naming its range asks for the range's
 writer. The client library follows 08T03 by the
-connection setting `range`, at most three sends in a row, and by
+connection setting `range`, at most two sends in a row (D3924), and by
 `ranges::through`, which keeps the writer it found for each range.
 
 #### D3611. The range a connection names travels as a Hello attribute under the capability `range`
@@ -41927,8 +41927,9 @@ hold runs nothing and answers the range toward the key, BELOW or ABOVE,
 and the bounds the range holds. The client notes them and asks there. A
 client so learns each range's bounds, and sends a key to the range it
 learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between, at most 64, past which the step
-fails with 08T03. A record of a transaction stays on its anchor, and a
+many hops as there are ranges between. A hop to a range the step met
+before waits, and past the client's wait limit the step fails with
+08T03 (D3924). A record of a transaction stays on its anchor, and a
 forwarded anchor sends its records on too. Every client of ranges that
 keep bounds must be of a release that reads them, since an earlier
 client would write a key where it no longer belongs, and a range of a
@@ -41950,9 +41951,9 @@ change of bounds is made only if they are still those read. So a split
 cut off anywhere is finished by running it again, which finds where it
 stopped by the two ranges' bounds.
 A step of a move that conflicts with a transaction that read the
-bounds it changes is run again, for as long as a step held back by a
-move is asked again, ten seconds, as the bounds it set are the next
-run's start. So a move under concurrent writes fails only if conflicts
+bounds it changes is run again, after waits that double, until the
+client's wait limit (D3924), as the bounds it set are the next run's
+start. So a move under concurrent writes fails only if conflicts
 outlast that.
 
 #### D3615. A merge copies into the range below, widens it, and forwards the range merged away
@@ -41970,8 +41971,8 @@ again, as a split is.
 #### D3616. A key being moved is held back by the target, never served twice
 
 A step on a key whose range is incoming or merging runs nothing and is
-asked again a moment later, for ten seconds at most, after which it
-fails as a conflict to be run again. A move holds a key back for the
+asked again after waits that double, until the client's wait limit,
+after which it fails as a conflict to be run again (D3924). A move holds a key back for the
 copy of the batches before the move's next change of bounds, so a step
 waits briefly. Serving the key at both ranges while it moved, or at the
 source until the copy ended, would let two transactions each see a
