@@ -149,13 +149,17 @@ pub(super) struct Item {
     pub acting: Acting,
     /// The statement.
     pub sql: String,
+    /// The schema of the names its kept text writes without one, which
+    /// the session's default schema is made first, none if it writes
+    /// every name whole (RULES.md D4174).
+    pub names: Option<String>,
 }
 
 impl Item {
     /// A statement `sql` of phase `phase`, defining an object of kind
     /// `kind`, run by the owner, needing nothing.
     pub(super) fn new(phase: Phase, kind: &'static str, sql: String) -> Item {
-        Item { phase, kind, object: None, defines: Vec::new(), needs: Vec::new(), acting: Acting::Owner, sql }
+        Item { phase, kind, object: None, defines: Vec::new(), needs: Vec::new(), acting: Acting::Owner, sql, names: None }
     }
 
     /// It, of the object `name`, which it defines in `space`.
@@ -180,6 +184,12 @@ impl Item {
     /// It, needing each of `names` too.
     pub(super) fn needing_all(mut self, names: impl IntoIterator<Item = (Space, QualifiedName)>) -> Item {
         self.needs.extend(names);
+        self
+    }
+
+    /// It, run with the default schema `names`.
+    pub(super) fn under(mut self, names: &str) -> Item {
+        self.names = Some(names.to_owned());
         self
     }
 
@@ -405,6 +415,9 @@ fn switched(cx: &Cx<'_>, phase: Phase, from: &Acting, to: &Acting) -> Vec<Row> {
 
 /// \[EXTENSION\] The kind of a row that changes whom the script acts as.
 const AUTHORIZATION: &str = "AUTHORIZATION";
+/// \[EXTENSION\] The kind of a row that sets the default schema a kept
+/// text's names are of.
+const DEFAULT_SCHEMA: &str = "SCHEMA DEFAULT";
 
 /// The rows of the script, `items` in order, with the rows of `loads`
 /// between those before and those after, read in `tx`, and the tables
@@ -425,11 +438,17 @@ fn emitted(cx: &Cx<'_>, items: Vec<Item>, loads: Vec<Load>, tx: &Txn) -> Result<
 }
 
 /// The rows of `items`, in order, each after those that make its acting
-/// act, from `acting`, which is left as the last item's.
+/// act, from `acting`, which is left as the last item's, and those that
+/// set the default schema its kept text needs (RULES.md D4174).
 fn sequenced(cx: &Cx<'_>, items: Vec<Item>, acting: &mut Acting) -> Vec<Row> {
     let mut rows = Vec::with_capacity(items.len());
+    let mut names: Option<String> = None;
     for item in items {
         rows.extend(switched(cx, item.phase, acting, &item.acting));
+        if let Some(wanted) = item.names.as_ref().filter(|n| names.as_ref() != Some(*n)) {
+            rows.push(row_of(item.phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(wanted)))));
+            names = Some(wanted.clone());
+        }
         rows.push(row_of(item.phase, item.kind, item.object.as_ref(), item.sql));
         *acting = item.acting;
     }
