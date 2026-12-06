@@ -14,9 +14,11 @@
 //!
 //! A generation may have a deadline, STATEMENT.TIMEOUT_MS after it begins
 //! (`set_timeout`). Past it, the generation is canceled as by a cancel,
-//! and fails saying so. The clock is read every `CLOCK_EVERY` looks as rows
-//! are read, so a row costs no more than a count. It is read at every look
-//! while a lock is waited for.
+//! and fails saying so. A scan read a row at a time glances at its stop
+//! each row, reading no clock and writing nothing, and reads the clock
+//! once every `LOOK_EVERY` rows (`looks.rs`, RULES.md D3892). Other
+//! readers read it every `CLOCK_EVERY` looks, a look costing a count. It
+//! is read at every look while a lock is waited for.
 //!
 //! It holds other things a statement reaches through its transaction,
 //! wherever its rows are pulled. These are the warnings the session's
@@ -29,6 +31,7 @@ mod activity;
 mod changed;
 mod counted;
 mod debugged;
+mod looks;
 mod served;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -47,6 +50,7 @@ pub use activity::{
 pub(crate) use changed::Changed;
 pub(crate) use counted::{checked, counted, counted_for, counted_scan, watched_scan};
 pub(crate) use debugged::{Debugged, attached as debuggers_attached};
+pub(crate) use looks::Looks;
 pub use served::{MAX_NOTES, Served};
 
 /// The flag a session's statements look at.
@@ -103,9 +107,8 @@ pub struct Stop {
     share: Mutex<Option<crate::threads::Share>>,
 }
 
-/// \[DESIGN\] Looks at a `Stop` as rows are read between two readings of
-/// the clock. A reading costs about as much as reading a row or two, and a
-/// look costs a count.
+/// \[DESIGN\] Looks at a `Stop` by `check` between two readings of the
+/// clock. A reading costs more than a look, and a look costs a count.
 const CLOCK_EVERY: u64 = 64;
 
 impl Default for Stop {
@@ -316,6 +319,18 @@ impl Stop {
     /// As `check`.
     pub(crate) fn check_now(&self) -> Result<()> {
         self.looked(true)
+    }
+
+    /// As `check`, reading neither the clock nor writing the count of
+    /// looks, so a reader on many threads moves no line of the stop. A
+    /// deadline is seen once a look that reads the clock finds it passed
+    /// (RULES.md D3892).
+    ///
+    /// # Errors
+    ///
+    /// As `check`.
+    pub(crate) fn glance(&self) -> Result<()> {
+        self.looked(false)
     }
 
     /// The look of `check` and `check_now`, the clock read if `read_clock`.

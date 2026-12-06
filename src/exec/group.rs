@@ -26,7 +26,7 @@
 mod distribution;
 mod streamed;
 
-pub(super) use streamed::{streamed_distinct, streamed_grouping};
+pub(super) use streamed::{Adjacent, streamed_distinct, streamed_grouping};
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;

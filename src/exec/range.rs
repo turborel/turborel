@@ -1,17 +1,20 @@
 //! \[DESIGN\] Direct range reads (RULES.md D930). A kept plan that reads
-//! one range of an index, under filters, projections, a sort, OFFSET and
-//! FETCH FIRST or a grouping by no column, is run where it is kept, with
-//! no copy of it made and no operator built. Its statement's values are
-//! read where they are, its range is read direct (`range/scan.rs`), and
-//! each row is handed up through what the plan puts over the range, as
-//! the executor's operators would hand it. A filter judges the row, a
-//! projection makes its row of it, FETCH FIRST stops the read once it has
-//! its rows, and set functions fold it (`range/fold.rs`). A sort holds the
-//! rows read and sorts them as the executor sorts (`sort.rs`), and a
-//! grouping by a column holds them and groups them as it groups
-//! (`group.rs`). An inner join that probes a whole unique key for each
-//! row of the range pairs it with the row a point read finds
-//! (`join/indexed/direct.rs`).
+//! one range of an index, under filters, projections, a sort, DISTINCT,
+//! OFFSET and FETCH FIRST or a grouping by no column, is run where it is
+//! kept, with no copy of it made and no operator built. Its statement's
+//! values are read where they are, its range is read direct
+//! (`range/scan.rs`), and each row is handed up through what the plan
+//! puts over the range, as the executor's operators would hand it. A
+//! filter judges the row, a projection makes its row of it, FETCH FIRST
+//! stops the read once it has its rows, and set functions fold it
+//! (`range/fold.rs`). A sort holds the rows read and sorts them as the
+//! executor sorts (`sort.rs`), and a grouping by a column holds them and
+//! groups them as it groups (`group.rs`). DISTINCT of rows in the order of
+//! every column gives each row not alike the one before as it comes, and
+//! DISTINCT of others holds them and removes their duplicates as the
+//! executor does (RULES.md D3891). An inner join that probes a whole
+//! unique key for each row of the range pairs it with the row a point
+//! read finds (`join/indexed/direct.rs`).
 //!
 //! Each part does what its operator does, by the functions the operator
 //! evaluates with, so the rows, the errors and the reads recorded are the
@@ -29,7 +32,7 @@ use super::join::{DirectJoin, Given, Pairing};
 use super::limit::{Rule, count};
 use super::sort::Sorter;
 use super::work::Work;
-use super::{Db, Subqueries, broken, eval, eval_cond, group, sort};
+use super::{Db, Subqueries, broken, distinct, eval, eval_cond, group, sort};
 use crate::db::State;
 use crate::error::Result;
 use crate::logical::{AggCall, Cond, Expr, Limit, Most, SortKey, Truth};
@@ -120,6 +123,9 @@ enum Node {
     /// The counts, and whether its input can raise, so it is read to its end.
     Limit(Limit, bool, Box<Node>),
     Sort(Vec<SortKey>, Option<Most>, Box<Node>),
+    /// DISTINCT, and whether its rows come in the order of every column
+    /// (`Plan::Distinct`).
+    Distinct(bool, Box<Node>),
     Fold(Fold, Box<Node>),
     /// A grouping `Fold` does not fold, and whether its rows come in the
     /// order of its grouping columns (`Plan::Aggregate`).
@@ -201,6 +207,9 @@ impl Node {
         if let Plan::Sort { keys, input, most, .. } = plan {
             return under(input).map(|input| Node::Sort(keys.clone(), *most, input));
         }
+        if let Plan::Distinct { input, streamed, .. } = plan {
+            return under(input).map(|input| Node::Distinct(*streamed, input));
+        }
         if let Plan::Aggregate { groups, collations, aggs, seeds, input, streamed, .. } = plan {
             if let Some(fold) = Fold::of(plan) {
                 return under(input).map(|input| Node::Fold(fold, input));
@@ -246,7 +255,7 @@ impl Node {
                 };
                 projection.exprs.iter().map(given).collect()
             }
-            Node::Limit(..) | Node::Sort(..) | Node::Fold(..) | Node::Group(..) | Node::Join(..) => None,
+            Node::Limit(..) | Node::Sort(..) | Node::Distinct(..) | Node::Fold(..) | Node::Group(..) | Node::Join(..) => None,
         }
     }
 
@@ -264,6 +273,7 @@ impl Node {
             }
             Node::Limit(limit, drain, input) => limited((limit, *drain), input, (at, held), each),
             Node::Sort(keys, own, input) => sorted((keys, most.or(*own)), input, (at, held), each),
+            Node::Distinct(streamed, input) => distinct_rows((*streamed, input), (at, held), each),
             Node::Fold(fold, input) => {
                 let mut folding = fold.begun(at);
                 let ran = input.run(at, held, None, &mut |row| fold.feed(&mut folding, row, at).map(|()| true))?;
@@ -295,6 +305,29 @@ fn taken(input: &Node, (at, held): (&At<'_>, &mut scan::Held)) -> Result<Option<
         return Ok(None);
     }
     Ok((ran == Ran::Done).then_some(rows))
+}
+
+/// [X3.135-1986 §5.25 GR2, §5.11 GR7] The rows of `input`, DISTINCT,
+/// lent to `each`, duplicates found as the executor finds them. Rows in
+/// the order of every column are each compared with the one given before
+/// as they come, and none is held (`group::Adjacent`, RULES.md D3891).
+/// Others are read first and made DISTINCT as the executor makes them
+/// (`distinct.rs`), no more than `MOST_HELD` of them.
+fn distinct_rows((streamed, input): (bool, &Node), (at, held): (&At<'_>, &mut scan::Held), each: Each<'_>) -> Result<Ran> {
+    if streamed {
+        let mut adjacent = group::Adjacent::default();
+        return input.run(at, held, None, &mut |row| {
+            let fresh = adjacent.fresh(row);
+            if fresh { each(row) } else { Ok(true) }
+        });
+    }
+    let Some(rows) = taken(input, (at, held))? else { return Ok(Ran::Unread) };
+    for row in distinct::distinct_of(Box::new(rows.into_iter()), at.st, at.tx) {
+        if !each(&mut row?)? {
+            break;
+        }
+    }
+    Ok(Ran::Done)
 }
 
 /// [X3.135-1986 §5.22, §5.8] The groups of the rows of `input` and their
@@ -394,8 +427,12 @@ impl RangeRead {
         loop {
             node = match node {
                 Node::Scan(_) => return false,
-                Node::Sort(..) | Node::Fold(..) | Node::Group(..) => return true,
-                Node::Filter(_, input) | Node::Project(_, input) | Node::Limit(_, _, input) | Node::Join(_, input) => input,
+                Node::Sort(..) | Node::Fold(..) | Node::Group(..) | Node::Distinct(false, _) => return true,
+                Node::Filter(_, input)
+                | Node::Project(_, input)
+                | Node::Limit(_, _, input)
+                | Node::Join(_, input)
+                | Node::Distinct(true, input) => input,
             };
         }
     }

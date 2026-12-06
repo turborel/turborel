@@ -128,6 +128,63 @@ fn a_range_of_an_index_is_read_as_its_plan_reads() {
     assert_eq!(both(&a, queries[6], None).0, ["116"]);
 }
 
+/// The rows of `plan`, planned in `st`, through the executor, and read
+/// direct if it is a direct read, either all its rows or the first
+/// `limit`.
+fn both_of((st, plan): (Arc<State>, Plan), limit: Option<usize>) -> (Vec<String>, Option<Vec<String>>) {
+    let runner = Runner::new(&st, NO_TRANSACTION);
+    let at = At { st: &st, tx: NO_TRANSACTION, values: &[], subqueries: &runner };
+    let direct = RangeRead::of(&plan, &st).map(|range| shown(range.rows(&at, limit).map(|rows| rows.expect("read direct"))));
+    let rows = execute(plan, &st, NO_TRANSACTION).take(limit.unwrap_or(usize::MAX));
+    (shown(rows.collect::<Result<Vec<Row>>>()), direct)
+}
+
+/// `sql`'s plan, planned in the state it returns, under a DISTINCT that
+/// is `streamed` or not.
+fn distinct(s: &Session, sql: &str, streamed: bool) -> (Arc<State>, Plan) {
+    let (st, plan) = planned(s, sql);
+    (st, Plan::Distinct { input: Box::new(plan), est: 1.0_f64, streamed })
+}
+
+/// Verifies: [DESIGN] RULES.md D3891, D930 [X3.135-1986 §5.25 GR2,
+/// §5.11 GR7]. DISTINCT over one range of an index is a direct read, and
+/// gives the rows its plan gives through the executor, in their order.
+/// DISTINCT of rows in the order of every column, sorted below it,
+/// compares each row with the one before, of one column and of two,
+/// ascending and descending, nulls among them, every row alike, and under
+/// FETCH FIRST. DISTINCT of rows in no such order holds them, of a few
+/// rows, and of more than a direct read holds it reads nothing and leaves
+/// the plan to the executor from then on.
+#[test]
+fn distinct_over_a_range_is_read_as_its_plan_reads() {
+    let (_db, a) = filled();
+    let sorted = [
+        "SELECT S FROM T WHERE W = 1 AND D = 3 AND K BETWEEN 10 AND 109 ORDER BY S",
+        "SELECT N, S FROM T WHERE W = 2 AND D = 4 ORDER BY N DESC, S",
+        "SELECT W FROM T WHERE W = 1 AND D = 6",
+        "SELECT N FROM T WHERE W = 1 AND D = 6 AND K < 20 ORDER BY N",
+    ];
+    for sql in sorted {
+        for limit in [None, Some(3)] {
+            let (through, direct) = both_of(distinct(&a, sql, true), limit);
+            assert_eq!(direct.unwrap_or_else(|| panic!("{sql} is read direct")), through, "{sql} {limit:?}");
+        }
+    }
+    assert_eq!(both_of(distinct(&a, sorted[0], true), Some(3)).0, ["S0", "S1", "S10"]);
+    assert_eq!(both_of(distinct(&a, sorted[2], true), None).0, ["1"]);
+    let (through, direct) = both_of(distinct(&a, "SELECT N FROM T WHERE W = 1 AND D = 2 AND K <= 8", false), None);
+    assert_eq!((direct.expect("read direct"), through.len()), (through.clone(), 6));
+    let (st, plan) = distinct(&a, "SELECT N FROM T WHERE W = 1 AND D = 2", false);
+    let range = RangeRead::of(&plan, &st).expect("a direct read");
+    let runner = Runner::new(&st, NO_TRANSACTION);
+    let at = At { st: &st, tx: NO_TRANSACTION, values: &[], subqueries: &runner };
+    assert!(range.holds());
+    assert!(range.rows(&at, None).unwrap().is_none(), "more rows than it holds");
+    assert_eq!(range.run(&at, &mut |_| Ok(true)).unwrap(), super::Ran::Unread, "the executor's from then on");
+    let (alike_st, alike) = distinct(&a, sorted[2], true);
+    assert!(!RangeRead::of(&alike, &alike_st).unwrap().holds(), "streamed over a range in its order, it holds nothing");
+}
+
 /// Verifies: [DESIGN] RULES.md D930. A direct read asked for its first
 /// rows reads no row past them, as the executor pulls no more, so an
 /// exception a later row would raise is not raised. Asked for all, it
@@ -150,7 +207,7 @@ fn a_direct_read_raises_what_its_plan_raises_and_reads_no_further() {
 }
 
 /// Verifies: [DESIGN] RULES.md D930, D932. A plan that reads no index,
-/// removes duplicates, joins a table with no index or by part of a key,
+/// joins a table with no index or by part of a key,
 /// keeps a percentage or the peers of its last row, or whose condition or
 /// values read a subquery, is no direct read.
 #[test]
@@ -158,7 +215,6 @@ fn a_plan_of_another_shape_is_no_direct_read() {
     let (_db, a) = filled();
     let others = [
         "SELECT K FROM U WHERE K = 1",
-        "SELECT DISTINCT N FROM T WHERE W = 1 AND D = 3",
         "SELECT T.K, U.V FROM T, U WHERE W = 1 AND D = 3 AND T.K = U.K",
         "SELECT COUNT(*), SUM(P.Q) FROM T, P WHERE T.W = 1 AND T.D = 9 AND P.W = T.W AND P.K = T.K + 0",
         "SELECT K FROM T WHERE W = 1 AND D = 3 ORDER BY K FETCH FIRST 10 PERCENT ROWS ONLY",

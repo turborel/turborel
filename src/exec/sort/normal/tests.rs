@@ -295,6 +295,42 @@ fn radix_sorts_as_a_stable_sort() {
     }
 }
 
+/// A key's width in bytes, and which of its bytes vary.
+type Shaped = (usize, fn(usize) -> bool);
+
+/// Verifies: [DESIGN] (RULES.md D3890) keys of more than 16 bytes past
+/// those every key shares are put in the order a stable sort of the whole
+/// keys gives, though they are sorted by their first 16 bytes and a run
+/// alike in those by the rest alone. That holds of keys that differ early,
+/// of keys alike in their first 16 bytes that differ only after, and of
+/// keys alike whole, whose rows go in their places' order, or of
+/// truncated keys in the order `ties` gives them, here the places'
+/// reversed. It holds of fewer rows than radix sort takes and of more.
+#[test]
+fn long_keys_sort_by_their_first_bytes_then_the_rest() {
+    let mut g = Seeded(0x1234_5678_9ABC_DEF0_u64);
+    // The bytes of a key that vary, each below 3, the rest an `A`: the
+    // first alone and the last three, so most runs of equal first 16
+    // bytes are told apart only past them, or none, or every one.
+    let shapes: [Shaped; 4] = [(33, |at| at == 0 || at >= 30), (33, |_| true), (40, |at| at == 39), (24, |at| at == 2 || at == 23)];
+    for rows in [100_usize, 3000] {
+        for (width, varies) in shapes {
+            let byte = |at: usize, seeded: &mut Seeded| {
+                if varies(at.checked_rem(width).unwrap()) { u8::try_from(seeded.below(3)).unwrap() } else { 0x41 }
+            };
+            let keys: Vec<u8> = (0..rows.checked_mul(width).unwrap()).map(|at| byte(at, &mut g)).collect();
+            let of = |p: u32| keys.chunks_exact(width).nth(usize::try_from(p).unwrap()).unwrap();
+            let places = order((&keys, rows), width, false, |_, _| std::cmp::Ordering::Equal).unwrap();
+            let mut expected: Vec<u32> = (0_u32..).take(rows).collect();
+            expected.sort_by_key(|&p| of(p));
+            assert_eq!(places, expected, "{rows} keys of {width} bytes");
+            let tied = order((&keys, rows), width, true, |a, b| b.cmp(&a)).unwrap();
+            expected.sort_by(|&a, &b| of(a).cmp(of(b)).then(b.cmp(&a)));
+            assert_eq!(tied, expected, "{rows} keys of {width} bytes, truncated");
+        }
+    }
+}
+
 /// Verifies: [DESIGN] (RULES.md D1185) [ISO/IEC 9075-2:2023 §4.3.2,
 /// §10.10 GR1] under a key by octets, character strings sort as their
 /// octets order, a prefix the less, whatever the padded order makes of

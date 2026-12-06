@@ -1548,6 +1548,9 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3850 | The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at |
+| D3890 | A sort of keys longer than sixteen bytes orders their first sixteen as integers, and compares the rest of a key only among rows alike in those |
+| D3891 | DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come |
+| D3892 | Rows read one at a time read the clock for a deadline once every sixteen, and a record decoded in part writes its nulls in place |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
@@ -13208,7 +13211,8 @@ Keys of at most 8 bytes are sorted as integers beside their rows' places
 by a least significant digit radix sort of 8-bit digits, which skips a
 digit every key shares, as the high digits of short keys are (Kim et al.,
 "Sort vs. Hash Revisited", PVLDB 2009). Keys of at most 16 bytes are
-sorted likewise, and longer ones as byte strings. The bytes every key
+sorted likewise, and longer ones by their first 16 bytes the same way,
+the rest compared only among keys alike in those (D3890). The bytes every key
 shares first order nothing and are not read, so keys of strings of a
 long shared start are sorted by the bytes past it, as short keys if
 those are few.
@@ -20538,7 +20542,8 @@ costs more than reading them.
 
 So a kept plan may be a direct range read (`exec/range.rs`,
 `Kept::range`). It is one index scan under any of a filter, a
-projection, OFFSET and FETCH FIRST of a count, a sort and a grouping,
+projection, OFFSET and FETCH FIRST of a count, a sort, a grouping and
+DISTINCT (D3891),
 with expressions that read their row alone. A subquery, a routine
 invoked or a sequence generator leaves the plan to the executor, as do
 a percentage and WITH TIES. What the read needs of the plan is taken
@@ -46683,6 +46688,111 @@ newline later in the line found as an LF, a CR before an LF and a
 newline past ASCII, read by octets and by characters, and a class begun
 anywhere passing over a character it leaves out; and the searcher held
 to the first matchers over a corpus with such patterns added.
+
+#### D3890. A sort of keys longer than sixteen bytes orders their first sixteen as integers, and compares the rest of a key only among rows alike in those
+
+A sort's normal keys (D364) of at most sixteen bytes past those every
+key shares were sorted as integers beside their rows' places. A longer
+key, as a character string's of more than a few characters is, was sorted
+by comparing whole keys, each comparison reading two keys where they lie
+in the bytes made and calling a byte compare of their length. A sort of
+the hundred rows of a range by such a column spent most of its time in
+those comparisons.
+
+Now every key is ordered first by its first sixteen bytes past those
+shared, taken as an integer and held beside its row's place in the
+array sorted, by radix sort from as many rows as D364 radix sorts and by
+comparison below them (`settled`, `exec/sort/normal/order.rs`). Only a
+run of rows whose first bytes are alike is then sorted by the rest of
+their keys, stably, and rows of keys alike whole by the comparator, as
+before. Keys that differ early, as most do, are never read past their
+first bytes. This is the key-prefix sort of AlphaSort (Nyberg, Barclay,
+Cvetanovic, Gray and Lomet, "AlphaSort: A RISC Machine Sort", SIGMOD
+1994), which sorts a key's prefix with its pointer so a comparison
+touches no record, and the poor man's normalized key of Graefe's survey
+("Implementing Sorting in Database Systems", ACM Computing Surveys,
+2006). The order given is the one a stable sort of the whole keys gives,
+so what a sort returns is unchanged.
+
+Rejected. An eight-byte prefix makes the array smaller, but the strings
+of many keys begin alike for more than eight bytes past what all share,
+and sixteen bytes is the width radix sort already sorts. Sorting rows by
+comparing their values, with no normal keys, was the slower form D364
+replaced.
+
+#### D3891. DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come
+
+A kept plan of one range under DISTINCT was no direct read (D930), so its
+every execution built the executor's operators over a copy of the plan,
+made a new row for each entry the range gave, and pulled the rows through
+them. That is the plan of a query asking the distinct values of a column
+of a range in its order, whose sort the planner puts below a streamed
+DISTINCT (D550).
+
+Now a DISTINCT over a plan read direct is one too. Of rows in the order
+of every column, it keeps the normal bytes of the row it gave last and
+of the row read, those `exec/group.rs` keys a group by, and gives a row
+only when its bytes are not the last one's, swapping the two buffers as
+it does, so no key is allocated once both have grown
+(`group::Adjacent`, `exec/group/streamed.rs`, which the executor's
+streamed DISTINCT uses too). It holds no row, and a FETCH FIRST above it
+stops the read once it has its rows. A DISTINCT of rows in no such order
+holds them, as a grouping read direct does, no more than D930's bound,
+and removes their duplicates as the executor does (`distinct.rs`). A
+range of more is left to the executor from then on. The rows, their
+order and the duplicates found are the executor's.
+
+The order a sort gives is what lets the duplicates be found by comparing
+neighbors, the sort-based duplicate removal of Graefe's survey of query
+evaluation ("Query Evaluation Techniques for Large Databases", ACM
+Computing Surveys, 1993). Whether the order is there to use is the
+planner's choice of interesting orders (Selinger, Astrahan, Chamberlin,
+Lorie and Price, "Access Path Selection in a Relational Database
+Management System", SIGMOD 1979; Simmen, Shekita and Malkemus,
+"Fundamental Techniques for Order Optimization", SIGMOD 1996), already
+made as D550 and D1218 make it. An ORDER BY of the keys an index range
+is read in already needs no sort.
+
+#### D3892. Rows read one at a time read the clock for a deadline once every sixteen, and a record decoded in part writes its nulls in place
+
+A statement read a row at a time looks for a cancel (D44) before and
+after each row. Each look added one to a count on the statement's stop,
+a write to a line every reader of the statement shares, and read the
+clock for its deadline once in sixty-four looks, every thirty-two rows.
+Its rows, decoded in part, were each first filled with nulls cloned one
+by one. These were a share of every read of a few rows.
+
+Now each reader holds a `Looks` (`txn/stop/looks.rs`). Before and after
+each row it glances at the stop (`Stop::glance`), reading its flags and
+writing nothing, so a cancel is seen at the row it comes in, as before.
+It reads the clock at the first row of each window and once every
+`LOOK_EVERY` rows, sixteen, counting them itself. A batch has the clock
+read before the next. The executor's scans
+(`counted.rs`) and the direct range read (`exec/range/scan.rs`) look so.
+
+Sixteen follows from two inequalities. Let a glance cost g, a look of
+before cost g plus an atomic add a, and a reading of the clock cost c.
+Before, a row cost 2(g + a) + c/32 in looks, and now it costs 2g + c/16,
+no more so long as c is at most 64a. A reading of the clock through the
+system's fast path is a few loads and a multiply, no more than a few
+atomic adds, so it is well within that. And the deadline is passed by
+at most the time of the rows between two readings, sixteen now and
+thirty-two before, so however much a row costs, a wide one or one whose
+large objects are read, no deadline is seen later than it was. A row
+costs at least the two glances it is read between, so sixteen rows cost
+at least 32g, and the readings are never closer than that. The clock is
+what a row's cost is measured by, so no count of bytes would bound the
+lateness better. This is the polling of a flag at a bounded interval that
+interpreters use for their safepoints (Agesen, "GC Points in a Threaded
+Environment", Sun Labs TR 98-70, 1998), its interval set by the work done
+between polls, with the poll itself a plain read of a line no poller
+writes.
+
+A record decoded in part (`RecordFormat::decode_some`) fills its row
+with nulls written in place rather than cloned from one, the per-row
+work Graefe's survey asks the inner loop of an iterator to shed ("Query
+Evaluation Techniques for Large Databases", ACM Computing Surveys,
+1993).
 
 #### D3851. Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group
 

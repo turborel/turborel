@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of the read-only path, in the order they run.
-pub const READERS: [Mutation; 24] = [
+pub const READERS: [Mutation; 27] = [
     Mutation {
         name: "pass-collects-nothing",
         package: Package::Core,
@@ -248,5 +248,35 @@ pub const READERS: [Mutation; 24] = [
         replacement: "        let _ = (id, columns);",
         integration: &["isolation::constraints_are_checked_serializably_at_every_level_4_28"],
         unit: &[],
+    },
+    Mutation {
+        name: "looks-never-by-count",
+        package: Package::Core,
+        breaks: "a reader reads the clock only as its window changes, so a deadline passed within a window's rows is never seen",
+        file: "src/txn/stop/looks.rs",
+        original: "if self.left == 0 || window != self.seen {",
+        replacement: "if window != self.seen {",
+        integration: &[],
+        unit: &["txn::stop::looks::tests::a_reader_sees_a_cancel_at_once_and_a_deadline_within_its_rows"],
+    },
+    Mutation {
+        name: "looks-read-unlooked",
+        package: Package::Core,
+        breaks: "a row is not looked at once read, so a fetch of one row canceled as it reads succeeds",
+        file: "src/txn/stop/looks.rs",
+        original: "        stop.map_or(Ok(()), Stop::glance)",
+        replacement: "        let _ = stop;\n        Ok(())",
+        integration: &["cancel::a_fetch_cancelled_as_it_reads_fails"],
+        unit: &["txn::stop::looks::tests::a_reader_sees_a_cancel_at_once_and_a_deadline_within_its_rows"],
+    },
+    Mutation {
+        name: "stop-glance-blind",
+        package: Package::Core,
+        breaks: "a glance sees no cancel, so a row read is taken past one and a scan reads on to its next clock reading",
+        file: "src/txn/stop.rs",
+        original: "        self.looked(false)",
+        replacement: "        Ok(())",
+        integration: &["cancel::an_index_search_cancelled_as_it_reads_stops_reading"],
+        unit: &["txn::stop::looks::tests::a_reader_sees_a_cancel_at_once_and_a_deadline_within_its_rows"],
     },
 ];

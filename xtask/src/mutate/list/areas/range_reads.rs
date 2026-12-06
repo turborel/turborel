@@ -6,12 +6,14 @@
 //! range is left to the executor (D931); and a join by a whole unique key
 //! pairs no left row with a null key, and keeps only the pairs the rest of
 //! its condition is true of (D932); and the set functions of a query over
-//! a delta table are fed each row the change wrote (D933).
+//! a delta table are fed each row the change wrote (D933); and DISTINCT
+//! read direct gives each row not alike the one before once, keeps the
+//! last row's key to compare with, and holds a DISTINCT in no order (D3891).
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms of direct range reads whose removal must fail their tests.
-pub const RANGE_READS: [Mutation; 23] = [
+pub const RANGE_READS: [Mutation; 26] = [
     Mutation {
         name: "range-read-setting-ignored",
         package: Package::Core,
@@ -241,5 +243,35 @@ pub const RANGE_READS: [Mutation; 23] = [
         replacement: "        Some(0.0_f64)",
         integration: &[],
         unit: &["exec::range::tests::an_index_only_read_is_planned_alike_just_after_a_write"],
+    },
+    Mutation {
+        name: "range-read-distinct-keeps-duplicates",
+        package: Package::Core,
+        breaks: "DISTINCT read direct over rows in its order gives every row, duplicates too",
+        file: "src/exec/range.rs",
+        original: "            if fresh { each(row) } else { Ok(true) }",
+        replacement: "            if fresh || !fresh { each(row) } else { Ok(true) }",
+        integration: &[],
+        unit: &["exec::range::tests::distinct_over_a_range_is_read_as_its_plan_reads"],
+    },
+    Mutation {
+        name: "distinct-adjacent-unswapped",
+        package: Package::Core,
+        breaks: "streamed DISTINCT never keeps the key of the row it gave, so a row alike the one before is given again",
+        file: "src/exec/group/streamed.rs",
+        original: "            std::mem::swap(&mut self.before, &mut self.key);",
+        replacement: "            self.key.clear();",
+        integration: &[],
+        unit: &["exec::range::tests::distinct_over_a_range_is_read_as_its_plan_reads"],
+    },
+    Mutation {
+        name: "range-read-distinct-unheld",
+        package: Package::Core,
+        breaks: "a DISTINCT in no order read direct is said to give rows as it reads them, so a cursor of it is not read whole as it opens",
+        file: "src/exec/range.rs",
+        original: "Node::Group(..) | Node::Distinct(false, _) => return true,",
+        replacement: "Node::Group(..) => return true,\n                Node::Distinct(false, input) => input,",
+        integration: &[],
+        unit: &["exec::range::tests::distinct_over_a_range_is_read_as_its_plan_reads"],
     },
 ];

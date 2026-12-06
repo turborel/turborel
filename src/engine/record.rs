@@ -416,7 +416,7 @@ impl RecordFormat {
             }
             return Ok(row);
         };
-        let mut row = vec![Value::Null; self.types.len()];
+        let mut row: Row = std::iter::repeat_with(|| Value::Null).take(self.types.len()).collect();
         for &i in columns {
             // Named again, a column already decoded is not; a null one is
             // found null again at once.
