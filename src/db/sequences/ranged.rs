@@ -39,11 +39,14 @@ const FIRST_ASKED: u64 = 32;
 /// the log does, so as many may be skipped as a node stops.
 const MOST_ASKED: u64 = 1024;
 
+/// A generator by name and epoch.
+type Generator = (QualifiedName, u64);
+
 /// \[EXTENSION\] The values of generators of other ranges a node keeps,
 /// by name and epoch, and the size of the next block it asks of each.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    held: Mutex<HashMap<(QualifiedName, u64), (VecDeque<i128>, u64)>>,
+    held: Mutex<HashMap<Generator, (VecDeque<i128>, u64)>>,
 }
 
 impl Kept {

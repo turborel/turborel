@@ -34,19 +34,16 @@ impl State {
         let mut out = HeldRows::new(effects.space.clone());
         let mut changed: Vec<QualifiedName> = Vec::new();
         effects.done.visit(&mut |effect| {
-            let (table, id, columns) = match effect {
-                Effect::Inserted { table, id } => (table, Some(*id), None),
-                Effect::Updated { table, id, columns, old } => {
-                    self.referenced_checks(table, Some(columns), (old, Some(*id)), &mut out)?;
-                    self.entries_left(tx, (table, old, Some(columns)))?;
-                    (table, Some(*id), Some(columns.as_slice()))
-                }
-                Effect::Deleted { table, old, .. } => {
-                    self.referenced_checks(table, None, (old, None), &mut out)?;
-                    self.entries_left(tx, (table, old, None))?;
-                    (table, None, None)
-                }
+            let (table, id, columns, old) = match effect {
+                Effect::Inserted { table, id } => (table, Some(*id), None, None),
+                Effect::Updated { table, id, columns, old } => (table, Some(*id), Some(columns.as_slice()), Some(old)),
+                Effect::Deleted { table, old, .. } => (table, None, None, Some(old)),
             };
+            if let Some(old) = old {
+                self.referenced_checks(table, columns, (old, id), &mut out)?;
+                // [EXTENSION] The entries its old row left (RULES.md D3784).
+                self.entries_left(tx, (table, old, columns))?;
+            }
             if !changed.contains(table) {
                 changed.push(table.clone());
             }

@@ -29,6 +29,9 @@ use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
 use crate::value::Value;
 
+/// Which rows a search keeps.
+type Keep<'a> = &'a dyn Fn(&Row) -> bool;
+
 impl State {
     /// \[EXTENSION\] The rows of `table` other ranges hold whose `columns`
     /// equal `values`, every row of the table there if `columns` is empty,
@@ -79,7 +82,7 @@ impl State {
         &self,
         tx: &Txn,
         table: &QualifiedName,
-        (columns, values, keep): (&[usize], &[Value], &dyn Fn(&Row) -> bool),
+        (columns, values, keep): (&[usize], &[Value], Keep<'_>),
         each: Visit<'_>,
     ) -> Result<()> {
         for (id, row) in self.rows_elsewhere(tx, table, (columns, values))? {

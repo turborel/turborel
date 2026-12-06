@@ -65,11 +65,13 @@
 //! D3777). A next opens a link of its own too, and is answered with a
 //! rows message of one row, the values given, then done (RULES.md D3787).
 
+mod constrained;
 mod define;
 mod rows;
 #[cfg(test)]
 mod tests;
 
+pub use constrained::Matched;
 pub use define::Define;
 pub use rows::RowsOut;
 use rows::{put_rows, rows};
@@ -189,23 +191,6 @@ pub struct Scan {
     pub told: Vec<u8>,
 }
 
-/// \[EXTENSION\] The rows a constraint's check asks of a range: those of
-/// `table` among `keys` whose `columns` equal `values`, every row if it
-/// names no column. Its reads are checked at commit at every isolation
-/// level [ISO/IEC 9075:1992 §4.28], and need no privilege of the
-/// branch's user, as a check reads what its user may not (RULES.md D3785).
-#[derive(Debug, Clone)]
-pub struct Matched {
-    /// The table.
-    pub table: QualifiedName,
-    /// The keys it reads, all of which the range must hold.
-    pub keys: Interval,
-    /// The columns compared.
-    pub columns: Vec<usize>,
-    /// Their values, none null.
-    pub values: Row,
-}
-
 /// \[EXTENSION\] What the anchor range of a transaction over ranges
 /// answers of its decision (RULES.md D3777).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,25 +297,10 @@ impl Message {
                 put_ids(&mut out, ids);
             }
             Message::RollbackTo(id) => put_number(&mut out, ROLLBACK_TO, *id),
-            Message::Outcome(name, range) => {
-                out.put_u8(OUTCOME);
-                out.put_bytes(name);
-                out.put_u64(*range);
-            }
+            Message::Outcome(name, range) => put_outcome(&mut out, name, *range),
             Message::Decided(decision) => put_decision(&mut out, decision),
             defining @ (Message::Define(_) | Message::Defined(..)) => define::put(&mut out, defining),
-            Message::Match(m) => {
-                out.put_u8(MATCH);
-                put_table(&mut out, &m.table);
-                put_keys(&mut out, &m.keys);
-                put_ids(&mut out, &m.columns.iter().map(|&c| u64::try_from(c).unwrap_or(u64::MAX)).collect::<Vec<_>>());
-                put_row(&mut out, &m.values);
-            }
-            Message::Next(sequence, count) => {
-                out.put_u8(NEXT);
-                put_table(&mut out, sequence);
-                out.put_u64(*count);
-            }
+            asked @ (Message::Match(_) | Message::Next(..)) => constrained::put(&mut out, asked),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -389,19 +359,8 @@ impl Message {
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
             kind @ (DEFINE | DEFINED) => define::message(kind, &mut r)?,
-            MATCH => {
-                let (table, keys) = (table(&mut r)?, keys(&mut r)?);
-                let count = r.u32()?;
-                let columns = (0..count).map(|_| r.u64().map(|c| usize::try_from(c).unwrap_or(usize::MAX))).collect::<Result<_>>()?;
-                Message::Match(Matched { table, keys, columns, values: row(&mut r)? })
-            }
-            NEXT => Message::Next(table(&mut r)?, r.u64()?),
-            DECIDED => Message::Decided(match r.u8()? {
-                1 => Decision::Committed(r.u64()?),
-                2 => Decision::Aborted,
-                3 => Decision::Undecided,
-                other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
-            }),
+            kind @ (MATCH | NEXT) => constrained::message(kind, &mut r)?,
+            DECIDED => Message::Decided(decision(&mut r)?),
             FETCH => {
                 let table = table(&mut r)?;
                 let count = r.u32()?;
@@ -496,6 +455,23 @@ fn put_decision(out: &mut Vec<u8>, decision: &Decision) {
         Decision::Aborted => out.put_u8(2),
         Decision::Undecided => out.put_u8(3),
     }
+}
+
+/// The decision `put_decision` wrote, after its kind.
+fn decision(r: &mut Reader<'_>) -> Result<Decision> {
+    Ok(match r.u8()? {
+        1 => Decision::Committed(r.u64()?),
+        2 => Decision::Aborted,
+        3 => Decision::Undecided,
+        other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
+    })
+}
+
+/// Writes an outcome asked of the transaction `name` by range `range`.
+fn put_outcome(out: &mut Vec<u8>, name: &[u8], range: u64) {
+    out.put_u8(OUTCOME);
+    out.put_bytes(name);
+    out.put_u64(range);
 }
 
 /// Writes `ids`, savepoints' or rows', after their count.

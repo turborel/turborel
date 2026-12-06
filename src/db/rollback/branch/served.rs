@@ -201,10 +201,7 @@ fn answered(
         }
         Message::Mark => session.branch_mark(named).map(|()| Next::On),
         Message::Match(asked) => session.branch_match(&asked, link).map(|()| Next::On),
-        Message::Next(sequence, count) => {
-            let answer = session.db.sequence_block(&sequence, count);
-            send_block(link, answer).map(|()| Next::On)
-        }
+        Message::Next(sequence, count) => send_block(link, session.db.sequence_block(&sequence, count)).map(|()| Next::On),
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
         Message::RollbackTo(id) => {
             session.branch_rollback_to(id, saved)?;
