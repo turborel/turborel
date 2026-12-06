@@ -48846,9 +48846,14 @@ and written into no log. The program sets most of its settings once its
 server is made, after the ranges opened, and SIGHUP sets them again, so
 the node's watch gives each range the node's settings every tick, a
 value it holds already left, and one the node no longer sets put back
-to its default (`given`). A database setting the member TLS reads before
-a database opens is given as a default kept nowhere, so the range's
-links are secured as the node's own. Every other database setting given
+to its default (`given`). The settings the member TLS reads before a
+database opens are the node's (D4103), and a default the program gives
+one of the node's, as the files `tls init` wrote give the certificate
+and key (D4105), is given as a default kept nowhere, so the range's
+links are secured as the node's own. The unit test
+`a_range_takes_the_nodes_own_settings_of_how_it_serves`
+(`server/src/cluster/tests/ranged.rs`) gives a range the node's port as
+the node's and its key's default, and none of its database settings. Every other database setting given
 at start, by `--set` or the file, is the node's own database's, and
 never a range's. A range's settings are its own, held by its log as
 its writer sets them in SQL, so every node of the range agrees on them,
