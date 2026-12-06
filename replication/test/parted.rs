@@ -2,7 +2,8 @@
 //! no quorum answers falls silent, so a backup that still hears it joins
 //! the view change of a member that reaches a quorum, and a view forms
 //! within a few view timeouts. A primary a quorum answers is never
-//! deposed, and one member cut off alone moves nothing.
+//! deposed, and one member cut off alone moves nothing. A member left in a
+//! later view, its change never formed, rejoins the group (RULES.md D4184).
 
 use turborel_replication::{Input, Output, ReplicaEvent, ReplicaId, Role};
 use turborel_test_support::replication::Group;
@@ -133,4 +134,48 @@ fn a_primary_a_quorum_answers_is_not_deposed() {
     run_parted(&mut group, BOUND * VIEW_TIMEOUT, &[(1, 2)]);
     assert_eq!(committed(&group.node(ONE).outputs[from[0]..]), [1]);
     assert!(!changed(&group, &ids, &from), "no view changes");
+}
+
+/// Ticks every replica `times` times, delivering frames between ticks but
+/// those `lost` holds of, by sender and receiver.
+fn run_losing(group: &mut Group, times: u32, lost: impl Fn(u32, u32) -> bool) {
+    for _ in 0..times {
+        group.tick();
+        loop {
+            group.drop_frames(|f| lost(f.from.0, f.to.0));
+            if !group.deliver() {
+                break;
+            }
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D4184, D1620 [VRR §4.2]. A group of three
+/// whose primary is cut from both backups, and the second's frames to the
+/// third lost. Both time out and ask, the third's ask makes the second
+/// willing, and the second starts the change to view 1, whose
+/// STARTVIEWCHANGE reaches no one. The primary's link to the third is made
+/// again, so the third holds to view 0, and the second, its change timed
+/// out, asks for view 2. Healed, the primary, normal in view 0, gives its
+/// view up to the asker's, so the second rejoins the group and holds a
+/// record committed after. Regression test (R-TEST-7). The second asked
+/// forever, the primary unwilling and in a view earlier than its own.
+#[test]
+fn a_member_left_in_a_later_view_rejoins_the_group() {
+    let mut group = serving(3);
+    let primary_cut = |from: u32, to: u32| from.min(to) == 1;
+    run_losing(&mut group, VIEW_TIMEOUT + 1, |from, to| primary_cut(from, to) || (from, to) == (2, 3));
+    run_losing(&mut group, 2 * VIEW_TIMEOUT, |from, to| (from.min(to), from.max(to)) == (1, 2) || (from, to) == (2, 3));
+    run_losing(&mut group, BOUND * VIEW_TIMEOUT, |_, _| false);
+    let leading = [ONE, TWO, THREE].into_iter().find(|&id| {
+        let outputs = &group.node(id).outputs;
+        let last_role = outputs.iter().rev().find_map(|o| if let Output::Role(role) = o { Some(*role) } else { None });
+        matches!(last_role, Some(Role::Primary { .. }))
+    });
+    let primary = leading.expect("a member serves");
+    group.step(primary, Input::Append(record("b")));
+    run_losing(&mut group, 2 * VIEW_TIMEOUT, |_, _| false);
+    for id in [ONE, TWO, THREE] {
+        assert_eq!(group.node(id).journal.records(), &[record("b")], "replica {} holds the record", id.0);
+    }
 }

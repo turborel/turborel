@@ -1,9 +1,11 @@
 //! The mutations of a primary falling silent once no quorum answers it,
-//! and of the STARTVIEWCHANGEs a view change waits on (RULES.md R-TEST-9,
-//! D4182, D4183). A primary no quorum echoed for two view timeouts of its
+//! of the STARTVIEWCHANGEs a view change waits on, and of a primary giving
+//! its view up to a member in a later one (RULES.md R-TEST-9, D4182, D4183,
+//! D4184). A primary no quorum echoed for two view timeouts of its
 //! ticks taken in time sends no heartbeat and no PREPARE, a quorum's
 //! echo starting the count again, and a replica sends its DOVIEWCHANGE
-//! once f others started the view change.
+//! once f others started the view change. A primary asked for a view past
+//! the next starts the change to the asker's.
 
 use super::super::{Mutation, Package};
 
@@ -14,11 +16,15 @@ const REPLACED: &str = "parted::a_member_reaching_a_quorum_replaces_a_primary_th
 const ANSWERED: &str = "parted::a_primary_a_quorum_answers_is_not_deposed";
 /// The unit test of a primary falling silent at two view timeouts.
 const SILENT: &str = "vr::lease::tests::a_primary_no_quorum_answers_falls_silent_at_two_view_timeouts";
+/// The test of a member of three left in a later view, which must rejoin.
+const REJOINS: &str = "parted::a_member_left_in_a_later_view_rejoins_the_group";
+/// The unit test of a primary giving its view up to a member in a later one.
+const GIVES_WAY: &str = "vr::asking::tests::a_primary_gives_its_view_up_to_a_member_in_a_later_view";
 /// The unit test of late ticks and a quorum's echo keeping a primary beating.
 const BEATING: &str = "vr::lease::tests::late_ticks_and_a_quorums_echo_keep_a_primary_beating";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SILENT_PRIMARY: [Mutation; 6] = [
+pub const SILENT_PRIMARY: [Mutation; 7] = [
     Mutation {
         name: "primary-never-silent",
         package: Package::Replication,
@@ -78,5 +84,15 @@ pub const SILENT_PRIMARY: [Mutation; 6] = [
         replacement: "self.lead.unanswered.1 >= self.options.view_timeout_ticks",
         integration: &[],
         unit: &[SILENT],
+    },
+    Mutation {
+        name: "primary-never-gives-way-to-a-later-asker",
+        package: Package::Replication,
+        breaks: "a member left in a later view asks forever, the primary of the earlier view never giving its view up",
+        file: "replication/src/vr/asking.rs",
+        original: "if later > self.view && self.status == Status::Normal && self.is_primary() {",
+        replacement: "if later > self.view && self.status == Status::Normal && !self.is_primary() {",
+        integration: &[REJOINS],
+        unit: &[GIVES_WAY],
     },
 ];

@@ -1599,6 +1599,7 @@ as the core of its verification approach (§8).
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
 | D4182 | A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE |
 | D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
+| D4184 | A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48530,6 +48531,43 @@ starts a view change only once a quorum is willing, so the lower count
 brings no change of views a quorum did not ask for. The simulator's
 sweeps of D4182 bound the views a group of four goes through for each
 cut of its links, standing or flapping.
+
+#### D4184. A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins
+
+A member may be left in a view later than the group's. It asked, a
+quorum was willing, and it started the change (D1620), but its
+STARTVIEWCHANGE reached no one before the others heard their primary
+again, or it crashed and was made again in the view it wrote first
+(D57). The others hold to the earlier view. Once its change times out it
+asks for the view after its own at each heartbeat, and the primary, a
+quorum following it, answers that it is not willing and normal in an
+earlier view, which tells the asker nothing it can act on, as [VRR §4.2]
+never lets a replica go back to an earlier view. So it asked forever,
+and took no record again. The simulator's sweeps of links cut in part
+and of mixed builds found it.
+
+Ongaro's thesis, section 9.6, has the same case once a server's term ran
+ahead. A server that heard a leader takes part in no election, so the
+leader is told of the later term by the server's answers and steps
+down, and the cluster elects again in the later term. Turborel does the
+same within the asking of D1620. A replica asks only for the view after
+its own, so an ASKCHANGE for a view past the one after the answerer's
+comes from a member in a later view. A primary normal in an earlier view
+gives its view up to the asker's then, as it does on that view's
+STARTVIEWCHANGE, and its backups join a change their own primary starts
+(D1417). The view forms with the asker in it (`vr/asking.rs`).
+
+Nothing is promised or taken that a view change does not already
+promise and take, so safety stands. The primary stops serving first, as
+on any view change it starts. A member cut off alone still moves
+nothing, as it never reaches a later view without a quorum willing, and
+an ask for the next view moves no primary. A member of a build without
+asked view changes (D1682) climbs by its own timer and is rejoined as
+before, its STARTVIEWCHANGE reaching the primary once its links are made.
+The tests are a member of three left in a later view in a group stepped
+by hand (`replication/test/parted.rs`), a unit test of the giving way
+(`vr/asking/tests.rs`), and the sweeps of mixed builds and of links cut
+at random over wide seed ranges.
 
 
 ## 2. Project layout

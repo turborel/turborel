@@ -444,7 +444,10 @@ some member reaches a majority chooses a primary within a few view
 timeouts, even when the links are cut in part and no side holds a
 majority whole. The old primary serves nothing meanwhile, and
 follows the new primary as a backup replica once its links are made
-again.
+again. A node left asking for a later view than the group's, as one
+restarted during a view change that never formed, is heard by the
+primary once its links are made, and the group moves to its view, so it
+rejoins.
 
 A backup replica applies the log a little after the primary commits, so
 a client that wrote on the primary and reads on a backup replica may not see its

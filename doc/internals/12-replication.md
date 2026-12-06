@@ -645,6 +645,18 @@ that each reach f others. The new primary still takes a view only from
 a quorum's DOVIEWCHANGEs, which is what carries every committed record
 into it.
 
+A member may be left in a view later than the group's, its change never
+formed, as when its STARTVIEWCHANGE reached no one before the others
+heard their primary again, or when it was made again in the view it
+wrote first. It then asks for the view after its own, which no member of
+the earlier view is willing to give. As a replica asks only for the view
+after its own, an ask for a view past the next comes from a member in a
+later view, and a primary normal in an earlier view gives its view up to
+the asker's on it, as it does on that view's STARTVIEWCHANGE, much as a
+leader learns of a later term from a server's answer in Ongaro's thesis
+(D4184). Its backups join the change their primary starts, and the
+member rejoins.
+
 A link between two members is a connection one makes and the other
 takes, and each end hears the other's heartbeats (D1621). Each end
 drops a link it has heard nothing on for a few of its own ticks,
