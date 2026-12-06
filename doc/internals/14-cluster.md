@@ -625,7 +625,8 @@ default, and makes the `--owner` owner once the range's node writes.
 A watch thread brings the ranges to the setting each tick (D4124,
 `cluster/ranged/watch.rs`), one reconciling at a time under a lock. A
 range named and not taken is made, checked against the node's own
-certificate (D4126), opened and served. One no longer named is let go.
+certificate (D4126), opened and served. One held and not named is let
+go.
 One whose database the server dropped, as its node stopped once fenced
 or dropped, is reaped and kept out while it is named, since claiming it
 back would fence the writer that took it (D4123). The serving is the
