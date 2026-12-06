@@ -576,6 +576,6 @@ impl State {
 /// \[EXTENSION\] The span tag of the base table `name` made now in
 /// `catalog`, drawn by `jobs`' ranger, 0 if none is registered (RULES.md
 /// D3771).
-pub(in crate::db) fn catalog_span(catalog: &dyn crate::catalog::Catalog, jobs: &crate::threads::Jobs, name: &QualifiedName) -> u64 {
+pub(in crate::db) fn catalog_span(catalog: &dyn Catalog, jobs: &crate::threads::Jobs, name: &QualifiedName) -> u64 {
     jobs.ranging().draw(name, catalog.tables().iter().map(|d| d.span)).unwrap_or(0)
 }

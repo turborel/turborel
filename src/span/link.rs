@@ -101,10 +101,14 @@ impl Ranging {
         let own = self.get()?.own();
         let anchor = (own < 1_u64 << (u64::BITS - COUNTER_BITS)).then(|| own << COUNTER_BITS)?;
         let floor = held.filter(|t| t >> COUNTER_BITS == own).fold(anchor, u64::max);
-        let next = |last: u64| last.max(floor).saturating_add(1);
-        // The closure always gives a value, so the update never fails.
-        let last = self.drawn.fetch_update(Ordering::AcqRel, Ordering::Acquire, |last| Some(next(last))).unwrap_or_else(|last| last);
-        Some(next(last))
+        let mut last = self.drawn.load(Ordering::Acquire);
+        loop {
+            let next = last.max(floor).saturating_add(1);
+            match self.drawn.compare_exchange_weak(last, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Some(next),
+                Err(now) => last = now,
+            }
+        }
     }
 
     /// \[EXTENSION\] Gives the tables `tags` names the tags their

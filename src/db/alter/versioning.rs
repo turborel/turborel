@@ -49,6 +49,7 @@ impl State {
             c.default = None;
             c.domain = None;
         }
+        let span = if base.span == 0 { 0 } else { catalog_span(&*catalog, &self.jobs, &name) };
         let desc = TableDesc {
             name,
             columns,
@@ -59,7 +60,7 @@ impl State {
             generation,
             engine: base.engine.clone(),
             options: base.options.clone(),
-            span: if base.span == 0 { 0 } else { catalog_span(&*catalog, &self.jobs, &name) },
+            span,
         };
         if catalog.schema_exists(DEFINITION_SCHEMA) {
             catalog.add_table(desc.clone());
