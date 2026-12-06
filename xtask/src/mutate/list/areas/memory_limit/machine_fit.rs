@@ -78,7 +78,7 @@ pub const MACHINE_FIT: [Mutation; 20] = [
         package: Package::Core,
         breaks: "the work area's default under a limit is a sixteenth of the budget, at most 256 MiB (RULES.md D3701)",
         file: LIMIT,
-        original: "    let work = part(WORK_PART).min(crate::spill::DEFAULT_WORK_MEMORY);\n",
+        original: "    let work = work_share(budget).min(crate::spill::DEFAULT_WORK_MEMORY);\n",
         replacement: "    let work = crate::spill::DEFAULT_WORK_MEMORY;\n",
         integration: &[FOLLOWED],
         unit: &[SIZED],
