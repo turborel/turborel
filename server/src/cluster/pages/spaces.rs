@@ -58,7 +58,7 @@ mod tests {
     /// objects of its oldest parents.
     #[test]
     fn a_copys_parents_are_followed_to_the_first() {
-        let chain: Vec<PathBuf> = (1..=100).map(|n| PathBuf::from(format!("/turborel/range{n}"))).collect();
+        let chain: Vec<PathBuf> = (1_u32..=100).map(|n| PathBuf::from(format!("/turborel/range{n}"))).collect();
         let parent_of = parents(&chain);
         let spaces = followed(&chain[0], |at| Ok(parent_of.get(at).cloned())).unwrap();
         assert_eq!(spaces.len(), 100);
@@ -66,6 +66,6 @@ mod tests {
         let mut looped = parent_of.clone();
         looped.insert(chain[99].clone(), chain[3].clone());
         let e = followed(&chain[0], |at| Ok(looped.get(at).cloned())).unwrap_err();
-        assert_eq!(e.sqlcode(), -910, "{}", e.msg);
+        assert_eq!(e.sqlcode(), -910_i32, "{}", e.msg);
     }
 }

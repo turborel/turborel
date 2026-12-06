@@ -74,7 +74,7 @@ fn a_frame_past_the_bound_is_dropped_and_the_first_drop_told() {
 fn a_small_frame_counts_what_holding_it_costs() {
     let queue = Queue::new(Arc::default());
     let bound = 3 * (1 + HELD);
-    for _ in 0..3 {
+    for _ in 0_u8..3 {
         assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Waiting);
     }
     assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Dropped { told: Some(1) });

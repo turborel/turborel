@@ -55,7 +55,7 @@ fn the_link_bytes_set_bound_each_link_and_the_inbox() {
     .unwrap();
     transport.bound_links(&db);
     assert_eq!(transport.sends.bound(), 1000);
-    for _ in 0..3 {
+    for _ in 0_u8..3 {
         inbox.push(ReplicaId(2), commit(600));
     }
     assert_eq!(inbox.bytes(), 1800, "within two members' 1000 bytes each");
@@ -69,9 +69,9 @@ fn the_link_bytes_set_bound_each_link_and_the_inbox() {
 #[test]
 fn the_link_bytes_are_refused_out_of_their_range() {
     let db = configured(&[]);
-    for wrong in [-1_i128, (1 << 30) + 1] {
+    for wrong in [-1_i128, (1_i128 << 30) + 1] {
         let refused = db.set_setting(LINK_BYTES, &Value::Exact(Decimal::new(wrong, 0))).unwrap_err();
-        assert_eq!(refused.sqlcode(), -910, "{refused}");
+        assert_eq!(refused.sqlcode(), -910_i32, "{refused}");
     }
     assert_eq!(settings::count(&db, LINK_BYTES), 0);
 }
