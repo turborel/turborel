@@ -222,7 +222,9 @@ fn a_null_bound_finds_no_null_key() {
     s.run("CREATE TABLE NEXT_KEY (ID INTEGER NOT NULL PRIMARY KEY, NEXT_K INTEGER)").unwrap();
     s.run("INSERT INTO NEXT_KEY VALUES (1, NULL), (2, 7)").unwrap();
     s.run("CREATE TABLE HELD (K INTEGER, V INTEGER)").unwrap();
+    s.commit().unwrap();
     s.run("CREATE INDEX HELD_K ON HELD (K)").unwrap();
+    s.commit().unwrap();
     s.run(
         "INSERT INTO HELD WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2000) \
          SELECT CASE WHEN MOD(I, 2) = 0 THEN CAST(NULL AS INTEGER) ELSE I END, I FROM N",
