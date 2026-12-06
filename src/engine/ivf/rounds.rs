@@ -156,7 +156,7 @@ impl Ivf {
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
         let (wanted, again) = self.kept(k, state.codec.is_some(), gauge);
         drop(scorer);
-        let probes = inner.probes(probes, &state);
+        let probes = inner.probes(probes, lists);
         let read = tallies.len();
         if let Some(lists) = stop_at(tallies, (probes, wanted), lists) {
             return Ok(Widened::Stop { lists, wanted, kept: if again { k } else { wanted } });

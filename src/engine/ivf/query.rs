@@ -17,7 +17,6 @@ use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
-use super::calibrate::measured;
 use super::write::floats_of;
 use super::{Inner, Ivf, Shape, lists};
 use crate::disk::pager::PageId;
@@ -25,14 +24,14 @@ use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] (RULES.md D3930) The accuracy an automatic NPROBE meets, the
-/// default TARGET_ACCURACY. An index of no NPROBE and no accuracy probes
-/// the least lists it measured to find nine in ten of the true nearest
-/// rows as it trained (`calibrate.rs`), and every list if it measured
-/// none, as a search of an accuracy does (`index/vector/ask.rs`). A share
-/// of the lists fixed ahead meets an accuracy on some data and misses it
-/// on other (RULES.md D1580).
-pub(crate) const AUTO_ACCURACY: u8 = crate::index::vector::DEFAULT_ACCURACY;
+/// \[DESIGN\] (RULES.md D3930) An automatic NPROBE scans one list in
+/// eight. The probes an index measures as it trains (`calibrate.rs`) are
+/// those that find the ten nearest rows, and a range search probes the
+/// same count for rows a radius holds, which may be many more and lie in
+/// more lists, so the table answers for no range. The share stays, a
+/// choice no measurement of the index makes, and a search asking an
+/// accuracy probes what was measured.
+pub(crate) const AUTO_PROBE_SHARE: usize = 8;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;
 
@@ -93,13 +92,11 @@ impl Inner {
         }
     }
 
-    /// The lists a search of `shape` scans. It is the search's own count,
-    /// else the index's, else the least it measured to meet
-    /// `AUTO_ACCURACY`, else every list, and at least one and at most all.
-    pub(super) fn probes(&self, asked: Option<usize>, shape: &Shape) -> usize {
-        let lists = shape.heads.len();
+    /// The lists a search scans. It is the search's own count, else the
+    /// index's, else one in eight, and at least one and at most all.
+    pub(super) fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
         let set = asked.unwrap_or_else(|| self.tuning.probes.load(Relaxed));
-        let probes = if set == 0 { measured(&shape.probes, AUTO_ACCURACY).unwrap_or(lists) } else { set };
+        let probes = if set == 0 { lists.div_ceil(AUTO_PROBE_SHARE) } else { set };
         probes.clamp(1, lists.max(1))
     }
 
@@ -173,7 +170,7 @@ impl Ivf {
         // The shape is taken under the lock, and its lists read after
         // (R-ERR-4), so the filter, codec and metric run with no lock held.
         let state = self.snapshot()?;
-        let probes = inner.probes(probes, &state);
+        let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let mut heap = std::mem::take(&mut b.heap);
@@ -236,7 +233,7 @@ impl Ivf {
         inner.metric.check(q, inner.dims)?;
         let Search { probes, mut filter, exact, .. } = search;
         let state = self.snapshot()?;
-        let probes = inner.probes(probes, &state);
+        let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let order = std::mem::take(&mut b.order);

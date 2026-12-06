@@ -1546,7 +1546,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
-| D3930 | An IVF index of no NPROBE probes the lists it measured for the default accuracy, not a share of its lists |
+| D3930 | An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured |
 | D3931 | A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds |
 | D3932 | A filtered DiskANN search doubles its list for as many rounds as reach every node |
 | D3933 | DiskANN's row map tries two hashes for one row's vectors |
@@ -6425,9 +6425,8 @@ the directory's records, then syncs.
 
 - IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
   (16) [vector implementation standard §10.4].
-- IVF.PROBES 0 scans the fewest lists the index measured to meet the
-  default TARGET_ACCURACY, every list if it measured none (D3930,
-  `engine/ivf/query.rs`).
+- IVF.PROBES 0 scans one list in `AUTO_PROBE_SHARE` (8)
+  (D3930, `engine/ivf/query.rs`).
 - IVF takes DOT, since it is not a graph, and no property of a metric is
   checked for it.
 
@@ -46549,21 +46548,41 @@ DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
 
-#### D3930. An IVF index of no NPROBE probes the lists it measured for the default accuracy, not a share of its lists
+#### D3930. An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured
 
 An IVF index whose NPROBE is 0 and that is searched with no accuracy of
-its own or the query's scanned one list in eight. A share of the lists
-fixed ahead meets an accuracy on some data and misses it on other, as
-D1580 found when it made the index measure the probes each accuracy
-needs as it trains. The fallback now takes that same table at the
-default TARGET_ACCURACY (`AUTO_ACCURACY` in `engine/ivf/query.rs`,
-`DEFAULT_ACCURACY` in `index/vector/options.rs`), and every list where
-the index measured none, as a search of an accuracy does
-(`index/vector/ask.rs`). So no IVF search probes by a guessed share. A
-unit test builds and trains an index of no NPROBE and checks that a
-search asking no probes scans the measured count, that its own count
-comes first, and that a shape of no table scans every list
-(`engine/ivf/tests/calibrated.rs`).
+its own or the query's scans one list in eight (`AUTO_PROBE_SHARE` in
+`engine/ivf/query.rs`). A share of the lists fixed ahead meets an
+accuracy on some data and misses it on other, as D1580 found when it
+made the index measure, as it trains, the probes each accuracy needs to
+find the ten nearest rows. So the fallback was made the count measured
+for the default TARGET_ACCURACY, and the tests of the index then
+checked it against brute force.
+
+It held for a search of the nearest rows. It did not hold for a range
+search, which probes the same count for every row its radius holds. A
+radius about a point of a cluster holds many more rows than ten, spread
+over more of the cluster's lists, so the count that finds nine in ten of
+the ten nearest found fewer than nine in ten of the rows within the
+radius. The table measures the ten nearest and no range, as the radius
+and the rows it holds are the query's, not the index's. So the share
+stays the fallback, and a search asking an accuracy probes what was
+measured for it.
+
+The same test showed a second fault, which is fixed. The table is
+measured on lists of live entries alone, as training writes them, and a
+deleted entry stays in its list until maintenance writes the lists anew
+past a fifth of them dead (R10.10). With three rows in ten deleted, the
+count measured for an accuracy then found fewer than nine in ten of the
+live nearest rows. A list gives `live` live entries of every
+`live + dead` it holds, so a search reads as many live entries as were
+measured by probing that many times more lists, rounded up
+(`calibrate::thinned`), and at most every list. A unit test deletes
+three rows in ten and checks the count is the measured one so scaled,
+that a search of it finds nine in ten of the live nearest rows, and
+that once maintenance writes the lists anew the count is the one
+measured again (`engine/ivf/tests/calibrated.rs`). The mutation that
+drops the deleted entries from the count fails it.
 
 #### D3931. A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds
 

@@ -18,8 +18,8 @@ use crate::engine::spread::Alone;
 use crate::error::Code;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-/// The configuration of the tests' indexes, with sqrt(N) lists and the
-/// probes measured to meet the default accuracy.
+/// The configuration of the tests' indexes, with sqrt(N) lists and
+/// probes of one list in eight.
 fn config(dims: usize) -> Config {
     Config { dims, lists: 0, probes: 0, sample_per_list: 256, seed: 42, rerank: true }
 }
@@ -66,9 +66,8 @@ fn ivf_untrained_is_exact() {
 }
 
 /// Verifies: [EXTENSION] NEIGHBOR PARTITIONS (§10.4). Once it holds enough
-/// rows, maintenance trains sqrt(N) lists by seeded k-means. Probing the
-/// lists it measured for the default accuracy finds at least 90% of the
-/// 10 true nearest (RULES.md D3930). A query's own
+/// rows, maintenance trains sqrt(N) lists by seeded k-means. Probing one
+/// list in eight finds at least 90% of the 10 true nearest. A query's own
 /// NEIGHBOR PARTITION PROBES (§9.2) trades recall, and every list is exact.
 #[test]
 fn ivf_recall_at_10_once_trained() {
