@@ -131,6 +131,9 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     assert_eq!(rows_at(written, Offer::default(), SHOWN)[0], "SERVER.SHUTDOWN_TIMEOUT_MS,3000,DATABASE", "the writer's own database");
     let password = cluster.nodes.scratch.path("x.password");
     std::fs::write(&password, "x's\n").unwrap();
+    // A password file others may read is refused.
+    #[cfg(unix)]
+    std::fs::set_permissions(&password, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     let ports = turborel_test_support::ports::ports(2);
     let (plain, standby) = (ports[0], ports[1]);
     let (file, pid) = follower(&mut cluster, ("follower", plain), (&[], &[]));
