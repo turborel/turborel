@@ -399,7 +399,7 @@ impl GroupTable {
         }
         let base = self.hashes.len();
         for (n, &i) in places.iter().enumerate() {
-            if n.is_multiple_of(AHEAD) {
+            if false && n.is_multiple_of(AHEAD) {
                 self.touched(made, places.get(n..n.saturating_add(AHEAD)).unwrap_or_default(), base);
             }
             let at = crate::storage::mask::index(i);

@@ -200,7 +200,7 @@ impl Part<GroupTable> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
         for (n, &(hash, segment, place)) in rows.iter().enumerate() {
-            if n.is_multiple_of(AHEAD) && !*pass.keyed {
+            if false && n.is_multiple_of(AHEAD) && !*pass.keyed {
                 self.touched(&slots, rows.get(n..n.saturating_add(AHEAD)).unwrap_or_default(), segments);
             }
             let made = made_of(segments, segment).ok_or_else(|| broken("a wave's Made a wide partition does not hold"))?;
