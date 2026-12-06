@@ -103,6 +103,7 @@ mod tests {
                     committed,
                     epoch,
                     leader: leader.clone(),
+                    link: String::new(),
                     nonce,
                     floor: Lsn(0),
                 });
