@@ -204,7 +204,7 @@ fn distance_functions_keep_their_specific_names() {
     let weighted = "CREATE VECTOR DISTANCE FUNCTION S.WEIGHTED (X VECTOR, Y VECTOR) RETURNS FLOAT64 DETERMINISTIC \
                     PROPERTIES (SYMMETRIC, NON_NEGATIVE) VALID FORMATS (FLOAT32) LANGUAGE SQL \
                     AS 'VECTOR_NORM(VECTOR_SUBTRACT(X, Y), ''NORM1'') * 2'";
-    let named = weighted.replace("S.WEIGHTED", "S.NAMED").replace("LANGUAGE SQL", "SPECIFIC NAMED_ONE LANGUAGE SQL");
+    let named = weighted.replace("S.WEIGHTED", "S.NAMED").replace("RETURNS FLOAT64", "RETURNS FLOAT64 SPECIFIC NAMED_ONE");
     run(&db, &[weighted, &named, "COMMIT"]);
     let copy = copied(&db, &BASE, "");
     let names = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES \

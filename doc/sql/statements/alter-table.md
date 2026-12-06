@@ -109,6 +109,14 @@ Its NOT NULL constraint stays. Of a generated column, DROP EXPRESSION
 makes it a column that takes values of its own, keeping those it holds.
 No row changes.
 
+*(extension)* RESTART alone also restarts the generator of a column
+whose values the system draws that is no identity column. That is a
+typed table's self-referencing column the system generates, restarted
+in the maximal supertable for its whole family, which shares the
+generator, and a node's `$NODE_ID` or an edge's `$EDGE_ID`. A
+database's script sets each where it stood
+([Database Scripts](../27-scripts.md)).
+
 ADD SCOPE gives a column of a reference type a scope, a typed table of
 its referenced type, so that `->` and DEREF find the rows its values
 identify. DROP SCOPE removes it. With RESTRICT it is refused while a

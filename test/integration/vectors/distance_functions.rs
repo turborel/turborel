@@ -137,14 +137,14 @@ fn a_view_naming_a_distance_function_depends_on_it() {
 fn a_distance_function_may_name_its_specific_name() {
     let (_db, a) = table("V VECTOR(2), W VECTOR(2)");
     a.run("INSERT INTO T VALUES ('[1, 2]', '[4, 0]')").unwrap();
-    a.run(&WEIGHTED.replace("LANGUAGE SQL", "SPECIFIC WEIGHTED_ONE LANGUAGE SQL")).unwrap();
+    a.run(&WEIGHTED.replace("RETURNS FLOAT64", "RETURNS FLOAT64 SPECIFIC WEIGHTED_ONE")).unwrap();
     assert_eq!(
         got(&a, "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_NAME = 'WEIGHTED'"),
         ["A,WEIGHTED_ONE"]
     );
     assert!(near(number(&a, "SELECT VECTOR_DISTANCE(V, W, WEIGHTED) FROM T"), 10.0));
     let other = |specific: &str| {
-        let sql = WEIGHTED.replace("A.WEIGHTED", "A.OTHER").replace("LANGUAGE SQL", &format!("SPECIFIC {specific} LANGUAGE SQL"));
+        let sql = WEIGHTED.replace("A.WEIGHTED", "A.OTHER").replace("RETURNS FLOAT64", &format!("RETURNS FLOAT64 SPECIFIC {specific}"));
         a.run(&sql).map_err(|e| e.sqlcode()).err()
     };
     assert_eq!(other("B.ELSEWHERE"), Some(-103));

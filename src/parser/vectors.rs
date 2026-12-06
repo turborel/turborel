@@ -11,7 +11,6 @@
 //!     [ DETERMINISTIC ]
 //!     [ PROPERTIES ( <distance property> [ { , <distance property> }... ] ) ]
 //!     [ VALID FORMATS ( <format> [ { , <format> }... ] ) ]
-//!     [ SPECIFIC <specific name> ]
 //!     LANGUAGE SQL
 //!     AS <character string literal>
 //! <distance property> ::= SYMMETRIC | NON_NEGATIVE | TRIANGLE_INEQUALITY
@@ -30,15 +29,12 @@
 //!
 //! The literal is the body's `<value expression>`, its routine body
 //! `RETURN` of it. The function is a null-call function that reads no
-//! SQL data. Only LANGUAGE SQL is built in. Its `<specific name>`, if
-//! written, is that of an SQL-invoked routine [ISO/IEC 9075-2:2023 §11.60
-//! SR9t, SR9u], and one is made for it if not [SR9q], so a script may name
-//! it in a copy (RULES.md D4175).
+//! SQL data. Only LANGUAGE SQL is built in.
 
 use super::Parser;
 use super::routines::{FUNCTION, RETURN, RoutineScope, SPECIFIC};
 use crate::ast::{
-    DataAccess, Literal, ParameterType, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineKind, RoutineType, TableName, TypeName,
+    DataAccess, Literal, ParameterType, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineKind, RoutineType, TypeName,
     ValueExpression, ValueSpecification,
 };
 use crate::catalog::DistanceDesc;
@@ -139,8 +135,11 @@ impl Parser {
         } else {
             self.type_name()?
         };
+        // [EXTENSION] Its specific name, as a routine's, so a script makes
+        // it again under the name it had (RULES.md D4175).
+        let specific = if self.accept_word(SPECIFIC) { Some(self.table_name()?) } else { None };
         let deterministic = self.accept_word(DETERMINISTIC);
-        let (declared, specific) = self.distance_declared()?;
+        let declared = self.distance_declared()?;
         let scope = RoutineScope {
             kind: RoutineKind::Function,
             name: name.ident.clone(),
@@ -170,9 +169,8 @@ impl Parser {
     }
 
     /// What a distance function declares after DETERMINISTIC. That is its
-    /// properties, its formats, its language and its body, and its
-    /// specific name if written.
-    fn distance_declared(&mut self) -> Result<(DistanceDesc, Option<TableName>)> {
+    /// properties, its formats, its language and its body.
+    fn distance_declared(&mut self) -> Result<DistanceDesc> {
         let mut declared =
             DistanceDesc { symmetric: false, non_negative: false, triangle: false, formats: Vec::new(), expression: String::new() };
         if self.accept_word(PROPERTIES) {
@@ -182,11 +180,10 @@ impl Parser {
             self.expect_word(FORMATS)?;
             self.distance_formats(&mut declared)?;
         }
-        let specific = if self.accept_word(SPECIFIC) { Some(self.table_name()?) } else { None };
         self.distance_language()?;
         self.expect_kw(kw::AS)?;
         declared.expression = self.character_string_literal("body of a distance function")?;
-        Ok((declared, specific))
+        Ok(declared)
     }
 
     /// `( <distance property> [, ...] )`, each once.
