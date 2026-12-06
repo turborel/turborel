@@ -1031,7 +1031,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	223fdb5ed07c4b09	
+14-cluster	chapter	-	dcc9c318a02255e4	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1097,7 +1097,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3881	603cba3a5739f789	
 14-cluster	decision	D3920	2307de2480c1d6c2	
 14-cluster	decision	D3922	be5852bb49764619	
-14-cluster	decision	D4070		
+14-cluster	decision	D4070	2fdf1585e53b6be0	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
