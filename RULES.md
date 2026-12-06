@@ -42119,7 +42119,9 @@ from a scan of a spanning table that reaches other ranges, and sorts,
 and plans a nearest read of one as a scan and a sort. Such a scan in an
 order is read by rows. A count or a minimum the storage answers from
 its summaries is answered so only of a table whose keys the node's own
-range holds; else the rows are read. `src/exec/reach.rs`,
+range holds; else the rows are read. EXPLAIN names each read that may
+reach other ranges and how it reaches them. `src/exec/reach.rs`,
+`src/db/explain/ranged.rs`,
 `src/exec/spanned.rs`, `src/span/pieces.rs`, `src/span/got.rs`,
 `src/exec/join/indexed/spanned.rs`, `src/exec/batch/spanned.rs`,
 `src/exec/table/runtime/shipped.rs`, `src/exec/parallel/spanned.rs`.
