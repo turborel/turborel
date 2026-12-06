@@ -299,7 +299,7 @@ pub(super) struct Frozen {
     pub(super) tallies: Arc<tallies::GroupTallies>,
     /// \[DESIGN\] (RULES.md D3859) Its store's conditions' cache
     /// (`TableFiles::conditions`), none for a table made apart from one.
-    conditions: Option<Arc<ConditionCache>>,
+    pub(super) conditions: Option<Arc<ConditionCache>>,
 }
 
 /// What `Frozen::freezing_from` holds while no freeze is under way.
@@ -335,11 +335,6 @@ impl Frozen {
     /// (RULES.md D3859).
     pub(super) fn cached(self, conditions: &Arc<ConditionCache>) -> Frozen {
         Frozen { conditions: Some(Arc::clone(conditions)), ..self }
-    }
-
-    /// Its store's conditions' cache, if it is on (RULES.md D3859).
-    pub(super) fn conditions(&self) -> Option<&Arc<ConditionCache>> {
-        self.conditions.as_ref().filter(|c| c.is_on())
     }
 
     /// Notes a frozen row given an entry of the tree, changed or deleted.
