@@ -1481,6 +1481,7 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3860 | A transaction's stop and its end for row waiters are held in one registry, and its stop is let go as it ends |
 
 ### The project
 
@@ -44921,6 +44922,30 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3860. A transaction's stop and its end for row waiters are held in one registry, and its stop is let go as it ends
+
+Each transaction entered two registries of the database as it began,
+each a map in shards by its id under a lock of its own. One held what
+cancels its statements (`Stops`), for a plan's scans, a memory limit's
+grace (D2962) and a group member's snapshot to find by the id. The other
+held its end, which the waiters for its rows queue on (D442, D3714). A
+statement run alone in its transaction so took two locks and two hashes
+of its id as the transaction began, and two more as it ended, the stop
+let go only as the transaction's object was dropped.
+
+Now one registry holds both (`Ends`, `txn/row_waits.rs`). A transaction
+began enters it once, with its stop and no end made, and its session's
+activity tells it open. As it ends (`Txn::release`) it leaves it once,
+its waiters going on and its activity telling it ended. So what cancels
+its statements is found by its id while it is open, and no longer once
+it has ended, rather than until its last holder lets its object go. Each
+of the registry's users asks of an open transaction, and none ran a
+statement of one that had ended. The shards are those of the ends, each
+alone on its cache lines (D782). A unit test ends a transaction still
+held and sees its stop no longer found and its session's activity name
+no transaction, while another still open is found
+(`txn/stop.rs`).
 
 ## 2. Project layout
 

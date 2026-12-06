@@ -66,7 +66,6 @@ impl Txn {
         if self.forget_held() {
             lock_builtin(&self.origin.shared.firsts).remove(&self.id);
         }
-        self.origin.shared.stops.remove(self.id);
         self.origin.shared.clock.dropped(self.id);
     }
 

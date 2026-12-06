@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use self::claims::{Claim, Claims};
-use super::{LockWait, TxId, Txn};
+use super::{LockWait, Stop, TxId, Txn};
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Map;
@@ -237,9 +237,13 @@ fn move_line(
     }
 }
 
-/// The ends of open transactions, by id, in shards, each alone on its
-/// cache lines. So a transaction's shard shares no line with another's
-/// (RULES.md D782). A transaction's end is made only when a waiter first
+/// The open transactions, by id, in shards, each alone on its cache
+/// lines. So a transaction's shard shares no line with another's (RULES.md
+/// D782). Each is held with what cancels its statements, for a plan's
+/// scans and a memory limit's grace to find (`txn/stop.rs`), and its end,
+/// which the waiters for its rows queue on. One registry holds both, so a
+/// transaction's begin and its end each take one lock of one shard
+/// (RULES.md D3860). A transaction's end is made only when a waiter first
 /// looks for it, as most transactions end with no waiter, and one made
 /// then is the end made at its begin would have been, unused till then
 /// (RULES.md D3714).
@@ -250,9 +254,16 @@ pub(super) struct Ends {
     claims: Arc<Claims>,
 }
 
-/// The ends of the open transactions of one shard, each made once looked
-/// for.
-type EndMap = Xxh3Map<TxId, Option<Arc<Ending>>>;
+/// An open transaction as the registry holds it.
+struct Open {
+    /// What cancels its statements.
+    stop: Arc<Stop>,
+    /// Its end, made once looked for.
+    end: Option<Arc<Ending>>,
+}
+
+/// The open transactions of one shard.
+type EndMap = Xxh3Map<TxId, Open>;
 
 /// One shard of the ends of open transactions.
 type EndShard = Alone<Mutex<EndMap>>;
@@ -268,19 +279,36 @@ impl Ends {
         usize::try_from(tx % SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
     }
 
-    /// `tx` began, so it is open for its waiters, its end not made yet.
-    pub(super) fn begin(&self, tx: TxId) {
+    /// `tx` began, its statements canceled by `stop`, so it is open for
+    /// its waiters, its end not made yet. Its session's activity tells it
+    /// open.
+    pub(super) fn begin(&self, tx: TxId, stop: Arc<Stop>) {
+        stop.activity().began_transaction(tx);
         if let Some(shard) = self.shard(tx) {
-            lock_builtin(shard).insert(tx, None);
+            lock_builtin(shard).insert(tx, Open { stop, end: None });
         }
     }
 
-    /// `tx` ended, so its waiters go on, in turn.
+    /// `tx` ended, so its waiters go on, in turn, and its session's activity
+    /// tells it ended.
     pub(super) fn end(&self, tx: TxId) {
-        let ending = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx)).flatten();
-        if let Some(ending) = ending {
-            ending.end();
+        let open = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));
+        if let Some(Open { stop, end }) = open {
+            stop.activity().ended_transaction(tx);
+            if let Some(ending) = end {
+                ending.end();
+            }
         }
+    }
+
+    /// What cancels the statements of `tx`, if it is open.
+    pub(super) fn stop_of(&self, tx: TxId) -> Option<Arc<Stop>> {
+        self.shard(tx).and_then(|shard| lock_builtin(shard).get(&tx).map(|open| Arc::clone(&open.stop)))
+    }
+
+    /// The transactions open now, in no order.
+    pub(super) fn open(&self) -> Vec<TxId> {
+        self.shards.iter().flat_map(|shard| lock_builtin(&shard.0).keys().copied().collect::<Vec<_>>()).collect()
     }
 
     /// Whether `tx` is open, its end made or not.
@@ -293,7 +321,7 @@ impl Ends {
     fn of(&self, tx: TxId) -> Option<Arc<Ending>> {
         let shard = self.shard(tx)?;
         let mut ends = lock_builtin(shard);
-        ends.get_mut(&tx).map(|end| Arc::clone(end.get_or_insert_with(Arc::default)))
+        ends.get_mut(&tx).map(|open| Arc::clone(open.end.get_or_insert_with(Arc::default)))
     }
 }
 

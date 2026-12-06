@@ -8,7 +8,7 @@
 //!   is made once for a prepared statement and once for each text run
 //!   directly (`Activity::text_of`).
 //! * Its open transaction and when it began, set as the transaction
-//!   begins and ends (`Stops::insert`, `Stops::remove`).
+//!   begins and ends (`Ends::begin`, `Ends::end`, RULES.md D3860).
 //! * What it waits on. That is a lock and the transaction holding it, set
 //!   as a wait begins and cleared as it ends (`txn/locks.rs`,
 //!   `txn/row_waits.rs`), or the log's sync (`txn/logging.rs`).

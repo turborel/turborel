@@ -38,8 +38,7 @@ use std::time::Instant;
 use super::TxId;
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError, Warnings};
-use crate::hash::xxhash::Xxh3Map;
-use crate::sync::{Alone, lock_builtin};
+use crate::sync::lock_builtin;
 
 pub use activity::{
     Activity, BUCKETS, CPU_EVERY, Counted, Now, SessionCounts, Spent, Tallied, Tallies, Tally, Waiting, bucket_of, bucket_upper,
@@ -349,60 +348,6 @@ impl Drop for Window<'_> {
     }
 }
 
-/// \[DESIGN\] The shards a database's map of open transactions' flags is
-/// split in, by transaction id, so that transactions beginning and ending
-/// on many threads at once seldom take the same lock.
-const STOP_SHARDS: u64 = 32;
-
-/// One shard of `Stops`.
-type StopShard = Alone<Mutex<Xxh3Map<TxId, Arc<Stop>>>>;
-
-/// \[DESIGN\] What cancels the statements of each open transaction, for a
-/// plan's scans to look at. It is kept in `STOP_SHARDS` shards by
-/// transaction id, each alone on its cache lines (RULES.md D782).
-pub(crate) struct Stops {
-    shards: Box<[StopShard]>,
-}
-
-impl Default for Stops {
-    fn default() -> Self {
-        Stops { shards: (0..STOP_SHARDS).map(|_| Alone(Mutex::default())).collect() }
-    }
-}
-
-impl Stops {
-    /// The shard of `tx`, if there is one.
-    fn shard(&self, tx: TxId) -> Option<&Mutex<Xxh3Map<TxId, Arc<Stop>>>> {
-        usize::try_from(tx % STOP_SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
-    }
-
-    /// Notes `stop` as what cancels `tx`'s statements.
-    pub(crate) fn insert(&self, tx: TxId, stop: Arc<Stop>) {
-        stop.activity.began_transaction(tx);
-        if let Some(shard) = self.shard(tx) {
-            lock_builtin(shard).insert(tx, stop);
-        }
-    }
-
-    /// What cancels the statements of `tx`, if it is open.
-    pub(crate) fn of(&self, tx: TxId) -> Option<Arc<Stop>> {
-        self.shard(tx).and_then(|shard| lock_builtin(shard).get(&tx).cloned())
-    }
-
-    /// The transactions open now, in no order.
-    pub(crate) fn open(&self) -> Vec<TxId> {
-        self.shards.iter().flat_map(|shard| lock_builtin(&shard.0).keys().copied().collect::<Vec<_>>()).collect()
-    }
-
-    /// Forgets `tx`'s, as it ends.
-    pub(crate) fn remove(&self, tx: TxId) {
-        let removed = self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));
-        if let Some(stop) = removed {
-            stop.activity.ended_transaction(tx);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -446,5 +391,25 @@ mod tests {
         assert_eq!(rows.next().map(|r| r.err().map(|e| e.code)), Some(Some(Code::Cancelled)));
         assert_eq!(rows.next().map(|r| r.err().map(|e| e.code)), Some(Some(Code::Cancelled)), "cut short, never ended");
         assert_eq!(checked((1_i32..=3_i32).map(Ok::<i32, SqlError>), None).count(), 3);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3860. A transaction's stop is found by its
+    /// id while it is open and no longer once it has ended, though its object
+    /// is still held, and its session's activity names it only while it is
+    /// open. Another still open is found.
+    #[test]
+    fn a_transactions_stop_is_let_go_as_it_ends() {
+        let shared = Arc::new(crate::txn::Transactions::default());
+        let origin = Arc::new(crate::txn::Origin::new(&shared, None, crate::txn::UndoSpace::default()));
+        let stop = Arc::new(Stop::default());
+        let begin = |stop| origin.begin((crate::txn::LockWait::NoWait, crate::txn::Reading::Serializable, stop));
+        let (ended, open) = (begin(Arc::clone(&stop)), begin(Arc::default()));
+        assert!(shared.stop_of(ended.id).is_some_and(|found| Arc::ptr_eq(&found, &stop)), "its own stop, while open");
+        assert_eq!(stop.activity().now().transaction.map(|(tx, _)| tx), Some(ended.id));
+        ended.release();
+        assert!(shared.stop_of(ended.id).is_none(), "ended, though still held");
+        assert_eq!(stop.activity().now().transaction, None, "its activity names none");
+        assert!(shared.stop_of(open.id).is_some(), "the other still open");
+        assert_eq!(shared.open(), [open.id]);
     }
 }
