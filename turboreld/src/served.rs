@@ -220,7 +220,7 @@ impl Opener for Opening {
         let owner = self.owner.clone();
         users::once_serving(
             db,
-            node,
+            users::Writing::of_replica(node),
             &self.runtime,
             ("the settings of its configuration file", move |primary| {
                 late.iter().try_for_each(|g| g.set(primary))?;
