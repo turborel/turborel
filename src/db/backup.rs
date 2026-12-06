@@ -43,7 +43,7 @@ pub use self::history::HeldBytes;
 pub(crate) use self::history::{held_bytes, history_entries};
 pub(in crate::db) use self::journaled::end_journal;
 pub use self::points::Rescanned;
-pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
+pub use self::restore::{KeptRecords, RestoreOptions, RestoreReport, STAGING};
 pub use self::seed::{SeedJournal, SeedOptions, SeedReport};
 pub(in crate::db) use self::statements::unix_micros_of;
 pub use self::take::{BackupOptions, BackupReport};

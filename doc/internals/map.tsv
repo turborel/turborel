@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
-01-system	tree	server/src	bb59c9d7939a368e	
+01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
 01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
 02-invariants	chapter	-	104b9e28b9bb2e34	
@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
-04-execution	tree	src/threads	fb4d30e4cf0681ce	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells; the pool and its morsels stand as told
+04-execution	tree	src/threads	cf4dbab197382109	src/threads gains the clocks that sum a database's thread CPU and a seam a host is told by around a commit wait for the log sync, which chapters 10 and 11 tell; the executor chapter names neither
 05-catalog	chapter	-	dafd89c2ba8a0d2e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -459,7 +459,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	4367cec4a0647b70	
+08-log	chapter	-	97683683564cd20b	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -523,6 +523,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
+08-log	decision	D3830	455d1a9a81dbd2c3	
+08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -693,15 +695,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	fb4d30e4cf0681ce	
-11-server	chapter	-	b1a03125eea788c2	
+10-runtime	tree	src/threads	cf4dbab197382109	
+11-server	chapter	-	5b732a0e8474bfb5	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
 11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
-11-server	decision	D1427	412af56a27f44a5e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+11-server	decision	D1427	ed29674c4f48e354	
 11-server	decision	D1453	3564adb90d6b00a6	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
@@ -759,6 +761,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
+11-server	decision	D3610	dece7d068135ee39	
+11-server	decision	D3611	fe5bce247b69f6a6	
+11-server	decision	D3619	be2c301259a71853	
+11-server	decision	D3830	455d1a9a81dbd2c3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
@@ -778,9 +784,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	b64ef4d2dae26c02	
-11-server	tree	server/src	bb59c9d7939a368e	
-11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5571018c5a9af590	
+11-server	tree	server/src	945204e2529a9c1b	
+11-server	tree	server/src/native	0a22c7b215cc4c4d	
+12-replication	chapter	-	09bb09ac9901f8ac	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -896,6 +902,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3511	8fc51614194b34c2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3560	05c1b2c35c791943	
+12-replication	decision	D3601	baf797fc7bb2681b	
 12-replication	decision	D3620	91a5b04b2a08f422	
 12-replication	decision	D3621	d208dff5978bd92a	
 12-replication	decision	D3622	0186888b96e7534d	
@@ -925,7 +932,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
+12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -992,7 +999,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	e26c28ecc7f01e55	
+14-cluster	chapter	-	4222597e6219b469	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1010,10 +1017,42 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
+14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
+14-cluster	decision	D3600	c52e3f636ab9e508	
+14-cluster	decision	D3601	baf797fc7bb2681b	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3602	c4adc7ee02d529d3	
+14-cluster	decision	D3603	110bc8d3a5a77c99	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3604	71962578683c674b	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3605	5d41da6741e99988	
+14-cluster	decision	D3606	feb4b73ed65f73ce	
+14-cluster	decision	D3607	41a501279b2730d3	
+14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
+14-cluster	decision	D3609	ff3d9ff2cf06e874	
+14-cluster	decision	D3610	dece7d068135ee39	
+14-cluster	decision	D3611	fe5bce247b69f6a6	
+14-cluster	decision	D3612	5a4e58c9f279f94b	
+14-cluster	decision	D3613	50811d3574746e61	
+14-cluster	decision	D3614	82a2e184e7156b86	
+14-cluster	decision	D3615	f8010bc9bbc959b6	
+14-cluster	decision	D3616	bfa76dfdc56bba4e	
+14-cluster	decision	D3617	205a5c654c6bb6a7	
+14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
+14-cluster	decision	D3670	ef0c86a734489694	
+14-cluster	decision	D3740	7ff7cccd2685c7f5	
+14-cluster	decision	D3741	a10060903c98db19	
+14-cluster	decision	D3742	3023b794c3864290	
+14-cluster	decision	D3743	f1b5d615c3a12d28	
+14-cluster	decision	D3744	444e59e5019859ae	
+14-cluster	decision	D3745	98476ad45368e99e	
+14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
+14-cluster	decision	D3761	540aec8ed1b246e9	
+14-cluster	decision	D3762	01f142136132867f	
+14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	42a9b65c6100431f	
+14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	dff176bb37f8459d	
+14-cluster	tree	server/src/cluster	602de1264bd2d46e	

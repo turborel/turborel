@@ -59,9 +59,13 @@ pub const DATABASE: &str = "database";
 /// See `HOST`. \[EXTENSION\] The role the session sets as it signs in, as
 /// SET ROLE of it would, or none (RULES.md D2605).
 pub const ROLE: &str = "role";
+/// See `HOST`. \[EXTENSION\] The range of a cluster the session is of, a
+/// whole number from 1, so a node that does not write it sends the
+/// connection on to the node that does (RULES.md D3610).
+pub const RANGE: &str = "range";
 
 /// Every setting's name.
-pub const KEYS: [&str; 22] = [
+pub const KEYS: [&str; 23] = [
     HOST,
     PORT,
     USER,
@@ -84,10 +88,11 @@ pub const KEYS: [&str; 22] = [
     TLS_KEY_EXCHANGE,
     DATABASE,
     ROLE,
+    RANGE,
 ];
 
 /// The environment's variables, each the setting it gives.
-pub const ENVIRONMENT: [(&str, &str); 13] = [
+pub const ENVIRONMENT: [(&str, &str); 14] = [
     ("TURBOREL_HOST", HOST),
     ("TURBOREL_PORT", PORT),
     ("TURBOREL_USER", USER),
@@ -103,6 +108,7 @@ pub const ENVIRONMENT: [(&str, &str); 13] = [
     ("TURBOREL_PASSFILE", PASSFILE),
     ("TURBOREL_DATABASE", DATABASE),
     ("TURBOREL_ROLE", ROLE),
+    ("TURBOREL_RANGE", RANGE),
 ];
 
 /// A layer of connection settings, each by its name.

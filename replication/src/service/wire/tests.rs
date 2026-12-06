@@ -19,6 +19,10 @@ fn requests() -> Vec<Request> {
         Request::Get { group: 10, name: "-m/0000000000000001".into(), offset: 64, most: 4096 },
         Request::List { group: 11, prefix: "-k/".into() },
         Request::Size { group: 12, name: "-c/1/0.1".into() },
+        Request::CreateAt { group: 13, base: Lsn(1 << 40) },
+        Request::Drop { group: 14 },
+        Request::Follow { group: 15, holder: 77, address: "f1:7450".into() },
+        Request::Followers { group: 16, nonce: 99 },
     ]
 }
 
@@ -36,6 +40,7 @@ fn answers() -> Vec<Answer> {
         Answer::Bytes(vec![1, 2, 3]),
         Answer::Names(vec!["a".into(), "b".into()]),
         Answer::Size(1 << 40),
+        Answer::Heard(250),
         Answer::Refused(Refusal::NotPrimary(Some(2))),
         Answer::Refused(Refusal::NotPrimary(None)),
         Answer::Refused(Refusal::Fenced(11)),
@@ -47,10 +52,12 @@ fn answers() -> Vec<Answer> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102, D3590. Every request and answer
-/// is read back as it was written, its group kept, and each kind's first
-/// byte is one the registry names. Among the refusals is that of a group
-/// a node's certificate does not bind.
+/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3740,
+/// D3741, D3742. Every request and answer is read back as it was written,
+/// its group kept, a creation at a base, a drop, a follower's FOLLOW, a
+/// writer's FOLLOWERS and the answer HEARD among them, and each kind's first byte is
+/// one the registry names. Among the refusals is that of a group a node's
+/// certificate does not bind.
 #[test]
 fn every_message_is_read_back_as_written() {
     for request in requests() {
@@ -64,6 +71,9 @@ fn every_message_is_read_back_as_written() {
         assert_eq!(Answer::decode(&frame).unwrap(), answer);
     }
     assert_eq!(Request::Append { group: 4, epoch: 1, nonce: 2, records: Vec::new() }.group(), 4);
+    assert_eq!(Request::CreateAt { group: 13, base: Lsn(9) }.group(), 13);
+    assert_eq!(Request::Drop { group: 14 }.group(), 14);
+    assert_eq!(Request::Followers { group: 16, nonce: 1 }.group(), 16);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102. A message cut short at any byte,

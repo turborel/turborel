@@ -108,14 +108,15 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  STORAGE.CHECKSUM                                             | CREATION
  STORAGE.PAGE_BYTES                                           | CREATION
  CLUSTER.ADDRESS                                              | START
+ CLUSTER.CERTIFICATES                                         | START
  CLUSTER.KEEP_SECONDS                                         | START
  CLUSTER.LISTEN                                               | START
  CLUSTER.LOG_NODES                                            | START
  CLUSTER.LOG_WAIT_MS                                          | START
  CLUSTER.NODE                                                 | START
  CLUSTER.PAGE_NODES                                           | START
- CLUSTER.RANGES                                               | START
  CLUSTER.ROLE                                                 | START
+ CLUSTER.STANDBY                                              | START
  CLUSTER.STORE                                                | START
  PLUGINS.HOST                                                 | START
  REPLICATION.LISTEN                                           | START

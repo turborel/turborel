@@ -88,7 +88,7 @@ const RANGES: &str = "SELECT RANGE_ID, WRITER_ADDRESS, PAGE_NODE, STATE FROM INF
 /// The members of each range's group a log node shows.
 const GROUPS: &str = "SELECT RANGE_ID, MEMBER FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER BY RANGE_ID, MEMBER";
 
-/// Verifies: [EXTENSION] RULES.md D3551, D3552, D3553. Each kind of node
+/// Verifies: [EXTENSION] RULES.md D3551, D3552, D3553, D3745. Each kind of node
 /// shows the cluster as it knows it. The compute node of range 1 shows
 /// the three log nodes and its page node, each holding its range, and
 /// itself, and its range serving at its own address under its claim, read
@@ -96,7 +96,9 @@ const GROUPS: &str = "SELECT RANGE_ID, MEMBER FROM INFORMATION_SCHEMA.CLUSTER_LO
 /// primary, that answer's view, the checkpoint it opened from and the log
 /// committed past its claim. The page node shows the log nodes and itself,
 /// each holding both its ranges, and both ranges serving, kept by it,
-/// replayed and checkpointed. A log node shows the three log nodes, linked
+/// replayed and checkpointed, with no log primary or view. Regression
+/// test (R-TEST-7): a page node showed the log node that last answered it
+/// as primary, which its manual says it does not know. A log node shows the three log nodes, linked
 /// to each, holding both ranges, range 1 serving its writer and range 2,
 /// which no writer claimed, waiting, and each range's group of three
 /// members, a primary of each among them. Only a log node has
@@ -150,6 +152,8 @@ fn page_node_shows(cluster: &Started) {
     assert_eq!(read(page_db, "OWNER", RANGES).unwrap(), [format!("1,NULL,{listen},SERVING"), format!("2,NULL,{listen},SERVING")]);
     let kept = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE CHECKPOINT_POSITION IS NOT NULL AND LOG_POSITION IS NOT NULL";
     assert!(eventually(|| read(page_db, "OWNER", kept).is_ok_and(|r| r == ["2"])), "{:?}", read(page_db, "OWNER", kept));
+    let primary = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE LOG_PRIMARY IS NULL AND LOG_VIEW_NUMBER IS NULL";
+    assert_eq!(read(page_db, "OWNER", primary).unwrap(), ["2"], "a page node shows no log primary or view");
 }
 
 /// What log node 1 shows, as the test above says.

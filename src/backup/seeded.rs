@@ -1,6 +1,7 @@
 //! \[EXTENSION\] The log a restored database is opened with (RULES.md
 //! D164). It is a seed's records, then a file log of its own whose first
-//! segment is numbered past them (`seed.rs`).
+//! segment is numbered past them (`seed.rs`), or a log given in its place
+//! whose positions follow them (RULES.md D3600).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -103,6 +104,9 @@ pub struct SeededLogs {
     seed: Mutex<Option<Arc<Seed>>>,
     first: u64,
     files: FileLogs,
+    /// The log after the seed's records, if one is given in place of a new
+    /// file log (`onto`).
+    own: Option<Arc<dyn Log>>,
 }
 
 impl SeededLogs {
@@ -110,7 +114,15 @@ impl SeededLogs {
     /// log of `options`.
     pub fn new(seed: Arc<Seed>, last: Lsn, options: FileLogOptions) -> SeededLogs {
         let first = (last.0 >> OFFSET_BITS).saturating_add(1);
-        SeededLogs { seed: Mutex::new(Some(seed)), first, files: FileLogs { options } }
+        SeededLogs { seed: Mutex::new(Some(seed)), first, files: FileLogs { options }, own: None }
+    }
+
+    /// \[EXTENSION\] The log of `seed`'s records, then `own`, whose every
+    /// position is past them, in place of a new file log, as a restore
+    /// whose records are kept in memory opens (RULES.md D3600).
+    pub fn onto(seed: Arc<Seed>, own: Arc<dyn Log>) -> SeededLogs {
+        let files = FileLogs { options: FileLogOptions::default() };
+        SeededLogs { seed: Mutex::new(Some(seed)), first: 0, files, own: Some(own) }
     }
 }
 
@@ -126,6 +138,10 @@ impl LogStorage for SeededLogs {
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
         let Some(seed) = lock(&self.seed)?.take() else { return self.files.open(place) };
+        if let Some(own) = &self.own {
+            let start = own.end();
+            return Ok(Some(OpenedLog { log: Arc::new(SeededLog::new(seed, Arc::clone(own), start)), cut: 0 }));
+        }
         let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..crate::db::owned(&self.files.options, place) };
         let log = FileLog::create_at(Arc::clone(place.fs), &log_dir(place), (Arc::clone(&place.formats.hash), options), self.first)?;
         let start = log.end();

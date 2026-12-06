@@ -71,11 +71,18 @@ fn joined(fs: &Arc<dyn FileSystem>) -> Joined {
 /// The member of group 1, alone, kept in `fs`, new if `new`, turned until
 /// it serves.
 fn member(fs: &Arc<dyn FileSystem>, new: bool) -> LogMember {
+    member_at(fs, new, Lsn(0))
+}
+
+/// The member of group 1 as `member` makes it, a new group's log beginning
+/// after `base`.
+fn member_at(fs: &Arc<dyn FileSystem>, new: bool, base: Lsn) -> LogMember {
     let files = MemberFiles {
         fs: Arc::clone(fs),
         dir: PathBuf::from("/log/g1"),
         members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
         new,
+        base,
         retain_bytes: 0,
     };
     let member = LogMember::open(1, &files, joined(fs)).unwrap();
@@ -170,6 +177,37 @@ fn a_member_keeps_its_claim_and_floor() {
     assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later.0)));
 }
 
+/// Verifies: [EXTENSION] RULES.md D3601. A group made new at a base begins
+/// its log after it: the first claim takes the position after the base,
+/// and the writer's records the positions after that, read back there. A
+/// read from before the base is refused, as those records were let go.
+/// Opened again from its files, the member begins there still, and a
+/// later claim takes the position after the last record.
+#[test]
+fn a_group_made_at_a_base_begins_its_log_after_it() {
+    let base = Lsn(1 << 40);
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let member = member_at(&fs, true, base);
+    assert_eq!(member.relay().state().through, base);
+    let (view, epoch) = claimed(&member);
+    assert_eq!(epoch, base.0 + 1, "the claim is the first record");
+    let appended = member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: vec![b"one".to_vec()] }, false);
+    assert_eq!(appended, Answer::Appended { view, positions: vec![Lsn(base.0 + 2)] });
+    turns(&member, 3);
+    let read = member.handle(&Request::Read { group: 1, from: Lsn(base.0 + 1), most: 1_u32 << 20_u32 }, false);
+    let Answer::Records { records, .. } = read else { panic!("{read:?}") };
+    assert_eq!(records, [(Lsn(base.0 + 2), b"one".to_vec())]);
+    let before = member.handle(&Request::Read { group: 1, from: Lsn(1), most: 1_u32 << 20_u32 }, false);
+    assert!(matches!(&before, Answer::Refused(Refusal::Failed(why)) if why.contains("let go")), "{before:?}");
+    drop(member);
+
+    let again = member_at(&fs, true, Lsn(5));
+    assert_eq!(again.status().epoch, epoch, "the files win over a base asked again");
+    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let Answer::Claimed { at, .. } = next else { panic!("{next:?}") };
+    assert!(at.0 > base.0 + 2, "{at:?}");
+}
+
 /// Runs `seeds` of `plan` through the log service in the simulator, and
 /// fails naming every seed that failed.
 fn sweep(plan: &turborel_test_support::replication::sim::Plan, seeds: std::ops::Range<u64>) -> Vec<ServiceReport> {
@@ -241,6 +279,7 @@ fn a_member_halted_by_its_storage_limit_serves_again_once_it_has_room() {
         dir: PathBuf::from("/log/g1"),
         members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
         new: true,
+        base: Lsn(0),
         retain_bytes: 0,
     };
     let joined = Joined {

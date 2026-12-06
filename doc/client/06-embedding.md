@@ -108,6 +108,16 @@ commits with its statement.
 A session is used by one thread at a time, and may move to another
 between calls. Each thread of a program has its own sessions.
 
+A commit whose record the log syncs waits for that sync, its locks
+already released, and runs nothing meanwhile. A program that bounds how
+many of its threads run statements at once, as a server bounds its
+workers, may count such a thread out for the wait. It sets on the thread
+a `turborel::threads::SyncWait`, two functions the thread calls as the
+wait begins and as it ends, by `turborel::threads::set_sync_wait`, which
+gives back what was set before. A thread with none set calls nothing.
+The server gives a worker up so, and more commits share each sync
+([Connections](../operator/06-network.md)).
+
 `Database::set_owner` makes a user the database's owner, unchecked, as
 the program holding the database may. `Session::set_owner` does it as
 [ALTER DATABASE](../sql/statements/alter-database.md) does, for a
