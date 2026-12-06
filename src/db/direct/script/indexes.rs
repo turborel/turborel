@@ -11,8 +11,9 @@
 //! them, by the owner of its table's schema, who alone makes one. An
 //! index another statement made is left to it. That is a UNIQUE or
 //! PRIMARY KEY constraint's, a template's on a partition, a global
-//! index's, and the index of the chunks' embeddings a hybrid index that
-//! embeds its text keeps beside it.
+//! index's, the index of the chunks' embeddings a hybrid index that
+//! embeds its text keeps beside it, and the adjacency index CREATE GRAPH
+//! made of each edge table of a GQL graph.
 
 use std::collections::HashSet;
 
@@ -25,6 +26,10 @@ use crate::value::Value;
 
 /// The kind of an index's statement.
 const INDEX: &str = "INDEX";
+/// The last part of the name of an adjacency index an ENFORCED graph makes
+/// of an edge table, after the graph's name and the table's alias
+/// (`db/graphs/adjacency.rs`).
+const ADJACENCY: &str = "ADJACENCY";
 
 /// The key parts of an index of a table of columns `names`, its columns
 /// at `columns`, `EXPRESSION_PART` where an expression of `expressions`
@@ -75,6 +80,15 @@ fn kept_beside(cx: &Cx<'_>) -> (HashSet<String>, Vec<(QualifiedName, String)>) {
     (vectors, chunks)
 }
 
+/// The names of the adjacency indexes CREATE GRAPH made of the edge
+/// tables of the GQL graphs, as an ENFORCED graph makes one of each edge
+/// table it is made with [GS §13.2].
+fn made_by_graphs(cx: &Cx<'_>) -> HashSet<String> {
+    let gql = cx.st.catalog.gql().gql_graphs();
+    let graphs = gql.iter().filter_map(|g| cx.st.catalog.graph(&g.name));
+    graphs.flat_map(|g| g.edges().map(|e| format!("{}_{}_{ADJACENCY}", g.name.ident, e.alias))).collect()
+}
+
 /// Whether the index `ix` is one another statement made. It is a
 /// constraint's, or one a template made on a partition, or a global
 /// index, whose names hold a NUL no CREATE INDEX writes.
@@ -115,7 +129,8 @@ fn item(cx: &Cx<'_>, (name, table): (&str, &TableDesc), parts: &[String], (metho
 ///
 /// None. Every index is read from the catalog.
 pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
-    let (vectors, chunks) = kept_beside(cx);
+    let (mut implicit, chunks) = kept_beside(cx);
+    implicit.extend(made_by_graphs(cx));
     for table in cx.st.catalog.tables() {
         if !cx.holds(&table.name.auth) {
             continue;
@@ -124,7 +139,7 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
         // An index of a table of chunks is made after the hybrid index that makes the table.
         let beside = chunks.iter().find(|(of, _)| *of == table.name).map(|(_, hybrid)| global(hybrid));
         for ix in cx.st.catalog.indexes(&table.name) {
-            if made_by_another(ix) || vectors.contains(&ix.name) {
+            if made_by_another(ix) || implicit.contains(&ix.name) {
                 continue;
             }
             let expressions: Vec<(usize, &str)> = ix.expressions.iter().map(|e| (e.part, e.text.as_str())).collect();

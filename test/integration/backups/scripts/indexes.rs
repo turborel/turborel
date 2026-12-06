@@ -63,7 +63,7 @@ fn every_index_method_is_made_again() {
         &[
             "CREATE INDEX T_UP ON OWNER.T ((UPPER(NAME)), ID)",
             "CREATE INDEX T_HASH ON OWNER.T (NAME) USING hash",
-            "CREATE INDEX T_TEXT ON OWNER.T (BODY) USING fulltext WITH (FULLTEXT.RANKING = COUNTED)",
+            "CREATE INDEX T_TEXT ON OWNER.T (BODY) USING fulltext WITH (FULLTEXT.K1 = 1.5, FULLTEXT.B = 0.5)",
             "CREATE INDEX T_DOC ON OWNER.T (DOC) USING json",
             "CREATE INDEX T_PATH ON OWNER.T (X) USING XML_PATH",
             "CREATE INDEX T_VALUE ON OWNER.T (X) USING XML_VALUE",
