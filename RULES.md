@@ -1534,6 +1534,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3858 | A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46048,6 +46049,35 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3858. A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more
+
+The caches of a database reserve their memory of its budget (D38) as
+they fill. A cache holds memory only to save work, but a reservation it
+made stood until the cache itself gave it up, so a statement whose work
+area or sort needed memory was refused while caches held memory they
+could have let go. The share of the budget each cache may hold was
+therefore kept small, and a cache too small for its working set read
+its contents again and again.
+
+A holder that may give back what it holds now registers with its budget
+as yielding (`Yields`, `memory/yielding.rs`). A reservation, or a
+growth of one, that the limit refuses asks the yielding holders, in the
+order they registered, to give back the bytes it is short of, and is
+tried once more. So the caches shrink first under pressure and a
+statement is refused only once they have given back what they could, as
+a buffer pool gives up the pages it caches before the work that needs
+frames (Effelsberg and Härder, "Principles of Database Buffer
+Management", ACM TODS 1984). A holder gives back what it can without
+waiting, and one busy at the time gives nothing, so a cache whose own
+reservation is refused while it holds its lock never waits on itself.
+The list of holders is not locked while they are asked, and a holder
+dropped is forgotten.
+
+A unit test (`memory.rs`) fills a budget with a cache's reservations
+and finds a reservation past the limit granted of what the cache gave
+back, no more than it was short of. The same reservation is refused
+while the cache is busy, and once the cache is dropped it is passed over.
 
 ## 2. Project layout
 
