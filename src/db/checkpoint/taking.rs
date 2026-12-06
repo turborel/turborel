@@ -68,13 +68,18 @@ impl Database {
         let synced = logged.and_then(|()| st.sync_checkpoint_record(turn, &image));
         took.sync_micros = micros(syncing);
         let finishing = Instant::now();
-        let recorded = synced.and_then(|()| {
+        let recorded = synced.and_then(|end| {
             let _turn = files.checkpointer.taking.take("a checkpoint")?;
-            st.record_and_truncate(files, image)
+            st.record_and_truncate(files, image).map(|()| end)
         });
         took.finish_micros = micros(finishing);
-        st.counted_if(recorded, counted)?;
+        let end = recorded.as_ref().ok().copied();
+        st.counted_if(recorded.map(|_| ()), counted)?;
         files.checkpointer.taken.fetch_add(1, Ordering::Relaxed);
+        // [DESIGN] RULES.md D3960. The period to the next by time begins.
+        if let Some(end) = end {
+            files.checkpointer.period.begin(st.clock.now(), end);
+        }
         Ok(())
     }
 }
