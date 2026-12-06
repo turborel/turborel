@@ -106,6 +106,24 @@ impl Keys {
         for (lane, theirs) in self.lanes.iter_mut().zip(&other.lanes) {
             lane.extend_held(theirs, places, share);
         }
+        let len = self.len();
+        for lane in 0..self.lanes.len() {
+            self.respanned(lane, len.saturating_sub(places.len())..len);
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D3900) Writes to the rows of the groups
+    /// `groups` where the `lane`th lane's text of each lies, of a lane of
+    /// texts, as the rows copied of another's tell where it lay there.
+    pub(super) fn respanned(&mut self, lane: usize, groups: std::ops::Range<usize>) {
+        let Some(held) = self.lanes.get(lane) else { return };
+        let Data::Texts(texts) = &held.data else { return };
+        let at = held.at.saturating_add(2);
+        for g in groups {
+            if !self.rows.is_null(g, lane) {
+                self.rows.set(g, at, texts.span_word(g));
+            }
+        }
     }
 
     /// \[DESIGN\] (RULES.md D1110, D1255) Its groups' keys in the order of

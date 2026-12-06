@@ -15,8 +15,23 @@ use crate::storage::Cell;
 
 use super::super::hash::canonical;
 use super::lane::{Data, Form, approx_of, bool_of, datetime_of, exact_of, text_of};
-use super::texts::{INLINE, compared_len, header, unspaced};
+use super::texts::{Chunks, INLINE, compared_len, header, unspaced};
 use super::{Key, Keys};
+
+/// \[DESIGN\] (RULES.md D3900) Whether two texts of equal words, the rows'
+/// `mine` and `theirs` from a lane's at `at`, of `texts` and
+/// `their_texts`, are equal by their octets. Their words hold the length
+/// they are compared to, so of a text longer than they hold the octets to
+/// that length are compared where the third word of each tells they lie.
+fn long_equal(texts: &Chunks, (mine, theirs): (&[u64], &[u64]), their_texts: &Chunks) -> bool {
+    let Some(&first) = mine.first() else { return true };
+    let len = compared_len(first);
+    if len <= INLINE {
+        return true;
+    }
+    let (Some(&a), Some(&b)) = (mine.get(2), theirs.get(2)) else { return false };
+    texts.octets_at(a, len).zip(their_texts.octets_at(b, len)).is_some_and(|(x, y)| x == y)
+}
 
 /// Whether `mine` and `theirs`, the octets of two texts, are equal, as
 /// they are of a lane compared `unpadded` and without their trailing
@@ -45,16 +60,23 @@ impl Keys {
     fn rows_equal(&self, g: usize, other: &Keys, i: usize) -> bool {
         let (mine, theirs) = (self.rows.row(g), other.rows.row(i));
         // Word by word, as a row is a few words and a call to compare
-        // memory would cost more than they do.
-        if mine.len() != theirs.len() || mine.iter().zip(theirs).any(|(a, b)| a != b) {
+        // memory would cost more than they do, the words of where a text
+        // lies left out.
+        let flags = self.rows.flags();
+        let words_equal = |from: usize, count: usize| {
+            let span = from..from.saturating_add(count);
+            mine.get(span.clone()).zip(theirs.get(span)).is_some_and(|(a, b)| a.iter().zip(b).all(|(x, y)| x == y))
+        };
+        if mine.len() != theirs.len() || !words_equal(0, flags) {
+            return false;
+        }
+        if !self.lanes.iter().all(|lane| words_equal(lane.at, lane.form().compared())) {
             return false;
         }
         self.lanes.iter().zip(&other.lanes).all(|(lane, them)| {
             let (Data::Texts(texts), Data::Texts(their_texts)) = (&lane.data, &them.data) else { return true };
-            if mine.get(lane.at).is_none_or(|&first| compared_len(first) <= INLINE) {
-                return true;
-            }
-            texts.octets(g).zip(their_texts.octets(i)).is_some_and(|(a, b)| octets_equal(a, b, lane.unpadded))
+            let words = |row: &'_ [u64]| row.get(lane.at..).unwrap_or_default();
+            long_equal(texts, (words(mine), words(theirs)), their_texts)
         })
     }
 
@@ -87,16 +109,13 @@ impl Keys {
         if let Some(told) = self.nulls_tell(lane, g, other.rows.is_null(i, lane)) {
             return Some(told);
         }
-        let count = form.words();
+        let count = form.compared();
         let (a, b) = (self.rows.words_at(g, mine.at), other.rows.words_at(i, theirs.at));
         if a.get(..count) != b.get(..count) {
             return Some(false);
         }
         let (Data::Texts(texts), Data::Texts(their_texts)) = (&mine.data, &theirs.data) else { return Some(true) };
-        if a.first().is_none_or(|&first| compared_len(first) <= INLINE) {
-            return Some(true);
-        }
-        Some(texts.octets(g).zip(their_texts.octets(i)).is_some_and(|(x, y)| octets_equal(x, y, mine.unpadded)))
+        Some(long_equal(texts, (a, b), their_texts))
     }
 
     /// Group `g`'s value of the `lane`th column against `key`'s, a row of a
@@ -121,10 +140,12 @@ impl Keys {
                 if words.get(..2) != Some(&given[..]) {
                     return Some(false);
                 }
-                if compared_len(given[0]) <= INLINE {
+                let len = compared_len(given[0]);
+                if len <= INLINE {
                     return Some(true);
                 }
-                Some(texts.octets(g).is_some_and(|mine| octets_equal(mine, theirs.as_bytes(), held.unpadded)))
+                let mine = words.get(2).and_then(|&word| texts.octets_at(word, len));
+                Some(mine.is_some_and(|mine| theirs.as_bytes().get(..len) == Some(mine)))
             }
             Data::Unset | Data::Floats(_) | Data::Datetimes(_) | Data::Bools | Data::Values { .. } => None,
         }

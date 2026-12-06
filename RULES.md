@@ -30622,17 +30622,23 @@ a bit a column, set where the group's value of it is null, and then
 holds each column's words in the columns' order. An integer takes one
 word, its units, and so do an approximate number, its canonical bits as
 D357 hashes them, a datetime, its instant, and a truth value. A text
-takes two. The first holds its length as compared, without its trailing
-spaces unless the lane groups unpadded (D1183), and its first four
-octets; the second holds its next eight. This is the inline prefix of
+takes three. The first holds its length as compared, without its
+trailing spaces unless the lane groups unpadded (D1183), and its first
+four octets; the second holds its next eight; the third tells where its
+octets lie, its chunk and where in it the text begins. This is the inline prefix of
 the strings of Neumann and Freitag (CIDR 2020), which tells most texts
 apart, and
 the empty text whole, with no read of where the text lies. A lane of
 values (D356) or of nulls alone takes no word. A null's words are 0.
-So two rows of one form whose words are equal hold equal keys but for
-the octets of their texts past twelve, which are compared where they
-lie, with no check of a character's bounds, as octets equal are texts
-equal. Row-major keys follow the hash tables of vectorized and compiled
+So two rows of one form whose words are equal, but for the third of a
+text, hold equal keys but for the octets of their texts past twelve.
+Those are compared to the length the first word holds, read where the
+third says they lie, with no check of a character's bounds, as octets
+equal are texts equal. A compare of long texts so reads the row and the
+two texts, and not the span of each beside them. The third word is
+written where a text is put, and again where texts are moved under the
+rows, by `Keys::extend` of rows copied from another table and by
+`Keys::settle` of texts copied out of shared chunks (D1411). Row-major keys follow the hash tables of vectorized and compiled
 engines alike (Kersten et al., "Everything You Always Wanted to Know
 About Compiled and Vectorized Queries But Were Afraid to Ask", VLDB
 2018) and the row layout of morsel-driven aggregation (Leis et al.,
@@ -30659,9 +30665,10 @@ are written of what each lane holds, and read back into rows.
 Rejected. Keeping lanes and adding a hash compare before the keys, as
 the hash already is. A probe compares a group's key only once their
 hashes' high halves match (D1275), so the compares left are those of
-equal keys, which must be read. A pointer to a text in its chunk in the
-row, beside its length, would save no read of the texts long enough to
-pass the prefix and would make each key a word longer.
+equal keys, which must be read. Rows of two words a text, its span read
+from the lane, were measured first. A grouping by a long text, as by a
+URL, then read the row, the span and the text, a line more than the
+lanes read, and ran a quarter slower than they did.
 
 #### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
 

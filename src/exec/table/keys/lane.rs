@@ -39,7 +39,17 @@ impl Form {
         match self {
             Form::Unset | Form::Values => 0,
             Form::Ints(_) | Form::Floats | Form::Datetimes | Form::Bools => 1,
+            Form::Texts(_) => 3,
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D3900) The words of those a row holds of a
+    /// lane of this form that equal values share, all but the third of a
+    /// text's, which tells where it lies.
+    pub(super) fn compared(self) -> usize {
+        match self {
             Form::Texts(_) => 2,
+            Form::Unset | Form::Values | Form::Ints(_) | Form::Floats | Form::Datetimes | Form::Bools => self.words(),
         }
     }
 }
@@ -129,32 +139,33 @@ impl Data {
 
     /// Appends `cell`, not null, and gives its words, if its type holds it.
     /// A text's words are of it compared unpadded if `unpadded`.
-    fn push(&mut self, cell: Cell<'_>, unpadded: bool) -> Option<[u64; 2]> {
+    fn push(&mut self, cell: Cell<'_>, unpadded: bool) -> Option<[u64; 3]> {
         match self {
             Data::Unset => None,
             Data::Ints { scale } => {
                 let unit = exact_of(cell).filter(|&(_, s)| s == *scale).and_then(|(u, _)| i64::try_from(u).ok())?;
-                Some([unit.cast_unsigned(), 0])
+                Some([unit.cast_unsigned(), 0, 0])
             }
             Data::Floats(numbers) => approx_of(cell).map(|f| {
                 numbers.push(f);
-                [canonical(f), 0]
+                [canonical(f), 0, 0]
             }),
             Data::Datetimes(datetimes) => datetime_of(cell).map(|d| {
                 datetimes.push(d);
-                [d.utc.cast_unsigned(), 0]
+                [d.utc.cast_unsigned(), 0, 0]
             }),
-            Data::Bools => bool_of(cell).map(|b| [u64::from(b), 0]),
+            Data::Bools => bool_of(cell).map(|b| [u64::from(b), 0, 0]),
             Data::Texts(texts) => {
                 let text = text_of(cell)?;
                 let told = texts.push(text);
-                told.then(|| header(text, unpadded))
+                let [first, second] = header(text, unpadded);
+                told.then(|| [first, second, texts.span_word(texts.groups().saturating_sub(1))])
             }
             Data::Values { values, keys, ends } => {
                 put_key(cell, keys);
                 ends.push(keys.len());
                 values.push(cell.to_value());
-                Some([0, 0])
+                Some([0, 0, 0])
             }
         }
     }
@@ -230,9 +241,12 @@ impl Lane {
     /// words are all they hold.
     pub(super) fn derived(&self, g: usize, into: &mut [u64]) {
         let words = match &self.data {
-            Data::Floats(numbers) => numbers.get(g).map(|&f| [canonical(f), 0]),
-            Data::Datetimes(datetimes) => datetimes.get(g).map(|d| [d.utc.cast_unsigned(), 0]),
-            Data::Texts(texts) => texts.get(g).map(|t| header(t, self.unpadded)),
+            Data::Floats(numbers) => numbers.get(g).map(|&f| [canonical(f), 0, 0]),
+            Data::Datetimes(datetimes) => datetimes.get(g).map(|d| [d.utc.cast_unsigned(), 0, 0]),
+            Data::Texts(texts) => texts.get(g).map(|t| {
+                let [first, second] = header(t, self.unpadded);
+                [first, second, texts.span_word(g)]
+            }),
             Data::Unset | Data::Ints { .. } | Data::Bools | Data::Values { .. } => None,
         };
         for (to, word) in into.iter_mut().zip(words.unwrap_or_default()) {

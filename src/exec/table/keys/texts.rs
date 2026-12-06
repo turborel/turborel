@@ -153,6 +153,30 @@ impl Chunks {
         self.buffers.get(index(span.chunk))?.as_bytes().get(index(span.from)..index(span.to))
     }
 
+    /// How many groups' texts it holds.
+    pub(super) fn groups(&self) -> usize {
+        self.spans.len()
+    }
+
+    /// \[DESIGN\] (RULES.md D3900) The word of a row that tells where group
+    /// `g`'s text lies, its chunk in the high half and where it begins in
+    /// the low, so a compare of long texts reads the row and the text, not
+    /// the span between.
+    pub(super) fn span_word(&self, g: usize) -> u64 {
+        self.spans.get(g).map_or(0, |span| u64::from(span.chunk).checked_shl(LENGTH_SHIFT).unwrap_or(0) | u64::from(span.from))
+    }
+
+    /// \[DESIGN\] (RULES.md D3900) The `len` octets of a text from where the
+    /// row's word `word` tells it begins (`span_word`).
+    pub(super) fn octets_at(&self, word: u64, len: usize) -> Option<&[u8]> {
+        if len == 0 {
+            return Some(&[]);
+        }
+        let chunk = usize::try_from(word.checked_shr(LENGTH_SHIFT).unwrap_or(0)).ok()?;
+        let from = usize::try_from(word & u64::from(u32::MAX)).ok()?;
+        self.buffers.get(chunk)?.as_bytes().get(from..from.checked_add(len)?)
+    }
+
     /// Appends `text` as a new group's, and returns whether the lane can tell
     /// where it lies, which it cannot of a text of four gibibytes or more.
     pub(super) fn push(&mut self, text: &str) -> bool {
@@ -285,7 +309,7 @@ impl Chunks {
     /// before, keeps its charge. A text copied is a group's still, where
     /// its span tells, so nothing that reads the group by its number
     /// reads it elsewhere.
-    pub(super) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
+    pub(super) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) -> bool {
         let judged: Vec<Option<usize>> = self.buffers.iter().map(|chunk| judge(Arc::as_ptr(chunk).addr(), chunk.capacity())).collect();
         let mine = self.octets_by_chunk();
         for (((charge, chunk), taken), octets) in self.charged.iter_mut().zip(&self.buffers).zip(&judged).zip(mine) {
@@ -293,10 +317,12 @@ impl Chunks {
                 *charge = chunk.capacity().saturating_mul(octets).div_ceil(all);
             }
         }
-        if judged.contains(&None) {
+        let moved = judged.contains(&None);
+        if moved {
             self.copied_out(&judged);
         }
         self.room = self.charged.iter().fold(0, |sum, &charge| sum.saturating_add(charge));
+        moved
     }
 
     /// Copies the texts of every chunk `judged` gives none of into chunks

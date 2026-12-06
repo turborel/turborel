@@ -4,10 +4,11 @@
 //! is compared by. An integer of the column's scale is its units, an
 //! approximate number its bits with -0 as 0, a datetime its instant, a
 //! truth value 0 or 1, and a character string two words that give its
-//! length and its first twelve octets (`texts.rs`). Two keys of one form
-//! are equal as their rows' words are, and their texts longer than twelve
-//! octets as those octets are, so a key is compared over one row read in
-//! one place and not a vector a column. A column also has a lane
+//! length and its first twelve octets (`texts.rs`) and a third that tells
+//! where its octets lie. Two keys of one form are equal as their rows'
+//! words are, but for where texts lie, and their texts longer than twelve
+//! octets as those octets are, read where the third word says, so a key
+//! is compared over one row read in one place and not a vector a column. A column also has a lane
 //! (`lane.rs`), which holds what its words do not tell: of its texts the
 //! octets, in chunks that never move (RULES.md D1255), of its approximate
 //! numbers and datetimes each one as its first row gave it, and of any

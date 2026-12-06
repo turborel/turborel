@@ -239,6 +239,9 @@ fn texts_of(texts: &[Option<&str>], unpadded: bool) -> Keys {
 /// in the thirteenth, and in their trailing spaces alone, the empty text and
 /// a null, are tried in each pair, so each condition of the compare of
 /// words, of lengths and of octets past twelve decides the answer alone.
+/// Rows copied from another table, or whose shared texts were copied out,
+/// compare as the rows they were copied of, each read where its own row
+/// says its text lies.
 #[test]
 fn texts_compare_by_their_words_and_their_octets() {
     let tried = texts_tried();
@@ -262,6 +265,20 @@ fn texts_compare_by_their_words_and_their_octets() {
             Some(*end)
         });
         let nulls: Vec<bool> = tried.iter().map(Option::is_none).collect();
+        // Rows copied from another table, and rows whose texts are shared
+        // and then copied out of the shared chunks, tell where their own
+        // texts lie.
+        let all: Vec<u32> = (0..u32::try_from(tried.len()).unwrap()).collect();
+        let moved = |share: bool| {
+            let mut into = Keys::new(1);
+            into.lanes[0].unpadded = unpadded;
+            into.extend(&keys, &all, share);
+            if share {
+                into.settle(&|_, _| None);
+            }
+            into
+        };
+        let (copied, shared) = (moved(false), moved(true));
         let column = Texts::new(text, ends.collect(), mask_of(&nulls));
         let batch = Batch { columns: vec![Column::Texts(column)], rows: tried.len() };
         for (g, mine) in tried.iter().enumerate() {
@@ -274,6 +291,8 @@ fn texts_compare_by_their_words_and_their_octets() {
                 };
                 let case = format!("{mine:?} against {theirs:?}, unpadded {unpadded}");
                 assert_eq!(keys.equal(g, Key::Group(&keys, i), &mut scratch), expected, "rows: {case}");
+                assert_eq!(copied.equal(g, Key::Group(&keys, i), &mut scratch), expected, "copied rows: {case}");
+                assert_eq!(shared.equal(g, Key::Group(&copied, i), &mut scratch), expected, "rows copied out: {case}");
                 assert_eq!(paired.equal(g, Key::Group(&paired, i), &mut scratch), expected, "lanes: {case}");
                 assert_eq!(keys.equal(g, Key::Row(&batch, &[0], i), &mut scratch), expected, "batch: {case}");
                 assert_eq!(keys.equal(g, Key::Group(&widened, i), &mut scratch), expected, "values: {case}");

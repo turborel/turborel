@@ -3,10 +3,12 @@
 //! group's value of it is null, in as many words as the columns take, and
 //! then holds each column's words in the columns' order, as many as its
 //! form takes (`Form::words`): one of an integer, an approximate number,
-//! a datetime or a truth value, two of a character string, none of a
-//! column of values or of nulls alone. A null's words are 0, so two rows
-//! of one form whose words are equal hold equal keys but for the octets
-//! of their texts past the twelve the words hold (`equal.rs`).
+//! a datetime or a truth value, three of a character string, none of a
+//! column of values or of nulls alone. A text's third word tells where it
+//! lies, so it is left out when rows are compared (`Form::compared`). A
+//! null's words are 0, so two rows of one form whose compared words are
+//! equal hold equal keys but for the octets of their texts past the
+//! twelve the words hold (`equal.rs`).
 //!
 //! Row-major keys follow the hash tables of vectorized and compiled
 //! engines alike, whose payload keeps a group's key in one place so a
@@ -140,6 +142,11 @@ impl Rows {
     pub(super) fn shorten(&mut self, len: usize) {
         self.words.truncate(len.saturating_mul(self.stride));
         self.len = self.len.min(len);
+    }
+
+    /// The words of null bits a row begins with.
+    pub(super) fn flags(&self) -> usize {
+        self.flags
     }
 
     /// The bytes it holds.

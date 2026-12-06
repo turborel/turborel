@@ -27,11 +27,20 @@ impl Keys {
 
     /// Settles each chunk of its lanes as `judge` says, told its address
     /// and its room (`Chunks::settle`).
+    /// A lane whose texts were copied out has each group's row told where
+    /// its text lies now (D3900).
     pub(in crate::exec) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
-        for lane in &mut self.lanes {
-            if let Data::Texts(texts) = &mut lane.data {
-                texts.settle(judge);
+        let mut moved = Vec::new();
+        for (n, lane) in self.lanes.iter_mut().enumerate() {
+            if let Data::Texts(texts) = &mut lane.data
+                && texts.settle(judge)
+            {
+                moved.push(n);
             }
+        }
+        let len = self.len();
+        for lane in moved {
+            self.respanned(lane, 0..len);
         }
     }
 }

@@ -246,11 +246,11 @@ impl Keys {
                 }
                 let row = words.get(g).map_or_else(
                     || {
-                        let mut derived = [0_u64; 2];
+                        let mut derived = [0_u64; 3];
                         held.derived(g, &mut derived);
                         derived
                     },
-                    |&word| [word, 0],
+                    |&word| [word, 0, 0],
                 );
                 for (n, &word) in row.iter().enumerate().take(count) {
                     keys.rows.set(g, at.saturating_add(n), word);
