@@ -52,9 +52,12 @@ use crate::vector::random::Random;
 /// once its log failed (RULES.md D3820).
 const REOPEN_LABEL: &str = "turborel-reopen";
 
-/// \[DESIGN\] How often the job looks whether the database's changes
-/// stopped, a second, the pace of the database's other watching jobs
-/// (`background::WATCH`).
+/// \[DESIGN\] (RULES.md D3940) How often the job looks whether the
+/// database's changes stopped, a second, the pace of the database's other
+/// watching jobs (`background::WATCH`). What it waits for, room freed on
+/// a disk, an operator makes, so a second is felt as at once. A look reads
+/// whether the changes stopped, and the dearer check of room is made only
+/// by the tries, which back off.
 const LOOK: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The ceiling of the first wait after a failed try, which each
@@ -63,8 +66,7 @@ const BASE: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The most a ceiling grows to, so no wait is longer, and how
 /// long the database runs unstopped before the ceiling begins again from
-/// `BASE` (RULES.md D3825). It is the most a replica's driver waits
-/// (D1429).
+/// `BASE` (RULES.md D3825).
 const CAP: Duration = Duration::from_secs(64);
 
 /// \[DESIGN\] The least a wait is, so a draw near nothing does not try
