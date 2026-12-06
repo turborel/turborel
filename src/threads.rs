@@ -27,8 +27,8 @@ mod pool;
 mod processors;
 mod scoped;
 mod share;
-mod syncing;
 mod turn;
+mod waits;
 mod worker;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,9 +44,9 @@ pub use processors::online;
 pub(crate) use processors::{Follower, Processors};
 pub(crate) use scoped::on_threads;
 pub(crate) use share::{Held as SharedWorkers, Share, below};
-pub(crate) use syncing::waiting_for_sync;
-pub use syncing::{SyncWait, set_sync_wait};
 pub(crate) use turn::{Hold, Turn, Turned};
+pub use waits::{LongWait, WaitKind, set_long_wait};
+pub(crate) use waits::{wait_begins, wait_ends, waiting};
 use worker::Worker;
 
 use crate::db::{Database, WeakDatabase};

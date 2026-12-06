@@ -333,7 +333,12 @@ its own, which makes none once the service has ended or its changes
 stopped, so no append that checked before the stop begins a segment after
 it (D3824). Closing such a database takes no checkpoint, as none can claim
 what the log may have lost. It is closed as a crash leaves it and gives
-its directory's lock up, and recovers as it opens (D3823).
+its directory's lock up, and recovers as it opens (D3823). While it is
+opened again its state holds no log until the log is opened into it, so
+a statement of any session but the opening's own is refused, and one
+that asked its service before the new service began asks again once it
+has taken its state. No commit is then told done that no log keeps
+(D3827).
 
 A log may answer an append in doubt, the record perhaps stored though
 the append failed, as a replica's log does when its journal write fails

@@ -373,6 +373,9 @@ impl Database {
     /// as an event; then the maintenance its tables have due asked for, as
     /// of zones to settle (`rows/zones.rs`).
     pub(super) fn open_managed(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
+        // [DESIGN] RULES.md D3827. The sessions its opening runs are served
+        // while it is being opened again, and no other's.
+        let _opens = self.opens_here();
         // [DESIGN] RULES.md D3824. Through files of this service's own.
         let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
         let opened = self.noted(self.open_from(&served, dir, options, mode))?;
