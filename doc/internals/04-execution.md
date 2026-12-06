@@ -326,7 +326,9 @@ fast as it chooses to tell the executor how.
 A kept plan that probes a whole unique key runs as one read of its index
 and table, with none of the executor's operators (D752). It records its
 read and counts its entries as the index scan would, so its rows,
-errors and conflicts are the plan's.
+errors and conflicts are the plan's. A scan bounded by a subquery's
+value is never one, as only its operator evaluates the subquery, once
+as it opens (D4111, D4113).
 
 A routine's body, a trigger's action or a control statement run directly
 is bound once into a program, run by one interpreter from two places

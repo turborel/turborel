@@ -257,7 +257,7 @@ fn scan_branch(
 /// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
     let Plan::IndexScan { table, index, probe, slots, runs, columns, covering, est, decided, watch, .. } = plan else { return Ok(false) };
-    // A run-time constant is placed as the scan opens (RULES.md D4111).
+    // A run-time constant is placed as the scan opens (RULES.md D4113).
     if !runs.is_empty() {
         return Ok(false);
     }

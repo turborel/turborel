@@ -231,6 +231,20 @@ table's query of pure scans, filters, sorts, limits and plain groupings
 is instead planned once with a slot for each outer reference, and run
 with each row's values on the threads of a part (D1605, 4.5).
 
+A scalar subquery that reads nothing of the query's rows, and whose
+plan is not one row at most by its shape, as a row read by its key is
+not, stays where it stood. Selinger et al., "Access Path Selection in a
+Relational Database Management System" (1979, §6), evaluate such a
+subquery once, before the query around it, and take its value as though
+the statement had been written with it. So a key column compared with
+one, or with a sum or difference of one, is bounded by it as by a
+parameter (D4110). The planner places a null where its value goes in
+the probe, notes the expression on the scan, and estimates the range as
+one bounded by parameters (D4112). The scan evaluates the expression
+once as it opens and places its value, and a null value reads no row
+(D4111). Such a scan is not cut among threads, shipped to a member or
+run as a point read (D4113).
+
 ## 3.7 Where the numbers come from
 
 The physical planner assumes nothing about storage. Every number it

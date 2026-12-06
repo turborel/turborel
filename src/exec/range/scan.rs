@@ -89,7 +89,7 @@ impl Scan {
         else {
             return None;
         };
-        // A run-time constant is placed by the scan's operator (RULES.md D4111).
+        // A run-time constant is placed by the scan's operator (RULES.md D4113).
         if probe.opaque() || is_global_index(index) || !runs.is_empty() {
             return None;
         }

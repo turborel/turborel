@@ -145,6 +145,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
 03-statements	decision	D404	3537c06f4ad79466	
+03-statements	decision	D4110		
+03-statements	decision	D4111		
+03-statements	decision	D4112		
+03-statements	decision	D4113		
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
 03-statements	decision	D540	41f79d50a0af36de	
@@ -235,6 +239,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
+04-execution	decision	D4111		
+04-execution	decision	D4113		
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage

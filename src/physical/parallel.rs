@@ -465,7 +465,7 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // decides of each entry (RULES.md D85). A probe the method never cuts,
     // an XML query the index answers from its entries among them
     // (`exec/answered.rs`), is read whole. A probe of a run-time constant
-    // is placed as its scan opens, on the statement's thread (D4111).
+    // is placed as its scan opens, on the statement's thread (D4113).
     if let Plan::IndexScan { reverse: false, located: false, method, probe, est, runs, .. } = plan {
         return (runs.is_empty() && crate::index::scan_cut_order(method, probe).is_some()).then(|| rows_of(*est));
     }
