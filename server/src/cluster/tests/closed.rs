@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use turborel::backup::DirectoryTarget;
 use turborel::backup::seed::RecoveryTarget;
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel_replication::service::{Answer, Refusal, Request};
