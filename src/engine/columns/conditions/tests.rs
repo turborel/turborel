@@ -85,7 +85,7 @@ fn it_holds_no_more_than_its_bound() {
     cache.configure(true, 0);
     cache.put(4, &a, vec![(0, 1)]);
     assert_eq!(cache.counts().bytes, 0, "bound to nothing");
-    assert_eq!(bound(BY_BUDGET, 1600), 1600 / BUDGET_SHARE);
+    assert_eq!(bound(BY_BUDGET, 1600), 1600_usize.checked_div(BUDGET_SHARE).unwrap());
     assert_eq!(bound(77, 1600), 77);
 }
 
@@ -100,7 +100,7 @@ fn it_gives_back_what_a_reservation_is_short_of() {
     cache.use_budget(Arc::clone(&budget));
     let a = asked(vec![less(0, 5)]).unwrap();
     cache.put(1, &a, vec![(0, 1)]);
-    assert_eq!(budget.reserved(), 1 << 20, "a chunk");
+    assert_eq!(budget.reserved(), 1_usize << 20_u32, "a chunk");
     let work = budget.reserve(3 << 20, "work").unwrap();
     let taken = budget.reserve(1 << 20, "more").unwrap();
     assert_eq!(cache.counts().bytes, 0, "given back");
