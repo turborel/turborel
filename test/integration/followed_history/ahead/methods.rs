@@ -53,6 +53,13 @@ fn held(case: &Case, db: &Database) -> Vec<String> {
     out
 }
 
+/// Asserts `got` is `want`, telling the lines either lacks.
+fn same(got: &[String], want: &[String], what: &str) {
+    let lacking: Vec<&String> = want.iter().filter(|w| !got.contains(w)).collect();
+    let extra: Vec<&String> = got.iter().filter(|g| !want.contains(g)).collect();
+    assert!(got == want, "{what}: lacking {lacking:?}, extra {extra:?}, {} lines of {}", got.len(), want.len());
+}
+
 /// Verifies: [DESIGN] RULES.md D1584, D4040. The index of each built-in
 /// method built between a checkpoint and the next, which a crash cuts at
 /// each point it may, of a table written before, between and after, is
@@ -79,8 +86,8 @@ fn an_index_of_each_method_built_in_a_checkpoint_a_crash_cuts_is_followed_whole(
             inserted(&case, &primary, STEPS[2].clone());
             let want = held(&case, &primary);
             let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                assert_eq!(held(&case, &followed(&crashed, &log)), want, "{} {halt:?}: followed", case.method);
-                assert_eq!(held(&case, &recovered(&crashed, &log)), want, "{} {halt:?}: recovered", case.method);
+                same(&held(&case, &followed(&crashed, &log)), &want, &format!("{} {halt:?}: followed", case.method));
+                same(&held(&case, &recovered(&crashed, &log)), &want, &format!("{} {halt:?}: recovered", case.method));
             }));
             if checked.is_err() {
                 failed.push(format!("{} {halt:?}", case.method));
