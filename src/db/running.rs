@@ -66,7 +66,10 @@ impl Session {
             Some(held @ (crate::txn::Held::Retired | crate::txn::Held::Awaiting)) => Err(held.refusal()),
             Some(crate::txn::Held::Following | crate::txn::Held::Deposed) | None => st.files.refuse_if_claim_lost().map(|()| st),
         };
-        let published = self.db.refuse_earlier(self.service).and_then(|()| self.own_snapshot()).and_then(retired)?;
+        self.db.refuse_earlier(self.service)?;
+        #[cfg(feature = "test-hooks")]
+        crate::db::Database::statement_paused();
+        let published = self.own_snapshot().and_then(retired)?;
         Ok(self.with_injected(self.with_own(self.with_temporaries(self.definitions(published)?))))
     }
 

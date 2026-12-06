@@ -100,6 +100,24 @@ impl Database {
         Ok(snapshot)
     }
 
+    /// \[DESIGN\] Runs `pause` on this thread as its next statement takes
+    /// the state it runs against, after its service is first asked (RULES.md
+    /// D3827). So a test holds a statement of a session there while its
+    /// database is opened again in place.
+    #[cfg(feature = "test-hooks")]
+    pub fn pause_next_statement(pause: Box<dyn FnOnce()>) {
+        STATEMENT_PAUSE.with(|slot| slot.replace(Some(pause)));
+    }
+
+    /// Runs what this thread's next statement was given to run as it takes
+    /// its state, if any (`pause_next_statement`).
+    #[cfg(feature = "test-hooks")]
+    pub(in crate::db) fn statement_paused() {
+        if let Some(pause) = STATEMENT_PAUSE.with(std::cell::RefCell::take) {
+            pause();
+        }
+    }
+
     /// \[DESIGN\] Runs `pause` on this thread as its next change outside a
     /// transaction begins, before it waits for its turn (RULES.md D1413).
     /// So a test holds a statement there, admitted, while its database is
@@ -122,4 +140,11 @@ pub(super) fn paused() {
     if let Some(pause) = PAUSE.with(std::cell::RefCell::take) {
         pause();
     }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// What this thread's next statement runs as it takes its state
+    /// (`pause_next_statement`).
+    static STATEMENT_PAUSE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }
