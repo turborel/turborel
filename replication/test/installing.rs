@@ -2,32 +2,39 @@
 //! its database opened again in place (RULES.md D3620 to D3624). No fetch
 //! begins while an install runs. An export not whole is fetched again, and
 //! nothing of the database goes meanwhile. An export whose records end
-//! before the journal begins is never served, and one of a group holding
-//! nothing is installed at once. Each refusal is told, with its reason. A
-//! database opened again in
-//! place that finds no catalog is refused, unless its directory is marked
-//! made again. Each fetcher is a driver whose consensus gives what the test
-//! asks of it, over a transport that keeps what it sends.
+//! before the journal begins is never served. One whose records begin
+//! before the journal is installed from where the journal begins, and one
+//! whose records end before it is refused, then served again from a
+//! checkpoint the member serving takes as asked. Each refusal is told,
+//! with its reason. A database opened again in place that finds no
+//! catalog is refused, unless its directory is marked made again. A
+//! database whose log was lost keeps its files and awaits the state.
+//! Each fetcher is a driver whose consensus gives what the test asks of
+//! it, over a transport that keeps what it sends.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
+use turborel::db::{
+    Database, ExportedFile, LogStorage, OpenOptions, OpenedLog, RECORDS_FILE, Standby, StateSource, StorePlace, decode_records,
+};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::files::REMADE;
-use turborel::log::{Log, Lsn};
+use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel_replication::driver::{Inbox, StateRefusal, Watch};
 use turborel_replication::{
-    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, Record, ReplicaEvent, ReplicaId, StateTransfer, Transport,
+    ANSWER, Consensus, Driver, GroupLogs, Input, Output, Parts, REQUEST, Record, ReplicaEvent, ReplicaId, Role, StateTransfer, Transport,
     WholeFiles,
 };
 use turborel_test_support::database::rows;
 
 use crate::driver::{Stepping, parts};
 use crate::transfer::filled;
+
+mod lost;
 
 /// The replica fetched from.
 const SERVING: ReplicaId = ReplicaId(2);
@@ -83,12 +90,22 @@ impl Consensus for Asking {
 /// The refusals of state transfers a driver told, each with its member.
 type Refused = Arc<Mutex<Vec<(ReplicaId, StateRefusal)>>>;
 
-/// A watch that keeps the refusals told, and tells nothing else.
-struct Refusals(Refused);
+/// The promotions a driver told, each with its view: waiting, with where
+/// the database holds the log and where the log ends, or done.
+type Served = Arc<Mutex<Vec<(u64, Option<(Lsn, Lsn)>)>>>;
+
+/// A watch that keeps the refusals and promotions told, and tells nothing
+/// else.
+struct Refusals(Refused, Served);
 
 impl Watch for Refusals {
     fn committed(&self, _window: (Lsn, Lsn), _log: &[Record]) {}
-    fn serving(&self, _view: u64) {}
+    fn serving(&self, view: u64) {
+        self.1.lock().unwrap().push((view, None));
+    }
+    fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
+        self.1.lock().unwrap().push((view, Some((holds, op))));
+    }
     fn stopped(&self) {}
     fn outcome(&self, _at: Lsn, _record: &[u8], _kept: Option<bool>) {}
     fn event(&self, _event: &ReplicaEvent) {}
@@ -108,28 +125,34 @@ struct Fetcher {
     sent: Sent,
     inbox: Arc<Inbox>,
     refused: Refused,
+    served: Served,
 }
 
 impl Fetcher {
     /// A replica whose journal begins after `first`, its database made new.
     fn new(first: Lsn) -> Fetcher {
+        Fetcher::over(first, Arc::new(MemoryFileSystem::new()))
+    }
+
+    /// A replica whose journal begins after `first`, its database opened
+    /// to follow from what `fs` holds at `/db`.
+    fn over(first: Lsn, fs: Arc<dyn FileSystem>) -> Fetcher {
         let (asked, sent, inbox) = (Asked::default(), Sent::default(), Arc::<Inbox>::default());
-        let refused = Refused::default();
+        let (refused, served) = (Refused::default(), Served::default());
         let staging: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let driver = Driver::new(Parts {
             first,
             transport: Arc::new(Keeping(Arc::clone(&sent))),
             inbox: Arc::clone(&inbox),
             transfer: Arc::new(WholeFiles::new(Arc::clone(&staging), PathBuf::from("/transfer"))),
-            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Refusals(Arc::clone(&refused))))
+            ..parts(Box::new(Asking(asked.clone())), Arc::new(Stepping), Arc::new(Refusals(Arc::clone(&refused), Arc::clone(&served))))
         });
-        let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let db = Database::new();
         db.set_job_policy(JobPolicy::Manual).unwrap();
         db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
         let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
         driver.join(holds).unwrap();
-        Fetcher { driver, db, fs, staging, asked, sent, inbox, refused }
+        Fetcher { driver, db, fs, staging, asked, sent, inbox, refused, served }
     }
 
     /// Asks its consensus to give `output` at the next tick.
@@ -269,23 +292,29 @@ fn an_export_not_whole_is_fetched_again_and_nothing_of_the_database_goes() {
     assert!(f.fetches_again(), "the state is fetched again");
 }
 
-/// Verifies: [EXTENSION] RULES.md D3623. An export of a group's database
-/// holding nothing, served by a replica whose journal let nothing go, is
-/// installed at once, whatever the journal of the replica fetching let go,
-/// as the replica serving holds every record after it. Nothing is refused.
-/// Regression test (R-TEST-7): a fetcher whose journal let records go
-/// refused it and fetched again until the replica serving took a
-/// checkpoint, as it could not tell it from a state made anew.
+/// Verifies: [EXTENSION] RULES.md D3623, D3802. An export of a group's
+/// database holding nothing, served by a replica whose journal let
+/// nothing go, is installed at once by a replica whose journal let
+/// nothing go either. One whose journal let records go is refused it,
+/// told as before, as its database would lack the records between, and
+/// it fetches again, as its log is never let go to take a state behind it.
 #[test]
-fn an_empty_state_of_a_current_group_is_installed_at_once() {
+fn an_empty_state_is_installed_unless_it_ends_before_the_journal() {
     // A replica's database made new, whose journal let nothing go.
     let empty = Fetcher::new(Lsn(0)).db;
+    let current = Fetcher::new(Lsn(0));
+    current.fetch(&mut *empty.export().unwrap());
+    current.driver.carry_out(&current.db).unwrap();
+    assert!(current.driver.failed().is_none());
+    assert_eq!(*current.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed at once");
+    assert!(current.refused.lock().unwrap().is_empty());
     let behind = Fetcher::new(Lsn(5));
     behind.fetch(&mut *empty.export().unwrap());
     behind.driver.carry_out(&behind.db).unwrap();
     assert!(behind.driver.failed().is_none());
-    assert_eq!(*behind.asked.installed.lock().unwrap(), vec![Lsn(0)], "installed at once");
-    assert!(behind.refused.lock().unwrap().is_empty());
+    assert!(behind.asked.installed.lock().unwrap().is_empty());
+    assert_eq!(*behind.refused.lock().unwrap(), [(SERVING, StateRefusal::Before { through: Lsn(0), first: Lsn(5) })]);
+    assert!(behind.fetches_again());
 }
 
 /// Verifies: [EXTENSION] RULES.md D3622. A replica whose database holds
@@ -432,4 +461,132 @@ fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
     Standby::depose(&db).unwrap();
     assert_eq!(Standby::reopen(&db).unwrap(), Lsn(0));
     assert!(has_catalog() && !fs.exists(&mark).unwrap(), "made anew, the mark taken out");
+}
+
+/// A log storage giving one log in memory, whose positions follow each
+/// other as a group's do.
+struct Given(Arc<MemoryLog>);
+
+impl LogStorage for Given {
+    fn name(&self) -> &'static str {
+        "given"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        let log: Arc<dyn Log> = Arc::<MemoryLog>::clone(&self.0);
+        Ok(Some(OpenedLog { log, cut: 0_u64 }))
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        let log: Arc<dyn Log> = Arc::<MemoryLog>::clone(&self.0);
+        Ok(log)
+    }
+}
+
+/// A database of `fs` at `dir`, its log's positions following each other
+/// as a group's do, whose checkpoint was taken while a transaction was
+/// open, so its export carries the records from that transaction's first.
+/// It holds 150 rows committed by then.
+fn open_at_checkpoint(fs: &Arc<dyn FileSystem>, dir: &str) -> Database {
+    let db = Database::new();
+    db.set_log_storage(Box::new(Given(Arc::new(MemoryLog::new())))).unwrap();
+    db.open_files(fs, Path::new(dir), &OpenOptions::default()).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, S CHAR(200))").unwrap();
+    let filling = db.session("APP");
+    for k in 0_i32..100_i32 {
+        filling.run(&format!("INSERT INTO T VALUES ({k}, 'row {k}')")).unwrap();
+    }
+    filling.commit().unwrap();
+    drop(filling);
+    let open = db.session("APP");
+    for k in 1000_i32..1050_i32 {
+        open.run(&format!("INSERT INTO T VALUES ({k}, 'open {k}')")).unwrap();
+    }
+    let other = db.session("APP");
+    for k in 2000_i32..2050_i32 {
+        other.run(&format!("INSERT INTO T VALUES ({k}, 'other {k}')")).unwrap();
+        other.commit().unwrap();
+    }
+    drop(other);
+    db.checkpoint().unwrap();
+    open.commit().unwrap();
+    db
+}
+
+/// The position before the first record `export` carries, and where its
+/// records end.
+fn carried(export: &mut dyn StateSource) -> (Lsn, Lsn) {
+    let index = export.files().iter().position(|f| f.within == Path::new(RECORDS_FILE)).unwrap();
+    let length = usize::try_from(export.files()[index].length).unwrap();
+    let mut bytes = vec![0_u8; length];
+    let mut at = 0_usize;
+    while at < length {
+        at += export.read(index, u64::try_from(at).unwrap(), &mut bytes[at..]).unwrap();
+    }
+    let (holds, records) = decode_records(&bytes).unwrap();
+    (holds, Lsn(holds.0 + u64::try_from(records.len()).unwrap()))
+}
+
+/// Verifies: [DESIGN] RULES.md D3802, D57. A replica whose journal begins
+/// after a position its database lacks, as an elected primary's whose
+/// database is behind does, installs a state whose records begin before
+/// the journal. Its database takes the records the journal let go, so the
+/// consensus is told it holds the log through where the journal begins,
+/// and takes up the rest of the records after it. Its database holds every
+/// row committed. A state whose records end before the journal begins is
+/// refused, told as before, and fetched again. Regression test (R-TEST-7):
+/// the consensus was told the export's position, before its window, and
+/// let its whole log go, acknowledged records with it.
+#[test]
+fn a_state_whose_records_begin_before_the_journal_is_installed_from_where_it_begins() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = open_at_checkpoint(&fs, "/source");
+    let (holds, through) = carried(&mut *source.export().unwrap());
+    assert!(through.0 > holds.0 + 2, "the export carries records: {holds:?} to {through:?}");
+    let first = Lsn(holds.0.midpoint(through.0));
+    let f = Fetcher::new(first);
+    f.fetch(&mut *source.export().unwrap());
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(*f.asked.installed.lock().unwrap(), [first]);
+    assert_eq!(f.driver.holds(), first);
+    assert!(f.refused.lock().unwrap().is_empty());
+    assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["150".to_owned()]));
+    let after = Lsn(through.0 + 1);
+    let g = Fetcher::new(after);
+    g.fetch(&mut *source.export().unwrap());
+    g.driver.carry_out(&g.db).unwrap();
+    assert!(g.asked.installed.lock().unwrap().is_empty());
+    assert_eq!(*g.refused.lock().unwrap(), [(SERVING, StateRefusal::Before { through, first: after })]);
+    assert!(g.fetches_again());
+}
+
+/// Verifies: [DESIGN] RULES.md D3804, D57. A replica made primary of its
+/// view while its database holds less than the log it took over, as one
+/// elected with its database behind is, waits to serve, told so, and its
+/// driver goes on. Not yet promoted, it installs the state it fetches,
+/// and once its database holds the whole log it is promoted, told as
+/// serving. Regression test (R-TEST-7): the promotion failed the driver,
+/// and nothing asked it again, so the group never served.
+#[test]
+fn a_primary_whose_database_holds_less_serves_once_it_takes_the_state() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let source = filled(&fs, "/source", 300_i32);
+    let (holds, _) = carried(&mut *source.export().unwrap());
+    assert!(holds > Lsn(0));
+    let f = Fetcher::new(Lsn(0));
+    f.ask(Output::Retain { through: holds });
+    f.ask(Output::Role(Role::Primary { view: 1 }));
+    f.driver.move_on().unwrap();
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(*f.served.lock().unwrap(), [(1, Some((Lsn(0), holds)))]);
+    assert_eq!(f.driver.serving(), None);
+    f.fetch(&mut *source.export().unwrap());
+    f.driver.carry_out(&f.db).unwrap();
+    assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
+    assert_eq!(f.served.lock().unwrap().last(), Some(&(1, None)));
+    assert_eq!(f.driver.serving(), Some(1));
+    assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["300".to_owned()]));
 }

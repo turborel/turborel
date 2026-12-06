@@ -3,9 +3,10 @@
 //! hint is four bytes, and 0 for none or for a page past them. Its count
 //! follows, left out for one.
 
-use super::corrupt;
-use crate::engine::tree::hints;
+use super::{BLinkIndex, corrupt};
+use crate::engine::tree::{Updated, hints};
 use crate::error::Result;
+use crate::index::Key;
 use crate::storage::RowId;
 
 /// Bytes of an entry's hint, and of its count.
@@ -48,6 +49,27 @@ pub(super) fn hint_for(row: RowId, old: Option<&[u8]>) -> Result<u64> {
     match hints::leaf_of(row) {
         Some(leaf) => Ok(leaf),
         None => old.map_or(Ok(hints::NO_LEAF), hint_of),
+    }
+}
+
+impl BLinkIndex {
+    /// \[DESIGN\] (RULES.md D3717) `Index::rehint`. The entry of `row` under
+    /// `key`, if there, takes the leaf noted for the row on this thread as
+    /// its hint, its count kept, written over where it lies, as a value no
+    /// longer is (RULES.md D500). One holding that hint already, or a leaf
+    /// past what four bytes hold, is left as it is. Index entries are not
+    /// logged, and a hint is only a guess, so nothing undoes it.
+    pub(super) fn rehinted(&self, key: &Key, row: RowId) -> Result<()> {
+        let Some(leaf) = hints::leaf_of(row).filter(|&leaf| u32::try_from(leaf).is_ok()) else { return Ok(()) };
+        self.tree.update_alone_into(&self.entry(key, row)?, 0, |old, into| {
+            let Some(old) = old else { return Ok(Updated::Keep) };
+            if hint_of(old)? == leaf {
+                return Ok(Updated::Keep);
+            }
+            put_value_of(into, count_of(old)?, leaf);
+            Ok(Updated::Put)
+        })?;
+        Ok(())
     }
 }
 

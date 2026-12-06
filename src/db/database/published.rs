@@ -109,6 +109,15 @@ impl Database {
         self.0.statement_logs.load(Ordering::Acquire)
     }
 
+    /// \[DESIGN\] Whether `st`, a snapshot a call took, would be taken now
+    /// as `snapshot` takes one, the database not closed and the node not
+    /// stopped by a host plug-in. A transaction's end asks it of its call's
+    /// snapshot, so it reads no lock and writes no count every session
+    /// shares (RULES.md D3713).
+    pub(in crate::db) fn serves(&self, st: &State) -> bool {
+        !self.0.closed.load(Ordering::Acquire) && !st.extension_host.stop.tripped()
+    }
+
     /// SQLCODE -910 if it is closed.
     fn refuse_closed(&self) -> Result<()> {
         if self.0.closed.load(Ordering::Acquire) {

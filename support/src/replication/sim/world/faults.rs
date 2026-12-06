@@ -1,8 +1,9 @@
 //! The faults the world begins, at random from its seed or as a run of
 //! many groups asks them of each group (`sim/cluster.rs`, RULES.md D1881).
-//! A partition, a crash and a disk filling are the world's own. A link cut
-//! one way, a crash for a time and a replica's clock skewed are what a
-//! node's fault does to the replica it hosts.
+//! A partition, a crash, a crash of the whole group and a disk filling
+//! are the world's own. A link cut one way, a crash for a time and a
+//! replica's clock skewed are what a node's fault does to the replica it
+//! hosts.
 
 use turborel_replication::ReplicaId;
 use turborel_replication::driver::Ticker;
@@ -42,6 +43,16 @@ impl World {
                 self.crash(index);
                 crashed.push(index);
             }
+        }
+        // The chance is drawn only where the plan asks it, so every other
+        // plan's seeds make the runs they made before.
+        if faults.whole > 0 && self.rng.chance(faults.whole) {
+            let up: Vec<usize> = (0..self.nodes.len()).filter(|&index| self.nodes[index].up).collect();
+            for index in up {
+                self.crash(index);
+                crashed.push(index);
+            }
+            self.report.wholes += 1;
         }
         crashed
     }

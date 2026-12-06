@@ -165,6 +165,10 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::TransferRefused { from: from.0, bytes, needs } });
     }
 
+    fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::ServeWaits { view, holds: holds.0, op: op.0 } });
+    }
+
     /// The epoch, as the replica opens, which the links show. A
     /// reconfiguration tells it as an event too.
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
@@ -200,6 +204,9 @@ fn refusal_text(refusal: &StateRefusal) -> String {
             format!("behind: its export's records end at {}, before its log begins after {}", through.0, first.0)
         }
         StateRefusal::NotWhole { why } => format!("not whole: {why}"),
+        StateRefusal::Before { through, first } => {
+            format!("before: the export's records end at {}, before this log begins after {}", through.0, first.0)
+        }
     }
 }
 

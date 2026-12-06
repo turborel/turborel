@@ -8,10 +8,10 @@
 //! are its thread's shards.
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use super::undo::{UndoLog, UndoSpace};
-use super::{Beginning, Reading, Timestamp, Transactions, TxId, TxState, Txn};
+use super::{Beginning, Reading, Stop, Timestamp, Transactions, TxId, TxState, Txn};
 use crate::files::Registry;
 use crate::log::Log;
 use crate::sync::lock_builtin;
@@ -72,6 +72,53 @@ impl Origin {
         self.made(id, snapshot, beginning)
     }
 
+    /// `begin`, its transaction made in `spare` if that is one its session
+    /// keeps retired and holds alone, so its object and the room its
+    /// bookkeeping holds are used again (`txn/reuse.rs`, RULES.md D3714).
+    /// It begins as one new would, at the next id and the durable timestamp.
+    pub(crate) fn begin_into(self: &Arc<Self>, beginning: Beginning, spare: Option<Arc<Txn>>) -> Arc<Txn> {
+        let Some(mut txn) = spare.filter(|t| t.retired) else { return Arc::new(self.begin(beginning)) };
+        let Some(reused) = Arc::get_mut(&mut txn) else { return Arc::new(self.begin(beginning)) };
+        let (id, snapshot) = self.shared.clock.begin();
+        self.register(id, snapshot, &beginning.2);
+        self.renew(reused, (id, snapshot), beginning);
+        txn
+    }
+
+    /// `txn`, retired, made transaction `id` at `snapshot`, every field as
+    /// `made` makes it. Its fields are named whole, so one added is not
+    /// left as its last transaction had it.
+    fn renew(self: &Arc<Self>, txn: &mut Txn, (id, snapshot): (TxId, Timestamp), (lock_wait, reading, stop): Beginning) {
+        let Txn {
+            id: was,
+            snapshot: at,
+            reading: reads,
+            checking,
+            lock_wait: waits,
+            sync_commit,
+            open,
+            origin,
+            state,
+            running,
+            stop: stopped,
+            stamp,
+            pending,
+            depends,
+            retired,
+        } = txn;
+        (*was, *at.get_mut(), *reads, *checking.get_mut(), *waits) = (id, snapshot, reading, false, lock_wait);
+        (*sync_commit.get_mut(), *open.get_mut(), *depends.get_mut(), *retired) = (true, true, 0, false);
+        if !Arc::ptr_eq(origin, self) {
+            *origin = Arc::clone(self);
+        }
+        state.get_mut().unwrap_or_else(PoisonError::into_inner).undo = UndoLog::new(Arc::clone(&self.space));
+        match Arc::get_mut(running) {
+            Some(thread) => *thread.get_mut().unwrap_or_else(PoisonError::into_inner) = None,
+            None => *running = Arc::default(),
+        }
+        (*stopped, *stamp, *pending) = (stop, OnceLock::new(), OnceLock::new());
+    }
+
     /// \[DESIGN\] A transaction reading at `snapshot`, a snapshot taken on
     /// another member of its group or earlier here, as `begin` begins one
     /// at the durable timestamp (RULES.md D1505). It reads at that one
@@ -88,10 +135,7 @@ impl Origin {
 
     /// Transaction `id`, at `snapshot`, made and registered.
     fn made(self: &Arc<Self>, id: TxId, snapshot: Timestamp, (lock_wait, reading, stop): Beginning) -> Txn {
-        let shared = &self.shared;
-        shared.stops.insert(id, Arc::clone(&stop));
-        stop.reads_at(id, snapshot);
-        shared.ends.begin(id);
+        self.register(id, snapshot, &stop);
         Txn {
             id,
             snapshot: AtomicU64::new(snapshot),
@@ -107,7 +151,16 @@ impl Origin {
             stamp: OnceLock::new(),
             pending: OnceLock::new(),
             depends: AtomicU64::new(0),
+            retired: false,
         }
+    }
+
+    /// Registers transaction `id`, at `snapshot`, canceled by `stop`, with
+    /// the stops and the ends of the coordinator.
+    pub(super) fn register(&self, id: TxId, snapshot: Timestamp, stop: &Arc<Stop>) {
+        self.shared.stops.insert(id, Arc::clone(stop));
+        stop.reads_at(id, snapshot);
+        self.shared.ends.begin(id);
     }
 }
 

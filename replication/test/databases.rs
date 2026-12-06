@@ -25,6 +25,8 @@ use crate::common::make_vr;
 const SEEDS: Range<u64> = 0..40;
 /// The seeds of the plan spreading reads over the members.
 const SPREAD_SEEDS: Range<u64> = 0..20;
+/// The seeds of the plan crashing the whole group at once.
+const WHOLE_SEEDS: Range<u64> = 0..20;
 
 /// A run with no fault at all, long enough never to end in a test.
 pub(crate) fn calm_plan() -> Plan {
@@ -50,6 +52,7 @@ pub(crate) fn calm_plan() -> Plan {
         slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
+        whole: 0,
     };
     Plan {
         replicas: 3,
@@ -65,7 +68,7 @@ pub(crate) fn calm_plan() -> Plan {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2]. Groups of three
+/// Verifies: [DESIGN] RULES.md D57, D3806 [VRR §4.1] [VRR §4.2]. Groups of three
 /// replicas each keep a real database driven by the crate's driver. They
 /// meet frames delayed, lost, duplicated and reordered, partitions,
 /// crashes and failing disks. Meanwhile the primary's database runs
@@ -76,8 +79,9 @@ pub(crate) fn calm_plan() -> Plan {
 /// by a primary stopped, backups promoted, and checkpoints of following
 /// databases. They are databases opened again from their files after a
 /// crash, which lost the writes not synced, and journals lost and
-/// recovered. They are state transfers, and reads served by backups, each
-/// holding its snapshot a while.
+/// recovered, a database whose journal was lost keeping its files and
+/// awaiting its group's state (RULES.md D3806). They are state transfers,
+/// and reads served by backups, each holding its snapshot a while.
 #[test]
 fn backups_hold_what_the_primary_holds() {
     let make: Make = Arc::new(make_vr);
@@ -99,6 +103,31 @@ fn backups_hold_what_the_primary_holds() {
     let (lost, transferred, read) =
         (met(|r| r.replication.journals_lost > 0), met(|r| r.replication.transfers > 0), met(|r| r.backup_reads > 0));
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
+    assert!(met(|r| r.awaited > 0) > 0, "no database awaited its group's state, its journal lost");
+}
+
+/// Verifies: [DESIGN] RULES.md D3803, D3800, D3801, D3802, D57 [VRR §4.2];
+/// R-TEST-11. Groups of three real databases keeping little of the log
+/// are crashed whole, every replica at once, each losing the writes its
+/// disk had not made durable, through the faults of `databases`. Each
+/// time the group serves again, and after the calm its primary holds the
+/// committed log and every backup what the primary holds. Replicas
+/// started again fetch the states of others.
+#[test]
+fn a_group_crashed_whole_serves_again_with_what_it_committed() {
+    let make: Make = Arc::new(make_vr);
+    let mut reports: Vec<DatabaseReport> = Vec::new();
+    let mut failures = Vec::new();
+    for seed in WHOLE_SEEDS {
+        match simulate_databases(seed, &plans::whole(), &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert!(failures.is_empty(), "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    let met = |f: fn(&DatabaseReport) -> bool| reports.iter().filter(|&r| f(r)).count();
+    let (wholes, transferred) = (met(|r| r.replication.wholes > 0), met(|r| r.replication.transfers > 0));
+    assert!(wholes > 0 && transferred > 0, "whole crashes and transfers hardly met: {wholes} {transferred}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1511, D1512, D1514, D1519; R-TEST-11.

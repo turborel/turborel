@@ -109,7 +109,11 @@ next sync, which then cuts the log, so no sync waits under the lock for
 it (D1637). The cut never takes the journal's last state, which is
 written again past it when it would, nor the mark of the first record
 kept, so a member made again after its whole group stopped at once
-knows its view without asking the others (D3500).
+knows its view without asking the others (D3500). The retentions written
+after that record and before the last stay past the cut, so a journal
+opened again reads them behind where it then knows it begins. Each
+tells nothing, as nothing begins the log again before where it lets it
+go, and the journal holds every record its last retention kept (D3800).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
@@ -381,12 +385,32 @@ files held, and an empty database there would serve, or hand out, a
 state that lost them. So a directory holding a log and no catalog is
 refused unless it is marked. A replica never serves an export whose
 records end before its journal begins, as the replica installing it
-could take nothing after it (D3623). The replica serving is the one the
-replica installing takes the log after the export from, so its journal
-holds every record after the export and the export is installed at once,
-whatever the journal of the replica installing let go. Each refusal, of
-a request or of an export not whole, is told as an event with its reason
-(D3624).
+could take nothing after it (D3623). An install lets no record of the
+log go, and cuts none but one differing from the exporter's records,
+which are committed (D3801). A replica whose journal begins after the
+first record an export carries, as a primary elected with its database
+behind, gives its database the records before itself, once it took the
+export, and tells the consensus the state from where its journal begins,
+so its log is kept whole. An export whose records end before that is
+refused, as its database would lack the records between (D3802). A
+primary not yet promoted installs, and its promotion waits until its
+database holds the log it took over, then is asked again (D3804). Each
+refusal, of a request, of an export not whole or of one before the
+journal, is told as an event with its reason (D3624). A fetcher that
+refuses an export as before its journal asks the member for a
+checkpoint, a frame of its own over links that speak asked checkpoints,
+and the member's database takes one before the next export, so the
+fetcher is served the next time though the group writes nothing
+(D3805).
+
+A database whose journal lacks records its last checkpoint needs, as
+when `log/` is removed, keeps its files and opens none of them. It
+holds the log through 0, serves nothing, and its driver never promotes
+it, so its replica fetches the state and installs it whole as a new
+member does. Given the group's whole log instead, it is made anew in
+its directory then. Until one comes its files stay as found, and a
+group with no member to give the state serves no empty database
+(D3806).
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write

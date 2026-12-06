@@ -16,10 +16,16 @@ use std::sync::Arc;
 
 use super::RowTable;
 use super::mvcc::{EVERY_COLUMN, Read};
-use crate::storage::{Counts, Ramp};
+use crate::storage::{Counts, EngineCounts, Ramp};
 use crate::txn::TxId;
 
 impl RowTable {
+    /// What it counted of its work, for TABLE_ACTIVITY (`TableStorage::activity`). Of the column store, its frozen groups (RULES.md
+    /// D2682). Of either store, its reads of rows by the hints of index entries, which its tree counts (RULES.md D3718).
+    pub(super) fn engine_counts(&self) -> EngineCounts {
+        EngineCounts { groups: self.frozen.columns().is_some().then(|| self.frozen.tallies.now()), hints: Some(self.tree.counts().into()) }
+    }
+
     /// The counts `TableStorage::count` gives of the rows `tx` sees. A table
     /// that freezes rows or holds groups is counted from its directory, and
     /// else from its zones. Nothing is read, nor the read noted, until the

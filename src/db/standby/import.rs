@@ -13,9 +13,13 @@
 //! a failure meanwhile leaves the mark and no catalog, so the next opening
 //! makes the database anew, holding no record, and its replica fetches
 //! the state again. Nothing of it is read before the catalog is, and the
-//! catalog is the last written.
+//! catalog is the last written. \[DESIGN\] A database awaiting its group's
+//! state, its log lost, has none of its files open. Its files are removed
+//! the same way, its id the one they hold, and it is opened in place from
+//! then on (RULES.md D3806).
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
 use super::super::export::{StateSource, check_whole};
 use super::super::files::{LOCK, Mode, mark_remade};
@@ -112,11 +116,16 @@ impl Database {
         // [EXTENSION] RULES.md D3622. Whole and read before its own goes.
         check_whole(&mut *source)?;
         // Its own id, which its log's segments name, before its files go.
-        let own = self.files()?.map(|files| files.database);
+        // [DESIGN] RULES.md D3806. Awaiting the state, its log lost, none of
+        // its files is open, and its id is the one they hold.
+        let awaited = opening.awaited_database()?;
+        let own = self.files()?.map(|files| files.database).or(awaited);
         let image = owned(source.image(), own, &opening.state.types)?;
         self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir, own.as_ref())?;
+        // Its directory's lock given up, so it is opened there.
+        opening.end_awaiting()?;
         write_files(&**fs, dir, &mut *source)?;
         let formats = opening.state.layout(&opening.state.settings)?.formats;
         let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
@@ -124,6 +133,7 @@ impl Database {
         drop(catalog);
         fs.sync_dir(dir)?;
         self.open_managed(fs, dir, &opening.options, Mode::Follow)?;
+        opening.opened.store(true, Ordering::Release);
         self.stay_retired()?;
         self.service_opened();
         self.holds_through()
