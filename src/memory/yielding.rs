@@ -68,3 +68,6 @@ impl Yielding {
         given
     }
 }
+
+#[cfg(test)]
+mod tests;
