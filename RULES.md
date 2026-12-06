@@ -1499,6 +1499,13 @@ as the core of its verification approach (§8).
 | D3743 | A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay |
 | D3744 | A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts |
 | D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
+| D3800 | A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing |
+| D3801 | An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window |
+| D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
+| D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
+| D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
+| D3805 | A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time |
+| D3806 | A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
 | D3715 | Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in |
@@ -1513,6 +1520,9 @@ as the core of its verification approach (§8).
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 | D3825 | The job that opens a database again after its log failed waits after each failed try a time drawn evenly from 0.1 s to a ceiling that doubles from 1 s to 64 s, capped exponential back-off with full jitter |
 | D3826 | The server gives up the directory's lock of a database it opened whenever it closes it or the database fails, whatever the program's close did, and a close without a checkpoint gives the lock up whatever state the database is in |
+| D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
+| D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
+| D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -3779,10 +3789,10 @@ A database that follows a group refuses what it would log (SQLCODE
 (`Database::open_following`), since its log's later records may not be
 committed. It then follows at once the records its group knows committed
 (D1413). A log that lacks any record before that checkpoint's position,
-lost or cut back to where a state transfer left it, makes its files of no
-use, since the transactions open at the checkpoint cannot be undone
-without those records. The database is then made again from nothing and
-takes the group's state.
+as when it was lost, leaves its files unopenable, since the transactions
+open at the checkpoint cannot be undone without those records. The
+database then keeps its files, serves nothing, and takes the group's
+state (D3806).
 
 A deposed database is opened again in place from how it was first opened
 from its files, which it keeps from then on, whether it was created in
@@ -14529,8 +14539,9 @@ a reader of any release reads both.
 The blocks of granules written together are appended together and lie
 end to end, so a page written again is framed in one buffer and written
 over with one write (`BlockFile::overwrite_each`). Blocks not end to end
-are written apart. A read already took a granule at a time (D409), and
-a commit copies granules in runs as before (D811). A frame for each
+are written apart. A read took a granule at a time (D409), and now
+takes the blocks of a page's granules lying end to end with one read
+(D3842). A commit copies granules in runs as before (D811). A frame for each
 granule costs its two lengths and its digest, a few dozen bytes beside
 a granule's 4 KiB.
 
@@ -14972,10 +14983,10 @@ allocated another would make two calls of the allocator per miss. Each
 takes a lock of an arena the session threads share, so sessions
 missing at once would wait on each other there.
 
-So a frame emptied hands its buffer, cleared, to the page read into it,
-and a miss allocates nothing in the pool. A page's body read from its
-file is the page read cut to its front, not a copy of it
-(`disk/pager/sealed.rs`). A buffer grown past `REUSED_BYTES`, 64 KiB, as
+So a frame emptied hands its buffer to the page read into it, and a
+miss allocates nothing in the pool. The page is read over that buffer's
+bytes and its content moved to the front, not copied from another
+(`disk/pager/sealed.rs`, D3841). A buffer grown past `REUSED_BYTES`, 64 KiB, as
 a page with an overflow grows it, is let go. So a frame keeps no more
 than that once the page leaves (`disk/buffer/pool.rs`).
 
@@ -36708,11 +36719,13 @@ driver's own frames 0xF0 up, so neither meets the other as either
 grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
 and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
 structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
-answer and a member's room (D1483), 0xF3 for the offer, and 0xF4 for a
-member's ask that its primary log an owner recovery (D2913). A part's message kinds, 1 to 7, are
+answer and a member's room (D1483), 0xF3 for the offer, 0xF4 for a
+member's ask that its primary log an owner recovery (D2913), and 0xF5
+for a fetcher's ask of a checkpoint (D3805). A part's message kinds, 1 to 7, are
 listed there too. Each tag names the capability it needs, if any. The
 capabilities are asked view changes (bit 0), heartbeats (bit 1),
-whole runs (bit 2), offers (bit 3) and owner recoveries (bit 4). A test refuses any tag, kind or bit taken twice. A
+whole runs (bit 2), offers (bit 3), owner recoveries (bit 4),
+fragments (bit 5) and asked checkpoints (bit 6). A test refuses any tag, kind or bit taken twice. A
 later package adds a capability by one line of the registry and the
 tags that need it.
 
@@ -36723,7 +36736,9 @@ speak, as a frame lost, which the transport's contract allows (D57). So
 ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
 link speaks asked view changes, the ask for a whole run, tag 15, only
 to one whose link speaks whole runs, the ask of an owner recovery, tag
-0xF4, only to one whose link speaks owner recoveries, and an empty frame only to one
+0xF4, only to one whose link speaks owner recoveries, the ask of a
+checkpoint, tag 0xF5, only to one whose link speaks asked checkpoints,
+and an empty frame only to one
 whose link speaks heartbeats. A frame of a tag the registry does not
 name needs nothing, as a plug-in consensus's frames are its own. A
 part's link withholds a message whose kind needs a capability it lacks
@@ -42632,7 +42647,7 @@ before it, and such a frame is queued whatever its size, as a view
 change waits on it. PREPARE is never replaced, as each carries another
 position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
 and would replace one echoing a COMMIT's beat, which the lease waits on
-(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY, CHECKPOINTWANTED or OFFER.
 
 Every other frame counts against the link's bound and against QUEUE
 frames. The bound is one part in SENDS_PART (8) of the memory budget
@@ -44582,7 +44597,7 @@ first opening opened refuses to find no catalog there whatever its log
 storage tells (`Opening::in_place`), so a driver a host gives is covered
 too. A directory may still be made anew on purpose, where its state files
 were given up. Clearing them (`clear_state_files`), as an install and a
-start whose journal no longer holds what its files need both do, first
+database awaiting its group's state given the whole log both do (D3806), first
 writes the file `remade`, synced with its directory, a kind of its own
 (`FileKind::Remade`) no export copies. The mark holds the id of the
 database whose files go, where it is known. An opening that finds the
@@ -44655,6 +44670,9 @@ of it, and the fetcher asks again of a fresh export. That refusal is
 exact. The replica serving is the one a fetcher takes the log after the
 export from (VR's `source`), and it serves an export only if its journal
 holds every record after where the export's records end. A fetcher
+installing such an export behind its own journal is safe, as its
+database takes the records the journal let go (D3802). So the fetcher
+refuses nothing for its position but a gap. An earlier guess on the fetcher's side refused an export
 installing such an export behind its own journal is safe, since VR
 begins its window again at the export's position and fetches the log
 after it from the replica serving. So the fetcher refuses nothing for
@@ -44665,6 +44683,8 @@ one made anew, so it refused a current group's state and fetched again
 until the replica serving took a checkpoint, and it was taken out. The
 tests serve a database made anew against journals that let records go
 and that let none go, and install an empty group's state at once over a
+journal that let none go, refusing it over one that let records go
+(D3802, `turborel-replication`'s `test/installing.rs`).
 journal that let records go (`turborel-replication`'s
 `test/installing.rs`).
 
@@ -44966,6 +44986,163 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+#### D3800. A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing
+
+A group killed whole under load lost commits its clients were told had
+committed, and then never served. Its members' journals, opened again,
+began past what their databases held. Each database's export then ended
+before its own journal began, so no member served one (D3623), and none
+could be given the records it lacked. A retention cuts the journal's log
+at the first record it keeps (D3500), and the retentions written after
+that record and before the last one stay in the log after the cut.
+Opened again, the journal read that record first, knew itself to begin
+just before it, and then read each such retention as behind where it
+began. A retention behind the journal's first was taken to begin the
+journal again, as an install once did, so every record went, those its
+database had not taken among them. Now a retention at or before where
+the journal begins tells nothing, opened again or not, and the driver's
+window and the simulator's journal agree. Nothing begins the log again
+before where it was let go (D3801). The test cuts a journal on files at
+a retention written after another and opens it again holding every
+record the last kept (`turborel-replication`'s `test/retention.rs`).
+
+#### D3801. An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window
+
+An install whose state was behind the replica's window began the window
+again at the state's position, and let the journal go with it. The
+records after the state were let go too, though they may have been
+acknowledged, and an elected primary whose database took such a state no
+longer held the log it took over, so it never served. A journal begun
+again so was also what a stale retention was read as (D3800). Now an
+install lets the log go only through the state's position, which its
+database then holds, and keeps the log after it, the exporter's
+records, committed, replacing what differs from them, as for a state
+within the window before. A state behind the window can no longer come
+of an export carrying records (D3802). One of a database whose export
+carries none, a modelled one's, leaves the log as it is, and the state
+is fetched again from the member it came from. The tests are D3802's,
+the simulator's (D3803) and VR's own of installs.
+
+#### D3802. A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused
+
+An export carries its checkpoint and the records from where its database
+holds the log (D57). A replica whose journal begins later, as a primary
+elected with its database behind does, could not take them into its log
+without beginning it again (D3801). The driver now splits them. Those
+after where its journal begins go to the consensus as the state's
+records, the state told as held through where the journal begins, and
+are made durable before the database takes the export. Those before are
+given the database, by its one replay, once it took the export, so its
+database holds the log through where the journal begins. A crash between
+leaves a database behind its journal, which fetches again (D57). An
+export whose records end before the journal begins would leave a gap,
+so it is refused, told on the fetcher as `before` with where the
+records end and where the journal begins (D3624), and fetched again
+after `ROOM_WAIT_TICKS`. That replaces D3623's note that a fetcher
+installing an export behind its journal begins its window again, so an
+empty group's state is refused by a replica whose journal let records
+go, where it was installed at once, and the replica waits for a later
+checkpoint of the member serving. The test installs an export of a checkpoint taken with a transaction open
+on a replica whose journal begins in the midst of its records, and one
+whose journal begins past them (`turborel-replication`'s
+`test/installing.rs`).
+
+#### D3803. A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check
+
+The operator's guide says a group whose members all stop at once serves
+again once a majority runs, with every change it committed. A test of
+three `turboreld` processes loads four clients committing ten rows of
+two thousand characters each, each client noting the commits that
+returned, kills the three at once, starts them again and checks that a
+member serves and holds every commit noted. It does so twice, its memory
+budget small so checkpoints and retentions come often
+(`turboreld`'s `test/whole_kill.rs`). The simulator crashes every
+replica up at once at a chance a plan sets (`Faults::whole`), and its
+`whole` plan, of real databases, meets that with little of the log kept,
+so states are fetched. Its checker asks that a primary serves at the end
+holding the committed log (`turborel-replication`'s
+`test/databases.rs`).
+
+#### D3804. A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest
+
+A primary is promoted once its database holds the log it took over. One
+asked to serve while its database held less failed its driver, and
+nothing asked it again. Now its promotion waits. The driver's watch is
+told (`Watch::serve_waits`, by default nothing), a node tells it as the
+replica event `serve_waits`, a warning, with `view`, `holds` and `op`,
+and the promotion is asked again once a delivery or an install brings
+its database to the log's end, if it is still that view's primary. The
+tests are the event's line of JSON (`turborel-server`'s
+`log/json/tests.rs`), a primary promoted once a delivery gives it the
+rest (`turborel-replication`'s `test/driver/waiting.rs`) and once an
+install does (`test/installing.rs`), and the whole kill (D3803).
+
+#### D3805. A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time
+
+A fetcher whose journal let records go refuses a state whose records end
+before its journal begins (D3802), and fetches again from the same
+member after `ROOM_WAIT_TICKS`. The member serving lets its export go
+meanwhile and takes a fresh one, but a fresh export is of the last
+checkpoint. In a group that writes nothing no checkpoint comes due, so
+the fetcher was refused the same state at every try and never caught
+up. Four designs were weighed. A new journal entry that begins the
+fetcher's log again would let it take the old state, but it changes the
+journal contract plug-ins implement. A flag in the fetch's requests
+would ask the member for a checkpoint, but every transfer, the
+plug-ins' too, would need to carry it. A checkpoint whenever a replica
+asks again of a fresh export needs no frame, but a fetch refused room
+by STORAGE.MAX_BYTES asks again too, and the checkpoint would change
+the export the refusal told the limit for, so a limit raised to the one
+told (D3660, D3661) would be refused again. So the fetcher that refuses
+a state as before sends the member a frame of the driver's own,
+CHECKPOINTWANTED, tag 0xF5, which needs the capability asked
+checkpoints, bit 6 (D1680, D1681). The member's driver lets the export
+it keeps go and notes the ask (`Core::checkpoint_wanted`). Its database
+takes a checkpoint before the next export (`Standby::checkpoint_asked`,
+by default nothing), so the export holds what it holds now and the
+fetcher installs it. A checkpoint that fails is told as an event and
+the export of the last one is served. A member of a build without the
+capability is never sent the frame, as its link withholds it, and
+serves the fetcher once a checkpoint of its own comes due, as before.
+The protocol stays version 1, the frame growing it compatibly. The
+test serves a quiet member's state to a replica whose journal begins
+past its last checkpoint, which refuses it once and installs the next
+(`turborel-replication`'s `test/installing/lost.rs`), and a refused
+room still installs the export at the limit told
+(`test/transfer_room.rs`).
+
+#### D3806. A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand
+
+A replica's database whose journal holds less than its last checkpoint
+needs, as when `log/` was removed, cannot be recovered from its files.
+It was made anew over them as it opened, holding nothing. Its replica
+fetched the state if a member could give it, but meanwhile the node
+answered reads empty, a group of one served an empty database at once,
+and the files an operator could have restored from were gone. Now the
+opening keeps every file as it is and opens none (`Opening::awaited`),
+with the directory locked as an opened database's is. It is told as the
+replica event `log_lost`, an error, with where the log ends and what
+the checkpoint needs. The database holds the log through 0 and is held
+awaiting (`Held::Awaiting`), so it refuses reads and changes with
+SQLCODE -917, and its promotion is refused. Its driver asks
+`Standby::awaits_state` and waits to serve, told as `serve_waits`
+(D3804), though the log it took over is empty. Its replica fetches the
+state as for a database holding nothing (D57), and the install replaces
+its files whole, as a new member's. A member recovering from a primary
+whose log let nothing go is given the whole log instead, from its first
+record. The database is then made anew in its directory, the files
+given up and the directory marked made again first (D3620), and takes
+the log. Opened again in place meanwhile, it awaits still. If no member
+holds the state, the node stays so, serving nothing, its files kept, and
+the operator restores them from a backup or removes the directory so it
+joins as a new member. The simulator's lost journals keep the
+databases' files and count those that awaited the state, which its
+plan of databases must meet. The tests open a database whose journal
+was lost over its files, kept with its catalog unchanged and a read
+refused, then install the state, make one primary that waits and never
+serves, and give one the whole log (`turborel-replication`'s
+`test/installing/lost.rs`), and write the event's line of JSON
+(`turborel-server`'s `log/json/tests.rs`).
 
 #### D3710. A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once
 
@@ -45519,6 +45696,102 @@ an OPEN DATABASE that the full disk failed returns, and the core's test
 closes a database whose close a transaction refused and opens its
 directory with another handle at once (`server/test/databases/filled.rs`,
 `test/integration/disk_filled.rs`).
+#### D3840. XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged
+
+A page missed in the buffer pool is checked by its file's hash function
+before the pool takes it, and XXH3-64 is the default (D460). Its loops
+over an input past 240 bytes, accumulate and scramble, are kernels
+(`xxh3_accumulate`, `xxh3_scramble`), and `turborel-simd` gives them on
+SSE2, AVX2, AVX-512 and NEON. But the checksum ran the core's scalar
+loops whatever kernels the database had, so every miss of a small pool
+hashed its 8 KiB a lane at a time.
+
+So a database registering kernels (`Database::register_kernels`)
+replaces XXH3-64 and XXH3-128 among its hash functions, as it replaces
+CRC-32/ISCSI (D572), by functions of the same id, name and digest whose
+stripes the set runs (`db/kernels.rs`). Every file opened or made after
+takes them, the data file's pages, the log's and the column store's
+blocks among them. The pages of its spill areas
+(`WorkAreas::use_checksum`) and of its pages kept in memory
+(`MemoryPages::use_checksum`), which the core checksums by XXH3-64 alone,
+take the same function. A block's length and payload are hashed as one
+stream, and the streamed state takes the set's loops too
+(`Xxh3::update_on`, `digest64_on`).
+
+The digests are those of the built-in functions bit for bit, because each
+set's loops give what the portable ones give (D460, D570). So a file
+checksummed either way reads either way, and no format changes. The
+simd crate's tests hold every level the processor has to the built-in
+functions, of every length up to past several blocks of stripes, of the
+lengths of pages and blocks a byte either side, whole, cut in two and
+streamed in pieces (`simd/src/tests.rs`). An integration test registers
+kernels that count their runs and shows them run as pages are written
+and read, as a sort spills and as pages kept in memory are written, and
+a database without them reading what they wrote
+(`test/integration/kernels.rs`). The hashes of keys and texts short
+enough to need no stripe are unchanged, and a batch's long texts already
+hash on the set (D573).
+
+#### D3841. A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more
+
+D474 hands a frame's buffer to the page read into it, but the pager still
+allocated a zeroed buffer of a page, read into it, checked it, copied
+the content into the frame's buffer and freed it. That is an allocation
+and a free, a page of zeros and a second copy of the page on every miss,
+and the second buffer's lines in the cache besides.
+
+Now a miss reads the page over the bytes the frame's buffer holds
+(`Pager::read_body_into`), so only what the buffer lacks of a page is
+zeroed, and checks it there. A page in plain form whose content it holds
+whole, with no overflow page, as nearly every page is, has its content
+moved to the buffer's front and the rest cut (`format::inline_whole`).
+A page with overflow or encodings is loaded from that buffer as before,
+the decoded content put back in it. A frame emptied no longer clears its
+buffer, as the read overwrites it, and a frame given a new page clears
+it then (`pool.rs`). A read that fails leaves the buffer to be dropped
+with the frame's claim, as before.
+
+The pager notes on each read whether the page has overflow (`known.rs`).
+A page with none no longer looks itself up among those with some when
+none is kept, which hashed its number on every miss, and that map hashes
+by XXH3 now, as R-SAFE-6 asks.
+
+#### D3842. A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read
+
+A page the pool missed is read through its shadow file (D30). While its
+granules are written since the last commit, which is the case for most
+of a table loaded or changed since its last checkpoint, a read found
+each granule in its side file twice, once to learn which side file held
+it and again to copy it. Each lookup hashed the granule's number twice,
+in the map of granules held in memory and in that of their blocks, by
+SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
+granule's number is none. Each
+granule was then read on its own, so an 8 KiB page of two 4 KiB granules
+cost two reads of the side file though D3490 lays their blocks end to
+end. In a small pool's profile of point reads the lookups were 3% of the
+time and the reads of the side file a third.
+
+Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
+which says whether its newest content is in memory or in a block, and
+the maps of a side file hash by XXH3. A read gathers the granules next
+to each other in it whose blocks are in one side file (`placed`,
+`disk/shadow/file.rs`), and reads them when the run ends
+(`Side::read_blocks`). `BlockFile::read_payloads_at` reads blocks that
+lie end to end with one read into a buffer of the run and copies each
+payload's bytes out of it. A block not after the last is read on its
+own, as before. The run is read under the file's lock, as each granule
+was, and a granule in flight (D472) is waited for before its run is
+read. None takes off while the lock is held, so none can between.
+
+The copy out of the run's buffer costs a page copied in memory, far less
+than the system call it saves. The bytes read are those the granules'
+blocks hold, so what a read gives and the side file's format are
+unchanged.
+
+Rejected. A vectored read straight into the page, which would skip the
+copy, needs a call the standard library does not yet make stable, or
+unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
+one block would change the side file's format and undo D3490.
 
 ## 2. Project layout
 

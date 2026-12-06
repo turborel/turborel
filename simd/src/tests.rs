@@ -112,3 +112,50 @@ fn found_at_every_place(simd: Simd, base: &[u8], needle: &[u8]) {
         assert_eq!(simd.find_bytes(&haystack, needle), naive(&haystack), "{level:?} at {at} and {end}, {len} {width}");
     }
 }
+
+/// The lengths digested beyond every length up to `ALL_UP_TO`, each with
+/// one byte either side. They are an odd length past two blocks, and those
+/// of the pages and blocks a file holds.
+const CHECKSUMMED: [usize; 7] = [3079, 4096, 8192, 16_384, 32_768, 65_536, 1 << 20];
+/// Every length from 0 to this is digested, past several blocks of the
+/// default secret's stripes.
+const ALL_UP_TO: usize = 2200;
+
+/// Verifies: [DESIGN] RULES.md D460, D3840. XXH3-64 and XXH3-128 digested
+/// on every level this processor has give the built-in hash functions'
+/// digests bit for bit, so a file one checksums the other reads. That
+/// holds of every length from 0 to past several blocks, of the lengths of
+/// pages and blocks a byte either side, of each input whole and cut in two
+/// as a block's length and payload are, and streamed in pieces of many
+/// sizes, of inputs no two alike.
+#[test]
+fn every_set_digests_checksums_as_the_hash_functions() {
+    use turborel::hash::HashFunction;
+    use turborel::hash::xxhash::{self, Xxh3, Xxh3Hash, Xxh128Hash};
+    let longest = CHECKSUMMED.iter().max().unwrap().saturating_add(1);
+    let input: Vec<u8> = (0..longest).map(|n| xxhash::xxh3_64_with_seed(&n.to_le_bytes(), 7).to_le_bytes()[3]).collect();
+    let lengths = (0..=ALL_UP_TO).chain(CHECKSUMMED.iter().flat_map(|&l| [l.saturating_sub(1), l, l.saturating_add(1)]));
+    let levels: Vec<Simd> = Simd::levels().into_iter().map(|l| Simd::with_level(l).unwrap()).collect();
+    for len in lengths {
+        let data = &input[..len];
+        let (want64, want128) = (Xxh3Hash.hash(data), Xxh128Hash.hash(data));
+        for simd in &levels {
+            let level = simd.level();
+            assert_eq!(xxhash::digest64_on(simd, &[data]), want64, "{level:?} XXH3-64 of {len}");
+            assert_eq!(xxhash::digest128_on(simd, &[data]), want128, "{level:?} XXH3-128 of {len}");
+            let cut = len.min(4);
+            assert_eq!(xxhash::digest64_on(simd, &[&data[..cut], &data[cut..]]), want64, "{level:?} XXH3-64 of {len} cut at {cut}");
+            assert_eq!(xxhash::digest128_on(simd, &[&data[..cut], &data[cut..]]), want128, "{level:?} XXH3-128 of {len} cut at {cut}");
+        }
+    }
+    let page = &input[..8192];
+    for piece in [1, 63, 64, 65, 255, 256, 257, 1000, 4096] {
+        for simd in &levels {
+            let mut state = Xxh3::new();
+            page.chunks(piece).for_each(|chunk| state.update_on(simd, chunk));
+            let level = simd.level();
+            assert_eq!(state.digest64_on(simd), xxhash::xxh3_64(page), "{level:?} pieces of {piece}");
+            assert_eq!(state.digest128_on(simd), xxhash::xxh3_128(page), "{level:?} pieces of {piece}");
+        }
+    }
+}

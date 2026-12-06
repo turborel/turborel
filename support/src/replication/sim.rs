@@ -125,6 +125,11 @@ pub struct Faults {
     pub deaf: u32,
     /// The most moments a member stays deaf.
     pub deaf_moments: u64,
+    /// \[DESIGN\] Per mille, at each moment, that every replica up
+    /// crashes at once, as a power cut or a kill of every process stops a
+    /// whole group, each losing the writes its disk had not made durable
+    /// (RULES.md D3803).
+    pub whole: u32,
 }
 
 /// What a run is, its group, how long, how busy, and its faults.
@@ -209,6 +214,8 @@ pub struct Report {
     pub strays: u64,
     /// \[DESIGN\] Members made deaf for a while (`Faults::deaf`).
     pub deafened: u64,
+    /// \[DESIGN\] Crashes of the whole group at once (`Faults::whole`).
+    pub wholes: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by
