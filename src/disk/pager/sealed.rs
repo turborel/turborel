@@ -4,13 +4,14 @@
 //! its checksum is made with if the file's hash function is keyed, and the
 //! digest of all before it. A page is unsealed by the function keyed as its
 //! trailer names (`named.rs`), so a page keeps its key while the file's
-//! changes.
+//! changes. A data page is read here into the buffer it is wanted in, and
+//! checked and loaded there (RULES.md D3841).
 
 use std::sync::atomic::Ordering;
 
 use super::format::{self, TRAILER_NUMBERS, VERSION_BYTES};
 use super::version::PageVersion;
-use super::{Pager, add};
+use super::{PageId, Pager, add};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{KEY_FIELD, key_field, read_key_field};
 
@@ -101,6 +102,30 @@ impl Pager {
         Ok(Some(page))
     }
 
+    /// Reads the body of page `id` into `body`, in place of what it held,
+    /// and says whether the page was ever written, `body` left empty if
+    /// not. It is refused if its version is before `floor` (`version.rs`).
+    /// The page is read over the bytes `body` holds, reusing its buffer,
+    /// and cut to its body after its checksum is checked (RULES.md D474,
+    /// D3841).
+    pub(super) fn read_body_into(&self, id: u64, floor: PageVersion, body: &mut Vec<u8>) -> Result<bool> {
+        if id >= self.on_file.load(Ordering::Acquire) {
+            body.clear();
+            return Ok(false);
+        }
+        // Only the bytes past what it held are zeroed before the read
+        // overwrites them all.
+        body.resize(self.page_size, 0);
+        self.file.read_exact_at(body.as_mut_slice(), self.offset(id)?)?;
+        let Some((len, version)) = self.unsealed(id, body)?.map(|(b, v)| (b.len(), v)) else {
+            body.clear();
+            return Ok(false);
+        };
+        self.check_version(id, version, floor)?;
+        body.truncate(len);
+        Ok(true)
+    }
+
     /// The bytes of `count` pages from `start`, in one read.
     pub(super) fn read_run(&self, start: u64, count: u64) -> Result<Vec<u8>> {
         let len =
@@ -115,6 +140,52 @@ impl Pager {
         self.file.write_all_at(sealed, self.offset(start)?)?;
         let pages = u64::try_from(sealed.len().checked_div(self.page_size).unwrap_or_default()).unwrap_or(u64::MAX);
         self.on_file.fetch_max(start.saturating_add(pages), Ordering::AcqRel);
+        Ok(())
+    }
+}
+
+impl Pager {
+    /// `read`'s work, the page refused if its version is before `floor`
+    /// (`version.rs`).
+    ///
+    /// \[DESIGN\] RULES.md D3841. The page is read into `content`'s own
+    /// buffer, the frame's that a pool reuses, and checked there. A plain
+    /// page whose content it holds whole has its content moved to the
+    /// buffer's front, so a miss allocates nothing and copies the page once
+    /// from the file. Any other page is loaded from that buffer as before.
+    pub(super) fn read_from(&self, id: PageId, floor: PageVersion, content: &mut Vec<u8>) -> Result<()> {
+        self.check_in_use(id)?;
+        add(&self.counters.reads, 1);
+        if !self.read_body_into(id.0, floor, content)? {
+            add(&self.counters.new_reads, 1);
+            self.known.set(id.0, &[]);
+            return Ok(());
+        }
+        self.check_data(id, content)?;
+        let header = format::data_header(content).ok_or_else(|| self.damaged("a data page is malformed"))?;
+        // With no directory its overflow is known without reading anything
+        // else. It is none, or only what the page lists itself.
+        if header.directory == format::NONE {
+            self.known.set(id.0, &header.extents);
+        }
+        let plain = self.pipeline.plain(&header.ids);
+        if plain && let Some(inline) = format::inline_whole(&header, content.len()) {
+            let len = inline.len();
+            content.copy_within(inline, 0);
+            content.truncate(len);
+            return Ok(());
+        }
+        let mut body = std::mem::take(content);
+        if plain {
+            return self.load(&body, content);
+        }
+        let mut stored = Vec::new();
+        self.load(&body, &mut stored)?;
+        let decoded = self.pipeline.decode(id.0, &header.ids, &stored)?;
+        // The buffer the page was read into holds the decoded content.
+        body.clear();
+        body.extend_from_slice(&decoded);
+        *content = body;
         Ok(())
     }
 }
