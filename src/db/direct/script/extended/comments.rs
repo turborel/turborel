@@ -10,15 +10,20 @@
 use super::super::database::role_acting;
 use super::super::{Acting, Cx, Item, Phase, Script, Space, ident, literal, qualified};
 use crate::catalog::{CommentKey, CommentKind};
+use crate::error::{Code, Result, SqlError};
 use crate::settings::CATALOG_NAME;
 
 /// \[EXTENSION\] The kind of a row that sets a remark.
 const COMMENT: &str = "COMMENT";
 
 /// Adds COMMENT ON of each remark of what is scripted.
-pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
+///
+/// # Errors
+///
+/// As `commented`.
+pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     for (key, text) in cx.st.catalog.comments().iter() {
-        let Some((object, acting)) = commented(cx, key) else { continue };
+        let Some((object, acting)) = commented(cx, key)? else { continue };
         let sql = format!("COMMENT ON {object} IS {}", literal(text));
         let mut item = Item::new(Phase::After, COMMENT, sql).of(&key.name).acted_by(acting);
         if key.kind == CommentKind::Index {
@@ -26,16 +31,23 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
         }
         script.push(item);
     }
+    Ok(())
 }
 
 /// The `<commented object>` of `key`, and whom its remark is set as, or
 /// none if it is not scripted.
-fn commented(cx: &Cx<'_>, key: &CommentKey) -> Option<(String, Acting)> {
+///
+/// # Errors
+///
+/// SQLCODE -916 of a remark on an index that is not there, which every
+/// change that drops one takes away (RULES.md D3580); and as
+/// `role_acting`.
+fn commented(cx: &Cx<'_>, key: &CommentKey) -> Result<Option<(String, Acting)>> {
     let name = &key.name;
     let in_schema = |what: String| cx.holds(&name.auth).then(|| (what, cx.acting(&name.auth)));
     let whole = |what: String, acting: Acting| cx.whole().then_some((what, acting));
     let q = qualified(name);
-    match key.kind {
+    Ok(match key.kind {
         CommentKind::Schema => in_schema(format!("SCHEMA {}", ident(&name.auth))),
         CommentKind::Table => in_schema(format!("TABLE {q}")),
         CommentKind::Column => in_schema(format!("COLUMN {q}.{}", ident(&key.part))),
@@ -57,15 +69,19 @@ fn commented(cx: &Cx<'_>, key: &CommentKey) -> Option<(String, Acting)> {
         CommentKind::XmlSchema => in_schema(format!("XML SCHEMA {q}")),
         CommentKind::XQueryModule => in_schema(format!("XQUERY MODULE {q}")),
         CommentKind::Index => {
-            let schema = cx.st.catalog.index(&name.ident).map(|ix| ix.table.auth.clone())?;
-            cx.holds(&schema).then(|| (format!("INDEX {}", ident(&name.ident)), cx.acting(&schema)))
+            let Some(ix) = cx.st.catalog.index(&name.ident) else {
+                let msg = format!("[DESIGN] the remark on the index {} names no index", name.ident);
+                return Err(SqlError::new(Code::Corrupt, msg));
+            };
+            let schema = &ix.table.auth;
+            cx.holds(schema).then(|| (format!("INDEX {}", ident(&name.ident)), cx.acting(schema)))
         }
         CommentKind::Extension => whole(format!("EXTENSION {}", ident(&name.ident)), Acting::Owner),
-        CommentKind::Role => whole(format!("ROLE {}", ident(&name.ident)), role_acting(cx, &name.ident)),
+        CommentKind::Role => whole(format!("ROLE {}", ident(&name.ident)), role_acting(cx, &name.ident)?),
         CommentKind::User => whole(format!("USER {}", ident(&name.ident)), Acting::Owner),
         CommentKind::Database => {
             let catalog = cx.st.settings.get(CATALOG_NAME).to_string();
             whole(format!("DATABASE {}", ident(catalog.trim_end())), Acting::Owner)
         }
-    }
+    })
 }

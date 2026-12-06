@@ -3,6 +3,8 @@
 //! grantee of its grant by the system [ISO/IEC 9075-2:2023 §12.4 GR2], so
 //! it holds the role WITH ADMIN OPTION again. A role made by a role is
 //! made with WITH ADMIN CURRENT_ROLE by the owner acting as that role. A
+//! role no identifier holds by that grant any more is refused, as CREATE
+//! ROLE would make it otherwise. A
 //! user that made roles and may make them no more is let make them while
 //! its roles are made, and refused again after.
 //!
@@ -17,6 +19,7 @@ use std::collections::BTreeMap;
 use super::super::{Acting, Cx, Item, Phase, Script, Space, global, ident};
 use super::users::{allowed, altered, creator};
 use crate::catalog::{QualifiedName, RoleAuthorization, SYSTEM_GRANTOR, predefined};
+use crate::error::{Code, Result, SqlError};
 
 /// \[EXTENSION\] The kind of a row that makes a role.
 const ROLE: &str = "ROLE";
@@ -28,11 +31,15 @@ const ROLE_GRANT: &str = "ROLE GRANT";
 type Refused = BTreeMap<String, Vec<QualifiedName>>;
 
 /// Adds the statements that make each role and grant the roles.
-pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
+///
+/// # Errors
+///
+/// As `made_by`.
+pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     let roles = cx.st.catalog.roles();
     let mut refused = Refused::new();
     for name in roles.names.iter().filter(|n| !predefined(n)) {
-        script.push(made(cx, name, &mut refused));
+        script.push(made(cx, name, &mut refused)?);
     }
     for (user, roles_made) in refused {
         script.push(allowed(&user));
@@ -41,14 +48,19 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
     for grant in roles.authorizations.iter().filter(|a| a.grantor != SYSTEM_GRANTOR) {
         script.push(granted(cx, grant));
     }
+    Ok(())
 }
 
 /// CREATE ROLE `name`, run as the identifier that made it. A user that
 /// may create roles no more is kept in `refused` with the role.
-fn made(cx: &Cx<'_>, name: &str, refused: &mut Refused) -> Item {
+///
+/// # Errors
+///
+/// As `made_by`.
+fn made(cx: &Cx<'_>, name: &str, refused: &mut Refused) -> Result<Item> {
     let role = global(name);
     let item = Item::new(Phase::Before, ROLE, format!("CREATE ROLE {}", ident(name))).defining(Space::Role, &role);
-    match cx.acting_as(&made_by(cx, name)) {
+    Ok(match cx.acting_as(&made_by(cx, name)?) {
         Acting::Owner => item,
         Acting::Role(r) => {
             let mut item = item.needing(Space::Role, &global(&r));
@@ -61,22 +73,38 @@ fn made(cx: &Cx<'_>, name: &str, refused: &mut Refused) -> Item {
             }
             item.needing(Space::User, &global(&u)).needing(Space::Other, &creator(&u)).acted_by(Acting::User(u))
         }
-    }
+    })
 }
 
 /// The identifier that made the role `name`, the grantee of its grant by
-/// the system, or the owner if none is kept.
-fn made_by(cx: &Cx<'_>, name: &str) -> String {
+/// the system [ISO/IEC 9075-2:2023 §12.4 GR2].
+///
+/// # Errors
+///
+/// SQLCODE -900 if no identifier holds the role by that grant any more,
+/// as when it was revoked. CREATE ROLE would give it to the one that runs
+/// it, so the role is refused rather than made otherwise.
+fn made_by(cx: &Cx<'_>, name: &str) -> Result<String> {
     let roles = cx.st.catalog.roles();
     let by_system = roles.authorizations.iter().find(|a| a.role == name && a.grantor == SYSTEM_GRANTOR);
-    by_system.and_then(|a| a.grantee.clone()).unwrap_or_else(|| cx.owner.to_owned())
+    by_system.and_then(|a| a.grantee.clone()).ok_or_else(|| {
+        let msg = format!(
+            "[EXTENSION] SCRIPT DATABASE cannot make the role {name} again, as no identifier holds it by the grant of the \
+             system that made it"
+        );
+        SqlError::new(Code::Unsupported, msg)
+    })
 }
 
 /// Whom a statement on the role `name` that its holder WITH ADMIN OPTION
 /// runs acts as, the identifier that made it, or the owner of a role the
 /// database supplies.
-pub(in crate::db::direct::script) fn role_acting(cx: &Cx<'_>, name: &str) -> Acting {
-    if predefined(name) { Acting::Owner } else { cx.acting_as(&made_by(cx, name)) }
+///
+/// # Errors
+///
+/// As `made_by`.
+pub(in crate::db::direct::script) fn role_acting(cx: &Cx<'_>, name: &str) -> Result<Acting> {
+    if predefined(name) { Ok(Acting::Owner) } else { Ok(cx.acting_as(&made_by(cx, name)?)) }
 }
 
 /// The name of the grant of role `role` to `grantee`, which a grant of it

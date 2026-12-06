@@ -27,11 +27,10 @@ const REGISTRATION: &str = "COLUMN REGISTRATION";
 ///
 /// # Errors
 ///
-/// None; the result is alike for every family.
+/// As `comments::add`, of a remark whose object or role cannot be found.
 pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     registrations(cx, script);
-    comments::add(cx, script);
-    Ok(())
+    comments::add(cx, script)
 }
 
 /// A null of character type, as a procedure's argument types it.

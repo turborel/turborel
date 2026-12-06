@@ -36,7 +36,8 @@ const TIMELINE: &str = "ARCHIVE.TIMELINE";
 ///
 /// # Errors
 ///
-/// None; the result is alike for every family.
+/// SQLCODE -900 of a role that cannot be made again as it was
+/// (`database/roles.rs`).
 pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     if !cx.whole() {
         return Ok(());
@@ -44,7 +45,7 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     extensions(cx, script);
     settings(cx, script);
     users::add(cx, script);
-    roles::add(cx, script);
+    roles::add(cx, script)?;
     super::extended::systems(cx, script);
     Ok(())
 }
