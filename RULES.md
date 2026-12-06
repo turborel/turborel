@@ -1411,6 +1411,7 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D4070 | A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range |
 | D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
 | D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
 | D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
@@ -1583,6 +1584,7 @@ as the core of its verification approach (§8).
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4032 | A word is judged an octet at a time for a character past ASCII a loop stops at only if it holds one of at most four leads of such characters, each found by a test for a byte equal to it |
 | D4033 | The steps of a pattern matched in one pass are walked in one loop, an optional group taken kept as a way to come back to, and a literal's first word compared at once |
+| D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -43456,6 +43458,19 @@ as it is set, so a database whose budget is raised keeps more. The
 reservation stands up to the window's share, so the planner leaves it
 that room. The operator manual's settings chapter gives the derivation.
 
+On a following database the records since the last checkpoint are
+counted to where its checkpoint would hold the log through, the record
+after the last it replayed (D57), not to the log's end. [VRR §5.1] has
+a checkpoint hold the state through a prefix of the log "captured on
+disk", the requests after it run again from the log, so a checkpoint
+lets go nothing its database has not run. A member started again behind
+its primary holds records it has not replayed yet. Counted to the log's
+end they took the share at once, so a checkpoint came due after each
+replay, each holding only that replay's records, and the member fell
+further behind while the group wrote, catching up only once the writes
+stopped. The test counts the checkpoints a member started again takes
+as it catches up (`server/test/recovered_memory.rs`).
+
 #### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
 
 Recovery handed the window to the driver and to the consensus as
@@ -43537,6 +43552,29 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D4070. A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range
+
+A follower's database follows its range's log and takes no change
+(D3606), so a database's setting its `--set` or file gave was refused
+with SQLCODE -917 as the program set it, and the node exited at start.
+A replica backup given the same line starts, as it defers the database's
+settings until it serves as primary (D3322). A follower or a standby
+could therefore not be started with the line its writer runs. The
+program now treats a follower as it treats a backup, by the same code.
+The node's settings are set at once (D3320). The database's wait for
+the node to write the log (`users::once_serving`), which a replica does
+once it serves as primary and a standby once it takes the range
+(D3743), and a plain follower never does. Until then the range's
+committed values hold. A SIGHUP leaves the database's settings of a
+database its group holds as they are (`Database::held_by_its_group`),
+on a backup as on a follower, so a reload refuses nothing and tells no
+failure, and a SIGHUP after the node writes the log takes them. The
+test starts a follower and a standby with a database's setting at
+start and in the file and a node's setting beside them, shows the
+writer's values and the node's, reloads the follower, kills the writer
+and shows the standby's values logged
+(`turboreld/test/cluster/followed.rs`).
 
 #### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
 
@@ -47866,6 +47904,127 @@ at random. Mutations take a short literal unread, read a long one by its
 first word alone, keep no way to come back to, and keep a group's bounds
 when it is passed over on going back.
 
+#### D4040. A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by
+
+A checkpoint made its capture durable (step 5, `db/checkpoint.rs`) and
+then recorded its image in the catalog (step 6). A crash between the two
+left the tables as the new checkpoint captured them, at its position L2,
+while the catalog's last image named the one before, at L1. A replica's
+database opened to follow reads only the records before its image, as
+those past it a view change may yet replace (D57, D1413). So the changes
+between L1 and L2 the tables held went unread. A version of a
+transaction open at L2, or of one committed and not yet stamped, kept
+the transaction's id. As the follower replayed that transaction's commit
+it met a newest version of a transaction it took to be open, and refused
+it with SQLCODE -916 (`rows/history.rs`). The replica that was primary
+when its group was killed whole under load could then never open again,
+though nothing acknowledged was lost.
+
+Row changes were not the whole of it. A table dropped, altered or
+truncated between L1 and L2 had its pages freed, and maybe given to
+another, in the capture at L2, while the image at L1 names its meta
+page. One made between them had pages the capture holds and no image
+names. Loads' groups and indexes built or dropped there were the same.
+Recovery reads the log forward, row changes and definitions alike, and
+neither it nor a follower can rebuild from the log a table whose pages
+the capture gave away. No undo can mend files ahead of their image, so
+they must never be.
+
+A shadowed file commits on its own (D30), so the data file, the plug-ins'
+shadowed directories and the catalog were committed one after another,
+with a crash possible between any two. System R made a checkpoint of
+shadowed files atomic by one write of the master record naming them
+(Lorie, Physical integrity in a large segmented database, ACM TODS 2(1),
+1977). Two-phase commit makes several writers' changes atomic by
+preparing each, durable and not yet applied, and then recording one
+decision that applies them all (Gray, Notes on data base operating
+systems, LNCS 60, 1978, §5.8.3.3). Turborel's image is that decision.
+ARIES lets pages reach disk ahead of a checkpoint only because its
+restart redoes and undoes them from the log by page (Mohan et al., ACM
+TODS 17(1), 1992, §1, §6), which a definition replayed by name cannot.
+
+So step 5 prepares. Each file the checkpoint captured ends its sealed
+side file as a commit would, synced, then appends a block naming the
+checkpoint's position, synced (`ShadowFileSystem::prepare_sealed`,
+`StorageEngine::checkpoint_finish`). Step 6 records the image, tells the
+file systems it is recorded (`ShadowFileSystem::decide`), and only then
+commits each batch, copying it in with nothing appended, as the image is
+its commit (`StorageEngine::checkpoint_commit`). A database opening reads its
+catalog first and tells its shadowing the image's position before any
+file opens. A side file ending in a prepared block is then copied in if
+it was prepared for that checkpoint or an earlier one, and thrown away
+if for a later (`side::recover`). So a crash before the image is
+recorded leaves every file as the image before left it, and one after
+has every file the image names. Definitions, loads, index builds and row
+changes past the image are then all in the log alone, and recovery and a
+follower read them as they read any.
+
+A batch prepared and not decided, as an image that failed to be recorded
+leaves it, is neither committed nor sealed over (SQLCODE -915,
+`refuse_undecided`). The image is kept, and the next checkpoint records
+it and commits its capture before it captures again
+(`record_unrecorded`), so a failed write of the catalog costs one
+checkpoint and loses nothing, as before. The tables' durable
+positions move at the prepare, as the image recorded names them. An
+engine keeping state outside the shadowed files commits it in its own
+`checkpoint_finish`, as before, and a replicated database takes no table
+of one (D57).
+
+The batch is owed to its checkpoint from the seal, not the prepare
+(`ShadowFileSystem::sealed_for`). A checkpoint failing between, as a
+side file's sync failing at the prepare, has no image to record, and a
+later checkpoint committing its batch would leave the files ahead of the
+image before. Nor is a write or sync tried again sound once a sync
+failed, as the kernel may have dropped the pages it could not write
+(Rebello et al., USENIX ATC 2020). So the batch waits, and no
+checkpoint is taken until the database is opened again and recovered
+from its last image and its log, as a capture that failed leaves it
+(D590). So that a plug-in's capture refusing leaves no batch sealed,
+an engine whose batch only the image commits captures after every other
+engine and after the plug-ins' directories are sealed
+(`StorageEngine::captures_last`). A failure after the image is recorded,
+in the copy into a file, is committed again by the next checkpoint, as
+the image decided it.
+
+Two other ways were weighed. A follower could undo every row change its
+log holds past its image, newest first by the images logged before each
+change. It mended rows only, and left a table dropped, altered or made
+past the image beyond repair. Each engine could record the position its
+capture holds through, and recovery replay definitions to the newest,
+reopening tables by locators the data file kept. Every engine and
+plug-in would carry a directory of its own beside the catalog's, and the
+follower's position, covered timestamp and stamps would move from the
+image's to the capture's. The prepared block takes the commit block's
+place, so a checkpoint syncs each side file twice, as before.
+
+A side file a build before this one left ends in a commit block or in
+neither, as no build before wrote a prepared block. One with a commit
+block is copied in whatever image is recorded, and one with neither is
+thrown away, as before, so a checkpoint such a build committed is not
+lost when a later build opens its files.
+
+A test crashes a primary in its second checkpoint, once as the image is
+recorded and once as the capture is committed, through a file system
+that copies the directory there (`test/integration/followed_history/ahead.rs`).
+Opened from those files to follow, given the log after, and recovered
+to serve, the database holds what the primary holds, for rows of
+transactions open across both checkpoints, a table made, dropped and
+made again, altered and truncated, indexes made and dropped, groups
+loaded into tables of the column store old and new, and an index of
+each built-in method built between the two
+(`ahead/defined.rs`, `ahead/methods.rs`). Unit tests check a prepared
+batch is the file's after a crash only once its image or a later one is
+decided, removals too, and that one undecided is neither committed nor
+sealed over (`disk/shadow/tests/prepared.rs`). Tests of checkpoints
+whose image cannot be recorded check the next is taken and the rows all
+recovered (`test/integration/checkpoints.rs`). A test of three processes
+kills its group whole under load, starts it twice, and checks every
+member runs again, rejoins and holds every transaction told committed
+(`turboreld/test/whole_kill.rs`). Mutations that take the decision
+away, commit the capture before the image, commit an undecided batch,
+open the files told no image or forget an image not recorded are each
+caught.
+
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
 A node of a cluster that does not write a range sends a connection
@@ -47897,6 +48056,7 @@ there is the one loop both the connection setting `range` and
 `ranges::through` follow it by. The unit test reaches a range whose
 writer changed twice during one connect in three sends and gives the
 fourth refusal as it is (`failover/sent.rs`).
+
 
 ## 2. Project layout
 

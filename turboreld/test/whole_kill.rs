@@ -56,9 +56,17 @@ struct Group {
     ports: Ports,
 }
 
+/// The buffer pool's bytes and the memory budget's of each member.
+type Sizes = (&'static str, &'static str);
+
+/// The sizes the first test runs with, small, so the members checkpoint and
+/// let their journals go often.
+const SMALL: Sizes = ("8388608", "33554432");
+
 /// The command line of member `me` of the group at `ports`, as a first
-/// start makes it with `--owner ADMIN`, under `scratch`.
-fn line(scratch: &Scratch, me: usize, ports: &Ports) -> Vec<String> {
+/// start makes it with `--owner ADMIN`, under `scratch`, its pool and
+/// budget `sizes`.
+fn line(scratch: &Scratch, me: usize, ports: &Ports, (pool, budget): Sizes) -> Vec<String> {
     let members: Vec<String> = ports.group.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
     let settings = [
         ("SERVER.PORT", ports.sql[me - 1].to_string()),
@@ -67,8 +75,8 @@ fn line(scratch: &Scratch, me: usize, ports: &Ports) -> Vec<String> {
         ("REPLICATION.REPLICA", me.to_string()),
         ("REPLICATION.MEMBERS", members.join(",")),
         ("REPLICATION.TLS", "OFF".into()),
-        ("STORAGE.POOL_BYTES", "8388608".into()),
-        ("MEMORY.BUDGET_BYTES", "33554432".into()),
+        ("STORAGE.POOL_BYTES", pool.into()),
+        ("MEMORY.BUDGET_BYTES", budget.into()),
     ];
     let mut line = vec!["--dir".to_owned(), scratch.path(&format!("node{me}")).display().to_string()];
     for (name, value) in settings {
@@ -123,15 +131,16 @@ fn all_done(c: &mut Connection<std::net::TcpStream>, sql: &[&str]) -> bool {
 }
 
 impl Group {
-    /// Three members started new, the first given `--owner ADMIN`.
-    fn start() -> Group {
+    /// Three members started new, the first given `--owner ADMIN`, each with
+    /// `sizes`.
+    fn start(sizes: Sizes) -> Group {
         let scratch = Scratch::new("turboreld-whole-kill");
         let free = turborel_test_support::ports::ports(6);
         let ports = Ports { sql: free[..3].to_vec(), group: free[3..].to_vec() };
         for p in &free {
             turborel_test_support::ports::release(*p);
         }
-        let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, me, &ports)).collect();
+        let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, me, &ports, sizes)).collect();
         let children = lines
             .iter()
             .map(|l| {
@@ -263,6 +272,59 @@ fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
     assert!(loaded, "the clients committed {ROUND_COMMITS} transactions: {}\n{}", count.load(Ordering::Relaxed), group.told());
 }
 
+/// Makes T at the first member once it serves, and gives its SQL port.
+fn made_table(group: &Group) -> u16 {
+    let first = group.ports.sql[0];
+    let created = eventually(|| {
+        connected(first).is_some_and(|mut c| {
+            let made = all_done(
+                &mut c,
+                &["CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)", "COMMIT WORK"],
+            );
+            drop(c.terminate());
+            made
+        })
+    });
+    assert!(created, "the first member serves and makes T\n{}", group.told());
+    first
+}
+
+/// The keys of T the member at `port` holds, if it answers a read.
+fn held_keys(port: u16) -> Option<std::collections::BTreeSet<i64>> {
+    let mut c = connected(port)?;
+    let read = c.query("SELECT ID FROM T").ok().map(|o| rows(&o).iter().map(|r| r.parse().unwrap()).collect());
+    drop(c.terminate());
+    read
+}
+
+/// The first keys of `told` whose transaction `held` lacks a row of.
+fn lacking(told: &Told, held: &std::collections::BTreeSet<i64>) -> Vec<i64> {
+    let told = told.lock().unwrap();
+    told.iter().copied().filter(|first| (0..ROWS).any(|i| !held.contains(&(first + i64::try_from(i).unwrap())))).collect()
+}
+
+/// Checks that every member of `group` runs again, takes a connection and
+/// holds every transaction in `told`, once it has caught up with its
+/// primary. A member whose process ended, as one that cannot open its
+/// database ends, fails at once.
+fn every_member_rejoins(group: &mut Group, told: &Told, start: &str) {
+    for me in 1..=3 {
+        let port = group.ports.sql[me - 1];
+        let (mut ended, mut lacks) = (None, None);
+        let child = &mut group.children[me - 1];
+        let caught_up = eventually(|| {
+            ended = child.try_wait().unwrap();
+            if ended.is_some() {
+                return true;
+            }
+            lacks = held_keys(port).map(|held| lacking(told, &held));
+            lacks.as_ref().is_some_and(Vec::is_empty)
+        });
+        assert!(ended.is_none(), "member {me} ended after {start}, {ended:?}\n{}", group.told());
+        assert!(caught_up, "member {me} after {start} lacks transactions told committed, the first {lacks:?}\n{}", group.told());
+    }
+}
+
 /// Checks that the member at `port` holds the first key of every
 /// transaction in `told`, and so each whole.
 fn holds_all(group: &Group, port: u16, told: &Told) {
@@ -274,14 +336,12 @@ fn holds_all(group: &Group, port: u16, told: &Told) {
         .map(|r| r.parse().unwrap())
         .collect();
     drop(c.terminate());
-    let told = told.lock().unwrap();
-    let lost: Vec<i64> =
-        told.iter().copied().filter(|first| (0..ROWS).any(|i| !held.contains(&(first + i64::try_from(i).unwrap())))).collect();
+    let lost = lacking(told, &held);
     assert!(
         lost.is_empty(),
         "{} of {} transactions told committed are lost, the first {:?}; the primary holds {} rows\n{}",
         lost.len(),
-        told.len(),
+        told.lock().unwrap().len(),
         &lost[..lost.len().min(10)],
         held.len(),
         group.told()
@@ -302,19 +362,8 @@ fn holds_all(group: &Group, port: u16, told: &Told) {
 /// before its own journal began, so none was served.
 #[test]
 fn a_group_killed_whole_under_load_serves_again_with_every_commit() {
-    let mut group = Group::start();
-    let first = group.ports.sql[0];
-    let created = eventually(|| {
-        connected(first).is_some_and(|mut c| {
-            let made = all_done(
-                &mut c,
-                &["CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)", "COMMIT WORK"],
-            );
-            drop(c.terminate());
-            made
-        })
-    });
-    assert!(created, "the first member serves and makes T\n{}", group.told());
+    let mut group = Group::start(SMALL);
+    let first = made_table(&group);
     let told: Told = Arc::new(Mutex::new(Vec::new()));
     load_then_kill(&mut group, first, 1, &told);
     std::thread::sleep(Duration::from_secs(1));
@@ -327,4 +376,33 @@ fn a_group_killed_whole_under_load_serves_again_with_every_commit() {
     group.start_again();
     let primary = group.serving(-2).unwrap_or_else(|| panic!("a member serves after the second kill\n{}", group.told()));
     holds_all(&group, primary, &told);
+}
+
+/// The sizes of the loads that found a member unable to start again, each
+/// member's pool and memory budget larger.
+const LARGER: Sizes = ("16777216", "268435456");
+
+/// Verifies: [EXTENSION] RULES.md D57, D3803, D4040. A group of three
+/// processes loaded by four clients is killed whole, every member outright
+/// at once, while its clients commit. Started again from its files, every
+/// member runs, rejoins and holds every transaction a client was told
+/// committed, whatever its role when killed, not only a primary. Killed
+/// whole again idle, and started again, every member does so again.
+/// Regression test (R-TEST-7). The member that was primary when killed
+/// could not open its database at either start, as a row's newest version
+/// was of a transaction open on a following database.
+#[test]
+fn every_member_of_a_group_killed_whole_under_load_starts_again_and_rejoins() {
+    let mut group = Group::start(LARGER);
+    let first = made_table(&group);
+    let told: Told = Arc::new(Mutex::new(Vec::new()));
+    load_then_kill(&mut group, first, 1, &told);
+    std::thread::sleep(Duration::from_secs(1));
+    group.start_again();
+    group.serving(-1).unwrap_or_else(|| panic!("a member serves after the kill\n{}", group.told()));
+    every_member_rejoins(&mut group, &told, "the first start");
+    group.kill();
+    group.start_again();
+    group.serving(-2).unwrap_or_else(|| panic!("a member serves after the idle kill\n{}", group.told()));
+    every_member_rejoins(&mut group, &told, "the second start");
 }
