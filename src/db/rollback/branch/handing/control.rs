@@ -1,7 +1,7 @@
 //! \[EXTENSION\] What the writer of a range giving keys asks of another
 //! range's writer during a hand-off (RULES.md D3789), on a range link of
-//! its own (`span/wire/hand.rs`): its bounds and catalog, its bounds or
-//! catalog set, its bounds lock closed and opened, a neighbour renamed,
+//! its own (`span/wire/hand.rs`): its bounds, its bounds or catalog
+//! set, its bounds lock closed and opened, a neighbour renamed,
 //! or a hand-off run there.
 
 use std::time::Duration;
@@ -33,33 +33,41 @@ impl Control {
         Ok(Control { link: ranger.open(range)?, types })
     }
 
-    /// Sends `hand` and gives its answer, done or handed.
+    /// Sends `hand` and gives its answer, the bytes of a handed one, none
+    /// of a done one.
     ///
     /// # Errors
     ///
     /// The error the writer answers with. SQLCODE -919 if the link is
     /// lost or the answer is no answer to it.
-    fn ask(&self, hand: Hand) -> Result<Message> {
+    fn ask(&self, hand: Hand) -> Result<Option<Vec<u8>>> {
         self.link.send(Message::Hand(hand).encode())?;
         loop {
             let Some(bytes) = self.link.recv(LOOK)? else { continue };
             return match Message::decode(&bytes, &self.types)? {
                 Message::Failed(e) => Err(e),
-                answer @ (Message::Done(_) | Message::Handed(_)) => Ok(answer),
-                other => Err(lost(&format!("a hand-off was answered with {other:?}"))),
+                Message::Done(_) => Ok(None),
+                Message::Handed(bytes) => Ok(Some(bytes)),
+                other @ (Message::Open(_)
+                | Message::Scan(_)
+                | Message::Get(..)
+                | Message::Write(..)
+                | Message::Mark
+                | Message::Undo
+                | Message::Prepare(_)
+                | Message::Commit(_)
+                | Message::Abort
+                | Message::Fetch(..)
+                | Message::Savepoints(_)
+                | Message::RollbackTo(_)
+                | Message::Outcome(..)
+                | Message::Hand(_)
+                | Message::Opened
+                | Message::Rows(_)
+                | Message::Prepared(_)
+                | Message::Away(..)
+                | Message::Decided(_)) => Err(lost(&format!("a hand-off was answered with {other:?}"))),
             };
-        }
-    }
-
-    /// The bytes a handed answer to `hand` carries.
-    ///
-    /// # Errors
-    ///
-    /// As `ask`.
-    fn handed(&self, hand: Hand) -> Result<Vec<u8>> {
-        match self.ask(hand)? {
-            Message::Handed(bytes) => Ok(bytes),
-            other => Err(lost(&format!("a hand-off asked bytes and was answered with {other:?}"))),
         }
     }
 
@@ -69,7 +77,7 @@ impl Control {
     ///
     /// As `ask`; SQLCODE -916 if the bounds are malformed.
     pub(super) fn bounds(&self) -> Result<Option<Bounds>> {
-        let bytes = self.handed(Hand::Bounds)?;
+        let bytes = self.ask(Hand::Bounds)?.ok_or_else(|| lost("a hand-off asked bounds and was answered done"))?;
         if bytes.is_empty() {
             return Ok(None);
         }
@@ -77,15 +85,6 @@ impl Control {
         let bounds = Bounds::get(&mut r)?;
         r.finish()?;
         Ok(Some(bounds))
-    }
-
-    /// The range's catalog (`Database::catalog_image`).
-    ///
-    /// # Errors
-    ///
-    /// As `ask`.
-    pub(super) fn catalog(&self) -> Result<Vec<u8>> {
-        self.handed(Hand::Catalog)
     }
 
     /// Gives the range `bounds`.

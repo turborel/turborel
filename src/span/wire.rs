@@ -302,11 +302,7 @@ impl Message {
                 out.put_u8(FAILED);
                 put_failure(&mut out, Some(e));
             }
-            Message::Away(below, above, keys) => {
-                put_number(&mut out, AWAY, *below);
-                out.put_u64(*above);
-                put_keys(&mut out, keys);
-            }
+            Message::Away(below, above, keys) => put_away(&mut out, (*below, *above), keys),
         }
         out
     }
@@ -345,12 +341,7 @@ impl Message {
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
             HAND => Message::Hand(hand::hand(&mut r)?),
             HANDED => Message::Handed(r.bytes()?.to_vec()),
-            DECIDED => Message::Decided(match r.u8()? {
-                1 => Decision::Committed(r.u64()?),
-                2 => Decision::Aborted,
-                3 => Decision::Undecided,
-                other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
-            }),
+            DECIDED => Message::Decided(decision(&mut r)?),
             FETCH => {
                 let table = table(&mut r)?;
                 let count = r.u32()?;
@@ -435,6 +426,24 @@ fn put_ids(out: &mut Vec<u8>, ids: &[u64]) {
     for id in ids {
         out.put_u64(*id);
     }
+}
+
+/// The decision `put_decision` wrote, after its kind.
+fn decision(r: &mut Reader<'_>) -> Result<Decision> {
+    Ok(match r.u8()? {
+        1 => Decision::Committed(r.u64()?),
+        2 => Decision::Aborted,
+        3 => Decision::Undecided,
+        other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
+    })
+}
+
+/// Writes an away message, of the ranges below and above and the keys
+/// the range holds.
+fn put_away(out: &mut Vec<u8>, (below, above): (u64, u64), keys: &Interval) {
+    put_number(out, AWAY, below);
+    out.put_u64(above);
+    put_keys(out, keys);
 }
 
 /// Writes `kind`, then `n`.

@@ -62,8 +62,12 @@ pub(super) struct Plan {
     pub(super) target: Bounds,
     /// The ranges next to the source or the target that name another now:
     /// each, the range it named, and the one it names in its place.
-    pub(super) relinks: Vec<(u64, u64, u64)>,
+    pub(super) relinks: Vec<Relink>,
 }
+
+/// A range next to the source or the target of a hand-off, the range it
+/// named, and the one it names in its place.
+pub(super) type Relink = (u64, u64, u64);
 
 impl Database {
     /// \[EXTENSION\] Gives `keys`, of this database's own range, to the
@@ -252,7 +256,7 @@ pub(super) fn plan(own: &Bounds, keys: &Interval, (to, theirs): (u64, Option<&Bo
 
 /// The bounds of `to`, a range made new to take `keys` at the `at` end of
 /// `own`'s, and the ranges that name it in place of `own`'s.
-fn made_target(own: &Bounds, keys: &Interval, to: u64, at: End) -> (Bounds, Vec<(u64, u64, u64)>) {
+fn made_target(own: &Bounds, keys: &Interval, to: u64, at: End) -> (Bounds, Vec<Relink>) {
     match at {
         End::Whole => {
             (Bounds::serving(to, keys.clone(), (own.below, own.above)), vec![(own.below, own.range, to), (own.above, own.range, to)])
@@ -265,7 +269,7 @@ fn made_target(own: &Bounds, keys: &Interval, to: u64, at: End) -> (Bounds, Vec<
 /// The bounds of `theirs`, the range next to the `at` end of `own`'s
 /// keys, once it took `keys`, and the ranges that name it in place of
 /// `own`'s.
-fn next_target(own: &Bounds, keys: &Interval, theirs: &Bounds, at: End) -> Result<(Bounds, Vec<(u64, u64, u64)>)> {
+fn next_target(own: &Bounds, keys: &Interval, theirs: &Bounds, at: End) -> Result<(Bounds, Vec<Relink>)> {
     if theirs.state != RangeState::Serving || theirs.handing.is_some() {
         return Err(refused("the range taking keys serves its own"));
     }

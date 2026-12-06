@@ -1355,13 +1355,13 @@ as the core of its verification approach (§8).
 | D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
 | D3610 | A connection naming its range is sent on to the range's writer, never carried on |
 | D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
-| D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
-| D3613 | A step on a key a range does not hold is sent on toward it, and the client learns |
-| D3614 | A split narrows the source before it copies, and serves the target after |
-| D3615 | A merge copies into the range below, widens it, and forwards the range merged away |
-| D3616 | A key being moved is held back by the target, never served twice |
+| D3612 | A range keeps its bounds as its own, its keys compared by bytes |
+| D3613 | A step on a key a range does not hold is sent on toward it, and the node learns |
+| D3614 | A split hands the keys of a range from a key up to a range made new, which serves them only once they are its |
+| D3615 | A merge hands every key of a range to the range next to it, and forwards the range merged away |
+| D3616 | A key being moved is held back by both ranges' bounds locks, never served twice |
 | D3617 | A range merged away is never given keys again |
-| D3618 | Splits and merges are calls of the ranges client, not SQL statements |
+| D3618 | Bounds, splits, merges and moves of boundaries are SQL statements, ALTER RANGE, and `turborel range` runs them |
 | D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
@@ -1373,6 +1373,11 @@ as the core of its verification approach (§8).
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
 | D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
+| D3789 | A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks |
+| D3790 | A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range |
+| D3791 | A range made new takes its source's catalog before any key is handed to it |
+| D3793 | ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator |
+| D4190 | A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -42160,6 +42165,12 @@ position of the last change, the newest point that can be restored. The
 test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
 to before a split and restores one to after it.
 
+A hand-off changes the range's own bounds by a record of their own
+(D4190), so a record of them past the point refuses the restore too,
+with the same SQLSTATE, the message naming the last one's position.
+`Database::bounds_logged_since` finds it, and the test
+`bounds_logged_past_a_point_are_a_change` checks it.
+
 #### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
 
 A space on a store may have its commits acknowledged by a local journal
@@ -42247,107 +42258,90 @@ naming a range or not, as asking says too that it reads the bounds a
 range keeps (D3619). A server of an earlier release ignores the name it
 does not know. Protocol version 1 grows only so.
 
-#### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
+#### D3612. A range keeps its bounds as its own, its keys compared by bytes
 
-A key's range was the client's `Route`, a function each client held, so
-no range could give keys away while clients ran. Now a range may keep
-its bounds in the table BOUNDS of the client's schema, one row of its
-state, its lowest key, the key past its last or none, the ranges below
-and above it, and the peer of a move. The states are S serving, I
-incoming, M merging and F forwarded. The row is a range's own, in its
-own database, so it changes with the range's own commits and the log
-nodes need know nothing of keys. Keys are compared as Rust compares
-strings, by their bytes, never by SQL's collation, which pads with
-spaces and may fold case, so a client, a move and a range agree on every
-key. A range that keeps no row holds what its client's `Route` sends it,
-as before bounds, and `bound` gives one range every key, from which
-splits divide them.
+A range of a spanning database holds the keys of one interval of the
+keyspace, from its least up to the one past its last or every key on,
+and names the ranges next to it below and above. Its state says whether
+it serves its keys or gives or takes them in a hand-off, S serving, I
+incoming, M merging and F forwarded, and its peer names the range of
+the hand-off. The bounds are the range's own, logged and kept by its
+checkpoints (D4190), so the log nodes need know nothing of keys. Keys
+are bytes, a table's span tag then its primary key as the B-link tree
+encodes it (D3771), compared as unsigned bytes from the first, never by
+SQL's collation, so every node, every hand-off and every range agree on
+every key. A range never given bounds holds every key it is sent, and
+BOUND gives one range every key, from which splits divide them.
+`src/span/bounds.rs`, `src/span/keys.rs`.
 
-#### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
+#### D3613. A step on a key a range does not hold is sent on toward it, and the node learns
 
-Each step of a transaction over ranges reads BOUNDS inside its own
-SERIALIZABLE transaction, so certification orders every step against
-every change of the bounds (D3109). A step on a key the range does not
-hold runs nothing and answers the range toward the key, BELOW or ABOVE,
-and the bounds the range holds. The client notes them and asks there. A
-client so learns each range's bounds, and sends a key to the range it
-learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between. A hop to a range the step met
-before waits, and past the client's wait limit the step fails with
-08T03 (D3924). A record of a transaction stays on its anchor, and a
-forwarded anchor sends its records on too. Every client of ranges that
-keep bounds must be of a release that reads them, since an earlier
-client would write a key where it no longer belongs, and a range of a
-cluster refuses one that does not (D3619).
+A write of a key the range does not hold changes nothing and answers
+away, naming the ranges below and above it and the keys it holds, or
+its peer while its keys move whole, and a range handing keys off names
+its peer for those (D3772). The node running the transaction notes what
+it learned in its map, sends the row toward the range it learned takes
+the key, and asks there. A key's range is so reached in as many hops as
+there are ranges between. A node's map is a hint, and each range checks
+its own bounds as it writes. `src/span/link.rs`, `src/span/map.rs`.
 
-#### D3614. A split narrows the source before it copies, and serves the target after
+#### D3614. A split hands the keys of a range from a key up to a range made new, which serves them only once they are its
 
-A split of range A at key k into range B, empty and keeping no bounds,
-marks B incoming, peer A, holding k up to A's end. It then ends A at k
-with B above it, copies A's rows from k up to B a batch at a time, marks
-B serving, removes the moved rows from A, and tells the range above A
-that B is below it now. From the moment A is narrowed it serves none of
-the moved keys, and B serves none until its copy is done, so no key is
-served by two ranges. A step that read A's old bounds and commits after
-the narrowing is refused by certification, as the narrowing wrote the
-row it read. Each batch is written in one transaction that removes rows
-of the same keys first, so a batch copied twice is copied once. Each
-change of bounds is made only if they are still those read. So a split
-cut off anywhere is finished by running it again, which finds where it
-stopped by the two ranges' bounds.
-A step of a move that conflicts with a transaction that read the
-bounds it changes is run again, after waits that double, until the
-client's wait limit (D3924), as the bounds it set are the next run's
-start. So a move under concurrent writes fails only if conflicts
-outlast that.
+A split of range A at key k into range B, made new and given no bounds,
+gives B A's catalog first (D3791) and marks it incoming, peer A. It
+then hands B the keys from k up to A's end (D3789): the rows are copied
+in a branch of the hand-off's transaction while A serves every key, and
+at the cutover, both ranges' bounds locks closed, A is narrowed to end
+at k, its rows from k deleted and the transaction committed over both,
+then B serves the keys and the range that was above A names B below it.
+No key is served by two ranges, as B shows no row until the commit and
+serves none before, and A serves none after. A split cut short is ended
+by A's next hand-off. `src/db/rollback/branch/handing.rs`.
 
-#### D3615. A merge copies into the range below, widens it, and forwards the range merged away
+#### D3615. A merge hands every key of a range to the range next to it, and forwards the range merged away
 
-A merge of range B into range A, the range next below it, marks B
-merging, peer A. It copies B's rows and B's records of transactions to
-A, widens A over B's keys with B's neighbor above, marks B forwarded,
-removes B's rows and records, and tells the range above B that A is
-below it now. While B is merging it serves nothing, and A serves B's
-keys only once widened, after every row is copied. A record goes with
-the rows, so a transaction anchored on B is decided at A, and a step on
-B's records is sent to A. A merge cut off is finished by running it
-again, as a split is.
+A merge of range B into range A, next below or above it, or made new,
+hands every key of B to A as a split hands some (D3789). At the cutover
+B is marked merging, peer A, and once A took the keys it is forwarded
+to A, holding none. A widens over B's keys and takes B's other
+neighbour as its own, which is told to name A in B's place. A
+transaction prepared on B is decided before the cutover, as the bounds
+lock closes only once no branch is prepared there. A merge cut short is
+ended as a split is. `src/db/rollback/branch/handing.rs`.
 
-#### D3616. A key being moved is held back by the target, never served twice
+#### D3616. A key being moved is held back by both ranges' bounds locks, never served twice
 
-A step on a key whose range is incoming or merging runs nothing and is
-asked again after waits that double, until the client's wait limit,
-after which it fails as a conflict to be run again (D3924). A move holds a key back for the
-copy of the batches before the move's next change of bounds, so a step
-waits briefly. Serving the key at both ranges while it moved, or at the
-source until the copy ended, would let two transactions each see a
-value the other overwrote.
+From the cutover's start to its end both ranges' bounds locks are
+closed. A transaction of either range's sessions waits to begin, and a
+branch another range opens is refused with SQLCODE -911, to be run
+again. So no transaction reads or writes a key while it moves, and
+serving a key at both ranges, which would let two transactions each
+see a value the other overwrote, cannot happen. Before the cutover the
+source alone serves the keys, and after it the target alone.
+`src/span/gate.rs`.
 
 #### D3617. A range merged away is never given keys again
 
-An intent names its transaction's anchor by number, and a range that
-meets one asks the anchor's record. A range merged away forwards those
-asks to the range it merged into. If its number were given keys again,
-an intent naming it would be decided by a record that is not its own.
-So a range forwarded stays forwarded, refuses to be split into, and its
-page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
-as a dropped range answers no step and an intent anchored there could
-no longer be decided. It holds no row, so it costs its page node and
-the log nodes only an idle group.
+A range merged away keeps its bounds, forwarded to the range it merged
+into, so a node that asks it is sent on there. If its number were given
+keys again, a transaction anchored on it before the merge would be
+decided by a record that is not its own. So a range forwarded stays
+forwarded, takes no hand-off, BOUND refuses it, and its page node keeps
+it. It is never named by CLUSTER.DROP_RANGES (D3603), and holds no row,
+so it costs its page node and the log nodes only an idle group.
 
-#### D3618. Splits and merges are calls of the ranges client, not SQL statements
+#### D3618. Bounds, splits, merges and moves of boundaries are SQL statements, ALTER RANGE, and `turborel range` runs them
 
-Bounds, splits and merges are those of the ranges client's keys, kept in
-its schema, so they are calls of that client, `bound`, `split`, `merge`
-and `bounds`, beside those that run its transactions. An SQL statement
-for them would need syntax of its own while the tables they move are
-the client's. An operator runs them by `turborel range`, a command of the
-client program that makes those calls, as `turborel admin` runs the
-server's administration. It takes the connection options of any
-session, so each range is reached over TLS of the mode given, every node
-verified for its own host, and the user proved by password or
-certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
-its page node, as any range is.
+Bound, split, merge and move are the statements ALTER RANGE BOUND,
+SPLIT AT, MERGE INTO and MOVE BOUNDARY TO (D3793), run on any node of
+the spanning database over one connection, the node sending each to
+the writer of the range that gives keys. The tables they move are the
+database's own, so a statement of SQL names them and their keys by
+their primary keys' values. An operator runs them by `turborel range`,
+a command of the client program, as `turborel admin` runs the server's
+administration, over the connection options of any session. A range a
+split or a merge moves keys to is made first by its page node, as any
+range is.
 
 #### D3619. A range that keeps bounds refuses a client that does not ask for `range`
 
@@ -42870,6 +42864,128 @@ protocol of requests answered one at a time on the service link was
 ruled out, as a scan streams rows and a branch lives for a transaction.
 `src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
 `src/db/rollback/branch/outcome.rs`, `server/src/replication/spans.rs`.
+
+#### D3789. A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks
+
+Keys move between the ranges of a spanning database while both serve.
+The writer of the range giving them runs the hand-off, after the
+migration of Albatross (Das, Nishimura, Agrawal and El Abbadi,
+"Albatross: Lightweight Elasticity in Shared Storage Databases for the
+Cloud using Live Data Migration", VLDB 2011). It notes where the oldest
+transaction open wrote first, then copies the rows of the keys handed
+as one transaction of its own reads them, and reads its log on from
+the place noted, each row a record there changed sent again as it reads
+now, until a reading sends fewer than a batch or it has read eight
+times. The rows go to the range taking them in one branch of that
+transaction, so the target shows none until it commits, and a range's
+local read never sees a row twice. Each write of a row deletes its key
+first, so a row sent twice lands once. A table with no primary key lies
+whole at one key, so it moves only in the cutover, as every table does
+of a database with no log.
+
+Each range keeps a bounds lock (`src/span/gate.rs`). A transaction
+enters it as it begins, before it takes its snapshot, and leaves it as
+it ends, a prepared branch once it is decided. The cutover closes the
+target's lock, then the source's, each once no transaction holds it and
+no branch is prepared there, within LOCKS.TIMEOUT_MS or SQLCODE -911.
+While a lock is closed a session's transaction waits to begin, and a
+branch another range opens is refused at once with SQLCODE -911, so a
+transaction that holds one range's lock never waits on another's, and
+two hand-offs cannot each wait for the other's branch. The source then
+sends what changed since its last reading, logs its bounds narrowed,
+naming the keys handed and its peer, deletes their rows, and commits
+the transaction over both ranges by its two phases (D3776). The target
+takes the keys into its bounds, the source forgets them, and both locks
+open. Entering costs one atomic add while the lock is open. A lock
+taken on every row read was ruled out, as a hand-off is rare and a read
+is not. Copying under a closed lock alone was ruled out, as the ranges
+would serve nothing for as long as the copy takes.
+
+A hand-off cut short leaves the source's bounds naming the keys handed.
+The next hand-off it runs ends that one first. If the peer holds the
+keys it took them, and the source forgets them. Else rows of the keys
+left at the source mean the transaction rolled back, and the source
+takes the keys back. No row left means it committed, and the peer is
+given them. A key handed is sent to the peer meanwhile. Kept plans are
+of the times their range's bounds changed, so one planned under other
+bounds is planned again. `src/db/rollback/branch/handing.rs`,
+`src/db/rollback/branch/handing/moved.rs`,
+`src/db/rollback/branch/handing/resumed.rs`, `src/span/gate.rs`.
+
+#### D3790. A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range
+
+A range's keys stay one interval, and its neighbours are the ranges
+next to its two ends, so a hand-off gives the keys of one end, or all
+of them, to the range next to that end or to a range made new. A split
+gives a range's keys from a key past its least up to its end to a range
+made new, which names the source below it and the source's old
+neighbour above, told to name the new range in its place. A merge gives
+every key to the range next to either end, or to one made new, and the
+range merged away is forwarded to it, its other neighbour told. A move
+of a boundary gives the keys between the old boundary and the new from
+one of the two ranges at it to the other. A range made new is marked
+incoming from its source until it takes the keys. A range that serves
+no keys of its own, or still hands some, hands none off. A range
+merged away is never given keys again (D3617).
+`src/db/rollback/branch/handing.rs`,
+`src/db/rollback/branch/handing/statements.rs`.
+
+#### D3791. A range made new takes its source's catalog before any key is handed to it
+
+A range made new for a split or a merge holds no definition. Before any
+key is handed to it, its source sends its catalog as a checkpoint's
+image holds one (`src/db/snapshot.rs`): its schemas, tables, indexes,
+routines, users, grants and settings. The new range takes it as its
+own, each table empty with a storage of its own and the same span tag,
+so every key is a row of the same table on both. It logs the catalog
+as a record of its own, outside any transaction and synced, which
+recovery and a replica make again (D4190). A range that holds a table
+takes no catalog, with SQLCODE -900.
+`src/db/rollback/branch/ranged.rs`.
+
+#### D3793. ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator
+
+```text
+<alter range statement> ::=
+      ALTER RANGE <unsigned integer> <range hand-off>
+<range hand-off> ::=
+      BOUND
+    | SPLIT AT <range key> INTO RANGE <unsigned integer>
+    | MERGE INTO RANGE <unsigned integer>
+    | MOVE BOUNDARY TO <range key>
+<range key> ::=
+      <table name> <left paren> <literal>
+      [ { <comma> <literal> }... ] <right paren>
+```
+
+The statements are run on any node of a spanning database, outside a
+transaction, by the database's owner or a holder of OPERATOR, as ALTER
+DATABASE REPLICATION is (D3004). A range key is that of the table's row
+whose primary key's first columns hold the literals, cast to their
+types, the rest least. BOUND gives a range never given bounds every
+key, and does nothing to one that holds them all. SPLIT gives the keys
+from the key to the range's end to the range named, made new. MERGE
+gives every key to the range named. MOVE BOUNDARY moves the boundary of
+the range nearer the key to it, its upper one for a key past its least,
+else its lower one. Each runs at the writer of the range giving keys,
+asked over a range link if that is another node's (`HAND`, `HANDED`).
+Each is the GET DIAGNOSTICS command of its own, -47 to -50. A statement
+the chain refuses fails with SQLCODE -900, and one a bounds lock held
+past its wait with SQLCODE -911, to be run again.
+`src/parser/ranges.rs`, `src/db/rollback/branch/handing/statements.rs`.
+
+#### D4190. A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them
+
+A range's bounds were told to its database in memory alone, so a
+restart forgot them. Now each change of them is a record of its own, of
+no transaction and synced before it is made, as a setting's is. Recovery
+and a replica following the log make each again, and a checkpoint's
+image keeps the bounds as they are, as its last section, which an image
+of a database that is no range's omits. A table of bounds was ruled out,
+as a range's own table would be given a span tag and its rows a range,
+and a change of its bounds must stand apart from the transactions it
+orders. `src/log/record/ranged.rs`, `src/db/rollback/branch/ranged.rs`,
+`src/db/image.rs`.
 
 #### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
 

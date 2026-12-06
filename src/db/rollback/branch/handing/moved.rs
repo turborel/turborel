@@ -138,7 +138,7 @@ impl Session {
         let mut dirty: Vec<_> = std::mem::take(&mut moving.dirty).into_iter().collect();
         dirty.sort_by(|a, b| a.0.cmp(&b.0));
         let sent = dirty.len();
-        let mut out: Option<Sending<'_>> = None;
+        let mut out: Option<Sending> = None;
         for ((table, _), primary) in dirty {
             let Some(keyed) = tables.get(&table) else { continue };
             if out.as_ref().is_none_or(|o| o.table != table) {
@@ -213,7 +213,21 @@ impl Session {
 
 /// Notes in `moving` the rows of its keys `change` changed, of `tables`.
 fn note(moving: &mut Moving, tables: &HashMap<QualifiedName, Keyed>, change: Logged) -> Result<()> {
-    let rows: Vec<(QualifiedName, Row)> = match change {
+    for (table, row) in changed(tables, change)? {
+        let Some(keyed) = tables.get(&table).filter(|k| keyed_by_rows(k)) else { continue };
+        let key = keyed.key(&row)?;
+        if moving.keys.holds(&key) {
+            let primary = keyed.columns().iter().map(|&c| row.get(c).cloned().unwrap_or(crate::value::Value::Null)).collect();
+            moving.dirty.insert((table, key), primary);
+        }
+    }
+    Ok(())
+}
+
+/// The rows `change` wrote, as they were and became, by table. A group
+/// loaded into one of `tables` is refused, as its rows are not logged.
+fn changed(tables: &HashMap<QualifiedName, Keyed>, change: Logged) -> Result<Vec<(QualifiedName, Row)>> {
+    Ok(match change {
         Logged::Insert { table, after, .. } => vec![(table, after)],
         Logged::InsertRows { table, rows, .. } => rows.into_iter().map(|(_, row)| (table.clone(), row)).collect(),
         Logged::Update { table, before, after, .. } => vec![(table.clone(), before), (table, after)],
@@ -261,33 +275,23 @@ fn note(moving: &mut Moving, tables: &HashMap<QualifiedName, Keyed>, change: Log
         | Logged::RangeRestored { .. }
         | Logged::Trained { .. }
         | Logged::Linked { .. }
-        | Logged::Ranged(_) => return Ok(()),
-    };
-    for (table, row) in rows {
-        let Some(keyed) = tables.get(&table).filter(|k| keyed_by_rows(k)) else { continue };
-        let key = keyed.key(&row)?;
-        if moving.keys.holds(&key) {
-            let primary = keyed.columns().iter().map(|&c| row.get(c).cloned().unwrap_or(crate::value::Value::Null)).collect();
-            moving.dirty.insert((table, key), primary);
-        }
-    }
-    Ok(())
+        | Logged::Ranged(_) => Vec::new(),
+    })
 }
 
 /// \[EXTENSION\] Writes of one table to the hand-off's branch on its
 /// target, sent as large as a batch lets them grow.
-struct Sending<'s> {
-    st: &'s State,
+struct Sending {
     table: QualifiedName,
     target: u64,
     batch: Batch,
     changes: Vec<Change>,
 }
 
-impl<'s> Sending<'s> {
-    /// Writes of `table` to `target`.
-    fn new(st: &'s State, table: &QualifiedName, target: u64) -> Sending<'s> {
-        Sending { st, table: table.clone(), target, batch: Batch::of(&st.settings), changes: Vec::new() }
+impl Sending {
+    /// Writes of `table` to `target`, in batches as `st`'s settings say.
+    fn new(st: &State, table: &QualifiedName, target: u64) -> Sending {
+        Sending { table: table.clone(), target, batch: Batch::of(&st.settings), changes: Vec::new() }
     }
 
     /// Writes `row` whole, its key's row deleted first, of a table with

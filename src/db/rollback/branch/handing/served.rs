@@ -47,7 +47,6 @@ impl Database {
     fn answer_hand(&self, hand: Hand, closed: &mut Option<Closed>) -> Result<Message> {
         match hand {
             Hand::Bounds => Ok(Message::Handed(self.span_bounds().map(|b| b.encode()).unwrap_or_default())),
-            Hand::Catalog => Ok(Message::Handed(self.catalog_image()?)),
             Hand::Set(bounds) => self.set_span_bounds(bounds).map(|()| Message::Done(0)),
             Hand::Adopt(catalog) => self.adopt_catalog(&catalog).map(|()| Message::Done(0)),
             Hand::Close(wait) => {

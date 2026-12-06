@@ -333,8 +333,7 @@ impl Database {
     /// Replays the record `change` of no row change, logged at `lsn` by
     /// `tx`. A definition is made or kept for its commit, a commit makes
     /// what its transaction kept, an abort forgets it, and a statement
-    /// undone cancels its changes. \[EXTENSION\] A statement logged is
-    /// taken in unless the image holds it (RULES.md D2985).
+    /// undone cancels its changes.
     fn replay_other(&self, (lsn, tx): (Lsn, TxId), change: Change, replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<()> {
         match change {
             definition @ (Change::Schema { .. }
@@ -355,6 +354,7 @@ impl Database {
             | Change::Trained { .. }
             | Change::Linked { .. }
             | Change::Ranged(_)) => self.definition_at((lsn, tx), definition, replaying, report)?,
+            // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
             Change::StatementLogged(entry) => {
                 let st = self.snapshot()?;
                 st.ran.statement_log.replayed(lsn, &entry, st.statement_retention());
@@ -377,13 +377,9 @@ impl Database {
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
             // [EXTENSION] RULES.md D3776. Noted by analysis, and kept again once the log is read (`recovery/branches.rs`).
-            Change::Prepared { name, ranges, .. } => {
-                if !ranges.is_empty() {
-                    replaying.anchors.insert(tx, (name, ranges));
-                }
-            }
+            Change::Prepared { name, ranges, .. } if !ranges.is_empty() => drop(replaying.anchors.insert(tx, (name, ranges))),
             Change::Forgotten { name } => self.snapshot()?.tx.branches.forget(&name),
-            Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
+            Change::Prepared { .. } | Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }

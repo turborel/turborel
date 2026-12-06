@@ -18,9 +18,7 @@
 //!                names in its place u64
 //!   8 give:      the range given keys u64 | the keys: runs the hand-off
 //!                at the writer of the range giving them
-//!   9 catalog:   (nothing) asks the range's catalog
-//! handed (28):   bytes: the range's bounds, empty for none, or its
-//!                catalog
+//! handed (28):   bytes: the range's bounds, empty for none
 //! ```
 
 use super::{HAND, HANDED, Open, open, put_open_body};
@@ -48,8 +46,6 @@ pub enum Hand {
     Neighbour(u64, u64),
     /// The range gives the keys to the range named.
     Give(u64, Interval),
-    /// Asks the range's catalog.
-    Catalog,
 }
 
 /// The marks of what a hand-off asks.
@@ -61,7 +57,6 @@ const CLOSE: u8 = 5;
 const OPEN_AGAIN: u8 = 6;
 const NEIGHBOUR: u8 = 7;
 const GIVE: u8 = 8;
-const CATALOG: u8 = 9;
 
 /// Writes `hand` as a message.
 pub(super) fn put_hand(out: &mut Vec<u8>, hand: &Hand) {
@@ -95,7 +90,6 @@ pub(super) fn put_hand(out: &mut Vec<u8>, hand: &Hand) {
             out.put_u64(*to);
             put_keys(out, handed);
         }
-        Hand::Catalog => out.put_u8(CATALOG),
     }
 }
 
@@ -110,7 +104,6 @@ pub(super) fn hand(r: &mut Reader<'_>) -> Result<Hand> {
         OPEN_AGAIN => Hand::Open,
         NEIGHBOUR => Hand::Neighbour(r.u64()?, r.u64()?),
         GIVE => Hand::Give(r.u64()?, keys(r)?),
-        CATALOG => Hand::Catalog,
         other => return Err(r.corrupt(&format!("no message of a hand-off is marked {other}"))),
     })
 }

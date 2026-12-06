@@ -49,7 +49,7 @@ use crate::db::{Database, MEMBER, OpenOptions, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::disk::store::Descriptor;
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::log::record::{Change, Record};
+use crate::log::record::{Change, Ranged, Record};
 use crate::log::{Log, Lsn, MemoryLog, sealed};
 use crate::settings::ARCHIVE_TIMELINE;
 use crate::storage::Row;
@@ -323,6 +323,30 @@ impl Database {
         }
         Ok(changes.last_differing())
     }
+
+    /// \[EXTENSION\] The position of the last record, past `after` in its
+    /// log, that changed this range's own bounds, if one did (RULES.md
+    /// D3754, D4190). A hand-off logs each change of them as a record of
+    /// no transaction, so any such record is a change.
+    ///
+    /// # Errors
+    ///
+    /// As its log cannot be read or a record decoded.
+    pub fn bounds_logged_since(&self, after: Lsn) -> Result<Option<Lsn>> {
+        let Some(log) = self.snapshot()?.log.clone() else { return Ok(None) };
+        let (encodings, types) = self.openers()?;
+        let (end, mut last) = (log.end(), None);
+        for read in log.read_from(Lsn(after.0.saturating_add(1))) {
+            let (at, bytes) = read?;
+            if at >= end {
+                break;
+            }
+            if at > after && matches!(sealed::open(&bytes, &encodings, &types)?.change, Change::Ranged(Ranged::Bounds(_))) {
+                last = Some(at);
+            }
+        }
+        Ok(last)
+    }
 }
 
 /// A row's change, by the table and row id it is of.
@@ -497,5 +521,23 @@ mod tests {
         );
         split.take(Lsn(4), rec(3, commit), "BOUNDS");
         assert_eq!(split.last_differing(), Some((Lsn(4), table("BOUNDS"))), "the last commit that changed one");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3754, D4190. A range's bounds
+    /// logged past a point are a change of them since it, the last one's
+    /// position given, and none past the log's end are none.
+    #[test]
+    fn bounds_logged_past_a_point_are_a_change() {
+        use crate::span::{Bounds, Interval};
+        let db = Database::new();
+        db.set_log(Arc::new(MemoryLog::new())).unwrap();
+        let start = Lsn(db.snapshot().unwrap().log.clone().unwrap().end().0.saturating_sub(1));
+        db.set_span_bounds(Bounds::serving(1, Interval::every(), (0, 0))).unwrap();
+        let first = db.bounds_logged_since(start).unwrap();
+        assert!(first.is_some(), "a record of bounds past the start");
+        db.set_span_bounds(Bounds::serving(1, Interval::every(), (0, 2))).unwrap();
+        let last = db.bounds_logged_since(start).unwrap();
+        assert!(last > first, "the last record of bounds");
+        assert_eq!(db.bounds_logged_since(last.unwrap()).unwrap(), None, "none past the last");
     }
 }
