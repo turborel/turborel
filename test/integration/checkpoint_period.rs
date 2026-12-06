@@ -13,7 +13,7 @@ use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::threads::JobPolicy;
 
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, rows};
 
 /// A database opened in `dir`, owned by ANN, its other checkpoints'
 /// bounds set past reach, so a checkpoint comes due by time alone, after
@@ -65,7 +65,7 @@ fn a_checkpoint_comes_due_by_time() {
     insert(&s, 2);
     assert_eq!(taken(&db), begun + 1, "at the period, a row logged");
     clock.set(60_000_000);
-    s.run("SELECT K FROM T").unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T").unwrap(), ["2"]);
     s.commit().unwrap();
     assert_eq!(taken(&db), begun + 1, "nothing logged since, however long after");
     s.run("SET DATABASE CHECKPOINT.AFTER_MS = 0").unwrap();
