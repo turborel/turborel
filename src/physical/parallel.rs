@@ -42,11 +42,7 @@
 //! either store, as its morsels are gathered by batch (RULES.md D1051).
 //!
 //! An index join whose probes a worker makes alone is a step of its left's
-//! pipeline (RULES.md D3989), so a grouping, a sort or a projection over
-//! it is part of the same part, as over a hash join's probe. An index
-//! join over a left operand that is no stream, as a grouping, probes on
-//! the threads of the parts its left holds (`parallel/looped.rs`, RULES.md
-//! D1114).
+//! pipeline, as a hash join's probe is (RULES.md D3989, `parallel/looped.rs`).
 
 mod degree;
 mod exchange;

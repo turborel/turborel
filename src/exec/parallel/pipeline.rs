@@ -377,7 +377,7 @@ fn step_of<'a>(
     } else if let Plan::IndexJoin { left, .. } = plan
         && crate::physical::probes_on_threads(plan)
     {
-        (vec![Step::Index(Arc::new(probing(plan)))], &**left)
+        (vec![Step::Index(Arc::new(super::looped::probing(plan)))], &**left)
     } else if let Plan::SemiJoin(s) = plan {
         let Some((mut steps, table)) = joined((&s.right, (&s.keys, None), &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
         // A semi join's left takes its keys' filters, an antijoin's none
@@ -391,33 +391,6 @@ fn step_of<'a>(
         return Err(broken("a part run in parallel is not a pipeline"));
     };
     Ok(Some(made))
-}
-
-/// \[DESIGN\] (RULES.md D3989) The index join `plan` with its left
-/// operand taken out, an empty set of rows in its place, as each morsel
-/// gives it its left rows itself.
-fn probing(plan: &Plan) -> Plan {
-    let Plan::IndexJoin { watch, outer, spatial, table, index, method, probe, cond, width, columns, detail, est, cost, located, .. } = plan
-    else {
-        return plan.clone();
-    };
-    Plan::IndexJoin {
-        watch: watch.clone(),
-        outer: outer.clone(),
-        spatial: spatial.clone(),
-        left: Box::new(Plan::Values { rows: Vec::new(), detail: String::new() }),
-        table: table.clone(),
-        index: index.clone(),
-        method: method.clone(),
-        probe: probe.clone(),
-        cond: cond.clone(),
-        width: *width,
-        columns: columns.clone(),
-        detail: detail.clone(),
-        est: *est,
-        cost: *cost,
-        located: *located,
-    }
 }
 
 /// The built operand `right` of a hash join on `keys` probed by `left`,
