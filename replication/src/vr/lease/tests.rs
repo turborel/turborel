@@ -78,6 +78,7 @@ fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
 #[test]
 fn a_group_of_one_never_falls_silent() {
     let mut vr = primary(1);
-    heartbeats(&mut vr, 5 * vr.options.view_timeout_ticks, true);
+    let ticks = 5 * vr.options.view_timeout_ticks;
+    heartbeats(&mut vr, ticks, true);
     assert!(!vr.lapsed() && !refuses(&mut vr));
 }
