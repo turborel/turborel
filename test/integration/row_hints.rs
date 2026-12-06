@@ -193,16 +193,10 @@ fn an_index_made_and_a_delete_undone_keep_the_leaves() {
     answered_at_hints(&s, ("S", "T"), "DELETE undone");
 }
 
-/// Verifies: [DESIGN] RULES.md D3717, D3718. Rows made ten times longer
-/// split their leaves, and the rows moved by a split after their own
-/// update read through stale hints, counted as HINTS_MOVED or
-/// HINTS_MISSED. An update of each such row by its key, which keeps its
-/// entry, finds it in another leaf than its hint and gives the entry the
-/// row's leaf, after which its read is answered at the hint. Regression
-/// test (R-TEST-7). Without the fix a kept entry was never given its
-/// row's new leaf.
-#[test]
-fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
+/// T of `ROWS` rows, each made ten times longer after they were all in,
+/// so their leaves split and rows the splits moved after their own update
+/// are read through stale hints.
+fn split_by_updates() -> Database {
     let db = table();
     let s = db.session("S");
     let short: Vec<String> = (0..ROWS).map(|k| format!("({k}, 0, 'v')")).collect();
@@ -211,19 +205,45 @@ fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
     s.run(&format!("UPDATE T SET V = '{}'", "y".repeat(100))).unwrap();
     s.commit().unwrap();
     db.maintain().unwrap();
-    let stale: Vec<i64> = sampled()
-        .filter(|&k| {
-            let [_, moved, missed, _] = counted(&s, ("S", "T"), |s| read_key(s, "T", k));
-            moved + missed > 0
-        })
-        .collect();
-    assert!(!stale.is_empty(), "splits left some hints stale");
-    for &k in &stale {
-        s.run(&format!("UPDATE T SET N = N + 1 WHERE K = {k}")).unwrap();
+    db
+}
+
+/// Verifies: [DESIGN] RULES.md D3717, D3718. After rows split their
+/// leaves, an update of each sampled row by its key makes it three times
+/// longer again, so many move to another leaf as their own update splits
+/// theirs. The update keeps its entry and gives it the leaf it put the row
+/// in, after which its read is answered at the hint. Regression test
+/// (R-TEST-7). Without the fix a kept entry was never given its row's new
+/// leaf.
+#[test]
+fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
+    let db = split_by_updates();
+    let s = db.session("S");
+    let longer = "z".repeat(300);
+    for k in sampled() {
+        s.run(&format!("UPDATE T SET N = N + 1, V = '{longer}' WHERE K = {k}")).unwrap();
         s.commit().unwrap();
         let [found, moved, missed, absent] = counted(&s, ("S", "T"), |s| read_key(s, "T", k));
         assert_eq!((found, moved, missed, absent), (1, 0, 0, 0), "{k}: its entry took its leaf");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D3870, D3718. After rows split their leaves,
+/// the first point read of each sampled row by its key that meets a stale
+/// hint finds the row past it and gives the entry the row's leaf. So a
+/// second read of every one is answered at its hint, none moved or missed.
+/// Regression test (R-TEST-7). Without the fix a hint stale after a split
+/// stayed stale until its row was written again, and every read of the row
+/// followed a link or went down the tree.
+#[test]
+fn a_read_past_a_stale_hint_mends_it() {
+    let db = split_by_updates();
+    let s = db.session("S");
+    let [_, moved, missed, _] = counted(&s, ("S", "T"), |s| sampled().for_each(|k| read_key(s, "T", k)));
+    assert!(moved + missed > 0, "splits left some hints stale");
+    let [found, moved, missed, absent] = counted(&s, ("S", "T"), |s| sampled().for_each(|k| read_key(s, "T", k)));
+    assert_eq!((moved, missed, absent), (0, 0, 0), "each stale hint mended by the read before");
+    assert!(found >= u64::try_from(sampled().count()).unwrap(), "{found}");
 }
 
 /// Verifies: [DESIGN] RULES.md D3716, D25. A database crashed after its

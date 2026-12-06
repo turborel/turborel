@@ -372,6 +372,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3716	7c67b13820a8a58d	
 06-tables	decision	D3717	f5ac1757d422707d	D3717 now names the write that notes the leaf an update compares, which leaves what the chapter says of an update that moves its row true
 06-tables	decision	D3718	85478ac01e97161e	
+06-tables	decision	D3870		
 06-tables	decision	D3719	9142490148ecaa3d	
 06-tables	decision	D38	2274628ff1bacfe1	
 06-tables	decision	D39	3f7a3ce993de1b04	

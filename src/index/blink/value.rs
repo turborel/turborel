@@ -60,8 +60,30 @@ impl BLinkIndex {
     /// past what four bytes hold, is left as it is. Index entries are not
     /// logged, and a hint is only a guess, so nothing undoes it.
     pub(super) fn rehinted(&self, key: &Key, row: RowId) -> Result<()> {
-        let Some(leaf) = hints::leaf_of(row).filter(|&leaf| u32::try_from(leaf).is_ok()) else { return Ok(()) };
-        self.tree.update_alone_into(&self.entry(key, row)?, 0, |old, into| {
+        let Some(leaf) = hints::leaf_of(row) else { return Ok(()) };
+        self.rehint_entry(&self.entry(key, row)?, leaf)
+    }
+
+    /// \[DESIGN\] (RULES.md D3870) After the read of row `row`, whose entry
+    /// under the key of bytes `key` it lent, gives the entry the leaf the
+    /// read found the row in, if the read found its hint stale or none. It
+    /// gives whether it did. A change that fails leaves the entry as it
+    /// was, a hint being only a guess.
+    pub(super) fn refreshed(&self, key: &[u8], row: RowId) -> bool {
+        let Some(leaf) = hints::take_stale(row) else { return false };
+        let entry = [key, row.to_be_bytes().as_slice()].concat();
+        self.rehint_entry(&entry, leaf).is_ok()
+    }
+
+    /// The entry whose tree key is `entry`, if there, takes `leaf` as its
+    /// hint, its count kept, written over where it lies under its leaf's
+    /// latch held alone. One holding that hint already, or a leaf past
+    /// what four bytes hold, is left.
+    fn rehint_entry(&self, entry: &[u8], leaf: u64) -> Result<()> {
+        if u32::try_from(leaf).is_err() {
+            return Ok(());
+        }
+        self.tree.update_alone_into(entry, 0, |old, into| {
             let Some(old) = old else { return Ok(Updated::Keep) };
             if hint_of(old)? == leaf {
                 return Ok(Updated::Keep);

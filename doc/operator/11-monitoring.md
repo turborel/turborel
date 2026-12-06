@@ -633,7 +633,9 @@ before it goes down the table's tree. A split moves half a leaf's rows
 right, and their hints then lead a page short, which the HINTS_ columns
 show. Reads mostly counted in HINTS_FOUND, with few moved, are as they
 should be. Many in HINTS_MOVED or HINTS_MISSED say splits left hints
-stale, as updates that lengthen rows do. Any in HINTS_ABSENT say entries
+stale, as updates that lengthen rows do. A point read by a whole key
+mends each stale hint it meets, so they stay many only where reads of
+ranges meet them or writes split leaves faster than reads come. Any in HINTS_ABSENT say entries
 were written with no hint, and each such read costs a descent of the
 table's tree. Like the others, these counts are of the table's storage,
 and begin again when ALTER TABLE or TRUNCATE TABLE gives it new storage.

@@ -5,12 +5,13 @@
 //! of a row it moved the row's new leaf, and the reads by hints are
 //! counted by how each hint served. A global index's entries carry their
 //! partitions' leaves, a temporary table shows its counts, and an entry an
-//! undo puts back takes its row's leaf (D3719).
+//! undo puts back takes its row's leaf (D3719). A point read past a stale
+//! hint mends it, once and only for the row it read (D3870).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 17] = [
+pub const ROW_HINTS: [Mutation; 20] = [
     Mutation {
         name: "version-over-found-unnoted",
         package: Package::Core,
@@ -180,5 +181,35 @@ pub const ROW_HINTS: [Mutation; 17] = [
         replacement: "",
         integration: &[],
         unit: &["txn::undo::tests::reinserted::an_entry_put_back_takes_its_rows_leaf_once_the_row_is_back"],
+    },
+    Mutation {
+        name: "stale-hint-never-told",
+        package: Package::Core,
+        breaks: "a read that finds its row past a stale hint tells no index, so the hint stays stale (RULES.md D3870)",
+        file: "src/engine/tree/near.rs",
+        original: "            hints::found_stale(row, leaf);\n",
+        replacement: "            let _ = (row, leaf);\n",
+        integration: &["row_hints::a_read_past_a_stale_hint_mends_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "stale-hint-never-mended",
+        package: Package::Core,
+        breaks: "a point read's index never writes the leaf its read found over a stale hint (RULES.md D3870)",
+        file: "src/index/blink/encoded.rs",
+        original: "            self.refreshed(key, row);\n",
+        replacement: "",
+        integration: &["row_hints::a_read_past_a_stale_hint_mends_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "stale-hint-mended-over-a-write",
+        package: Package::Core,
+        breaks: "a stale hint told before a write of its row is mended with the older leaf (RULES.md D3870)",
+        file: "src/engine/tree/hints.rs",
+        original: "    (of == row && noted(row).unwrap_or(NO_LEAF) == was).then_some(leaf)",
+        replacement: "    let _ = was;\n    (of == row).then_some(leaf)",
+        integration: &[],
+        unit: &["engine::tree::hints::tests::a_stale_hint_is_told_once_and_only_of_its_row"],
     },
 ];

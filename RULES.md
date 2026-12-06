@@ -1481,6 +1481,7 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3870 | A point read that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
 
 ### The project
 
@@ -16863,9 +16864,10 @@ costs at most a few page reads and never a wrong answer.
 - Past its high key, the key moved right in a split, and the read
   follows up to four right links (Lehman and Yao 1981, section 4).
   Otherwise it descends.
-- A hint is repaired by a write only where an update keeps its row's
-  entry and moves the row (D3717). Row ids come in blocks per thread, so
-  a table's leaves fill once and seldom split afterwards.
+- A hint is repaired where an update keeps its row's entry and moves the
+  row (D3717), and where a point read through the entry finds the row
+  past it (D3870). Row ids come in blocks per thread, so a table's leaves
+  fill once and split afterwards only as rows grow.
 - Every path that writes an entry apart from its row's write notes the
   row's leaf first, so no entry is written without its hint (D3715,
   D3716). TABLE_ACTIVITY counts the reads each hint answered, moved,
@@ -44921,6 +44923,61 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3870. A point read that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go
+
+A hint is the leaf a row was in when its entry was written (D500). A
+split moves half a leaf's rows right, and an update that lengthens rows
+splits leaves, so under writes hints go stale. After a run of writes
+the reads that followed a right link or missed grew several times over,
+and point reads fell back to the rate of reads with no hints. D3717
+mends the entries of the row an update writes, but not those of rows a
+split moves, which are most of them.
+
+Two ways were weighed. A split could give each row it moves a new hint
+in every index of its table. It would read each moved row's keys and
+write an entry of each index, inside the split, which holds its leaf
+alone, a cost on every write that splits for reads that may never come.
+Or a read could mend what it meets. This is the hint as a guess checked
+before use, as Lehman and Yao's right links let a reader recover from a
+split it did not see, and it repairs the guess where a guess is used,
+as a pointer swizzled on use is in the papers D500 follows. Only hints
+read are mended, and each once. The second was taken.
+
+The tree's read of a row by its id tells, when the hint it started from
+was none, led to a leaf right of it, or led nowhere and it went down
+from the root, the leaf it found the row in, with the row and the hint
+the row was noted with (`hints::found_stale`, `engine/tree/near.rs`). A
+point read through an index takes each entry's row and hint under the
+index leaf's latch and lets the latch go before it reads the row
+(D881). Once the row is read, the index takes what the read told, if it
+is of that row and the row is noted still with the hint the read went
+by, and writes the leaf over the entry's hint where it lies, its count
+kept, under the index leaf's latch held alone (`BLinkIndex::refreshed`,
+`index/blink/value.rs`, `index/blink/encoded.rs`). A write of the row
+between the read and the mend notes the leaf it put the row in, which
+is newer, and the mend is not made. An entry already holding the leaf
+is left.
+
+The change is to a hint alone. No entry's key, row or count changes, so
+no reader's visibility, no unique check and no count of the index does
+(D34, D443). Index entries are not logged and a hint is not trusted, so
+the change is not logged either. A crash that loses it, or a page read
+back with the old hint, costs the read it saved. Nothing reads a hint
+but to try a leaf, which is checked to be the key's (D500). The write
+takes the index leaf's latch alone once for each stale entry a read
+meets, after which reads of it are answered at the hint. A search of a
+range reads rows side by side from the leaf it remembers and seldom
+reads through a hint, so its entries are not mended. Formats stay at
+version 1.
+
+A unit test tells a stale hint once and only of its row, and not after
+a write of the row (`engine/tree/hints.rs`). An integration test splits
+leaves by lengthening every row, reads sampled rows by their key twice,
+and shows the second reads all answered at their hints, none moved or
+missed (`test/integration/row_hints.rs`). The in-repo bench's scripted
+workloads take a phase of writes before their timed runs
+(`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each.
 
 ## 2. Project layout
 

@@ -92,6 +92,27 @@ pub fn on_threads<T: Send>(threads: usize, secs: Duration, terminal: impl Fn(usi
     (results.into_inner().unwrap(), started.elapsed())
 }
 
+/// The reads of every table by its index entries' hints, found, moved,
+/// missed and of no hint, as TABLE_ACTIVITY counts them (RULES.md D3718).
+pub fn hints(client: &mut impl Client) -> [f64; 4] {
+    let sql = "SELECT SUM(HINTS_FOUND), SUM(HINTS_MOVED), SUM(HINTS_MISSED), SUM(HINTS_ABSENT) FROM INFORMATION_SCHEMA.TABLE_ACTIVITY";
+    let Ok(found) = client.direct(sql, true) else { return [0.0; 4] };
+    let row = found.first().cloned().unwrap_or_default();
+    [0, 1, 2, 3].map(|i| row.get(i).and_then(|v| v.as_f64()).unwrap_or(0.0_f64))
+}
+
+/// Prints what the hints counted between `before` and `after`, the moved
+/// and missed as shares of the reads through a hint, under `heading`.
+pub fn hint_shares(heading: &str, before: [f64; 4], after: [f64; 4]) {
+    let [found, moved, missed, absent] = [0, 1, 2, 3].map(|i| after[i] - before[i]);
+    let reads = (found + missed + absent).max(1.0);
+    note(&format!(
+        "{heading} found {found:.0}, moved {moved:.0} ({:.1}%), missed {missed:.0} ({:.1}%), absent {absent:.0}",
+        100.0 * moved / reads,
+        100.0 * missed / reads
+    ));
+}
+
 /// The calls of each statement, the rows they gave or wrote, and the rows
 /// they read, as the database's statement statistics count them.
 pub type Statements = BTreeMap<String, [f64; 3]>;
