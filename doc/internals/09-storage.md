@@ -235,8 +235,8 @@ crash after it finds the block when the file is opened, and the copy is
 made again. At most one side file can hold a commit block, because a
 batch commits before the next is sealed.
 
-The copy reads its runs from the side file together, up to 4 MiB, before
-it writes them into the data file together (D3911). Past FILES.MAX_OPEN
+The copy reads its runs from the side file together, up to 4 MiB (D3911),
+before it writes them into the data file together. Past FILES.MAX_OPEN
 a file is closed to open another, so a copy that went from one file to
 the other at each run would open and sync each at every run.
 

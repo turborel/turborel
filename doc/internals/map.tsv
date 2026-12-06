@@ -16,6 +16,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D3215	20e5101c7a4ca83d	
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
+01-system	decision	D3708	0000000000000000	
 01-system	decision	D39	3f7a3ce993de1b04	
 01-system	decision	D42	cc8e00fdc785667a	D42 now says a refused connection is closed as every connection is, its client read a bounded while first (D3090), which this outline of the server does not describe
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -620,6 +621,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	d67f9308111e65e2	
+09-storage	decision	D3911	0000000000000000	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -684,7 +686,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D3700	b33376c1408026d5	
 10-runtime	decision	D3701	5b754378074c214c	
+10-runtime	decision	D3709	0000000000000000	
 10-runtime	decision	D38	2274628ff1bacfe1	
+10-runtime	decision	D3910	0000000000000000	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -779,9 +783,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3610	dece7d068135ee39	
 11-server	decision	D3611	fe5bce247b69f6a6	
 11-server	decision	D3619	be2c301259a71853	
+11-server	decision	D3702	0000000000000000	
+11-server	decision	D3703	0000000000000000	
+11-server	decision	D3704	0000000000000000	
+11-server	decision	D3708	0000000000000000	
 11-server	decision	D3830	42fbf692f43fba08	
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
+11-server	decision	D3910	0000000000000000	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
