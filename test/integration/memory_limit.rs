@@ -479,7 +479,7 @@ fn a_database_opened_again_in_place_keeps_the_limits_shares() {
 /// budget, sizes its budget of the limit before its data file's pool is
 /// reserved, made and opened again from its files. A pool of half the
 /// budget opens whole, and one past half is held to half, as the limit
-/// followed is told. Regression test (R-TEST-7). The pool was reserved of
+/// followed, set after the pool, is told. Regression test (R-TEST-7). The pool was reserved of
 /// the built-in budget of 1 GiB, the limit followed only after, so the
 /// pool refused to open (SQLCODE -918).
 #[test]
@@ -493,8 +493,8 @@ fn a_pool_given_before_opening_is_sized_of_the_limit_given() {
         for _opening in ["made", "opened again"] {
             let (db, kept) = (Database::new(), Kept::default());
             db.set_diagnostics(Box::new(kept.clone())).unwrap();
-            db.set_setting("MEMORY.LIMIT_BYTES", &bytes(LIMIT)).unwrap();
             db.set_setting("STORAGE.POOL_BYTES", &bytes(pool)).unwrap();
+            db.set_setting("MEMORY.LIMIT_BYTES", &bytes(LIMIT)).unwrap();
             db.open_files(&fs, Path::new(&dir), &OpenOptions::default()).unwrap();
             let shown = db.memory_followed().unwrap();
             assert_eq!((shown.followed.source, shown.budget, shown.pool), (SOURCE_SETTING, budget, half), "{pool}");
