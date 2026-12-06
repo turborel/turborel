@@ -9,11 +9,11 @@
 //! 1. takes the log's end, L, so the checkpoint holds every change logged
 //!    before L;
 //! 2. has every engine capture what it holds through L
-//!    (`StorageEngine::checkpoint`). The row store marks the pages owed to
-//!    this checkpoint and copies none (RULES.md D590, D1139). What
-//!    plug-ins write to their shadowed directories is held in memory, then
-//!    sealed (RULES.md D56). Collection of every table with indexes or
-//!    large object columns is held back.
+//!    (`StorageEngine::checkpoint`). The row store marks the pages owed
+//!    to this checkpoint and copies none (RULES.md D590, D1139). What
+//!    plug-ins write to their shadowed directories is held in memory,
+//!    then sealed (RULES.md D56). Collection of every table with indexes
+//!    or large object columns is held back.
 //!
 //! It then opens the gate, and writers go on while it
 //!
@@ -207,8 +207,7 @@ impl Database {
             self.close_as_left(&files, &current);
             return Ok(());
         }
-        self.checkpoint_closing(&files, &current)?;
-        super::backup::end_journal(&files)?;
+        self.checkpoint_closing(&files, &current).and_then(|()| super::backup::end_journal(&files))?;
         self.mark_closed();
         self.close_every_file(&current);
         // Another may open it now.
