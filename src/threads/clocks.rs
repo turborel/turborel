@@ -158,9 +158,10 @@ mod cpu {
     /// Whether the system tells a thread's CPU time. It is not read here.
     pub(super) const TOLD: bool = false;
 
-    /// A thread's clock, of which there is none here.
+    /// A thread's clock, of which there is none here, so no value of it
+    /// is ever made.
     #[derive(Debug)]
-    pub(super) struct Thread;
+    pub(super) enum Thread {}
 
     impl Thread {
         /// None, as no clock is read here.
@@ -168,9 +169,9 @@ mod cpu {
             None
         }
 
-        /// None spent, as no clock is read here.
+        /// Never called, as no clock is ever made here.
         pub(super) fn spent(&mut self) -> u64 {
-            0
+            match *self {}
         }
     }
 }
