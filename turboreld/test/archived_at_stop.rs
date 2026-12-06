@@ -31,9 +31,11 @@ fn parsed(line: &str) -> Command {
     turboreld::parse(&line.split_whitespace().map(str::to_owned).collect::<Vec<_>>()).unwrap()
 }
 
-/// Makes the database kept in `dir`, its owner X.
+/// Makes the database kept in `dir`, its owner X, trusting clients of this
+/// machine, as a database a server lists beside its own is trusted by its
+/// own setting.
 fn made(dir: &Path) {
-    let line = format!("--dir {} --set SERVER.PASSWORD_ITERATIONS=10000 user add X --owner", dir.display());
+    let line = format!("--dir {} --set SERVER.PASSWORD_ITERATIONS=10000 --set SERVER.TRUST_LOCAL=ON user add X --owner", dir.display());
     let Command::User(config, _) = parsed(&line) else { panic!("a user's command") };
     let add = UserCommand::Add { name: "X".into(), owner: true };
     turboreld::run_user(&config, &add, (&mut Cursor::new(&b"pw\n"[..]), &mut Vec::new())).unwrap();
