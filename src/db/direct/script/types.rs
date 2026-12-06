@@ -72,16 +72,23 @@ fn domain_item(cx: &Cx<'_>, d: &DomainDesc) -> Result<Item> {
     let mut sql = format!("CREATE DOMAIN {} AS {}", qualified(&d.name), d.data_type);
     let mut needs = type_needs(&d.data_type, None);
     if let Some(c) = &d.collation {
-        sql.push_str(&format!(" COLLATE {}", qualified(c)));
+        sql.push_str(" COLLATE ");
+        sql.push_str(&qualified(c));
         needs.extend(collation_need(cx, c));
     }
     if let Some(default) = &d.default {
-        sql.push_str(&format!(" DEFAULT {}", default_sql(default, &d.data_type)?));
+        sql.push_str(" DEFAULT ");
+        sql.push_str(&default_sql(default, &d.data_type)?);
     }
     let mut item = Item::new(Phase::Before, "DOMAIN", String::new());
     for c in &d.constraints {
         let ConstraintKind::Check { text, reads, names, .. } = &c.kind else { continue };
-        sql.push_str(&format!(" CONSTRAINT {} CHECK ({text}){}", qualified(&c.name), deferral(c.attributes)));
+        sql.push_str(" CONSTRAINT ");
+        sql.push_str(&qualified(&c.name));
+        sql.push_str(" CHECK (");
+        sql.push_str(text);
+        sql.push(')');
+        sql.push_str(deferral(c.attributes));
         needs.extend(reads.iter().map(|r| (Space::Relation, r.clone())));
         item = item.naming(names);
     }

@@ -55,13 +55,16 @@ fn structured(cx: &Cx<'_>, s: &StructuredDesc) -> Item {
     let mut sql = format!("CREATE TYPE {}", qualified(&s.name));
     let mut needs = Vec::new();
     if let Some(sup) = &s.supertype {
-        sql.push_str(&format!(" UNDER {}", qualified(sup)));
+        sql.push_str(" UNDER ");
+        sql.push_str(&qualified(sup));
         needs.push((Space::Type, sup.clone()));
     }
     let own: Vec<&AttributeDesc> = s.attributes.iter().filter(|a| a.defined_by == s.name).collect();
     if !own.is_empty() {
         let written: Vec<String> = own.iter().map(|a| attribute(a)).collect();
-        sql.push_str(&format!(" AS ({})", written.join(", ")));
+        sql.push_str(" AS (");
+        sql.push_str(&written.join(", "));
+        sql.push(')');
     }
     sql.push_str(if s.instantiable { " INSTANTIABLE" } else { " NOT INSTANTIABLE" });
     sql.push_str(if s.is_final { " FINAL" } else { " NOT FINAL" });
@@ -86,10 +89,12 @@ fn structured(cx: &Cx<'_>, s: &StructuredDesc) -> Item {
 fn attribute(a: &AttributeDesc) -> String {
     let mut sql = format!("{} {}", ident(&a.name), a.data_type);
     if let Some(default) = &a.default {
-        sql.push_str(&format!(" DEFAULT {default}"));
+        sql.push_str(" DEFAULT ");
+        sql.push_str(default);
     }
     if let Some(c) = &a.collation {
-        sql.push_str(&format!(" COLLATE {}", qualified(c)));
+        sql.push_str(" COLLATE ");
+        sql.push_str(&qualified(c));
     }
     sql
 }
@@ -106,7 +111,10 @@ fn reference(s: &StructuredDesc) -> String {
         }
     };
     if let (RefRepresentation::User(_), Some((to_ref, to_source))) = (&s.reference, &s.ref_casts) {
-        sql.push_str(&format!(" CAST (SOURCE AS REF) WITH {} CAST (REF AS SOURCE) WITH {}", ident(to_ref), ident(to_source)));
+        sql.push_str(" CAST (SOURCE AS REF) WITH ");
+        sql.push_str(&ident(to_ref));
+        sql.push_str(" CAST (REF AS SOURCE) WITH ");
+        sql.push_str(&ident(to_source));
     }
     sql
 }
