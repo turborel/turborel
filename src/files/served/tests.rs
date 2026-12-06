@@ -40,7 +40,7 @@ fn a_service_ended_makes_no_segment_of_its_log() {
         log.append(&[n; 400]).unwrap();
     }
     assert_eq!((log.counts().rotations, segments(&*disk, dir)), (0, 1), "no segment made past the end");
-    let refused = served.open(&dir.join("segment-0000000009.log"), OpenMode::CreateNew).unwrap_err();
+    let Err(refused) = served.open(&dir.join("segment-0000000009.log"), OpenMode::CreateNew) else { panic!("a segment made") };
     assert_eq!(refused.code, Code::Io, "{refused}");
     assert!(refused.msg.contains("D3824"), "{refused}");
     served.create_dir_all(Path::new("/d/tmp")).unwrap();
