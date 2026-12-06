@@ -511,7 +511,7 @@ range, so no node opens a checkpoint of the history being undone.
 
 A follower's replay stops at a mark (`standby/marked.rs`). The compute
 node, which fenced itself, joins the range again once its page node
-answers, whether the restore was made or refused. Each pins the newest
+answers, whether the restore is made or refused. Each pins the newest
 checkpoint, which the page node gives once the range is open, and opens
 its database again in place over a store of it
 (`Database::reopen_over`), ending the old service, so every session is

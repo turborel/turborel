@@ -465,7 +465,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-		
+08-log	chapter	-	c315037d3bf25660	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -565,7 +565,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	fb7c88fbf42ff8d3	
+09-storage	chapter	-	2614f0e570a63ec5	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -618,7 +618,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
-09-storage	decision	D3752	f51f8cfac6c40698	
+09-storage	decision	D3752	b7a81d9f6c79f0e4	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	d67f9308111e65e2	
@@ -1080,17 +1080,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3743	f1b5d615c3a12d28	
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
-14-cluster	decision	D3750	0d5e4010b1b8e125	
+14-cluster	decision	D3750	27ba5b0eeba93b75	
 14-cluster	decision	D3751	d03ccf4e3e5dcd13	
-14-cluster	decision	D3752	f51f8cfac6c40698	
+14-cluster	decision	D3752	b7a81d9f6c79f0e4	
 14-cluster	decision	D3753	9422170344b4194d	
 14-cluster	decision	D3754	c81b47af79cd9731	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761		
+14-cluster	decision	D3761	ad179c9d6ae762ea	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	
-14-cluster	decision	D3881	603cba3a5739f789	
+14-cluster	decision	D3881	3b92b151e9d89413	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	

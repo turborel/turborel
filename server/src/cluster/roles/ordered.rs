@@ -67,15 +67,14 @@ pub fn nonce_of(group: u64, order: &[u8]) -> u64 {
 /// claim in force has no address and that nonce, and otherwise refused.
 pub fn claimed(group: u64, order: &[u8], answer: impl Fn(&Request) -> Answer) -> Answer {
     let nonce = nonce_of(group, order);
-    match answer(&Request::Status { group }) {
-        Answer::Status(status) if status.epoch > 0 && status.leader.is_empty() && status.nonce == nonce => {
-            answer(&Request::Claim { group, nonce, address: String::new() })
-        }
-        Answer::Status(_) => Answer::Refused(Refusal::Unbound(format!(
-            "[EXTENSION] RULES.md D3750: range {group} was ordered restored by no claim this order made, so a page node claims it only to seed it"
-        ))),
-        other => other,
+    let told = answer(&Request::Status { group });
+    let Answer::Status(status) = &told else { return told };
+    if status.epoch > 0 && status.leader.is_empty() && status.nonce == nonce {
+        return answer(&Request::Claim { group, nonce, address: String::new() });
     }
+    Answer::Refused(Refusal::Unbound(format!(
+        "[EXTENSION] RULES.md D3750: range {group} was ordered restored by no claim this order made, so a page node claims it only to seed it"
+    )))
 }
 
 // Unit tests of orders (RULES.md R-TEST-1).

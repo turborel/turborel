@@ -138,7 +138,7 @@ fn within(wait: std::time::Duration, mut done: impl FnMut() -> bool) -> bool {
 
 /// Why APP.T of `db` cannot be read, or that it can.
 fn unread(db: &Database) -> String {
-    rows(&db.session("APP"), "SELECT K FROM T").map_or_else(|e| e.to_string(), |_| "it is read".to_owned())
+    rows(&db.session("APP"), "SELECT K FROM T").map_or_else(|e| format!("{e:?}"), |_| "it is read".to_owned())
 }
 
 /// The rows `values` hold, as `held` reads them.
