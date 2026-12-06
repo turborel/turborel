@@ -26,7 +26,7 @@ pub const STORAGE_BOUNDS: [Mutation; 12] = [
         name: "storage-checkpoint-never-owed",
         package: Package::Core,
         breaks: "a checkpoint comes due only at CHECKPOINT.AFTER_BYTES, so the log grows past the limit (RULES.md D3420)",
-        file: "src/db/checkpoint.rs",
+        file: "src/db/checkpoint/due.rs",
         original: "let owed = current.files.checkpoint_owed(logged);",
         replacement: "let owed = current.files.checkpoint_owed(u64::MIN) && logged == u64::MAX;",
         integration: &[DUE],

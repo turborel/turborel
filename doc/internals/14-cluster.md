@@ -115,14 +115,22 @@ records to be committed.
 A position alone does not say whose record is there. A primary of a
 later view may have replaced records the old primary appended and never
 committed. So a sync names its view, and only the primary of that view
-answers it (D3102). Any other refuses it as in doubt, and the database
-holds the commit in doubt as a replica holds one (D25), refusing changes
-until its node resolves it by claiming again and reading the log. Nor
-does the group's committed position say a record is the writer's, as a
-later view may have reached it with another record in its place. The
-log keeps each record's view until a sync of that view answers it
-committed (`Unsynced`), and a sync through a position asks each view
-whose records it covers, so a record of a view that ended is in doubt.
+answers it (D3102). Any other refuses it as in doubt. Nor does the
+group's committed position say a record is the writer's, as a later view
+may have reached it with another record in its place. The log keeps each
+record's view and bytes until it is known committed (`Unsynced`), and a
+sync through a position asks each view whose records it covers. A sync
+refused as its view ended is settled from the log, as a lost append is
+(below). The log before a committed claim is fixed, as a committed
+record survives every view change, so each record of the view that
+ended is committed if it stands at its position there with its bytes
+(`ServiceLog::view_settled`). A view change that kept the record, as one
+with no fault does, so leaves no commit in doubt. If one does not stand
+there, or the log cannot be read through the fence within the wait, the
+database holds the commit in doubt as a replica holds one (D25),
+refusing changes until its node resolves it by claiming again and
+reading the log. A group's creation is asked again of a node whose link
+failed, as a node holding the group answers it done.
 An append is asked once, since asked again it could be appended twice.
 Status, reads and syncs are asked again within the writer's wait,
 CLUSTER.LOG_WAIT_MS, of each node in turn. A member holds a sync half that wait at most

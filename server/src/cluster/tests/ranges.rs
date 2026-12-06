@@ -14,9 +14,9 @@ use turborel_test_support::database::rows;
 use super::super::client::LogClient;
 use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::pages::RangeState;
-use super::nodes::{TICK, compute, compute_config, page_node_of};
+use super::nodes::{TICK, compute, compute_config, log_service, page_node_of};
 use super::restarted::named_under;
-use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
+use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::settings::REPLICATION_TLS;
 use crate::settings::cluster::{DROP_RANGES, RANGES};
 
@@ -63,7 +63,7 @@ impl Cluster {
         let runtime = crate::runtime::runtime(Some(2)).unwrap();
         let ports = node_ports(4);
         let log_nodes = addresses(&ports[..3]);
-        let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+        let logs = log_service(&scratch, &runtime, &log_nodes);
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], None));
         Cluster { scratch, _runtime: runtime, log_nodes, logs, listen, pages, page_db }
@@ -160,7 +160,7 @@ fn a_follower_serves_a_ranges_reads() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (pages, _page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], None));
     assert!(eventually(|| pages.replayed(1).is_some()), "range 1 is opened: {:?}", pages.failure(1));
