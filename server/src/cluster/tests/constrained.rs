@@ -91,8 +91,8 @@ fn constraints_and_sequences_hold_between_writers_over_tcp() {
     assert_eq!(ran(&one_db, "INSERT INTO C VALUES (3, NULL, 9)"), Err(Code::CommitFailed));
 
     let mut drawn = Vec::new();
-    for round in 0..20 {
-        let db = if round % 2 == 0 { &one_db } else { &two_db };
+    for round in 0..20_u32 {
+        let db = if round.is_multiple_of(2) { &one_db } else { &two_db };
         drawn.extend(rows(&db.session("APP"), "SELECT NEXT VALUE FOR S FROM P WHERE K = 1").unwrap());
     }
     let distinct: BTreeSet<&String> = drawn.iter().collect();

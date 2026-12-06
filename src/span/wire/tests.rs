@@ -67,7 +67,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Commit(u64::MAX),
         Message::Abort,
         Message::Opened,
-        Message::Rows(vec![row, vec![int(1)]]),
+        Message::Rows(vec![row.clone(), vec![int(1)]]),
         Message::Done(3),
         Message::Prepared(17),
         Message::Failed(refused),
