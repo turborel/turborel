@@ -36,19 +36,19 @@ fn appended(vr: &mut Vr) -> (bool, bool) {
 }
 
 /// Verifies: [DESIGN] RULES.md D4182. A primary of three that no backup
-/// answers beats on through a view timeout less a tick, preparing records,
-/// and falls silent at the view timeout, sending no COMMIT and no PREPARE
+/// answers beats on through two view timeouts less a tick, preparing
+/// records, and falls silent at the second, sending no COMMIT and no PREPARE
 /// though it still takes records. MC/DC of beating, a beat due and not
 /// lapsed: lapsed alone stops it. Of preparing, lapsed alone stops it.
 #[test]
-fn a_primary_no_quorum_answers_falls_silent_at_a_view_timeout() {
+fn a_primary_no_quorum_answers_falls_silent_at_two_view_timeouts() {
     let mut vr = primary(3);
-    let timeout = vr.options.view_timeout_ticks;
+    let timeout = 2 * vr.options.view_timeout_ticks;
     assert!(heartbeats(&mut vr, timeout - 1, true) > 0, "it beats before the timeout");
     assert!(!vr.lapsed(), "not lapsed before the timeout");
     assert_eq!(appended(&mut vr), (true, true), "it takes and prepares a record before the timeout");
     assert_eq!(heartbeats(&mut vr, 1, true), 0, "no COMMIT at the timeout");
-    assert!(vr.lapsed(), "lapsed at the view timeout");
+    assert!(vr.lapsed(), "lapsed at two view timeouts");
     assert_eq!(heartbeats(&mut vr, 3 * timeout, true), 0, "silent after it");
     assert_eq!(appended(&mut vr), (true, false), "it takes a record and prepares none");
 }
@@ -62,7 +62,7 @@ fn a_primary_no_quorum_answers_falls_silent_at_a_view_timeout() {
 #[test]
 fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
     let mut vr = primary(3);
-    let timeout = vr.options.view_timeout_ticks;
+    let timeout = 2 * vr.options.view_timeout_ticks;
     assert!(heartbeats(&mut vr, 3 * timeout, false) > 0, "late ticks count nothing");
     assert!(!vr.lapsed());
     for round in 0_u32..3 {
@@ -71,7 +71,7 @@ fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
         assert!(!vr.lapsed(), "round {round}");
     }
     heartbeats(&mut vr, 2, true);
-    assert!(vr.lapsed(), "no echo for a view timeout");
+    assert!(vr.lapsed(), "no echo for two view timeouts");
     vr.echoed(ReplicaId(2), vr.timers.now);
     assert!(heartbeats(&mut vr, 2, true) > 0, "an echo moved, it beats again");
 }

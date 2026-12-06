@@ -46,6 +46,17 @@ fn local(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
+/// The time within which a member whose links were silenced is heard
+/// again (RULES.md D1621, D4060). A link may keep a silence of up to a
+/// view timeout, as long as the round trips measured to its member allow,
+/// is made again a tick after, and its connection and the answer to its
+/// offer each have a step of up to a view timeout. A round trip is measured as a link is made, so one made
+/// as its member starts takes in that member's start, which on a loaded
+/// host is hundreds of milliseconds on loopback, three to six ticks.
+fn made_again() -> Duration {
+    view_timeout() * 3 + Duration::from_millis(TICK * 3)
+}
+
 /// A group of three reached through relays.
 struct Group<'a> {
     scratch: &'a Scratch,
@@ -207,13 +218,16 @@ fn members_made_again_at_new_addresses_rejoin_the_group() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1620, D1621. Three members in the clear,
+/// Verifies: [DESIGN] RULES.md D1620, D1621, D4060, D4182. Three members in the clear,
 /// each named by a relay. Each relay in turn silences every connection to
 /// its member, both ways, its sockets held open. That member then hears
 /// none of the others, though they hear it, as one whose incoming links
-/// were cut without a close. Its links are made again within a view
-/// timeout, so it hears the others again, a write commits, and no view
-/// changes, the member asking for a change finding no quorum willing.
+/// were cut without a close. Its links are made again within the time
+/// their measured round trips allow (`made_again`), a view timeout where
+/// they are short, so it hears the others again, a write commits, and no view
+/// changes, the member asking for a change finding no quorum willing,
+/// and the primary so silenced made again before it falls silent at two
+/// view timeouts (RULES.md D4182).
 #[test]
 fn links_heard_from_no_more_are_made_again() {
     let scratch = Scratch::new("replication-silenced");
@@ -233,8 +247,8 @@ fn links_heard_from_no_more_are_made_again() {
         while !hears() {
             let seen = || group.up().iter().map(|n| rows(&n.db.session("OWNER"), links)).collect::<Vec<_>>();
             assert!(
-                silenced.elapsed() <= view_timeout(),
-                "member {} hears the others again within a view timeout: {:?}",
+                silenced.elapsed() <= made_again(),
+                "member {} hears the others again within the time its links' round trips allow: {:?}",
                 index + 1,
                 seen()
             );

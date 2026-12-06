@@ -53,7 +53,7 @@ fn changed(group: &Group, ids: &[ReplicaId], from: &[usize]) -> bool {
 /// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §4.2]. The partition of a
 /// group of four in which the primary reaches only the fourth member,
 /// while the third reaches the second and the fourth. The primary's lease
-/// lapses, and after a view timeout with no quorum's echo it falls silent,
+/// lapses, and after two view timeouts with no quorum's echo it falls silent,
 /// sending no PREPARE of a record it takes. The fourth then stops hearing it and is willing,
 /// so the third, which reaches a quorum, has a view formed within `BOUND`
 /// view timeouts, the second member sending its DOVIEWCHANGE on the one

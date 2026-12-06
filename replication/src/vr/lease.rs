@@ -17,9 +17,12 @@
 //! giving its view up, is followed into the next view at once, and it
 //! confirms nothing more.
 //!
-//! A primary no quorum answered for a view timeout of the ticks it took in
-//! time, since a quorum last echoed a beat or since it entered its view,
-//! falls silent (RULES.md D4182). It sends no heartbeat and no PREPARE
+//! A primary no quorum answered for two view timeouts of the ticks it took
+//! in time, since a quorum last echoed a beat or since it entered its view,
+//! falls silent (RULES.md D4182). The first is as long as a link may stay
+//! silent before it is dropped and made again (RULES.md D4060), and the
+//! second leaves the link that time to be made, so a primary whose links
+//! were only slow to be made again does not fall silent. It sends no heartbeat and no PREPARE
 //! until a quorum's echo moves again or it leaves the view, as a
 //! leader that misses a majority's answers for an election timeout steps
 //! down in Ongaro's "Consensus: Bridging Theory and Practice", section 6.2.
@@ -31,6 +34,11 @@
 
 use super::{Status, Vr};
 use crate::{Output, ReplicaId};
+
+/// \[DESIGN\] The view timeouts of no quorum's answer after which a
+/// primary falls silent, one a link may stay silent and one for it to be
+/// made again (RULES.md D4182, D4060).
+const SILENT_VIEW_TIMEOUTS: u64 = 2;
 
 /// \[DESIGN\] Ticks a primary's reads stay confirmed from the beat a
 /// quorum last echoed, by default. It is half of `VIEW_TIMEOUT_TICKS`, so a
@@ -100,10 +108,10 @@ impl Vr {
     }
 
     /// \[DESIGN\] Whether this primary has fallen silent, no quorum having
-    /// answered it for a view timeout of the ticks it took in time (RULES.md
-    /// D4182).
+    /// answered it for two view timeouts of the ticks it took in time
+    /// (RULES.md D4182).
     pub(super) fn lapsed(&self) -> bool {
-        self.lead.unanswered.1 >= self.options.view_timeout_ticks
+        self.lead.unanswered.1 >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)
     }
 
     /// Whether this replica, a backup normal in its view, heard from its

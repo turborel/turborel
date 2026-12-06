@@ -266,7 +266,7 @@ impl Vr {
     }
 
     /// The timer. A primary sends its heartbeat, unless no quorum answered
-    /// it for a view timeout (`vr/lease.rs`, RULES.md D4182). A backup
+    /// it for two view timeouts (`vr/lease.rs`, RULES.md D4182). A backup
     /// counts how long it has not heard from its primary, and a replica how
     /// long its view
     /// change or state transfer has lasted. Past the timeout, it asks the

@@ -625,8 +625,9 @@ The asking alone leaves one stall. A primary that reaches too few
 members to keep its lease would still keep a backup it reaches from
 being willing, and then a member that reaches a quorum may find too few
 willing members to form a view. So a primary that no quorum has
-answered for a view timeout of its own ticks taken in time falls
-silent. It sends no heartbeat and no record until a quorum's echo comes
+answered for two view timeouts of its own ticks taken in time falls
+silent, one as long as a link may stay silent before it is made again
+(D4060) and one for it to be made. It sends no heartbeat and no record until a quorum's echo comes
 again or it leaves its view, as a leader steps down in Ongaro's
 thesis when a majority has not answered within an election timeout
 (D4182). The backup replica that heard only it then stops hearing it and

@@ -1597,7 +1597,7 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
-| D4182 | A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE |
+| D4182 | A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE |
 | D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -48428,7 +48428,7 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
-#### D4182. A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE
+#### D4182. A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE
 
 A group of four lost the links between its primary and two of its
 members, and between one of those and the fourth. The primary reached
@@ -48459,7 +48459,13 @@ is Turborel's own.
 So a primary normal in its view counts the ticks it took in time since
 a quorum, itself counted, last echoed a beat, or since it entered the
 view (`vr/lease.rs`). The count starts again whenever that beat moves.
-Once it reaches a view timeout the primary is silent. It sends no
+Once it reaches two view timeouts the primary is silent. One view
+timeout would not do, as a link may stay silent for up to a view timeout
+before it is dropped and made again (D4060), so a primary whose
+incoming links went quiet would fall silent before they were made
+again, and the group would change views for one member cut off alone
+for a moment. The second view timeout gives the link its time to be
+made. It sends no
 COMMIT and no PREPARE again at its heartbeats, and a record appended is
 kept and written to its journal but sent to no one. A record so kept
 commits once a quorum answers again and the heartbeats send it, or is

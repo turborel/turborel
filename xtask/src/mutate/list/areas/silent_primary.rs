@@ -1,7 +1,7 @@
 //! The mutations of a primary falling silent once no quorum answers it,
 //! and of the STARTVIEWCHANGEs a view change waits on (RULES.md R-TEST-9,
-//! D4182, D4183). A primary no quorum echoed for a view timeout of its
-//! ticks taken in time sends no heartbeat and takes no record, a quorum's
+//! D4182, D4183). A primary no quorum echoed for two view timeouts of its
+//! ticks taken in time sends no heartbeat and no PREPARE, a quorum's
 //! echo starting the count again, and a replica sends its DOVIEWCHANGE
 //! once f others started the view change.
 
@@ -12,13 +12,13 @@ use super::super::{Mutation, Package};
 const REPLACED: &str = "parted::a_member_reaching_a_quorum_replaces_a_primary_that_reaches_none";
 /// The test of a primary of three that lost one link, which must keep its view.
 const ANSWERED: &str = "parted::a_primary_a_quorum_answers_is_not_deposed";
-/// The unit test of a primary falling silent at a view timeout.
-const SILENT: &str = "vr::lease::tests::a_primary_no_quorum_answers_falls_silent_at_a_view_timeout";
+/// The unit test of a primary falling silent at two view timeouts.
+const SILENT: &str = "vr::lease::tests::a_primary_no_quorum_answers_falls_silent_at_two_view_timeouts";
 /// The unit test of late ticks and a quorum's echo keeping a primary beating.
 const BEATING: &str = "vr::lease::tests::late_ticks_and_a_quorums_echo_keep_a_primary_beating";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SILENT_PRIMARY: [Mutation; 5] = [
+pub const SILENT_PRIMARY: [Mutation; 6] = [
     Mutation {
         name: "primary-never-silent",
         package: Package::Replication,
@@ -52,7 +52,7 @@ pub const SILENT_PRIMARY: [Mutation; 5] = [
     Mutation {
         name: "echo-never-resets-silence",
         package: Package::Replication,
-        breaks: "a quorum's echo never starts the count again, so every primary falls silent a view timeout into its view",
+        breaks: "a quorum's echo never starts the count again, so every primary falls silent two view timeouts into its view",
         file: "replication/src/vr/lease.rs",
         original: "} else { (confirmed, 0) };",
         replacement: "} else { (confirmed, ticks.saturating_add(u64::from(counted))) };",
@@ -68,5 +68,15 @@ pub const SILENT_PRIMARY: [Mutation; 5] = [
         replacement: "let threshold = self.quorum().saturating_sub(1);",
         integration: &[REPLACED],
         unit: &[],
+    },
+    Mutation {
+        name: "silent-at-one-view-timeout",
+        package: Package::Replication,
+        breaks: "a primary falls silent after one view timeout, before a link silent that long is made again",
+        file: "replication/src/vr/lease.rs",
+        original: "self.lead.unanswered.1 >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)",
+        replacement: "self.lead.unanswered.1 >= self.options.view_timeout_ticks",
+        integration: &[],
+        unit: &[SILENT],
     },
 ];

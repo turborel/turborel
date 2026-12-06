@@ -324,8 +324,8 @@ fn a_replica_hears_its_primary_while_its_database_opens_again() {
         thread::spawn(move || carried.carry_out(&*standby))
     };
     promotion.begun();
-    // No backup answers it, so it beats for a view timeout less a tick, and
-    // then falls silent (RULES.md D4182).
+    // No backup answers it, and it beats through a view timeout less a
+    // tick, well before it would fall silent (RULES.md D4182).
     for _ in 1..options().view_timeout_ticks {
         primary.move_on().unwrap();
     }

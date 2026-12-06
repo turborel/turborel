@@ -434,8 +434,9 @@ serves again. A backup replica that still hears its primary takes no
 part in choosing another, and a primary a majority answers is willing to
 give way to none, so one node cut off alone does not move the group. It
 asks again at each heartbeat it misses, and goes on once its links are
-made again. A primary that no majority has answered for a view timeout
-falls silent. It sends the others nothing until a majority answers it
+made again. A primary that no majority has answered for two view
+timeouts falls silent, the first as long as a link may stay silent and
+the second for the link to be made again. It sends the others nothing until a majority answers it
 again or the group has chosen another. So a backup
 replica that still reaches it, but is cut off from the rest, stops
 hearing it and takes part in choosing another, and a group in which
