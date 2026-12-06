@@ -130,6 +130,26 @@ fn the_last_run_waits_while_a_load_is_under_way() {
     assert_eq!(sizes(&table), [2048, 1024]);
 }
 
+/// Verifies: [DESIGN] (RULES.md D3854) while a load is under way each
+/// call of maintenance merges one run at most, so the merges follow the
+/// load at its pace, and every run full by then is merged in the end.
+#[test]
+fn a_load_under_way_is_followed_one_run_a_call() {
+    let table = table();
+    loaded(&table, 10, 1, (0, 16));
+    table.begin(11, 3).unwrap();
+    assert_eq!(table.begin_load(11, true).unwrap(), Some(GROUP));
+    table.gc(3, &mut |_, _, _| true).unwrap();
+    let mut before = sizes(&table).len();
+    while table.maintain(3, true).unwrap() {
+        let now = sizes(&table).len();
+        assert!(before.saturating_sub(now) <= 3, "one run of four merged a call, {before} groups to {now}");
+        before = now;
+    }
+    assert_eq!(sizes(&table), [2048, 2048, 2048, 512, 512, 512, 512], "the last run waits for the load");
+    table.end_load(11);
+}
+
 /// Verifies: [DESIGN] (RULES.md D3854) a run of small groups followed by
 /// a full group can grow no further, so it is merged while a load is under
 /// way, though it does not end the directory.

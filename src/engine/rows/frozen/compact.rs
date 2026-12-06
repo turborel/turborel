@@ -24,10 +24,14 @@
 //! committed at or before the cutoff is folded in, its row's newest state,
 //! as a rewrite folds them. Every snapshot sees those commits, so each
 //! sees every row as it did. Entries committed later stay in the tree and
-//! mark the new group's shadow bits. The runs of one call are each encoded
-//! on a thread of their own, as their groups are independent, then
-//! published one after another in row id order, each in the place of its
-//! run.
+//! mark the new group's shadow bits. A run is written column by column,
+//! each column's values put as records and dropped before the next is
+//! read, as a load writes a group of its columns' records. The runs of one
+//! call are each encoded on a thread of their own, as their groups are
+//! independent, then published one after another in row id order, each in
+//! the place of its run. While a load is under way one call merges one
+//! run, on the maintenance thread, so the merges follow the load at its
+//! pace and take no processor its statements encode on.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -35,13 +39,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Entry;
-use super::freeze::ordered;
+use super::records::group_of_records;
 use crate::engine::columns::group::Group;
-use crate::engine::columns::scan::rows;
+use crate::engine::columns::prepared::Prepared;
+use crate::engine::columns::scan::values;
+use crate::engine::rows::corrupt;
 use crate::engine::rows::RowTable;
 use crate::engine::rows::options::Columns;
 use crate::engine::rows::version::{Maker, Version};
 use crate::error::Result;
+use crate::storage::lanes::{Records, set_null};
 use crate::storage::{Row, RowId};
 use crate::txn::Timestamp;
 
@@ -77,11 +84,15 @@ pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<u
     found
 }
 
-/// \[DESIGN\] The threads one call merges runs on, half the processors
-/// online, so the merges of a load's groups leave the other half to the
-/// statements running beside them.
-fn degree() -> usize {
-    crate::threads::online().div_ceil(2).max(1)
+/// \[DESIGN\] (RULES.md D3854) The threads one call merges runs on. While
+/// a load is under way it is one, the maintenance thread's own, so the
+/// merges keep pace behind the load's statements and take none of the
+/// processors they encode on, as the rolling merge of a log-structured
+/// merge tree goes at the pace of its inserts (O'Neil et al. 1996). Once
+/// no load is under way the runs left are merged on half the processors
+/// online, leaving the other half to the statements running beside them.
+fn degree(loading: bool) -> usize {
+    if loading { 1 } else { crate::threads::online().div_ceil(2).max(1) }
 }
 
 impl RowTable {
@@ -95,8 +106,9 @@ impl RowTable {
     /// `cutoff`. Gives whether it merged any.
     pub(super) fn compact_due(&self, columns: &Columns, cutoff: Timestamp) -> Result<bool> {
         let directory = self.groups()?;
-        let runs = runs(&directory.groups, columns.group_rows, !self.frozen.loads.under_way());
-        let runs: Vec<&[Arc<Entry>]> = runs.into_iter().take(degree()).filter_map(|r| directory.groups.get(r)).collect();
+        let loading = self.frozen.loads.under_way();
+        let runs = runs(&directory.groups, columns.group_rows, !loading);
+        let runs: Vec<&[Arc<Entry>]> = runs.into_iter().take(degree(loading)).filter_map(|r| directory.groups.get(r)).collect();
         if runs.is_empty() {
             return Ok(false);
         }
@@ -119,17 +131,17 @@ impl RowTable {
     /// The rows of the groups `run` and the tree's entries over their
     /// range committed at or before `cutoff`, written as one group, none
     /// if no row is left, and the entries folded in.
+    ///
+    /// \[DESIGN\] (RULES.md D3854) It is written column by column, as a
+    /// load's group is written of its columns' records (`records.rs`). Each
+    /// column of the run is read, its values put as records and dropped
+    /// before the next is read, so a merge holds the run's records and one
+    /// column's values, not every row of it as values.
     fn merged(&self, run: &[Arc<Entry>], cutoff: Timestamp, columns: &Columns) -> Result<Merged> {
         let types = self.format.types();
-        let all: Vec<usize> = (0..types.len()).collect();
-        let mut kept: BTreeMap<RowId, Option<Row>> = BTreeMap::new();
-        for entry in run {
-            let old = self.group_of(entry, None)?;
-            let pages = self.pages_for(&old)?;
-            let ids = old.row_ids(&pages)?;
-            kept.extend(ids.into_iter().zip(rows(&old, &pages, types, &all, (0, old.rows))?.into_iter().map(Some)));
-        }
         let (Some(first), Some(last)) = (run.first(), run.last()) else { return Ok((None, Vec::new())) };
+        // Each row of the tree committed by the cutoff, in its newest state, none if deleted.
+        let mut newest: BTreeMap<RowId, Option<Row>> = BTreeMap::new();
         let mut folded = Vec::new();
         for (id, bytes) in self.entries_between(first.summary.first, last.summary.last)? {
             let version = Version::parse(&bytes)?;
@@ -138,15 +150,55 @@ impl RowTable {
                 continue;
             }
             let row = if version.deleted { None } else { Some(self.decode(id, version.record, None)?) };
-            kept.insert(id, row);
+            newest.insert(id, row);
             folded.push((id, bytes));
         }
-        let (ids, rows) = ordered(&columns.order, kept.into_iter().filter_map(|(id, row)| row.map(|r| (id, r))).collect());
-        let (order, bloom, sketch) = (columns.order.places(), columns.bloom.places(), columns.sketch.places());
-        let places = (order.as_slice(), bloom.as_slice(), sketch.as_slice());
-        let group = if ids.is_empty() { None } else { Some(Group::write(&self.group_pages()?, types, (&ids, &rows), places)?) };
-        Ok((group, folded))
+        let mut olds = Vec::with_capacity(run.len());
+        let mut places: Vec<(RowId, Place)> = Vec::new();
+        for (g, entry) in run.iter().enumerate() {
+            let old = self.group_of(entry, None)?;
+            let pages = self.pages_for(&old)?;
+            let ids = old.row_ids(&pages)?;
+            places.extend(ids.into_iter().enumerate().filter(|(_, id)| !newest.contains_key(id)).map(|(r, id)| (id, Place::Group(g, r))));
+            olds.push((old, pages));
+        }
+        places.extend(newest.iter().filter(|(_, row)| row.is_some()).map(|(&id, _)| (id, Place::Tree)));
+        places.sort_unstable_by_key(|&(id, _)| id);
+        if places.is_empty() {
+            return Ok((None, folded));
+        }
+        let mut records = Vec::with_capacity(types.len());
+        let mut prepared = Prepared::default();
+        for (c, t) in types.iter().enumerate() {
+            let values =
+                olds.iter().map(|(old, pages)| values(old, (pages, &mut prepared), (c, t), (0, old.rows))).collect::<Result<Vec<_>>>()?;
+            let mut out = Records { bytes: Vec::new(), ends: Vec::with_capacity(places.len()), nulls: vec![0; places.len().div_ceil(8)] };
+            for (n, (id, place)) in places.iter().enumerate() {
+                let value = match *place {
+                    Place::Group(g, r) => values.get(g).and_then(|v| v.get(r)),
+                    Place::Tree => newest.get(id).and_then(Option::as_ref).and_then(|row| row.get(c)),
+                };
+                match value.filter(|v| !v.is_null()) {
+                    Some(v) => t.kind().encode_record_into(v, t, &mut out.bytes)?,
+                    None => set_null(&mut out.nulls, n),
+                }
+                out.ends.push(u32::try_from(out.bytes.len()).map_err(|_| corrupt("a merged column passes the octets a column holds"))?);
+            }
+            records.push(out);
+        }
+        let ids: Vec<RowId> = places.into_iter().map(|(id, _)| id).collect();
+        let (bloom, sketch) = (columns.bloom.places(), columns.sketch.places());
+        let group = group_of_records(&self.group_pages()?, types, (ids, &records), (&columns.order, &bloom, &sketch))?;
+        Ok((Some(group), folded))
     }
+}
+
+/// Where a merged row's values are, the place of a group of the run and
+/// its position there, or the tree's entry of its newest state.
+#[derive(Clone, Copy)]
+enum Place {
+    Group(usize, usize),
+    Tree,
 }
 
 #[cfg(test)]

@@ -45993,6 +45993,17 @@ their own, half the processors online at most, leaving the rest to the
 statements beside them, and then published one after another in row id
 order, each in the place of its run, under one publish each (D3853).
 
+A run is written column by column, each column's values read from the
+run's groups, put as records and dropped before the next column is read,
+and the group written of the records as a load's group is (D1148). So a
+merge holds the run's records and one column's values, about the run's
+stored size, not every row of it as values. While a load is under way a
+call merges one run, on the maintenance thread alone, so the merges
+follow the load at its pace, as the rolling merge of a log-structured
+merge tree keeps pace with its inserts (O'Neil et al. 1996), and take no
+processor the load's statements encode on. The runs it leaves are merged
+on half the processors once it ends.
+
 Unit tests (`frozen/compact/tests.rs`) load eight batches of a quarter
 group and find them merged into two full groups that read back with
 their ids, keep the last run apart while a load is under way and merge it
