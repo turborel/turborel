@@ -50,7 +50,7 @@ fn views(cx: &Cx<'_>, script: &mut Script) {
         if !cx.holds(&v.name.auth) {
             continue;
         }
-        let mut item = Item::new(Phase::Before, "VIEW", view_sql(v))
+        let mut item = Item::new(Phase::Before, "VIEW", view_sql(cx, v))
             .defining(Space::Relation, &v.name)
             .needing_all(relations(&v.reads))
             .needing_all(horizon_needs(&v.horizon))
@@ -66,9 +66,9 @@ fn views(cx: &Cx<'_>, script: &mut Script) {
 /// The CREATE VIEW of `v`. A view of no type names its columns, so they
 /// are named as they are whatever its query would name them [ISO/IEC
 /// 9075-2:2023 §11.32].
-fn view_sql(v: &ViewDesc) -> String {
+fn view_sql(cx: &Cx<'_>, v: &ViewDesc) -> String {
     let shape = if let Some(t) = &v.typed {
-        typed_clause(v, t)
+        typed_clause(cx, v, t)
     } else {
         let columns: Vec<String> = v.columns.iter().map(|c| ident(&c.name)).collect();
         format!(" ({})", columns.join(", "))
@@ -83,23 +83,34 @@ fn view_sql(v: &ViewDesc) -> String {
 
 /// The `<referenceable view specification>` of `v`, of type and superview
 /// `t` [ISO/IEC 9075-2:2023 §11.32]. A view under none names its
-/// self-referencing column and its generation, and the scope of each other
-/// column of a reference type that has one.
-fn typed_clause(v: &ViewDesc, t: &TypedDesc) -> String {
-    let of = format!(" OF {}", qualified(&t.udt));
+/// self-referencing column and its generation, and a subview inherits
+/// them. Each other column of a reference type names its scope, but one
+/// a subview's column has as its superview's column of its name has it,
+/// which it inherits.
+fn typed_clause(cx: &Cx<'_>, v: &ViewDesc, t: &TypedDesc) -> String {
+    let mut sql = format!(" OF {}", qualified(&t.udt));
+    let mut elements = Vec::new();
+    let inherited = t.supertable.as_ref().and_then(|s| cx.st.catalog.view(s));
     if let Some(under) = &t.supertable {
-        return format!("{of} UNDER {}", qualified(under));
+        sql = format!("{sql} UNDER {}", qualified(under));
+    } else {
+        elements.push(format!("REF IS {} {}", ident(&t.self_referencing), t.generation.name()));
     }
-    let mut elements = vec![format!("REF IS {} {}", ident(&t.self_referencing), t.generation.name())];
     for c in v.columns.iter().skip(1) {
-        if let DataType::Reference(r) = &c.data_type
-            && let Some(scope) = &r.scope
-        {
-            let table = QualifiedName { auth: scope.schema.clone(), ident: scope.name.clone() };
-            elements.push(format!("{} WITH OPTIONS SCOPE {}", ident(&c.name), qualified(&table)));
+        let Some(scope) = scope_of(&c.data_type) else { continue };
+        let theirs = inherited.and_then(|s| s.columns.iter().find(|o| o.name == c.name)).and_then(|o| scope_of(&o.data_type));
+        if theirs.as_ref() != Some(&scope) {
+            elements.push(format!("{} WITH OPTIONS SCOPE {}", ident(&c.name), qualified(&scope)));
         }
     }
-    format!("{of} ({})", elements.join(", "))
+    if elements.is_empty() { sql } else { format!("{sql} ({})", elements.join(", ")) }
+}
+
+/// The scope of `t`, a reference type's table, none of another type or
+/// of a reference type of none.
+fn scope_of(t: &DataType) -> Option<QualifiedName> {
+    let DataType::Reference(r) = t else { return None };
+    r.scope.as_ref().map(|s| QualifiedName { auth: s.schema.clone(), ident: s.name.clone() })
 }
 
 /// The assertions, each a CREATE ASSERTION of its search condition as
@@ -153,16 +164,35 @@ fn location(location: &str) -> String {
     if location.is_empty() { String::new() } else { format!(" LOCATION {}", literal(location)) }
 }
 
-/// The CREATE XML SCHEMA of `x`. Its document is a character string
-/// literal, or, if it holds a line end, which no such literal may, a
-/// binary string literal of its octets, read as XMLPARSE reads one.
+/// The CREATE XML SCHEMA of `x`, its document a character string, so it
+/// is kept as written.
 fn xml_schema_sql(x: &XmlSchemaDesc) -> String {
-    let document = if x.document.contains(['\n', '\r']) {
-        format!("X'{}'", crate::xml::hex_text(x.document.as_bytes()))
-    } else {
-        literal(&x.document)
-    };
-    format!("CREATE XML SCHEMA {}{} AS {document}", qualified(&x.name), location(&x.location))
+    format!("CREATE XML SCHEMA {}{} AS {}", qualified(&x.name), location(&x.location), document(&x.document))
+}
+
+/// `text` as a character string. No `<character string literal>` holds a
+/// line end, so one with line ends is the concatenation of the literals
+/// between them and of each line end. That is the string of its code
+/// point that fn:codepoints-to-string gives [XQueryFO §7.2], by XMLQUERY
+/// [ISO/IEC 9075-14:2006 draft §6.18], cast to a character string by
+/// XMLCAST [§6.6].
+fn document(text: &str) -> String {
+    let mut pieces = Vec::new();
+    let mut part = String::new();
+    for c in text.chars() {
+        if c == '\n' || c == '\r' {
+            pieces.push(literal(&part));
+            part.clear();
+            pieces.push(format!(
+                "XMLCAST(XMLQUERY('codepoints-to-string({})' RETURNING SEQUENCE BY REF EMPTY ON EMPTY) AS VARCHAR(1))",
+                u32::from(c)
+            ));
+        } else {
+            part.push(c);
+        }
+    }
+    pieces.push(literal(&part));
+    pieces.join(" || ")
 }
 
 /// The CREATE XQUERY MODULE of `m`, its text a character string literal,
