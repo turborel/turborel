@@ -24,7 +24,8 @@ then, so a small member spreading to large ones uses all their threads.
 A member of an older build states none and is asked for as many as the
 part has on its own member. A change of EXECUTOR.WORKERS on a member is
 stated on its next link. A member gives no more than its own
-EXECUTOR.WORKERS ([Appendix C](../appendix/c-settings.md)).
+EXECUTOR.WORKERS ([Appendix C](../appendix/c-settings.md)). The examples here ask each member
+for two threads, so the plans they show are the same on any machine.
 
 A query on the primary and one on a backup spread alike. A change, and
 the rows it reads to change, stays on the primary.
@@ -171,11 +172,13 @@ SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 4;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_WORKERS = 2;
 SET EXECUTOR.SPREAD_MORSEL_COST = 0;
 EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING < 50;
 ```
 
 ```
+OK
 OK
 OK
 OK
@@ -243,11 +246,13 @@ SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 256;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_WORKERS = 2;
 SET EXECUTOR.SPREAD_MORSEL_COST = 0;
 EXPLAIN SELECT REGION, SUM(AMOUNT) FROM ORDERS WHERE AMOUNT < 50 GROUP BY REGION;
 ```
 
 ```
+OK
 OK
 OK
 OK
