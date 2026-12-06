@@ -458,8 +458,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	4c4ce23150ccd9e8	
+07-transactions	tree	src/txn	7d9f383d16e9dcbf	a service of the database has an end kept with its transactions, reached as its changes stop, which its files watch; the log chapter tells it
+08-log	chapter	-	0786835a3e2948c1	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -528,7 +528,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3821	b0eeeddd45b6249f	
 08-log	decision	D3822	687cd63db7a033f5	
 08-log	decision	D3823	fabefd999c98cfec	
-08-log	decision	D3824	0000000000000000	
+08-log	decision	D3824	b9bd9c389525deb1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -627,7 +627,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
-09-storage	tree	src/files	eeee7dd843cef5ba	a handle now carries the mark of the service that opened it, fenced as it ends in place, and the manager can take its files as synced for a close as a crash leaves them; the chapter tells nothing these change
+09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 10-runtime	chapter	-	3c3df8dcd10fb3b9	
 10-runtime	decision	D1159	f300b252b1473303	
