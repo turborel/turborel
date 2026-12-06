@@ -327,13 +327,15 @@ mod tests {
             "given"
         }
         fn open(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Option<turborel::db::OpenedLog>> {
-            Ok(Some(turborel::db::OpenedLog { log: Arc::clone(&self.0) as Arc<dyn turborel::log::Log>, cut: 0_u64 }))
+            let log: Arc<dyn turborel::log::Log> = Arc::clone(&self.0);
+            Ok(Some(turborel::db::OpenedLog { log, cut: 0_u64 }))
         }
         fn exists(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<bool> {
             Ok(false)
         }
         fn create(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Arc<dyn turborel::log::Log>> {
-            Ok(Arc::clone(&self.0) as Arc<dyn turborel::log::Log>)
+            let log: Arc<dyn turborel::log::Log> = Arc::clone(&self.0);
+            Ok(log)
         }
     }
 
