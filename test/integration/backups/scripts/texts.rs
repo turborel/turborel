@@ -207,9 +207,9 @@ fn distance_functions_keep_their_specific_names() {
     let named = weighted.replace("S.WEIGHTED", "S.NAMED").replace("RETURNS FLOAT64", "RETURNS FLOAT64 SPECIFIC NAMED_ONE");
     run(&db, &[weighted, &named, "COMMIT"]);
     let copy = copied(&db, &BASE, "");
-    let names = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES \
-                 WHERE ROUTINE_NAME IN ('WEIGHTED', 'NAMED') ORDER BY ROUTINE_NAME";
-    let (was, is) = (rows(&db.session(OWNER), names).unwrap(), rows(&copy.session(OWNER), names).unwrap());
+    let specifics = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES \
+                     WHERE ROUTINE_NAME IN ('WEIGHTED', 'NAMED') ORDER BY ROUTINE_NAME";
+    let (was, is) = (rows(&db.session(OWNER), specifics).unwrap(), rows(&copy.session(OWNER), specifics).unwrap());
     assert_eq!(was.len(), 2, "{was:?}");
     assert_eq!(was, is);
     let measured = "VALUES VECTOR_DISTANCE(CAST('[1, 2]' AS VECTOR(2)), CAST('[4, 0]' AS VECTOR(2)), S.WEIGHTED)";

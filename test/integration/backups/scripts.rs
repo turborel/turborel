@@ -128,7 +128,7 @@ pub fn held(db: &Database, readers: &[&str]) -> Vec<(String, Vec<String>)> {
             let mut read = match rows(&s, &format!("SELECT {} FROM \"{schema}\".\"{name}\"", kept.join(", "))) {
                 Ok(read) => read,
                 Err(e) => {
-                    assert_eq!(e.code, Code::Privilege, "{schema}.{name}: {e:?}");
+                    assert_eq!(e, Code::Privilege, "{schema}.{name}: {e:?}");
                     s.rollback().unwrap();
                     continue;
                 }
