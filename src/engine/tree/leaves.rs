@@ -103,7 +103,9 @@ thread_local! {
 }
 
 /// \[DESIGN\] Has every thread keep at most `copies` copies from its
-/// next read on, a third of them leaves (RULES.md D3910).
+/// next read on, a third of them leaves (RULES.md D3910). A unit test
+/// keeps its own instead (`keep_copies_here`).
+#[cfg(not(test))]
 pub(crate) fn keep_copies(copies: usize) {
     COPIES.store(copies.min(MOST_COPIES), Ordering::Relaxed);
 }

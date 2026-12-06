@@ -124,7 +124,7 @@ fn logins_past_what_the_memory_holds_are_refused() {
     assert_eq!(state(&refusal).0, "08004");
     assert!(refusal.message.contains("as many connections as its memory holds"), "{}", refusal.message);
     let [charged, copies, refused, pool] = charges(&home)[..] else { panic!("four columns") };
-    assert!(held.len() > 128 && pool < 32 * MIB && pool >= 6 * MIB, "the pool gave way: {} {pool}", held.len());
+    assert!(held.len() > 128 && (6 * MIB..32 * MIB).contains(&pool), "the pool gave way: {} {pool}", held.len());
     assert_eq!((charged, copies, refused), (held.len() * FLOOR_BYTES, 0, 1));
     assert_eq!(kept.of("ConnectionsOverMemory").len(), 1, "told");
     held.truncate(8);

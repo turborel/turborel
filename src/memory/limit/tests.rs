@@ -201,10 +201,10 @@ fn logins_are_admitted_the_copies_giving_way_first() {
     let (second, _) = admission.admit(&budget, &gives).unwrap();
     // What is left beside the room, half a MiB, is 32 copies each.
     let after = (budget.copies(), budget.reserved_for(COPIES_CHARGE), asked.load(Ordering::Relaxed));
-    assert_eq!(after, (32, MIB / 2, 0), "the copies gave way");
+    assert_eq!(after, (32, 512 << 10, 0), "the copies gave way");
     drop(work);
     let mut floors = vec![first, second];
-    for _ in 0..4 {
+    for _ in 0..4_u32 {
         floors.push(admission.admit(&budget, &gives).unwrap().0);
     }
     // Six floors take 3 MiB, leaving 1 MiB beside the room, 21 copies each.
@@ -222,7 +222,7 @@ fn logins_are_admitted_the_copies_giving_way_first() {
             pool.resize_anyway(6 * MIB);
         }
     };
-    for _ in 0..12 {
+    for _ in 0..12_u32 {
         admission.leave(&budget, &grows);
     }
     assert_eq!(budget.connections(), 4);
