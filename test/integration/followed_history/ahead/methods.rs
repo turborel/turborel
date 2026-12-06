@@ -57,7 +57,9 @@ fn held(case: &Case, db: &Database) -> Vec<String> {
 fn same(got: &[String], want: &[String], what: &str) {
     let lacking: Vec<&String> = want.iter().filter(|w| !got.contains(w)).collect();
     let extra: Vec<&String> = got.iter().filter(|g| !want.contains(g)).collect();
-    assert!(got == want, "{what}: lacking {lacking:?}, extra {extra:?}, {} lines of {}", got.len(), want.len());
+    let (l, e) = (lacking.len(), extra.len());
+    let (lacking, extra) = (&lacking[..l.min(6)], &extra[..e.min(6)]);
+    assert!(got == want, "{what}: {l} lacking {lacking:?}, {e} extra {extra:?}, {} lines of {}", got.len(), want.len());
 }
 
 /// Verifies: [DESIGN] RULES.md D1584, D4040. The index of each built-in
