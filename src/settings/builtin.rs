@@ -231,9 +231,8 @@ pub(super) fn builtin() -> Vec<Definition> {
     all
 }
 
-/// The settings of the features built after the others, each at its key's place, in the order of their keys, from the vector
-/// settings to the limits', the store's, the spreading of parts', the operator's hold, the memory limit's and the checkpoints'
-/// period. Each feature's own module declares them, and a new feature's go at the end.
+/// The settings of the features built after the others, from the vector settings to the cluster's batches, each at its key's
+/// place, in the order of their keys. Each feature's own module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
