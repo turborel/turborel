@@ -7,8 +7,10 @@
 //! way alone, a branch committed left prepared in its table, a branch that
 //! waits for none before it, a branch a crash leaves not kept again, a
 //! commit record without its global timestamp, a branch's failed write
-//! kept in part, a branch reading past its user's privileges, and a
-//! writer's claim naming no link address, each broken (D3788).
+//! kept in part, a branch reading past its user's privileges, a writer's
+//! claim naming no link address (D3788), branches kept again refusing
+//! each other, and an index join asking no range for a key of one column,
+//! each broken.
 
 use super::super::{Mutation, Package};
 
@@ -34,6 +36,8 @@ const OWN_USER: &str = "replicated_state::branches::served::a_branch_reads_and_w
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
 const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// An index join's test.
+const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
 /// A transaction of its own range alone's test.
 const ALONE: &str = "replicated_state::branches::routed::a_transaction_of_its_own_range_alone_commits_with_no_prepare";
 /// The decisions' tests.
@@ -42,7 +46,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 21] = [
+pub const SPANNING: [Mutation; 23] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -118,8 +122,8 @@ pub const SPANNING: [Mutation; 21] = [
         package: Package::Core,
         breaks: "a branch prepared is ordered only as a later commit, so a transaction writing what it read commits beside it",
         file: "src/engine/rows/mvcc/commit.rs",
-        original: "            let held = other.at == PREPARED\n",
-        replacement: "            let held = other.at == PREPARED && false\n",
+        original: "            let held = other.at >= KEPT_AGAIN\n",
+        replacement: "            let held = other.at >= KEPT_AGAIN && false\n",
         integration: &[KEPT_READ],
         unit: &[],
     },
@@ -228,7 +232,7 @@ pub const SPANNING: [Mutation; 21] = [
         package: Package::Core,
         breaks: "a range running another node's definition draws its own tag, so the table's keys differ between ranges",
         file: "src/span/link.rs",
-        original: "        if let Some(given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).remove(name) {",
+        original: "        if let Some(&given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).get(name) {",
         replacement: "        if let Some(given) = None::<u64> {",
         integration: &[TAGGED],
         unit: &[],
@@ -251,6 +255,26 @@ pub const SPANNING: [Mutation; 21] = [
         original: "                    self.snapshot()?.tx.branches.decide(&name, global, &ranges);\n",
         replacement: "                    drop((name, global, ranges));\n",
         integration: &[ANCHORED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-kept-again-apart",
+        package: Package::Core,
+        breaks: "branches kept again after a crash refuse each other, so a second one fails the database's opening",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "                && !(at == KEPT_AGAIN && other.at == KEPT_AGAIN)\n",
+        replacement: "",
+        integration: &[CRASHED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-join-one-column",
+        package: Package::Core,
+        breaks: "an index join asks no other range for a key of one column, so it finds none of their rows",
+        file: "src/exec/join/indexed/spanned.rs",
+        original: "            Some(Probe::Compare { op: CompOp::Eq, value }) => vec![value],\n",
+        replacement: "            Some(Probe::Compare { op: CompOp::Eq, value: _ }) => return Ok(None),\n",
+        integration: &[JOINED],
         unit: &[],
     },
 ];
