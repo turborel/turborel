@@ -1596,6 +1596,7 @@ as the core of its verification approach (§8).
 | D4167 | WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows |
 | D4168 | A user is made again without a password, to be given one by an administrator |
 | D4169 | The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it |
+| D4179 | A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48266,6 +48267,38 @@ It runs in a transaction of its own, REPEATABLE READ and READ ONLY
 (D4161), so the script and every file are of one snapshot, and it is
 refused in a transaction already open, which would not be. There is no
 program option, as `turborel -c '\dump FILE'` runs it from a shell.
+
+#### D4179. A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood
+
+\[EXTENSION\] A typed table's system-generated self-referencing column,
+and a node's `$NODE_ID` or an edge's `$EDGE_ID` (D143), hold values the
+system draws from a generator, which other rows hold as references and
+edges as endpoints. Drawn again as a script loads the rows, they would
+come out other where the old ones had gaps, as a reopened database
+leaves them, and every reference to them would dangle. So a script
+gives each row its value back and sets each generator where it stood.
+
+The standard already lets OVERRIDING SYSTEM VALUE give a system-generated
+self-referencing column the value written [ISO/IEC 9075-2:2023 §14.11
+GR7e ii]. Turborel lets it give a node's or edge's identity too, which is
+otherwise given only DEFAULT, as an identity of the table's own of its
+kind, written again in its one form, and refuses any other with SQLSTATE
+22000 (`db/graphs/native/rows.rs`). Nothing checks that two rows are not
+given one identity, as nothing checks it of an identity column given
+values the same way, so the override is for loading rows that held
+their identities, as a script does.
+
+`ALTER TABLE ... ALTER COLUMN ... RESTART [WITH n]` alone restarts these
+generators as it does an identity column's [§11.20]
+(`db/alter/identity.rs`). A subtable family shares one self-referencing
+generator [§4.17.9], so it is restarted in the maximal supertable and
+every subtable takes the generator restarted (`db/typed/restart.rs`). A
+subtable's own restart is refused, which would split the family.
+
+The script loads these columns with the others, by OVERRIDING SYSTEM
+VALUE, and after the rows restarts each generator at its next value. WITH
+DATA FILES loads such a table by INSERTs in place of a file, as
+`\import` writes no override clause.
 
 ## 2. Project layout
 

@@ -13,10 +13,10 @@ CREATE VECTOR DISTANCE FUNCTION: define a metric of vectors in SQL *(extension)*
     CREATE VECTOR DISTANCE FUNCTION <schema qualified routine name>
     ( <parameter name> VECTOR , <parameter name> VECTOR )
     RETURNS { FLOAT64 | <data type> }
-    [ SPECIFIC <specific name> ]
     [ DETERMINISTIC ]
     [ PROPERTIES ( <distance property> [ , <distance property> ]... ) ]
     [ VALID FORMATS ( <format> [ , <format> ]... ) ]
+    [ SPECIFIC <specific name> ]
     LANGUAGE SQL
     AS <character string literal>
 
