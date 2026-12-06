@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use turborel::db::{OpenPhases, RecoveryReport};
-use turborel::diagnostics::Extension;
+use turborel::diagnostics::{Extension, ReplicaChange};
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
 
@@ -190,6 +190,18 @@ fn a_replicas_events_are_lines_of_json() {
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D4061. A link slow for its ticks is
+/// a line of JSON, a warning naming the member, what was measured, the
+/// milliseconds it took and REPLICATION.TICK_MS.
+#[test]
+fn a_slow_link_is_a_line_of_json() {
+    let change = ReplicaChange::SlowLink { member: 2, measured: "round trip", millis: 301, tick_ms: 100 };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"slow_link","member":2,"measured":"round trip","ms":301,"tick_ms":100}"#
+    );
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D3806. A replica's database whose log

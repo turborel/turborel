@@ -1411,6 +1411,7 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D4070 | A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range |
 | D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
 | D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
 | D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
@@ -1586,6 +1587,8 @@ as the core of its verification approach (§8).
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
+| D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
+| D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -43458,6 +43461,19 @@ as it is set, so a database whose budget is raised keeps more. The
 reservation stands up to the window's share, so the planner leaves it
 that room. The operator manual's settings chapter gives the derivation.
 
+On a following database the records since the last checkpoint are
+counted to where its checkpoint would hold the log through, the record
+after the last it replayed (D57), not to the log's end. [VRR §5.1] has
+a checkpoint hold the state through a prefix of the log "captured on
+disk", the requests after it run again from the log, so a checkpoint
+lets go nothing its database has not run. A member started again behind
+its primary holds records it has not replayed yet. Counted to the log's
+end they took the share at once, so a checkpoint came due after each
+replay, each holding only that replay's records, and the member fell
+further behind while the group wrote, catching up only once the writes
+stopped. The test counts the checkpoints a member started again takes
+as it catches up (`server/test/recovered_memory.rs`).
+
 #### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
 
 Recovery handed the window to the driver and to the consensus as
@@ -43539,6 +43555,29 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D4070. A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range
+
+A follower's database follows its range's log and takes no change
+(D3606), so a database's setting its `--set` or file gave was refused
+with SQLCODE -917 as the program set it, and the node exited at start.
+A replica backup given the same line starts, as it defers the database's
+settings until it serves as primary (D3322). A follower or a standby
+could therefore not be started with the line its writer runs. The
+program now treats a follower as it treats a backup, by the same code.
+The node's settings are set at once (D3320). The database's wait for
+the node to write the log (`users::once_serving`), which a replica does
+once it serves as primary and a standby once it takes the range
+(D3743), and a plain follower never does. Until then the range's
+committed values hold. A SIGHUP leaves the database's settings of a
+database its group holds as they are (`Database::held_by_its_group`),
+on a backup as on a follower, so a reload refuses nothing and tells no
+failure, and a SIGHUP after the node writes the log takes them. The
+test starts a follower and a standby with a database's setting at
+start and in the file and a node's setting beside them, shows the
+writer's values and the node's, reloads the follower, kills the writer
+and shows the standby's values logged
+(`turboreld/test/cluster/followed.rs`).
 
 #### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
 
@@ -48022,6 +48061,123 @@ there is the one loop both the connection setting `range` and
 writer changed twice during one connect in three sends and gives the
 fourth refusal as it is (`failover/sent.rs`).
 
+#### D4060. A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks
+
+D1621 gave each attempt to make a link three ticks, and dropped a link
+silent for `SILENT_TICKS`, 4. Each step of an attempt, its TCP
+connection, its TLS handshake and the answer to its offer, had those
+three ticks however far the member was. A group of five at the default
+tick of 100 ms, with 200 ms and up to 100 ms more of delay on the links
+of a majority, could finish no TLS handshake in 300 ms. Its links were
+dropped and made again without end, its primary heard no quorum within
+its lease (D1417), and the group took no transaction for as long as the
+delay lasted. Nothing acknowledged was lost.
+
+Two bounds were looked at. The transport's, the time of a step and the
+silence of a link, and the consensus's, the lease and the view timeout.
+
+The transport's bounds now follow the round trips measured to each
+member (`server/src/replication/net/paced.rs`, `net/connecting.rs`). A
+round trip is measured as a link is made, from writing its offer to
+reading the answer. That is a sample of one exchange on a fresh
+connection, never of a frame sent again, so Karn's rule (Karn and
+Partridge, "Improving Round-Trip Time Estimates in Reliable Transport
+Protocols", SIGCOMM 1987) is kept without more. The samples are smoothed
+by Jacobson and Karels' estimator ("Congestion Avoidance and Control",
+SIGCOMM 1988), with RFC 6298's gains, a smoothed round trip weighted 1/8
+and its variation 1/4, and a retransmission timeout of the smoothed round
+trip and four of its variation. A step is given twice that timeout, as a
+TLS 1.2 handshake's client finishes after two round trips, never less
+than the three ticks it had, and at most a view timeout. A step that
+runs out doubles the next attempt's time, up to the same bound, as RFC
+6298 (section 5.5) backs off TCP's timer, so a link whose first
+handshake outlasts the ticks, before any round trip was measured, is
+still made at a later attempt. A link made takes the doubling back. A
+link may hear nothing for a tick more than twice the timeout, never less
+than `SILENT_TICKS` and at most a view timeout, since a frame TCP lost
+reaches the other end a retransmission timeout late and the heartbeats
+behind it wait for it. Both ends of a pair of members use the measure of
+the link this member made to the other. The view timeout bounds both
+because a round trip longer than the lease, at most half of it (D1417),
+never confirms a primary, so no longer step serves anything, while every
+round trip short enough is given its twice.
+
+These bounds are safe for the lease. The consensus never counts on a
+link. A frame may be lost, delayed or sent twice by the transport's
+contract, and the lease counts from the tick a beat was sent, in the
+primary's own ticks, so an echo that comes late only confirms less. A
+step given longer or a silence kept longer changes when frames flow, not
+what any replica accepts. D1621's bound, a link found dead made again
+within a view timeout, holds where it mattered. A link last measured
+fast has its first attempt after it is found dead given three ticks, so
+a member made again at a new address its name gives by then is reached
+as before. Only a later attempt, after one ran out on an address that
+drops every packet, may wait up to a view timeout.
+
+The consensus's bounds stay in ticks. The lease holds because it is at
+most half of every backup's view timeout, both counted in ticks of the
+members' own clocks (D1417), and the margin covers clock rates, not round
+trips. A view timeout adapted on each backup to its own measures could
+fall below twice the primary's lease, and nothing the primary measures
+tells it the backups' timeouts now, so the bound could not be checked.
+A lease adapted to the round trip would need every view timeout to grow
+with it, in the same proportion, on every member at once, which is the
+tick itself. Raft asks the same of its timing, a broadcast time well
+below the election timeout (Ongaro's thesis, section 3.4), and VR's
+timeouts [VRR §4.2] are fixed too. So a group whose round trips outlast
+its lease takes no transaction, by design, and REPLICATION.TICK_MS is
+the one setting that fits the group to its links. The operator's guide
+says how to size it, half the longest round trip to a majority or more,
+and D4061 has the group tell the operator when it is wrong.
+
+A unit test checks a step and a silence against the round trips
+measured, the floor kept for fast links and the view timeout bounding
+slow ones, and the doubling of a step after an attempt ran out
+(`net/paced/tests.rs`). An integration test runs three members whose
+links each take a round trip of 360 ms through relays holding each byte,
+past the three ticks of 100 ms a step had and within the lease, and
+checks the group commits and REPLICAS shows each round trip
+(`server/test/slow_links.rs`). Mutations give every step three ticks,
+and leave REPLICAS showing no round trip.
+
+#### D4061. A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links
+
+A group too slow for its ticks refused every statement with SQLSTATE
+08006 for its lease alone (D1417), and nothing told the operator why. So
+each link's measures (D4060) are told and shown.
+
+A link is slow once its round trip or its handshake takes past half the
+three ticks a step has, or an attempt to make it runs out unfinished
+(`Pace::slow`). The transport then tells `ReplicaChange::SlowLink`,
+naming the member, what was measured, `round trip`, `handshake` or
+`unfinished handshake`, the milliseconds it took and REPLICATION.TICK_MS
+(`net/connecting.rs`). It is a warning, told once as the link turns
+slow by each measure and again only after it was fast, so a link that
+stays slow tells few events. Half the ticks warns before a link fails,
+while the round trip still fits. The JSON log writes it as `slow_link`.
+
+INFORMATION_SCHEMA.REPLICAS shows ROUND_TRIP_MS, the smoothed round trip
+of this node's links to each member, null of this node itself and of a
+member no link reached (`replication/shown.rs`). It is the measure the
+operator's guide sizes REPLICATION.TICK_MS by.
+
+A transport tells why its links fail to keep up with its ticks
+(`Transport::slow_links`), by default nothing, and the server's names
+each slow member, what was measured and how long it took. A primary that
+refuses a statement its lease does not confirm adds that cause to the
+refusal, after D1417's own rule, as in `its links are slower than
+REPLICATION.TICK_MS 100 allows, member 2's round trip taking 410 ms`
+(`driver/reads.rs`). The refusal keeps its SQLSTATE and SQLCODE, so a
+client acts on it as before.
+
+A unit test checks a link told slow by each measure, once while it stays
+so, and again once slow after it was fast (`net/paced/tests.rs`). One
+checks the refusal with and without a cause (`driver/reads.rs`), and one
+the JSON line (`log/json/tests.rs`). An integration test runs three
+members whose links each take a round trip of 600 ms, past the lease,
+and checks each node tells a link slow and a refusal on a primary names
+the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
+Mutations tell no slow link and name no cause.
 
 ## 2. Project layout
 
@@ -48387,3 +48543,8 @@ The decisions draw on these papers, among others they name.
   Performance Software-based CRC Generators* (2005); D. V. Sarwate,
   *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988). These
   are for the CRCs.
+- V. Jacobson, "Congestion Avoidance and Control", SIGCOMM 1988; V.
+  Paxson, M. Allman, J. Chu and M. Sargent, RFC 6298, *Computing TCP's
+  Retransmission Timer* (2011); P. Karn and C. Partridge, "Improving
+  Round-Trip Time Estimates in Reliable Transport Protocols", SIGCOMM
+  1987. These are for the time a link between members is given (D4060).
