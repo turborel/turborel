@@ -451,6 +451,19 @@ fn sort_out(
 }
 
 impl Database {
+    /// \[DESIGN\] Whether its group holds its changes, as it follows a log
+    /// another writes, was deposed, was removed or awaits its group's
+    /// state. It then takes no setting of the database's either, as only
+    /// the writer of the log logs one, so a program leaves those it is
+    /// given as the log holds them (RULES.md D3322, D4070).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn held_by_its_group(&self) -> Result<bool> {
+        Ok(self.snapshot()?.tx.held().is_some())
+    }
+
     /// Replays `now` and the records `ended` hold, merged in position
     /// order, by the one replay; then makes the index entries of the rows
     /// it touched, as index entries are not logged, and applies the

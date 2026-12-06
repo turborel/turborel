@@ -368,10 +368,19 @@ impl<'a> Reader<'a> {
         (0..self.count()?).map(|_| self.count()).collect()
     }
 
-    /// A column's sketch's edges, of type `t`.
-    fn sketch(&mut self, t: &DataType) -> Result<Edges> {
+    /// A column's sketch's edges, of type `t`, if they are `read`, else
+    /// passed over and none held (RULES.md D3855).
+    fn sketch(&mut self, t: &DataType, read: bool) -> Result<Edges> {
         let (mut texts, mut points) = (Vec::new(), Vec::new());
-        for _ in 0..self.count()? {
+        let count = self.count()?;
+        if !read {
+            for _ in 0..count {
+                self.byte()?;
+                self.skip_bound()?;
+            }
+            return Ok(Edges::default());
+        }
+        for _ in 0..count {
             points.push(match self.byte()? {
                 0 => false,
                 1 => true,
@@ -392,6 +401,19 @@ impl<'a> Reader<'a> {
         let bounds = self.bounds(t)?;
         let parts = (0..self.count()?).map(|_| self.part(t)).collect::<Result<Vec<_>>>()?;
         Ok(Zone { run, nulls, bounds, parts, table: None, found: FrameNote::default() })
+    }
+
+    /// \[DESIGN\] (RULES.md D3855) A column's imprint edges, of type `t`,
+    /// if they are `read`, else passed over by their bytes and none held.
+    fn edges(&mut self, t: &DataType, read: bool) -> Result<Vec<Value>> {
+        let count = self.count()?;
+        if read {
+            return (0..count).map(|_| self.bound(t)).collect();
+        }
+        for _ in 0..count {
+            self.skip_bound()?;
+        }
+        Ok(Vec::new())
     }
 
     /// Passes over a bound, its value not decoded.
@@ -480,18 +502,20 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     if r.count()? != types.len() {
         return Err(corrupt("its columns are not its table's"));
     }
+    let wants = |c: usize| wanted.is_none_or(|w| w.contains(&c));
     let mut columns = Vec::with_capacity(types.len());
     for (c, t) in types.iter().enumerate() {
-        if wanted.is_none_or(|w| w.contains(&c)) {
+        if wants(c) {
             columns.push(Some((0..r.count()?).map(|_| r.zone(t)).collect::<Result<Vec<_>>>()?));
         } else {
             r.skip_zones()?;
             columns.push(None);
         }
     }
-    let edges = types.iter().map(|t| (0..r.count()?).map(|_| r.bound(t)).collect::<Result<Vec<_>>>()).collect::<Result<Vec<_>>>()?;
+    // [DESIGN] RULES.md D3855. A column's imprint edges and sketch are read with its chunks, and passed over with them.
+    let edges = types.iter().enumerate().map(|(c, t)| r.edges(t, wants(c))).collect::<Result<Vec<_>>>()?;
     let named = r.places()?;
-    let sketches = types.iter().map(|t| r.sketch(t)).collect::<Result<Vec<_>>>()?;
+    let sketches = types.iter().enumerate().map(|(c, t)| r.sketch(t, wants(c))).collect::<Result<Vec<_>>>()?;
     let lanes = r.lanes(types.len(), wanted, with_lanes)?;
     r.tables(&mut columns, with_tables)?;
     if !r.0.is_empty() {

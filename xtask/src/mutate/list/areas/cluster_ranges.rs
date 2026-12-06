@@ -4,8 +4,9 @@
 //! pinning before it claims, a writer stopping on a range dropped, a
 //! follower's watch, who sees a seed's target, a seed's member record, its
 //! target and its event, the seed settings emptied once the seed is done
-//! (D3980), and CLUSTER.DROP_RANGES emptied once its drop is done and a
-//! drop cut short finished (D3981), each broken.
+//! (D3980), CLUSTER.DROP_RANGES emptied once its drop is done and a drop
+//! cut short finished (D3981), and a range's directories removed with it
+//! (D4090), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -25,10 +26,13 @@ const CRASHED: &str = "cluster::tests::emptied::a_seed_cut_short_by_a_crash_is_d
 const DROPPED: &str = "cluster::tests::drops::a_drop_done_is_emptied_and_no_start_drops_again";
 /// The test of a drop cut short by a crash.
 const CUT: &str = "cluster::tests::drops::a_drop_cut_short_by_a_crash_is_finished_before_the_setting_is_emptied";
+/// The program's test of a range dropped and named again, by SQL and by
+/// its page node's configuration file.
+const NAMED_AGAIN: &str = "cluster::dropped::a_range_dropped_is_made_new_when_named_again";
 
 /// Each mechanism of ranges changed live taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RANGES: [Mutation; 27] = [
+pub const CLUSTER_RANGES: [Mutation; 30] = [
     Mutation {
         name: "ranges-seed-base",
         package: Package::Server,
@@ -306,5 +310,35 @@ pub const CLUSTER_RANGES: [Mutation; 27] = [
         replacement: "    match kept.iter().find(|_| false) {",
         integration: &[],
         unit: &[CUT],
+    },
+    Mutation {
+        name: "ranges-drop-start-empties",
+        package: Package::Turboreld,
+        breaks: "a page node the program starts under the setting of a drop done keeps it, refusing a range made new since",
+        file: "server/src/cluster.rs",
+        original: "            pages::drops_before(db, &records)?;",
+        replacement: "            let _ = &records;",
+        integration: &[NAMED_AGAIN],
+        unit: &[],
+    },
+    Mutation {
+        name: "ranges-drop-dirs-kept",
+        package: Package::Server,
+        breaks: "a range dropped leaves its directories in a dir: store",
+        file: "server/src/cluster/pages/live.rs",
+        original: "            self.ranges.store.remove_emptied(&space_name(&path))?;",
+        replacement: "            let _ = space_name(&path);",
+        integration: &[],
+        unit: &[DROPPED],
+    },
+    Mutation {
+        name: "ranges-drop-dirs-routed",
+        package: Package::Server,
+        breaks: "a page node's stores never pass the removal of a range's directories to its store",
+        file: "server/src/cluster/stores.rs",
+        original: "        self.store(self.keeper(within)?)?.remove_emptied(within)",
+        replacement: "        self.keeper(within).map(|_| ())",
+        integration: &[],
+        unit: &[DROPPED],
     },
 ];

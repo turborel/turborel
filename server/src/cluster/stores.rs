@@ -374,6 +374,9 @@ impl BackupTarget for RangeStores {
     fn size(&self, name: &str) -> Result<u64> {
         self.store(self.keeper(name)?)?.size(name)
     }
+    fn remove_emptied(&self, within: &str) -> Result<()> {
+        self.store(self.keeper(within)?)?.remove_emptied(within)
+    }
     fn admits_copy(&self) -> Result<()> {
         let apart: Vec<Arc<dyn BackupTarget>> = self.read_plan()?.stores.iter().map(|(_, s)| Arc::clone(s)).collect();
         apart.iter().try_for_each(|store| store.admits_copy())?;

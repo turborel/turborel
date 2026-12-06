@@ -130,7 +130,11 @@ for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
 who writes a range, which any node asks to send a client on to that
 range's writer ([Sending clients to their range](#sending-clients-to-their-range)),
 so it is taken of any range the node's own certificate binds, whatever
-the asker's binds.
+the asker's binds. COPY makes a new range from one the asker writes, so
+on a CLOSED node the asker's certificate need bind only the range
+copied, and the page node's own the new range. The copy gives the asker
+no right to the new range, which a compute node whose certificate binds
+it then writes, so a writer copies its range without a new certificate.
 
 A page node seeding a range from a backup claims the range, appends
 the restore's records and syncs them, which are a compute node's
@@ -151,7 +155,7 @@ compute node ordered ([Restoring a range in place](#restoring-a-range-in-place))
 | PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
-| COPY, a range made a copy of another, both bound | compute |
+| COPY, a range made a copy of another, both bound, or CLOSED the range copied alone | compute |
 | RESTORE, a range restored in place as of a point | compute |
 | ORDERED, a page node's claim of a range its compute node ordered restored | pages |
 
@@ -261,7 +265,8 @@ It is closed, and its pages stay in the store and its log on the log
 nodes, so this page node or another takes it on again later where it
 was. A range named by CLUSTER.DROP_RANGES is dropped. The page node
 lets it go, removes its pages from its store and its log from every log
-node, and asks again each tick until every log node has answered. A
+node, and asks again each tick until every log node has answered. In a
+`dir:` store the directories that held its pages are removed too. A
 range named by both settings is refused, and nothing changes until one
 of them is put right.
 
@@ -289,22 +294,32 @@ A range dropped cannot be had back except from a backup. The compute
 node writing it and each follower of it find within a few seconds that
 no log node holds it any more, and stop, saying so. A range dropped is
 taken out of CLUSTER.DROP_RANGES once the page node has done it, since a
-range of that number named again is made new. Once every range it names
-is gone from the store and from every log node, the page node gives the
-setting its default, as `SET DATABASE` with DEFAULT does, and tells the
-event `drop_settings_emptied` naming the ranges dropped. A later SIGHUP
-does not set it again from a line unchanged.
+range of that number named again is made new, empty. Once every range
+the setting names is gone from the store and from every log node, the
+page node gives the setting its default, as `SET DATABASE` with DEFAULT
+does, and tells the event `drop_settings_emptied` naming the ranges
+dropped. INFORMATION_SCHEMA.SETTINGS then shows CLUSTER.DROP_RANGES
+empty, its source DEFAULT.
 
 The page node keeps a record of its drops in its directory,
 `cluster/drop`, written before a drop begins and again once it is done.
-A start whose CLUSTER.DROP_RANGES names only ranges the record says were
-dropped, as `--set` or the file gives it again, empties the setting
-first and drops nothing, so a range of that number CLUSTER.RANGES names
-now is kept. A drop cut short by a crash is finished as the node starts
-again, whether or not the setting still names it, and a range of it
-that CLUSTER.RANGES names is refused until it is. To drop a range of the
-same number again, set CLUSTER.DROP_RANGES by `SET DATABASE` or change
-its line in the file.
+The node empties its own setting and never rewrites the configuration
+file or its command line. A value there stays as the operator wrote it,
+and the node takes it as done. A start whose CLUSTER.DROP_RANGES names
+only ranges the record says were dropped, as `--set` or the file gives
+it again, empties the setting first, tells the same event, and drops
+nothing. So a range of that number that CLUSTER.RANGES names now is
+kept, or made new if no log node holds it, and never refused as named
+by both settings. A later SIGHUP does not set the setting again from a
+line unchanged. A drop cut short by a crash is finished as the node
+starts again, whether or not the setting still names it, and a range of
+it that CLUSTER.RANGES names is refused until it is.
+
+To drop a range of the same number again, set CLUSTER.DROP_RANGES by
+`SET DATABASE`. Through the file, take the line out and send SIGHUP,
+then put it back and send SIGHUP again, as a line unchanged is not
+taken. A value `--set` gave is taken again neither by SIGHUP nor by a
+start after its drop, so drop that range again by `SET DATABASE`.
 
 ## A range seeded from a backup
 
@@ -445,6 +460,19 @@ turboreld --dir /srv/standby1 \
   --set CLUSTER.PAGE_NODES=pages:7431 ...
 ```
 
+A follower and a standby are started with the settings their writer
+runs with, as a replica backup is. Each sets the node's settings its
+`--set` and configuration file give as it starts, those marked *node* in
+[Appendix C](../appendix/c-settings.md), and INFORMATION_SCHEMA.SETTINGS
+shows each with VALUE_SOURCE NODE. A database's setting given at its
+start is not set there, as the range's log holds the database's value,
+so it holds the value the writer committed. SIGHUP leaves such a setting
+as the log holds it too, and tells no failure. A standby logs the
+database's settings given at its start once it takes the range, as a
+backup logs them once it serves as primary
+([Replication](09-replication.md)). A follower that does not stand by
+never writes the range, so it never logs them.
+
 ## Ranges of different owners
 
 A page node keeps every range in the store CLUSTER.STORE names, so one
@@ -503,11 +531,16 @@ The Client Reference has the calls.
 A client need not know which compute node writes which range. A
 connection that names its range, by the connection setting `range` or
 through the ranges client, may be made to any compute node. A compute
-node that writes that range serves it. Any other, or a follower, asks
-the log nodes
+node that writes that range serves it, and so does a standby follower
+once it has taken the range. A node serves the range by what it does
+now, not by the role it was started in, so a compute node fenced by
+another or restoring its range sends the client on as any other node
+does. Any other, or a follower, asks the log nodes
 which node writes the range now and refuses the connection with
 SQLSTATE 08T03, the writer's CLUSTER.ADDRESS its detail, and the client
-connects there. So a client is told one compute node, or a few, and
+connects there. While the range is restored in place no node writes it,
+and a connection naming it is refused with SQLSTATE 08004, which the
+client tries again a moment later. So a client is told one compute node, or a few, and
 finds every writer, wherever a writer is started or moved. The node
 never carries the connection on itself, since each range keeps its own
 users and the client signs in to the writer as to any database. A
@@ -674,9 +707,12 @@ and follows the log to its claim, before it writes. It is WAITING while
 a compute node waits to try again after its log failed, while a page
 node has not yet opened the range, and while a log node knows no claim
 of it. It is SEEDING while a page node seeds the range from a backup
-([A range seeded from a backup](#a-range-seeded-from-a-backup)), and
-RESTORING while it restores the range in place
-([Restoring a range in place](#restoring-a-range-in-place)). It is FENCED when a compute node finds another
+([A range seeded from a backup](#a-range-seeded-from-a-backup)). It is
+RESTORING while the range is restored in place
+([Restoring a range in place](#restoring-a-range-in-place)), on the
+compute node from ALTER RANGE until it writes the restored range, and
+on the page node from the restore's decision until the restored range
+is open again. It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
 writer's. A compute node so fenced stops.
 
@@ -721,7 +757,7 @@ SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
 ```
@@ -736,7 +772,7 @@ SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER 
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
              RANGE_ID |               MEMBER |                EPOCH
@@ -765,6 +801,12 @@ of it. A point before the range's newest checkpoint needs an older one
 kept, as CLUSTER.KEEP_SECONDS or CLUSTER.RANGE_KEEP_SECONDS keeps them.
 The copy reads the range's pages, so CLUSTER.RANGE_STORES must keep both
 in one store, and a copy as a range it keeps elsewhere is refused.
+On a CLOSED cluster the writer's certificate need bind only its own
+range, and a compute node for the copy is started with a certificate
+binding the copy's number. The page node refuses a copy as a range it
+keeps or names in CLUSTER.RANGES, one CLUSTER.DROP_RANGES names or
+being dropped, and one the log nodes or its store hold already. Two
+copies asked as one number make one range, the other refused.
 
 A copy is made whole or not at all. One the page node stops making, as
 it fails, is marked in the store as not yet whole, and no node opens it.
@@ -824,10 +866,12 @@ records to the point and checkpoints the range on a new timeline. The
 range opens from that checkpoint, and the log goes on after the mark.
 A page node that fails part way finishes the restore as it starts again
 and before it opens the range, so a range is whole as it was or whole as
-restored, never a mix. CLUSTER_RANGES on the page node and on the
-compute node shows the range RESTORING meanwhile, and the event log
-tells `restored` with the `branch`, the position the range was restored
-to ([Diagnostics](08-diagnostics.md)).
+restored, never a mix. CLUSTER_RANGES on the page node shows the range
+RESTORING from the decision until the restored range is open again,
+SERVING before and after with no other state between, and on the
+compute node RESTORING from ALTER RANGE until it writes the restored
+range. The event log tells `restored` with the `branch`, the position
+the range was restored to ([Diagnostics](08-diagnostics.md)).
 
 Every session of the compute node and of the range's followers is ended
 by the restore, the one that ran ALTER RANGE among them once it has its
@@ -839,6 +883,18 @@ place, with no restart. A transaction over ranges is undone only in the
 range restored, so one that also wrote other ranges keeps its changes
 there. An answer lost on the way back is SQLSTATE 40003, and whether the
 range was restored is then seen once the compute node writes it again.
+
+A statement on the compute node while the range is restored is not
+held until the restore ends. A read is answered from what the node
+holds, the range as it was, and a change is not committed, as the node
+has fenced itself. As the node opens the restored range, a statement is
+refused with SQLSTATE 08T02, as by a database being opened again, and
+then its session ends with SQLSTATE 08006. Holding the statement would
+gain nothing, since what it reads belongs to the history the restore
+undoes and its session ends with the restore. The client connects again
+and runs it once the compute node shows the range SERVING. A
+connection naming the range meanwhile is refused with SQLSTATE 08004
+and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 
 A split or a merge changes a range's bounds, and a restore across it
 would leave the range holding keys another range holds now, or lacking

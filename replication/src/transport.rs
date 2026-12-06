@@ -83,4 +83,13 @@ pub trait Transport: Send + Sync {
     fn capabilities(&self, _member: ReplicaId) -> Option<Capabilities> {
         None
     }
+    /// \[DESIGN\] Why its links fail to keep up with the replica's ticks,
+    /// if they do, as a primary refusing a statement unconfirmed names it
+    /// (RULES.md D4061). A transport that measures its links, as the
+    /// server's does, tells the members whose round trips or handshakes
+    /// near the time the ticks give, or whose attempts ran out. By default
+    /// it tells none, for a transport that measures nothing.
+    fn slow_links(&self) -> Option<String> {
+        None
+    }
 }

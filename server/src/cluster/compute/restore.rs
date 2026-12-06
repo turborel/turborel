@@ -55,6 +55,10 @@ impl RangeRestorer for Restorer {
         let writer = self.0.upgrade().ok_or_else(|| refused("the compute node stopped"))?;
         writer.restore_in_place(range, target)
     }
+
+    fn written(&self) -> Option<u64> {
+        self.0.upgrade().filter(|writer| writer.writes()).map(|writer| writer.log.client().group())
+    }
 }
 
 /// \[EXTENSION\] Sets `writer`'s restorer of its range on `db`.

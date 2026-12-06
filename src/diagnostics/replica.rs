@@ -83,6 +83,23 @@ pub enum ReplicaChange {
         /// The frames dropped since the link last told, this one among them.
         dropped: u64,
     },
+    /// \[DESIGN\] The transport's link to a member is slow for the
+    /// replica's ticks (RULES.md D4061). Its round trip, or its handshake,
+    /// took past half the three ticks a step of making it has, or an
+    /// attempt to make it ran out unfinished. It is told once as the link
+    /// turns slow by each measure, so an operator sees why before the
+    /// group stops taking transactions.
+    SlowLink {
+        /// The member.
+        member: u32,
+        /// What was measured, `round trip`, `handshake` or `unfinished
+        /// handshake`.
+        measured: &'static str,
+        /// The milliseconds it took.
+        millis: u64,
+        /// REPLICATION.TICK_MS.
+        tick_ms: u64,
+    },
     /// A connection to the transport's listener was not taken. Its TLS
     /// failed, it began with no hello, or it named no other member.
     ConnectionRefused {
@@ -199,6 +216,7 @@ impl ReplicaChange {
             | ReplicaChange::AppendRefused
             | ReplicaChange::Disconnected { .. }
             | ReplicaChange::SendsDropped { .. }
+            | ReplicaChange::SlowLink { .. }
             | ReplicaChange::ConnectionRefused { .. }
             | ReplicaChange::TransferRefused { .. }
             | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,

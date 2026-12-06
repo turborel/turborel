@@ -79,6 +79,12 @@ pub trait RangeRestorer: Send + Sync {
     /// SQLCODE -919 (SQLSTATE 40003) if the page node's answer was lost,
     /// so whether it was restored is not known; else why it failed.
     fn restore(&self, range: u64, target: &RecoveryTarget) -> Result<CopyReport>;
+    /// \[EXTENSION\] The range its node writes now, none while it writes
+    /// none (RULES.md D4100). That is its range from the node's claim on,
+    /// as a compute node claims as it starts and a standby follower once
+    /// it took the range, and none while the node restores the range, once
+    /// another writer fenced it, or once it stopped.
+    fn written(&self) -> Option<u64>;
 }
 
 /// The refusal of a database with no restorer of ranges.
@@ -113,6 +119,14 @@ impl Database {
     pub fn set_range_restorer(&self, restorer: Option<Arc<dyn RangeRestorer>>) -> Result<()> {
         *write(self.restorer_slot())? = restorer;
         Ok(())
+    }
+
+    /// \[EXTENSION\] The cluster range this database's node writes now, as
+    /// its restorer tells, none if none is set (RULES.md D4100). A server
+    /// serves a connection naming that range, whatever role its node
+    /// started in, so a standby that took its range serves it.
+    pub fn written_range(&self) -> Option<u64> {
+        read(self.restorer_slot()).ok()?.as_ref()?.written()
     }
 
     /// \[EXTENSION\] Restores range `range` in place as of `target` through

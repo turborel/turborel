@@ -472,7 +472,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	b50c4a0a9b9bfac2	
+08-log	chapter	-	5b4543244501b226	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -530,7 +530,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
-08-log	decision	D3306	e58ae88c61937256	
+08-log	decision	D3306	3409164651fcc26c	
 08-log	decision	D3401	41cfcfad777a8ab1	
 08-log	decision	D3410	7909964b1ddb7894	
 08-log	decision	D3412	6d27eed18c939e18	
@@ -662,7 +662,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	3c3df8dcd10fb3b9	
+10-runtime	chapter	-	f60f628ca22e9134	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -702,6 +702,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D38	2274628ff1bacfe1	
+10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -716,7 +717,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory.rs#MemoryBudget	538e3b289c198608	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
@@ -819,7 +820,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	54a76d2c0ef6f4c3	
+12-replication	chapter	-	6722801dbcbb0f57	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -920,7 +921,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3303	6ba84c356e3da1ae	
 12-replication	decision	D3304	9480215bfdde8802	
 12-replication	decision	D3305	55b42a67dd141560	
-12-replication	decision	D3306	e58ae88c61937256	
+12-replication	decision	D3306	3409164651fcc26c	
 12-replication	decision	D3307	6c3502fc01ddb159	
 12-replication	decision	D3308	1d8a70f4aef071d2	
 12-replication	decision	D3330	56c57461f31f5b36	
@@ -962,6 +963,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3926	0b4c25282878e69b	
 12-replication	decision	D3928	728aee65388f6c5c	
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
+12-replication	decision	D4060	d8839e7d7dcff2a4	
+12-replication	decision	D4061	becedf1f718a10be	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1043,7 +1046,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	f3583993168e396c	
+14-cluster	chapter	-	982fef85943934e2	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1085,7 +1088,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
-14-cluster	decision	D3730	4b1d115b1ff6fb64	
+14-cluster	decision	D3730	32d636fd782d6d7e	
 14-cluster	decision	D3731	35b95853f497c339	
 14-cluster	decision	D3732	882b4bb5108f5c19	
 14-cluster	decision	D3733	76a4f1db6959e54f	
@@ -1108,7 +1111,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3754	c81b47af79cd9731	
 14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	ad179c9d6ae762ea	
+14-cluster	decision	D3761	5604cb2294509961	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	
@@ -1117,6 +1120,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3922	be5852bb49764619	
 14-cluster	decision	D3980	4686123800432b70	
 14-cluster	decision	D3981	87306eb9005b8e60	
+14-cluster	decision	D4070	2fdf1585e53b6be0	
+14-cluster	decision	D4080	d0dcbf6beea48d6c	
+14-cluster	decision	D4081	13a2a96ec1e19673	
+14-cluster	decision	D4100	f38441642a0a962f	
+14-cluster	decision	D4101	9a7cbd135c81d545	
+14-cluster	decision	D4102	75dda0425e70d6fb	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
