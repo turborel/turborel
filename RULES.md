@@ -44011,7 +44011,9 @@ made, unused till then. A transaction's release looks for its end only
 while it is open, so its drop looks no more. Constraint modes no
 transaction set and checks none deferred are left as they are at the
 end, since a new set would be the same, and an empty list of checks
-waiting is replaced by the first checks deferred. Integration tests run
+waiting is replaced by the first checks deferred. Each statement's
+diagnostics area is emptied in place, field by field as a new one is
+made, rather than made whole and moved (`Area::begin`). Integration tests run
 statements alone again and again and see a new transaction each time,
 none left open, writes undone only of their own transaction, and
 constraint modes ended with a commit (`test/integration/statement_path.rs`).
