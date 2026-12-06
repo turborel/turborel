@@ -114,21 +114,17 @@ mod tests {
 
     impl Ask for Slow {
         fn ask(&self, request: &Request) -> Result<Answer> {
-            match request {
-                Request::Status { .. } => Ok(Answer::Status(Status {
-                    known: false,
-                    serving: false,
-                    committed: turborel_replication::Lsn(0),
-                    epoch: 0,
-                    leader: String::new(),
-                    nonce: 0,
-                    floor: turborel_replication::Lsn(0),
-                })),
-                _ if self.creations.fetch_add(1, Ordering::AcqRel) == 0 => Err(SqlError::new(Code::Connection, "the answer came too late")),
-                _ => Ok(Answer::Done),
+            if let Request::Status { .. } = request {
+                let lsn = turborel_replication::Lsn(0);
+                let status = Status { known: false, serving: false, committed: lsn, epoch: 0, leader: String::new(), nonce: 0, floor: lsn };
+                return Ok(Answer::Status(status));
             }
+            if self.creations.fetch_add(1, Ordering::AcqRel) == 0 {
+                return Err(SqlError::new(Code::Connection, "the answer came too late"));
+            }
+            Ok(Answer::Done)
         }
-        fn address(&self) -> &str {
+        fn address(&self) -> &'static str {
             "slow:1"
         }
     }
