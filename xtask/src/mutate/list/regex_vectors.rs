@@ -65,7 +65,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 49] = [
+pub const REGEX_VECTORS: [Mutation; 50] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -555,5 +555,15 @@ pub const REGEX_VECTORS: [Mutation; 49] = [
         replacement: "    (least, least.saturating_add(1))\n",
         integration: &[],
         unit: &[WORD_SCAN],
+    },
+    Mutation {
+        name: "regex-rest-leads-written-long",
+        package: Package::Core,
+        breaks: "a lead octet is read as one of every code point its bits spell, so 0xE0 of the ASCII a set leaves out marks every word past ASCII (D4031)",
+        file: "src/regex/compile/rest.rs",
+        original: "    (low <= high).then_some((low, high))",
+        replacement: "    (low <= high).then_some((first, high))",
+        integration: &[],
+        unit: &[WORD_MARKED],
     },
 ];

@@ -46686,7 +46686,8 @@ at random of characters of one to four octets, from each character, of
 a text read where it lies, of ASCII alone and of characters. They read
 the bounds, and which words are marked for each octet in a word.
 Mutations pass every word, pass a word whose octets are past ASCII, take
-the bounds as one octet, and pass over a stop found in a word.
+the bounds as one octet, pass over a stop found in a word, and read a
+lead as one of every code point its bits spell.
 
 ## 2. Project layout
 
