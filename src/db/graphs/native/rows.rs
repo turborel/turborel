@@ -73,8 +73,8 @@ impl Native {
             put(row, *at, Value::Char(id.text().into()))?;
         }
         if let Some((at, node)) = self.kept {
-            let id = self.identity(row.get(at), node)?;
-            put(row, at, Value::Char(id.text().into()))?;
+            let kept = self.identity(row.get(at), node)?.text();
+            put(row, at, Value::Char(kept.into()))?;
         }
         for &at in &self.ends {
             let Some(Value::Char(text)) = row.get(at) else { continue };
