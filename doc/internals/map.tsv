@@ -368,8 +368,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D3715	243d16b98b0494e8	
-06-tables	decision	D3716	7c67b13820a8a58d	
+06-tables	decision	D3715	1433d7b1bdc1025c	D3715 and D3716 now say where a batch and a load take their rows leaves from, and the chapter says only that each entry is written with its row leaf, which stays true
+06-tables	decision	D3716	35dece0145ec042a	D3715 and D3716 now say where a batch and a load take their rows leaves from, and the chapter says only that each entry is written with its row leaf, which stays true
 06-tables	decision	D3717	f5ac1757d422707d	D3717 now names the write that notes the leaf an update compares, which leaves what the chapter says of an update that moves its row true
 06-tables	decision	D3718	85478ac01e97161e	
 06-tables	decision	D3719	9142490148ecaa3d	
