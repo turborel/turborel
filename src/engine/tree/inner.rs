@@ -210,6 +210,7 @@ pub(super) fn read_at<'p>(
 /// no count of the copy's holders moved. It is none if the thread keeps no
 /// copy still current, or the copy is no inner node whose range holds
 /// `key`.
+#[inline]
 fn child_in_copy(pool: &BufferPool, (file, id): (FileId, u64), key: &[u8]) -> Option<(u64, u8)> {
     COPIES.with(|copies| {
         let mut copies = copies.try_borrow_mut().ok()?;
@@ -236,29 +237,33 @@ impl BLinkTree {
     /// The buffer pool's errors.
     pub(super) fn leaf_by_copies(&self, _within: Within<'_>, key: &[u8]) -> Result<Option<u64>> {
         let root = self.root.load(Ordering::Acquire);
-        let Some((mut child, mut level)) = child_in_copy(&self.pool, (self.file, root), key) else { return Ok(Some(root)) };
+        let (mut id, mut above) = (root, None::<u8>);
         for _ in 0..LEVELS {
+            let (child, level) = match child_in_copy(&self.pool, (self.file, id), key) {
+                Some(found) => found,
+                None if id == root => return Ok(Some(root)),
+                None => match self.child_in_place(id, key)? {
+                    Some(found) => found,
+                    None => return Ok(None),
+                },
+            };
+            if above.is_some_and(|above| level.checked_add(1) != Some(above)) {
+                return Ok(None);
+            }
             if level == 1 {
                 return Ok(Some(child));
             }
-            let Some((next, below)) = self.child_of(child, key)? else { return Ok(None) };
-            if below.checked_add(1) != Some(level) {
-                return Ok(None);
-            }
-            (child, level) = (next, below);
+            (id, above) = (child, Some(level));
         }
         Ok(None)
     }
 
     /// The child of inner node `id` whose range holds `key`, and the node's
-    /// level, from the thread's copy of it if that is current. Else the
-    /// node is read in place under its latch, and the read counts toward
-    /// its copy (`admitted.rs`, RULES.md D3705). It is none if the node is
-    /// no inner node whose range holds `key`.
-    fn child_of(&self, id: u64, key: &[u8]) -> Result<Option<(u64, u8)>> {
-        if let Some(found) = child_in_copy(&self.pool, (self.file, id), key) {
-            return Ok(Some(found));
-        }
+    /// level, read in place under its latch, as the thread keeps no current
+    /// copy of it. The read counts toward its copy (`admitted.rs`, RULES.md
+    /// D3705). It is none if the node is no inner node whose range holds
+    /// `key`.
+    fn child_in_place(&self, id: u64, key: &[u8]) -> Result<Option<(u64, u8)>> {
         let hash = BufferPool::page_hash(self.file, id);
         let (page, stamp) = self.pool.read_stamped_at((self.file, id), hash, Some(&self.tally))?;
         let Some(found) = child_in(&page, key) else { return Ok(None) };
