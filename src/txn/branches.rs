@@ -358,7 +358,7 @@ impl State {
         publish: &mut dyn FnMut(&Staged, Timestamp) -> Result<()>,
     ) -> Result<(Arc<Txn>, Result<()>)> {
         let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
-        let committed = |tx: &Txn| match &staged {
+        let mut committed = |tx: &Txn| match &staged {
             Some(staged) => self.commit_publishing(tx, &mut |at| publish(staged, at)),
             None => self.commit(tx),
         };

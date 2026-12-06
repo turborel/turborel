@@ -292,7 +292,7 @@ struct SessionState {
     /// a table they read, and taken away when it ends.
     anonymous: Vec<Weak<Mutex<Option<Stream>>>>,
     /// The definitions its transaction changed, until it ends (`db/ddl.rs`).
-    staged: Option<ddl::Staged>,
+    staged: Option<Staged>,
     /// Its diagnostics area (`db/area.rs`).
     area: area::Area,
     /// Its prepared statements and SQL descriptor areas (`db/dynamic.rs`).
