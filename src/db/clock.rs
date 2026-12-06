@@ -10,7 +10,7 @@ use crate::clock::Clock;
 use crate::error::Result;
 use crate::settings::{Own, SESSION_TIME_ZONE};
 use crate::value::Value;
-use crate::value::datetime::{Now, parse_displacement, utc_of_unix};
+use crate::value::datetime::{Now, displacement_of, utc_of_unix};
 
 impl Database {
     /// \[DESIGN\] Sets the clock CURRENT_DATE, CURRENT_TIME and
@@ -43,9 +43,14 @@ impl State {
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] What a statement begun now,
     /// under the settings `own` sets, is bound with. That is the clock's
     /// instant, and the time zone displacement SESSION.TIME_ZONE gives.
+    /// Every statement asks, so its octets are read as they are, a
+    /// displacement being ASCII, not shown to be UTF-8 first.
     pub(crate) fn now(&self, own: &Own) -> Now {
-        let zone =
-            if let Value::Char(s) = self.settings.effective(SESSION_TIME_ZONE, own).0 { parse_displacement(s).unwrap_or(0) } else { 0 };
+        let zone = if let Value::Char(s) = self.settings.effective(SESSION_TIME_ZONE, own).0 {
+            displacement_of(s.as_bytes()).unwrap_or(0)
+        } else {
+            0
+        };
         Now { utc: utc_of_unix(self.clock.now()), zone }
     }
 }
