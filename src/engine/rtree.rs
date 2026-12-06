@@ -61,8 +61,12 @@ pub use scan::Scan;
 pub use shape::Level;
 pub use stripe::{Stripe, centre_x};
 
-/// A fixed count of rectangle-lock stripes, independent of tree size.
-const STRIPES: u64 = 64;
+/// \[DESIGN\] (RULES.md D460, D3893) The fewest and most rectangle-lock
+/// stripes, independent of tree size. Writers of rectangles running at
+/// once meet with the odds `sync::stripes_between` bounds, since a
+/// rectangle's stripe is a hash of it. The sixty-four it had are the least,
+/// and the most keeps a tree's stripes within 8 KiB, a word each.
+const STRIPES: (usize, usize) = (64, 1024);
 /// At least four entries allow a split into two nonempty legal groups.
 const MIN_CAPACITY: usize = 4;
 /// The stamp of a new tree's root; the counter gives the ones after it.
@@ -216,7 +220,7 @@ impl RTree {
                 meta,
                 capacity,
                 locks: Locks::new(),
-                stripes: (0..STRIPES).map(|_| Mutex::new(())).collect(),
+                stripes: (0..crate::sync::stripes_between(STRIPES.0, STRIPES.1)).map(|_| Mutex::new(())).collect(),
                 splits: AtomicU64::new(0),
                 right_moves: AtomicU64::new(0),
                 epochs: Epochs::new(),
@@ -273,7 +277,8 @@ impl RTree {
     fn writers(&self, bounds: Bounds) -> Result<std::sync::MutexGuard<'_, ()>> {
         let ([min_x, min_y], [max_x, max_y]) = (bounds.lower().map(f64::to_bits), bounds.upper().map(f64::to_bits));
         let hash = crate::hash::xxhash::xxh3_64_words(&[min_x, min_y, max_x, max_y], 0);
-        let stripe = usize::try_from(hash % STRIPES).unwrap_or_default();
+        let count = u64::try_from(self.inner.stripes.len()).unwrap_or(1);
+        let stripe = usize::try_from(hash.checked_rem(count).unwrap_or_default()).unwrap_or_default();
         let lock = self.inner.stripes.get(stripe).ok_or_else(|| corrupt("a rectangle-lock stripe is missing"))?;
         Ok(lock_builtin(lock))
     }

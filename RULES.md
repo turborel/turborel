@@ -1552,6 +1552,7 @@ as the core of its verification approach (§8).
 | D3891 | DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come |
 | D3892 | Rows read one at a time read the clock for a deadline once every sixteen, and a record decoded in part writes its nulls in place |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3893 | The stripes every running thread takes are sixteen a processor online, a power of two within each structure's least and most |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
@@ -14918,8 +14919,9 @@ on that transaction's end and waits. When it ends, the waiters go on one
 at a time in ticket order, each once the one before has tried its write
 again.
 
-A shared hold of a table's lock is taken in one of sixteen stripes
-(`STRIPES`), chosen by the transaction's id, while no exclusive request
+A shared hold of a table's lock is taken in one of its stripes, sixteen
+or more as the processors are (`stripes`, D3893), chosen by the
+transaction's id, while no exclusive request
 blocks them (`txn/locks/fast.rs`). An exclusive request marks the lock
 blocked under its holders' lock, then waits for the stripes to hold no
 one else.
@@ -18075,9 +18077,9 @@ lock.
 The database's flags every change reads, whether it takes changes,
 whether it is held and whether tables await collection, each sit alone
 on their cache lines (D782). So does the count of changes logged, which
-every commit raises. The checkpoint's gate has 64 stripes
-(`GATE_STRIPES`, `sync.rs`), given to threads in turn, so any 64 threads
-made one after another take a stripe each. The cost is on the exclusive
+every commit raises. The checkpoint's gate has 64 stripes or more as the
+processors are (`GATE_STRIPES`, `sync.rs`, D3893), given to threads in
+turn, so any as many threads made one after another take a stripe each. The cost is on the exclusive
 side alone, a lock taken for each stripe by a checkpoint or an index
 build as it publishes, which is rare next to the commits taking one.
 
@@ -46955,6 +46957,55 @@ An update's repair of the entries it kept waits as any write does
 built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
+
+#### D3893. The stripes every running thread takes are sixteen a processor online, a power of two within each structure's least and most
+
+Five structures that threads take at once were split in stripes of a
+fixed count. They were the checkpoint gate every commit enters (D795, 64
+stripes), the stripes of transaction ids (D844, 64), the shared holds of
+a table's lock (D442, 16), the writers' locks of a rectangle index (D460,
+64) and the leaves a delete notes (16). Past as many threads as stripes,
+threads met on stripes whatever the machine.
+
+Each is now sized as it is made by `sync::stripes_between`, sixteen
+stripes for each processor online, rounded up to a power of two, within
+the least and most the structure gives. Threads given stripes in turn,
+or keys that fall on them alike, meet a running thread on their stripe
+with the odds of the other running threads over the stripes, under one
+in sixteen. That is the per-lock contention argument of Johnson, Pandis,
+Hardavellas, Ailamaki and Falsafi ("Shore-MT, a Scalable Storage
+Manager for the Multicore Era", EDBT 2009) and of Johnson, Pandis and
+Ailamaki ("Improving OLTP Scalability using Speculative Lock
+Inheritance", VLDB 2009). A latch or a lock's queue taken by every thread
+serializes them, and the cure is to spread its takers so few meet, by
+the bound the node locks of a graph index are sized by (D1567).
+
+Sixteen a processor is that bound worked out. With P threads running
+and S stripes, a thread finds another on its stripe with odds of about
+(P - 1) / S. At S = 16P that is under 1/16 on any machine, 7 in 128 on
+eight processors and 63 in 1,024 on sixty-four, as the graph index's
+1,024 stripes give 6 in 100 to 64 threads. Eight a processor would let
+one take in eight meet, and a meeting costs a cache line moved and
+often a wait, where a stripe more costs only memory. Thirty-two would
+halve the odds again for twice the memory and twice the exclusive
+holder's locks, where one in sixteen is already below the spread of a
+run.
+
+The processors online are those the process could ever be given
+(D2520), counted once, as a structure is not made again when they
+change. SERVER.WORKERS does not enter it. Workers past the processors
+wait for one and take no stripe meanwhile, and fewer workers only make
+meetings rarer, so the processors bound the threads that meet.
+
+Each least is the count it had, so no machine has fewer stripes than
+before. Each most bounds memory. The gate's 4,096 stripes are 512 KiB
+for the database and a checkpoint takes them all in well under a
+millisecond. A table's lock holds at most 256 stripes, a rectangle index
+1,024 and a tree's noted leaves 256, each 8 KiB at most, as many such
+structures may be open. The stride of ids is the count of id stripes,
+and the registries by id keep counts dividing the least (D844). No id is
+read for its stride, so a database opened on another machine goes on
+past its ids with its own.
 
 #### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
 

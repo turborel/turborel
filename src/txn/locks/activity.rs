@@ -16,7 +16,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
-use super::fast::STRIPES as HOLD_STRIPES;
+use super::fast::stripes as hold_stripes;
 use crate::sync::Sums;
 
 /// How many counts a stripe holds. They are, in order, the scans begun,
@@ -31,8 +31,7 @@ const COUNTS: usize = 5;
 /// takes its writers' shared holds in (`fast.rs`), since threads that
 /// meet there meet as often whatever is counted here.
 pub(crate) fn stripes() -> usize {
-    let most = usize::try_from(HOLD_STRIPES).unwrap_or(usize::MAX);
-    crate::threads::online().clamp(1, most)
+    crate::threads::online().clamp(1, hold_stripes())
 }
 
 /// \[EXTENSION\] What a table's counts hold at one moment (RULES.md D2680).
@@ -271,7 +270,7 @@ mod tests {
     /// shared holds.
     #[test]
     fn a_tables_stripes_are_the_processors_at_most_the_locks() {
-        let most = usize::try_from(HOLD_STRIPES).unwrap();
+        let most = hold_stripes();
         assert_eq!(stripes(), crate::threads::online().clamp(1, most));
         assert!((1..=most).contains(&stripes()));
     }
