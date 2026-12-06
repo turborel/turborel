@@ -325,7 +325,9 @@ The writer registers a spreader over the followers so learned
 does over a replica group's members (chapter 12). A part's link is a
 connection to the follower's hub, the same hub type log and page nodes
 use (`replication/net/hub.rs`), which routes the parts' hello to the
-follower's database. A follower replays the same log at the same
+follower's database, taking it only of a compute node's certificate
+binding the range, as it takes FOLLOWERS of the writer's and FOLLOW of
+a follower's (D3761). A follower replays the same log at the same
 positions as the writer, so a part's snapshot and position mean on it
 what they mean on the writer, and the core's wait for the position
 decides whether it serves or declines.
@@ -340,7 +342,9 @@ From then on the follower's watch runs the writer's watch, so a failed
 log, a fence or a drop is handled as on any compute node. The claim is
 what makes the change safe. The writer before is fenced at the log
 nodes, so nothing it commits after the claim is taken, and the standby
-replays everything committed before it.
+replays everything committed before it. As it claims and appends as a
+compute node does, a standby starts only if its own certificate names
+the role compute beside follower (D3761).
 
 ## See also
 
