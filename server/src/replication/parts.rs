@@ -412,7 +412,6 @@ mod tests {
     use turborel::error::{Code, SqlError};
     use turborel::memory::MemoryBudget;
     use turborel::parts::PartLink;
-    use turborel::span::BranchLink;
 
     use super::super::net::{read_frame, write_frame};
     use super::{PIECES_RESERVATION, Serving, Timing, Wire};
@@ -503,7 +502,7 @@ mod tests {
         let mut wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default())).spanning();
         let done = turborel::span::wire::Message::Done(0).encode();
         for _ in 0..SENT {
-            BranchLink::send(&wire, done.clone()).unwrap();
+            PartLink::send(&wire, done.clone()).unwrap();
         }
         wire.drained(runtime.handle(), Duration::from_secs(30));
         drop(wire);
