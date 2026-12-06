@@ -48101,6 +48101,16 @@ back as each statement ends, and the copies are sized again of what the
 smaller pool leaves free, so what the pool yields stays the system's
 but for a statement's while.
 
+A database opening sized its data file's pool of the built-in budget of
+1 GiB, as the limit was followed only once it was open. A limit and a
+pool of half the budget derived of it, both set before it opened, then
+refused to open (SQLCODE -918). As a database opens, made or opened
+again, the budget and the pool are now sized of the limit its settings
+and the source give, the defaults that follow it standing for what is
+not set, each held to it, before the pool is reserved
+(`Database::opening_sizes`). The settings applied once it is open size
+them the same.
+
 The group's count of reclaims at its limit, `max` in `memory.events`,
 was considered as the signal and lost. A group whose cache fills to its
 limit reclaims at every read past it, the cache's oldest pages, which
@@ -48116,7 +48126,10 @@ yielded, and the pool yields to the sessions alone.
 The unit tests size the pool beside the sessions and a yield, read the
 stall of the group or the system, step the yield past the target,
 between and under it, and note it on the budget, reserving nothing
-(`memory/limit/tests.rs`, `memory/limit/pressure.rs`). The server
+(`memory/limit/tests.rs`, `memory/limit/pressure.rs`). An integration
+test makes and opens again a database given a limit and a pool of half
+its budget, and of more, with no budget, and finds each open with the
+pool held to half (`memory_limit.rs`). The server
 tests find the pool yield to 256 connections under 512 MiB and grow back
 as they end under 128 MiB (`server/test/memory_limit.rs`).
 

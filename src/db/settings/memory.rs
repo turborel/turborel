@@ -35,7 +35,7 @@ use crate::memory::{
     defaults_of, pool_beside,
 };
 use crate::settings::{
-    self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES,
+    self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES, Settings,
 };
 use crate::sync::lock_builtin;
 use crate::value::{Decimal, Value};
@@ -236,7 +236,12 @@ impl Database {
     /// else none. The source is asked with no lock held, as it is a
     /// plug-in (RULES.md R-ERR-4).
     fn limit_read(&self, st: &State) -> Followed {
-        let set = usize::try_from(st.settings.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
+        self.limit_of(&st.settings)
+    }
+
+    /// The limit as `limit_read` reads it, of the settings `values`.
+    fn limit_of(&self, values: &Settings) -> Followed {
+        let set = usize::try_from(values.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
         if set > 0 {
             return Followed { limit: Some(set), source: SOURCE_SETTING, refused: None };
         }
@@ -245,6 +250,34 @@ impl Database {
             Ok((limit, kind)) => Followed { limit, source: kind, refused: None },
             Err(e) => Followed { limit: None, source: source.kind(), refused: Some(e.msg) },
         }
+    }
+
+    /// \[DESIGN\] Sets the budget of `st` a database opening is sized at,
+    /// and gives its data file's pool, before the pool is reserved and the
+    /// limit followed. It is the limit `values` and the source give now,
+    /// the defaults that follow it for what `values` leave unset, each held
+    /// to the limit, and the pool beside the connections and the yield, as
+    /// the settings applied once it is open size them (RULES.md D2961,
+    /// D3912). Sized of the built-in budget instead, a pool set of the
+    /// limit could not open.
+    ///
+    /// # Errors
+    ///
+    /// As a default cannot be set.
+    pub(in crate::db) fn opening_sizes(&self, st: &State, values: &Settings) -> Result<usize> {
+        let limit = self.limit_of(values).limit;
+        let defaults = defaults_of(limit);
+        let mut sized = values.clone();
+        sized.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
+        sized.set_default(POOL_BYTES, &whole(defaults.pool))?;
+        let set = Sizes {
+            budget: settings::budget_bytes(sized.get(MEMORY_BUDGET_BYTES)),
+            pool: settings::pool_bytes(sized.get(POOL_BYTES)),
+            cache: 0,
+        };
+        let held = applied(limit, set);
+        st.memory.set_limit(held.budget);
+        Ok(pool_beside(limit, held.budget, held.pool, (st.memory.connections(), st.memory.yielded())))
     }
 
     /// Follows the limit read now, as the settings are applied. If it
