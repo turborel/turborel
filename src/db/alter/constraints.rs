@@ -38,11 +38,8 @@ impl State {
         let (constraints, pending) = (added.constraints, added.pending);
         self.constraint_schemas(qn, (&constraints, &pending))?;
         let unique = constraints.iter().find_map(|k| {
-            if let ConstraintKind::Unique { columns, period, .. } = &k.kind {
-                Some(desc.key_columns(columns, period.as_deref()))
-            } else {
-                None
-            }
+            let ConstraintKind::Unique { columns, period, .. } = &k.kind else { return None };
+            Some(desc.key_columns(columns, period.as_deref()))
         });
         desc.constraints.extend(constraints);
         crate::db::constraints::periods::keyed_periods(&desc).and_then(|()| self.check_connections(&desc, &[]))?;
