@@ -455,10 +455,10 @@ fn conditions_move_into_outer_joins_7_5() {
     let db = setup();
     let s = db.session("APP");
     let lj = "SELECT T.ID, CODE FROM T LEFT JOIN U ON T.ID = U.ID";
+    let fj = "SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE";
     let cases: [(String, &[&str], &str); 12] = [
         (format!("{lj} WHERE T.ID > 1"), &["2,NULL", "3,NULL"], "LeftOuter"),
-        // A filter keeps at least one row (RULES.md D370), and one probe of
-        // T's index costs more than reading T's three rows.
+        // A filter keeps at least one row (RULES.md D370), and one probe of T's index costs more than reading T's three rows.
         (format!("{lj} WHERE U.CODE = 'B'"), &["1,B  "], "HashJoin T.ID = U.ID"),
         (format!("{lj} WHERE U.CODE IS NULL"), &["2,NULL", "3,NULL"], "LeftOuterJoin"),
         (format!("{lj} WHERE COALESCE(U.CODE, 'Z') = 'Z'"), &["2,NULL", "3,NULL"], "LeftOuterJoin"),
@@ -473,11 +473,11 @@ fn conditions_move_into_outer_joins_7_5() {
             // gathered the tables read, their statistics say (RULES.md D1464).
             "OuterJoin T.ID = U.ID",
         ),
-        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A'".into(), &["2,A  "], "RightOuterJoin"),
-        // An inner join on a key computed of U's columns (RULES.md D1086), hashed or probing T's index (D3985).
-        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE U.CODE = 'A' AND T.ID = 2".into(), &["2,A  "], "HashJoin|Nested"),
-        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE T.ID = 2".into(), &["2,A  ", "2,B  "], "LeftOuterJoin"),
-        ("SELECT T.ID, CODE FROM T FULL JOIN U ON T.ID = U.ID + 1 WHERE COALESCE(T.ID, 0) < 2".into(), &["1,NULL"], "FullOuterJoin"),
+        (format!("{fj} U.CODE = 'A'"), &["2,A  "], "RightOuterJoin"),
+        // An inner join keyed by U.ID + 1 (RULES.md D1086), hashed, or U's row probing T's index by it (D3985).
+        (format!("{fj} U.CODE = 'A' AND T.ID = 2"), &["2,A  "], "HashJoin&(U.ID + 1)|NestedLoop&(U.ID + 1) = T.ID"),
+        (format!("{fj} T.ID = 2"), &["2,A  ", "2,B  "], "LeftOuterJoin"),
+        (format!("{fj} COALESCE(T.ID, 0) < 2"), &["1,NULL"], "FullOuterJoin"),
     ];
     for (sql, want, operator) in &cases {
         let [with, without] = with_and_without_rules(&db, sql);
@@ -488,7 +488,7 @@ fn conditions_move_into_outer_joins_7_5() {
         unoptimized.sort();
         assert_eq!(unoptimized, found, "{sql}: as with no rule");
         let plan = s.explain(sql, &Params::new()).unwrap();
-        assert!(operator.split('|').any(|o| plan.contains(o)), "{sql}: {plan}");
+        assert!(operator.split('|').any(|o| plan.lines().any(|l| o.split('&').all(|p| l.contains(p)))), "{sql}: {plan}");
     }
     let moved = |sql: &str| s.explain(sql, &Params::new()).unwrap().contains(PUSH_FILTER_INTO_OUTER_JOIN);
     assert!(moved(&cases[0].0) && moved(&cases[1].0) && moved(&cases[5].0) && moved(&cases[8].0));
