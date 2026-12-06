@@ -123,7 +123,10 @@ impl connection::Sink for Stalled {
 /// writing them, its permit held, as a client slow to take its rows does
 /// (RULES.md D232). It answers what lets the client go on, and the thread,
 /// which gives the connection back once every row is taken.
-pub fn stalled(mut c: Connection<std::net::TcpStream>, sql: &str) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<Connection<std::net::TcpStream>>) {
+pub fn stalled(
+    mut c: Connection<std::net::TcpStream>,
+    sql: &str,
+) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<Connection<std::net::TcpStream>>) {
     let (began, rows_began) = std::sync::mpsc::channel();
     let (go, told) = std::sync::mpsc::channel();
     let sql = sql.to_owned();

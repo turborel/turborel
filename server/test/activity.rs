@@ -11,7 +11,7 @@ use turborel::clock::FixedClock;
 use turborel::db::Database;
 use turborel_server::settings::WORKERS;
 
-use crate::common::{fill_wide, rows, start, stalled};
+use crate::common::{fill_wide, rows, stalled, start};
 
 /// 2026-11-20 12:00:00 UTC, in microseconds from 1970.
 const NOON: i64 = 1_795_176_000_000_000;
