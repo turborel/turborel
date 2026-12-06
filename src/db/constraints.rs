@@ -368,6 +368,7 @@ pub(super) fn describe(
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Described::check_unique(&probe)?;
     Ok((d.constraints, d.pending))

@@ -316,6 +316,8 @@ pub(crate) fn put_table(out: &mut Vec<u8>, table: &TableDesc) {
         out.put_str(&p.end);
         put_all(out, p.constraint.iter(), put_name);
     });
+    // [EXTENSION] Its span tag, 0 for none (RULES.md D3771).
+    out.put_u64(table.span);
 }
 
 /// The table `put_table` wrote.
@@ -334,7 +336,7 @@ pub(crate) fn table(r: &mut Reader<'_>) -> Result<TableDesc> {
     let typed = structured::typed(r)?;
     let periods =
         get_all(r, |r| Ok(PeriodDesc { name: r.str()?, start: r.str()?, end: r.str()?, constraint: get_all(r, qualified)?.pop() }))?;
-    Ok(TableDesc { name, columns, constraints, engine, options, generation, temporary, typed, periods })
+    Ok(TableDesc { name, columns, constraints, engine, options, generation, temporary, typed, periods, span: r.u64()? })
 }
 
 /// A constraint in bytes, its name, kind and attributes, and the domain

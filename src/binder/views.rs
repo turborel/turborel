@@ -188,6 +188,7 @@ pub(super) fn unconstrained(name: &QualifiedName) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

@@ -99,6 +99,7 @@ pub(super) fn kept_desc(name: QualifiedName, generation: u32) -> TableDesc {
         options: Vec::new(),
         generation,
         temporary: None,
+        span: 0,
     }
 }
 

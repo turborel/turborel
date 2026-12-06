@@ -127,6 +127,7 @@ fn a_tables_kind_reads_back() {
             options: Vec::new(),
             generation: 7,
             temporary: of,
+            span: 0,
         };
         let mut out = Vec::new();
         put_table(&mut out, &desc);

@@ -451,6 +451,7 @@ mod tests {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         };
         let table = RowStore::in_memory(TableOptions::default()).create_table(&desc).unwrap();
         let tx = NO_TRANSACTION;

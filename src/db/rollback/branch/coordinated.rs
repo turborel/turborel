@@ -5,7 +5,8 @@
 //! transaction's end commits or rolls it back with the rest
 //! (`txn/spanned.rs`).
 
-use crate::db::Session;
+use crate::catalog::QualifiedName;
+use crate::db::{Database, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::{Message, Open};
@@ -42,5 +43,32 @@ impl Session {
             branch.wrote |= matches!(message, Message::Write(..));
             branch.ask(message, &types)
         })?
+    }
+}
+
+impl Session {
+    /// \[EXTENSION\] Gives the base tables `tags` names the span tags
+    /// their definitions take in place of drawing them, as a branch running
+    /// a definition the coordinator drew them for does (RULES.md D3771,
+    /// D3786). A tag given is taken by the next definition of its table.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if called back from a plug-in.
+    pub fn set_span_tags(&self, tags: Vec<(QualifiedName, u64)>) -> Result<()> {
+        self.enter()?.state().jobs.ranging().give(tags);
+        Ok(())
+    }
+}
+
+impl Database {
+    /// \[EXTENSION\] The span tag of the base table `table`, 0 if it spans
+    /// no ranges, or None if there is no such table (RULES.md D3771).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn span_tag(&self, table: &QualifiedName) -> Result<Option<u64>> {
+        Ok(self.snapshot()?.catalog.table(table).map(|t| t.span))
     }
 }

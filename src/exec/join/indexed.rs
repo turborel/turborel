@@ -435,6 +435,7 @@ mod tests {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         };
         st.storage
             .insert(Arc::new(desc.name.clone()), Arc::from(RowStore::in_memory(TableOptions::default()).create_table(&desc).unwrap()));

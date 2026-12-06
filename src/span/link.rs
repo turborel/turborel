@@ -7,10 +7,13 @@
 //! and the server moves them undecoded. A writer serves a branch through
 //! `Database::serve_branch`.
 
-use std::sync::{Arc, PoisonError, RwLock};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use super::RangeMap;
+use crate::catalog::QualifiedName;
 use crate::error::Result;
 
 /// \[EXTENSION\] The link to one range's writer, carrying one branch's
@@ -64,7 +67,16 @@ pub trait Ranger: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Ranging {
     ranger: RwLock<Option<Arc<dyn Ranger>>>,
+    /// The last span tag drawn here, its anchor's counter in its low bits.
+    drawn: AtomicU64,
+    /// The tags a branch was given for the tables its definitions make,
+    /// by name, taken in place of drawing (`Session::set_span_tags`).
+    given: Mutex<HashMap<QualifiedName, u64>>,
 }
+
+/// \[EXTENSION\] The bits of a span tag below its anchor range (RULES.md
+/// D3771).
+const COUNTER_BITS: u32 = 40;
 
 impl Ranging {
     /// Registers `ranger`, in place of any before it.
@@ -75,5 +87,29 @@ impl Ranging {
     /// The ranger, if one is registered.
     pub(crate) fn get(&self) -> Option<Arc<dyn Ranger>> {
         self.ranger.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] The span tag of the base table `name` made now, as
+    /// RULES.md D3771 draws it: the tag given for it, else the anchor range
+    /// above the next of the anchor's counter, past every tag of `held`,
+    /// the catalog's. None if no ranger is registered, so the database
+    /// spans no ranges, or if its range is past those a tag can name.
+    pub(crate) fn draw(&self, name: &QualifiedName, held: impl Iterator<Item = u64>) -> Option<u64> {
+        if let Some(given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).remove(name) {
+            return Some(given);
+        }
+        let own = self.get()?.own();
+        let anchor = (own < 1_u64 << (u64::BITS - COUNTER_BITS)).then(|| own << COUNTER_BITS)?;
+        let floor = held.filter(|t| t >> COUNTER_BITS == own).fold(anchor, u64::max);
+        let next = |last: u64| last.max(floor).saturating_add(1);
+        // The closure always gives a value, so the update never fails.
+        let last = self.drawn.fetch_update(Ordering::AcqRel, Ordering::Acquire, |last| Some(next(last))).unwrap_or_else(|last| last);
+        Some(next(last))
+    }
+
+    /// \[EXTENSION\] Gives the tables `tags` names the tags their
+    /// definitions take in place of drawing (RULES.md D3786).
+    pub(crate) fn give(&self, tags: Vec<(QualifiedName, u64)>) {
+        self.given.lock().unwrap_or_else(PoisonError::into_inner).extend(tags);
     }
 }

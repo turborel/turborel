@@ -94,3 +94,37 @@ fn a_branch_refused_or_lost_is_the_transactions() {
     let alone = database().session("APP");
     assert_eq!(alone.ask_branch(2, &insert(7, 70)).err().map(|e| e.code), Some(Code::Api));
 }
+
+/// Verifies: [EXTENSION] RULES.md D3771. A base table made in a database
+/// given a ranger takes a span tag of its anchor range above a counter,
+/// each later one past the last and past every tag its catalog holds,
+/// and a temporary table takes none. A database given no ranger tags no table. A table whose tag a
+/// branch was given takes that tag in place of drawing one, and a node
+/// whose counter starts again draws past every tag of its range its
+/// catalog holds.
+#[test]
+fn a_base_table_takes_a_span_tag_of_its_anchor() {
+    let (one, two, _ranges) = ranges();
+    let tag = |db: &Database, ident: &str| db.span_tag(&QualifiedName { auth: "APP".into(), ident: ident.into() }).unwrap();
+    assert_eq!(tag(&one, "T"), Some(0), "made before the ranger");
+    let s = one.session("APP");
+    exec(&s, "CREATE TABLE A (K INTEGER PRIMARY KEY)").unwrap();
+    exec(&s, "CREATE TABLE B (K INTEGER PRIMARY KEY)").unwrap();
+    exec(&s, "CREATE GLOBAL TEMPORARY TABLE G (K INTEGER)").unwrap();
+    s.commit().unwrap();
+    let (a, b) = (tag(&one, "A").unwrap(), tag(&one, "B").unwrap());
+    assert_eq!((a >> 40, b >> 40), (1, 1), "the anchor range above the counter");
+    assert!(a > 1 << 40 && b > a, "{a} {b}");
+    assert_eq!(tag(&one, "G"), Some(0), "a temporary table spans nothing");
+    let other = two.session("APP");
+    other.set_span_tags(vec![(QualifiedName { auth: "APP".into(), ident: "A".into() }, a)]).unwrap();
+    exec(&other, "CREATE TABLE A (K INTEGER PRIMARY KEY)").unwrap();
+    exec(&other, "CREATE TABLE C (K INTEGER PRIMARY KEY)").unwrap();
+    other.commit().unwrap();
+    assert_eq!((tag(&two, "A"), tag(&two, "C")), (Some(a), Some(0)), "given, and none drawn without a ranger");
+    let anchored: Arc<dyn Ranger> = LocalRanges::new(1);
+    two.set_ranger(Some(anchored)).unwrap();
+    exec(&other, "CREATE TABLE D (K INTEGER PRIMARY KEY)").unwrap();
+    other.commit().unwrap();
+    assert!(tag(&two, "D").unwrap() > a, "a new counter starts past the tags its catalog holds");
+}

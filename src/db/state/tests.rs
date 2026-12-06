@@ -27,6 +27,7 @@ fn table(engine: &str) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

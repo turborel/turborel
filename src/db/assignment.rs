@@ -462,6 +462,7 @@ mod tests {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         };
         let rows = LogicalPlan::Scan { table: name.clone(), names: vec!["K".into()], needed: vec![0], located: false };
         let write = crate::binder::BoundWrite {

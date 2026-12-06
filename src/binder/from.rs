@@ -410,6 +410,7 @@ pub(super) fn derived(b: Bounds<'_>, d: &DerivedTable, offset: usize) -> Result<
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Ok(FromItem {
         table: name,

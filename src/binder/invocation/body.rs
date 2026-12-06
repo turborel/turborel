@@ -336,6 +336,7 @@ fn parameters_item(desc: &SqlRoutineDesc) -> FromItem {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     // Its rows are never read. The values of the parameters come as the
     // outer values of the body, as each invocation runs it.

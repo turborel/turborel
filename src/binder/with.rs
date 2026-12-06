@@ -243,6 +243,7 @@ pub(super) fn query_item(b: Bounds<'_>, t: &NamedTable, offset: usize) -> Result
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Ok(Some(FromItem {
         table: name,

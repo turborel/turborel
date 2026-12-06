@@ -249,6 +249,7 @@ fn described(method: &str, options: &[(&str, &str)]) -> (crate::catalog::TableDe
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let index = crate::catalog::IndexDesc {
         name: "T_V".into(),

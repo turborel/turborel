@@ -42,6 +42,7 @@ fn database_of(columns: &[&str]) -> (State, Txn, QualifiedName) {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let storage: Arc<dyn TableStorage> = Arc::from(RowStore::in_memory(TableOptions::default()).create_table(&desc).unwrap());
     let mut catalog = MemoryCatalog::default();

@@ -32,11 +32,12 @@ const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 const SERVED: &str = "branches_served::a_branch_writes_reads_undoes_and_commits_over_its_link";
 const OWN_USER: &str = "branches_served::a_branch_reads_and_writes_only_as_its_user_may";
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
+const TAGGED: &str = "branches_spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "branches_spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 16] = [
+pub const SPANNING: [Mutation; 18] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -195,6 +196,26 @@ pub const SPANNING: [Mutation; 16] = [
         original: "            Some(spanned) => commit::committed(self, tx, &spanned),",
         replacement: "            Some(_) => self.commit(tx),",
         integration: &[COORDINATED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tag-past-held",
+        package: Package::Core,
+        breaks: "a node draws a tag its catalog already holds, so two tables share one run of keys",
+        file: "src/span/link.rs",
+        original: "        let floor = held.filter(|t| t >> COUNTER_BITS == own).fold(anchor, u64::max);",
+        replacement: "        let floor = held.filter(|_| false).fold(anchor, u64::max);",
+        integration: &[TAGGED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tag-given",
+        package: Package::Core,
+        breaks: "a range running another node's definition draws its own tag, so the table's keys differ between ranges",
+        file: "src/span/link.rs",
+        original: "        if let Some(given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).remove(name) {",
+        replacement: "        if let Some(given) = None::<u64> {",
+        integration: &[TAGGED],
         unit: &[],
     },
 ];

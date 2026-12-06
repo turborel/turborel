@@ -50,6 +50,7 @@ fn a_hybrid_index_cuts_as_its_part_does() {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let both = [DataType::varying(100), sparse_column()];
     let index: Arc<dyn Index> = Arc::from(method.create_on(&both, (&table, &inverted())).unwrap());

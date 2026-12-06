@@ -39,6 +39,7 @@ fn table(engine: &str, unique: bool) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

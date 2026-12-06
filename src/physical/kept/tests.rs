@@ -59,6 +59,7 @@ fn state(unique: bool) -> State {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     catalog.create_schema("A", "A", vec![desc]);
     let index = |n: &str, columns: Vec<usize>, collations: Vec<Option<CollationRef>>| IndexDesc {
