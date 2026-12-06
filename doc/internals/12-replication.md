@@ -633,6 +633,20 @@ its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
 connection (D1622).
 
+The round trip to each member is measured as each link is made, and
+smoothed as TCP smooths its own. Each step of making a link, and the
+silence a link may keep, take the time those round trips allow, never
+less than the ticks give and never more than a view timeout, and an
+attempt that ran out gives the next twice as long (D4060). These bounds
+feed no part of the lease, as the consensus counts on no link, so they
+follow the links. The lease and the view timeout stay in ticks of each
+member's own clock, the only bounds the lease's argument compares. A
+group whose round trips outlast its lease therefore takes no
+transaction, by design. Each node tells a link slow for its ticks,
+REPLICAS shows each member's round trip, and a primary's refusal names
+its slow links as the cause, so the operator sees why and sizes the tick
+to the links (D4061).
+
 Each link begins with a hello and then an offer, a frame in which a
 member names the capabilities of its build, its group and the threads it
 gives a part (D1518), and the member that takes it answers with its own,
@@ -847,7 +861,7 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642 and D3660 to D3662 in RULES.md, and R-ERR-4.
+  to D3642, D3660 to D3662, D4060 and D4061 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

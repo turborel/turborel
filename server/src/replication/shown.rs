@@ -14,6 +14,12 @@
 //! (`Driver::lags`, RULES.md D1489), and its own as none. Any other node
 //! shows them null.
 //!
+//! \[DESIGN\] A row shows too ROUND_TRIP_MS, the round trip this node's
+//! links to the member take, smoothed over those measured as each link is
+//! made (`net/paced.rs`, RULES.md D4060, D4061), and null of this node and
+//! of a member never measured. A round trip near the ticks tells the
+//! operator why the group takes no transaction before writes stop.
+//!
 //! \[EXTENSION\] This node's own row shows too the position of the log its
 //! database applied, APPLIED_LSN, and the position it knows the log
 //! committed through, COMMITTED_LSN, as its driver keeps them
@@ -24,7 +30,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use turborel::catalog::ColumnDesc;
 use turborel::error::Result;
@@ -34,6 +40,7 @@ use turborel::value::Value;
 use turborel_replication::{Driver, Lag, Member, ReplicaId};
 
 use super::LinkSeen;
+use super::net::{Pace, Slow};
 use crate::shown::{count, counted, counted_or_null, text};
 
 /// \[DESIGN\] The longest address shown.
@@ -46,6 +53,8 @@ struct Link {
     up: bool,
     /// When a frame from it last arrived.
     heard: Option<Instant>,
+    /// \[DESIGN\] What is measured of the links to it (RULES.md D4060).
+    pace: Pace,
 }
 
 /// What a replica knows of its group, its members and links, the epoch
@@ -98,6 +107,23 @@ impl Links {
     /// A frame from `member` arrived.
     pub(super) fn heard(&self, member: ReplicaId) {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).entry(member).or_default().heard = Some(Instant::now());
+    }
+
+    /// \[DESIGN\] What `paced` gives of what is measured of the links to
+    /// `member`, changed as it changes it (RULES.md D4060).
+    pub(super) fn paced<T>(&self, member: ReplicaId, paced: impl FnOnce(&mut Pace) -> T) -> T {
+        paced(&mut self.known.lock().unwrap_or_else(PoisonError::into_inner).entry(member).or_default().pace)
+    }
+
+    /// \[DESIGN\] The members of the epoch whose links are slow for
+    /// `floor`, the time three ticks give a step of making one, each with
+    /// what it is slow by, in the order of their numbers (RULES.md D4061).
+    pub(super) fn slow(&self, floor: Duration) -> Vec<(ReplicaId, Slow)> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let mut slow: Vec<(ReplicaId, Slow)> =
+            self.members().into_iter().filter_map(|(m, _)| known.get(&m).and_then(|l| l.pace.slow(floor)).map(|s| (m, s))).collect();
+        slow.sort_unstable_by_key(|(m, _)| *m);
+        slow
     }
 
     /// This node entered `view`, whose primary is `primary`.
@@ -154,6 +180,7 @@ impl SystemTable for Replicas {
             counted_or_null("LAG_MS"),
             counted_or_null("APPLIED_LSN"),
             counted_or_null("COMMITTED_LSN"),
+            counted_or_null("ROUND_TRIP_MS"),
         ]
     }
 
@@ -197,6 +224,7 @@ impl SystemTable for Replicas {
                 lag(member, me, |l| l.millis),
                 own(me, applied),
                 own(me, committed),
+                link.pace.round_trip().filter(|_| !me).map_or(Value::Null, |r| count(u64::try_from(r.as_millis()).unwrap_or(u64::MAX))),
             ]
         });
         Ok(rows.collect())
