@@ -405,13 +405,14 @@ fn wide_sums(db: &Database, s: &Session) {
 
 /// Groupings of W whose exact totals leave 64 bits in some groups and not
 /// in others, of few groups, of many whose rows lie in one morsel and in
-/// twelve, with no grouping, as a pair of groupings, and their first rows
-/// by a sum.
+/// twelve, with no grouping and a sum of two columns that no group's
+/// summary answers (RULES.md D4020), as a pair of groupings, and their
+/// first rows by a sum.
 const WIDE_SUMS: [&str; 7] = [
     "SELECT G, COUNT(*), SUM(B), AVG(B), MIN(B), MAX(B) FROM W GROUP BY G",
     "SELECT J, COUNT(B), SUM(B), AVG(B) FROM W GROUP BY J",
     "SELECT H, SUM(B), AVG(B), MIN(B), MAX(B) FROM W GROUP BY H",
-    "SELECT COUNT(*), SUM(B), AVG(B) FROM W",
+    "SELECT COUNT(*), SUM(B), AVG(B), SUM(B + G) FROM W",
     "SELECT H, COUNT(DISTINCT G), SUM(B), AVG(B) FROM W GROUP BY H",
     "SELECT J, SUM(B) AS S FROM W GROUP BY J ORDER BY S DESC, J FETCH FIRST 5 ROWS ONLY",
     "SELECT H, SUM(B) AS S, AVG(B) FROM W GROUP BY H ORDER BY S, H FETCH FIRST 5 ROWS ONLY",

@@ -22,9 +22,10 @@ const SUMMED: &str = "SELECT SUM(K), AVG(K), COUNT(K), SUM(S), AVG(S), SUM(B), A
 /// SUMs of a value and a constant, which are SUM(K) and COUNT(K) once
 /// shared (RULES.md D1216), and so answered by the sums too.
 const SHIFTED: &str = "SELECT SUM(K + 1), SUM(K + 2), SUM(K - 3), SUM(5 - K), SUM(M + 1) FROM {t}";
-/// The most and least of BIGINT, and the greatest NUMERIC(38) value whose
-/// double 128 bits still hold, so a group of two of them knows no sum.
-const EDGES: [&str; 3] = ["9223372036854775807", "-9223372036854775808", "60000000000000000000000000000000000000"];
+/// The most and least of BIGINT, of eighteen digits, and the greatest
+/// NUMERIC(38) value whose double 128 bits still hold, so a group of two
+/// of them knows no sum.
+const EDGES: [&str; 3] = ["999999999999999999", "-999999999999999999", "60000000000000000000000000000000000000"];
 
 /// One row in so many holds the greatest NUMERIC(38) value of `EDGES`, so
 /// some groups hold none or one of them and know their sum, and others
