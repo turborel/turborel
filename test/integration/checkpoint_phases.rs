@@ -13,6 +13,7 @@ use crate::common::{Scratch, after_crash, number, rows, small_pool, sorted};
 use crate::faults::{FaultyFs, Op, Rule};
 
 mod crash_loop;
+mod period;
 
 /// Rows of the table each run starts with.
 const ROWS: u32 = 400;
@@ -26,6 +27,7 @@ fn opened(fs: &Arc<dyn turborel::disk::io::FileSystem>, dir: &std::path::Path, m
     db.open_files(fs, dir, &OpenOptions::default()).unwrap();
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
     db.set_setting("CHECKPOINT.AFTER_BYTES", &number(i64::MAX)).unwrap();
+    db.set_setting("CHECKPOINT.AFTER_MS", &number(0)).unwrap();
     if made {
         db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(12))").unwrap();
         db.create_index("T_V", "APP.T", &["V"], "btree").unwrap();
