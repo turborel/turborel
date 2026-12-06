@@ -1431,8 +1431,8 @@ as the core of its verification approach (§8).
 | D3411 | A generated specific name never changes once given, and a number a failed statement or a transaction rolled back took is skipped |
 | D3412 | A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then |
 | D3413 | No other name made of no written one is numbered across the database, so none needs a counter |
-| D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
-| D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
+| D3420 | A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it |
+| D3421 | Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites |
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
@@ -1546,6 +1546,8 @@ as the core of its verification approach (§8).
 | D3924 | A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
 | D3925 | A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read |
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
+| D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
+| D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -42469,8 +42471,9 @@ tool and a page of options. So `turboreld --dir PATH tls init [--name
 NAME]...` makes, on a database no server holds, a certificate authority
 of the database's own and a server certificate it signs, of
 `localhost`, 127.0.0.1, ::1 and each name given, ECDSA P-256 and valid
-ten years from the day (to the 28th of the month, so a 29th of
-February made into a common year still exists). It writes PATH/tls/ca.pem,
+for the years `--valid-years` gives, two by default (D3927), from the
+day (to the 28th of the month, so a 29th of February made into a common
+year still exists). It writes PATH/tls/ca.pem,
 chain.pem and key.pem, the key readable by its owner alone on Unix, and
 sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
 kept with the database as any setting. A client trusting `ca.pem`
@@ -43642,7 +43645,7 @@ orders of creation name nothing. A trigger's is seen only as its place
 among its table's, whose exclusive lock its definition holds, so no other
 transaction defines one of that table meanwhile.
 
-#### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
+#### D3420. A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it
 
 Members of a group under a limit of 256 MiB were found with files
 past it, though every change was admitted (D1482). A checkpoint
@@ -43650,26 +43653,26 @@ came due only at CHECKPOINT.AFTER_BYTES, a GiB, or AFTER_CHANGES, so
 under a smaller limit none was ever taken. The log and the side files
 grew until they took the room, and each recovery read the whole log
 again. A checkpoint is the only thing that gives that room back, so it
-comes due as well once what it gives back reaches `CHECKPOINT_SHARE`, a
-quarter, of the limit (`Registry::checkpoint_owed`). The side files
-count thrice, as the reserve counts them, once as written and twice as a
-checkpoint may stage them (D1482). A quarter leaves three for the data
-the database holds, the reserve and the other bounded shares of this
-block, and it stays more than a segment for any limit that admits one.
+comes due as well once what it gives back reaches a quarter of the
+limit (`Registry::checkpoint_owed`). The side files count thrice, as the
+reserve counts them, once as written and twice as a checkpoint may stage
+them (D1482). D3926 replaced the quarter, a choice, by the room the
+limit leaves free, so the point a checkpoint comes due follows the data.
 With no limit nothing changes. The test fills a database under a limit
 of 16 MiB and waits for a checkpoint, which never came before
 (`test/integration/storage_bounds.rs`).
 
-#### D3421. Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites
+#### D3421. Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites
 
 REPLICATION.RETAIN_BYTES keeps 256 MiB of the log before a checkpoint
 by default, for a member behind to fetch the log rather than the state.
 Under a limit no larger the log alone could fill it. Retention keeps the
-least of what the setting asks and `RETAINED_SHARE`, an eighth, of its
-database's limit (`Space::retained`), read from the room its driver
-shares (D1483). An eighth beside the checkpoint's quarter (D3420) leaves
-a log within three eighths of the limit, and a member further behind
-fetches the state, as one behind the window always did (D57). When the
+least of what the setting asks and a bound of its database's limit
+(`Space::retained`), read from the room its driver shares (D1483). The
+bound was an eighth of the limit, which D3926 replaced by the room the
+limit leaves free as the checkpoint ends, so the log kept never takes
+more than it leaves for new data. A member further behind fetches the
+state, as one behind the window always did (D57). When the
 bound bites anew the database is told once, with what was kept, what was
 asked and the limit (`StorageBound::Retained`, the line
 `storage_retained`), so an operator sees why a member fetched state. The
@@ -43751,7 +43754,7 @@ version 1 peer sends it and one reading it gives an error rather than a
 wrong answer. A group's transfer stages through the staging file system,
 admitted and waiting as a replica's does (D3423), what a fetch left is
 removed as the group opens, and the bytes a journal retains are held to
-`RETAINED_SHARE` of the limit (D3421). The test opens a log node's
+the room the limit leaves free (D3421, D3926). The test opens a log node's
 database from its directory, sees the journal counted, and has an
 append past the limit refused while smaller ones go on
 (`server/src/cluster/tests/storage.rs`).
@@ -43810,9 +43813,9 @@ take the memory budget, so the spill stays. Reserving its room on every
 member was weighed. The group's room (D1483) would then keep, beside
 the reserve, room for what a recovery may spill, so the primary would
 refuse changes while a member could not open again. That room is bounded
-by the log since the last checkpoint, which D3420 keeps within a quarter
-of the limit, but keeping a quarter more free on every member would
-refuse a quarter of every limit to the data for an event that a raised
+by the log since the last checkpoint, which D3420 and D3926 keep within
+the room the limit leaves free, but keeping as much more free on every
+member would refuse that room to the data for an event that a raised
 limit or a freed file ends. So the spill is admitted as before, against
 the member's own limit, and a refusal is a wait that the operator ends,
 told as it begins, not a halt. The test fills a group of three, sets
@@ -46543,6 +46546,100 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+#### D3926. A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room
+
+D3420 made a checkpoint due once the log since the last and the side
+files, counted thrice, took a quarter of the limit, and D3421 held
+retention to an eighth of it. Neither fraction was derived. Each split
+the limit between the data and the log by a choice, and the best split
+moves with how much of the limit the data takes. A database whose data
+was small checkpointed four times as often as its room needed, and one
+whose data nearly filled the limit, with less than a quarter given back
+since the last checkpoint and no room left, had its changes refused while
+no checkpoint came due to give the room back.
+
+The work on reclaiming room while writers go on was read first. An
+incremental collector must finish its cycle before the program it
+serves takes the free space left, and Baker (List processing in real
+time on a serial computer, CACM 21(4), 1978) paces it so that its work
+is done by the time the free space is gone, its work bounded by what it
+reclaims. Rosenblum and Ousterhout (The design and implementation of a
+log-structured file system, ACM TOCS 10(1), 1992) show the cost of
+reclaiming rising as the disk fills, as each pass then frees less, so a
+fixed share of the disk for the cleaner is wrong at both ends. The
+optimal checkpoint interval of Young (CACM 17(9), 1974) and Daly (FGCS
+22(3), 2006) weighs a checkpoint's cost against the work a failure
+loses. It was weighed and not taken, as under a limit the binding cost
+is room, not recovery time, which CHECKPOINT.AFTER_BYTES and
+AFTER_CHANGES already bound as the operator says.
+
+So a checkpoint is now due once what it gives back, the side files
+thrice and the log since the last, is some and at least the room the
+limit leaves free beside the files and the reserve
+(`Registry::checkpoint_owed`). The log grows in the room, so the rule
+has a checkpoint begin when half of the room free after the last is
+taken, and the writes that go on while it runs have as much room again
+as those that made it due. A checkpoint takes no longer than the
+writes before it took to fill their half, as it writes no more than
+those writes made dirty. A database with little data so checkpoints
+rarely, up to the operator's CHECKPOINT.AFTER_BYTES, and one whose data
+nearly fills the limit checkpoints as soon as it gives anything back, as
+only a checkpoint makes room there. That is the cost the log-structured
+work shows near a full disk, paid as checkpoints rather than as
+refusals. The reserve still holds what a checkpoint writes before it
+frees anything (D1482), so a checkpoint due always completes.
+
+Retention keeps the least of REPLICATION.RETAIN_BYTES and the room the
+limit leaves free as the checkpoint ends, measured while the log before
+it is still held (`Space::retained`). Once the log past what is kept is
+let go, at least as much room stays free as the log retained, so the
+log kept for members behind never takes more of the limit than it
+leaves for new data, and gives way first as the data grows. Together
+the two rules split the room the data leaves into the log retained, the
+log since the checkpoint and room left free, each bounded by the others,
+with no fraction of the limit chosen. Neither is a setting. The split
+follows the data, which is what the best value depended on, and the
+operator's bytes of CHECKPOINT.AFTER_BYTES and REPLICATION.RETAIN_BYTES
+stay the knobs, which the room only holds down. A share as a setting was
+weighed and not taken, as it would be a third knob over the same bytes
+whose best value still moved with the data. The unit tests make a
+checkpoint owed as what it gives back reaches the room free and not a
+byte before, none owed when nothing is given back though nothing is
+free, and retention held to the room left, none past the limit
+(`files/room/scratch/tests.rs`). The test of D3420 fills a database and
+sees a checkpoint taken within the limit, and that of D3421 sees
+retention held to a room of 20 bytes and told
+(`turborel-replication`'s `test/storage_bounds.rs`).
+
+#### D3927. `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key
+
+`turboreld tls init` made the authority's certificate and the server's
+hold ten years, a span chosen to spare a renewal with no source. The
+span is the site's policy, so `tls init` takes `--valid-years N`, a
+whole number from 1, and a value of 0, a negative one or none is
+refused, saying what it takes, before any file is made. A span that
+would end past 9999 is refused too, as a certificate's GeneralizedTime
+writes four digits of year (RFC 5280 §4.1.2.5.2).
+
+The default follows NIST SP 800-57 Part 1 Rev. 5, §5.3.6 and its
+Table 1, which suggest a cryptoperiod of one to two years for a private
+authentication key. The server's key is one, kept on its disk and used
+in every handshake. The authority's key signs once and is never written,
+so it bounds nothing, and the server's key sets the span. Two years, the
+longer end, is taken, as a database's own authority is renewed by hand,
+by removing its directory `tls` and running `tls init` again, and its
+file handed to clients again. The CA/Browser Forum's Baseline
+Requirements for publicly trusted server certificates, whose §1.2.2
+holds them to 200 days from 2026-03-15, falling to 47 by 2029, were
+weighed and not taken. They are for authorities that
+browsers trust and that renew by automation, not for an authority that
+a database's own clients trust by its file. A unit test sees the
+certificates' notAfter move with the years given, the default of two,
+the 28th kept for a day a month lacks, and the years past 9999 refused,
+and another the option parsed and its wrong values refused
+(`turboreld/src/certificates.rs`). The process test of `tls init` is
+refused years of 0 and makes no file (`turboreld`'s
+`test/subcommands.rs`).
 
 ## 2. Project layout
 

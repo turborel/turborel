@@ -461,7 +461,7 @@ server. A backup spills as it applies only what passes
 MEMORY.WORK_BYTES, the records of a transaction its group has not yet
 ended and the row changes it replays at once, or reads again from the
 log since its last checkpoint as it is opened again. The checkpoints
-keep that log within a quarter of the limit.
+keep that log within the room the limit leaves free.
 
 ## Commands on a replicated database
 
