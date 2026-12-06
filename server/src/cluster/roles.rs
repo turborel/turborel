@@ -21,7 +21,8 @@
 //! | PIN, UNPIN, GET, LIST, SIZE | compute, follower |
 //! | FOLLOW | follower |
 //! | FOLLOWERS | compute |
-//! | COPY | compute |
+//! | COPY, RESTORE | compute |
+//! | ORDERED | pages, of a range its compute node ordered restored |
 //! | a part's link of a writer's query | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
@@ -43,7 +44,11 @@
 //! silent (RULES.md D3743), so it asks as a compute node too, and its own
 //! certificate must name both roles as it starts. A compute node asks a
 //! page node with COPY to make one range a copy of another (RULES.md
-//! D3730), and the asker's certificate must bind both ranges.
+//! D3730), and the asker's certificate must bind both ranges. It asks one
+//! with RESTORE to restore its range in place, and the page node then
+//! claims the range by ORDERED, which the log node takes only by the order
+//! the compute node gave it (`roles/ordered.rs`, RULES.md D3750). That is
+//! the one claim of a range in use a page node's certificate is taken for.
 //!
 //! STATUS tells a range's claim, whose address is where its writer takes
 //! clients, and any node of the cluster asks it to send a client on to
@@ -177,6 +182,8 @@ pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
         Request::Follow { .. } => ("FOLLOW", &[Follower]),
         Request::Followers { .. } => ("FOLLOWERS", &[Compute]),
         Request::Copy { .. } => ("COPY", &[Compute]),
+        Request::Restore { .. } => ("RESTORE", &[Compute]),
+        Request::Ordered { .. } => ("ORDERED", &[Pages]),
     }
 }
 
@@ -201,7 +208,9 @@ fn of_any_range(request: &Request) -> bool {
         | Request::Size { .. }
         | Request::Follow { .. }
         | Request::Followers { .. }
-        | Request::Copy { .. } => false,
+        | Request::Copy { .. }
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => false,
     }
 }
 
@@ -224,7 +233,9 @@ pub fn asked_by_seed(request: &Request) -> bool {
         | Request::Size { .. }
         | Request::Follow { .. }
         | Request::Followers { .. }
-        | Request::Copy { .. } => false,
+        | Request::Copy { .. }
+        | Request::Restore { .. }
+        | Request::Ordered { .. } => false,
     }
 }
 
@@ -364,6 +375,7 @@ pub fn own_fits(db: &Database, role: CertifiedRole, ranges: &[u64]) -> Result<()
     own_binds(db, ranges)
 }
 
+pub mod ordered;
 pub mod seeds;
 
 #[cfg(test)]

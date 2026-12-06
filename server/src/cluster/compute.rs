@@ -36,6 +36,11 @@
 //! D3730), and any other is refused, as what the node writes is in memory
 //! (`PagesTarget::admits_copy`, RULES.md D3550). Its store keeps none of
 //! the range's history, which the page node shows (RULES.md D3736).
+//!
+//! ALTER RANGE on the node has the page node restore the range in place,
+//! and the node joins the range again from its restored checkpoint, as
+//! does a node whose claim a page node's restore took (`compute/restore.rs`,
+//! RULES.md D3750, D3753).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -59,7 +64,10 @@ use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
 use crate::replication::{Ask, Asking, RangeParts, client_tls};
 
+mod restore;
 mod shown;
+
+pub(super) use restore::restorer_of;
 
 /// \[DESIGN\] The ticks between a watch's asking whether the range was
 /// dropped while nothing failed, a view timeout (RULES.md D3923). So the
@@ -121,8 +129,14 @@ pub(super) struct Writer {
     /// The log nodes, by number, as CLUSTER.LOG_NODES names them.
     log_nodes: BTreeMap<ReplicaId, String>,
     /// Its store over the page nodes, once made, and the position the
-    /// checkpoint it pinned holds the log through.
-    pages: (OnceLock<Arc<PagesTarget>>, AtomicU64),
+    /// checkpoint it pinned holds the log through, each made again as it
+    /// joins its range again once restored (RULES.md D3753).
+    pages: (Mutex<Option<Arc<PagesTarget>>>, AtomicU64),
+    /// The bytes of its store's cache.
+    cache_bytes: usize,
+    /// \[EXTENSION\] Whether ALTER RANGE restores its range now, so its
+    /// watch leaves it be (RULES.md D3750).
+    restoring: AtomicBool,
     /// Where it stands, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it.
     phase: Mutex<Phase>,
     /// Its spreader over the range's followers, once given a runtime
@@ -142,6 +156,9 @@ enum Phase {
     /// Another writer claimed the range later, at this epoch, taking
     /// clients at this address, so the node stops.
     Fenced(u64, String),
+    /// \[EXTENSION\] Its page node restores its range in place (RULES.md
+    /// D3750).
+    Restoring,
 }
 
 /// An error of the compute node's.
@@ -195,6 +212,7 @@ impl ComputeNode {
     pub fn start_over(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>)) -> Result<ComputeNode> {
         let writer = Arc::new(Writer::open(db, config, (client, pages), &wall())?);
         show_cluster(db, &writer)?;
+        restorer_of(db, &writer)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let (watching, tick, watcher) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer));
         // Through the thread manager's builder, labeled and given its stack
@@ -220,6 +238,7 @@ impl ComputeNode {
     ) -> Result<ComputeNode> {
         let writer = Arc::new(Writer::open(db, config, nodes, clock)?);
         show_cluster(db, &writer)?;
+        restorer_of(db, &writer)?;
         Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None) })
     }
 
@@ -280,8 +299,7 @@ impl Writer {
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.log_wait, config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
-        // Made once, as the node opens.
-        let _first = writer.pages.0.set(Arc::clone(&target));
+        *writer.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&target));
         writer.pages.1.store(through, Ordering::Release);
         // Reserved of the node's budget, and moved as its database's
         // STORAGE.CACHE_BYTES changes, as any store's cache (RULES.md D3920).
@@ -308,7 +326,9 @@ impl Writer {
             claimed: AtomicU64::new(0),
             watched: AtomicU64::new(0),
             log_nodes: config.log_nodes.clone(),
-            pages: (OnceLock::new(), AtomicU64::new(0)),
+            pages: (Mutex::new(None), AtomicU64::new(0)),
+            cache_bytes: config.cache_bytes,
+            restoring: AtomicBool::new(false),
             phase: Mutex::new(Phase::Claiming),
             spread: OnceLock::new(),
         }
@@ -334,9 +354,9 @@ impl Writer {
         (clock, replayed): (&Arc<dyn Clock>, Lsn),
     ) -> Result<Arc<Writer>> {
         let writer = Arc::new(Writer::made(db, config, log, clock));
-        // Made once, as the node takes the range.
-        let _first = writer.pages.0.set(target);
+        *writer.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(target);
         writer.pages.1.store(through, Ordering::Release);
+        restorer_of(db, &writer)?;
         patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, &writer.address))?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
@@ -419,6 +439,11 @@ impl Writer {
     /// while it serves. Whether the node goes on: it stops once another
     /// writer holds the range.
     pub(super) fn watch_once(&self) -> bool {
+        // [EXTENSION] RULES.md D3750. ALTER RANGE joins the range again
+        // itself once its page node answered.
+        if self.restoring.load(Ordering::Acquire) {
+            return true;
+        }
         let failure = self.db.log_failure();
         if failure.is_none() && self.serving.load(Ordering::Acquire) {
             self.heard();
@@ -451,6 +476,19 @@ impl Writer {
             return true;
         }
         self.watched.store(0, Ordering::Release);
+        // [EXTENSION] RULES.md D3753. A node that wrote nothing since its
+        // range was restored elsewhere joins it again too.
+        if let Ok(status) = self.log.client().status()
+            && status.nonce != self.nonce
+            && status.epoch > self.log.epoch()
+            && status.leader.is_empty()
+        {
+            if let Err(e) = self.rejoin() {
+                self.entered(Phase::Waiting);
+                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+            }
+            return true;
+        }
         if !self.log.client().held_by_none() {
             return true;
         }
@@ -466,6 +504,12 @@ impl Writer {
             return Err(dropped(self.log.client().group()));
         }
         let claimed = self.claimed.fetch_max(self.log.epoch(), Ordering::AcqRel).max(self.log.epoch());
+        // [EXTENSION] RULES.md D3753. A later claim with no address is a
+        // page node's that restores the range, or restored it, so the node
+        // joins the range again from its checkpoint.
+        if status.nonce != self.nonce && status.epoch > claimed && status.leader.is_empty() {
+            return self.rejoin();
+        }
         // A claim of its own whose answer was lost is its own still, and a
         // log node behind the group may tell of none or an earlier one, so
         // only a later claim of another's is that writer's (RULES.md D3116).

@@ -71,7 +71,8 @@ outside any txn   a setting, a user, an owner, a user's leave to create
                   resume point, what an index trained
 ends and marks    commit, abort, a statement undone
 checkpoints       a checkpoint, an index entry gone stale
-targets, groups   a restore point, a replica group's new members
+targets, groups   a restore point, a replica group's new members, a
+                  cluster's range restored in place
 ```
 
 A row change names its table, the generation of the table's storage and
@@ -423,7 +424,9 @@ archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
 waits for. A log that holds its records in memory, as a replica's does,
 also asks one once the records since the last take a sixteenth of the
-memory budget, so the memory it holds is let go (D3306).
+memory budget, so the memory it holds is let go (D3306). The one
+that holds a range's records as it is restored in place lets none go,
+so they all reach the range's log (D3752).
 
 ## 8.9 Recovery, the one replay
 
@@ -599,6 +602,13 @@ settled. A copy then writes objects of its own space alone, so it never
 changes its parent and the parent's later changes never show through
 (D1540). The point is a log position, which a distributed read names
 too (D1545).
+
+A cluster's range is restored in place from a kept checkpoint and its
+records the same way, but its log is its group's and only grows. So the
+restore appends a mark naming the point, and the records after the
+point up to the mark are undone. A read of records for a copy or a
+restore that crosses a mark, and a point the mark undid, are refused
+(D3751, 14.12).
 
 ## See also
 

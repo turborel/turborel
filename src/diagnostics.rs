@@ -28,12 +28,14 @@
 use std::time::Duration;
 
 mod checkpoint;
+mod database;
 mod limits;
 mod replica;
 mod restored;
 mod storage;
 
 pub use checkpoint::{CheckpointTook, Overdue};
+pub use database::DatabaseChange;
 pub use limits::OpenFilesLimit;
 pub use replica::ReplicaChange;
 pub use restored::Restored;
@@ -265,6 +267,12 @@ pub enum Event {
     JournalDiscarded(String),
     /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
+    /// \[EXTENSION\] A page node emptied its seed settings, the seed done,
+    /// naming the ranges seeded under them (RULES.md D3980).
+    SeedSettingsEmptied(Vec<u64>),
+    /// \[EXTENSION\] A page node emptied its CLUSTER.DROP_RANGES, the drop
+    /// done, naming the ranges dropped (RULES.md D3981).
+    DropSettingsEmptied(Vec<u64>),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -441,29 +449,6 @@ pub enum Event {
     OpenFiles(OpenFilesLimit),
 }
 
-/// \[EXTENSION\] What became of a database a server serves beside its
-/// default (`Event::Database`, RULES.md D1551).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DatabaseChange {
-    /// It was opened, and its sessions are served.
-    Opened,
-    /// It was closed, its connections ended first.
-    Closed,
-    /// It could not be opened, or a failure of its own closed it. Why, as
-    /// its error says.
-    Failed(String),
-}
-
-impl DatabaseChange {
-    /// How much it matters, a failure an error.
-    fn level(&self) -> Level {
-        match self {
-            DatabaseChange::Opened | DatabaseChange::Closed => Level::Info,
-            DatabaseChange::Failed(_) => Level::Error,
-        }
-    }
-}
-
 impl Event {
     /// How much the event matters.
     pub fn level(&self) -> Level {
@@ -507,6 +492,8 @@ impl Event {
             | Event::HandedOver { .. }
             | Event::Registered { .. }
             | Event::Restored(_)
+            | Event::SeedSettingsEmptied(_)
+            | Event::DropSettingsEmptied(_)
             | Event::Listening { .. }
             | Event::Stopping { .. }
             | Event::TlsReloaded { .. }

@@ -497,13 +497,26 @@ space is refused but to the file system that marked it, which the
 restore works through. The mark goes once the database is recovered and
 closed, and the next restore removes a space a crash left marked.
 
+A cluster's range is restored in place in its own space (14.12). The
+space keeps two more objects then, the intent `-i`, a descriptor naming
+the kept checkpoint, the branch, the timeline and the compute node's
+order, and `-j`, the log's records from the checkpoint to the point,
+and the checkpoint is pinned at the directory's `-i` (D3752). The intent
+is put last and decides the restore. A journal acknowledging the
+space's commits is ended before it, as a close ends it, so no crash
+leaves a space only that journal opens. Putting the space back is one
+more manifest, numbered past the newest, naming the checkpoint's files
+and no journal, so it is the one commit point a sync is, a crash leaves
+the old manifest or the new one, and no claim replays a journal over the
+checkpoint (D3755).
+
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720, D2721, D3591, D3592 to D3596 and D3911,
-  and rules R-ERR-4 and R-SAFE-1, in RULES.md.
+  D1645, D2532, D2533, D2720, D2721, D3591, D3592 to D3596, D3752,
+  D3755 and D3911, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

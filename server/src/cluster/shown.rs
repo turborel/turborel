@@ -61,6 +61,9 @@ pub const FENCED: &str = "FENCED";
 /// \[EXTENSION\] A page node seeds its range from a backup and the
 /// archive before it opens it (RULES.md D3600, D3607).
 pub const SEEDING: &str = "SEEDING";
+/// \[EXTENSION\] A page node restores its range in place, or a compute
+/// node waits for its page node to (RULES.md D3750).
+pub const RESTORING: &str = "RESTORING";
 
 /// \[EXTENSION\] A node of the cluster, as a node knows it.
 pub struct NodeRow {

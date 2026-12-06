@@ -249,16 +249,48 @@ fn the_files_settled_are_a_line_of_json() {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D3609. A range a page node seeded
-/// is a line of JSON at the info level, the event `restored`, with the
-/// range, the backup, why it was chosen, the records replayed, the last
-/// and the timeline begun.
+/// Verifies: [EXTENSION] RULES.md D40, D3609, D3752. A range a page node
+/// seeded is a line of JSON at the info level, the event `restored`, with
+/// the range, the backup, why it was chosen, the records replayed, the last
+/// and the timeline begun. One restored in place has its branch too.
 #[test]
 fn a_range_restored_is_a_line_of_json() {
-    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3 };
+    let done =
+        Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3, branch: None };
     assert_eq!(
         line(at(0, 0), &Event::Restored(done)),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#
+    );
+    let in_place = Restored {
+        range: 2,
+        backup: String::new(),
+        chosen: "the checkpoint kept at position 30".into(),
+        records: 2,
+        last: 41,
+        timeline: 4,
+        branch: Some(41),
+    };
+    assert_eq!(
+        line(at(0, 0), &Event::Restored(in_place)),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"","chosen":"the checkpoint kept at position 30","records":2,"last":41,"timeline":4,"branch":41}"#
+    );
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D3980, D3981. A page node's seed
+/// settings emptied are a line of JSON at the info level, the event
+/// `seed_settings_emptied`, with the ranges seeded under them as numbers,
+/// none as an empty list. Its CLUSTER.DROP_RANGES emptied is the event
+/// `drop_settings_emptied`, with the ranges dropped.
+#[test]
+fn seed_settings_emptied_are_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::SeedSettingsEmptied(vec![1, 3])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"seed_settings_emptied","ranges":[1,3]}"#
+    );
+    assert!(line(at(0, 0), &Event::SeedSettingsEmptied(Vec::new())).ends_with(r#""ranges":[]}"#));
+    assert_eq!(
+        line(at(0, 0), &Event::DropSettingsEmptied(vec![2])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"drop_settings_emptied","ranges":[2]}"#
     );
 }
 

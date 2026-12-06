@@ -85,3 +85,14 @@ fn the_copy_examples_run_as_printed() {
     let mut ann = Client::of(&db, "ANN");
     assert!(ann.page("operator/12-stores.md") > 0, "it shows its examples' output");
 }
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3750. The examples of ALTER
+/// RANGE run as printed, by the database's owner, ANN, on a database of no
+/// cluster, which refuses the restore.
+#[test]
+fn the_range_restore_examples_run_as_printed() {
+    let scratch = Scratch::new("manual-range-restore");
+    let db = kept(&scratch);
+    let mut ann = Client::of(&db, "ANN");
+    assert!(ann.page("sql/statements/alter-range.md") > 0, "it shows its examples' output");
+}
