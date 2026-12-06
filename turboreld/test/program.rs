@@ -27,6 +27,7 @@ pub(crate) fn config(line: &[String]) -> Config {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::DiscardJournal(..)
         | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {

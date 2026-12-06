@@ -23,7 +23,7 @@ The column *Takes effect* says when a change takes effect.
 - From the next transaction.
 - From the next connection the server takes.
 - At the next start, as the server next starts listening, or, for
-  STORAGE.STORE, as the database is next opened.
+  STORAGE.STORE and STORAGE.JOURNAL, as the database is next opened.
 - Only when the database is made.
 
 A setting taken at the next start shows the value it started with in the
@@ -191,6 +191,9 @@ SERVER.LOGIN_EVENTS, which logins the node tells of
 | STORAGE.CHECKSUM_KEY | (empty) | TEXT OF AT MOST 64 CHARACTERS | at once |  |
 | STORAGE.ENCODINGS | (empty) | ENCODINGS, BY COMMAS | at once |  |
 | STORAGE.FENCE_CHECK_MS | 1000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
+| STORAGE.JOURNAL | (empty) | TEXT OF AT MOST 4096 CHARACTERS | at the next start |  |
+| STORAGE.JOURNAL_BYTES | 67108864 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
+| STORAGE.JOURNAL_FLUSH_MS | 1000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | STORAGE.MAX_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | STORAGE.PAGE_BYTES | 8192 | INTEGER FROM 4096 TO 65536 | when the database is made |  |
 | STORAGE.POOL_BYTES | 134217728 | INTEGER FROM 65536 TO 9223372036854775807 | at once |  |
@@ -310,6 +313,9 @@ Each is described in a sentence.
 - STORAGE.CHECKSUM_KEY. The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.
 - STORAGE.ENCODINGS. The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.
 - STORAGE.FENCE_CHECK_MS. The milliseconds between two looks of a database on STORAGE.STORE at its space's newest manifest, by which an opener that commits nothing learns that a newer opener claimed the space, and from then on refuses every statement with SQLSTATE TBS01. A change holds from the next look.
+- STORAGE.JOURNAL. The local directory of the journals that acknowledge a commit of a database on STORAGE.STORE once it is synced there, before the store holds it, best a durable volume of its own; the store is brought up to them each STORAGE.JOURNAL_FLUSH_MS or STORAGE.JOURNAL_BYTES, and an opener without the journal is refused with SQLSTATE TBS02. Empty, the default, acknowledges a commit once the store holds it.
+- STORAGE.JOURNAL_BYTES. The bytes a database's journal holds past what STORAGE.STORE holds, at which a flush is asked for before STORAGE.JOURNAL_FLUSH_MS ends. A change holds from the next flush.
+- STORAGE.JOURNAL_FLUSH_MS. The milliseconds between two flushes of a database's journal to STORAGE.STORE, each putting what was written since and one manifest, none if nothing was. A change holds from the next flush.
 - STORAGE.MAX_BYTES. The most bytes the database's files may hold on disk, every file in its directory, past which a change or a write growing a spill or staged file is refused with SQLSTATE 53100. Its checkpoints' room is kept within it, and one comes due once the log and side files take a quarter. Each member of a group of replicas tells the others its room, and the primary refuses a change any member lacks room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.
 - STORAGE.PAGE_BYTES. The bytes of a page of the data file, a power of two.
 - STORAGE.POOL_BYTES. The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES, or of a database kept in memory the pool its engine and index methods share, made with its first table; a change grows or shrinks the pool at once.
