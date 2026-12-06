@@ -14,6 +14,7 @@
 //! are read without its privileges, as the statement is the owner's or a
 //! backup's (D4162), and written as they are fetched.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::{Acting, Cx, Load, Phase, ident, qualified, row_of, switched};
@@ -146,7 +147,11 @@ pub(super) fn value_literal(v: &Value, t: &DataType) -> Result<String> {
         let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
         return Ok(match lob.kind() {
             LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
-            LobKind::Binary => format!("X'{}'", octets.iter().map(|b| format!("{b:02X}")).collect::<String>()),
+            LobKind::Binary => octets.iter().fold("X'".to_owned(), |mut out, b| {
+                // Writing to a `String` cannot fail.
+                let _ = write!(out, "{b:02X}");
+                out
+            }) + "'",
         });
     }
     let literal = v.to_literal();
