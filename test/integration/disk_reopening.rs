@@ -21,11 +21,7 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::value::Value;
 
 use crate::common::rows;
-use full::FullDisk;
-
-/// A disk that fills and is freed, written once in `support/` (RULES.md R-TEST-10).
-#[path = "../../support/src/full.rs"]
-mod full;
+use crate::disk_filled::full::FullDisk;
 
 /// Where the database is kept on its disk.
 const DIR: &str = "/db";
@@ -222,7 +218,7 @@ fn a_session_of_the_service_ended_takes_no_state_of_the_next() {
         let reopened = thread::spawn(move || opener.reopen_if_stopped()).join().unwrap();
         assert!(reopened.unwrap(), "opened again once the disk has room");
     }));
-    let refused = s.run("INSERT INTO T VALUES (7)").err().expect("refused");
+    let refused = s.run("INSERT INTO T VALUES (7)").expect_err("refused");
     assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{refused}");
     assert_eq!(keys(&db), ["1"]);
     insert(&db, 8).unwrap();
