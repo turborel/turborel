@@ -4,7 +4,7 @@
 use turborel::diagnostics::ReplicaChange;
 use turborel::error::SqlState;
 
-use super::{numbered, numbered_why, Json};
+use super::{Json, numbered, numbered_why};
 
 /// A replica's event (RULES.md D57), what changed, written to `json`.
 pub(super) fn replica(json: &mut Json, change: &ReplicaChange) {
