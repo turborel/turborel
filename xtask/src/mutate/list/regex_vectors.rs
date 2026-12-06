@@ -475,7 +475,7 @@ pub const REGEX_VECTORS: [Mutation; 45] = [
         package: Package::Core,
         breaks: "a loop is matched as one step before a literal it does not stop at, so its shorter ways are lost (D1444)",
         file: "src/regex/onepass.rs",
-        original: "Some(Step::Octets(octets)) => octets.first().is_some_and(|first| stops.contains(first)),",
+        original: "Some(Step::Octets(literal)) => literal.octets.first().is_some_and(|first| stops.contains(first)),",
         replacement: "Some(Step::Octets(_)) => true,",
         integration: &[],
         unit: &[STEPPED],

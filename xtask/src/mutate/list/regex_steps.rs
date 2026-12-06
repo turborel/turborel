@@ -72,10 +72,10 @@ pub const REGEX_STEPS: [Mutation; 15] = [
     Mutation {
         name: "regex-rest-scan-passes-words-past-ascii",
         package: Package::Core,
-        breaks: "the scan for where a loop stops passes a word whose octets are past ASCII, a newline past ASCII missed (D4031)",
+        breaks: "the scan for where a loop stops passes a word whose octets are past ASCII, of a set of many leads, a character past ASCII missed (D4031, D4032)",
         file: "src/regex/compile/rest.rs",
-        original: "let beyond = if self.leads == 0 { 0 } else { word & HIGHS };",
-        replacement: "let beyond = 0;",
+        original: "            None => word & HIGHS,",
+        replacement: "            None => 0,",
         integration: &[],
         unit: &[WORD_MARKED],
     },
