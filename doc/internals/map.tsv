@@ -940,7 +940,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
 12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
-12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
+12-replication	tree	src/db/standby	4a38c1ac2375172a	a database kept by no group is opened again in place by the replica code, and each service ends its own files as it ends, which the log chapter tells; a replica opens again as before
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	b7e95556ba85654c	
