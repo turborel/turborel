@@ -12,7 +12,7 @@
 
 mod transfer;
 
-use turborel::bytes::Put;
+use turborel::bytes::{Put, Reader};
 use turborel::plugin::payload::replication::consensus::{self as c, Input, Output};
 use turborel::plugin::payload::replication::{self as p, Held, Member};
 
@@ -229,23 +229,35 @@ impl<J: Journal> HostObject for Journaling<J> {
                 p::put_held(&mut out, &j.open()?);
                 return Ok(out);
             }
-            p::JOURNAL_PERSIST => {
-                let (at, record) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
-                j.persist(at, &record)?;
-            }
-            p::JOURNAL_TRUNCATE => j.truncate(read(r, u64_of)?)?,
-            p::JOURNAL_RETAIN => j.retain(read(r, u64_of)?)?,
-            p::JOURNAL_MARK => {
-                let (at, (epoch, members)) = read(r, |r| Ok((r.u64()?, p::mark(r)?)))?;
-                j.mark(at, epoch, &members)?;
-            }
-            p::JOURNAL_STATE => j.persist_state(&read(r, |r| Ok(r.bytes()?.to_vec()))?)?,
             p::JOURNAL_SYNC => return Ok(positions(&j.sync()?)),
             p::JOURNAL_FLUSH => return Ok(positions(&j.flush()?)),
-            p::JOURNAL_DELIVERED => j.delivered(read(r, u64_of)?)?,
-            _ => return Err(unknown("journal", op)),
+            _ => written(j, op, r)?,
         }
         Ok(Vec::new())
+    }
+}
+
+/// A journal's write, operation `op` of what `r` reads, answered by
+/// nothing.
+///
+/// # Errors
+///
+/// The journal's, or an operation no journal has.
+fn written(j: &mut impl Journal, op: u8, r: &mut Reader<'_>) -> Answer<()> {
+    match op {
+        p::JOURNAL_PERSIST => {
+            let (at, record) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
+            j.persist(at, &record)
+        }
+        p::JOURNAL_TRUNCATE => j.truncate(read(r, u64_of)?),
+        p::JOURNAL_RETAIN => j.retain(read(r, u64_of)?),
+        p::JOURNAL_MARK => {
+            let (at, (epoch, members)) = read(r, |r| Ok((r.u64()?, p::mark(r)?)))?;
+            j.mark(at, epoch, &members)
+        }
+        p::JOURNAL_STATE => j.persist_state(&read(r, |r| Ok(r.bytes()?.to_vec()))?),
+        p::JOURNAL_DELIVERED => j.delivered(read(r, u64_of)?),
+        _ => Err(unknown("journal", op)),
     }
 }
 

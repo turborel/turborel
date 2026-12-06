@@ -25,13 +25,23 @@
 use super::{Status, Vr};
 use crate::{Lsn, Output};
 
+/// Where a replica stands in its rejoining.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Made new, it never rejoins.
+    #[default]
+    New,
+    /// Made again, it is yet to tell `Rejoining` as it first opens.
+    Opening,
+    /// Made again and opened, it tells each view it rejoins in.
+    Opened,
+}
+
 /// What a replica made again keeps of its rejoining.
 #[derive(Debug, Default)]
 pub(super) struct Rejoin {
-    /// Whether it was made again, so it rejoins.
-    made_again: bool,
-    /// Whether it is yet to tell `Rejoining`, as it first opens.
-    opening: bool,
+    /// Where it stands.
+    phase: Phase,
     /// Whether it was normal after its last step.
     normal: bool,
     /// Whether it heard its view's primary, normal, since it last told.
@@ -43,7 +53,7 @@ pub(super) struct Rejoin {
 impl Rejoin {
     /// Of a replica made again from its journal.
     pub(super) fn made_again() -> Rejoin {
-        Rejoin { made_again: true, opening: true, ..Rejoin::default() }
+        Rejoin { phase: Phase::Opening, ..Rejoin::default() }
     }
 
     /// Its view's primary heard, `normal` whether it is normal in it.
@@ -57,7 +67,8 @@ impl Vr {
     /// then is what it was made again in, so a backup normal in its view
     /// has not entered it.
     pub(super) fn rejoining(&mut self, out: &mut Vec<Output>) {
-        if std::mem::take(&mut self.rejoin.opening) {
+        if self.rejoin.phase == Phase::Opening {
+            self.rejoin.phase = Phase::Opened;
             self.rejoin.normal = self.status == Status::Normal;
             out.push(Output::Rejoining);
         }
@@ -69,7 +80,7 @@ impl Vr {
     pub(super) fn tell_rejoined(&mut self, out: &mut Vec<Output>) {
         let (normal, view, op) = (self.status == Status::Normal, self.view, self.op());
         let rejoin = &mut self.rejoin;
-        if !rejoin.made_again || rejoin.opening {
+        if rejoin.phase != Phase::Opened {
             return;
         }
         let entered = normal && !rejoin.normal;
