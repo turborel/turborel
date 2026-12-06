@@ -44569,7 +44569,8 @@ assertion keeping totals of a table, so that it holds the table's lock
 exclusive until it commits, and four connections insert into the table.
 All four wait on the table's lock at once, and the holder's COMMIT ends.
 Each insert then finds the table's definitions changed since it began
-and is refused, to be run again (D27), and run again it commits. A
+and is refused, to be run again (D27), and run again it commits, after
+as many tries as others' commits of the assertion's totals refuse it. A
 mutation that keeps the permit through a table lock's wait fails it. The unit test of the thread's telling
 shows a wait told in two parts tells as one told around it does, and a
 wait within another tells nothing more (`threads/waits.rs`). A mutation
