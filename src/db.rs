@@ -307,9 +307,8 @@ struct SessionState {
     origin: Option<Arc<crate::txn::Origin>>,
 }
 
-/// \[DESIGN\] An application program bound to a `<module>`. It holds an
-/// authorization identifier, the module's cursors, and the current
-/// transaction.
+/// \[DESIGN\] An application program bound to a `<module>`. It holds its
+/// authorization identifier, cursors and current transaction.
 pub struct Session {
     db: Database,
     /// The service of its database it began in (`database/service.rs`).
