@@ -1,7 +1,7 @@
 //! Unit tests of what a database grows on its own held within
 //! STORAGE.MAX_BYTES (RULES.md R-TEST-1). They cover the checkpoint owed
-//! as the log and the side files take their share of the limit, retention
-//! held to its share, the writes of spill files and staged files admitted
+//! as what it gives back reaches the room left free, retention held to
+//! that room, the writes of spill files and staged files admitted
 //! against the room, and the count of a file written through the staging
 //! file system.
 
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use super::super::super::{FileManager, Registry};
-use super::super::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging};
+use super::super::{Space, Staging};
 use crate::diagnostics::{Diagnostics, Event, StorageBound};
 use crate::disk::io::{FileSystem, OpenMode};
 use crate::disk::memory::MemoryFileSystem;
@@ -51,37 +51,50 @@ fn full(e: &crate::error::SqlError) -> bool {
     (e.code, e.state) == (Code::Resources, Some(SqlState::DISK_FULL))
 }
 
-/// Verifies: [DESIGN] RULES.md D3420, a checkpoint owed under
+/// Verifies: [DESIGN] RULES.md D3420, D3926, a checkpoint owed under
 /// STORAGE.MAX_BYTES. It is owed once the side files, thrice, and the log
-/// since the last checkpoint reach `CHECKPOINT_SHARE` of the limit, and
-/// not a byte before. MC/DC of the test of a limit: no limit owes none
-/// however much was logged, and a limit owes by the share.
+/// since the last checkpoint are as much as the room the limit leaves
+/// free beside the files and the reserve, and not a byte before. Under a
+/// limit of 4,000 bytes a side file of 100 is counted once and reserved
+/// twice, so 300 are given back, and the log since the checkpoint makes
+/// it owed once it brings that to the room free. MC/DC of the test of what
+/// is given back: with nothing given back none is owed, though a spill
+/// file of 10 bytes leaves no room free under a limit of 5, and a byte
+/// logged then makes one owed; a byte short of the room free owes none.
+/// With no limit none is owed however much was logged.
 #[test]
-fn a_checkpoint_is_owed_once_the_log_and_side_files_take_their_share() {
+fn a_checkpoint_is_owed_once_what_it_gives_back_reaches_the_room_left() {
     let told = Arc::new(Told::default());
     let (registry, inner) = counting(&told);
     assert!(!registry.checkpoint_owed(u64::MAX), "no limit");
     let fs = FileManager::over(Arc::clone(&inner), Arc::clone(&registry));
+    let spill = fs.open(Path::new("/db/tmp/turborel-1-0-0.spill"), OpenMode::CreateNew).unwrap();
+    spill.write_all_at(&[1; 10], 0).unwrap();
+    registry.set_room(5, 0, 0);
+    assert!(!registry.checkpoint_owed(0), "nothing given back, though nothing is free");
+    assert!(registry.checkpoint_owed(1), "a byte given back, nothing free");
+    drop(spill);
     let shadow = fs.open(Path::new("/db/data.shadow0"), OpenMode::CreateNew).unwrap();
     shadow.write_all_at(&[1; 100], 0).unwrap();
-    let max = 4_000;
-    registry.set_room(max, 0, 0);
-    let share = max.checked_div(CHECKPOINT_SHARE).unwrap();
-    assert!(registry.checkpoint_owed(share - 300), "the side files count thrice");
-    assert!(!registry.checkpoint_owed(share - 301), "a byte short");
-    assert!(!Registry::default().checkpoint_owed(0), "a database of no directory");
+    registry.set_room(4_000, 0, 0);
+    let free = registry.space().unwrap().free();
+    assert!(free > 300 && free < 4_000, "the side file counted and reserved");
+    assert!(registry.checkpoint_owed(free - 300), "the side files count thrice");
+    assert!(!registry.checkpoint_owed(free - 301), "a byte short");
+    assert!(!Registry::default().checkpoint_owed(u64::MAX), "a database of no directory");
     drop((shadow, fs));
 }
 
-/// Verifies: [DESIGN] RULES.md D3421, retention held to its share of the
-/// limit. Under a limit it keeps the least of what REPLICATION.RETAIN_BYTES
-/// asks and `RETAINED_SHARE` of the limit, and with none all it asks.
+/// Verifies: [DESIGN] RULES.md D3421, D3926, retention held to the room
+/// left. Under a limit it keeps the least of what REPLICATION.RETAIN_BYTES
+/// asks and the room the files and the reserve leave free, none once they
+/// are past the limit, and with no limit all it asks.
 #[test]
-fn retention_keeps_no_more_than_its_share_of_the_limit() {
-    let max = 8_000;
-    let space = Space { used: 10, reserve: 10, max };
-    assert_eq!(space.retained(u64::MAX), max.checked_div(RETAINED_SHARE).unwrap(), "held to the share");
-    assert_eq!(space.retained(5), 5, "less than the share, as asked");
+fn retention_keeps_no_more_than_the_room_left_free() {
+    let space = Space { used: 5_000, reserve: 1_000, max: 8_000 };
+    assert_eq!(space.retained(u64::MAX), 2_000, "held to the room left");
+    assert_eq!(space.retained(5), 5, "less than the room, as asked");
+    assert_eq!(Space { used: 9_000, ..space }.retained(u64::MAX), 0, "past the limit");
     assert_eq!(Space { max: 0, ..space }.retained(u64::MAX), u64::MAX, "no limit");
 }
 

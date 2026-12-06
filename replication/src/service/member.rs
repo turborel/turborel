@@ -74,8 +74,12 @@ pub struct LogMember {
 }
 
 /// \[DESIGN\] The longest a member holds a sync unless told otherwise,
-/// for a member made without a node's tick, as a test's or a simulator's.
-/// A log node tells its own, below its writers' wait.
+/// for a member made without a node's tick, as a test's or a simulator's
+/// (RULES.md D3923). A log node tells its own, half its writers' wait
+/// (CLUSTER.LOG_WAIT_MS). Ten seconds is that wait's default, ten view
+/// timeouts at the default tick, the most a writer waits by default, so no
+/// sync is held past what any writer would wait, and the writers of a test
+/// or a simulator, each waiting as it chooses, are answered within it.
 const SYNC_WAIT: Duration = Duration::from_secs(10);
 
 /// A watch telling the server's, and noting the primary of each view.
@@ -327,7 +331,7 @@ impl LogMember {
     /// Answers once `through`, appended in `view`, is committed, at once
     /// if `wait` says not to wait. Only the primary of that view answers:
     /// of another, the record at `through` may be another's, so its writer
-    /// holds its commit in doubt (RULES.md D3102).
+    /// settles it from the log (RULES.md D3102).
     fn sync(&self, (through, view): (Lsn, u64), wait: bool) -> Result<Answer> {
         let serving = self.driver.serving().ok_or_else(not_serving)?;
         if serving != view {
@@ -368,11 +372,16 @@ impl LogMember {
     }
 }
 
+/// \[EXTENSION\] The words that end a member's refusal of a sync of a
+/// record appended in a view that ended, by which its writer knows to
+/// settle the record from the log (RULES.md D3102).
+pub const VIEW_ENDED: &str = "which ended, so it is in doubt";
+
 /// The error of a sync of a record a primary of an earlier view appended.
 fn in_doubt(through: Lsn, view: u64) -> SqlError {
     SqlError::new(
         turborel::error::Code::Connection,
-        format!("[EXTENSION] RULES.md D3102: the record at {} was appended in view {view}, which ended, so it is in doubt", through.0),
+        format!("[EXTENSION] RULES.md D3102: the record at {} was appended in view {view}, {VIEW_ENDED}", through.0),
     )
 }
 

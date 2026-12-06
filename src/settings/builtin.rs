@@ -232,8 +232,8 @@ pub(super) fn builtin() -> Vec<Definition> {
 }
 
 /// The settings of the features built after the others, each at its key's place, in the order of their keys, from the vector
-/// settings to the limits', the store's, the spreading of parts', the operator's hold and the memory limit's. Each feature's own
-/// module declares them, and a new feature's go at the end.
+/// settings to the limits', the store's, the spreading of parts', the operator's hold, the memory limit's and the checkpoints'
+/// period. Each feature's own module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -254,6 +254,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain(super::limits::later())
         .chain([super::storage::fence_check()])
         .chain(super::storage::journal())
+        .chain([super::checkpoint::after_ms()])
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the
@@ -583,12 +584,12 @@ fn durability() -> [Definition; 3] {
         defined(
             ("CHECKPOINT.AFTER_CHANGES", at_least(1), count(CHECKPOINT_AFTER)),
             DATABASE,
-            "The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.",
+            "The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files are as much as the room the limit still leaves free.",
         ),
         defined(
             ("CHECKPOINT.AFTER_BYTES", at_least(1), count(CHECKPOINT_BYTES)),
             DATABASE,
-            "The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.",
+            "The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files are as much as the room the limit still leaves free.",
         ),
         defined(
             ("CATALOG.COMPACT_AFTER_IMAGES", Kind::Integer { min: 1, max: 1_000_000 }, count(COMPACT_AFTER)),

@@ -16,8 +16,8 @@ use super::super::compute::ComputeNode;
 use super::super::logs::LogNode;
 use super::super::pages::copy_cut::{self, Step};
 use super::super::pages::{PageNode, range_path};
-use super::nodes::{LogNodes, TICK, compute, page_node_of};
-use super::{addresses, eventually, listening_at, log_node, node_ports};
+use super::nodes::{LogNodes, TICK, compute, log_service, page_node_of};
+use super::{addresses, eventually, listening_at, node_ports};
 use crate::settings::cluster::RANGE_KEEP_SECONDS;
 
 /// Three log nodes and a page node keeping `ranges`, its store in its
@@ -39,7 +39,7 @@ impl Cluster {
         let runtime = crate::runtime::runtime(Some(2)).unwrap();
         let ports = node_ports(4);
         let log_nodes = addresses(&ports[..3]);
-        let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+        let logs = log_service(&scratch, &runtime, &log_nodes);
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (ranges, None));
         for range in ranges {

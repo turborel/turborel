@@ -28,8 +28,11 @@ pub(crate) const MAX_REPRESENTATION: u64 = 16 * 1024 * 1024;
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const COORDINATE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
 const TYPE_NAME_LENGTH: u32 = 32;
-/// The most octets of a large object a constructor reads (RULES.md D85).
-pub(crate) const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
+/// The most octets of a large object a constructor reads (RULES.md D85,
+/// D3939). A constructor takes `TEXT` or `BINARY`, whose length is
+/// `MAX_REPRESENTATION`, so a longer value is none of its arguments, and
+/// the bound is that length and no tuning value.
+pub(crate) const MAX_LOB_INPUT: u64 = MAX_REPRESENTATION;
 const TWO_ARGS: usize = 2;
 const THREE_ARGS: usize = 3;
 const FOUR_ARGS: usize = 4;

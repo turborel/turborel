@@ -70,12 +70,14 @@ use turborel_replication::{
 
 pub use self::grouped::{GROUPING, Keep, adopt, adopt_named, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
-pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
+pub use self::net::{
+    Ask, Asking, Hub, LINK_RATE, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, link_bytes_at, members_of, own_certificate,
+};
 pub use self::ranged::RangeParts;
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
-use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
+use crate::settings::{self, LINK_BYTES, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
 pub use turborel_replication::JOURNAL;
 
 /// An error of the node's own (SQLCODE -910).
@@ -112,6 +114,8 @@ pub struct Replication {
     /// what takes up the requests staged in its directory (RULES.md D2910,
     /// D2914).
     asks: Vec<tokio::task::JoinHandle<()>>,
+    /// The time between its consensus's ticks (REPLICATION.TICK_MS).
+    tick: Duration,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -343,6 +347,17 @@ fn seed(db: &Database, dir: &Path, (new_group, plugin_journal): (bool, bool)) ->
     Ok(())
 }
 
+/// \[EXTENSION\] The bytes each link of `db`'s node holds
+/// (REPLICATION.LINK_BYTES), or, if it is 0, what a link at `LINK_RATE`
+/// carries between two heartbeats at its REPLICATION.TICK_MS (RULES.md
+/// D3921).
+pub fn link_bytes(db: &Database) -> usize {
+    match settings::count(db, LINK_BYTES) {
+        0 => link_bytes_at(Duration::from_millis(u64::try_from(settings::count(db, TICK_MS)).unwrap_or(u64::MAX))),
+        bytes => bytes,
+    }
+}
+
 /// Its transport, and its state transfer.
 type Parts = (Arc<dyn turborel_replication::Transport>, Arc<dyn StateTransfer>);
 
@@ -396,7 +411,7 @@ impl Prepared {
         // database's budget (RULES.md D3305, D3308).
         let budget = db.memory_budget()?;
         driver.count_in(&budget)?;
-        inbox.count_in(budget)?;
+        inbox.count_in(&budget)?;
         // An owner recovery staged notes the owner's verifier the member
         // held as it stopped, before it catches up (RULES.md D3560).
         owner::note(db, (&db.file_system()?, &self.dir.0))?;
@@ -420,8 +435,8 @@ impl Prepared {
         let (dir, entered) = self.dir;
         let linked = (Arc::clone(&self.transport), Arc::clone(&self.links), Arc::clone(&driver));
         asks.extend(owner::ask(runtime, (db.clone(), dir.clone()), linked, (self.tick, timing.lost()))?);
-        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir), &driver, entered)));
-        Ok(Replication { driver, transport: self.transport, asks })
+        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir), (&driver, self.tick), entered)));
+        Ok(Replication { driver, transport: self.transport, asks, tick: self.tick })
     }
 }
 
@@ -429,6 +444,12 @@ impl Replication {
     /// \[EXTENSION\] Its driver.
     pub fn driver(&self) -> &Arc<Driver> {
         &self.driver
+    }
+
+    /// \[EXTENSION\] The time between its consensus's ticks, at which its
+    /// driver turns (REPLICATION.TICK_MS).
+    pub fn tick(&self) -> Duration {
+        self.tick
     }
 
     /// \[EXTENSION\] Its transport.
@@ -464,14 +485,21 @@ impl Replication {
 /// it entered one (RULES.md D2914, D2915). Its state of the new epoch was
 /// written before it served, as a view change writes it, so a crash after
 /// leaves it a group of one.
-fn taken_out(runtime: &Handle, (db, dir): (Database, PathBuf), driver: &Arc<Driver>, entered: Entered) -> tokio::task::JoinHandle<()> {
+/// It looks once a `tick`, as its driver begins to serve only at a turn,
+/// and a turn comes each tick (RULES.md D3923).
+fn taken_out(
+    runtime: &Handle,
+    (db, dir): (Database, PathBuf),
+    (driver, tick): (&Arc<Driver>, Duration),
+    entered: Entered,
+) -> tokio::task::JoinHandle<()> {
     let driver = Arc::clone(driver);
     runtime.spawn(async move {
         while driver.serving().is_none() {
             if driver.failed().is_some() {
                 return;
             }
-            tokio::time::sleep(SERVING_POLL).await;
+            tokio::time::sleep(tick).await;
         }
         let removed = db.file_system().and_then(|fs| staged::remove(&fs, &dir, staged::ALONE_REQUEST));
         if let Err(e) = removed {
@@ -484,10 +512,6 @@ fn taken_out(runtime: &Handle, (db, dir): (Database, PathBuf), driver: &Arc<Driv
         }
     })
 }
-
-/// \[DESIGN\] How often a node taken out looks whether it serves. A view
-/// change takes many ticks, so a look each tenth of a second adds little.
-const SERVING_POLL: Duration = Duration::from_millis(100);
 
 /// `configuration` as REPLICATION.MEMBERS names it, `number=host:port`
 /// separated by commas.

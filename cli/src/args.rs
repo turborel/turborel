@@ -288,12 +288,12 @@ pub fn parse(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Co
         return Ok(crate::extension::parse(after, env)?.map_or(Command::ExtensionHelp, |inv| Command::Extension(Box::new(inv))));
     }
     if first == RANGE {
-        let (schema, after) = crate::range::schema(after)?;
+        let (own, after) = crate::range::own(after)?;
         let (named, words) = named(&after, true)?;
         if named.asked.is_some() || words.is_empty() {
             return Ok(Command::RangeHelp);
         }
-        return Ok(Command::Range(Box::new(crate::range::Invocation::new(options(named, env)?, schema, &words)?)));
+        return Ok(Command::Range(Box::new(crate::range::Invocation::new(options(named, env)?, own, &words)?)));
     }
     if first == ADMIN {
         let (named, words) = named(after, true)?;
