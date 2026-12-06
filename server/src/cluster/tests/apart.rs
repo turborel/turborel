@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use turborel::backup::{BackupTarget, DirectoryTarget};
 use turborel::db::{Database, OpenOptions};
@@ -22,8 +21,8 @@ use turborel_test_support::database::rows;
 
 use super::super::pages::{PageNode, PagesConfig, range_path};
 use super::super::stores;
-use super::nodes::compute;
-use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
+use super::nodes::{TICK, compute, log_service};
+use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::settings::REPLICATION_TLS;
 use crate::settings::cluster::RANGE_STORES;
 
@@ -75,7 +74,7 @@ fn page_node(
         listen: listen.to_owned(),
         ranges: vec![1, 2],
         log_nodes: log_nodes.clone(),
-        tick: Duration::from_millis(20),
+        tick: TICK,
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         seed: None,
@@ -101,7 +100,7 @@ fn a_range_kept_apart_is_in_its_own_store_alone() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (one_dir, two_dir) = (scratch.path("owner1"), scratch.path("owner2"));
     let default = format!("dir:{}", one_dir.display());
