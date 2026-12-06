@@ -118,7 +118,8 @@ impl RowTable {
     /// maintenance until they are frozen (`freeze_rows` waits, RULES.md
     /// D1460). A rewrite is due if enough frozen rows
     /// were given entries, or a group is stale against the options now
-    /// (`rewrite::stale`). Entries or pages are due to go if rows frozen
+    /// (`rewrite::stale`). A run of small groups is due to be merged
+    /// (`compact.rs`). Entries or pages are due to go if rows frozen
     /// have entries or values left.
     pub(in crate::engine::rows) fn freeze_wanted(&self) -> bool {
         let Ok(Some(columns)) = read(&self.frozen.columns).map(|c| *c) else { return false };
@@ -127,6 +128,7 @@ impl RowTable {
         self.rows_due(&columns, frozen)
             || super::rewrite::due(shadowed, columns.group_rows, &columns)
             || self.groups().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
+            || self.compaction_wanted(&columns)
             || !lock_builtin(&self.frozen.retiring).is_empty()
             || !lock_builtin(&self.frozen.freeing).is_empty()
     }
@@ -146,7 +148,8 @@ impl RowTable {
             delay => horizon.min(delayed(&mut lock_builtin(&self.frozen.commits), delay)),
         };
         let froze = self.freeze_rows(columns, cutoff)?;
-        Ok(self.rewrite_due(columns, cutoff)? || froze)
+        let rewrote = self.rewrite_due(columns, cutoff)?;
+        Ok(self.compact_due(&columns, cutoff)? || rewrote || froze)
     }
 
     /// Freezes rows committed at or before `cutoff` past the last group, if
@@ -210,7 +213,7 @@ impl RowTable {
     fn freeze(&self, entries: Vec<(RowId, Vec<u8>)>, columns: &Columns) -> Result<()> {
         let group = self.written(&entries, columns)?;
         let rows = entries.len();
-        self.publish((None, Some(group)), entries)?;
+        self.publish((&[], Some(group)), entries)?;
         // [EXTENSION] Counted once the group is published (RULES.md D2682).
         self.frozen.tallies.froze(rows);
         Ok(())
@@ -228,10 +231,11 @@ impl RowTable {
         Group::write(&self.group_pages()?, self.format.types(), (&ids, &rows), (&order, &bloom, &sketch))
     }
 
-    /// Puts `group`, if any, in the directory in the place of `old`, if
-    /// any, and stores the directory. The tree's `entries` of its rows are
-    /// to be taken out, and `old`'s pages freed once no reader holds it.
-    pub(super) fn publish(&self, (old, group): (Option<&Arc<Entry>>, Option<Group>), entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
+    /// Puts `group`, if any, in the directory in the place of the groups
+    /// `old`, and stores the directory. The tree's `entries` of its rows
+    /// are to be taken out, and the pages of `old` freed once no reader
+    /// holds them.
+    pub(super) fn publish(&self, (old, group): (&[Arc<Entry>], Option<Group>), entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
         let made = group.map(|g| self.made(g)).transpose()?;
         self.publish_entry((old, made), entries)
     }
@@ -245,13 +249,13 @@ impl RowTable {
     /// As `publish`, of the entry `made` of a group just written, if any,
     /// with its pages. It is put in the directory, then its shadow bits
     /// are marked.
-    pub(super) fn publish_entry(&self, (old, made): (Option<&Arc<Entry>>, Made), entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
+    pub(super) fn publish_entry(&self, (old, made): (&[Arc<Entry>], Made), entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
         let put = self.put((old, made))?;
         self.marked(put, entries)
     }
 
-    /// Puts `made`, if any, in the directory in the place of `old`, if
-    /// any, and stores the directory. A reader may take the group from then on,
+    /// Puts `made`, if any, in the directory in the place of the groups
+    /// `old`, and stores the directory. A reader may take the group from then on,
     /// before its shadow bits are marked. They are not settled yet, so it
     /// reads the tree over the group's range whole, and misses no entry
     /// the mark has yet to find (`shadow_bits.rs`, RULES.md D1100).
@@ -261,14 +265,14 @@ impl RowTable {
     /// only the swap of the two takes the directory's lock. So no reader,
     /// and no load encoding its next group, waits while the directory is
     /// written.
-    pub(super) fn put(&self, (old, made): (Option<&Arc<Entry>>, Made)) -> Result<Put> {
+    pub(super) fn put(&self, (old, made): (&[Arc<Entry>], Made)) -> Result<Put> {
         // Read first, if it is not yet, so the groups put go with the rest.
         self.groups()?;
-        let old_pages = old.map(|o| self.group_of(o, None).and_then(|g| g.pages())).transpose()?;
+        let old_pages = old.iter().map(|o| self.group_of(o, None).and_then(|g| g.pages())).collect::<Result<Vec<_>>>()?;
         let (made, made_pages) = made.unzip();
         let _one = lock_builtin(&self.frozen.publishing);
         let standing = self.frozen.current()?;
-        let mut groups: Vec<Arc<Entry>> = standing.groups.iter().filter(|e| old.is_none_or(|o| !Arc::ptr_eq(e, o))).cloned().collect();
+        let mut groups: Vec<Arc<Entry>> = standing.groups.iter().filter(|e| !old.iter().any(|o| Arc::ptr_eq(e, o))).cloned().collect();
         drop(standing);
         groups.extend(made.iter().cloned());
         groups.sort_by_key(|e| e.summary.first);
@@ -280,7 +284,7 @@ impl RowTable {
             }
             return Err(e);
         }
-        if let (Some(o), Some(pages)) = (old, old_pages) {
+        for (o, pages) in old.iter().zip(old_pages) {
             o.retire(pages);
         }
         let end = next.groups.last().map_or(0, |e| e.summary.last.saturating_add(1));

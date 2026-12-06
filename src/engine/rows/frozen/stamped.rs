@@ -69,6 +69,13 @@ pub(in crate::engine::rows) struct Loads {
     pub(super) streams: std::sync::Mutex<Vec<(TxId, Arc<super::extents::Segment>)>>,
 }
 
+impl Loads {
+    /// Whether a load straight to groups is under way.
+    pub(super) fn under_way(&self) -> bool {
+        self.loading.load(Ordering::Acquire) != 0
+    }
+}
+
 impl Entry {
     /// Its stamp, 0 if committed before every snapshot.
     pub(super) fn stamp(&self) -> u64 {
@@ -247,7 +254,7 @@ impl RowTable {
         let directory = self.groups()?;
         let Some(entry) = directory.holding(first).filter(|e| e.stamp() == OPEN | tx) else { return Ok(()) };
         let rows = usize::try_from(entry.summary.rows).unwrap_or(usize::MAX);
-        self.publish_entry((Some(entry), None), Vec::new())?;
+        self.publish_entry((std::slice::from_ref(entry), None), Vec::new())?;
         self.counted.live.fetch_sub(rows, Ordering::AcqRel);
         Ok(())
     }
@@ -297,7 +304,7 @@ impl RowTable {
             entry.retire(pages);
             return Err(e);
         }
-        self.publish_entry((None, Some((entry, pages))), Vec::new())?;
+        self.publish_entry((&[], Some((entry, pages))), Vec::new())?;
         self.counted.live.fetch_add(batch.len(), Ordering::AcqRel);
         Ok(Some(Loaded { ids, extent, held }))
     }
@@ -367,7 +374,7 @@ impl Loading for RowTable {
             }
             entry.made.store(0, Ordering::Release);
             let pages = self.group_of(&entry, None)?.pages()?;
-            self.publish_entry((None, Some((entry, pages))), Vec::new())?;
+            self.publish_entry((&[], Some((entry, pages))), Vec::new())?;
         }
         // Stored without them before their pages are freed.
         {

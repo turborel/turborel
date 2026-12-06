@@ -30,6 +30,7 @@
 //! ```
 
 mod batches;
+mod compact;
 mod counts;
 pub(super) mod extents;
 mod fetched;

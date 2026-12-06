@@ -106,7 +106,12 @@ impl RowTable {
 
     /// The tree's entries in `group`'s range of row ids.
     fn entries_in(&self, group: &Summary) -> Result<Vec<(RowId, Vec<u8>)>> {
-        let (low, high) = (key(group.first), key(group.last));
+        self.entries_between(group.first, group.last)
+    }
+
+    /// The tree's entries of row ids from `first` to `last`, both included.
+    pub(super) fn entries_between(&self, first: RowId, last: RowId) -> Result<Vec<(RowId, Vec<u8>)>> {
+        let (low, high) = (key(first), key(last));
         let mut found = Vec::new();
         for entry in self.tree.scan(Bound::Included(&low[..]), Bound::Included(&high[..]), Direction::Forward) {
             let (k, bytes) = entry?;
@@ -143,6 +148,6 @@ impl RowTable {
         let (order, bloom, sketch) = (columns.order.places(), columns.bloom.places(), columns.sketch.places());
         let places = (order.as_slice(), bloom.as_slice(), sketch.as_slice());
         let group = if new_ids.is_empty() { None } else { Some(Group::write(&self.group_pages()?, types, (&new_ids, &new_rows), places)?) };
-        self.publish((Some(entry), group), folded)
+        self.publish((std::slice::from_ref(entry), group), folded)
     }
 }

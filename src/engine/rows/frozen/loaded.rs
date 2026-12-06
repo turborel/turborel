@@ -124,7 +124,7 @@ impl RowTable {
                 let summary = self.summary_at(&segment, (base, length), PageId(head.header))?;
                 let entry = self.entry_in(summary, Some((Arc::clone(&segment), base)));
                 entry.made.store(made, Ordering::Release);
-                self.publish_entry((None, Some((entry, Vec::new()))), Vec::new())?;
+                self.publish_entry((&[], Some((entry, Vec::new()))), Vec::new())?;
             }
             None => self.redo_on_pages(extent, (hash, PageId(head.header)), made)?,
         }
@@ -146,7 +146,7 @@ impl RowTable {
         let pages = written.pages()?;
         let entry = self.entry_of(written)?;
         entry.made.store(made, Ordering::Release);
-        self.publish_entry((None, Some((entry, pages))), Vec::new())
+        self.publish_entry((&[], Some((entry, pages))), Vec::new())
     }
 
     /// The ids and rows of the group of `extent`, checksummed with `hash`,

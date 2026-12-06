@@ -1533,6 +1533,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3852 | A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root |
 | D3853 | One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in |
+| D3854 | Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, each run encoded on a thread of its own |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45959,6 +45960,46 @@ group it added, so nothing they did is lost. Recovery stores the
 directory it settles under the same lock. A unit test checks that each
 write of a publish is made with the directory's lock free
 (`frozen/paged/tests.rs`).
+
+#### D3854. Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, each run encoded on a thread of its own
+
+A load writes a group of each batch it is sent (D533), so a client that
+sends batches smaller than COLUMNSTORE.GROUP_ROWS leaves a table in groups
+of the batch's size. Each group a scan reads costs its header, its zones
+and a share of a morsel, and the directory grows with the groups, so a
+table of many small groups reads slower than the same rows in full ones.
+
+The maintenance thread now merges each run of neighbouring groups, each
+committed before every snapshot and smaller than the full size, all of
+them together no larger, into one group (`frozen/compact.rs`). This is the
+merge of runs into fewer and larger ones that a log-structured merge tree
+makes (O'Neil, Cheng, Gawlick and O'Neil, "The Log-Structured
+Merge-Tree", Acta Informatica 33, 1996), toward the blocks of a fixed
+size, each compressed on its own, that a column store freezes its rows
+into (Lang, Mühlbauer, Funke, Boncz, Neumann and Kemper, "Data Blocks.
+Hybrid OLTP and OLAP on Compressed Storage using both Vectorization and
+Compilation", SIGMOD 2016). A run is merged once it is full, the group
+after it not fitting, or once it ends the directory and no load is under
+way, so a load's last groups are not merged again each time it adds one.
+
+A run is written again as one group is (D31). Every row keeps its id. Each
+entry of the tree over the run's range committed at or before the cutoff
+is folded in as its row's newest state, and every snapshot sees those
+commits, so each sees every row as before. Entries committed later stay
+in the tree and mark the new group's shadow bits. The groups of a run are
+independent, so the runs of one call are each encoded on a thread of
+their own, half the processors online at most, leaving the rest to the
+statements beside them, and then published one after another in row id
+order, each in the place of its run, under one publish each (D3853).
+
+Unit tests (`frozen/compact/tests.rs`) load eight batches of a quarter
+group and find them merged into two full groups that read back with
+their ids, keep the last run apart while a load is under way and merge it
+once none is, and check that a reader from before a deletion and an
+update committed after the horizon, and a writer with an update not
+committed, each read what they read before, while scans run beside the
+merge and after it, and that every row is read in its newest state once
+all commit.
 
 ## 2. Project layout
 

@@ -119,7 +119,7 @@ fn copied_then_frozen(by_scan: bool) -> bool {
     let columns = table.frozen.columns().unwrap();
     let frozen = table.eligible(None, 1, 2048).unwrap();
     let made = table.made(table.written(&frozen, &columns).unwrap()).unwrap();
-    let put = table.put((None, Some(made))).unwrap();
+    let put = table.put((&[], Some(made))).unwrap();
     let held = if by_scan { Some(table.groups().unwrap()) } else { table.pinned() };
     let record = copied(&table, ids[9]);
     table.marked(put, frozen).unwrap();

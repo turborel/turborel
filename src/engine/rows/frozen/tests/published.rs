@@ -63,7 +63,7 @@ fn a_group_read_before_its_bits_are_marked_misses_no_row() {
     table.commit(12, 12);
     table.gc(12, &mut |_, _, _| true).unwrap();
     let made = table.made(table.written(&entries, &columns).unwrap()).unwrap();
-    let put = table.put((None, Some(made))).unwrap();
+    let put = table.put((&[], Some(made))).unwrap();
     drop(freezing);
     let entry = Arc::clone(&table.groups().unwrap().groups[0]);
     assert!(late.iter().all(|&id| entry.summary.first < id && id < entry.summary.last), "within its range");

@@ -1,0 +1,172 @@
+//! Unit tests of runs of small groups merged into full ones (RULES.md
+//! D3854, R-TEST-1), over a load straight to groups of 2048 sent in
+//! batches of 512.
+
+use std::sync::Arc;
+
+use crate::disk::buffer::{BufferPool, Clock};
+use crate::disk::encoding::Pipeline;
+use crate::disk::memory::MemoryFileSystem;
+use crate::disk::pager::Pager;
+use crate::engine::rows::options::{Columns, LoadTo, Places};
+use crate::engine::rows::{RowTable, TableFiles, TableOptions};
+use crate::hash::crc::{CRC32_ISCSI, Crc};
+use crate::log::MemoryLog;
+use crate::storage::{Loading, Row, RowId, TableStorage};
+use crate::txn::{NO_TRANSACTION, TxId};
+use crate::value::{DataType, Decimal, Spelled, Value};
+
+const TYPES: [DataType; 2] = [DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }, DataType::varying(20)];
+/// Rows of a full group.
+const GROUP: usize = 2048;
+/// Rows of each batch a load is sent.
+const BATCH: usize = 512;
+
+fn row(n: i128) -> Row {
+    vec![Value::Exact(Decimal::new(n, 0)), Value::Char(format!("v{n}").into())]
+}
+
+/// A table of the column store in groups of `GROUP`, loading straight to
+/// groups.
+fn table() -> Arc<RowTable> {
+    let fs = MemoryFileSystem::new();
+    let pager = Arc::new(
+        Pager::create(&fs, std::path::Path::new("/rows"), Arc::new(Crc::new(CRC32_ISCSI).unwrap()), Pipeline::none(), 4096).unwrap(),
+    );
+    let pool = Arc::new(BufferPool::new(1024, Box::new(Clock::new(1024))).unwrap());
+    let file = pool.add_pager(pager);
+    let files = TableFiles::new(pool, file, Arc::new(MemoryLog::new()));
+    let options = TableOptions {
+        columns: Some(Columns {
+            group_rows: u32::try_from(GROUP).unwrap(),
+            freeze_rows: 0,
+            freeze_delay: 0,
+            rewrite_fraction: crate::engine::rows::options::DEFAULT_REWRITE_FRACTION,
+            compress: true,
+            order: Places::default(),
+            bloom: Places::default(),
+            pax: false,
+            imprints: true,
+            sketch: Places::default(),
+            load: LoadTo::Groups,
+        }),
+        ..TableOptions::default()
+    };
+    Arc::new(RowTable::create(&files, &TYPES, options).unwrap())
+}
+
+/// Transaction `tx`, begun at `at`, loads `batches` batches of `BATCH`
+/// rows from row `from` on, each its own group, and commits at `at` + 1,
+/// its load ended. Gives the rows' ids.
+fn loaded(table: &RowTable, tx: TxId, at: u64, (from, batches): (usize, usize)) -> Vec<RowId> {
+    table.begin(tx, at).unwrap();
+    assert_eq!(table.begin_load(tx, true).unwrap(), Some(GROUP));
+    let mut ids = Vec::new();
+    for b in 0..batches {
+        let first = from + b * BATCH;
+        let rows: Vec<Row> = (first..first + BATCH).map(|n| row(i128::try_from(n).unwrap())).collect();
+        ids.extend(table.insert_group(tx, &rows, false).unwrap().unwrap().ids);
+    }
+    table.validate(tx, at + 1).unwrap();
+    table.commit(tx, at + 1);
+    table.end_load(tx);
+    ids
+}
+
+/// Maintenance with every snapshot at or after `horizon`.
+fn ended(table: &RowTable, horizon: u64) {
+    table.gc(horizon, &mut |_, _, _| true).unwrap();
+    while table.maintain(horizon, true).unwrap() {}
+}
+
+/// The rows of each group, in row id order.
+fn sizes(table: &RowTable) -> Vec<u32> {
+    table.groups().unwrap().groups.iter().map(|e| e.summary.rows).collect()
+}
+
+/// Each row `tx` sees, with its id, by id.
+fn seen(table: &Arc<RowTable>, tx: TxId) -> Vec<(RowId, String)> {
+    let mut all: Vec<(RowId, String)> =
+        Arc::clone(table).scan(tx, &[0, 1]).map(|r| r.unwrap()).map(|(id, r)| (id, format!("{r:?}"))).collect();
+    all.sort();
+    all
+}
+
+/// Verifies: [DESIGN] (RULES.md D3854) a load sent in batches of a
+/// quarter of a group leaves groups of that size, which maintenance merges
+/// four at a time into groups of the full size once they are committed
+/// before every snapshot. Every row reads back with its id as before.
+#[test]
+fn a_loads_small_groups_are_merged_into_full_ones() {
+    let table = table();
+    loaded(&table, 10, 1, (0, 8));
+    assert_eq!(sizes(&table), [512; 8]);
+    let before = seen(&table, NO_TRANSACTION);
+    ended(&table, 3);
+    assert_eq!(sizes(&table), [2048, 2048]);
+    assert_eq!(seen(&table, NO_TRANSACTION), before);
+    assert_eq!(table.count_newest().unwrap(), 8 * 512);
+}
+
+/// Verifies: [DESIGN] (RULES.md D3854) while a load is under way the run
+/// that ends the directory is not merged, as the load may yet add to it,
+/// though a full run before it is. Once no load is under way, it is.
+#[test]
+fn the_last_run_waits_while_a_load_is_under_way() {
+    let table = table();
+    loaded(&table, 10, 1, (0, 6));
+    table.begin(11, 3).unwrap();
+    assert_eq!(table.begin_load(11, true).unwrap(), Some(GROUP));
+    ended(&table, 3);
+    assert_eq!(sizes(&table), [2048, 512, 512], "a full run merged, the last one waiting");
+    table.end_load(11);
+    ended(&table, 3);
+    assert_eq!(sizes(&table), [2048, 1024]);
+}
+
+/// Verifies: [DESIGN] (RULES.md D3854) a merge keeps what each snapshot
+/// sees. A reader from before a deletion and an update committed after
+/// the horizon, and a writer with an update not committed, each read the
+/// rows they read before, scans run while the merge is made included. The
+/// changes not committed before every snapshot stay in the tree over the
+/// new groups. Once all commit and the horizon passes them, every row is
+/// read in its newest state.
+#[test]
+fn a_merge_keeps_what_each_snapshot_sees() {
+    let table = table();
+    let ids = loaded(&table, 10, 1, (0, 8));
+    let original = seen(&table, NO_TRANSACTION);
+    table.begin(20, 3).unwrap();
+    table.begin(21, 3).unwrap();
+    table.delete(21, ids[0]).unwrap();
+    table.update(21, ids[600], row(-600)).unwrap();
+    table.validate(21, 4).unwrap();
+    table.commit(21, 4);
+    table.begin(22, 4).unwrap();
+    table.update(22, ids[1000], row(-1000)).unwrap();
+    let committed = seen(&table, NO_TRANSACTION);
+    let own = seen(&table, 22);
+    assert_ne!(committed, original);
+    std::thread::scope(|s| {
+        let reader = s.spawn(|| {
+            for _ in 0..8 {
+                assert_eq!(seen(&table, 20), original, "a reader from before the changes");
+            }
+        });
+        ended(&table, 3);
+        reader.join().unwrap();
+    });
+    assert_eq!(sizes(&table), [2048, 2048]);
+    assert_eq!(seen(&table, 20), original);
+    assert_eq!(seen(&table, NO_TRANSACTION), committed);
+    assert_eq!(seen(&table, 22), own);
+    table.validate(22, 5).unwrap();
+    table.commit(22, 5);
+    table.commit(20, 5);
+    ended(&table, 6);
+    let newest = seen(&table, NO_TRANSACTION);
+    assert_eq!(newest.len(), 8 * 512 - 1);
+    assert!(newest.iter().any(|(id, r)| *id == ids[1000] && r.contains("-1000")));
+    assert!(newest.iter().any(|(id, r)| *id == ids[600] && r.contains("-600")));
+    assert!(newest.iter().all(|(id, _)| *id != ids[0]));
+}

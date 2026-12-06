@@ -210,7 +210,11 @@ Writing a load through the tree and then freezing it writes every row
 twice. So a load into a column table that holds no row past its last
 group writes each batch straight as a group (D533). Several loads into
 one table at once each write their own groups, each taking a run of row
-ids no other shares (D1142).
+ids no other shares (D1142). A load sent in batches smaller than a group
+leaves groups that small, and maintenance merges each run of them into
+groups of the full size once they are committed before every snapshot,
+each run encoded on a thread of its own, every row kept with its id and
+seen by each snapshot as before (D3854).
 
 Such a group is stamped with who made it. While its transaction is
 open only that transaction sees it, once committed each later snapshot
