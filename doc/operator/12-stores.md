@@ -118,6 +118,11 @@ and AS OF RESTORE POINT name an earlier one. A point before the newest
 checkpoint needs an older checkpoint kept, and STORAGE.RETAIN_SECONDS
 keeps each one that long, with the log after it.
 
+A copy of a range of a cluster is a range of its own, made by the page
+node keeping the range, which keeps each range's checkpoints for
+CLUSTER.KEEP_SECONDS or CLUSTER.RANGE_KEEP_SECONDS
+([The Cluster](14-cluster.md#copies-of-a-range)).
+
 Here ANN keeps a day of checkpoints and makes a copy as of a restore
 point, before a change she may want to look back at. A relative
 directory is beside the database's.

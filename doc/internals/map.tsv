@@ -1015,7 +1015,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	4222597e6219b469	
+14-cluster	chapter	-	380f0bd8c9628d87	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1057,6 +1057,16 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
+14-cluster	decision	D3730	4b1d115b1ff6fb64	
+14-cluster	decision	D3731	35b95853f497c339	
+14-cluster	decision	D3732	882b4bb5108f5c19	
+14-cluster	decision	D3733	76a4f1db6959e54f	
+14-cluster	decision	D3734	b8a2d32ee9b7fdf6	
+14-cluster	decision	D3735	5806003c02760afe	
+14-cluster	decision	D3736	26d3917102e086f5	
+14-cluster	decision	D3737	ecbc2e6f87e1b26f	
+14-cluster	decision	D3738	732f3d464c076cce	
+14-cluster	decision	D3739	cf45a41839b310c7	
 14-cluster	decision	D3740	7ff7cccd2685c7f5	
 14-cluster	decision	D3741	a10060903c98db19	
 14-cluster	decision	D3742	3023b794c3864290	
@@ -1064,7 +1074,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	540aec8ed1b246e9	
+14-cluster	decision	D3761	648156998a43e72f	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	

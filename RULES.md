@@ -1326,6 +1326,16 @@ as the core of its verification approach (§8).
 | D3605 | A compute node or follower whose range no log node holds stops |
 | D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
 | D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
+| D3730 | A copy of a range named as a range is made by the page node keeping it, a range of its own |
+| D3731 | A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again |
+| D3732 | A page node serves a range the objects of the spaces it is a copy of |
+| D3733 | Each range's checkpoints are kept for CLUSTER.RANGE_KEEP_SECONDS's keep of it, or else CLUSTER.KEEP_SECONDS |
+| D3734 | A range's floor is the start of the oldest checkpoint taken within its keep of the newest |
+| D3735 | CLUSTER_RANGES shows on a page node each range's keep, the bytes of its files and the bytes of its history |
+| D3736 | A store that keeps none of a database's history shows none counted |
+| D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
+| D3738 | A restore point no kept checkpoint names is found in the log |
+| D3739 | A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
@@ -41672,6 +41682,157 @@ followed, and OPENING otherwise, being made or opened or failing to be,
 as `PageNode::failure` says. A view of the cluster's ranges shows these
 names.
 
+#### D3730. A copy of a range named as a range is made by the page node keeping it, a range of its own
+
+A range's compute node keeps what it writes in memory, so a copy of the
+range made in its store would be lost as it stops (D3550). A copy is
+made a range of its own instead, when the directory CREATE DATABASE COPY
+names is a range's, `range` and a number, beside the range's own, or the
+whole path `/turborel/range` and a number. No syntax is added. The
+compute node's store target says so by `BackupTarget::copy_elsewhere`,
+whose default is none, and asks the page nodes once each by the service
+request COPY, naming the range, the copy's range and the point, until
+one keeping the range answers. The kind is COPY, and its answer COPIED
+gives the copy's checkpoint, branch point, records and timeline, as
+`CopyReport` does. They are new kinds of the service link, which grows
+within version 1, as a node that does not know them refuses them as
+unknown kinds. The hub checks the binding of both ranges. Any other
+directory is refused as before, SQLSTATE 0A000.
+
+The page node makes the copy as `cluster/pages/copied.rs` says, one at
+a time, refusing a range it keeps, one CLUSTER.DROP_RANGES names, and
+one any log node or its store holds already. It first learns the
+range's commit from the log nodes and waits for its database to replay
+through it, so a copy as of the end holds every commit answered before
+the copy was asked. The range's database, which follows the log, makes
+the copy in the store as a store copy is made (D1539), its checkpoint
+pinned by the range's manifest. The page node then takes the copy on as
+a range and names it in its own CLUSTER.RANGES, so it is kept while the
+node runs. A point a kept checkpoint and the log after it do not reach
+is refused with SQLSTATE TBB02 on the compute node, as a store's copy
+refuses it. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3731. A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again
+
+A copy of a range must not be opened by any node until it is whole, and
+its group's log must agree with its first checkpoint. So the copy's
+space is marked from its first step as a restore's is (D3591), and the
+mark is taken away last. A database of nothing settles the copy by
+`Database::settle_copy_kept`, recovering it through the parent's
+records in its branch-log object, beginning its timeline, checkpointing
+and settling, while the records it writes of its own are kept in
+memory, as a seed's restore keeps its own (D3600). The copy's group is
+made with its log beginning just before them, claimed, and given them
+at their own positions (D3601). A copy's first manifest names no member
+file, as that file is its node's own (D3670), so a copy of a database
+following a group is first opened alone and records itself so.
+
+A copy that fails is undone at once. One cut short by a crash leaves its
+space marked, which every opener refuses, the page node naming it among
+its ranges too. A copy asked again as that range finds the mark, drops
+the range's group from every log node, and removes the space through the
+parent's file system when the page node keeps the parent open, so the
+parent's pin goes with it, and otherwise alone. It then makes the copy
+anew. The test `a_copy_cut_short_is_undone_and_made_again` cuts it short
+once branched, once settled and once its group held its records.
+
+#### D3732. A page node serves a range the objects of the spaces it is a copy of
+
+A copy's files share the objects of the spaces it descends from, so a
+compute node of the copy reads objects outside its range's own space. A
+page node opening a range reads its copy descriptors, up to 64 deep, and
+serves the range the objects of its own space and of each it descends
+from, by GET, SIZE and LIST, and refuses others as before. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` reads a copy of
+a copy.
+
+#### D3733. Each range's checkpoints are kept for CLUSTER.RANGE_KEEP_SECONDS's keep of it, or else CLUSTER.KEEP_SECONDS
+
+A single CLUSTER.KEEP_SECONDS cannot keep one range's history longer
+than another's. The page node setting CLUSTER.RANGE_KEEP_SECONDS names
+ranges' own keeps, each a range from 1, =, and seconds from 1 to
+4294967295, by commas, taken while the node runs. A range it names keeps
+its checkpoints that long, and another CLUSTER.KEEP_SECONDS. The keep is
+given the range's database as the default of STORAGE.RETAIN_SECONDS,
+unlogged and kept nowhere, so a following database takes it and a
+change holds at the range's next step. A value set in the range itself
+stands over it. A part that is no such keep, or a range named twice, is
+refused, and a page node's configuration with it. The tests
+`each_ranges_keep_is_what_the_setting_says` and
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` hold it.
+
+#### D3734. A range's floor is the start of the oldest checkpoint taken within its keep of the newest
+
+The floor a page node tells the log nodes let them drop every record
+before the oldest checkpoint kept. A checkpoint kept only because a copy
+pins it held the range's log back for as long as the copy lived, though
+a copy reads its records from its own branch-log object. So the floor is
+the start of the oldest checkpoint taken within the range's keep of the
+newest, and zero with none kept. `KeptCheckpoint` gives the time each
+was taken. The tests `a_floor_passes_checkpoints_kept_only_for_copies`
+and `a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` hold it.
+
+#### D3735. CLUSTER_RANGES shows on a page node each range's keep, the bytes of its files and the bytes of its history
+
+A page node's own database is kept in no store, so RETAINED_HISTORY
+there says nothing of its ranges. CLUSTER_RANGES gains three columns at
+its end. KEEP_SECONDS is the range's keep (D3733). CURRENT_BYTES is the
+bytes of the files its newest manifest names, by `Versions::file_bytes`,
+whose default is none. RETAINED_BYTES is its history's bytes, its
+checkpoints but the newest and the page versions only they read, as the
+store's sweep counted them (D2533), NULL until counted. Each is NULL
+on a log or compute node and of a range not open, where only the keep
+is shown. They are seen as D3552 says, being no address. The test
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` holds it.
+
+#### D3736. A store that keeps none of a database's history shows none counted
+
+A compute node's store is over its page nodes, and its sweep removes
+nothing of theirs, so the history it counted was zero, shown COUNTED
+YES, which is false of a range whose page node keeps a day of it. A
+store target says whether it keeps a database's history by
+`BackupTarget::keeps_history`, whose default is yes, and the compute
+node's says no. A store that keeps none counts none, and
+RETAINED_HISTORY shows its store's parts NULL with COUNTED YES, as of a
+database on no store. A page node's own database, on no store, shows
+the same, and DATABASES there has no row, as its ranges are not
+databases the server serves beside its own. The test
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` holds it.
+
+#### D3737. A range with copies is dropped after them, and a copy dropped lets go of its parent's pin
+
+A range's checkpoint shared by a copy must stay while the copy does. A
+page node refuses to drop a range it keeps open while its store names a
+copy of it, naming the copy, as a database's copies are dropped first.
+A range dropped that is a copy of one the node keeps open lets go of
+the parent's pin through the parent's file system, so the parent's
+sweep may let that checkpoint go. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3738. A restore point no kept checkpoint names is found in the log
+
+A compute node takes no checkpoint, so a restore point it makes is
+noted by no checkpoint the page node keeps, and a copy as of it would
+be refused. When no kept checkpoint names the point, the log is read
+from the oldest kept checkpoint's start for a restore point of that
+name, its position the copy's point. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3739. A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store
+
+A copy's files are its parent's objects, read from the parent's space
+(D3732), and CLUSTER.RANGE_STORES keeps sets of ranges in stores apart
+so each owner's credential reads its own alone (D3762). A copy kept in
+another store than its parent's would read the parent's store through
+the copy's range, so the page node refuses a copy as a range the
+setting keeps elsewhere, SQLCODE -910, saying to name both in one set.
+Each range is taken where it is placed, or where the setting would
+place it if no object of it is named yet, and asking places neither, so
+a range not yet placed still follows a change (D3763). Ranges in the
+default store are kept together. The test
+`ranges_are_together_only_in_one_store` holds it.
+
 #### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
 
 A database moved into a cluster may have to go back to a point before a
@@ -41933,8 +42094,10 @@ follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
 page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
 PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
-are a compute node's, the writer's (D3740, D3741, D3742). The table is
-a match over every request, so a request kind added later is given its
+are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
+makes one range a copy of another, is a compute node's, taken only if
+the asker binds both ranges (D3730). The table is a match over every
+request, so a request kind added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
 refused is closed, a member's told once. A node's own certificate naming other roles
@@ -44105,6 +44268,10 @@ feature not supported, as the statement is valid and the database could
 run it if the range kept copies. The test makes a copy on a compute node
 and finds it refused and none listed
 (`server/src/cluster/tests/shown.rs`).
+
+A copy whose directory names a range is now made by the page node, a
+range of its own (D3730), and the refusal stands for every other
+directory, its message saying how a copy of a range is named.
 
 #### D3551. A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read
 

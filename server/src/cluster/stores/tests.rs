@@ -204,3 +204,22 @@ fn a_set_taken_again_refuses_a_store_unopened_or_a_text_malformed() {
     assert_eq!(range_of(&format!("{}/x", space(1)).replace("range1", "range01")), None);
     assert_eq!(range_of("turborel/other"), None);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3739. Two ranges are kept together
+/// when both are in the default store or in one set's, placed or not, and
+/// apart when their stores differ. Asking places neither, so a range not
+/// yet placed still follows a change of the setting.
+#[test]
+fn ranges_are_together_only_in_one_store() {
+    let Apart { stores, .. } = apart();
+    assert!(stores.together(1, 9).unwrap(), "both in the default, range 9 not yet placed");
+    assert!(stores.together(3, 30).unwrap(), "one set's store");
+    assert!(!stores.together(1, 2).unwrap());
+    assert!(!stores.together(2, 3).unwrap());
+    assert!(!stores.together(9, 30).unwrap(), "range 9 apart from range 30's store");
+    let (anew, known) = retaken();
+    assert!(anew.together(4, 9).unwrap(), "range 4 placed in the default, range 9 not yet");
+    assert!(anew.retaken("2,5=memory:b; 3,9=memory:c", &known).unwrap(), "range 9, never placed, moves");
+    assert!(anew.together(3, 9).unwrap());
+    assert!(!anew.together(4, 9).unwrap());
+}
