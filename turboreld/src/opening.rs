@@ -2,12 +2,13 @@
 //! is opened from its directory as itself, or as the replica its settings
 //! name, its node started with the server. Its settings given at start are
 //! set once the server is made, with the owner `--owner` names where it has
-//! none. On a replica that waits until it serves as primary, but for the
-//! node's own settings, which every member sets at once (RULES.md D3320). A database opened as
-//! itself by a server may be made a group of one in place, its node then
-//! kept until the server stops (RULES.md D2930, `Grown`). One opened as
-//! itself by a server is opened again in place once its log fails, as a
-//! full disk fails it (RULES.md D3820).
+//! none. On a replica that waits until it serves as primary, and on a
+//! follower until it takes its range as a standby (RULES.md D4070), but
+//! for the node's own settings, which every member sets at once (RULES.md
+//! D3320). A database opened as itself by a server may be made a group of
+//! one in place, its node then kept until the server stops (RULES.md
+//! D2930, `Grown`). One opened as itself by a server is opened again in
+//! place once its log fails, as a full disk fails it (RULES.md D3820).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -58,6 +59,22 @@ pub(crate) struct Node {
     cluster: Option<cluster::Node>,
 }
 
+impl Node {
+    /// \[EXTENSION\] What tells whether it writes its database's log, if
+    /// another may write it. That is a replica, which writes once it serves
+    /// as primary, and a follower, which writes once it takes its range as a
+    /// standby (RULES.md D57, D4070). A compute node writes from its start.
+    fn writing(&self) -> Option<users::Writing> {
+        if let Some(replica) = &self.replica {
+            return Some(users::Writing::of_replica(replica));
+        }
+        if let Some(cluster::Node::Follower(follower)) = &self.cluster {
+            return Some(users::Writing { writes: Box::new(follower.writing()), tick: follower.tick() });
+        }
+        None
+    }
+}
+
 /// Stops `db`'s node before `db` closes, the replica or cluster node
 /// started with it if its settings named one, and the replica `grown`
 /// keeps if it was made a group in place.
@@ -91,11 +108,12 @@ pub(crate) fn adopted(db: &Database, config: &Config) -> Result<bool, String> {
 /// declared by `Server::new` among them (RULES.md D36). So its verifiers
 /// are told SERVER.PASSWORD_ITERATIONS as given here, as every plug-in is
 /// told its settings. It also makes the owner `--owner` names, unless the
-/// database has one (D1449). On a replica `node`, which logs them, both
-/// wait until it serves as primary, on `runtime` (RULES.md D57), but for
-/// the node's own settings, set at once on a backup too (D3320). That
-/// work is returned, to begin once the server serves the database, its
-/// share made and the memory limit followed (RULES.md D1619, D3450).
+/// database has one (D1449). On a `node` whose log another may write, a
+/// replica or a follower, both wait until it writes the log, on `runtime`
+/// (RULES.md D57, D4070), but for the node's own settings, set at once on
+/// a backup and a follower too (D3320). That work is returned, to begin
+/// once the server serves the database, its share made and the memory
+/// limit followed (RULES.md D1619, D3450).
 ///
 /// # Errors
 ///
@@ -103,17 +121,17 @@ pub(crate) fn adopted(db: &Database, config: &Config) -> Result<bool, String> {
 pub(crate) fn settled<'a>(
     config: &Config,
     db: &'a Database,
-    (node, runtime): (Option<&'a Replication>, Option<&'a Runtime>),
+    (node, runtime): (&Node, Option<&'a Runtime>),
     late: &[&config_file::Given],
 ) -> Result<Option<Begin<'a>>, String> {
-    if let (Store::Dir(_), Some(node), Some(runtime)) = (&config.store, node, runtime) {
+    if let (Store::Dir(_), Some(writing), Some(runtime)) = (&config.store, node.writing(), runtime) {
         let (own, deferred): (Vec<&config_file::Given>, Vec<_>) = late.iter().partition(|g| crate::of_the_node(db, &g.name));
         own.iter().try_for_each(|g| g.set(db))?;
         let (deferred, owner) = (deferred.into_iter().map(|g| (*g).clone()).collect::<Vec<_>>(), config.owner.clone());
         return Ok(Some(Box::new(move || {
             users::once_serving(
                 db,
-                node,
+                writing,
                 runtime.handle(),
                 ("the settings given at start", move |primary| {
                     deferred.iter().try_for_each(|g| g.set(primary))?;

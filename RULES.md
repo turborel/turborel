@@ -1411,6 +1411,7 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D4070 | A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range |
 | D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
 | D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
 | D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
@@ -43536,6 +43537,29 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D4070. A follower and a standby leave a database's setting given at start or by SIGHUP as the range's log holds it, as a backup does, and a standby logs those given at start once it takes the range
+
+A follower's database follows its range's log and takes no change
+(D3606), so a database's setting its `--set` or file gave was refused
+with SQLCODE -917 as the program set it, and the node exited at start.
+A replica backup given the same line starts, as it defers the database's
+settings until it serves as primary (D3322). A follower or a standby
+could therefore not be started with the line its writer runs. The
+program now treats a follower as it treats a backup, by the same code.
+The node's settings are set at once (D3320). The database's wait for
+the node to write the log (`users::once_serving`), which a replica does
+once it serves as primary and a standby once it takes the range
+(D3743), and a plain follower never does. Until then the range's
+committed values hold. A SIGHUP leaves the database's settings of a
+database its group holds as they are (`Database::held_by_its_group`),
+on a backup as on a follower, so a reload refuses nothing and tells no
+failure, and a SIGHUP after the node writes the log takes them. The
+test starts a follower and a standby with a database's setting at
+start and in the file and a node's setting beside them, shows the
+writer's values and the node's, reloads the follower, kills the writer
+and shows the standby's values logged
+(`turboreld/test/cluster/followed.rs`).
 
 #### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
 
