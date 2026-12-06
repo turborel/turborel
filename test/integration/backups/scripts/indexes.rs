@@ -31,13 +31,11 @@ pub fn run(db: &Database, statements: &[&str]) {
 /// The schema OWNER and a table of a column of each kind an index method
 /// keys, of three rows.
 fn tables(db: &Database) {
+    db.schema("CREATE SCHEMA AUTHORIZATION OWNER").unwrap();
     run(
         db,
-        &[
-            "CREATE SCHEMA AUTHORIZATION OWNER",
-            "CREATE TABLE OWNER.T (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(20), BODY VARCHAR(200), DOC VARCHAR(200), \
-             X XML, V VECTOR(4, FLOAT32), SV VECTOR(100, 257), G GEOMETRY(4326))",
-        ],
+        &["CREATE TABLE OWNER.T (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(20), BODY VARCHAR(200), DOC VARCHAR(200), \
+             X XML, V VECTOR(4, FLOAT32), SV VECTOR(100, 257), G GEOMETRY(4326))"],
     );
     for id in 1..=3 {
         let insert = format!(

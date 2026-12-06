@@ -14,10 +14,10 @@ const KINDS: [&str; 7] = ["GRAPH TYPE", "GRAPH", "PROPERTY GRAPH", "SEQUENCE", "
 /// The schema OWNER, a table of people, one of who knows whom, of
 /// documents and of their chunks, with their rows.
 fn tables(db: &Database) {
+    db.schema("CREATE SCHEMA AUTHORIZATION OWNER").unwrap();
     run(
         db,
         &[
-            "CREATE SCHEMA AUTHORIZATION OWNER",
             "CREATE TABLE OWNER.P (ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(20))",
             "CREATE TABLE OWNER.K (ID INTEGER NOT NULL PRIMARY KEY, A INTEGER NOT NULL REFERENCES OWNER.P, \
              B INTEGER NOT NULL REFERENCES OWNER.P, W INTEGER)",
