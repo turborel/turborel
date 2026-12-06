@@ -73,7 +73,11 @@ fn started(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authentic
         db.set_setting_default(PORT, &any).unwrap();
     }
     for (name, n) in settings {
-        set(db, name, *n);
+        let given = Value::Exact(Decimal::new(*n, 0));
+        if db.set_setting(name, &given).is_err() {
+            // As the port above, on a database following a group's log.
+            db.set_setting_default(name, &given).unwrap();
+        }
     }
     let (operator, logins, databases) = (server.operator(), server.logins(), server.databases());
     server.add_authenticator(Arc::new(Trusted)).unwrap();

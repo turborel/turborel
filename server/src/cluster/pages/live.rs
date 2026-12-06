@@ -114,14 +114,46 @@ impl PageNode {
         self.thread_for(db, &taken)
     }
 
+    /// \[EXTENSION\] Takes `range` on again in place of the one kept, its
+    /// seed kept, as a restore in place decided has its opening finish it
+    /// (RULES.md D3752). The new one stands in the old one's place at once
+    /// and is RESTORING until it opens, so the restore is shown whole
+    /// (RULES.md D4101). The old one is let go as `let_go` does, before the
+    /// new one's thread starts. One not kept is taken on as `keep` does.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no clients were given; as a thread cannot be made.
+    pub(super) fn renew(&self, db: &Database, range: u64) -> Result<()> {
+        let clients = self.ranges.clients.get().ok_or_else(|| refused("the page node makes no client of a range"))?;
+        let (old, fresh) = {
+            let mut kept = self.ranges.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            let old = kept.get(&range).cloned();
+            let fresh = Arc::new(Range::new(range, clients(range), old.as_ref().and_then(|o| o.seed.clone())));
+            fresh.restoring.store(old.is_some(), Ordering::Release);
+            kept.insert(range, Arc::clone(&fresh));
+            (old, fresh)
+        };
+        if let Some(old) = old {
+            self.ended(&old);
+        }
+        self.thread_for(db, &fresh)
+    }
+
     /// \[EXTENSION\] Lets `range` go, as the module says. One not kept is
     /// let go already.
     pub fn let_go(&self, range: u64) {
         let Some(gone) = self.ranges.kept.lock().unwrap_or_else(PoisonError::into_inner).remove(&range) else { return };
+        self.ended(&gone);
+    }
+
+    /// Ends `gone`, taken out of the ranges kept: its thread ends and its
+    /// database is closed.
+    fn ended(&self, gone: &Range) {
         gone.gone.store(true, Ordering::Release);
         let thread = {
             let mut threads = self.ranges.threads.lock().unwrap_or_else(PoisonError::into_inner);
-            threads.iter().position(|(of, _)| *of == Some(range)).map(|at| threads.swap_remove(at))
+            threads.iter().position(|(of, _)| *of == Some(gone.number)).map(|at| threads.swap_remove(at))
         };
         if let Some((_, thread)) = thread {
             // A thread that panicked has nothing more to stop.

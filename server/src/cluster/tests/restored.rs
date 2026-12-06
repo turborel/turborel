@@ -4,6 +4,7 @@
 //! range's bounds changed since the point, and a restore cut short at each
 //! step finished whole.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::Database;
@@ -219,6 +220,60 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     assert!(eventually(|| held(&follower_db) == Some(as_held(&[1, 2]))), "the follower follows each: {:?}", held(&follower_db));
     follower.stop();
     drop(follower_db.close());
+    one.0.stop();
+    drop(one.1.close());
+    c.stop();
+}
+
+/// Each state OWNER reads of range `range` in CLUSTER_RANGES of `db`,
+/// once as it changes, read until `done`. No row reads as empty, and a
+/// read that fails as its code.
+fn states_until(db: &Database, range: u64, done: &AtomicBool) -> Vec<String> {
+    let sql = format!("SELECT STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE RANGE_ID = {range}");
+    let mut seen: Vec<String> = Vec::new();
+    while !done.load(Ordering::Acquire) {
+        let now = rows(&db.session("OWNER"), &sql).map_or_else(|code| format!("{code:?}"), |states| states.join(","));
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    seen
+}
+
+/// Verifies: [EXTENSION] RULES.md D3552, D3752, D4101. Read again and
+/// again while ALTER RANGE restores the range in place, CLUSTER_RANGES on
+/// the page node shows it SERVING, then RESTORING from the restore's
+/// decision until the range opens again, with no other state and never
+/// without its row between, and then SERVING.
+///
+/// Regression test (R-TEST-7). The page node let the range go and took it
+/// on again to finish the restore, so it showed the range WAITING, or no
+/// row, while it opened again, and RESTORING only for a moment, which a
+/// reader could miss.
+#[test]
+fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
+    let c = Cluster::new("ranges_restoring", 37);
+    let one = c.writer();
+    c.page_db.create_user("OWNER", b"x").unwrap();
+    c.page_db.set_owner("OWNER").unwrap();
+    committed(&one.1, true, &[1, 2]);
+    let two = one.1.create_restore_point("TWO").unwrap();
+    committed(&one.1, false, &[3]);
+    let done = AtomicBool::new(false);
+    let (paged, computed) = std::thread::scope(|scope| {
+        let paged = scope.spawn(|| states_until(&c.page_db, 37, &done));
+        let computed = scope.spawn(|| states_until(&one.1, 37, &done));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        restore(&one.1, 37, &format!("POSITION {}", two.0)).unwrap();
+        let restored = eventually(|| held(&one.1) == Some(as_held(&[1, 2])));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        done.store(true, Ordering::Release);
+        assert!(restored, "as of the position: {}, {:?}", unread(&one.1), c.failed());
+        (paged.join().unwrap(), computed.join().unwrap())
+    });
+    assert_eq!(paged, ["SERVING", "RESTORING", "SERVING"], "the page node's states");
+    eprintln!("PROBE the compute node's states {computed:?}");
     one.0.stop();
     drop(one.1.close());
     c.stop();
