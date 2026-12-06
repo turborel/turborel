@@ -490,6 +490,11 @@ fn undone_past_image(read: &Result<(Lsn, Record)>) -> bool {
     let Ok((_, record)) = read else { return true };
     matches!(
         record.change,
-        Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } | Change::Checkpoint
+        Change::Insert { .. }
+            | Change::InsertRows { .. }
+            | Change::GroupLoaded(_)
+            | Change::Update { .. }
+            | Change::Delete { .. }
+            | Change::Checkpoint
     )
 }

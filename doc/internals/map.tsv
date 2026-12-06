@@ -542,6 +542,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
+08-log	decision	D4040	0000000000000000	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -945,6 +946,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3804	173b17c63cd41688	the decisions changed only in where their tests stand and in naming the lost log a replica event
 12-replication	decision	D3805	027e785f54a7b652	
 12-replication	decision	D3806	33469e7daf4a9dda	the decisions changed only in where their tests stand and in naming the lost log a replica event
+12-replication	decision	D4040	0000000000000000	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
