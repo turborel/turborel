@@ -1457,6 +1457,8 @@ as the core of its verification approach (§8).
 | D3623 | An export whose records end before the journal begins is never served, so an export of a database holding nothing is installed only from a replica whose journal holds every record after it |
 | D3624 | A refused state transfer is told as a `state_refused` event, with the member and why |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
+| D3650 | A program that tells a few characters past ASCII from the others reads them in classes, a step and a mark of each |
+| D3651 | A greedy loop of a set before the string's end takes the rest of a text at once unless a later character is one the set leaves out |
 | D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
 | D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
@@ -29831,8 +29833,9 @@ automaton of classes (Cox, "Regular Expression Matching in the Wild",
 - A class of letters past ASCII, any one character past ASCII, a
   category, the wildcard without the flag `s`, which leaves out the
   newlines past ASCII, a letter whose case has a variant past ASCII
-  under the flag `i`, and a back-reference tell them apart, and those
-  programs step and test each such character alone.
+  under the flag `i`, and a back-reference tell them apart. Those of
+  few bounds past ASCII read them in a few classes (D3650), and the
+  others step and test each such character alone.
 
 What a search finds does not depend on the class. Unit tests hold the
 matcher that marks, the automaton kept across texts and a search asked
@@ -44154,6 +44157,82 @@ refusals (`db/catalog_file/tests.rs`). A database stopped without
 closing beside an empty other catalog file opens with every committed
 row, and an empty catalog file alone is refused
 (`test/integration/reopen.rs`).
+
+#### D3650. A program that tells a few characters past ASCII from the others reads them in classes, a step and a mark of each
+
+D1345 read the characters past ASCII as one class only where every
+instruction that matches a character holds all of them or none. The
+wildcard without the flag `s` leaves out the newlines past ASCII
+(U+0085, U+2028, U+2029), so a pattern as common as `^https?://(www\.)?([^/]+)/.*$`
+lost the class, and each character past ASCII of its subjects was
+stepped anew by the automaton and decoded and tested alone by the
+matcher that marks. Of addresses written in scripts past ASCII that
+was most of the search's cost.
+
+The code points past ASCII are cut at each bound of each set the
+program's instructions match, and the pieces every instruction holds
+alike are one class (`compile/past.rs`, `Past`), the alphabet of
+classes of an automaton (Cox, "Regular Expression Matching in the
+Wild", 2010, where the bytes a program treats alike share a step).
+The wildcard without the flag reads in two classes, the newlines and
+the rest; a class of one character past ASCII in two.
+
+- A state keeps one step of each class beside those of ASCII
+  (`dfa.rs`, `PAST`), so a text past ASCII reads through kept steps as
+  one of ASCII does. A class is found from the character by a search
+  of a few bounds.
+- An instruction keeps a mark of the classes it holds, a bit each
+  (`Past::holds`). The matcher that marks tests a character past ASCII
+  by its class's bit (`bounded.rs`, `Search::takes`). Of one class it
+  needs no character decoded, as D1345 has it.
+- A program with more than eight classes (`past::MOST`), more than
+  sixty-four pieces (`MOST_CUTS`), as one of a category of letters has,
+  or a back-reference reads each such character alone as before. Eight
+  bits fit a byte of mark per instruction and grow a state's steps by a
+  twentieth.
+
+What a search finds does not depend on the classes. Unit tests hold
+the count of classes of patterns of one, two, three and four, and of
+patterns past the limits; the class each instruction holds against its
+set; the matcher that marks, the automaton kept across texts and a
+search asked only whether there is a match against the matcher of
+threads, over texts of characters of two, three and four octets and
+the newlines past ASCII; and that an automaton of the wildcard reads a
+second text past ASCII with no state made anew.
+
+#### D3651. A greedy loop of a set before the string's end takes the rest of a text at once unless a later character is one the set leaves out
+
+D1188 has the matcher that marks go from a greedy loop of the wildcard
+of the flag `s` before `$` straight to the string's end, since that
+loop takes every character. Without the flag the wildcard leaves out
+the newlines, and a class leaves out what it does not hold, so the
+loop was walked a character at a time, a mark and a test each, the
+most of a search of a pattern of a URL that ends in `/.*$`.
+
+A greedy loop of one character's set followed by nothing but `$` of the
+whole string matches to the string's end if every character after is
+one the set holds, and else matches nowhere: the way preferred stops
+at the first character the set leaves out, where `$` fails, and every
+shorter way stops before it. So the matcher goes to the end at once if
+a scan of the rest finds no such character, and gives the way up if it
+finds one (`compile/rest.rs`, `Stops`; `bounded.rs`, `Search::rest`).
+
+- The scan reads the octets of a text that has them. An octet of ASCII
+  is tested against a bit of each character the set leaves out. An
+  octet that begins a character past ASCII is decoded only if some
+  character the set leaves out begins with it, as of the wildcard
+  without the flag only the first octets of U+0085 and of U+2028 and
+  U+2029 are, so a text past ASCII is mostly passed over undecoded.
+- A text read one character at a time is tested a character at a time.
+- The scan reads no further than the string's end, which the matcher
+  reads to only if its match may end there (D1312).
+
+What a search finds is unchanged. Unit tests show which programs have
+such a loop, and hold the matcher that marks and the searcher to the
+matcher of threads over texts with an LF, a CR, the newlines past
+ASCII, a character outside a class and U+2005, whose later octets are
+those of U+0085's, read by octets and one character at a time; a text
+of characters past ASCII taken with its characters between unmarked.
 
 #### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
 

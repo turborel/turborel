@@ -196,15 +196,24 @@ impl<T: Text + ?Sized> Search<'_, T> {
         fresh
     }
 
-    /// Of the loop that takes the rest of any text (`compile/rest.rs`), if
+    /// Of the loop that takes the rest of a text (`compile/rest.rs`), if
     /// `pc` is its first instruction, the instruction after it and the
-    /// string's end. The way preferred from here goes there, whatever the
-    /// characters between, so none of them is walked. There is no end if the
-    /// match is known to end before the string does.
-    fn rest(&self, pc: usize) -> Option<(usize, Option<usize>)> {
-        let (_, after) = self.program.passed.rest.filter(|(first, _)| *first == pc)?;
+    /// string's end. The way preferred from `at` goes there if no
+    /// character between is one the loop stops at (RULES.md D3651), so
+    /// none of them is walked. There is no end if the match is known to
+    /// end before the string does, or a character between stops the loop.
+    fn rest(&self, pc: usize, at: usize) -> Result<Option<(usize, Option<usize>)>> {
+        let passed = &self.program.passed;
+        let Some((_, after)) = passed.rest.filter(|(first, _)| *first == pc) else { return Ok(None) };
         let end = self.text.len();
-        Some((after, (end.saturating_sub(self.from) < self.positions).then_some(end)))
+        if end.saturating_sub(self.from) >= self.positions {
+            return Ok(Some((after, None)));
+        }
+        let stopped = match passed.stops.as_ref() {
+            Some(stops) => stops.met(self.text, at, end)?,
+            None => false,
+        };
+        Ok(Some((after, (!stopped).then_some(end))))
     }
 
     /// Where the search goes on from the fork at `pc`, met at `at`, that
@@ -302,9 +311,10 @@ impl<T: Text + ?Sized> Search<'_, T> {
     /// text read by its octets, a character of ASCII is tested by the
     /// instruction's table of them, if it matches by what the character is
     /// alone. And
-    /// (RULES.md D1345) one past ASCII by whether the instruction matches
-    /// all of them, of a program that tells none of them from another,
-    /// so the character is not decoded.
+    /// (RULES.md D1345, D3650) one past ASCII by whether the instruction
+    /// matches its class, of a program that reads them in few classes
+    /// (`compile/past.rs`), the character not decoded if they are all of
+    /// one.
     #[inline]
     fn takes(&self, (pc, inst): (usize, &Inst), at: usize) -> Result<bool> {
         let tabled = matches!(inst, Inst::Char(_) | Inst::Set(_));
@@ -312,12 +322,14 @@ impl<T: Text + ?Sized> Search<'_, T> {
             return one(inst, self.text, at);
         };
         let passed = &self.program.passed;
-        let known = if octet < PAST_ASCII {
-            passed.ascii.get(pc).map(|table| holds(table, octet))
-        } else {
-            passed.past.as_ref().and_then(|past| past.get(pc)).copied()
-        };
-        known.map_or_else(|| one(inst, self.text, at), Ok)
+        if octet < PAST_ASCII {
+            return passed.ascii.get(pc).map_or_else(|| one(inst, self.text, at), |table| Ok(holds(table, octet)));
+        }
+        let Some(past) = passed.past.as_ref() else { return one(inst, self.text, at) };
+        if past.one() {
+            return Ok(past.holds(pc, 0));
+        }
+        Ok(self.text.at(at)?.is_some_and(|c| past.holds(pc, past.class(u32::from(c)))))
     }
 
     /// \[DESIGN\] (RULES.md D1311) Whether the way that comes to
@@ -344,7 +356,7 @@ impl<T: Text + ?Sized> Search<'_, T> {
                 return Ok(false);
             }
             let program = self.program;
-            if let Some((after, end)) = self.rest(pc) {
+            if let Some((after, end)) = self.rest(pc, at)? {
                 let Some(end) = end else { return Ok(false) };
                 (pc, at) = (after, end);
                 continue;
