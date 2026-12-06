@@ -467,7 +467,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	d4c5aec0c92fe57d	
+08-log	chapter	-	ebb494edb05e4c85	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -542,7 +542,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
-08-log	decision	D4040	0000000000000000	
+08-log	decision	D4040	e7c9f0be9abc1a6c	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -808,7 +808,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	48ded188686ef05f	
+12-replication	chapter	-	cc79fc8a9f739f96	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -946,7 +946,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3804	173b17c63cd41688	the decisions changed only in where their tests stand and in naming the lost log a replica event
 12-replication	decision	D3805	027e785f54a7b652	
 12-replication	decision	D3806	33469e7daf4a9dda	the decisions changed only in where their tests stand and in naming the lost log a replica event
-12-replication	decision	D4040	0000000000000000	
+12-replication	decision	D4040	e7c9f0be9abc1a6c	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
