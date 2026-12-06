@@ -46028,6 +46028,17 @@ Inheritance", VLDB 2009). A latch or a lock's queue taken by every thread
 serializes them, and the cure is to spread its takers so few meet, by
 the bound the node locks of a graph index are sized by (D1567).
 
+Sixteen a processor is that bound worked out. With P threads running
+and S stripes, a thread finds another on its stripe with odds of about
+(P - 1) / S. At S = 16P that is under 1/16 on any machine, 7 in 128 on
+eight processors and 63 in 1,024 on sixty-four, as the graph index's
+1,024 stripes give 6 in 100 to 64 threads. Eight a processor would let
+one take in eight meet, and a meeting costs a cache line moved and
+often a wait, where a stripe more costs only memory. Thirty-two would
+halve the odds again for twice the memory and twice the exclusive
+holder's locks, where one in sixteen is already below the spread of a
+run.
+
 The processors online are those the process could ever be given
 (D2520), counted once, as a structure is not made again when they
 change. SERVER.WORKERS does not enter it. Workers past the processors
