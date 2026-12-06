@@ -158,10 +158,13 @@ mod cpu {
     /// Whether the system tells a thread's CPU time. It is not read here.
     pub(super) const TOLD: bool = false;
 
-    /// A thread's clock, of which there is none here, so no value of it
-    /// is ever made.
+    /// A thread's clock, of which there is none here, so none is made
+    /// and its time is never more than none.
     #[derive(Debug)]
-    pub(super) enum Thread {}
+    pub(super) struct Thread {
+        /// The most it spent, as read, always none here.
+        most: u64,
+    }
 
     impl Thread {
         /// None, as no clock is read here.
@@ -169,9 +172,9 @@ mod cpu {
             None
         }
 
-        /// Never called, as no clock is ever made here.
+        /// The most it spent, as read, which is none.
         pub(super) fn spent(&mut self) -> u64 {
-            match *self {}
+            self.most
         }
     }
 }
