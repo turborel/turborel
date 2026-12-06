@@ -4,7 +4,7 @@
 //! half closed, TLS's key updates and close_notify, and a slow or idle
 //! client over TLS. They cover a server stopping with replies in flight.
 
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
 
@@ -15,9 +15,9 @@ use turborel_client::connection::{self, Trust};
 use turborel_client::tls;
 use turborel_protocol::compress::{COMPRESSED, decompress};
 use turborel_protocol::{Completed, HEADER, Reply, Request, VERSION, header};
-use turborel_server::settings::{BATCH_BYTES, COMPRESSION_MIN_BYTES, IDLE_TIMEOUT_MS, MAX_CONNECTIONS};
+use turborel_server::settings::{BATCH_BYTES, COMPRESSION_MIN_BYTES, DEFAULT_SHUTDOWN_TIMEOUT_MS, IDLE_TIMEOUT_MS, MAX_CONNECTIONS};
 
-use crate::common::{Pki, Running, pki, rows, secured, start};
+use crate::common::{Pki, Running, pki, rows, secured, start, until, waiting_on};
 
 /// A stream to a server, in the clear or over TLS, spoken to by hand.
 struct Hand<S: Read + Write> {
@@ -63,10 +63,14 @@ impl<S: Read + Write> Hand<S> {
         stream.flush().unwrap();
     }
 
-    /// The next reply, or none once the server has closed.
+    /// The next reply, or none once the server has closed. A read past
+    /// the stream's timeout, where one is set, fails the test.
     fn receive(&mut self) -> Option<Reply> {
         let mut head = [0_u8; HEADER];
-        self.stream.read_exact(&mut head).ok()?;
+        if let Err(e) = self.stream.read_exact(&mut head) {
+            assert!(!matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut), "no reply within the bound: {e}");
+            return None;
+        }
         let (kind, length) = header(head, u32::MAX).unwrap();
         let mut body = vec![0_u8; length];
         self.stream.read_exact(&mut body).unwrap();
@@ -293,10 +297,24 @@ fn a_slow_or_idle_tls_client_is_let_go() {
     reconnect().expect("its place freed");
 }
 
+/// How long a stopping server may take to answer or close a connection,
+/// and to stop. Past SERVER.SHUTDOWN_TIMEOUT_MS, at its default here, it
+/// hurries, cancels every statement and closes every connection, so twice
+/// that is ample. The bound only turns a hang into a failure (RULES.md
+/// R-TEST-5).
+const STOPPED_WITHIN: std::time::Duration = std::time::Duration::from_millis(2 * DEFAULT_SHUTDOWN_TIMEOUT_MS as u64);
+
 /// Verifies: [DESIGN] RULES.md D42, D235. A server told to stop finishes
 /// the request it runs and sends its replies whole before it closes the
 /// connection. A request pipelined behind it is not run, the client told
 /// the server stops.
+///
+/// Regression test (R-TEST-7). The test waited for SERVER's WORKERS_BUSY
+/// to show the update, but a statement waiting for a lock gives its worker
+/// up (RULES.md D3832), so it showed busy only for the moment before the
+/// wait began. A look that missed that moment looked again forever, and
+/// the test hung. It now waits for the update shown waiting on LOCK, which
+/// lasts the whole wait, and each wait of its own is bounded.
 #[test]
 fn a_server_stopping_sends_the_replies_in_flight() {
     let db = numbered(10);
@@ -305,26 +323,28 @@ fn a_server_stopping_sends_the_replies_in_flight() {
     let server = start(&db, &[]);
     let holder = db.session("X");
     holder.run("UPDATE T SET S = 'held' WHERE K = 1").unwrap();
-    let mut hand = Hand::hello(TcpStream::connect(server.address).unwrap());
+    let tcp = TcpStream::connect(server.address).unwrap();
+    tcp.set_read_timeout(Some(STOPPED_WITHIN)).unwrap();
+    let mut hand = Hand::hello(tcp);
     hand.send(&[
         Request::Query { sql: "UPDATE T SET S = 'mine' WHERE K = 1".into(), ends: true, attributes: Vec::new(), multi: false },
         row(2),
     ]);
     // The update is in flight, waiting on the lock, before the stop.
-    while crate::common::busy(&db, "OWN") != "1" {
-        std::thread::yield_now();
-    }
+    assert!(until(|| waiting_on(&db, "OWN", "LOCK") == "1"), "the update waits on the lock");
     let address = server.address;
-    let stopping = std::thread::spawn(move || server.stop());
-    while connection::connect(address, "X", &mut Trust).is_ok() {
-        std::thread::yield_now();
-    }
+    let (stopped, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        server.stop();
+        stopped.send(()).unwrap();
+    });
+    assert!(until(|| connection::connect(address, "X", &mut Trust).is_err()), "the server takes no more connections");
     holder.commit().unwrap();
     assert!(matches!(hand.receive(), Some(Reply::Complete(Completed { sqlcode: 0, .. }))), "the update in flight answered");
     let Some(Reply::Error(told)) = hand.receive() else { panic!("told") };
     assert!(told.message.contains("stopping"), "{told:?}");
     assert!(hand.receive().is_none(), "closed");
-    stopping.join().unwrap();
+    heard.recv_timeout(STOPPED_WITHIN).expect("the server stopped");
     let session = db.session("X");
     let mut cursor = session.open_cursor("SELECT S FROM T WHERE K = 1").unwrap();
     assert_eq!(cursor.fetch().unwrap().unwrap()[0].to_string(), "mine", "committed");
