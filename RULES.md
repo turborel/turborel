@@ -1576,6 +1576,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3961 | A commit's wait for its own sync ends taking no worker's permit again, and the permit is taken by the session's next call of the request, so a request that ends with its commit queues for the workers once |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
@@ -46017,7 +46018,7 @@ clients that commit, not with the workers.
 The engine tells the thread (`threads/waits.rs`). A host sets a
 `LongWait` on a thread of its own, two functions called on that thread
 with the wait's kind as a long wait begins and ends
-(`threads::set_long_wait`). A commit's wait is of the kind `Sync`, the group's sync and the wait for the durable timestamp
+(`threads::set_long_wait`). A commit's wait is of the kind `Commit` (D3961), the group's sync and the wait for the durable timestamp
 after it (`txn/end.rs`). A thread no host set tells nobody, so an
 embedded program's threads pay one read of a thread-local for it. The
 engine reaches no permit, so the server keeps, while a worker runs a
@@ -47627,6 +47628,60 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+
+#### D3961. A commit's wait for its own sync ends taking no worker's permit again, and the permit is taken by the session's next call of the request, so a request that ends with its commit queues for the workers once
+
+A commit gives its worker's permit up while it waits for the log's sync
+(D3830), and as the wait ended it took the permit again. With the
+workers busy that take waits its turn behind the requests that came
+meanwhile. But a commit that has synced has ended. Its locks went before
+the sync (D441), its versions are stamped, and what is left of its
+request is to collect what it ended and send its answer. So the permit
+was queued for to do almost nothing, and given back at once as the
+worker turned to its client (D815). A request that ends with its commit,
+as an OLTP client's transaction does, so queued for the workers twice.
+Each queueing is two wake-ups of threads and a pass through the limit,
+and under a full limit it is the whole queue's wait.
+
+Now the engine tells a commit's wait with a kind of its own, `Commit`
+(`threads/waits.rs`, `txn/end.rs`). A host given it takes nothing again
+as the wait ends, and owes the permit instead. The engine also tells the
+host as a session begins a call (`Session::enter`), before the call
+takes the session or a snapshot, so with no latch held. The host takes
+an owed permit again then, as a wait's end would (`server/src/limit/
+waits.rs`). Any statement after the commit in the same request so runs
+under a permit, and the workers still bound what runs. A request whose
+commit is its end gives the permit back owed, holding none, and its next
+request takes one as it comes, as any does (`Lent::next`). This carries
+the flush pipelining of Johnson et al., "Aether: A Scalable Approach to
+Logging", VLDB 2010, through the commit's end. There an agent thread
+hands a commit waiting for its flush to the log and moves on, and the
+commit's answer goes out with no agent at all.
+
+A statement's wait for another transaction's sync (D441) keeps the kind
+`Sync` and takes the permit again as it ends, since its statement goes
+on after it. So does a commit with no record of its own, whose wait is
+for others' records. A table's or a row's lock wait (D3832) is
+unchanged.
+
+What runs with no permit is the commit's tail, the collection of the
+garbage it ended (D450) and its answer. Its cost is bounded by the
+transaction's own changes, not by anything a statement asks, so the
+workers' bound on statements is kept.
+
+Alternatives considered. Keeping the permit through the sync lost (D3830).
+Taking it again only for a commit that does not end its request needs
+the engine to know the request's end, which the host alone knows; the
+call boundary tells it without that. Releasing at the sync and taking it
+again at the start of the next request alone lost, as a request of
+several statements would run those after its commit unbounded.
+
+A unit test checks that a thread tells its host a call's beginning, not
+within a wait, and tells a commit's wait with its own kind
+(`threads/waits.rs`). A server unit test checks that a commit's wait
+leaves the permit owed, the next call takes it, a sync's wait still
+takes it again, and a request that ends owing it holds none after
+(`server/src/limit/waits.rs`).
 
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 

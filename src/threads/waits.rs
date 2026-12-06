@@ -16,6 +16,12 @@
 //! as it read that commit before it was durable, is told as a sync's, as
 //! it too runs nothing (D3832).
 //!
+//! A commit's own wait for its record's sync is told apart, with the kind
+//! `Commit`. The transaction has ended by then, its locks released, and
+//! what is left of the call is to answer it. So a host need not take its
+//! permit again as that wait ends, only once the session begins another
+//! call, which the engine tells it too (`call_begins`, D3961).
+//!
 //! The host sets what it is told on the thread that runs its sessions'
 //! statements (`set_long_wait`). A thread no host set tells nobody, as a
 //! program's own threads do, and pays one read of a thread-local for it.
@@ -36,6 +42,10 @@ pub enum WaitKind {
     /// A wait for a table's lock, or for the end of the transaction that
     /// changed a row, LOCK.
     Lock,
+    /// A commit's wait for the sync of its own record, and the durable
+    /// timestamp after it, IO. Its transaction has ended, so nothing of it
+    /// runs after the wait (D3961).
+    Commit,
 }
 
 /// \[EXTENSION\] What a host does as a thread of its begins and ends a long
@@ -51,6 +61,10 @@ pub struct LongWait {
     /// before the thread goes on with the session's work and with no latch
     /// of the engine's held. It may block.
     pub ends: fn(WaitKind),
+    /// Called as the session begins a call, before it takes anything of
+    /// the engine's, so after a commit's wait the host takes again only
+    /// what more work needs (D3961). It may block.
+    pub begins_call: fn(),
 }
 
 std::thread_local! {
@@ -108,6 +122,16 @@ pub(crate) fn wait_ends(kind: WaitKind) {
     }
 }
 
+/// Tells this thread's host its session begins a call, unless the thread
+/// is within a long wait (D3961).
+pub(crate) fn call_begins() {
+    if let Some(told) = told()
+        && within(|w| w) == 0
+    {
+        (told.begins_call)();
+    }
+}
+
 /// Moves how many long waits this thread is within by `by`, and returns
 /// how many now. A thread past its end is within none.
 fn within(by: impl FnOnce(u32) -> u32) -> u32 {
@@ -140,6 +164,12 @@ mod tests {
         HEARD.with(|h| h.borrow_mut().push(("ends", kind)));
     }
 
+    /// What the test's host hears as a call begins. It is no wait's, so
+    /// the kind it is written with means nothing.
+    fn begins_call() {
+        HEARD.with(|h| h.borrow_mut().push(("call", WaitKind::Lock)));
+    }
+
     /// Verifies: [EXTENSION] RULES.md D3830, D3832. A thread whose host set
     /// what it is told tells it as its wait begins, before the wait, and as
     /// it ends, with the wait's kind and its answer kept. A wait told in two
@@ -148,7 +178,7 @@ mod tests {
     /// thread, which no host set, tells nobody.
     #[test]
     fn a_thread_tells_its_host_around_a_long_wait() {
-        let told = LongWait { begins, ends };
+        let told = LongWait { begins, ends, begins_call };
         assert!(set_long_wait(Some(told)).is_none());
         let waited = waiting(WaitKind::Sync, || HEARD.with(|h| h.borrow().len()));
         assert_eq!(waited, 1, "told it begins before the wait");
@@ -171,6 +201,34 @@ mod tests {
         std::thread::scope(|s| {
             s.spawn(|| {
                 waiting(WaitKind::Lock, || ());
+                assert!(HEARD.with(|h| h.borrow().is_empty()), "another thread tells nobody");
+            });
+        });
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3961. A commit's wait is told with
+    /// its own kind, apart from a sync's. A call's beginning is told to the
+    /// host, but not within a long wait, whose end the host is told
+    /// instead. Another thread, which no host set, tells nobody.
+    #[test]
+    fn a_thread_tells_its_host_as_a_call_begins() {
+        let told = LongWait { begins, ends, begins_call };
+        set_long_wait(Some(told));
+        waiting(WaitKind::Commit, || ());
+        call_begins();
+        waiting(WaitKind::Commit, call_begins);
+        let heard = [
+            ("begins", WaitKind::Commit),
+            ("ends", WaitKind::Commit),
+            ("call", WaitKind::Lock),
+            ("begins", WaitKind::Commit),
+            ("ends", WaitKind::Commit),
+        ];
+        assert_eq!(HEARD.with(|h| h.borrow().clone()), heard, "none told within a wait");
+        set_long_wait(None);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                call_begins();
                 assert!(HEARD.with(|h| h.borrow().is_empty()), "another thread tells nobody");
             });
         });

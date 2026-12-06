@@ -483,6 +483,9 @@ impl Session {
     /// called back into it), or a lock is poisoned; -917 if the database
     /// is retired or fenced.
     fn enter(&self) -> Result<Call<'_>> {
+        // [EXTENSION] RULES.md D3961. The host takes again what the last
+        // commit's wait gave up, before the call takes anything.
+        crate::threads::call_begins();
         let already_busy = self.busy.replace(true);
         if already_busy {
             return fail(Code::Api, "[DESIGN] the session is already running a call: a plug-in called back into it (RULES.md R-ERR-4)");
