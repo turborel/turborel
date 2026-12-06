@@ -181,7 +181,7 @@ fn rows_of_the_types_are_loaded() {
     ran(
         &db.session(OWNER),
         &[
-            "CREATE TABLE S.ITEMS (ID INTEGER, CODE S.CODE, COST S.MONEY, PAID S.AMOUNT, TAGS S.TAGS, AT S.POINT, NOTE S.NOTE)",
+            "CREATE TABLE S.ITEMS (ID INTEGER, CODE S.CODE, COST S.MONEY, PAID S.AMOUNT, TAGS S.TAGS, SPOT S.POINT, NOTE S.NOTE)",
             "INSERT INTO S.ITEMS VALUES (NEXT VALUE FOR S.UP, 'AB', CAST(1.50 AS S.MONEY), CAST(ARRAY['a', 'b'] AS S.TAGS), \
              NEW S.POINT().X(1).Y(2), CAST('a long note' AS S.NOTE))",
             "INSERT INTO S.ITEMS (ID, CODE) VALUES (NEXT VALUE FOR S.UP, 'CD')",

@@ -16,7 +16,8 @@ const SETUP: [&str; 3] = ["COMMIT", "AUTHORIZATION", "SCHEMA"];
 pub fn of_kinds(db: &Database, kinds: &[&str]) -> Vec<String> {
     let rows = script_rows(&db.session(OWNER), "");
     let kept = rows.into_iter().filter(|row| row.get(1).is_some_and(|k| kinds.contains(&k.as_str()) || SETUP.contains(&k.as_str())));
-    kept.filter_map(|mut row| row.pop()).collect()
+    // The schemas are made by the tables' setup, as the family's needs.
+    kept.filter_map(|mut row| row.pop()).filter(|sql| !sql.starts_with("CREATE SCHEMA")).collect()
 }
 
 /// Runs `statements` as OWNER of `db`, then commits.
@@ -69,7 +70,7 @@ fn every_index_method_is_made_again() {
             "CREATE INDEX T_VALUE ON OWNER.T (X) USING XML_VALUE",
             "CREATE INDEX T_HNSW ON OWNER.T (V) USING hnsw",
             "CREATE INDEX T_IVF ON OWNER.T (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN, IVF.PROBES = 4)",
-            "CREATE INDEX T_ANN ON OWNER.T (V) USING DISKANN WITH (DISKANN.METRIC = TAXICAB)",
+            "CREATE INDEX T_ANN ON OWNER.T (V) USING DISKANN WITH (DISKANN.METRIC = MANHATTAN)",
             "CREATE INDEX T_SPARSE ON OWNER.T (SV) USING SPARSE",
             "CREATE INDEX T_G ON OWNER.T (G) USING rtree",
             "CREATE HYBRID VECTOR INDEX T_HYBRID ON OWNER.T (BODY, V)",

@@ -51,8 +51,8 @@ const OBJECTS: [&str; 39] = [
      ('pad', 2, CAST(1.50 AS S.MONEY))",
     "DELETE FROM S.ITEMS WHERE NAME = 'ink'",
     "INSERT INTO S.ORDERS VALUES (1, 1, 5), (2, 3, 2)",
-    "VALUES (NEXT VALUE FOR S.TICKETS)",
-    "VALUES (NEXT VALUE FOR S.TICKETS)",
+    "SELECT NEXT VALUE FOR S.TICKETS FROM (VALUES (0)) AS X (Z)",
+    "SELECT NEXT VALUE FOR S.TICKETS FROM (VALUES (0)) AS X (Z)",
     "INSERT INTO S.PEOPLE (NAME) VALUES ('ann'), ('gone'), ('cy')",
     "DELETE FROM S.PEOPLE WHERE NAME = 'gone'",
     "INSERT INTO S.CLERKS (NAME, DESK) VALUES ('dee', 4)",
@@ -109,7 +109,7 @@ fn drawn_next(db: &Database) -> Vec<String> {
         "SELECT ID FROM S.ITEMS WHERE NAME = 'new'",
         "SELECT CAST(PID AS VARCHAR(100)) FROM S.PEOPLE WHERE NAME = 'new'",
         "SELECT $NODE_ID FROM S.CITIES WHERE NAME = 'new'",
-        "VALUES (NEXT VALUE FOR S.TICKETS)",
+        "SELECT NEXT VALUE FOR S.TICKETS FROM (VALUES (0)) AS X (Z)",
     ] {
         out.extend(rows(&s, sql).unwrap_or_else(|e| panic!("{sql}: {e:?}")));
     }
@@ -152,20 +152,23 @@ fn drawn_values_are_given_and_restarted_as_a_script_does() {
     each(&db, OWNER, &["INSERT INTO S.FOLK VALUES ('ann')"]);
     let s = db.session(OWNER);
     let folk = rows(&s, "SELECT $NODE_ID FROM S.FOLK").unwrap();
-    let not_overridden = format!("INSERT INTO S.CITIES ($NODE_ID, NAME) VALUES ('{}', 'x')", folk[0]);
-    assert!(rows(&s, &not_overridden).is_err(), "a node's identity is given only by OVERRIDING SYSTEM VALUE");
-    s.rollback().unwrap();
-    let foreign = format!("INSERT INTO S.CITIES ($NODE_ID, NAME) OVERRIDING SYSTEM VALUE VALUES ('{}', 'x')", folk[0]);
-    assert_eq!(rows(&s, &foreign), Err(Code::Data), "the identity of another table's node");
-    s.rollback().unwrap();
+    let given = |overriding: &str| format!("INSERT INTO S.CITIES ($NODE_ID, NAME) {overriding}VALUES ('{}', 'x')", folk[0]);
+    for (overriding, code, why) in [
+        ("", Code::SyntaxRule, "a node's identity is given only by OVERRIDING SYSTEM VALUE"),
+        ("OVERRIDING SYSTEM VALUE ", Code::Data, "the identity of another table's node is refused"),
+    ] {
+        let refused = s.run(&given(overriding)).err().unwrap_or_else(|| panic!("{why}"));
+        s.rollback().unwrap();
+        assert_eq!(refused.code, code, "{why}: {}", refused.msg);
+    }
     each(
         &db,
         OWNER,
         &["ALTER TABLE S.CITIES ALTER COLUMN $NODE_ID RESTART WITH 40", "ALTER TABLE S.PEOPLE ALTER COLUMN PID RESTART WITH 7"],
     );
-    let sub = "ALTER TABLE S.CLERKS ALTER COLUMN PID RESTART WITH 9";
-    assert!(rows(&s, sub).is_err(), "a subtable's is restarted in its maximal supertable");
+    let sub = s.run("ALTER TABLE S.CLERKS ALTER COLUMN PID RESTART WITH 9").err();
     s.rollback().unwrap();
+    assert!(sub.is_some_and(|e| e.msg.contains("restarted in S.PEOPLE")), "a subtable's is restarted in its maximal supertable");
     each(&db, OWNER, &["INSERT INTO S.CITIES VALUES ('new')"]);
     let city = rows(&s, "SELECT $NODE_ID FROM S.CITIES WHERE NAME = 'new'").unwrap();
     assert!(city[0].ends_with(":40}"), "{city:?} goes on from 40");

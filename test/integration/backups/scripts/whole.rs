@@ -128,7 +128,7 @@ fn tables_that_reference_each_other_are_remade_with_their_rows() {
             "CREATE SCHEMA S",
             "CREATE TABLE S.P (ID INTEGER PRIMARY KEY, C INTEGER)",
             "CREATE TABLE S.C (ID INTEGER PRIMARY KEY, P INTEGER REFERENCES S.P)",
-            "ALTER TABLE S.P ADD CONSTRAINT P_C FOREIGN KEY (C) REFERENCES S.C",
+            "ALTER TABLE S.P ADD CONSTRAINT S.P_C FOREIGN KEY (C) REFERENCES S.C",
             "INSERT INTO S.P VALUES (1, NULL)",
             "INSERT INTO S.C VALUES (10, 1)",
             "UPDATE S.P SET C = 10 WHERE ID = 1",
