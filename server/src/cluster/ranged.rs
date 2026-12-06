@@ -127,31 +127,41 @@ impl RangeMaker for Plain {
     }
 }
 
-/// \[EXTENSION\] Gives `db`, a range's database not yet opened, the node's
-/// own settings `home` holds (RULES.md D4125). Each of the node's is set
-/// as the node's, as each node's own are kept nowhere (RULES.md D3320),
-/// and each the member TLS reads before a database opens is given as a
-/// default kept nowhere, so the range's links are secured as the node's
-/// and nothing of the node's is written into the range's log. A setting
-/// `db` does not declare is passed by.
+/// \[EXTENSION\] Gives `db`, a range's database, the node's own settings
+/// `home` holds now (RULES.md D4125). Each of the node's is set as the
+/// node's, as each node's own are kept nowhere (RULES.md D3320), and one
+/// `home` no longer sets is given its default again. Each the member TLS
+/// reads before a database opens is given as a default kept nowhere, so
+/// the range's links are secured as the node's and nothing of the node's
+/// is written into the range's log, unless the range set its own. A value
+/// `db` holds already is left, so the watch gives them every tick, and a
+/// node's setting set later, as the program's start or SIGHUP sets it,
+/// reaches each range within a tick. A setting `db` does not declare is
+/// passed by.
 ///
 /// # Errors
 ///
 /// As a value is refused.
 pub fn given(home: &Database, db: &Database) -> Result<()> {
+    let held = db.settings()?;
     for listed in home.settings()? {
         let name = &listed.definition.name;
-        if db.setting(name).is_err() {
-            continue;
-        }
-        match listed.source {
-            Source::Node => db.set_setting(name, &listed.value)?,
-            Source::Database => {
-                if read_before_open(name) {
+        let Some(own) = held.iter().find(|h| h.definition.name == *name) else { continue };
+        match (listed.source, own.source) {
+            (Source::Node, Source::Node | Source::Default | Source::Database | Source::Session) => {
+                if own.source != Source::Node || own.value != listed.value {
+                    db.set_setting(name, &listed.value)?;
+                }
+            }
+            (Source::Default, Source::Node) => db.reset_setting(name)?,
+            (Source::Database, Source::Default) => {
+                if read_before_open(name) && own.value != listed.value {
                     db.set_setting_default(name, &listed.value)?;
                 }
             }
-            Source::Default | Source::Session => {}
+            (Source::Default | Source::Session, Source::Default | Source::Database | Source::Session)
+            | (Source::Session, Source::Node)
+            | (Source::Database, Source::Node | Source::Database | Source::Session) => {}
         }
     }
     Ok(())

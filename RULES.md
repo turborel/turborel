@@ -48488,7 +48488,11 @@ throughout (`cluster/tests/ranged.rs`).
 
 Each node's own settings are set at once on every member (D3320), and a
 range's database is given them too, set as the node's, kept nowhere
-and written into no log. A database setting the member TLS reads before
+and written into no log. The program sets most of its settings once its
+server is made, after the ranges opened, and SIGHUP sets them again, so
+the node's watch gives each range the node's settings every tick, a
+value it holds already left, and one the node no longer sets put back
+to its default (`given`). A database setting the member TLS reads before
 a database opens is given as a default kept nowhere, so the range's
 links are secured as the node's own. Every other database setting given
 at start, by `--set` or the file, is the node's own database's, and

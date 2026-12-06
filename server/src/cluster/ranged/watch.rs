@@ -23,10 +23,11 @@
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use turborel::db::Database;
 use turborel::diagnostics::Event;
 
 use super::super::kept_ranges;
-use super::{Ranged, closed, range_database};
+use super::{Ranged, closed, given, range_database};
 
 impl Ranged {
     /// Brings the ranges to the setting every tick until `stopping`.
@@ -59,6 +60,7 @@ impl Ranged {
             }
         }
         self.stopped.lock().unwrap_or_else(PoisonError::into_inner).retain(|range, _| named.contains(range));
+        self.given_again();
         for range in named {
             if self.is_taken(range) {
                 continue;
@@ -67,6 +69,18 @@ impl Ranged {
                 // One opened and not served is let go whole, to be taken
                 // again at the next tick.
                 self.let_go(range);
+                self.home.tell(&Event::Failed(e));
+            }
+        }
+    }
+
+    /// Gives each range held the node's settings as they are now, so one
+    /// set or taken out since reaches it (RULES.md D4125). A value refused
+    /// is told, and the others given.
+    fn given_again(&self) {
+        let held: Vec<Database> = self.held.lock().unwrap_or_else(PoisonError::into_inner).values().map(|h| h.db.clone()).collect();
+        for db in held {
+            if let Err(e) = given(&self.home, &db) {
                 self.home.tell(&Event::Failed(e));
             }
         }
