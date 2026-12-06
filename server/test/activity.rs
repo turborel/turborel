@@ -3,12 +3,13 @@
 //! when it began, when its transaction began, and what it waits on. The
 //! tests also check who sees which connections.
 
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use turborel::clock::FixedClock;
 use turborel::db::Database;
+use turborel_client::connection::Sink;
 use turborel_server::settings::WORKERS;
 
 use crate::common::{rows, start};
@@ -100,12 +101,42 @@ fn a_connection_shows_the_lock_it_waits_on() {
     waiter.query("ROLLBACK").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D520. A request waiting for a worker, the
-/// only one busy, shows WORKER. A lock held by a session no connection
-/// serves shows no holder.
+/// The rows of 500 characters the client taking none waits on, whose
+/// product of two far outruns what the sockets between it and the server
+/// hold, about 40 MB.
+const WIDE: usize = 200;
+
+/// A client's rows, none taken until it is told to go on.
+struct Stalled {
+    /// Told the rows began.
+    began: mpsc::Sender<()>,
+    /// Told to go on.
+    go: mpsc::Receiver<()>,
+}
+
+impl Sink for Stalled {
+    fn columns(&mut self, _: &[turborel_protocol::Column]) {
+        self.began.send(()).unwrap();
+        self.go.recv().unwrap();
+    }
+    fn rows(&mut self, _: &[turborel::storage::Row]) {}
+}
+
+/// Verifies: [DESIGN] RULES.md D520, D3832, D232. A request waiting for a
+/// worker, the only one busy, shows WORKER. The worker is busy writing the
+/// rows of a client that takes none, not with the statement that waits on
+/// a row, which gives the worker up as it waits. A lock held by a session
+/// no connection serves shows no holder.
 #[test]
 fn a_connection_shows_it_waits_for_a_worker() {
     let db = owned();
+    db.schema("CREATE TABLE X.W (S CHARACTER VARYING(1000))").unwrap();
+    let filling = db.session("X");
+    let insert = filling.prepare("INSERT INTO W VALUES (?)").unwrap();
+    for _ in 0..WIDE {
+        filling.execute_prepared(&insert, &[turborel::value::Value::Char("s".repeat(500).into())]).unwrap();
+    }
+    filling.commit().unwrap();
     let server = start(&db, &[(WORKERS, 1)]);
     let holder = db.session("X");
     holder.run("UPDATE T SET K = 2 WHERE K = 1").unwrap();
@@ -116,14 +147,24 @@ fn a_connection_shows_it_waits_for_a_worker() {
     });
     let owner = db.session("OWNER");
     assert_eq!(wait_of(&owner, 1, "LOCK"), "LOCK,TRUE,NULL", "held by no connection");
+    let mut slow = server.connect("X");
+    let (began, begun) = mpsc::channel();
+    let (go, told) = mpsc::channel();
+    let taking = thread::spawn(move || {
+        slow.query_into("SELECT A.S, B.S FROM W A, W B", &mut Stalled { began, go: told }).unwrap();
+        slow
+    });
+    begun.recv().unwrap();
     let mut queued = server.connect("X");
     let asking = thread::spawn(move || {
         queued.query("VALUES 1").unwrap();
         queued
     });
-    assert_eq!(wait_of(&owner, 2, "WORKER"), "WORKER,NULL,NULL", "the only worker waits on the row");
+    assert_eq!(wait_of(&owner, 3, "WORKER"), "WORKER,NULL,NULL", "the only worker writes rows none takes");
+    go.send(()).unwrap();
+    taking.join().unwrap();
+    asking.join().unwrap();
     holder.rollback().unwrap();
     let mut waiter = waiting.join().unwrap();
-    asking.join().unwrap();
     waiter.query("ROLLBACK").unwrap();
 }

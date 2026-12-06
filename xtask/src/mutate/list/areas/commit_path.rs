@@ -12,7 +12,7 @@ const SYNCED: &str = "synced_commits::commits_past_the_workers_wait_for_one_sync
 const LOCKED: &str = "locked_waits::waiters_past_the_workers_leave_the_holder_a_worker_to_commit";
 
 /// Mechanisms whose removal must fail the commit path's requirements.
-pub const COMMIT_PATH: [Mutation; 11] = [
+pub const COMMIT_PATH: [Mutation; 12] = [
     Mutation {
         name: "commit-path-group-claims-past-its-sync",
         package: Package::Core,
@@ -88,8 +88,18 @@ pub const COMMIT_PATH: [Mutation; 11] = [
         package: Package::Core,
         breaks: "a thread's host is never told a long wait begins, so a server keeps its worker through the wait (D3830)",
         file: "src/threads/waits.rs",
-        original: "    (told.begins)(kind);\n    let waited",
-        replacement: "    let waited",
+        original: "        && within(|w| w.saturating_add(1)) == 1\n    {\n        (told.begins)(kind);\n",
+        replacement: "        && within(|w| w.saturating_add(1)) == 1\n    {\n",
+        integration: &[],
+        unit: &["threads::waits::tests::a_thread_tells_its_host_around_a_long_wait"],
+    },
+    Mutation {
+        name: "commit-path-inner-wait-told",
+        package: Package::Core,
+        breaks: "a wait within another is told its host as it begins, so a server gives up a permit it no longer holds and never takes the outer one again (D3832)",
+        file: "src/threads/waits.rs",
+        original: "within(|w| w.saturating_add(1)) == 1",
+        replacement: "within(|w| w.saturating_add(1)) >= 1",
         integration: &[],
         unit: &["threads::waits::tests::a_thread_tells_its_host_around_a_long_wait"],
     },

@@ -44035,6 +44035,18 @@ begin is told as it first sleeps, giving the permit up without blocking
 latch is let go (`txn/locks.rs`). A lock taken in a stripe never waits,
 and tells nothing.
 
+A wait for another transaction's sync is a wait on another transaction
+too. A statement that read a commit not yet durable waits for it before
+its answer goes out (D441), and so does a commit with no record of its
+own to sync. That wait is told with the kind `Sync`, where the durable
+timestamp is waited for (`txn/durable.rs`), and only when the timestamp
+has not reached it, so a commit already durable gives nothing up. A
+commit's wait for its own sync takes in its wait for the timestamp, so
+the engine tells a wait within another nothing, the outermost alone
+(`threads/waits.rs`). The host's permit is so given up once and taken
+again once. A host that sets what it is told takes the thread as within
+no wait, so one a panic left unended does not silence the next.
+
 WAITING_ON stays right. The engine shows the session waiting on LOCK
 for the wait, as it did (D520), and shows it awake before it tells the
 wait's end. While the end takes a permit again, the server shows the
@@ -44059,8 +44071,12 @@ and commit in turn (`server/test/locked_waits.rs`). Before, two showed
 waiting on LOCK and two waiting for a WORKER, and the holder's COMMIT
 waited for the waits to time out. A mutation that keeps the permit
 through a row's wait fails it. The unit test of the thread's telling
-shows a wait told in two parts tells as one told around it does
-(`threads/waits.rs`).
+shows a wait told in two parts tells as one told around it does, and a
+wait within another tells nothing more (`threads/waits.rs`). A mutation
+that tells the inner wait fails it. The server test of a connection
+waiting for a worker (`server/test/activity.rs`) kept the only worker
+busy with a statement waiting on a row, which no longer holds it, and
+now keeps it busy writing rows to a client that takes none (D232).
 
 ## 2. Project layout
 
