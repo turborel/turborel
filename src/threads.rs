@@ -19,6 +19,7 @@
 //! itself (RULES.md R-ERR-4).
 
 mod clocks;
+mod flusher;
 pub(crate) mod meter;
 mod morsels;
 mod parts;
@@ -36,6 +37,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub use clocks::{Clocked, Clocks};
+pub(crate) use flusher::flusher;
 pub(crate) use morsels::morsels;
 pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};

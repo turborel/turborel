@@ -267,13 +267,14 @@ only a suffix of the log, so what any snapshot held is a prefix recovery
 keeps.
 
 Commits that wait for a sync form a group in the transaction layer
-(D740). The first to come while no sync runs leads. It syncs once
-through the last record queued, marks every commit that sync covered
-durable in one pass, and wakes each alone. Those that came during the
-sync form the next group. No lock is held during the sync, so appends
-and commits go on meanwhile. The leader wakes the next group's leader
-before its own group, so the next sync begins while that group is woken
-(D3831). A commit tells its thread's host as its wait for the sync
+(D740). One thread of the database's, the flusher, syncs for them, so no
+commit syncs for others and none waits to be run before the next sync
+begins (D3964). It syncs once through the last record queued, marks
+every commit that sync covered durable in one pass, and wakes each
+alone. Those that came during the sync form the next group, which it
+syncs at once. No lock is held during the sync, so appends and commits
+go on meanwhile. The flusher parks while no commit waits, the next
+commit wakes it, and it ends once idle ten seconds. A commit tells its thread's host as its wait for the sync
 begins and ends, and the server gives the commit's worker up meanwhile,
 so the commits one sync takes grow with the clients that commit, not
 with the workers (D3830).
@@ -622,7 +623,8 @@ restore that crosses a mark, and a point the mark undid, are refused
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412, D3591, D3830 and D3831 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3830, D3831 and D3964
+  in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

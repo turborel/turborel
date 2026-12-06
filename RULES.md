@@ -1581,6 +1581,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3964 | One flusher thread syncs the log for the commits waiting, so no commit syncs for others and none waits to be run before the next sync |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
@@ -46165,6 +46166,9 @@ the next leader is woken, so its group fails as before. The group
 tests show sixty-four commits queued behind a sync held all end on the
 next single sync, and three as before (`txn/group.rs`).
 
+The flusher of D3964 has since taken the leader's place. It syncs each
+group and then the next, with no leader to wake between them.
+
 #### D3715. Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in
 
 An index entry takes as its hint the leaf the table's tree last noted
@@ -47752,6 +47756,46 @@ the spread of runs of the same value. So the merge's
 cost against a row's is not told apart by this workload, and two, the
 estimate between the values swept, stays. The constant shapes no result
 (D1407), so no test fails with another.
+
+#### D3964. One flusher thread syncs the log for the commits waiting, so no commit syncs for others and none waits to be run before the next sync
+
+A group's leader was one of its commits (D740, D3831). It synced for the
+group, then woke the first commit left to lead the next one. With many
+more connections than processors, each with a thread of its own, that
+next leader waited its turn among the threads that could run before it
+began the next sync. A profile of many clients' short write
+transactions found the wait for durability several times the cost of
+the sync itself, most of it in such waits to be run, first the leader's
+and then each commit's own.
+
+Now one thread of the database's, the flusher, syncs for the queue
+(`txn/group.rs`, started through `threads/flusher.rs` as D55 asks). A
+commit queues its record and waits on its ticket as before. The first
+commit to queue while no thread syncs starts the flusher, or wakes it if
+it is parked. The flusher syncs through the last record queued, marks
+the commits covered durable in one pass over the clock, wakes each, and
+takes the next group at once. With none queued it parks, and once it has
+parked ten seconds with none it ends, as the server's connection homes
+do. The next commit starts another. Its name is set in the queue by the
+flusher itself before it syncs, and its end is decided under the
+queue's lock, so no commit wakes a flusher that has ended. It holds its
+database weakly, and ends once the database is gone. A commit whose
+flusher cannot be started syncs for the queue itself until it is empty,
+so a commit never waits on a thread that does not exist. Aether moves
+the log's flushes off the transactions' threads to a daemon the same way
+(Johnson et al., "Aether: A Scalable Approach to Logging", VLDB 2010,
+section 4), and Helland and others describe group commit's batching of
+syncs on behalf of waiting transactions (Helland, Sammer, Lyon,
+Carr, Garrett and Reuter, "Group Commit Timers and High Volume
+Transaction Systems", HPTS 1987).
+
+Nothing a commit is told changes. A commit is woken only once the clock
+marks it durable, after the sync that covers its record, and a failed
+sync stops the database's changes and fails every commit it covered and
+every one queued after it, as before. The group tests show the flusher
+syncs a held sync's group and the next as two syncs, fails both groups
+on a failed sync, and syncs commits one after another on the same
+thread, never the committing one (`txn/group.rs`).
 
 #### D3960. A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still
 

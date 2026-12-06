@@ -1,16 +1,22 @@
-//! \[DESIGN\] Group commit (RULES.md D25, D441, D740). The commits whose
-//! records wait for a sync gather in one queue, each with a ticket of its
-//! own. The first to come while no sync runs leads. It syncs the log
-//! through the last record queued, and the sync's reach covers every
-//! record appended before it began. It then marks each commit covered
-//! durable in one pass over the clock, and wakes those commits one ticket
-//! at a time. The commits that came while it synced, and were not covered,
-//! are the next group. The first of them is woken to lead, and syncs for
-//! all of them at once. It is woken before the commits covered, so the
-//! next sync begins while they are woken, as Aether's leader hands the
-//! next flush on at once (Johnson et al., VLDB 2010, RULES.md D3831). No
-//! other thread wakes, so a group's waiters never crowd onto one lock as a
-//! shared condition variable's would.
+//! \[DESIGN\] Group commit (RULES.md D25, D441, D740, D3964). The commits
+//! whose records wait for a sync gather in one queue, each with a ticket
+//! of its own. One thread of the database's, the flusher, syncs for them.
+//! It syncs the log through the last record queued, and the sync's reach
+//! covers every record appended before it began. It then marks each
+//! commit covered durable in one pass over the clock, and wakes those
+//! commits one ticket at a time. The commits that came while it synced,
+//! and were not covered, are the next group, and it syncs for them at
+//! once. So no committing thread syncs for others, and none waits to be
+//! run to begin the next sync, as Aether's flush daemon takes the log's
+//! flushes off the transactions' threads (Johnson et al., VLDB 2010).
+//! No other thread wakes, so a group's waiters never crowd onto one lock
+//! as a shared condition variable's would.
+//!
+//! The flusher starts with the first commit that waits for a sync, and
+//! parks once none is queued. The next commit to queue wakes it. It ends
+//! once it has parked `KEPT`, or once its database is gone, and the next
+//! commit starts another. A commit whose flusher cannot be started syncs
+//! for the queue itself, as the flusher would, until the queue is empty.
 //!
 //! The queue's lock is held only to add a commit or take a group, never
 //! during the sync. So appends, commits and their waits go on while the log
@@ -19,9 +25,9 @@
 
 use std::mem;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::{self, Thread};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Timestamp, Transactions};
 use crate::error::{Code, Result, SqlError};
@@ -30,8 +36,6 @@ use crate::sync::lock_builtin;
 
 /// A ticket's state while it waits for its group's sync.
 const WAITING: u8 = 0;
-/// Woken to lead the next group.
-const LEAD: u8 = 1;
 /// Its commit record is durable.
 const SYNCED: u8 = 2;
 /// The sync failed.
@@ -42,6 +46,14 @@ const FAILED: u8 = 3;
 /// ticket is set before its thread is woken. So this only bounds the cost
 /// of a defect.
 const PARKED: Duration = Duration::from_millis(10);
+
+/// \[DESIGN\] How long the flusher parks with no commit queued before it
+/// ends. It is as long as the server's connection homes wait for a job,
+/// which is as long as the runtime keeps an idle thread, so a database
+/// idle that long gives its thread back as they do. It is fixed, not a
+/// setting (RULES.md D36), as it is the shape of a hand-over between
+/// threads, which no work tunes.
+const KEPT: Duration = Duration::from_secs(10);
 
 /// One commit's ticket, with its state and the thread to wake as it changes.
 struct Ticket {
@@ -84,7 +96,7 @@ struct Queued {
     ticket: Arc<Ticket>,
 }
 
-/// The commits waiting for a sync, and whether a leader syncs for them.
+/// The commits waiting for a sync, and the flusher that syncs for them.
 #[derive(Default)]
 pub(super) struct Group {
     queue: Mutex<Queue>,
@@ -95,8 +107,21 @@ pub(super) struct Group {
 struct Queue {
     /// The commits waiting, in the order they came.
     queued: Vec<Queued>,
-    /// Whether a leader syncs for them.
-    leading: bool,
+    /// The flusher's thread, once it has started and until it ends.
+    flusher: Option<Thread>,
+    /// Whether a thread syncs for the queue, or is starting or woken to.
+    /// A commit that finds it so has only to wait.
+    flushing: bool,
+}
+
+/// What a commit queued does to have its group synced.
+enum Queuing {
+    /// A thread syncs for the queue already.
+    Wait,
+    /// The flusher is parked, and is woken.
+    Wake(Thread),
+    /// No flusher runs, so one is started.
+    Start,
 }
 
 /// Whether `a` and `b` are one log.
@@ -112,50 +137,54 @@ impl Transactions {
     /// # Errors
     ///
     /// As `taking_changes`. The log's, if the group's sync failed.
-    pub(super) fn sync_in_group(&self, log: &Arc<dyn Log>, lsn: Lsn, at: Timestamp) -> Result<()> {
+    pub(super) fn sync_in_group(self: &Arc<Self>, log: &Arc<dyn Log>, lsn: Lsn, at: Timestamp) -> Result<()> {
         self.taking_changes()?;
         let ticket = Ticket::mine();
-        let lead = {
+        let queuing = {
             let mut queue = lock_builtin(&self.group.queue);
             queue.queued.push(Queued { log: Arc::clone(log), lsn, at, ticket: Arc::clone(&ticket) });
-            !mem::replace(&mut queue.leading, true)
+            if mem::replace(&mut queue.flushing, true) {
+                Queuing::Wait
+            } else {
+                queue.flusher.clone().map_or(Queuing::Start, Queuing::Wake)
+            }
         };
-        let mut state = if lead { LEAD } else { ticket.wait() };
-        while state == LEAD {
-            self.lead();
-            state = ticket.wait();
+        match queuing {
+            Queuing::Wait => {}
+            Queuing::Wake(flusher) => flusher.unpark(),
+            Queuing::Start => self.start_flusher(),
         }
-        if state == SYNCED {
+        if ticket.wait() == SYNCED {
             return Ok(());
         }
         Err(self.stopped_by().unwrap_or_else(|| SqlError::new(Code::Io, "[DESIGN] the group's sync of the log failed")))
     }
 
-    /// Leads a group. It syncs the log of the first commit queued through
-    /// the last record of that log queued. It wakes the first of those left
-    /// to lead the next group, then marks the commits covered durable and
-    /// wakes them. So the next sync never waits for a group's wake-ups,
-    /// one a thread, which grow with the group (RULES.md D3831).
-    fn lead(&self) {
-        let Some((log, through)) = self.group_through() else {
-            // None is queued, so none is led, and the next to come leads.
-            lock_builtin(&self.group.queue).leading = false;
-            return;
-        };
+    /// Starts the flusher. If it cannot be started, the calling commit
+    /// syncs for the queue until it is empty, as the flusher would.
+    fn start_flusher(self: &Arc<Self>) {
+        let shared = Arc::downgrade(self);
+        if crate::threads::flusher(move || flush(&shared)).is_err() {
+            while self.flush_group() {}
+        }
+    }
+
+    /// Syncs for one group. It syncs the log of the first commit queued
+    /// through the last record of that log queued. It marks the commits
+    /// covered durable, and wakes them. It returns whether there was a
+    /// group. With none, the queue is left as none syncs for, and the next
+    /// commit queued wakes the flusher.
+    fn flush_group(&self) -> bool {
+        let Some((log, through)) = self.group_through() else { return false };
         let reached = self.sync_reaching(&*log, through);
-        let (covered, next) = {
+        let covered = {
             let mut queue = lock_builtin(&self.group.queue);
             let reach = reached.as_ref().map_or(Lsn(u64::MAX), |r| *r);
             let (covered, left): (Vec<Queued>, Vec<Queued>) =
                 mem::take(&mut queue.queued).into_iter().partition(|q| same(&q.log, &log) && q.lsn < reach);
             queue.queued = left;
-            let next = queue.queued.first().map(|q| Arc::clone(&q.ticket));
-            queue.leading = next.is_some();
-            (covered, next)
+            covered
         };
-        if let Some(next) = next {
-            next.set(LEAD);
-        }
         let state = if reached.is_ok() {
             self.clock.end_syncs(covered.iter().map(|q| q.at));
             SYNCED
@@ -165,19 +194,57 @@ impl Transactions {
         for queued in covered {
             queued.ticket.set(state);
         }
+        true
     }
 
     /// The log of the first commit queued, and the last position of a
     /// commit record of it queued. The group's sync goes through there.
+    /// With none queued, it is none, and no thread syncs for the queue
+    /// from then.
     fn group_through(&self) -> Option<(Arc<dyn Log>, Lsn)> {
-        let queue = lock_builtin(&self.group.queue);
-        let log = Arc::clone(&queue.queued.first()?.log);
+        let mut queue = lock_builtin(&self.group.queue);
+        let Some(first) = queue.queued.first() else {
+            queue.flushing = false;
+            return None;
+        };
+        let log = Arc::clone(&first.log);
         let through = queue.queued.iter().filter(|q| same(&q.log, &log)).map(|q| q.lsn).max()?;
         Some((log, through))
     }
 }
 
-// Unit tests of grouping, the hand-over to the next leader, and a failed
+/// The flusher's work. It names its thread as the one to wake first, so
+/// no commit is told to wake a flusher not yet named or already ended. It
+/// syncs each group as it comes, and parks while none is queued. It ends
+/// once it has parked `KEPT` with none queued, or once its database is
+/// gone. Its end is decided under the queue's lock.
+fn flush(shared: &Weak<Transactions>) {
+    if let Some(transactions) = shared.upgrade() {
+        lock_builtin(&transactions.group.queue).flusher = Some(thread::current());
+    }
+    let mut idle_since = Instant::now();
+    loop {
+        let Some(transactions) = shared.upgrade() else { return };
+        if transactions.flush_group() {
+            idle_since = Instant::now();
+            continue;
+        }
+        {
+            let mut queue = lock_builtin(&transactions.group.queue);
+            if queue.flushing {
+                continue;
+            }
+            if idle_since.elapsed() >= KEPT {
+                queue.flusher = None;
+                return;
+            }
+        }
+        drop(transactions);
+        thread::park_timeout(KEPT);
+    }
+}
+
+// Unit tests of grouping, the flusher's syncs and its end, and a failed
 // sync (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -196,6 +263,7 @@ mod tests {
         opened: Condvar,
         syncs: AtomicUsize,
         failing: AtomicBool,
+        on: Mutex<Vec<thread::ThreadId>>,
     }
 
     impl Gated {
@@ -214,6 +282,7 @@ mod tests {
         }
         fn sync(&self, through: Lsn) -> Result<()> {
             self.syncs.fetch_add(1, Ordering::SeqCst);
+            lock_builtin(&self.on).push(thread::current().id());
             let mut held = lock_builtin(&self.held);
             while *held {
                 held = self.opened.wait(held).unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -251,8 +320,8 @@ mod tests {
     }
 
     /// What each of `n` commits was told, synced in a group. The first
-    /// syncs alone while the others queue behind it.
-    fn grouped(shared: &Transactions, gated: &Arc<Gated>, n: usize) -> Vec<Result<()>> {
+    /// is synced alone while the others queue behind it.
+    fn grouped(shared: &Arc<Transactions>, gated: &Arc<Gated>, n: usize) -> Vec<Result<()>> {
         let log: Arc<dyn Log> = Arc::<Gated>::clone(gated);
         let commits = appended(shared, &log, n);
         gated.hold(true);
@@ -275,38 +344,50 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D441, D740. The first commit leads and
-    /// syncs alone. The two that queue while it syncs are woken to a second
-    /// sync, one leading for both. So three commits take two syncs, all are
-    /// durable, and none is left queued or leading.
+    /// Whether no thread syncs for the queue and none is queued, once the
+    /// flusher has looked at the queue again after its last group.
+    fn settled(shared: &Transactions) -> bool {
+        for _ in 0..1000 {
+            let queue = lock_builtin(&shared.group.queue);
+            if queue.queued.is_empty() && !queue.flushing {
+                return true;
+            }
+            drop(queue);
+            thread::sleep(Duration::from_millis(1));
+        }
+        false
+    }
+
+    /// Verifies: [DESIGN] RULES.md D441, D740, D3964. The flusher syncs
+    /// the first commit alone. The two that queue while it syncs are synced
+    /// together next. So three commits take two syncs, all are durable, and
+    /// none is left queued, with no thread syncing.
     #[test]
     fn commits_that_come_during_a_sync_share_the_next() {
-        let shared = Transactions::default();
+        let shared = Arc::new(Transactions::default());
         let gated = Arc::new(Gated::default());
         let told = grouped(&shared, &gated, 3);
         assert!(told.iter().all(Result::is_ok), "{told:?}");
         assert_eq!(gated.syncs.load(Ordering::SeqCst), 2);
         assert_eq!(shared.clock.durable(), 3);
-        let queue = lock_builtin(&shared.group.queue);
-        assert!(queue.queued.is_empty() && !queue.leading);
+        assert!(settled(&shared));
     }
 
-    /// Verifies: [DESIGN] RULES.md D740, D3831. Sixty-four commits, one
-    /// leading a sync the log holds and sixty-three queued behind it while
-    /// it is held, all end on the next single sync. The group the second
-    /// leader takes is every commit that came while the first sync ran,
-    /// however many came. So the sixty-four take two syncs, all are durable,
-    /// and none is left queued or leading.
+    /// Verifies: [DESIGN] RULES.md D740, D3964. Sixty-four commits, one
+    /// synced alone while the log holds the sync and sixty-three queued
+    /// behind it, all end on the next single sync. The flusher's next group
+    /// is every commit that came while the first sync ran, however many
+    /// came. So the sixty-four take two syncs, all are durable, and none is
+    /// left queued, with no thread syncing.
     #[test]
     fn every_commit_that_waits_on_a_held_sync_ends_on_the_next() {
-        let shared = Transactions::default();
+        let shared = Arc::new(Transactions::default());
         let gated = Arc::new(Gated::default());
         let told = grouped(&shared, &gated, 64);
         assert!(told.iter().all(Result::is_ok), "{told:?}");
         assert_eq!(gated.syncs.load(Ordering::SeqCst), 2, "the held sync, then one for the other sixty-three");
         assert_eq!(shared.clock.durable(), 64);
-        let queue = lock_builtin(&shared.group.queue);
-        assert!(queue.queued.is_empty() && !queue.leading);
+        assert!(settled(&shared));
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D441, D740. A failed sync fails
@@ -315,13 +396,34 @@ mod tests {
     /// with it, never claimed durable by a later sync.
     #[test]
     fn a_failed_sync_fails_its_group_and_the_next() {
-        let shared = Transactions::default();
+        let shared = Arc::new(Transactions::default());
         let gated = Arc::new(Gated::default());
         gated.failing.store(true, Ordering::SeqCst);
         let told = grouped(&shared, &gated, 3);
         assert!(told.iter().all(Result::is_err), "{told:?}");
         assert_eq!(shared.clock.durable(), 0);
         assert!(shared.taking_changes().is_err());
-        assert!(!lock_builtin(&shared.group.queue).leading);
+        assert!(settled(&shared));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3964. The flusher is one thread, of the
+    /// name the thread manager gives it, and no commit syncs. A commit
+    /// queued once it has synced the last group and parked wakes it, so
+    /// each of three commits, one after another, is synced on the flusher's
+    /// thread, which is the same thread each time.
+    #[test]
+    fn one_flusher_syncs_each_commit() {
+        let shared = Arc::new(Transactions::default());
+        let gated = Arc::new(Gated::default());
+        let log: Arc<dyn Log> = Arc::<Gated>::clone(&gated);
+        for (lsn, at) in appended(&shared, &log, 3) {
+            shared.sync_in_group(&log, lsn, at).unwrap();
+            assert!(settled(&shared));
+        }
+        assert_eq!(gated.syncs.load(Ordering::SeqCst), 3);
+        assert_eq!(shared.clock.durable(), 3);
+        let flusher = lock_builtin(&shared.group.queue).flusher.clone().unwrap();
+        assert_eq!(flusher.name(), Some("turborel-flusher"));
+        assert_eq!(*lock_builtin(&gated.on), vec![flusher.id(); 3]);
     }
 }

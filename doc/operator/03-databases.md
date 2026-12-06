@@ -517,6 +517,11 @@ is each failure of its work. The threads are named for their work.
 | `turborel-journal` | bringing the store up to the journal that acknowledges the database's commits, each STORAGE.JOURNAL_FLUSH_MS and once the journal holds STORAGE.JOURNAL_BYTES past it ([A journal for commits](12-stores.md#a-journal-for-commits)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
+One more thread, `turborel-flusher`, syncs the log for the commits that
+wait on it, so a group of commits shares one sync. It is no job, and is
+not told in the event log. It starts with the first commit that waits
+for a sync, and ends once no commit has waited for ten seconds.
+
 The server's own threads, which serve connections, are told in
 [Running the Server](02-turboreld.md#signals).
 
