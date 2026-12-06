@@ -276,7 +276,9 @@ before its own group, so the next sync begins while that group is woken
 (D3831). A commit tells its thread's host as its wait for the sync
 begins and ends, and the server gives the commit's worker up meanwhile,
 so the commits one sync takes grow with the clients that commit, not
-with the workers (D3830).
+with the workers (D3830). The commit's wait is told with a kind of its
+own, and its worker takes a permit again only for another call of the
+request, not for the commit's answer (D3961).
 
 ## 8.6 What a crash may lose
 
@@ -621,7 +623,7 @@ restore that crosses a mark, and a point the mark undid, are refused
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412, D3591, D3830 and D3831 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3830, D3831 and D3961 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

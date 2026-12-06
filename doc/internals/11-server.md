@@ -125,6 +125,11 @@ waiters as many as the workers would leave the transaction they wait for
 no worker to end with. No thread that waits on another transaction holds
 a permit, so the bounded workers never deadlock against the locks.
 
+A commit's own wait for its sync ends with its transaction over, so the
+worker takes no permit again there. It owes one, and takes it as the
+session begins another call of the request. A request that ends with its
+commit, as most do, so queues for the workers once (D3961).
+
 The worker also reads its client's next request itself when it comes
 soon. The stream is handed to the thread, the runtime letting it go, so
 an answered request wakes only the thread that runs it (D42). Over TLS
@@ -474,7 +479,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215, D3450, D3830 and D3832 in RULES.md.
+  D3021, D3023, D3215, D3450, D3830, D3832 and D3961 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
