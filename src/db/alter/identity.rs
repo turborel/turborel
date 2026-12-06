@@ -81,7 +81,7 @@ impl State {
 }
 
 /// Whether `o` is RESTART alone.
-fn restart_alone(o: &SequenceOptions) -> bool {
+pub(in crate::db) fn restart_alone(o: &SequenceOptions) -> bool {
     let set = o.increment.is_none() && o.maximum.is_none() && o.minimum.is_none() && o.cycle.is_none();
     set && o.start.is_none() && o.restart.is_some()
 }

@@ -161,6 +161,11 @@ pub(super) fn value_literal(v: &Value, t: &DataType) -> Result<String> {
             }
         });
     }
+    // No literal is of a reference type, so a reference is its octets
+    // cast (RULES.md D4179).
+    if let Value::Reference(octets) = v {
+        return Ok(format!("CAST({} AS {t})", Value::Binary(octets.clone()).to_literal()));
+    }
     let literal = v.to_literal();
     if v.is_null() || literal_is_typed(t) {
         return Ok(literal);

@@ -23,8 +23,8 @@ pub(in crate::db) use rows::Native;
 use std::sync::Arc;
 
 use crate::ast::{
-    AlterAction, ColumnConstraint, ColumnConstraintKind, ColumnDefinition, ConstraintAttributes, SequenceOptions, TableDefinition,
-    TableElement, TypeName,
+    AlterAction, AlterColumnAction, ColumnConstraint, ColumnConstraintKind, ColumnDefinition, ConstraintAttributes, SequenceOptions,
+    TableDefinition, TableElement, TypeName,
 };
 use crate::catalog::{
     Catalog, EDGE_ID, FROM_ID, Generated, GraphColumn, IndexDesc, NODE_ID, NativeKind, QualifiedName, SYS_GRAPH, SequenceDesc, TO_ID,
@@ -148,7 +148,11 @@ impl State {
             | AlterAction::RenameTable { .. }
             | AlterAction::Storage(_) => return Ok(()),
         };
-        if desc.column_desc(column).is_some_and(|(_, c)| c.hidden()) {
+        // RESTART alone of its identity sets where its generator goes on
+        // (RULES.md D4179), and changes no row's.
+        let restarted = matches!(action, AlterAction::AlterColumn { action: AlterColumnAction::Identity { always: None, options }, .. }
+            if crate::db::alter::restart_alone(options));
+        if !restarted && desc.column_desc(column).is_some_and(|(_, c)| c.hidden()) {
             return Err(rule(format!("[EXTENSION] {column} is a pseudo-column of {} (§4.2), which is not dropped or altered", desc.name)));
         }
         Ok(())
