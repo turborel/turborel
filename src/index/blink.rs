@@ -234,7 +234,6 @@ impl BLinkIndex {
         Ok(out)
     }
 
-
     /// The keys `probe` reads, a superset of those it selects, exact if
     /// the probe's values are of their columns' types. None for a
     /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2],
