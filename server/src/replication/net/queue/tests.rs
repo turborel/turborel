@@ -58,22 +58,28 @@ fn a_frame_past_the_bound_is_dropped_and_the_first_drop_told() {
     assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None });
     assert_eq!(queue.push(frame(tags::START_VIEW, 900), 100), Queued::Waiting, "replaceable");
     assert_eq!(taken(&queue), [(tags::PREPARE, 500), (tags::START_VIEW, 900)]);
-    assert_eq!(queue.push(frame(tags::PREPARE, 60), 100), Queued::Waiting);
-    assert_eq!(queue.push(frame(tags::PREPARE, 40), 100), Queued::Waiting, "at the bound");
-    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None }, "not told again soon");
+    let bound = 100 + 2 * HELD;
+    assert_eq!(queue.push(frame(tags::PREPARE, 60), bound), Queued::Waiting);
+    assert_eq!(queue.push(frame(tags::PREPARE, 40), bound), Queued::Waiting, "at the bound");
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), bound, now), Queued::Dropped { told: None }, "not told again soon");
     let later = now + TOLD_EVERY;
-    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, later), Queued::Dropped { told: Some(3) }, "told with the count");
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), bound, later), Queued::Dropped { told: Some(3) }, "told with the count");
 }
 
-/// Verifies: [DESIGN] RULES.md D3303. Small frames that may not be
-/// replaced are bounded by their count, `QUEUE`, too.
+/// Verifies: [DESIGN] RULES.md D3303, D3928. Small frames that may not be
+/// replaced count what holding each costs, `HELD`, against the bound with
+/// their bytes, so a bound holds a few of them only. Taken, each gives its
+/// cost back.
 #[test]
-fn a_queue_holds_at_most_queue_frames_that_may_not_be_replaced() {
+fn a_small_frame_counts_what_holding_it_costs() {
     let queue = Queue::new(Arc::default());
-    for _ in 0..QUEUE {
-        assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Waiting);
+    let bound = 3 * (1 + HELD);
+    for _ in 0..3 {
+        assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Waiting);
     }
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Dropped { told: Some(1) });
+    assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Dropped { told: Some(1) });
+    assert_eq!(taken(&queue).len(), 3);
+    assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Waiting, "the cost given back");
 }
 
 /// Verifies: [DESIGN] RULES.md D3303, D3302. A frame sent to two members

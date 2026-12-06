@@ -8,8 +8,9 @@
 //! keeps its order after the frames before it. A queue so holds at most
 //! one frame of each such tag, whatever its size, and each is let through,
 //! as a view change waits on it. Every other frame counts against the
-//! queue's bound (`Sends::bound`, REPLICATION.LINK_BYTES), and one that would pass it, or pass
-//! `QUEUE` frames, is not queued. The first frame is always queued, so a
+//! queue's bound (`Sends::bound`, REPLICATION.LINK_BYTES), its bytes and
+//! what the queue spends to hold it, `HELD`, and one that would pass it
+//! is not queued. The first frame is always queued, so a
 //! frame larger than the bound still crosses. One not queued is dropped as
 //! a frame lost, which the consensus sends again, as a primary sends the
 //! records past each backup's acknowledgement at every heartbeat. Drops
@@ -37,11 +38,15 @@ pub(super) const SENDS_RESERVATION: &str = "replication sends";
 /// \[DESIGN\] What the bytes of messages read in pieces and not yet whole
 /// are counted as (RULES.md D3304).
 pub(super) const TAKEN_RESERVATION: &str = "replication frames taken";
-/// \[DESIGN\] The most frames that may be replaced waiting for a link.
-/// Past them, frames are dropped, as a lost frame is sent again by the
-/// consensus. It bounds the frames a queue holds when they are small, as
-/// the bytes bound them when they are large.
-pub(super) const QUEUE: usize = 4096;
+/// \[DESIGN\] The bytes a queue spends to hold a frame beside the
+/// frame's own (RULES.md D3928): its place in the queue, a shared
+/// pointer, and the pointer's two counts. Each frame that may not be
+/// replaced counts them against the bound with its bytes, so small frames
+/// are bounded by what they cost as large ones are, and no count of frames
+/// is needed. A queue so holds at most the bound over these bytes, and
+/// the scan a replaced frame makes of it stays within a share of a tick
+/// small beside the tick's other work.
+pub(super) const HELD: usize = std::mem::size_of::<Arc<[u8]>>() + 2 * std::mem::size_of::<usize>();
 /// \[DESIGN\] The rate of the link a link's bytes are sized for by
 /// default, in bytes a second, a gigabit's (RULES.md D3921). A frame past
 /// a link's bound is dropped and sent again at the next heartbeat, so a
@@ -204,8 +209,9 @@ impl Sends {
 }
 
 /// \[DESIGN\] The least time between two tellings of a link's drops, as
-/// checkpoints overdue are told (RULES.md D3303).
-pub(super) const TOLD_EVERY: Duration = Duration::from_secs(60);
+/// checkpoints overdue are told (RULES.md D3303,
+/// `diagnostics::TOLD_EVERY`).
+pub(super) const TOLD_EVERY: Duration = turborel::diagnostics::TOLD_EVERY;
 
 /// What became of a frame put in a queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,13 +235,12 @@ pub(super) struct Queue {
     sends: Arc<Sends>,
 }
 
-/// A queue's frames, and the bytes and count of those that may not be
-/// replaced.
+/// A queue's frames, and the bytes those that may not be replaced hold
+/// and cost.
 #[derive(Default)]
 struct Waiting {
     frames: VecDeque<Arc<[u8]>>,
     kept: usize,
-    kept_frames: usize,
     /// The frames dropped since the drops were last told.
     dropped: u64,
     /// When the drops were last told.
@@ -263,7 +268,8 @@ impl Queue {
 
     /// Puts `frame` at the end, the older of its tag removed if a newer one
     /// makes them useless, or drops it if it may not be replaced and would
-    /// take what such frames hold past `bound` bytes or `QUEUE` frames.
+    /// take what such frames hold, with what holding them costs (`HELD`),
+    /// past `bound` bytes.
     pub(super) fn push(&self, frame: Arc<[u8]>, bound: usize) -> Queued {
         self.push_at(frame, bound, Instant::now())
     }
@@ -278,13 +284,11 @@ impl Queue {
                 self.sends.let_go(f);
             }
         } else {
-            let after = waiting.kept.saturating_add(frame.len());
-            let over = after > bound || waiting.kept_frames >= QUEUE;
-            if waiting.kept_frames > 0 && over {
+            let after = waiting.kept.saturating_add(frame.len()).saturating_add(HELD);
+            if waiting.kept > 0 && after > bound {
                 return Queued::Dropped { told: waiting.dropped_at(now) };
             }
             waiting.kept = after;
-            waiting.kept_frames = waiting.kept_frames.saturating_add(1);
         }
         self.sends.hold(&frame);
         waiting.frames.push_back(frame);
@@ -298,8 +302,7 @@ impl Queue {
         let mut waiting = self.locked();
         let frame = waiting.frames.pop_front()?;
         if replaceable(&frame).is_none() {
-            waiting.kept = waiting.kept.saturating_sub(frame.len());
-            waiting.kept_frames = waiting.kept_frames.saturating_sub(1);
+            waiting.kept = waiting.kept.saturating_sub(frame.len()).saturating_sub(HELD);
         }
         self.sends.let_go(&frame);
         Some(frame)

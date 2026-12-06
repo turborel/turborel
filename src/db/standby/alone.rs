@@ -23,8 +23,9 @@
 //! the server does for each database it opens as itself. Then a job of the
 //! database's, `turborel-reopen`, looks each `LOOK` whether its changes
 //! stopped. It tries at once, then after twice as long each time, up to
-//! `MOST_WAITS` looks, as a replica's driver is started again (D1429). The
-//! wait goes back to one look once it has run that long unstopped. A
+//! `MOST_WAIT`, a minute, as a replica's driver is started again (D1429)
+//! up to a cap of its own. The wait goes back to one look once it has run
+//! that long unstopped. A
 //! program may also try itself (`Database::reopen_if_stopped`).
 
 use std::path::Path;
@@ -49,9 +50,14 @@ const REOPEN_LABEL: &str = "turborel-reopen";
 /// (`background::WATCH`).
 const LOOK: Duration = Duration::from_secs(1);
 
-/// \[DESIGN\] The most looks the job waits between tries, as a replica's
-/// driver waits at most so many of its intervals (RULES.md D1429).
-const MOST_WAITS: u32 = 64;
+/// \[DESIGN\] The longest the job waits between tries, a minute
+/// (RULES.md D3820, D3923). The waits double, as truncated binary
+/// exponential backoff does [Metcalfe and Boggs 1976], so the cap bounds
+/// how long a database stays stopped once its disk has room again. Its
+/// stop is told at most once a minute (`diagnostics::TOLD_EVERY`), so an
+/// operator who frees room sees, by the next telling, that it was tried
+/// again.
+const MOST_WAIT: Duration = crate::diagnostics::TOLD_EVERY;
 
 /// \[DESIGN\] The bytes a directory is to have room for before it is
 /// opened again. They are what the log writes ahead of its records, so a
@@ -186,12 +192,12 @@ impl Tries {
 
 impl ReopenJob {
     /// Whether a try is due at `now` of a database owed opening again, and
-    /// if so the wait after it noted, twice the last, up to `MOST_WAITS`
-    /// looks. Of one not owed, the waits begin again from one look once it
+    /// if so the wait after it noted, twice the last, up to `MOST_WAIT`.
+    /// Of one not owed, the waits begin again from one look once it
     /// has run that long unstopped.
     fn due(&self, now: Instant, owed: bool) -> bool {
         let mut tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
-        let most = LOOK.saturating_mul(MOST_WAITS);
+        let most = MOST_WAIT;
         if !owed {
             if tries.at.checked_add(most).is_some_and(|calm| now > calm) {
                 *tries = Tries::new(now);

@@ -107,7 +107,12 @@ pub const COMPUTE: &str = "COMPUTE";
 /// \[EXTENSION\] A follower, serving one range's reads (RULES.md D3606).
 pub const FOLLOWER: &str = "FOLLOWER";
 
-/// \[DESIGN\] The default of CLUSTER.KEEP_SECONDS, a day.
+/// \[DESIGN\] The default of CLUSTER.KEEP_SECONDS, a day (RULES.md
+/// D3928). A range is copied as of any point its checkpoints kept reach
+/// back to, so the keep is how far back a mistake can be undone by a copy.
+/// A day reaches back past a whole working day and night, so a mistake
+/// found the next working day is still within it. Longer keeps hold more
+/// of the store, and are the operator's to set.
 const DEFAULT_KEEP_SECONDS: usize = 86_400;
 /// \[DESIGN\] The default of CLUSTER.LOG_WAIT_MS, ten seconds: a hundred
 /// ticks at the default tick, ten view timeouts, so a primary lost and
@@ -214,7 +219,7 @@ fn nodes() -> [Definition; 9] {
             LOG_WAIT_MS,
             Kind::Integer { min: 10, max: i128::from(u32::MAX) },
             whole(DEFAULT_LOG_WAIT_MS),
-            "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
+            "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long, and every node waits as long for another to answer as it starts or copies a range.",
         ),
         node(
             REQUEST_BYTES,

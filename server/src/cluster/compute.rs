@@ -62,9 +62,12 @@ use crate::replication::{Ask, Asking, RangeParts, client_tls};
 mod shown;
 
 /// \[DESIGN\] The ticks between a watch's asking whether the range was
-/// dropped while nothing failed, five seconds at the default tick, so an
-/// idle node stops soon and the log nodes are asked little.
-pub const DROP_TICKS: u64 = 50;
+/// dropped while nothing failed, a view timeout (RULES.md D3923). So the
+/// writer of a range dropped stops within the time a group takes to
+/// replace a primary gone silent, and its asking, one request to each log
+/// node, costs the log nodes a share of a view timeout's ticks, beside
+/// the watch's one request each tick.
+pub const DROP_TICKS: u64 = turborel_replication::vr::VIEW_TIMEOUT_TICKS;
 
 /// \[EXTENSION\] How a compute node is made.
 #[derive(Debug, Clone)]
@@ -172,7 +175,9 @@ impl ComputeNode {
     /// or the database fails to open, follow or be promoted.
     pub fn start(db: &Database, config: &ComputeConfig) -> Result<ComputeNode> {
         let tls = client_tls(db)?;
-        let wait = config.tick.saturating_mul(100);
+        // A page node is waited for as long as most log nodes are
+        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
+        let wait = config.log_wait;
         let client = Arc::new(
             LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
         );
@@ -273,7 +278,7 @@ impl Writer {
         // choosing one; a claim taken twice is the node's own both times.
         patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let wait = (config.tick.saturating_mul(100), config.tick);
+        let wait = (config.log_wait, config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
         // Made once, as the node opens.
         let _first = writer.pages.0.set(Arc::clone(&target));

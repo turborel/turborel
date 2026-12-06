@@ -117,7 +117,9 @@ impl FollowerNode {
     /// the database fails to open or follow, or the hub fails to listen.
     pub fn start(db: &Database, config: &ComputeConfig, (follow, runtime): (&FollowConfig, Option<&Handle>)) -> Result<FollowerNode> {
         let tls = client_tls(db)?;
-        let wait = config.tick.saturating_mul(100);
+        // A page node is waited for as long as most log nodes are
+        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
+        let wait = config.log_wait;
         let client = Arc::new(
             LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
         );
@@ -225,7 +227,7 @@ impl Follower {
         })?;
         let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let wait = (config.tick.saturating_mul(100), config.tick);
+        let wait = (config.log_wait, config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
         // Reserved of the node's budget, as a compute node's (RULES.md D3920).
         let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: Some(db.memory_budget()?) };

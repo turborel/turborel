@@ -76,6 +76,7 @@ fn page_node(
         ranges: vec![1, 2],
         log_nodes: log_nodes.clone(),
         tick: Duration::from_millis(20),
+        log_wait: Duration::from_secs(10),
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,

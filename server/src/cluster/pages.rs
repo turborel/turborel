@@ -71,6 +71,7 @@ mod live;
 mod seeded;
 mod serve;
 mod shown;
+mod spaces;
 
 pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
@@ -96,6 +97,9 @@ pub struct PagesConfig {
     pub log_nodes: BTreeMap<ReplicaId, String>,
     /// The time between its ticks.
     pub tick: Duration,
+    /// How long it waits for most log nodes to answer, and for a parent's
+    /// replay before a copy (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
+    pub log_wait: Duration,
     /// The seconds each checkpoint is kept.
     pub keep_seconds: u64,
     /// The bytes of records each range asks the log nodes for at once
@@ -212,7 +216,7 @@ impl PageNode {
     /// As the hub fails to listen, or a thread cannot be made.
     pub fn start(db: &Database, runtime: &Handle, stores: Arc<RangeStores>, config: PagesConfig) -> Result<PageNode> {
         let tls = client_tls(db)?;
-        let wait = config.tick.saturating_mul(100);
+        let wait = config.log_wait;
         let (log_nodes, tick, asked) = (config.log_nodes.clone(), config.tick, config.request_bytes);
         let made: Clients = Arc::new(move |range| Arc::new(LogClient::new(range, &log_nodes, tls.as_ref(), (wait, tick)).asking(asked)));
         let clients = config.ranges.iter().map(|&range| (range, made(range))).collect();
@@ -496,7 +500,7 @@ impl Ranges {
         // (RULES.md D3731).
         let path = range_path(range.number);
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
-        let spaces = spaces_of(&fs, &path)?;
+        let spaces = spaces::spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
         let (keep, cache) = (AtomicU64::new(keep), AtomicUsize::new(0));
         Ok(Open { db, store: Arc::clone(&self.store), fs, log, spaces, keep, replayed, floor, checkpoint, cache })
@@ -527,28 +531,12 @@ fn restored(range: u64, done: &RestoreReport) -> Restored {
 
 /// \[DESIGN\] The setting a range's keep is given its database as.
 const RETAIN_SECONDS: &str = "STORAGE.RETAIN_SECONDS";
-/// \[DESIGN\] The most copies deep a range's spaces are followed.
-const COPIES_DEEP: usize = 64;
 /// Microseconds in a second.
 const MICROS: i64 = 1_000_000;
 
 /// `n` seconds as a setting's value.
 fn seconds(n: u64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
-/// The spaces whose objects the range at `path` of `fs` reads: its own and,
-/// if it is a copy, its parent's and theirs (RULES.md D3732).
-fn spaces_of(fs: &Arc<dyn FileSystem>, path: &Path) -> Result<Vec<String>> {
-    let versions = fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
-    let mut spaces = vec![space_name(path)];
-    let mut at = path.to_path_buf();
-    while spaces.len() < COPIES_DEEP {
-        let Some(of) = versions.copy_of(&at)? else { break };
-        spaces.push(space_name(&of.descriptor.parent));
-        at = of.descriptor.parent;
-    }
-    Ok(spaces)
 }
 
 /// Replays the records `range`'s group committed past those replayed,

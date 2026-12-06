@@ -25,7 +25,7 @@ fn tries_wait_twice_as_long_each_time() {
 }
 
 /// Verifies: [DESIGN] RULES.md D3820. The waits grow no longer than
-/// `MOST_WAITS` looks.
+/// `MOST_WAIT`, a minute.
 #[test]
 fn tries_wait_at_most_so_many_looks() {
     let mut now = Instant::now();
@@ -34,11 +34,11 @@ fn tries_wait_at_most_so_many_looks() {
         assert!(job.due(now, true));
         now = job.tries.lock().unwrap().at;
     }
-    assert_eq!(job.tries.lock().unwrap().wait, LOOK.saturating_mul(MOST_WAITS));
+    assert_eq!(job.tries.lock().unwrap().wait, MOST_WAIT);
 }
 
 /// Verifies: [DESIGN] RULES.md D3820. A database not owed opening again is
-/// never tried. Once it has run `MOST_WAITS` looks unstopped its waits
+/// never tried. Once it has run `MOST_WAIT` unstopped its waits
 /// begin again from one look, and not before.
 #[test]
 fn waits_begin_again_after_a_calm() {
@@ -50,7 +50,7 @@ fn waits_begin_again_after_a_calm() {
     let soon = start.checked_add(LOOK.saturating_mul(3)).unwrap();
     assert!(!job.due(soon, false));
     assert_eq!(job.tries.lock().unwrap().wait, LOOK.saturating_mul(4), "no calm yet");
-    let calm = start.checked_add(LOOK.saturating_mul(MOST_WAITS + 4)).unwrap();
+    let calm = start.checked_add(MOST_WAIT.saturating_add(LOOK.saturating_mul(4))).unwrap();
     assert!(!job.due(calm, false));
     assert_eq!(job.tries.lock().unwrap().wait, LOOK, "begun again");
     assert!(job.due(calm, true), "a stop after the calm is tried at once");

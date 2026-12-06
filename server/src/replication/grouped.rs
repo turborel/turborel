@@ -35,10 +35,12 @@ use crate::settings::{self, LISTEN, MEMBERS, REPLICA};
 /// \[EXTENSION\] The name of the server's grouping, for diagnostics.
 pub const GROUPING: &str = "server grouping";
 
-/// \[DESIGN\] The ticks a node made a group of one is given to serve, four
-/// view timeouts of VR's default ten ticks. One serves after one view
-/// change alone, its timeout (`VrOptions::view_timeout_ticks`).
-const SERVE_TICKS: u32 = 40;
+/// \[DESIGN\] The view timeouts a node made a group of one is given to
+/// serve (RULES.md D3923). Its member hears no primary for one view
+/// timeout (`VrOptions::view_timeout_ticks`), and then changes the view
+/// alone, a quorum of one, at its next turn. The second view timeout
+/// covers turns its jobs run late, as the turns of a loaded machine do.
+const SERVE_TIMEOUTS: u64 = 2;
 
 /// \[EXTENSION\] What keeps a node made in place, so its server stops it
 /// before its database closes (`Replication::stop`).
@@ -126,9 +128,10 @@ fn can_listen(db: &Database, me: &Member) -> Result<()> {
 }
 
 /// Waits until `node` serves as its group's primary, `tick` its clock's
-/// pace, `SERVE_TICKS` ticks at most.
+/// pace, `SERVE_TIMEOUTS` view timeouts at most.
 fn served(node: &Replication, tick: Duration) -> Result<()> {
-    let most = tick.saturating_mul(SERVE_TICKS);
+    let ticks = turborel_replication::VrOptions::default().view_timeout_ticks.saturating_mul(SERVE_TIMEOUTS);
+    let most = tick.saturating_mul(u32::try_from(ticks).unwrap_or(u32::MAX));
     let began = Instant::now();
     while node.driver().serving().is_none() {
         if let Some(failed) = node.driver().failed() {

@@ -85,6 +85,7 @@ pub(super) fn page_node_dropping(
         ranges: ranges.to_vec(),
         log_nodes: log_nodes.clone(),
         tick: TICK,
+        log_wait: Duration::from_secs(10),
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,

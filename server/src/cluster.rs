@@ -270,10 +270,6 @@ pub fn listen(db: &Database) -> Result<String> {
     Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).ok_or_else(|| refused("CLUSTER.LISTEN names no address for the page node"))
 }
 
-/// \[DESIGN\] The ticks a compute node waits for the log and page nodes as
-/// it starts, a minute at the default tick.
-const PATIENCE_TICKS: u32 = 600;
-
 /// \[EXTENSION\] A node of a cluster started.
 pub enum Node {
     /// A log node.
@@ -359,6 +355,7 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         ranges: kept,
         log_nodes: log_nodes(db)?,
         tick: tick(db),
+        log_wait: log_wait(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         request_bytes: request_bytes(db),
         cache_bytes: cache_bytes(db),
@@ -390,7 +387,9 @@ pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
         address: address(db),
         tick: tick(db),
         log_wait: log_wait(db),
-        patience: tick(db).saturating_mul(PATIENCE_TICKS),
+        // Each step of a start waits for the log or page nodes to answer,
+        // as long as a node waits for them (RULES.md D3923).
+        patience: log_wait(db),
         cache_bytes: cache_bytes(db),
         request_bytes: request_bytes(db),
     })

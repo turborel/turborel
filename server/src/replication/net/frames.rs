@@ -41,7 +41,9 @@ use super::queue::Counter;
 use super::refused;
 
 /// \[DESIGN\] The longest frame taken. It is large, as a view change may
-/// carry a log.
+/// carry a log. It is a bound of the links' format, the longest frame a
+/// reader of every build takes, so it is fixed (RULES.md D3928). A longer
+/// message is written in pieces within it.
 pub(in crate::replication) const MAX_FRAME: usize = 256 * 1024 * 1024;
 /// \[DESIGN\] The longest piece of a message written in pieces. It is
 /// `MAX_FRAME`, the longest frame a reader of every build takes, so a
@@ -57,9 +59,13 @@ pub(in crate::replication) const MORE: u32 = 0x8000_0000;
 /// sends is refused for its length alone. A reader past it drops the
 /// connection, as one past `MAX_FRAME` does.
 pub(in crate::replication) const MAX_MESSAGE: usize = 0xFFFF_FFFF;
-/// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
-/// Past it, the buffer grows as they do, so a header alone holds little,
-/// whatever length it says.
+/// \[DESIGN\] The most of a frame's bytes reserved before they arrive
+/// (RULES.md D3928). Past it, the buffer grows as they do, doubling, so a
+/// header alone holds little, whatever length it says, and a longer frame
+/// costs under twice its bytes in copies whatever this is. It is the most
+/// a receive hands up at once, a full IP packet's 64 KiB, which a
+/// network card's receive offload joins segments into, so a frame that
+/// arrives in one receive is read into one buffer.
 const RESERVED: usize = 64 * 1024;
 
 /// Writes `frame`, its length and then its bytes.

@@ -272,9 +272,12 @@ newest only. These are the messages of a view change, of a recovery and
 of a state transfer, the primary's commit-number and a member's room.
 Each newer one is put at the end, after the frames sent before it. The
 records a primary sends, and a backup's acknowledgements, are never
-replaced, and the links share an eighth of MEMORY.BUDGET_BYTES for them.
-A link at its share drops the next, and tells `sends_dropped` naming the
-member, its share in bytes and the frames dropped since it last told, at
+replaced, and each link holds REPLICATION.LINK_BYTES of them, by
+default what a gigabit link carries between two heartbeats, 25,000,000
+bytes at the default REPLICATION.TICK_MS. A link on a faster network
+that still falls behind is given more. A link at its bound drops the
+next, and tells `sends_dropped` naming the member, its bound in bytes
+and the frames dropped since it last told, at
 most once a minute, so a slow link tells few events. A link
 holding none takes one of any size ([Diagnostics](08-diagnostics.md)). The primary sends
 again, at its next heartbeat, the records past each backup's last
@@ -287,7 +290,7 @@ such a message back. The bytes read of a message not yet whole count in
 the memory budget, and a message past 4 GiB drops the link.
 
 Frames read wait in the node's inbox until its replica takes them, at
-its next turn. Past an eighth of MEMORY.BUDGET_BYTES, a frame that
+its next turn. Past REPLICATION.LINK_BYTES for each other member, a frame that
 arrives replaces the older ones of its kind from the same member, as a
 link does, and records are kept all the same, since the replica takes
 them at once. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists what the

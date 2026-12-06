@@ -17,7 +17,7 @@ const CHANGE: &str = "replication/src/vr/view_change.rs";
 const RESTARTED: &str = "recovered_memory::a_member_restarted_under_writes_stays_within_its_budget";
 
 /// The mutations of a replica's log held to its memory budget.
-pub const REPLICA_MEMORY: [Mutation; 9] = [
+pub const REPLICA_MEMORY: [Mutation; 11] = [
     Mutation {
         name: "replica-log-uncounted",
         package: Package::Server,
