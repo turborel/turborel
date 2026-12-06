@@ -45,6 +45,12 @@ pub(in crate::db) fn adjacency_name(table: &QualifiedName) -> String {
     pseudo_index_name(table, ADJACENCY_SUFFIX)
 }
 
+/// Whether index `name` is one of the pseudo-indexes AS NODE or AS EDGE
+/// made of the pseudo-columns of `table`.
+pub(in crate::db) fn is_pseudo_index(table: &TableDesc, name: &str) -> bool {
+    table.native().is_some() && name.starts_with(&pseudo_index_name(&table.name, ""))
+}
+
 /// The name of the pseudo-index of `table` of the suffix `suffix`.
 fn pseudo_index_name(table: &QualifiedName, suffix: &str) -> String {
     format!("{}.{}.{suffix}", table.auth, table.ident)

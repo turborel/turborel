@@ -1,5 +1,5 @@
 //! The round trip of SCRIPT DATABASE of the privileges, the spatial
-//! definitions and the remarks (RULES.md D4165, D4179). The objects they
+//! definitions and the remarks (RULES.md D4165, D4180). The objects they
 //! are on are made alike in both databases, and the statements of the
 //! script of these kinds, run in the copy, give it the same grants,
 //! registrations and remarks.
@@ -47,7 +47,7 @@ fn objects(db: &Database) {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D4165, D4179. The grants of privileges
+/// Verifies: [EXTENSION] RULES.md D4165, D4180. The grants of privileges
 /// on a table and its columns, a view, a domain, a sequence generator, a
 /// distinct type and a function, EXECUTE and DEBUG among them, to users,
 /// a role and PUBLIC, WITH GRANT OPTION, by the owner and by a grantee,

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The remarks of a script (RULES.md D3580, D4179). Each is
+//! \[EXTENSION\] The remarks of a script (RULES.md D3580, D4180). Each is
 //! set by COMMENT ON its object, after the rows, as the identifier that
 //! may set it runs it (RULES.md D3584). That is the owner of the schema of
 //! an object of a schema, a column, a constraint or an index's table, the

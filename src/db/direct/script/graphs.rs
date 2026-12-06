@@ -116,7 +116,14 @@ fn gql_graph(cx: &Cx<'_>, (g, typed): (&QualifiedName, Option<&QualifiedName>), 
     for table in &tables {
         let Some(desc) = cx.st.catalog.table(table) else { continue };
         let columns = desc.columns.iter().enumerate().filter(|(_, c)| c.generated.is_none()).map(|(at, _)| at).collect();
-        script.loads.push(Load { table: table.clone(), columns, always: Vec::new(), only: false, acting: acting.clone() });
+        script.loads.push(Load {
+            table: table.clone(),
+            columns,
+            always: Vec::new(),
+            kept: Vec::new(),
+            only: false,
+            acting: acting.clone(),
+        });
     }
     let Some(seq) = cx.st.catalog.sequences().into_iter().find(|s| s.name == sequence) else { return Ok(()) };
     let next = cx.st.sequences.base(seq)?;

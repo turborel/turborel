@@ -1,5 +1,5 @@
 //! The mutations of SCRIPT DATABASE and the client's `\dump` (RULES.md
-//! R-TEST-9, D4160 to D4179) cover a script taken by anyone, of every
+//! R-TEST-9, D4160 to D4180) cover a script taken by anyone, of every
 //! schema when some are named, in an order that ignores what each
 //! statement needs, with no COMMIT before a change of user, with no rows
 //! when asked for them, and a routine's body ended at its first

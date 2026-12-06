@@ -19,6 +19,7 @@ use std::collections::HashSet;
 
 use super::{Cx, Item, Phase, Script, Space, global, ident, qualified};
 use crate::catalog::{DERIVED_SEPARATOR, EXPRESSION_PART, IndexDesc, QualifiedName, TableDesc};
+use crate::db::graphs::native::is_pseudo_index;
 use crate::db::model_named;
 use crate::error::Result;
 use crate::index::vector::hybrid::{CHUNKS_SUFFIX, MODEL_OPTION, STATE_OPTION, VECTORS_SUFFIX, embeds};
@@ -139,7 +140,8 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
         // An index of a table of chunks is made after the hybrid index that makes the table.
         let beside = chunks.iter().find(|(of, _)| *of == table.name).map(|(_, hybrid)| global(hybrid));
         for ix in cx.st.catalog.indexes(&table.name) {
-            if made_by_another(ix) || implicit.contains(&ix.name) {
+            // A node's or edge's pseudo-indexes are made by AS NODE or AS EDGE.
+            if made_by_another(ix) || implicit.contains(&ix.name) || is_pseudo_index(table, &ix.name) {
                 continue;
             }
             let expressions: Vec<(usize, &str)> = ix.expressions.iter().map(|e| (e.part, e.text.as_str())).collect();
