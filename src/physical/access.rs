@@ -21,7 +21,7 @@ use super::estimate::Known;
 use super::expression_index::Keyed;
 use super::kept::point_probe;
 use super::probe::{Alternatives, Compared, comparisons_of, served_by};
-use super::{Built, CostModel, PhysicalPlanner, ProbeSlot, TableRead};
+use super::{Built, CostModel, PhysicalPlanner, ProbeSlot, RunBound, TableRead};
 use crate::catalog::{ColumnDesc, IndexDesc};
 use crate::engine::key::restores;
 use crate::error::Result;
@@ -97,6 +97,9 @@ struct Probed {
     columns: Vec<usize>,
     probes: Vec<Probe>,
     slots: Vec<ProbeSlot>,
+    /// The run-time constants among the one probe's values
+    /// (`physical/run.rs`).
+    runs: Vec<RunBound>,
     used: Vec<usize>,
     loose: bool,
     covering: bool,
@@ -117,6 +120,9 @@ struct Candidate {
     loose: bool,
     /// The `?`s among the one probe's values (`physical/kept.rs`).
     slots: Vec<ProbeSlot>,
+    /// The run-time constants among the one probe's values, which the
+    /// scan places as it opens (`physical/run.rs`, RULES.md D4110).
+    runs: Vec<RunBound>,
     /// Of a spatial probe, what the geometry column's statistics tell of
     /// it (`geometric::Stated`, RULES.md D137).
     stated: Option<geometric::Stated>,
@@ -150,7 +156,7 @@ impl Candidate {
 
     /// Its probes, of no `?`.
     fn of(probes: Vec<Probe>, (used, fixed, guess, loose): (Vec<usize>, usize, f64, bool)) -> Candidate {
-        Candidate { probes, used, fixed, guess, loose, slots: Vec::new(), stated: None }
+        Candidate { probes, used, fixed, guess, loose, slots: Vec::new(), runs: Vec::new(), stated: None }
     }
 }
 
@@ -159,7 +165,8 @@ impl Probed {
     /// a conjunct of each entry if `decided`.
     fn of(ix: &IndexDesc, c: Candidate, (covering, decided): (bool, Option<Decision>)) -> Probed {
         let (index, method, columns) = (ix.name.clone(), ix.method.clone(), ix.columns.clone());
-        Probed { index, method, columns, probes: c.probes, slots: c.slots, used: c.used, loose: c.loose, covering, decided }
+        let (probes, slots, runs) = (c.probes, c.slots, c.runs);
+        Probed { index, method, columns, probes, slots, runs, used: c.used, loose: c.loose, covering, decided }
     }
 
     /// Builds a path with the candidate count, lookup cost and total cost
@@ -234,7 +241,10 @@ impl PhysicalPlanner<'_> {
         let (desc, scanned, conds) = (&*desc, conds, &*keyed.substituted(conds));
         let (stats, all) = (self.statistics(read.table), cost_of(storage.row_count()));
         let known = Known { stats: stats.as_deref(), cost };
-        let (compared, ors) = comparisons_of(conds, known, (self.values, self.raising));
+        let (mut compared, ors) = comparisons_of(conds, known, (self.values, self.raising));
+        // [DESIGN] (RULES.md D4110) A column bounded by a run-time constant
+        // is bounded as by a `?`, its value placed as the scan opens.
+        compared.extend(self.run_compared(conds));
         if let Some(path) = self.point_path(read, (conds, &compared), known.cost) {
             return path;
         }
@@ -438,7 +448,8 @@ impl PhysicalPlanner<'_> {
             let total = pages + found.probe_missed().unwrap_or(0.0_f64) * storage.miss_cost() + storage.fetch_cost(read.needed.len());
             let (index, method, columns) = (ix.name.clone(), ix.method.clone(), ix.columns.clone());
             let covering = covers(&**kind, (&ix.columns, &types), read.needed) && storage.settled_share().is_some();
-            let chosen = Probed { index, method, columns, probes: vec![probe], slots, used, loose: false, covering, decided: None };
+            let probes = vec![probe];
+            let chosen = Probed { index, method, columns, probes, slots, runs: Vec::new(), used, loose: false, covering, decided: None };
             Some(Path {
                 total,
                 cost: total,
@@ -471,6 +482,9 @@ pub(super) fn ix_is_point(ix: &IndexDesc) -> bool {
 /// fewer where an index's first columns go together. The cost is the pages
 /// to find the entries, if the index knows, else a tree's levels, and the
 /// pages the pool misses, at what the table's fetches' pages missed cost.
+/// A probe of a run-time constant holds a null where its value goes, so
+/// neither its count nor its pages are asked of the index, and its rows
+/// are the guess (RULES.md D4112).
 fn priced(
     (index, distinct, most): (&dyn Index, &dyn Fn() -> Option<f64>, Option<usize>),
     c: &Candidate,
@@ -485,11 +499,12 @@ fn priced(
         let by_keys = || whole_key(probe, width).then(distinct).flatten().map(|d| all / d.max(1.0_f64));
         // A broad spatial window is estimated by the column's statistics,
         // not by sampling the tree (`geometric::Stated`, RULES.md D137).
-        let counted = || index.estimate(probe).map(cost_of);
-        let floor = most.filter(|_| keyed(probe)).map_or(0.0_f64, |most| cost_of(most.saturating_add(1)));
+        let asked = c.runs.is_empty();
+        let counted = || index.estimate(probe).filter(|_| asked).map(cost_of);
+        let floor = most.filter(|_| asked && keyed(probe)).map_or(0.0_f64, |most| cost_of(most.saturating_add(1)));
         let guessed = || by_keys().unwrap_or(share).max(floor);
         est += geometric::Stated::rows(c.stated.as_ref()).or_else(counted).unwrap_or_else(guessed);
-        found += index.probe_pages(probe).map_or(levels, |pages| descent * pages) + missed;
+        found += index.probe_pages(probe).filter(|_| asked).map_or(levels, |pages| descent * pages) + missed;
     }
     (est, found + est * storage.fetch_cost(needed))
 }

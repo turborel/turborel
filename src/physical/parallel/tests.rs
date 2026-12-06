@@ -264,6 +264,7 @@ fn a_scan_is_a_stream_only_of_a_probe_its_method_cuts() {
         method: method.into(),
         probe,
         slots: Vec::new(),
+        runs: Vec::new(),
         reverse: false,
         columns: vec![0],
         detail: String::new(),

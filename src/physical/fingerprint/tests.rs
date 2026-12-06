@@ -32,6 +32,7 @@ fn indexed(table: QualifiedName, index: &str, covering: bool) -> Plan {
         method: crate::index::BTREE_METHOD.into(),
         probe: crate::index::Probe::All,
         slots: Vec::new(),
+        runs: Vec::new(),
         reverse: false,
         columns: vec![0],
         detail: String::new(),

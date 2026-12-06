@@ -71,6 +71,7 @@ fn index_scan(db: &Db, probe: Probe) -> Plan {
         method: ix.method,
         probe,
         slots: Vec::new(),
+        runs: Vec::new(),
         reverse: true,
         columns: vec![0],
         detail: "probed".into(),

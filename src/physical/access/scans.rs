@@ -21,7 +21,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
     let share = cost_of(probed.probes.len());
     let whole =
         and_all(answered).filter(|_| !probed.loose && probed.probes.len() == 1).map(|c| read.shown.text(|names| render_cond(&c, names)));
-    let Probed { index, method, columns, mut probes, mut slots, covering, decided, .. } = probed;
+    let Probed { index, method, columns, mut probes, mut slots, mut runs, covering, decided, .. } = probed;
     if reverse {
         probes.reverse();
     }
@@ -35,8 +35,9 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
         .map(|probe| {
             let shown = whole.clone().unwrap_or_else(|| read.shown.text(|names| render_probe(&probe, &columns, names)));
             let (index, method, table) = (index.clone(), method.clone(), read.table.clone());
-            // The `?`s are of a probe alone, the one of a point path.
-            let slots = std::mem::take(&mut slots);
+            // The `?`s are of a probe alone, the one of a point path, and
+            // so are the run-time constants (`access/keys.rs`).
+            let (slots, runs) = (std::mem::take(&mut slots), std::mem::take(&mut runs));
             Plan::IndexScan {
                 watch: crate::physical::Watch::default(),
                 table,
@@ -44,6 +45,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
                 method,
                 probe,
                 slots,
+                runs,
                 reverse,
                 columns: needed.clone(),
                 detail: format!("{shown}{deciding}"),

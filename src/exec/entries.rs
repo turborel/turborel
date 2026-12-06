@@ -266,8 +266,11 @@ fn entries_in(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
             let rows = Arc::clone(db.storage_of(&table)?).scan(tx, &columns);
             Ok(Box::new(watched_scan(rows, counts, |_| 1, super::scan::of_table(db, &table))))
         }
-        Plan::IndexScan { table, index, probe, slots, reverse, decided, watch, .. } => {
-            let probe = super::scan::slotted(probe, &slots, db)?;
+        Plan::IndexScan { table, index, probe, slots, runs, reverse, decided, watch, .. } => {
+            // A null run-time constant finds no entry (RULES.md D4111).
+            let Some(probe) = super::scan::ran(super::scan::slotted(probe, &slots, db)?, &runs, db, tx)? else {
+                return Ok(Box::new(std::iter::empty()));
+            };
             index_entries((&table, &index, probe, reverse), (decided, &watch), db, tx)
         }
         Plan::Filter { cond, input, .. } => {

@@ -172,6 +172,7 @@ fn an_index_range_gives_each_morsel_alike_on_every_member() {
         method: ix.method,
         probe,
         slots: Vec::new(),
+        runs: Vec::new(),
         reverse: false,
         columns: vec![0, 1],
         detail: String::new(),

@@ -7,10 +7,10 @@
 use super::Candidate;
 use crate::index::Probe;
 use crate::logical::SortKey;
-use crate::physical::ProbeSlot;
-use crate::physical::estimate::{self, Known};
+use crate::physical::estimate::Known;
 use crate::physical::kept::Place;
 use crate::physical::probe::{Alternatives, Compared, probes_of_any};
+use crate::physical::{ProbeSlot, RunBound};
 use crate::value::{CompOp, DataType, Value};
 
 /// The probes of an index on `columns`, of types `types`, that the
@@ -22,7 +22,9 @@ use crate::value::{CompOp, DataType, Value};
 /// index on one column is asked with `Probe::Compare`, which every method
 /// answers that supports the operator. A `?`'s value stands in a probe
 /// with its slot noted, so another execution's may take its place
-/// (`physical/kept.rs`).
+/// (`physical/kept.rs`), and a null stands for a run-time constant's, with
+/// its expression noted, which the scan places as it opens
+/// (`physical/run.rs`, RULES.md D4110).
 pub(super) fn probes(
     columns: &[usize],
     types: &[DataType],
@@ -37,10 +39,11 @@ pub(super) fn probes(
             each.into_iter().map(move |(op, value)| (c, op, value))
         })
     };
-    let mut held = Held { equal: Vec::new(), used: Vec::new(), slots: Vec::new(), guess: all };
+    let mut held = Held { equal: Vec::new(), used: Vec::new(), slots: Vec::new(), runs: Vec::new(), guess: all };
     while let Some((c, _, value)) = on(held.equal.len()).find(|(_, op, _)| *op == CompOp::Eq) {
-        held.guess *= estimate::compare((c.column, CompOp::Eq, &value), known);
+        held.guess *= c.share(CompOp::Eq, &value, known);
         held.slots.extend(c.slot_at(Place::Key(held.equal.len())));
+        held.runs.extend(c.run_at(Place::Key(held.equal.len())));
         held.equal.push(value);
         held.used.push(c.at);
     }
@@ -54,9 +57,11 @@ pub(super) fn probes(
         out.push(held.between(low, high, known));
     }
     // An OR of the next column's ranges, an IN list among them, makes a
-    // probe of each range. It is made only of no `?` among the equal values,
-    // which each probe holds, as a kept plan's `?`s stand in one probe alone.
-    for any in ors.iter().filter(|a| Some(a.column) == columns.get(fixed).copied() && held.slots.is_empty()) {
+    // probe of each range. It is made only of no `?` and no run-time
+    // constant among the equal values, which each probe holds, as a kept
+    // plan's `?`s and a scan's run-time constants stand in one probe alone.
+    let alone = held.slots.is_empty() && held.runs.is_empty();
+    for any in ors.iter().filter(|a| Some(a.column) == columns.get(fixed).copied() && alone) {
         let Some(probes) = types.get(fixed).and_then(|t| probes_of_any(&held.equal, t, any)) else { continue };
         let used = if any.exact { [held.used.as_slice(), &[any.at]].concat() } else { held.used.clone() };
         out.push(Candidate::of(probes, (used, fixed, held.guess * any.share, !any.exact)));
@@ -68,12 +73,13 @@ pub(super) fn probes(
 }
 
 /// The equalities of an index's first columns a probe holds. It holds their
-/// values, the conjuncts they answer, the `?`s among them, and the rows
-/// they are guessed to keep.
+/// values, the conjuncts they answer, the `?`s and the run-time constants
+/// among them, and the rows they are guessed to keep.
 struct Held {
     equal: Vec<Value>,
     used: Vec<usize>,
     slots: Vec<ProbeSlot>,
+    runs: Vec<RunBound>,
     guess: f64,
 }
 
@@ -90,26 +96,28 @@ impl Held {
     /// The probe of the equalities, then the comparison `(c, op, value)` of
     /// the next column.
     fn then(&self, (c, op, value): Bound<'_>, known: Known<'_>) -> Candidate {
-        let guess = self.guess * estimate::compare((c.column, op, &value), known);
-        let (fixed, mut slots) = (self.equal.len(), self.slots.clone());
+        let guess = self.guess * c.share(op, &value, known);
+        let (fixed, mut slots, mut runs) = (self.equal.len(), self.slots.clone(), self.runs.clone());
         slots.extend(c.slot_at(Place::Key(fixed)));
+        runs.extend(c.run_at(Place::Key(fixed)));
         let probe =
             if fixed == 0 { Probe::Compare { op, value } } else { Probe::Prefix { equal: self.equal.clone(), then: Some((op, value)) } };
-        Candidate { slots, ..Candidate::one(probe, (self.with(&[c]), fixed, guess, !c.exact)) }
+        Candidate { slots, runs, ..Candidate::one(probe, (self.with(&[c]), fixed, guess, !c.exact)) }
     }
 
     /// The probe of the equalities, then of the next column between `low`
     /// and `high`.
     fn between(&self, (lo_c, lo_op, lo): Bound<'_>, (hi_c, hi_op, hi): Bound<'_>, known: Known<'_>) -> Candidate {
-        let (a, b) = (estimate::compare((lo_c.column, lo_op, &lo), known), estimate::compare((hi_c.column, hi_op, &hi), known));
+        let (a, b) = (lo_c.share(lo_op, &lo, known), hi_c.share(hi_op, &hi, known));
         // Of one column, both hold where neither fails, so on at least
         // a + b - 1 of the rows, and on no fewer than if independent.
         let guess = self.guess * (a + b - 1.0_f64).max(a * b);
-        let mut slots = self.slots.clone();
+        let (mut slots, mut runs) = (self.slots.clone(), self.runs.clone());
         slots.extend(lo_c.slot_at(Place::Low).into_iter().chain(hi_c.slot_at(Place::High)));
+        runs.extend(lo_c.run_at(Place::Low).into_iter().chain(hi_c.run_at(Place::High)));
         let probe = Probe::Range { equal: self.equal.clone(), low: Box::new((lo_op, lo)), high: Box::new((hi_op, hi)) };
         let fixed = self.equal.len();
-        Candidate { slots, ..Candidate::one(probe, (self.with(&[lo_c, hi_c]), fixed, guess, !lo_c.exact || !hi_c.exact)) }
+        Candidate { slots, runs, ..Candidate::one(probe, (self.with(&[lo_c, hi_c]), fixed, guess, !lo_c.exact || !hi_c.exact)) }
     }
 
     /// The probe of the equalities alone, of an index `width` columns wide.
@@ -119,7 +127,7 @@ impl Held {
             ([only], 1) => Probe::Compare { op: CompOp::Eq, value: only.clone() },
             _ => Probe::Prefix { equal: self.equal, then: None },
         };
-        Candidate { slots: self.slots, ..Candidate::one(probe, (self.used, fixed, self.guess, false)) }
+        Candidate { slots: self.slots, runs: self.runs, ..Candidate::one(probe, (self.used, fixed, self.guess, false)) }
     }
 }
 

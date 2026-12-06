@@ -92,6 +92,7 @@ fn scan(index: &str, probe: Probe, slots: Vec<ProbeSlot>) -> Plan {
         method: BTREE_METHOD.into(),
         probe,
         slots,
+        runs: Vec::new(),
         reverse: false,
         columns: vec![0, 1],
         detail: String::new(),
@@ -195,7 +196,8 @@ fn a_point_probe_is_made_of_equalities_with_slots_and_constants() {
     assert!(same(&both.0, &Probe::Prefix { equal: vec![Value::Null, Value::Null], then: None }), "{both:?}");
     assert_eq!(both.1, vec![ProbeSlot::of(Place::Key(0), slot(1)), ProbeSlot::of(Place::Key(1), slot(0))]);
     assert_eq!(both.2, vec![1, 0]);
-    let constant = Compared { collation: None, at: 1, exact: true, column: 0, op: CompOp::Eq, value: int(7), slot: None, expr: None };
+    let constant =
+        Compared { collation: None, at: 1, exact: true, column: 0, op: CompOp::Eq, value: int(7), slot: None, expr: None, run: None };
     let mixed = point_probe(&conds, std::slice::from_ref(&constant), (&[0, 1], &[INT, INT])).unwrap();
     assert!(same(&mixed.0, &Probe::Prefix { equal: vec![int(7), Value::Null], then: None }), "{mixed:?}");
     assert_eq!((mixed.1, mixed.2), (vec![ProbeSlot::of(Place::Key(1), slot(0))], vec![1, 0]));
@@ -207,8 +209,17 @@ fn a_point_probe_is_made_of_equalities_with_slots_and_constants() {
     assert!(point_probe(&conds, &[], (&[0, 1], &[INT, text])).is_none(), "a number in a text column");
     let less = Cond::Compare(Expr::Column(0), CompOp::Lt, Expr::Dynamic(slot(0)));
     assert!(point_probe(&[less], &[], (&[0], &[INT])).is_none(), "not an equality");
-    let between =
-        Compared { collation: None, at: 0, exact: true, column: 0, op: CompOp::Eq, value: Value::Approx(0.5_f64), slot: None, expr: None };
+    let between = Compared {
+        collation: None,
+        at: 0,
+        exact: true,
+        column: 0,
+        op: CompOp::Eq,
+        value: Value::Approx(0.5_f64),
+        slot: None,
+        expr: None,
+        run: None,
+    };
     assert!(point_probe(&[], std::slice::from_ref(&between), (&[0], &[INT])).is_none(), "a number between the column's");
 }
 

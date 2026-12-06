@@ -133,9 +133,9 @@ fn alone(plan: &Plan, slots: usize, depth: usize) -> bool {
     let pure = |e: &Expr| calm(e, slots);
     match plan {
         Plan::SeqScan { located, .. } => !located,
-        Plan::IndexScan { located, decided, slots: placed, .. } => {
+        Plan::IndexScan { located, decided, slots: placed, runs, .. } => {
             let calm_slots = placed.iter().all(|s| s.slot.index < slots && s.expr.as_deref().is_none_or(pure));
-            !located && calm_slots && decided.as_ref().is_none_or(|d| calm_cond(&d.cond, slots))
+            !located && calm_slots && runs.is_empty() && decided.as_ref().is_none_or(|d| calm_cond(&d.cond, slots))
         }
         Plan::Nearest(read) => !read.located && pure(&read.measure) && read.condition.as_ref().is_none_or(|c| calm_cond(c, slots)),
         Plan::Filter { cond, input, .. } => calm_cond(cond, slots) && alone(input, slots, deeper),

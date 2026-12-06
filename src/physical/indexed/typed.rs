@@ -77,6 +77,33 @@ impl PhysicalPlanner<'_> {
         matches!((&of_a, &of_b), (DataType::Exact { .. }, DataType::Exact { .. })).then_some(of_a)
     }
 
+    /// The type of the values of `e`, a run-time constant, which reads no
+    /// column (`physical/run.rs`), if known, as `expr_type` knows them.
+    pub(in crate::physical) fn run_type(&self, e: &Expr) -> Option<DataType> {
+        match e {
+            Expr::Subquery(s, c) => self.column_type(&s.plan, *c),
+            Expr::Dynamic(slot) => Some(slot.data_type.clone()),
+            Expr::Const(value) => constant_type(value),
+            Expr::Cast(_, t) => Some(t.clone()),
+            Expr::Arith(a, op, b) => {
+                let (of_a, of_b) = (self.run_type(a)?, self.run_type(b)?);
+                let exact = matches!((&of_a, &of_b), (DataType::Exact { .. }, DataType::Exact { .. }));
+                (exact && matches!(op, ArithOp::Add | ArithOp::Sub)).then_some(of_a)
+            }
+            Expr::Column(_)
+            | Expr::Neg(_)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Case(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Truth(_)
+            | Expr::NextValue(_)
+            | Expr::Invoked(_)
+            | Expr::Warned(..) => None,
+        }
+    }
+
     /// The type of column `column` of the UNNEST `u`. It is its input's, or
     /// its collection's element type, or a field's of a row type spread over
     /// columns, as a lateral derived table's rows are (RULES.md D778). It is

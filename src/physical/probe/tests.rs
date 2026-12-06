@@ -134,6 +134,7 @@ fn a_slots_value_is_placed_only_as_it_is() {
         value: Value::Approx(0.1_f64),
         slot,
         expr: None,
+        run: None,
     };
     assert!(tenth(Some(first(approximate()))).placed(&approximate()).is_some(), "a ? of the column's kind");
     assert!(tenth(Some(first(approximate()))).placed(&exact(1)).is_none(), "a ? of another kind");

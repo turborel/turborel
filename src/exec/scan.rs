@@ -8,6 +8,8 @@
 mod decided;
 pub(in crate::exec) use decided::Deciding;
 mod encoded;
+mod ran;
+pub(in crate::exec) use ran::ran;
 
 use std::sync::Arc;
 
@@ -140,11 +142,14 @@ pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> Row
 /// stack (RULES.md R-CF-6), as are the helpers below.
 #[inline(never)]
 pub(super) fn indexed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
-    let Plan::IndexScan { table, index, probe, slots, reverse, covering, columns: needed, located, decided, watch, .. } = plan else {
+    let Plan::IndexScan { table, index, probe, slots, runs, reverse, covering, columns: needed, located, decided, watch, .. } = plan else {
         return failed(broken("an index scan is not one"));
     };
-    let probe = match slotted(probe, &slots, db) {
-        Ok(probe) => probe,
+    // [DESIGN] (RULES.md D4111) Its run-time constants evaluated once, as it
+    // opens, a null of one reading no row.
+    let probe = match slotted(probe, &slots, db).and_then(|probe| ran(probe, &runs, db, tx)) {
+        Ok(Some(probe)) => probe,
+        Ok(None) => return Box::new(std::iter::empty()),
         Err(e) => return failed(e),
     };
     if let Probe::Xml(asked) = &probe

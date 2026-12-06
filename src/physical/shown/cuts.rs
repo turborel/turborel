@@ -115,6 +115,7 @@ mod tests {
             method: method.into(),
             probe,
             slots: Vec::new(),
+            runs: Vec::new(),
             reverse: false,
             columns: vec![0],
             detail: String::new(),

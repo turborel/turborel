@@ -196,9 +196,10 @@ fn same_scan(one: &Plan, other: &Plan) -> bool {
 }
 
 /// Whether `one` and `other` are scans of one index, read one way, by
-/// probes of one shape (`same_probe`), both deciding a conjunct or neither.
+/// probes of one shape (`same_probe`), both deciding a conjunct or neither,
+/// each run-time constant at the same place in both (RULES.md D4110).
 fn same_index_scan(one: &Plan, other: &Plan) -> bool {
-    let Plan::IndexScan { table, index, probe, reverse, columns, covering, decided, .. } = one else { return false };
+    let Plan::IndexScan { table, index, probe, reverse, columns, covering, decided, runs, .. } = one else { return false };
     let Plan::IndexScan {
         table: table2,
         index: index2,
@@ -207,6 +208,7 @@ fn same_index_scan(one: &Plan, other: &Plan) -> bool {
         columns: columns2,
         covering: covering2,
         decided: decided2,
+        runs: runs2,
         ..
     } = other
     else {
@@ -214,7 +216,8 @@ fn same_index_scan(one: &Plan, other: &Plan) -> bool {
     };
     let read = table == table2 && index == index2 && reverse == reverse2;
     let made = columns == columns2 && covering == covering2 && decided.is_some() == decided2.is_some();
-    read && made && same_probe(probe, probe2)
+    let ran = runs.len() == runs2.len() && runs.iter().zip(runs2).all(|(a, b)| a.place == b.place);
+    read && made && ran && same_probe(probe, probe2)
 }
 
 fn same_nearest(one: &Plan, other: &Plan) -> bool {
@@ -353,6 +356,7 @@ mod tests {
             method: String::new(),
             probe,
             slots: Vec::new(),
+            runs: Vec::new(),
             reverse,
             columns: vec![0],
             detail: String::new(),

@@ -464,9 +464,10 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // function's call and an XML query among them, and a conjunct it
     // decides of each entry (RULES.md D85). A probe the method never cuts,
     // an XML query the index answers from its entries among them
-    // (`exec/answered.rs`), is read whole.
-    if let Plan::IndexScan { reverse: false, located: false, method, probe, est, .. } = plan {
-        return crate::index::scan_cut_order(method, probe).is_some().then(|| rows_of(*est));
+    // (`exec/answered.rs`), is read whole. A probe of a run-time constant
+    // is placed as its scan opens, on the statement's thread (D4111).
+    if let Plan::IndexScan { reverse: false, located: false, method, probe, est, runs, .. } = plan {
+        return (runs.is_empty() && crate::index::scan_cut_order(method, probe).is_some()).then(|| rows_of(*est));
     }
     if let Plan::Filter { cond, input, .. } = plan {
         let calm = calm_cond(cond) || db.is_some_and(|db| bound_calm(cond, db));

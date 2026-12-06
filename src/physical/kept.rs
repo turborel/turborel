@@ -120,9 +120,11 @@ pub(super) fn point_probe(
 
 /// The value a constant among `compared` holds `column`, of `data_type`,
 /// equal to, placed as an index on it places it, and its comparison. A
-/// `?`'s value is placed only as it is (`Compared::placed`).
+/// `?`'s value is placed only as it is (`Compared::placed`). A run-time
+/// constant's is not known before the scan opens, so it makes no point
+/// probe (RULES.md D4110).
 fn constant_equal<'c>(compared: &'c [Compared], column: usize, data_type: &DataType) -> Option<(Value, &'c Compared)> {
-    compared.iter().filter(|c| c.column == column && c.exact && c.op == CompOp::Eq).find_map(|c| {
+    compared.iter().filter(|c| c.column == column && c.exact && c.op == CompOp::Eq && c.known()).find_map(|c| {
         let placed = c.placed(data_type)?;
         match placed.as_slice() {
             [(CompOp::Eq, value)] => Some((value.clone(), c)),
@@ -167,8 +169,8 @@ fn slot_equal(conds: &[Cond], column: usize, data_type: &DataType) -> Option<(Sl
 pub(crate) fn keepable(plan: &Plan, st: &State) -> bool {
     match plan {
         Plan::Project { input, .. } | Plan::Filter { input, .. } | Plan::Limit { input, .. } => keepable(input, st),
-        Plan::IndexScan { index, probe, .. } => {
-            st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))
+        Plan::IndexScan { index, probe, runs, .. } => {
+            runs.is_empty() && st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))
         }
         Plan::SeqScan { .. }
         | Plan::Nearest(_)
@@ -323,8 +325,17 @@ pub(super) fn evaluated(expr: Expr, values: &[Value], placing: Placing) -> Resul
 ///
 /// As `logical::filled`. SQLCODE -910 if the probe has no such place.
 fn place(probe: &mut Probe, s: &ProbeSlot, values: &[Value], placing: Placing) -> Result<()> {
-    let value = slot_value(s, values, placing)?;
-    if let (Probe::Predicate { value: Value::Row(fields), .. }, Place::PredicateField(n)) = (&mut *probe, s.place) {
+    put(probe, s.place, slot_value(s, values, placing)?)
+}
+
+/// Puts `value` at `place` in `probe`, a `?`'s or a run-time constant's
+/// (`physical/run.rs`).
+///
+/// # Errors
+///
+/// SQLCODE -910 if the probe has no such place.
+pub(crate) fn put(probe: &mut Probe, place: Place, value: Value) -> Result<()> {
+    if let (Probe::Predicate { value: Value::Row(fields), .. }, Place::PredicateField(n)) = (&mut *probe, place) {
         let mut each = fields.to_vec();
         let Some(field) = each.get_mut(n) else {
             return fail(Code::Api, "[DESIGN] a kept probe has no place for a <dynamic parameter specification>");
@@ -333,7 +344,7 @@ fn place(probe: &mut Probe, s: &ProbeSlot, values: &[Value], placing: Placing) -
         *fields = each.into();
         return Ok(());
     }
-    let at = match (probe, s.place) {
+    let at = match (probe, place) {
         (Probe::Columns(each), Place::Column(n)) => each.get_mut(n).map(|c| &mut c.value),
         (Probe::Compare { value: first, .. }, Place::Key(n)) => (n == 0).then_some(first),
         (Probe::Prefix { equal, then }, Place::Key(n)) => {

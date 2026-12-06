@@ -59,7 +59,9 @@ pub use plannings::plannings;
 mod probe;
 mod project;
 mod range;
+mod run;
 pub use range::{Bound, Pruned, RangeJoin};
+pub use run::RunBound;
 mod mark;
 mod raising;
 mod recognized;
@@ -87,7 +89,7 @@ pub use cost::{DEFAULT_REORDER_GAIN, DEFAULT_SORT_COMPARE, MOST_ESTIMATE_MARGIN,
 pub use enumerate::{ADAPTIVE, DEFAULT_DP_BUDGET, DEFAULT_LINEARIZED, ENUMERATIONS, GREEDY};
 pub use fingerprint::plan_id;
 pub(crate) use fingerprint::{Form, pushed};
-pub(crate) use kept::{Described, Kept, filled_plan_as_is, keepable, placed, prepared_plan, same_shape};
+pub(crate) use kept::{Described, Kept, filled_plan_as_is, keepable, placed, prepared_plan, put, same_shape};
 pub use kept::{Place, ProbeSlot};
 
 use built::{Built, of_left};
@@ -153,6 +155,10 @@ pub enum Plan {
         /// null standing in for each until an execution fills it
         /// (`physical/kept.rs`). A plan made with values has none.
         slots: Vec<ProbeSlot>,
+        /// \[DESIGN\] (RULES.md D4110) The run-time constants among the
+        /// probe's values, a null standing in for each until the scan
+        /// evaluates it as it opens (`physical/run.rs`).
+        runs: Vec<RunBound>,
         /// Read the index backwards (for ORDER BY ... DESC).
         reverse: bool,
         /// The table's columns the query uses, the only ones a row found

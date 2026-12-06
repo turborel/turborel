@@ -196,9 +196,10 @@ fn predicate(rng: &mut Rng, scope: &Scope) -> String {
 }
 
 /// IN of a subquery, uncorrelated or correlated, EXISTS of a correlated
-/// one, a quantified comparison with a correlated one, or a comparison
-/// with a scalar subquery of a set function; past one level deep, a
-/// comparison.
+/// one, a quantified comparison with a correlated one, a comparison with
+/// a scalar subquery of a set function, or a key compared with a shifted
+/// scalar subquery of a row by its key, which an index range may answer
+/// (RULES.md D4110); past one level deep, a comparison.
 fn subquery_predicate(rng: &mut Rng, scope: &Scope, not: &str) -> String {
     if scope.depth > 0 {
         return format!("{} {} {}", scope.number(rng), rng.pick(&COMPARISONS), rng.number());
@@ -208,7 +209,7 @@ fn subquery_predicate(rng: &mut Rng, scope: &Scope, not: &str) -> String {
     let table = rng.pick(&TABLES);
     let column = rng.pick(&NUMBERS);
     let filter = condition(rng, &inner, 1_usize);
-    match rng.below(5_usize) {
+    match rng.below(6_usize) {
         0 => format!("{} {not}IN (SELECT {name}.{column} FROM {table} {name} WHERE {filter})", scope.number(rng)),
         1 => format!("{not}EXISTS (SELECT * FROM {table} {name} WHERE {name}.{column} = {} AND {filter})", scope.number(rng)),
         // Correlated, which under OR or NOT is a mark join (RULES.md D641).
@@ -225,6 +226,16 @@ fn subquery_predicate(rng: &mut Rng, scope: &Scope, not: &str) -> String {
             rng.pick(&["SOME", "ALL"]),
             rng.pick(&NUMBERS),
             scope.number(rng)
+        ),
+        // Of a keyed table alone, so it is one row at most, or none.
+        4 => format!(
+            "{not}{}.K {} (SELECT {name}.{column} FROM {} {name} WHERE {name}.K = {}) {} {}",
+            rng.pick(&scope.names.iter().map(String::as_str).collect::<Vec<_>>()),
+            rng.pick(&COMPARISONS),
+            rng.pick(&["A", "B"]),
+            rng.number(),
+            rng.pick(&["+", "-"]),
+            rng.below(4_usize)
         ),
         _ => {
             let function = rng.pick(&["MAX", "MIN", "COUNT", "SUM"]);

@@ -127,8 +127,8 @@ impl Filling<'_> {
         Ok(prepared::condition(cond, self.budget))
     }
 
-    /// A scan's probe filled, and the conjunct it decides, if one, filled
-    /// and prepared as a filter's would be.
+    /// A scan's probe filled, and the conjunct it decides, if one, and its
+    /// run-time constants, filled and prepared as a filter's would be.
     fn scan(&self, plan: Plan) -> Result<Plan> {
         let mut plan = match self.values {
             Some(values) => filled_scan(plan, values, self.placing)?,
@@ -141,6 +141,14 @@ impl Filling<'_> {
         if let Plan::IndexScan { decided: Some(decided), .. } = &mut plan {
             let cond = std::mem::replace(&mut decided.cond, Cond::Const(Truth::True));
             decided.cond = self.cond(cond)?;
+        }
+        // A run-time constant's slots, and its subqueries', are filled as a
+        // filter's are (RULES.md D4110).
+        if let Plan::IndexScan { runs, .. } = &mut plan {
+            for run in runs {
+                let expr = std::mem::replace(&mut run.expr, Expr::Const(Value::Null));
+                run.expr = self.expr(expr)?;
+            }
         }
         Ok(plan)
     }

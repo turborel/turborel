@@ -85,10 +85,12 @@ impl Scan {
     /// The range read the index scan `plan` is, in `st`, if it is one it
     /// reads direct.
     pub(super) fn of(plan: &Plan, st: &State) -> Option<Scan> {
-        let Plan::IndexScan { table, index, probe, slots, reverse, columns, covering, located: false, decided: None, .. } = plan else {
+        let Plan::IndexScan { table, index, probe, slots, runs, reverse, columns, covering, located: false, decided: None, .. } = plan
+        else {
             return None;
         };
-        if probe.opaque() || is_global_index(index) {
+        // A run-time constant is placed by the scan's operator (RULES.md D4111).
+        if probe.opaque() || is_global_index(index) || !runs.is_empty() {
             return None;
         }
         let shape = st.catalog.index(index)?.key_shape();

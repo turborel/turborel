@@ -27,7 +27,9 @@ pub(super) fn candidates(
 }
 
 /// The one probe of every comparison but `<>` of a key column, each
-/// column bounded on its own, if `method` supports those operators.
+/// column bounded on its own, if `method` supports those operators. A
+/// run-time constant bounds no column here, as it is placed by its key
+/// column's place alone (`physical/run.rs`).
 fn independent(
     (columns, types): (&[usize], &[DataType]),
     compared: &[Compared],
@@ -37,7 +39,7 @@ fn independent(
     let mut each = Vec::new();
     let mut candidate = Candidate::one(Probe::All, (Vec::new(), 0, all, false));
     for (at, (column, data_type)) in columns.iter().zip(types).enumerate() {
-        for c in compared.iter().filter(|c| c.column == *column && c.op != CompOp::Ne) {
+        for c in compared.iter().filter(|c| c.column == *column && c.op != CompOp::Ne && c.known()) {
             let Some(placed) = c.placed(data_type) else { continue };
             for (op, value) in placed {
                 candidate.slots.extend(c.slot_at(Place::Column(each.len())));

@@ -13,6 +13,7 @@ use kinds::{Kind, column_kind, value_kind};
 
 use super::estimate::{self, Known};
 use super::kept::{Place, ProbeSlot, evaluated};
+use super::run::{Run, RunBound};
 use crate::catalog::IndexDesc;
 use crate::index::Probe;
 use crate::logical::{Cond, Expr, Placing, Slot, compared_with_constant, disjuncts, like_bounds, split_and};
@@ -42,6 +43,9 @@ pub(super) struct Compared {
     /// The sum or difference of the `?` and a constant the value is of, if
     /// not the `?` alone (`slot_bound`).
     pub(super) expr: Option<Box<Expr>>,
+    /// The run-time constant the value is of, if it is one's, its value a
+    /// null until the scan opens (`physical/run.rs`, RULES.md D4110).
+    pub(super) run: Option<Box<Run>>,
 }
 
 impl Compared {
@@ -52,12 +56,39 @@ impl Compared {
         if self.slot.as_ref().is_some_and(|s| !placed_as_is(&s.data_type, column)) {
             return None;
         }
+        // A run-time constant's value is placed as it is, as a `?`'s is.
+        if let Some(run) = &self.run {
+            return placed_as_is(&run.data_type, column).then(|| vec![(self.op, Value::Null)]);
+        }
         coerce(self.op, &self.value, column)
     }
 
     /// Its `?`, standing at `place` in a probe, if its value is one's.
     pub(super) fn slot_at(&self, place: Place) -> Option<ProbeSlot> {
         self.slot.clone().map(|slot| ProbeSlot { place, slot, expr: self.expr.clone() })
+    }
+
+    /// Its run-time constant, standing at `place` in a probe, if its value
+    /// is one's (RULES.md D4110).
+    pub(super) fn run_at(&self, place: Place) -> Option<RunBound> {
+        self.run.as_ref().map(|run| RunBound { place, expr: run.expr.clone() })
+    }
+
+    /// The share of the rows its column compared by `op` with `value`, as
+    /// placed, keeps, by what is `known`. Of a run-time constant, whose
+    /// value is not known, it is the default share of a comparison by
+    /// `op`, as of a `?` with no value (RULES.md D4112).
+    pub(super) fn share(&self, op: CompOp, value: &Value, known: Known<'_>) -> f64 {
+        if self.run.is_some() {
+            return estimate::unknown_compare(op, known.cost);
+        }
+        estimate::compare((self.column, op, value), known)
+    }
+
+    /// Whether it is no run-time constant's, so its value is known as the
+    /// statement is planned.
+    pub(super) fn known(&self) -> bool {
+        self.run.is_none()
     }
 }
 
@@ -92,11 +123,11 @@ pub(super) fn comparisons_of(
     let (mut compared, mut ors) = (Vec::new(), Vec::new());
     for (at, c) in conds.iter().enumerate() {
         if let Some((column, op, value, collation)) = collated_bound(c) {
-            compared.push(Compared { collation: Some(collation), at, exact: true, column, op, value, slot: None, expr: None });
+            compared.push(Compared { collation: Some(collation), at, exact: true, column, op, value, slot: None, expr: None, run: None });
         } else if let Some(((column, op), (slot, expr), value)) = values.and_then(|v| slot_bound(c, (v, raising))) {
-            compared.push(Compared { collation: None, at, exact: true, column, op, value, slot: Some(slot), expr });
+            compared.push(Compared { collation: None, at, exact: true, column, op, value, slot: Some(slot), expr, run: None });
         } else if let Some((column, exact, each)) = bounds(c) {
-            let of = |(op, value)| Compared { collation: None, at, exact, column, op, value, slot: None, expr: None };
+            let of = |(op, value)| Compared { collation: None, at, exact, column, op, value, slot: None, expr: None, run: None };
             compared.extend(each.into_iter().map(of));
         } else if let Some((column, exact, each)) = alternatives(c) {
             ors.push(Alternatives { at, column, exact, each, share: estimate::selectivity(c, known) });

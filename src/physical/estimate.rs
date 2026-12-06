@@ -100,6 +100,13 @@ pub fn compare((column, op, value): (usize, CompOp, &Value), known: Known<'_>) -
     known.stats.and_then(|s| s.selectivity(column, op, value)).unwrap_or_else(|| default_compare(op, known.cost)).clamp(0.0, 1.0)
 }
 
+/// The fraction a comparison by `op` keeps of a value not known as the
+/// statement is planned, a run-time constant's (RULES.md D4112), as of a
+/// `?` planned with no value.
+pub(super) fn unknown_compare(op: CompOp, guess: &CostModel) -> f64 {
+    default_compare(op, guess)
+}
+
 /// The fraction a comparison keeps when nothing is known of its values.
 fn default_compare(op: CompOp, guess: &CostModel) -> f64 {
     match op {

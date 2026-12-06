@@ -60,6 +60,7 @@ mod tests {
             method: crate::index::BTREE_METHOD.into(),
             probe,
             slots: Vec::new(),
+            runs: Vec::new(),
             reverse: false,
             columns: vec![0],
             detail: String::new(),

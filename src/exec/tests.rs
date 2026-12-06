@@ -53,6 +53,7 @@ fn missing_storage_and_indexes_are_reported() {
         method: BTREE_METHOD.into(),
         probe: Probe::All,
         slots: Vec::new(),
+        runs: Vec::new(),
         reverse: false,
         columns: Vec::new(),
         detail: String::new(),
