@@ -29,13 +29,7 @@ impl Proxies {
                 let listener = TcpListener::bind("127.0.0.1:0").unwrap();
                 let at = listener.local_addr().unwrap().to_string();
                 let to = to.clone();
-                std::thread::spawn(move || {
-                    for taken in listener.incoming().flatten() {
-                        if let Ok(node) = TcpStream::connect(&to) {
-                            joined(taken, node, delay);
-                        }
-                    }
-                });
+                std::thread::spawn(move || served(&listener, &to, delay));
                 (*id, at)
             })
             .collect();
@@ -45,6 +39,16 @@ impl Proxies {
     /// The proxies' addresses, by the node each stands for.
     pub fn addresses(&self) -> BTreeMap<ReplicaId, String> {
         self.addresses.clone()
+    }
+}
+
+/// Takes each connection `listener` is made, and joins it to one made to
+/// `to`, delayed by `delay`.
+fn served(listener: &TcpListener, to: &str, delay: Duration) {
+    for taken in listener.incoming().flatten() {
+        if let Ok(node) = TcpStream::connect(to) {
+            joined(taken, node, delay);
+        }
     }
 }
 
