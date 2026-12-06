@@ -49,6 +49,17 @@ fn unended(why: &str) -> SqlError {
 
 impl Drop for Txn {
     fn drop(&mut self) {
+        // One retired told its end already (`txn/reuse.rs`).
+        if !self.retired {
+            self.unregister();
+        }
+    }
+}
+
+impl Txn {
+    /// Ends it as its drop does, if it is still open, and takes it out of
+    /// every registry it entered as it began.
+    pub(super) fn unregister(&self) {
         self.abandon();
         // Only one whose records were written before its end has a first
         // record to forget.
@@ -58,9 +69,7 @@ impl Drop for Txn {
         self.origin.shared.stops.remove(self.id);
         self.origin.shared.clock.dropped(self.id);
     }
-}
 
-impl Txn {
     /// \[DESIGN\] RULES.md D1259. Ends it if it is still open, as its drop
     /// does, and releases what it holds. This is for a session dropped with
     /// no call to enter, which ends its transaction while others may still
@@ -138,6 +147,11 @@ impl Txn {
             table.release(self.id);
         }
         // [DESIGN] RULES.md D442. The waiters for its rows go on, in turn.
+        // Only its first release finds it open and in the ends, so the
+        // release its drop makes again looks for no end (RULES.md D3714).
+        if !self.open.load(Ordering::Acquire) {
+            return;
+        }
         self.origin.shared.ends.end(self.id);
         if self.open.swap(false, Ordering::AcqRel) {
             self.origin.shared.clock.end(self.id, self.snapshot());

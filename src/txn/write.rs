@@ -25,6 +25,7 @@ pub use entries::on_row_logged;
 pub(crate) use entries::row_logged;
 mod escrowed;
 mod noted;
+mod rehint;
 
 /// What a writer refused does next (RULES.md D442, D747).
 enum Next {
@@ -383,6 +384,9 @@ impl State {
             Write::Update(row) => Some(&**row),
             Write::Delete => None,
         };
+        // What the read that found the row noted of its leaf, before the
+        // write notes where it put it (RULES.md D3717).
+        let before = crate::engine::tree::hints::noted(id);
         // The row replaced, as the write found it, not read before it
         // (RULES.md D417). Of a system-time period it is read first, so the
         // period refuses the write before it is made.
@@ -410,7 +414,7 @@ impl State {
         };
         let set = if how.set() { writing.set_columns() } else { None };
         let logged = match write {
-            Write::Update(row) => Self::updated(tx, (writing, id), (&old, row), (set.as_deref(), image.0.as_ref())),
+            Write::Update(row) => Self::updated(tx, (writing, id, before), (&old, row), (set.as_deref(), image.0.as_ref())),
             Write::Delete => Self::deleted(tx, writing, id, &old),
         };
         logged.map(|()| (old, history))
@@ -448,7 +452,7 @@ impl State {
     /// row after as its table gave it (D917).
     fn updated(
         tx: &Txn,
-        (writing, id): (&Writing<'_>, RowId),
+        (writing, id, before): (&Writing<'_>, RowId, Option<u64>),
         (old, row): (&Row, &Row),
         (set, image): (Option<&[usize]>, Option<&AfterImage>),
     ) -> Result<()> {
@@ -490,7 +494,7 @@ impl State {
             }
             Self::index_add_in(tx, entries, row, entry)?;
         }
-        Ok(())
+        Self::rehint_kept(writing, (id, before), row, kept)
     }
 
     /// RULES.md D443. Of row `id` of the table of `writing` made `row`

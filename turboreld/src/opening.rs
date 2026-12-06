@@ -5,7 +5,9 @@
 //! none. On a replica that waits until it serves as primary, but for the
 //! node's own settings, which every member sets at once (RULES.md D3320). A database opened as
 //! itself by a server may be made a group of one in place, its node then
-//! kept until the server stops (RULES.md D2930, `Grown`).
+//! kept until the server stops (RULES.md D2930, `Grown`). One opened as
+//! itself by a server is opened again in place once its log fails, as a
+//! full disk fails it (RULES.md D3820).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -187,6 +189,8 @@ pub(crate) fn opened(
     };
     let Some(prepared) = replication::prepare(db, dir, new_group).map_err(failed)? else {
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
+        // [DESIGN] RULES.md D3820. Opened again in place once its log failed.
+        db.reopen_when_stopped().map_err(failed)?;
         offer_grouping(db, dir, runtime.handle(), (&grown, &retaken.members, ""))?;
         return Ok((Node::default(), grown));
     };

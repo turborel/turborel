@@ -1493,6 +1493,11 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3710 | A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once |
+| D3711 | A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken |
+| D3712 | The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs |
+| D3713 | No statement writes a line every session of the database writes, while nothing holds the database |
+| D3714 | A session makes each transaction in the object of its last, and a transaction's end for row waiters is made only when one waits |
 | D3740 | A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout |
 | D3741 | A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub |
 | D3742 | The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago |
@@ -1501,6 +1506,16 @@ as the core of its verification approach (§8).
 | D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
+| D3715 | Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in |
+| D3716 | An entry made apart from its row's write, at a load's end or in recovery and replay, takes the leaf its row's read ended in |
+| D3717 | An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf |
+| D3718 | TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint |
+| D3719 | A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do |
+| D3820 | A database kept by no group whose log failed is opened again in place by its job once its directory has room, as a replica's is, the server asking it for each database it opens as itself |
+| D3821 | The files a service ended in place left open are fenced by kind as it ends, so a handle of the old service writes, grows and syncs none of them over what the new one writes |
+| D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
+| D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
+| D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -16969,8 +16984,13 @@ costs at most a few page reads and never a wrong answer.
 - Past its high key, the key moved right in a split, and the read
   follows up to four right links (Lehman and Yao 1981, section 4).
   Otherwise it descends.
-- A hint is never repaired by a write. Row ids come in blocks per
-  thread, so a table's leaves fill once and seldom split afterwards.
+- A hint is repaired by a write only where an update keeps its row's
+  entry and moves the row (D3717). Row ids come in blocks per thread, so
+  a table's leaves fill once and seldom split afterwards.
+- Every path that writes an entry apart from its row's write notes the
+  row's leaf first, so no entry is written without its hint (D3715,
+  D3716). TABLE_ACTIVITY counts the reads each hint answered, moved,
+  missed or lacked (D3718).
 
 The limits of an index key and of a tree's entry shrink by the header
 and the head beside each slot (CONFORMANCE.md, Limits). Formats stay at
@@ -38017,7 +38037,7 @@ D2681 says. GROUPS_READ is the frozen groups its scans read and
 GROUPS_SKIPPED those they passed over, each scan adding its groups once
 as it is dropped. ROWS_FROZEN is the rows its maintenance moved from its
 tree into groups, added once a freeze. A table's storage gives them by
-`TableStorage::group_counts`, none by default, so a table of the row
+`TableStorage::activity` (D3718), none by default, so a table of the row
 store, and any engine that keeps no groups, shows them null. The counts
 are its storage's and begin again when ALTER TABLE or TRUNCATE TABLE
 gives the table new storage.
@@ -45057,6 +45077,134 @@ finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
 
+#### D3710. A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once
+
+A prepared query run alone in its transaction, as a server runs a
+statement that ends it, spends most of its work on the statement's
+lifecycle, not on its reads. Part of that was finding the same objects
+again by name. Joining a table to read it looked up the table's lock,
+then its storage, then its storage again with the name, each a hash of
+the qualified name, and cloned both shared references even when the
+transaction had joined the table already. Every statement also looked
+through every table of the catalog twice for temporary ones
+(`Session::with_temporaries`).
+
+Now the read path looks up the lock once and the storage and its name
+once (`State::storage_entry`), lent, and clones them only when it adds
+the table to the transaction's participants (`txn/access.rs`). A
+partitioned table's partitions are joined as before. A session keeps the
+last catalog it found to define no temporary table, held weakly so no
+other catalog can take its place in memory, and while a statement's
+catalog is that one it does not look again. A catalog never changes once
+published, and a session's declared tables give it a catalog of its own,
+so the answer kept holds for as long as it is kept. Instances are still
+cleared as before. Plans kept by a prepared statement are kept and
+checked as D45 and D610 say, by the catalog's identity, which is the
+revalidation a change of definitions needs.
+
+#### D3711. A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken
+
+At READ COMMITTED each statement reads at a snapshot of its own [ISO/IEC
+9075:1992 §14.1 GR5], so each took a new one as it began. That moved the
+snapshot under its stripe's lock (`Clock::moved`), told each engine the
+transaction had joined, and cloned their references, though the new
+snapshot was most often the old one. A snapshot is the durable
+timestamp read once (D29, D441), and every commit a later read would see
+moves that timestamp.
+
+Now a statement whose transaction's snapshot equals the durable
+timestamp keeps it (`Txn::renew_snapshot`), since a new one would be the
+same and read the same rows. One taken after a commit became durable is
+taken as before, so a statement still reads each commit made durable
+before it began, and a statement while a cursor is open still keeps the
+snapshot it has. The first statement of a transaction finds its snapshot
+just taken, and keeps it unless a commit ended between. Integration
+tests run prepared queries in transactions of their own at every level
+and READ COMMITTED statements around commits of another session, and
+read each commit before them and none not committed
+(`test/integration/statement_path.rs`).
+
+#### D3712. The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs
+
+A commit already ends a transaction that wrote nothing without a commit
+record, certification or a sync (D29). Around that it still asked
+whether the database was read only, which read two settings, before it
+asked whether the transaction had logged anything. It also took the
+database's published snapshot to find the graphs the transaction had
+created, which takes the snapshot's lock and its count of references.
+
+Now a commit asks first whether the transaction logged, and only a
+transaction that did asks the settings (`State::commit_admitted`). The
+refusal is the same, since a transaction that logged nothing changes
+nothing a read-only database refuses. The graphs created are looked for
+only when the transaction staged definitions, since only a change of
+definitions creates a graph (`db/graphs/adjacency.rs`). A SERIALIZABLE
+read and write transaction is certified as before, and an integration
+test has a read-only statement read between two serializable writers and
+the second writer refused, with nothing of it seen
+(`test/integration/statement_path.rs`).
+
+#### D3713. No statement writes a line every session of the database writes, while nothing holds the database
+
+Two lines every statement wrote, shared by the whole database, cost
+little on a few cores and more as cores are added. Each call asked the
+coordinator whether something held the database (D57) under a mutex
+every session takes, and each commit took the published snapshot,
+under its lock with its count of references, to ask for maintenance.
+Each transaction's end also added to one count of transactions ended
+(D334), and the maintenance asks swapped two flags each end.
+
+Now the coordinator's question first reads the flag it sets under that
+mutex as it holds the database, kept alone on its lines, as the refusal
+of a change already did (`Transactions::held`). It takes the mutex only
+while the flag is set. A call that finds the flag clear ran before the
+hold as surely as one that took the mutex before it would have. The end asks for maintenance of
+the snapshot its call already has (`Database::maintain_if_due_in`),
+after asking the closing and stopping a new snapshot would refuse. The
+flags of the pass asked for and the soon collection told are read
+before they are swapped, so an end that finds them set writes nothing.
+The counts of transactions ended are kept by stripe, a stripe for each
+processor online, each thread adding on its own and a reader summing
+them (D2640). A transaction's id still comes from one counter, which
+D844 keeps in the order transactions begin.
+
+#### D3714. A session makes each transaction in the object of its last, and a transaction's end for row waiters is made only when one waits
+
+A statement that runs alone in its transaction made a transaction object
+and its bookkeeping for each run, and freed them as it ended. Each begin
+also made the end its row waiters queue on (D442), though most
+transactions end with no waiter. The end of each transaction looked up
+that end twice, once as it released and once as it was dropped, and
+reset its session's constraint modes to new ones, though most had set
+none.
+
+Now a session keeps the transaction its call ended. Once the call holds
+it alone, as it lets go of it, it is retired. It is taken out of every
+registry as its drop would take it out, then, when its drop would have
+done so, and its bookkeeping is emptied but for the room its lists hold
+(`txn/reuse.rs`). The session's next transaction is made in it
+(`Origin::begin_into`), at a new id and the durable timestamp as any new
+one, every field set as a new one sets it. The fields are named whole
+where they are set again, so one added later is never carried over. A
+transaction still held elsewhere, held in doubt (D25), rolled back, or
+ended outside a call is let go as before, and its drop ends it (D1259).
+Ids still come from one counter in the order transactions begin (D844),
+and a transaction that wrote nothing still commits at its snapshot
+(D29).
+
+A transaction's end for its row waiters is made when a waiter first
+looks for it, under its shard's lock, and is the end a begin would have
+made, unused till then. A transaction's release looks for its end only
+while it is open, so its drop looks no more. Constraint modes no
+transaction set and checks none deferred are left as they are at the
+end, since a new set would be the same, and an empty list of checks
+waiting is replaced by the first checks deferred. Each statement's
+diagnostics area is emptied in place, field by field as a new one is
+made, rather than made whole and moved (`Area::begin`). Integration tests run
+statements alone again and again and see a new transaction each time,
+none left open, writes undone only of their own transaction, and
+constraint modes ended with a commit (`test/integration/statement_path.rs`).
+
 #### D3830. A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS
 
 Group commit (D740) syncs once for every commit that came while the
@@ -45142,6 +45290,281 @@ before it is marked. A failed sync stops the database's changes before
 the next leader is woken, so its group fails as before. The group
 tests show sixty-four commits queued behind a sync held all end on the
 next single sync, and three as before (`txn/group.rs`).
+
+#### D3715. Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in
+
+An index entry takes as its hint the leaf the table's tree last noted
+for its row on the thread (D500). The tree keeps sixteen such notes. Rows
+inserted together go to the table a batch at a time, up to 4096 rows,
+and only then to each index (D530). So every row of a batch but its last
+sixteen found its note pushed out by the time its entries were written,
+and those entries held no hint. A multi-row INSERT of a few thousand
+rows, as a load script sends, left nearly every primary key entry of its
+table without one. Every read by key of such a row then descended the
+table's tree from the root, a read that a hint makes one page.
+
+Now each row's leaf is read from the notes as the row is written, while
+it is the newest, and kept beside its id (`db/write/bulk.rs`). Before a
+row's entry goes into an index, its leaf is noted again, so the entry
+takes it as an entry of a row inserted alone does. Rows written as a
+column store's group are in no leaf, and none is kept. This holds for
+every statement that inserts rows together, INSERT of many rows of
+values or of a query, a bulk copy, and the inserts of MERGE. Nothing is
+written to the log or the files that was not before, and formats stay at
+version 1.
+
+Integration tests insert rows each way and show each read by the
+primary key afterwards answered at its hint, with no read of a missing
+hint, through TABLE_ACTIVITY (D3718, `test/integration/row_hints.rs`).
+
+#### D3716. An entry made apart from its row's write, at a load's end or in recovery and replay, takes the leaf its row's read ended in
+
+Some entries are written long after their rows. A load holds back its
+non-unique indexes' entries and builds them at its end from its undo
+entries (D532). Recovery, a follower's replay and the apply of a
+replicated change mend each index from the rows the log names, reading
+each row by id. A read notes no leaf, so these entries took a hint only
+for the few rows the thread happened to have noted, and recovery's
+mend took none at all.
+
+Now a read by id tells the leaf it ended in (`Near::leaf`). A load's end
+reads each entry's row through one `Near`, with no column decoded and
+outside any transaction, so rows side by side cost one page, and notes
+the leaf before the entry goes in (`db/write/bulk/load.rs`). The mend
+takes the leaf its read of the row ended in as the entry's hint
+(`db/recovery/mend.rs`). The read is the one the mend made already, and
+a load's end reads its table's leaves once more in order, which are
+those its rows were just written to.
+
+Integration tests load rows past a batch with a held-back index, crash
+a database after rows were committed and replay a follower, then show
+each read by key answered at its hint (`test/integration/row_hints.rs`).
+
+#### D3717. An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf
+
+An update whose key columns are unchanged keeps the row's entries in
+those indexes (D443), and with them their hints. A version that no
+longer fits its leaf splits it, and half its rows move right. Each read
+of a moved row by key then follows a right link from its stale hint,
+and after a second split of the same leaf the hint is past every link a
+read follows and the read descends.
+
+The update notes, before its write, what the read that found the row
+noted of its leaf, which is the leaf a scan found it in or the hint an
+index read gave. After the write, which notes where it put the row, it
+compares the two. A version written over from the leaf its read found
+notes that leaf too, as every other write of a row does
+(`engine/tree/placed.rs`, `engine/tree/write.rs`). Where they differ, each kept entry of an index whose
+key reads only kept columns takes the new leaf as its hint, written over
+in place with its count kept (`Index::rehint`, `txn/write/rehint.rs`,
+`index/blink/value.rs`). An entry already holding that leaf is left. A
+read that noted nothing, or a write that noted no leaf, changes no
+entry. Index entries are not logged, and a hint is only a guess, so
+nothing undoes the change and a crash may leave the old hint, which is
+checked before it is trusted as any hint is. Methods that keep no hints
+change nothing. The cost is one index write of an update whose row
+moved, once, after which the hint is right again.
+
+An integration test updates rows to longer values until their leaves
+split, then shows each read by key answered at its hint with none
+moved (`test/integration/row_hints.rs`).
+
+#### D3718. TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint
+
+Hints that went missing cost only time, so nothing showed that every
+entry of a table loaded together lacked one, until a profile did.
+
+Now the table's tree counts each read by row id that an index entry's
+hint led, per thread as its other counts are (`engine/tree/counts.rs`).
+HINTS_FOUND counts those the hinted leaf, or one right of it, answered,
+and HINTS_MOVED those of them that followed a right link. HINTS_MISSED
+counts those whose hinted page was not a leaf of the table holding the
+key within four right links, so the read descended. HINTS_ABSENT counts
+those whose entry held no hint. TABLE_ACTIVITY shows them as columns of
+each table whose engine reads by hints, else NULL
+(`TableStorage::activity`, `system/activity.rs`). A note of no hint is
+now told from no note at all, so an entry's missing hint is counted and
+the read goes straight to its descent. Under a workload, many HINTS_MOVED
+or HINTS_MISSED against HINTS_FOUND say splits left hints stale, and
+HINTS_ABSENT above zero says entries were written without them.
+
+A unit test tells a note of no hint from none (`engine/tree/hints.rs`),
+and the integration tests of D3715 to D3717 read these counts.
+
+#### D3719. A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do
+
+Three paths still wrote or showed entries without their rows' leaves.
+
+A global index of a partitioned table names each row by its partition's
+id and its id in the partition, packed into one row id (D157). The
+partition's tree notes the leaf of the row's own id, and the global
+index's entry, written under the packed id, found no note and took no
+hint. Its read noted the packed id, which the partition's read of the
+row never looks up. Now the packed id is noted with the row's leaf as it
+is made (`State::entry_id`), so every path that writes the entry gives
+it the hint, the mend's among them, which notes the entry's id. A read
+through the global index notes the entry's hint for the row's own id as
+it finds the partition (`Dispatched::leaf`), so the partition's read
+starts at the row's leaf. The hint names a page of the partition's tree,
+and the entry holds four bytes as any entry does, so no format changes.
+
+A temporary table's storage is its session's instance, a wrapper of a
+table of the row store in the instance's pages (D49). The wrapper passed
+on none of its engine's counts, so TABLE_ACTIVITY showed the HINTS_
+columns, and those of groups, NULL. Now it passes them on, none before
+its rows are made (`db/temporary/storage.rs`).
+
+An undo puts an index entry back before the row change it was removed
+with is undone, newest first (`txn/undo.rs`). Then the thread holds no
+note of the row's leaf, or one of another table's row of the same id,
+which the entry took. Now the entry goes back with no hint, and once
+every entry is undone, each row whose entry went back is read where it
+lies and the entry takes that leaf (`Index::rehint`, `txn/undo/rehint.rs`).
+Only an engine that leaves its isolation to the coordinator removes
+entries so, and one that keeps no leaves leaves the entry as it went
+back. The map of the tables' storages is made only when an entry was
+removed, so a rollback of the row store pays one pass over its entries.
+
+Integration tests read a partitioned table's rows through its global
+index and a temporary table's rows by its key, and show each answered at
+its hint in TABLE_ACTIVITY (`test/integration/row_hints.rs`). A unit test
+undoes an update and its removed entry, and shows the entry put back
+with no hint and then given the row's leaf (`txn/undo/tests/reinserted.rs`).
+
+#### D3820. A database kept by no group whose log failed is opened again in place by its job once its directory has room, as a replica's is, the server asking it for each database it opens as itself
+
+A write or sync of a database's log that fails, as a full disk fails
+one, stops its changes until it is opened again and recovered from what
+its log holds (D25). A replica's database is opened again in place by
+its driver's job (D1429, D3640). A database kept by no group had
+nothing to open it again, so once its disk was freed it refused every
+change (SQLCODE -915) until its process was started again, and the
+server's CLOSE DATABASE and OPEN DATABASE could not stand in, as its
+close failed the same way (D3823).
+
+A database is now opened again in place as a replica's is, by the same
+code (`standby/reopen.rs`), from how it was first opened, its handle,
+jobs, settings and sinks kept (`Database::reopen_if_stopped`,
+`standby/alone.rs`). It ends its service, which takes the checkpoint
+and maintenance turns and gives its files and lock up, and opens them
+again to serve, recovering from its whole log as after a crash. A
+commit in doubt (SQLSTATE 08007) is then committed if its record reached
+the disk and rolled back if not. A session begun before is refused with
+08006 and a login while it opens with 08T02, as on a replica, or with
+53100 if STORAGE.MAX_BYTES refused the try (D3641). It is tried only
+once its directory has room for the bytes the log writes ahead of its
+records, shown by a file made there, written, synced and removed, so a
+full disk leaves it serving reads and refusing changes as before rather
+than giving its files up for a try that would fail. A program asks for
+it (`Database::reopen_when_stopped`), and the job `turborel-reopen` then
+looks each second, trying at once, then after twice as long each time
+up to 64 seconds, as a replica's driver is started again, the wait
+beginning again once the database ran that long unstopped. A failed try
+is told as a `failed` event and the try that opens it as `opened` with
+how `recovered`. It is opt in, as a test or program embedding a database
+may look at it stopped, and the server asks it for its default and for
+each database SERVER.DATABASES lists that it opens as itself. One a
+group keeps is left to its driver. The tests fill a disk under a
+database created and under one opened again from its files, twice each,
+and see it refuse changes while full, opened again once freed, and take
+a commit with no restart, by a call and by the job, and over a disk that
+refuses as the limit does (`test/integration/disk_filled.rs`). The
+program's test sees the job run in its default and in each listed
+database (`turboreld/test/databases.rs`).
+
+#### D3821. The files a service ended in place left open are fenced by kind as it ends, so a handle of the old service writes, grows and syncs none of them over what the new one writes
+
+A log segment holds bytes it has not written and writes them as it is
+dropped (`log/file/buffered.rs`). Once a database is opened again in
+place, a session or job of the old service may still hold the old log,
+and its drop would write over the log the new service writes at the
+same offsets, as would a late write of a page of the old pool. A
+replica's reopen came after its driver stopped everything that wrote. A
+database opened again for a failed log has sessions that may outlive it.
+
+Each handle of the file manager now carries a mark set as the service
+that opened it ends in place (`Registry::fence_open`). The database's
+own files, its tables, shadow, catalog, log, undo, groups and opened
+files, are so marked for the handles open as the service ends, and a
+marked handle refuses a write, a growth, a sync and a reservation as an
+I/O error naming the decision, though it is read as before. A handle
+opened after, of the same file, is not marked, and spill, transfer,
+plug-in and server files are left alone. A unit test fences a log
+segment's handle and sees its writes refused, its reads kept, and a new
+handle of the same file written (`files/fence/tests.rs`).
+
+#### D3822. A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's
+
+A transaction rolled back appends an abort record, and a failed append
+stops the database's changes (D1258). Once the changes stopped, recovery
+undoes every transaction with no commit record, so the record says
+nothing a recovery needs. A session that rolls back after its database
+was opened again in place would append it to the old service's log,
+whose segment may be created anew through the shared file manager over
+the new log's. So no abort record is appended once the database's
+changes stopped, as none is while it is held (D57). The tests of a
+database opened again roll back the transactions their full disk left
+open and see the database recover as it opens
+(`test/integration/disk_filled.rs`).
+
+#### D3823. A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly
+
+`Database::close` takes a checkpoint, which needs changes, so on a
+database whose log failed it failed with SQLCODE -915 and left the
+database open, its directory's lock held until the last handle of it
+was dropped. The server showed such a database FAILED, but whether the
+lock went depended on what still held the handle, so OPEN DATABASE, or
+a second program, could be refused by the lock.
+
+Now such a database closes with no checkpoint, as a crash leaves it.
+Every file is closed with nothing synced, so a write a failed sync left
+is not made durable by a later sync the system may grant though it lost
+the write (D25), the lock is given up, and opening it again recovers it
+from its log. No
+`closed` event is told, as it was not closed cleanly. A program may also
+close any database so (`Database::close_without_checkpoint`), the
+commits LOG.COMMIT_SYNC OFF left unsynced first synced if the log takes
+it, and the
+server does when a database's close fails for another reason, so its
+lock is given up whatever the failure, and the database is shown FAILED
+with why. CLOSE DATABASE of a database shown FAILED succeeds, as it did.
+The tests close a database whose log failed on a full disk and open its
+directory with another handle, recovered, its commits kept
+(`test/integration/disk_filled.rs`), and the tests of a failed sync now
+see the close succeed (`test/integration/durability.rs`,
+`test/integration/checkpoints.rs`).
+
+#### D3824. Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped
+
+A database's file manager and its registry are shared by every service
+that a database opened again in place begins (D3820). A record appended
+outside the checkpoints' turn, of a sequence, a restore point, the
+statement log or a trained or linked object, checks that the database
+takes changes, then appends, and the append may find its segment full
+and begin the next. A stop between the check and the beginning let that
+append make a segment through the shared manager just as the changes
+stopped, or once the next service had begun and wrote the log, so the
+segment stood in the next service's log or was one it made again.
+
+Each service now opens its files through a view of its own
+(`ServedFiles`, `files/served.rs`) that watches the end of the service
+(`ServiceEnd`), kept with the service's transactions, as each service has
+transactions of its own (`txn/service.rs`). The end is reached as the
+changes stop (`Transactions::stop_changes`) and as a database opened
+again in place ends its service (`end_service`). From then on the view
+refuses to make any of the database's own files, its tables, shadow,
+catalog, log, undo, groups and opened files, as an I/O error naming the
+decision, at the moment of making, whenever the append checked. The log
+then goes on in the segment it has, as when a segment cannot be begun
+(D40), and that segment's handle is fenced as the service ends (D3821).
+Spill files, transfers and the files of plug-ins are made as ever, as
+queries go on. The service after has its own end, not reached, and makes
+its files. A unit test fills part of a segment through a service's view,
+ends the service, and appends past the segment's size, which begins no
+segment and makes no file, while a spill file is still made and a log
+through the next service's view begins its segments
+(`files/served/tests.rs`). Another sees the end reached as the changes
+stop (`txn/service/tests.rs`).
 
 ## 2. Project layout
 

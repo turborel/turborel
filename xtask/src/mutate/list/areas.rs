@@ -52,6 +52,7 @@ mod node_settings;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
+mod row_hints;
 mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
@@ -143,6 +144,7 @@ mod range_reads;
 mod release_fixes;
 mod remarks;
 mod reopened;
+mod reopened_alone;
 mod retained;
 mod review_fixes;
 mod rewrites;
@@ -165,6 +167,7 @@ mod spilled_joins;
 mod split_pairs;
 mod spread_parts;
 mod stalls;
+mod statement_path;
 mod statistics;
 mod statistics_views;
 mod steady;
@@ -386,6 +389,7 @@ fn grouping() -> [&'static [Mutation]; 48] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &reopened_alone::REOPENED_ALONE,
         &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,

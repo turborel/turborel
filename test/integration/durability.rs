@@ -145,8 +145,9 @@ fn a_failed_sync_stops_the_database_taking_changes() {
 /// system's files. A commit whose log sync fails is reported in doubt
 /// (SQLCODE -922, SQLSTATE 08007), and told as a `Failed` event of level
 /// error. Another session does not see its rows, and no writer is taken
-/// (-915). It stays held, so the database is not closed cleanly (-915).
-/// Opened again, it is recovered from what the log holds. It is committed
+/// (-915). The database is closed as a crash leaves it, not cleanly, its
+/// lock given up (RULES.md D3823). Opened again, it is recovered from what
+/// the log holds. It is committed
 /// if its commit record reached the disk, its rows there. It is rolled
 /// back if not, its rows gone, the record cut off as a write lost with the
 /// failed sync.
@@ -192,7 +193,9 @@ fn a_commit_whose_sync_fails_is_in_doubt_until_recovered() {
         assert_eq!(count(&other, "SELECT K FROM T"), 1, "not seen by another session");
         assert_eq!(other.run("INSERT INTO T VALUES (4)").err().map(|e| e.code), Some(Code::Io), "no writer");
         other.rollback().unwrap();
-        assert_eq!(db.close().err().map(|e| e.code), Some(Code::Io), "no clean close");
+        db.close().unwrap();
+        let closed = kept.events().into_iter().any(|e| matches!(e, turborel::diagnostics::Event::Closed));
+        assert!(!closed, "closed as a crash leaves it, not cleanly");
         drop((s, other, db));
         if !reached {
             faults.cut_to_synced(&segment);

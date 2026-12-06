@@ -40,6 +40,18 @@ impl Session {
         effects
     }
 
+    /// [ISO/IEC 9075:1992 §14.2 GR1] Its transaction ended, so the
+    /// constraint modes and the checks waiting, which were its own, are
+    /// those a transaction begins with again. Most transactions set none
+    /// and defer none, and theirs are left as they are, as a new one would
+    /// be the same (RULES.md D3714).
+    pub(super) fn deferral_ended(&self) {
+        let mut deferral = self.deferral.borrow_mut();
+        if !deferral.is_unset() {
+            *deferral = super::integrity::Deferral::default();
+        }
+    }
+
     /// [ISO/IEC 9075:1992 §14.2] SET CONSTRAINTS. The constraints `names`,
     /// or every deferrable one if none, are made deferred, or immediate if
     /// not `deferred`. Those made immediate are then checked \[§10.6 GR3\].

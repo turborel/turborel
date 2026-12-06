@@ -30,54 +30,34 @@ use ranked::Ranked;
 /// does not see. The reader keeps a row only if the version it sees has the entry's key.
 ///
 /// Contract (RULES.md R-SAFE-3; checked by `test/integration/index_contracts.rs`):
-/// * Callers insert a key containing a null only into the index of a
-///   UNIQUE NULLS NOT DISTINCT constraint (`IndexDesc::nulls`), and probe
-///   only with probes the method supports. No comparison probe selects
-///   such a key. `Probe::Predicate` may return one as an extra candidate.
-/// * Unless `key_projection` declares the D85 projected-key contract,
-///   counts and returned keys refer to the original inserted keys.
-///   With a projection they refer to projected keys. `rows`/`key_rows`
-///   give projection-equality candidates, and readers recheck original
-///   row values. Such an index cannot provide SQL key order or covering reads.
-/// * For comparison probes and `Probe::All`, `search` gives exactly the
-///   (key, id) pairs inserted more often than removed whose key satisfies
-///   the probe by the [X3.135-1986 §5.11]
-///   comparison rules (`Probe::All` gives every pair), each once, as it is
-///   read. It holds no more of them in memory than a page's or a bucket's,
-///   so a probe of a whole index costs what is read of it, and the caller
-///   looks for a cancel between entries (RULES.md D34, D44). A pair
-///   inserted or removed while it reads may or may not be given, and one
-///   held throughout is given once. An error of its storage is given as an
-///   entry is, and callers read no further.
-/// * For `Probe::Predicate`, `search` returns every matching inserted
-///   `(Key, RowId)` pair, each once. It may also return extra candidates,
-///   each once. Keys contain inserted values unless `key_projection`
-///   explicitly declares their projection. The executor fetches visible row versions and
-///   checks the full WHERE condition (RULES.md D34). The function's
-///   declaration and the method's support must hold for the index's life.
-///   Estimates and searches must never call back into a database or session.
-/// * `rows(key)` returns the ids of the pairs with a key equal to `key`
-///   (or its declared projection), a null equal to a null, each once;
-///   `key_rows(key)` gives the same ids, as they are read, holding no more
-///   of them than `search` does. So a key of more rows than memory holds is
-///   read whole (RULES.md D34, D38). An error of its storage is given as an
-///   id is.
-/// * `remove` takes back one insert of that (key, id) pair, using the
-///   declared projection when present; removing a pair with none left changes nothing.
-/// * `load` is called only on an index that is empty, and nothing else
-///   reads or writes it until it returns; it leaves the index as inserting
-///   each entry would.
-/// * After `discard`, no method but `search`, `nearest`, `rows`, `key_rows` and `estimate` is
-///   called, and those only by readers that found the index before.
-///   Streams retain the index until they close, independently of catalog
-///   snapshots, so its pages cannot be reclaimed while they are read.
-/// * `estimate` is only a statistic, and results never depend on it. `None`
-///   is "not known cheaply", and the planner then estimates from the table's
-///   statistics. For `Probe::Predicate` it prices fetching every table row.
-/// * Methods may be called from several threads at once (`Send + Sync`). An
-///   implementation guards its own state.
-/// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4). The `Database` docs say what happens if one does.
+/// * Callers insert a key containing a null only into the index of a UNIQUE NULLS NOT DISTINCT constraint (`IndexDesc::nulls`), and probe
+///   only with probes the method supports. No comparison probe selects such a key. `Probe::Predicate` may return one as an extra candidate.
+/// * Unless `key_projection` declares the D85 projected-key contract, counts and returned keys refer to the original inserted keys. With a
+///   projection they refer to projected keys. `rows`/`key_rows` give projection-equality candidates, and readers recheck original row
+///   values. Such an index cannot provide SQL key order or covering reads.
+/// * For comparison probes and `Probe::All`, `search` gives exactly the (key, id) pairs inserted more often than removed whose key
+///   satisfies the probe by the [X3.135-1986 §5.11] comparison rules (`Probe::All` gives every pair), each once, as it is read. It holds no
+///   more of them in memory than a page's or a bucket's, so a probe of a whole index costs what is read of it, and the caller looks for a
+///   cancel between entries (RULES.md D34, D44). A pair inserted or removed while it reads may or may not be given, and one held throughout
+///   is given once. An error of its storage is given as an entry is, and callers read no further.
+/// * For `Probe::Predicate`, `search` returns every matching inserted `(Key, RowId)` pair, each once. It may also return extra candidates,
+///   each once. Keys contain inserted values unless `key_projection` explicitly declares their projection. The executor fetches visible row
+///   versions and checks the full WHERE condition (RULES.md D34). The function's declaration and the method's support must hold for the
+///   index's life. Estimates and searches must never call back into a database or session.
+/// * `rows(key)` returns the ids of the pairs with a key equal to `key` (or its declared projection), a null equal to a null, each once;
+///   `key_rows(key)` gives the same ids, as they are read, holding no more of them than `search` does. So a key of more rows than memory
+///   holds is read whole (RULES.md D34, D38). An error of its storage is given as an id is.
+/// * `remove` takes back one insert of that (key, id) pair, using the declared projection when present; removing a pair with none left
+///   changes nothing.
+/// * `load` is called only on an index that is empty, and nothing else reads or writes it until it returns; it leaves the index as
+///   inserting each entry would.
+/// * After `discard`, no method but `search`, `nearest`, `rows`, `key_rows` and `estimate` is called, and those only by readers that found
+///   the index before. Streams retain the index until they close, independently of catalog snapshots, so its pages cannot be reclaimed
+///   while they are read.
+/// * `estimate` is only a statistic, and results never depend on it. `None` is "not known cheaply", and the planner then estimates from the
+///   table's statistics. For `Probe::Predicate` it prices fetching every table row.
+/// * Methods may be called from several threads at once (`Send + Sync`). An implementation guards its own state.
+/// * No method may call back into the `Database` or its sessions (RULES.md R-ERR-4). The `Database` docs say what happens if one does.
 pub trait Index: Send + Sync {
     /// Distance candidates under [`NeighbourEntries`]' pruning contract,
     /// or `None` when the request needs an ordinary scan. By default, no
@@ -305,6 +285,17 @@ pub trait Index: Send + Sync {
     fn retire(&self, key: &Key, row: RowId, retiring: bool) -> Result<bool> {
         let _ = (key, row, retiring);
         Ok(false)
+    }
+    /// \[DESIGN\] (RULES.md D3717) Makes the hint of the entry of `row` under `key`, if it keeps hints and holds the entry, the leaf
+    /// noted for the row on this thread, its count kept. An update calls it of each entry its row kept once the row is in another leaf
+    /// than its read found. By default it keeps no hints, and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn rehint(&self, key: &Key, row: RowId) -> Result<()> {
+        let _ = (key, row);
+        Ok(())
     }
     /// \[DESIGN\] Holds back the change of shape its removals would make, as a B-link tree's taking out of leaves left sparse, until
     /// `reshape_held`, and gives whether it does. Recovery then takes back its entries on many threads at once, as their removals

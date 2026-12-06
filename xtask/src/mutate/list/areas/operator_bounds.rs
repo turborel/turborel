@@ -158,7 +158,7 @@ pub const OPERATOR_BOUNDS: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a transaction that logged a change before the switch was turned on commits it while the database is read only",
         file: "src/db/admission.rs",
-        original: "        if self.is_read_only() && tx.logged() {",
+        original: "        if tx.logged() && self.is_read_only() {",
         replacement: "        if false {",
         integration: &["read_only_database::a_read_only_database_refuses_changes_and_runs_its_maintenance"],
         unit: &[],
