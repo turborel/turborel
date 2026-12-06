@@ -33,7 +33,10 @@
 //! they show it reached, so a split or a merge cut off by a failure is
 //! finished by running it again.
 
+use std::time::Instant;
+
 use super::bounds::{self, Bounds, State, wrong};
+use super::route::{MOVING_PAUSE, MOVING_WAIT};
 use super::steps::{number, quoted, rows, run, within};
 use super::{RangeError, Ranges, Result};
 use crate::agent::Connected;
@@ -196,6 +199,21 @@ fn parts<'a>(rows: &'a [&'a Row]) -> Vec<&'a [&'a Row]> {
     runs
 }
 
+/// Runs `step`, a move's, again while it fails as a conflict, as a
+/// transaction it read the bounds of changed them, for as long as a step
+/// held back by a move is asked again (`MOVING_WAIT`). Each step of a move
+/// sets bounds only if they are still those read, so a move run again
+/// takes up where it stopped (RULES.md D3614).
+fn again<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
+    let began = Instant::now();
+    loop {
+        match step() {
+            Err(RangeError::Conflict(_)) if began.elapsed() < MOVING_WAIT => std::thread::sleep(MOVING_PAUSE),
+            done => return done,
+        }
+    }
+}
+
 impl Ranges {
     /// \[EXTENSION\] The bounds range `range` keeps, none if it keeps none
     /// (RULES.md D3612).
@@ -233,8 +251,14 @@ impl Ranges {
     ///
     /// As a range's node fails a step; SQLCODE -910 if `source` does not
     /// serve keys on both sides of `at`, or `target` is not empty or keeps
-    /// bounds of another move.
+    /// bounds of another move. A step that conflicts is run again, as
+    /// `again` tells.
     pub fn split(&self, source: u64, at: &str, target: u64) -> Result<()> {
+        again(|| self.split_once(source, at, target))
+    }
+
+    /// `split`, once.
+    fn split_once(&self, source: u64, at: &str, target: u64) -> Result<()> {
         let to = self.split_begun(source, at, target)?;
         let moved = |key: &str| key >= at;
         if to.state == State::Incoming {
@@ -318,8 +342,14 @@ impl Ranges {
     /// # Errors
     ///
     /// As a range's node fails a step; SQLCODE -910 if the two do not serve
-    /// keys next to each other, `left` below.
+    /// keys next to each other, `left` below. A step that conflicts is run
+    /// again, as `again` tells.
     pub fn merge(&self, left: u64, right: u64) -> Result<()> {
+        again(|| self.merge_once(left, right))
+    }
+
+    /// `merge`, once.
+    fn merge_once(&self, left: u64, right: u64) -> Result<()> {
         let missing = |range: u64| wrong(&format!("range {range} keeps no bounds"));
         let low = bounds_of(self, left)?.ok_or_else(|| missing(left))?;
         let high = bounds_of(self, right)?.ok_or_else(|| missing(right))?;

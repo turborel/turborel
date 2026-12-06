@@ -29,9 +29,9 @@ const HOPS: u32 = 64;
 /// from is asked again, before it fails as a conflict to be run again.
 /// A move holds a key back for the copy of one batch of rows and its
 /// commit.
-const MOVING_WAIT: Duration = Duration::from_secs(10);
+pub(super) const MOVING_WAIT: Duration = Duration::from_secs(10);
 /// \[DESIGN\] The pause before a step held back is asked again.
-const MOVING_PAUSE: Duration = Duration::from_millis(5);
+pub(super) const MOVING_PAUSE: Duration = Duration::from_millis(5);
 
 /// What a client has learned of the ranges.
 #[derive(Default)]

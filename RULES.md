@@ -41623,6 +41623,11 @@ of the same keys first, so a batch copied twice is copied once. Each
 change of bounds is made only if they are still those read. So a split
 cut off anywhere is finished by running it again, which finds where it
 stopped by the two ranges' bounds.
+A step of a move that conflicts with a transaction that read the
+bounds it changes is run again, for as long as a step held back by a
+move is asked again, ten seconds, as the bounds it set are the next
+run's start. So a move under concurrent writes fails only if conflicts
+outlast that.
 
 #### D3615. A merge copies into the range below, widens it, and forwards the range merged away
 
