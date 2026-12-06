@@ -2,9 +2,10 @@
 //! keeps no state of its own: every file it writes is in memory, over the
 //! page nodes' objects, and its log is the log service's.
 //!
-//! It starts so. It claims the range's log, which fences the writer
-//! before it, so that writer appends nothing more. It pins the newest
-//! checkpoint a page node keeps, and opens the range's database from it to
+//! It starts so. It pins the newest checkpoint a page node keeps, so it
+//! waits while the range is being seeded (RULES.md D3604). It claims the
+//! range's log, which fences the writer before it, so that writer appends
+//! nothing more. It opens the range's database from the checkpoint to
 //! follow (`cluster/pages_target.rs`), then follows the log through its
 //! claim. The database is then promoted, writing to the log service, and
 //! serves. So a compute node is started, stopped or replaced with no data
@@ -16,7 +17,10 @@
 //! force is still the node's, it claims again, opens the database again in
 //! place and follows the log through the new claim, and serves again, as a
 //! replica's driver does (RULES.md D57). If another writer claimed the
-//! range since, the node stops, as the range is that writer's.
+//! range since, the node stops, as the range is that writer's. If every log
+//! node answers that it holds the range no more, the range was dropped,
+//! and the node stops too (RULES.md D3605). The watch asks that every
+//! `DROP_TICKS` even while nothing fails, so an idle node stops as well.
 //!
 //! The node shows its log and page nodes and its range in
 //! INFORMATION_SCHEMA's cluster views (`compute/shown.rs`, RULES.md
@@ -49,6 +53,10 @@ mod shown;
 
 /// \[DESIGN\] The bytes of records a compute node follows at once.
 const FOLLOW_BYTES: u32 = 4 << 20;
+/// \[DESIGN\] The ticks between a watch's asking whether the range was
+/// dropped while nothing failed, five seconds at the default tick, so an
+/// idle node stops soon and the log nodes are asked little.
+pub const DROP_TICKS: u64 = 50;
 
 /// \[EXTENSION\] How a compute node is made.
 pub struct ComputeConfig {
@@ -91,6 +99,8 @@ struct Writer {
     serving: AtomicBool,
     /// The latest claim of its own it knows, kept through a claim let go.
     claimed: AtomicU64,
+    /// The watches since it last asked whether the range was dropped.
+    watched: AtomicU64,
     /// The log nodes, by number, as CLUSTER.LOG_NODES names them.
     log_nodes: BTreeMap<ReplicaId, String>,
     /// Its store over the page nodes, once made, and the position the
@@ -121,7 +131,7 @@ fn refused(why: &str) -> SqlError {
 
 /// `attempt`'s outcome once it succeeds, tried every `tick` of `clock`
 /// until `patience` is spent.
-fn patiently<T>(clock: &dyn Clock, (patience, tick): (Duration, Duration), mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+pub(super) fn patiently<T>(clock: &dyn Clock, (patience, tick): (Duration, Duration), mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
     let began = clock.now();
     loop {
         let e = match attempt() {
@@ -234,14 +244,17 @@ impl Writer {
             timing: waits,
             serving: AtomicBool::new(false),
             claimed: AtomicU64::new(0),
+            watched: AtomicU64::new(0),
             log_nodes: config.log_nodes.clone(),
             pages: (OnceLock::new(), AtomicU64::new(0)),
             phase: Mutex::new(Phase::Claiming),
         };
+        // Pinned before the claim, as a page node pins a range only once it
+        // is open, so no writer claims a range being seeded (RULES.md D3604).
+        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
         patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
-        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.tick.saturating_mul(100), config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
@@ -288,7 +301,7 @@ impl Writer {
     fn watch_once(&self) -> bool {
         let failure = self.db.log_failure();
         if failure.is_none() && self.serving.load(Ordering::Acquire) {
-            return true;
+            return self.standing();
         }
         let why = failure.map_or_else(|| "an earlier try to serve again failed".to_owned(), |e| e.msg);
         self.serving.store(false, Ordering::Release);
@@ -309,10 +322,28 @@ impl Writer {
         true
     }
 
+    /// Whether the range stands, asked of every log node once every
+    /// `DROP_TICKS` watches. A range every log node answers it holds no
+    /// more was dropped, and the node stops (RULES.md D3605).
+    fn standing(&self) -> bool {
+        if self.watched.fetch_add(1, Ordering::AcqRel).saturating_add(1) < DROP_TICKS {
+            return true;
+        }
+        self.watched.store(0, Ordering::Release);
+        if !self.log.client().held_by_none() {
+            return true;
+        }
+        let _stopped = self.db.stop_node(&dropped(self.log.client().group()).msg);
+        false
+    }
+
     /// Serves again after the log failed, if the claim in force is still
     /// the node's.
     fn serve_again(&self) -> Result<()> {
         let status = self.log.client().status()?;
+        if !status.known && self.log.client().held_by_none() {
+            return Err(dropped(self.log.client().group()));
+        }
         let claimed = self.claimed.fetch_max(self.log.epoch(), Ordering::AcqRel).max(self.log.epoch());
         // A claim of its own whose answer was lost is its own still, and a
         // log node behind the group may tell of none or an earlier one, so
@@ -334,6 +365,12 @@ impl Writer {
         let holds = Standby::reopen(&self.db)?;
         self.serve_from(holds)
     }
+}
+
+/// \[EXTENSION\] The error of a range every log node answers it holds no
+/// more, as it was dropped (RULES.md D3605).
+pub fn dropped(range: u64) -> SqlError {
+    refused(&format!("range {range} was dropped, as no log node holds its log any more, so the node stops"))
 }
 
 /// Registers the cluster's views of `writer` with `db`, its database.

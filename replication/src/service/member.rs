@@ -6,7 +6,11 @@
 //! A member opened over a journal holding nothing is made new only if the
 //! group is new, as its creator says, and otherwise recovers from the
 //! group, as a replica of a database does (RULES.md D57). So a member whose
-//! files were lost takes the group's state, whatever it is told.
+//! files were lost takes the group's state, whatever it is told. A group
+//! made new at a base begins its log after it (RULES.md D3601). The member
+//! writes that to its journal as a retention through the base, delivered,
+//! before anything else, and its relay as given the log through it, so
+//! opened again it begins there too.
 //!
 //! \[DESIGN\] A member whose driver halted of I/O or of a limit on
 //! resources, as a full disk or STORAGE.MAX_BYTES fails its journal or
@@ -32,7 +36,9 @@ use turborel::log::{FileLog, FileLogOptions, Log};
 use super::relay::{Relay, Taken, Wrapped, not_serving, unwrap};
 use super::wire::{Answer, Refusal, Request, Status};
 use crate::driver::{Joined, Remake, Watch};
-use crate::{Configuration, Consensus, Driver, LogJournal, Lsn, Parts, Record, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions, misuse};
+use crate::{
+    Configuration, Consensus, Driver, Journal, LogJournal, Lsn, Parts, Record, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions, misuse,
+};
 
 /// The directory of a member's journal within its own.
 const JOURNAL: &str = "log";
@@ -47,6 +53,10 @@ pub struct MemberFiles {
     pub members: (Configuration, ReplicaId),
     /// Whether the group is new, so a member with nothing is made new.
     pub new: bool,
+    /// \[EXTENSION\] The position a new group's log begins after, 0 for
+    /// one that begins at the first, so a member made new holds the log as
+    /// though every record through it were let go (RULES.md D3601).
+    pub base: Lsn,
     /// The bytes of records before the floor its journal keeps at least.
     pub retain_bytes: u64,
 }
@@ -122,6 +132,16 @@ fn journal(files: &MemberFiles) -> Result<(LogJournal, Recovered)> {
     LogJournal::open(log)
 }
 
+/// Writes to `journal` and `relay`, both new, that a group's log begins
+/// after `base` (RULES.md D3601): the journal lets go every record through
+/// it, given its relay, and the relay holds the log through it.
+fn begun_at(journal: &mut LogJournal, relay: &Relay, base: Lsn) -> Result<()> {
+    journal.retain(base)?;
+    journal.delivered(base)?;
+    journal.flush()?;
+    relay.begin_at(base)
+}
+
 /// Whether a journal recovered holds anything.
 fn holds_any(recovered: &Recovered) -> bool {
     recovered.state.is_some() || !recovered.records.is_empty() || recovered.first > Lsn(0)
@@ -137,14 +157,19 @@ impl LogMember {
     /// SQLCODE -915 if its files cannot be read or made, -916 if they are
     /// damaged, -910 if the members do not name it.
     pub fn open(group: u64, files: &MemberFiles, joined: Joined) -> Result<LogMember> {
-        let (journal, recovered) = journal(files)?;
+        let (mut journal, mut recovered) = journal(files)?;
         let (configuration, me) = (&files.members.0, files.members.1);
-        let consensus: Box<dyn Consensus> = if files.new && !holds_any(&recovered) {
-            Box::new(Vr::new(configuration, me, VrOptions::default())?)
+        let made = files.new && !holds_any(&recovered);
+        let relay = Arc::new(Relay::open(Arc::clone(&files.fs), &files.dir)?);
+        let consensus: Box<dyn Consensus> = if made {
+            if files.base > Lsn(0) {
+                begun_at(&mut journal, &relay, files.base)?;
+                (recovered.first, recovered.delivered) = (files.base, files.base);
+            }
+            Box::new(Vr::new_at(configuration, me, VrOptions::default(), files.base.0)?)
         } else {
             Box::new(Vr::restart(configuration, me, VrOptions::default(), recovered.clone(), crate::nonce())?)
         };
-        let relay = Arc::new(Relay::open(Arc::clone(&files.fs), &files.dir)?);
         let primary = Arc::new(AtomicU32::new(0));
         let watch: Arc<dyn Watch> = Arc::new(Seen { told: joined.watch, primary: Arc::clone(&primary) });
         let parts = Parts {
@@ -178,6 +203,7 @@ impl LogMember {
             dir: files.dir.clone(),
             members: files.members.clone(),
             new: false,
+            base: files.base,
             retain_bytes: files.retain_bytes,
         };
         Arc::new(move || {
@@ -185,7 +211,7 @@ impl LogMember {
             let (configuration, me) = (&files.members.0, files.members.1);
             let consensus: Box<dyn Consensus> =
                 Box::new(Vr::restart(configuration, me, VrOptions::default(), recovered.clone(), crate::nonce())?);
-            let journal: Box<dyn crate::Journal> = Box::new(journal);
+            let journal: Box<dyn Journal> = Box::new(journal);
             Ok((consensus, journal, recovered))
         })
     }
@@ -269,7 +295,7 @@ impl LogMember {
     fn answer(&self, request: &Request, wait: bool) -> Result<Answer> {
         match request {
             Request::Status { .. } => Ok(Answer::Status(self.status())),
-            Request::Create { .. } => Ok(Answer::Done),
+            Request::Create { .. } | Request::CreateAt { .. } | Request::Drop { .. } => Ok(Answer::Done),
             Request::Claim { nonce, address, .. } => {
                 let view = self.driver.serving().ok_or_else(not_serving)?;
                 let at = self.relay.claim(*nonce, address)?;

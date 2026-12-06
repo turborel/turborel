@@ -891,6 +891,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3511	8fc51614194b34c2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3560	05c1b2c35c791943	
+12-replication	decision	D3601	baf797fc7bb2681b	
 12-replication	decision	D3620	91a5b04b2a08f422	
 12-replication	decision	D3621	d208dff5978bd92a	
 12-replication	decision	D3622	0186888b96e7534d	
@@ -920,7 +921,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
+12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -987,7 +988,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	e26c28ecc7f01e55	
+14-cluster	chapter	-	f1f75dfcdef64290	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1005,10 +1006,23 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
+14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
+14-cluster	decision	D3600	c52e3f636ab9e508	
+14-cluster	decision	D3601	baf797fc7bb2681b	
+14-cluster	decision	D3602	c4adc7ee02d529d3	
+14-cluster	decision	D3603	110bc8d3a5a77c99	
+14-cluster	decision	D3604	71962578683c674b	
+14-cluster	decision	D3605	5d41da6741e99988	
+14-cluster	decision	D3606	feb4b73ed65f73ce	
+14-cluster	decision	D3607	41a501279b2730d3	
+14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
+14-cluster	decision	D3609	ff3d9ff2cf06e874	
 14-cluster	decision	D3642	8fbd30b3310e8821	
+14-cluster	decision	D3670	ef0c86a734489694	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	dff176bb37f8459d	
+14-cluster	tree	server/src/cluster	e35e88da5eac04b1	

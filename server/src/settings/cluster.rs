@@ -3,10 +3,17 @@
 //! none, as CLUSTER.ROLE says. They are the node's own, read as it starts,
 //! as a replica's are (`cluster.rs`). A node's links are secured by the
 //! member TLS of REPLICATION.TLS, and tick as REPLICATION.TICK_MS says.
+//! A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed of a
+//! range made new while it runs, so a change of any holds within a tick
+//! (RULES.md D3600, D3602, D3603).
+//! A seed recovers to the end of the archive, or to the point the
+//! CLUSTER.SEED_UNTIL settings name (RULES.md D3608).
 //! Those that name a node's address or a target are seen as a replica's
-//! members are, and CLUSTER.ROLE by everyone (RULES.md D3520).
+//! members are, the seed's backup, archive, time and point as
+//! ARCHIVE.TARGET is, and CLUSTER.ROLE, CLUSTER.RANGES and
+//! CLUSTER.DROP_RANGES by everyone (RULES.md D3520).
 
-use turborel::settings::{Definition, Kind};
+use turborel::settings::{Definition, Effect, Kind, SeenBy};
 use turborel::value::Value;
 
 use super::{MAX_TEXT, addressed, node, whole};
@@ -32,13 +39,32 @@ pub const KEEP_SECONDS: &str = "CLUSTER.KEEP_SECONDS";
 /// \[EXTENSION\] The location of the target a page node keeps its ranges
 /// in, or empty for a directory in its own.
 pub const STORE: &str = "CLUSTER.STORE";
+/// \[EXTENSION\] The ranges a page node drops, by commas (RULES.md D3603).
+pub const DROP_RANGES: &str = "CLUSTER.DROP_RANGES";
+/// \[EXTENSION\] The location of the backup target whose newest backup a
+/// range a page node makes new is restored from, or empty for none
+/// (RULES.md D3600).
+pub const SEED_BACKUP: &str = "CLUSTER.SEED_BACKUP";
+/// \[EXTENSION\] The location of the archive whose records past the
+/// seeding backup a range made new is recovered through, or empty for none
+/// (RULES.md D3600).
+pub const SEED_ARCHIVE: &str = "CLUSTER.SEED_ARCHIVE";
+/// \[EXTENSION\] The instant a seed recovers to, as `turboreld --restore
+/// --until-time` takes it, or empty for none (RULES.md D3608).
+pub const SEED_UNTIL_TIME: &str = "CLUSTER.SEED_UNTIL_TIME";
+/// \[EXTENSION\] The log position a seed recovers through, as
+/// `--until-lsn` takes it, or 0 for none (RULES.md D3608).
+pub const SEED_UNTIL_LSN: &str = "CLUSTER.SEED_UNTIL_LSN";
+/// \[EXTENSION\] The restore point a seed recovers to, as
+/// `--until-point` takes it, or empty for none (RULES.md D3608).
+pub const SEED_UNTIL_POINT: &str = "CLUSTER.SEED_UNTIL_POINT";
 /// \[EXTENSION\] The milliseconds a compute node waits for most log nodes
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
 pub const LOG_WAIT_MS: &str = "CLUSTER.LOG_WAIT_MS";
 
 /// \[EXTENSION\] The roles of a node.
-pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE];
+pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE, FOLLOWER];
 /// \[EXTENSION\] No role: the database is its node's alone.
 pub const NONE: &str = "NONE";
 /// \[EXTENSION\] A log node.
@@ -47,6 +73,8 @@ pub const LOG: &str = "LOG";
 pub const PAGES: &str = "PAGES";
 /// \[EXTENSION\] A compute node.
 pub const COMPUTE: &str = "COMPUTE";
+/// \[EXTENSION\] A follower, serving one range's reads (RULES.md D3606).
+pub const FOLLOWER: &str = "FOLLOWER";
 
 /// \[DESIGN\] The default of CLUSTER.KEEP_SECONDS, a day.
 const DEFAULT_KEEP_SECONDS: usize = 86_400;
@@ -59,7 +87,19 @@ const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages())
+    nodes().into_iter().chain(pages()).chain(live()).chain(until())
+}
+
+/// A node's setting a page node takes while it runs, at once.
+fn live_node(name: &str, default: Value, doc: &str) -> Definition {
+    Definition { effect: Effect::Statement, ..node(name, Kind::Text { max: MAX_TEXT }, default, doc) }
+}
+
+/// A live setting that names where a range's seed is restored from, so
+/// its value is seen by the owner and a holder of BACKUP alone, as
+/// ARCHIVE.TARGET's is (RULES.md D3520).
+fn seed_target(name: &str, default: Value, doc: &str) -> Definition {
+    Definition { seen_by: SeenBy::Backup, ..live_node(name, default, doc) }
 }
 
 /// The settings of every node of a cluster.
@@ -71,7 +111,7 @@ fn nodes() -> [Definition; 8] {
             ROLE,
             Kind::Choice(ROLES),
             Value::Char(NONE.into()),
-            "What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range.",
+            "What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.",
         ),
         addressed(
             LOG_NODES,
@@ -92,11 +132,10 @@ fn nodes() -> [Definition; 8] {
             empty(),
             "The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.",
         ),
-        node(
+        live_node(
             RANGES,
-            text.clone(),
             Value::Char("1".into()),
-            "The ranges a page node keeps, by commas, or the one range a compute node writes, each a number from 1.",
+            "The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.",
         ),
         addressed(
             ADDRESS,
@@ -109,6 +148,57 @@ fn nodes() -> [Definition; 8] {
             Kind::Integer { min: 10, max: i128::from(u32::MAX) },
             whole(DEFAULT_LOG_WAIT_MS),
             "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
+        ),
+    ]
+}
+
+/// The settings a page node takes while it runs: the ranges it drops and
+/// the seed of a range it makes new.
+fn live() -> [Definition; 3] {
+    let empty = || Value::Char(String::new().into());
+    [
+        live_node(
+            DROP_RANGES,
+            empty(),
+            "The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.",
+        ),
+        seed_target(
+            SEED_BACKUP,
+            empty(),
+            "The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.",
+        ),
+        seed_target(
+            SEED_ARCHIVE,
+            empty(),
+            "The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.",
+        ),
+    ]
+}
+
+/// The settings that stop a seed short of the archive's end, as
+/// `turboreld --restore` stops (RULES.md D3608). A time and a point are
+/// seen as the seed's target is, by those who may back up.
+fn until() -> [Definition; 3] {
+    let empty = || Value::Char(String::new().into());
+    [
+        seed_target(
+            SEED_UNTIL_TIME,
+            empty(),
+            "The instant, YYYY-MM-DD HH:MM:SS of UTC unless it writes its zone, a range a page node seeds is recovered to, as turboreld --restore --until-time; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
+        ),
+        Definition {
+            effect: Effect::Statement,
+            ..node(
+                SEED_UNTIL_LSN,
+                Kind::Integer { min: 0, max: i128::from(i64::MAX) },
+                whole(0),
+                "The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.",
+            )
+        },
+        seed_target(
+            SEED_UNTIL_POINT,
+            empty(),
+            "The restore point a range a page node seeds is recovered to, as turboreld --restore --until-point; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.",
         ),
     ]
 }

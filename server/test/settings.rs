@@ -250,10 +250,12 @@ fn appendix_g_says_each_table_option_as_declared() {
 /// The settings that name an address, a path or a target, each seen by
 /// the owner and the role that acts on it alone (RULES.md D3520), with
 /// that role's user of `seen_by`: none of the owner's alone.
-const LAYOUT: [(&str, Option<&str>); 16] = [
+const LAYOUT: [(&str, Option<&str>); 18] = [
     ("ARCHIVE.TARGET", Some("BAK")),
     ("BACKUP.TARGETS", Some("BAK")),
     ("CLUSTER.LOG_NODES", Some("REP")),
+    ("CLUSTER.SEED_ARCHIVE", Some("BAK")),
+    ("CLUSTER.SEED_BACKUP", Some("BAK")),
     ("CLUSTER.STORE", Some("REP")),
     ("PLUGINS.DIRECTORIES", None),
     ("PLUGINS.HOST", None),
@@ -277,7 +279,8 @@ const READABLE: [&str; 7] =
 /// shows the value, the default and the value it started with of a
 /// setting that names an address, a path or a target to the owner, a
 /// member's to a holder of REPLICATION_ADMIN, an operator's file to a
-/// holder of OPERATOR and a backup's target to a holder of BACKUP, and
+/// holder of OPERATOR and a backup's target, a range's seed among them,
+/// to a holder of BACKUP, and
 /// each as NULL to every other user, a holder of MONITOR and a user of no
 /// role among them. USERS.PINNED, DATABASE.READ_ONLY, DATABASE.HOLD and
 /// its message, STORAGE.MAX_BYTES, CLUSTER.ROLE and SERVER.WORKERS stay
@@ -323,8 +326,11 @@ fn a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it() {
 
 /// Verifies: [EXTENSION] RULES.md D3521. Every setting of free text, which
 /// may name an address, a path or a target, that is declared as seen by
-/// every user is one reviewed here, so a new one says who sees it. Each
-/// setting a holder of OPERATOR sees for its role is one of the operator's.
+/// every user is one reviewed here, so a new one says who sees it.
+/// CLUSTER.RANGES and CLUSTER.DROP_RANGES name ranges by number, no
+/// address, path or target, and a client reads them to know which ranges
+/// a node serves. Each setting a holder of OPERATOR sees for its role is
+/// one of the operator's.
 #[test]
 fn every_text_setting_seen_by_everyone_was_chosen_so() {
     use turborel::settings::{Kind, SeenBy};
@@ -338,7 +344,18 @@ fn every_text_setting_seen_by_everyone_was_chosen_so() {
         .map(|l| l.definition.name.as_str())
         .collect();
     open.sort_unstable();
-    assert_eq!(open, ["CLUSTER.RANGES", "DATABASE.HOLD_MESSAGE", "EXECUTOR.KERNELS", "GQL.GRAPH", "STORAGE.CHECKSUM_KEY", "USERS.PINNED"]);
+    assert_eq!(
+        open,
+        [
+            "CLUSTER.DROP_RANGES",
+            "CLUSTER.RANGES",
+            "DATABASE.HOLD_MESSAGE",
+            "EXECUTOR.KERNELS",
+            "GQL.GRAPH",
+            "STORAGE.CHECKSUM_KEY",
+            "USERS.PINNED"
+        ]
+    );
     let operated = listed.iter().filter(|l| l.definition.seen_by == SeenBy::Operator);
     assert!(operated.clone().count() == 3 && operated.clone().all(|l| turborel::db::operator_setting(&l.definition.name)));
 }

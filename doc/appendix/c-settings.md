@@ -338,14 +338,20 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | Setting | Default | Values | Takes effect | |
 |---|---|---|---|---|
 | CLUSTER.ADDRESS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| CLUSTER.DROP_RANGES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.KEEP_SECONDS | 86400 | INTEGER FROM 1 TO 4294967295 | at the next start | *node* |
 | CLUSTER.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.LOG_WAIT_MS | 10000 | INTEGER FROM 10 TO 4294967295 | at the next start | *node* |
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
-| CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
-| CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE | at the next start | *node* |
+| CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE, FOLLOWER | at the next start | *node* |
+| CLUSTER.SEED_ARCHIVE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_BACKUP | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_UNTIL_LSN | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
+| CLUSTER.SEED_UNTIL_POINT | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.SEED_UNTIL_TIME | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.STORE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | REPLICATION.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
@@ -394,14 +400,20 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
+- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at; empty, a log node's own in CLUSTER.LOG_NODES.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
 - CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
-- CLUSTER.RANGES. The ranges a page node keeps, by commas, or the one range a compute node writes, each a number from 1.
-- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range.
+- CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
+- CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
+- CLUSTER.SEED_BACKUP. The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.
+- CLUSTER.SEED_UNTIL_LSN. The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.
+- CLUSTER.SEED_UNTIL_POINT. The restore point a range a page node seeds is recovered to, as turboreld --restore --until-point; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.
+- CLUSTER.SEED_UNTIL_TIME. The instant, YYYY-MM-DD HH:MM:SS of UTC unless it writes its zone, a range a page node seeds is recovered to, as turboreld --restore --until-time; it needs CLUSTER.SEED_ARCHIVE; empty, to the end.
 - CLUSTER.STORE. The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.
 - REPLICATION.CA. The PEM file of the authorities the members' certificates are verified against, taken again for the links made after a change.
 - REPLICATION.LISTEN. The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.
