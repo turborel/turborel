@@ -390,6 +390,17 @@ pub enum Event {
         /// SERVER.MAX_CONNECTIONS.
         limit: u64,
     },
+    /// \[DESIGN\] Logins refused as the budget of the database they log in
+    /// to cannot hold their connections' charges (RULES.md D3910). Told at
+    /// most once a minute.
+    ConnectionsOverMemory {
+        /// The logins refused since the last told, this one among them.
+        refused: u64,
+        /// The bytes the connections' charges hold of the budget.
+        charged: u64,
+        /// The budget's limit.
+        budget: u64,
+    },
     /// \[EXTENSION\] A database a server serves beside its default was
     /// opened, closed or failed to open (RULES.md D1551), told to the
     /// default's sink. The database's own events go to its own sink alone.
@@ -464,6 +475,7 @@ impl Event {
             | Event::LoginFailed { .. }
             | Event::IndexUnfollowed { .. }
             | Event::ConnectionsRefused { .. }
+            | Event::ConnectionsOverMemory { .. }
             | Event::RolePassedOver { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),

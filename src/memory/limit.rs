@@ -230,6 +230,9 @@ pub struct MemoryShown {
     pub grace: usize,
     /// The buffer pool's bytes, STORAGE.POOL_BYTES as held to the limit.
     pub pool: usize,
+    /// The bytes the connections' charges hold of the budget (RULES.md
+    /// D3910).
+    pub connections: usize,
 }
 
 /// What follows a database's memory limit while it runs, kept with its
@@ -309,7 +312,7 @@ pub(crate) struct Sizes {
 }
 
 /// The budget's share of `limit`, at least `LEAST_BUDGET`.
-fn budget_of(limit: usize) -> usize {
+pub(super) fn budget_of(limit: usize) -> usize {
     limit.checked_div(LIMIT_PARTS).unwrap_or(0).saturating_mul(BUDGET_PARTS).max(LEAST_BUDGET)
 }
 
@@ -421,8 +424,11 @@ fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] RULES.md D2960: {why}; MEMORY.LIMIT_BYTES gives a limit in its place"))
 }
 
+mod connections;
 mod machine;
 
+pub use connections::{CONNECTION_BYTES, CONNECTION_CHARGE};
+pub(crate) use connections::{Connected, connections_of, pool_beside};
 pub use machine::Machine;
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use super::GRANULE;
 use super::flight::Flight;
+use super::gather::write_runs;
 use super::side::{At, GRANULE_PAYLOAD, Op, Side, encode, granule_of, granule_payloads, offset, recover, side_path};
 use crate::disk::block::BlockFile;
 use crate::disk::io::{DiskFile, Durability, OpenMode};
@@ -564,30 +565,7 @@ pub(super) fn closing_ops(sealed: &Sealed) -> Vec<Op> {
 /// \[DESIGN\] Whether granule `number` extends the run of `bytes` from
 /// granule `first` (RULES.md D811). It does if it is the next one and the
 /// run is still short of `RUN_BYTES`.
-fn extends(first: u64, bytes: &[u8], number: u64) -> bool {
+pub(super) fn extends(first: u64, bytes: &[u8], number: u64) -> bool {
     let next = u64::try_from(bytes.len().checked_div(GRANULE).unwrap_or_default()).ok().and_then(|count| first.checked_add(count));
     next == Some(number) && bytes.len() < RUN_BYTES
-}
-
-/// Writes into `base` the granules numbered `numbers`, in order, that
-/// `side` holds, each run of them next to each other as one write of at
-/// most `RUN_BYTES` (RULES.md D811).
-fn write_runs(side: &Side, numbers: &[u64], base: &dyn DiskFile) -> Result<()> {
-    let mut run: Vec<u8> = Vec::new();
-    let mut first = 0_u64;
-    for &number in numbers {
-        if !run.is_empty() && !extends(first, &run, number) {
-            base.write_all_at(&run, offset(first))?;
-            run.clear();
-        }
-        let at = run.len();
-        run.resize(at.saturating_add(GRANULE), 0);
-        let found = side.copy_held(number, 0, run.get_mut(at..).unwrap_or_default())?;
-        if !found {
-            run.truncate(at);
-        } else if at == 0 {
-            first = number;
-        }
-    }
-    if run.is_empty() { Ok(()) } else { base.write_all_at(&run, offset(first)) }
 }

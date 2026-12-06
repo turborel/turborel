@@ -105,6 +105,9 @@ pub(crate) struct Shown {
     pub(crate) refused: AtomicU64,
     /// Connections closed at once past the refusals in flight.
     pub(crate) closed: AtomicU64,
+    /// \[DESIGN\] Logins refused as the budget could not hold their
+    /// connections' charges, counted in `refused` too (RULES.md D3910).
+    pub(crate) over_memory: AtomicU64,
     /// The attributes of the requests running (`shown/requests.rs`).
     pub(crate) requests: Arc<Requests>,
     /// \[EXTENSION\] The bytes of the connections closed (RULES.md D1488).

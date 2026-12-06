@@ -172,6 +172,9 @@ fn fields(json: &mut Json, event: &Event) {
         Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
         Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
+        Event::ConnectionsOverMemory { refused, charged, budget } => {
+            counts(json, "connections_over_memory", &[("refused", *refused), ("charged", *charged), ("budget", *budget)]);
+        }
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused } => {
             memory_limit(json, (*limit, source), [*budget, *pool, *work, *system_cache], refused.as_deref());

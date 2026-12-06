@@ -36,11 +36,11 @@ use crate::sync::lock_builtin;
 
 mod limit;
 
-pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of};
 pub use limit::{
-    Contained, Followed, GivenLimit, LimitSource, Machine, MemoryShown, SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM,
-    SOURCE_SETTING, contained,
+    CONNECTION_BYTES, CONNECTION_CHARGE, Contained, Followed, GivenLimit, LimitSource, Machine, MemoryShown, SOURCE_CONTAINER,
+    SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
+pub(crate) use limit::{Claim, Connected, Follow, Sizes, applied, connections_of, defaults_of, pool_beside};
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several
@@ -92,6 +92,9 @@ pub struct MemoryBudget {
     held: [Shard; SHARDS],
     /// The number of the next reservation.
     next: AtomicU64,
+    /// The server's limit of connections whose default the limit it follows
+    /// sets, if a server named it (RULES.md D3910).
+    connected: Mutex<Option<Connected>>,
 }
 
 impl MemoryBudget {
@@ -106,6 +109,7 @@ impl MemoryBudget {
             planned: AtomicUsize::new(0),
             held: std::array::from_fn(|_| Mutex::new(BTreeMap::new())),
             next: AtomicU64::new(0),
+            connected: Mutex::new(None),
         })
     }
 
@@ -119,6 +123,28 @@ impl MemoryBudget {
         }
         listed.sort_unstable_by_key(|&(id, _, _)| id);
         listed.into_iter().map(|(_, what, bytes)| (what, bytes)).collect()
+    }
+
+    /// \[DESIGN\] The bytes its reservations listed as `what` hold, as the
+    /// connections' charges (RULES.md D3910).
+    pub fn reserved_for(&self, what: &str) -> usize {
+        let mut bytes = 0_usize;
+        for shard in &self.held {
+            let entries = lock_builtin(shard);
+            let held = entries.values().filter(|h| &*h.what == what).map(|h| h.bytes.load(Ordering::Relaxed));
+            bytes = held.fold(bytes, usize::saturating_add);
+        }
+        bytes
+    }
+
+    /// The setting of the connections charged against it, if named.
+    pub(crate) fn connected(&self) -> Option<Connected> {
+        lock_builtin(&self.connected).clone()
+    }
+
+    /// Names `connected` the setting of the connections charged against it.
+    pub(crate) fn connect(&self, connected: Connected) {
+        *lock_builtin(&self.connected) = Some(connected);
     }
 
     /// The shard reservation `id`'s entry is kept in.

@@ -38,6 +38,11 @@ use crate::error::Result;
 /// every tree it reads. That is at most 1 MiB of copies of 8 KiB pages. It
 /// is a power of two, as a place is the top bits of a hash.
 pub(super) const KEPT: usize = 128;
+/// \[DESIGN\] The most bytes of copies a thread keeps of pages of the
+/// default size, 8 KiB, its inner nodes' and its leaves', 3 MiB, what a
+/// server charges each connection's thread for them (RULES.md D502, D858,
+/// D3910).
+pub(crate) const COPIES_BYTES: usize = super::inner::KEPT.saturating_add(KEPT).saturating_mul(8 << 10_u32);
 /// The bits of a hash that are not a place.
 const SHIFT: u32 = u64::BITS - KEPT.trailing_zeros();
 /// \[DESIGN\] The latched reads in a row that must find a leaf unchanged

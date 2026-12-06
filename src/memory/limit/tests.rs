@@ -1,5 +1,5 @@
 //! Unit tests of the memory limit read and what is sized of it (RULES.md
-//! D2960, D2961, D3700, D3701, R-TEST-1). The system's files are given as text, so each
+//! D2960, D2961, D3700, D3701, D3910, R-TEST-1). The system's files are given as text, so each
 //! case is a system simulated.
 
 use std::collections::HashMap;
@@ -141,4 +141,32 @@ fn a_limit_falls_below_the_one_before() {
     given.set(None);
     given.give_back();
     assert_eq!((given.limit().unwrap(), given.given_back()), (None, 1));
+}
+
+/// Verifies: [DESIGN] RULES.md D3910. A connection is charged its thread's
+/// copies of pages of the default size, 3 MiB, and its buffers, 256 KiB.
+/// The default of the server's limit of connections is those whose charges
+/// half the budget holds, at least 4 and at most the server's own default,
+/// which it is under no limit. The pool keeps its quarter of the limit
+/// beside that many, and shrinks beside more, to a sixteenth of the budget
+/// at least. Under no limit it is as given.
+#[test]
+fn the_connections_the_memory_holds_are_sized_of_it() {
+    const MIB: usize = 1 << 20;
+    const GIB: usize = 1 << 30;
+    let page = usize::try_from(crate::disk::pager::DEFAULT_PAGE_SIZE).unwrap();
+    assert_eq!(crate::engine::tree::leaves::COPIES_BYTES, page.saturating_mul(384), "256 inner nodes and 128 leaves");
+    assert_eq!(CONNECTION_BYTES, 3 * MIB + 256 * 1024);
+    assert_eq!(connections_of(Some(1024), 100), 4, "the fewest");
+    let shapes = [(128 * MIB, 14), (512 * MIB, 59), (GIB, 100), (8 * GIB, 100)];
+    for (limit, connections) in shapes {
+        assert_eq!(connections_of(Some(limit), 100), connections, "{limit}");
+        let defaults = defaults_of(Some(limit));
+        assert_eq!(pool_beside(Some(limit), defaults.budget, defaults.pool, connections), defaults.pool, "{limit}: a quarter");
+    }
+    assert_eq!(connections_of(None, 100), 100);
+    assert_eq!(connections_of(Some(512 * MIB), 10), 10, "at most the server's own");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 100), 24 * MIB, "a sixteenth of the budget beside 100");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 80), 384 * MIB - 80 * CONNECTION_BYTES - 64 * MIB, "what is left");
+    assert_eq!(pool_beside(None, 384 * MIB, 128 * MIB, 1000), 128 * MIB, "under no limit");
 }

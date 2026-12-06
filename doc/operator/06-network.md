@@ -283,6 +283,15 @@ for is refused so too, whatever SERVER.MAX_CONNECTIONS allows
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as its process's limit of open files leaves room for
 ```
 
+A login whose connection the budget of its database cannot hold is
+refused so too, once its user is authenticated, and under a memory
+limit SERVER.MAX_CONNECTIONS's default is what the memory holds
+([Connections and memory](04-settings.md#connections-and-memory)).
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as its memory holds; connection needs 3407872 bytes, but 98566144 of the memory budget's 100663296 are reserved
+```
+
 A login past its user's CONNECTION LIMIT is refused so too, once the
 client has proved who it is, and the connection closed ([Limits of a
 user](05-users.md#limits-of-a-user)).

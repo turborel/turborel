@@ -227,11 +227,13 @@ fn a_budget_exhausted_in_one_database_leaves_the_others_running() {
     const MIB: usize = 1 << 20;
     let (home_db, _, server) = home();
     let (sales, hr) = (own(&Kept::default()), own(&Kept::default()));
-    sales.set_setting("MEMORY.BUDGET_BYTES", &bytes(3 * MIB)).unwrap();
-    sales.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
     serve(&server, "SALES", &sales);
     serve(&server, "HR", &hr);
+    // Logged in first, its connection's charge held of the budget before
+    // the budget falls below it (RULES.md D3910).
     let mut s = to(&server, Some("SALES"), "X").unwrap();
+    sales.set_setting("MEMORY.BUDGET_BYTES", &bytes(3 * MIB)).unwrap();
+    sales.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
     let make = "CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)";
     let refused = s.query(make).unwrap_err();
     assert_eq!(state(&refused), ("TB918", -918), "{}", refused.message);

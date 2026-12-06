@@ -30,7 +30,10 @@ use super::super::background::WATCH;
 use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
-use crate::memory::{Claim, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
+use crate::memory::{
+    CONNECTION_CHARGE, Claim, Connected, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, connections_of,
+    defaults_of, pool_beside,
+};
 use crate::settings::{
     self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES,
 };
@@ -40,24 +43,39 @@ use crate::value::{Decimal, Value};
 impl State {
     /// MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES as
     /// held to the limit followed (`memory::applied`).
+    /// The pool is held beside the connections' charges too (RULES.md
+    /// D3910).
     pub(crate) fn memory_sizes(&self) -> Sizes {
         let bytes = |key| settings::pool_bytes(self.settings.get(key));
         let budget = settings::budget_bytes(self.settings.get(MEMORY_BUDGET_BYTES));
-        applied(self.memory.followed().limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) })
+        let limit = self.memory.followed().limit;
+        let held = applied(limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) });
+        Sizes { pool: pool_beside(limit, held.budget, held.pool, self.connections_counted()), ..held }
     }
 
     /// The pool's or cache's bytes, `before` and `after`, as held to the
-    /// limit followed under the budget's limit now.
+    /// limit followed under the budget's limit now, the pool beside the
+    /// connections' charges.
     pub(super) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
-        let held = applied(self.memory.followed().limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
-        (held.pool, held.cache)
+        let limit = self.memory.followed().limit;
+        let held = applied(limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
+        (pool_beside(limit, held.budget, held.pool, self.connections_counted()), held.cache)
+    }
+
+    /// The connections a server's limit of them allows, set or by default,
+    /// whose charges the pool is held beside, none if no server named it
+    /// (RULES.md D3910).
+    fn connections_counted(&self) -> usize {
+        let connected = self.memory.connected();
+        connected.and_then(|c| self.settings.known(&c.setting).ok()).map_or(0, |key| self.settings.count(key))
     }
 
     /// The limit followed and what is sized of it now (RULES.md D2963).
     pub(crate) fn memory_shown(&self) -> MemoryShown {
         let memory = &self.memory;
         let (budget, reserved, grace) = (memory.limit(), memory.reserved(), memory.grace());
-        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool }
+        let connections = memory.reserved_for(CONNECTION_CHARGE);
+        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool, connections }
     }
 
     /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES,
@@ -72,7 +90,12 @@ impl State {
     ///
     /// As `Settings::set_default`.
     pub(in crate::db) fn follow_defaults(&mut self) -> Result<()> {
-        let defaults = defaults_of(self.memory.followed().limit);
+        let limit = self.memory.followed().limit;
+        if let Some(connected) = self.memory.connected() {
+            let key = self.settings.known(&connected.setting)?;
+            self.settings.set_default(key, &whole(connections_of(limit, connected.most)))?;
+        }
+        let defaults = defaults_of(limit);
         self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
         self.settings.set_default(POOL_BYTES, &whole(defaults.pool))?;
         self.settings.set_default(STORAGE_CACHE_BYTES, &whole(defaults.cache))?;
@@ -120,6 +143,23 @@ impl Database {
     pub fn follow_memory(&self, source: Arc<dyn LimitSource>) -> Result<()> {
         self.snapshot()?;
         self.background().follow.set_source(source);
+        self.apply_settings()
+    }
+
+    /// \[DESIGN\] Has the default of the whole-number setting `setting`,
+    /// a server's limit of connections whose default under no memory limit
+    /// is `most`, follow the memory limit from now on, and the pool held
+    /// beside the charges of the connections it allows, each
+    /// `CONNECTION_BYTES` (RULES.md D3910).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; as applying the settings
+    /// fails, or if no setting of the name is declared.
+    pub fn follow_connections(&self, setting: &str, most: usize) -> Result<()> {
+        let st = self.snapshot()?;
+        st.memory.connect(Connected { setting: setting.to_owned(), most });
+        self.change(State::follow_defaults)?;
         self.apply_settings()
     }
 

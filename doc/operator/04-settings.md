@@ -527,6 +527,7 @@ fits a virtual machine of 512 MB with one processor and a host of
 | MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES, STORAGE.CACHE_BYTES, MEMORY.WORK_BYTES, STORAGE.SYSTEM_CACHE_BYTES | the memory limit followed, the least of the container's limit and the physical memory ([Following a memory limit](#following-a-memory-limit)) |
 | SERVER.WORKERS, EXECUTOR.WORKERS of 0 | the processors the server may run on, its affinity within its control group's quota, eight workers for each ([Limits on connections](06-network.md#limits-on-connections)) |
 | FILES.MAX_OPEN | the soft limit of open files, less what the connections and threads hold ([Open files](03-databases.md#open-files)) |
+| SERVER.MAX_CONNECTIONS | the memory limit followed, the connections half the budget holds ([Connections and memory](#connections-and-memory)) |
 
 ## Following a memory limit
 
@@ -659,6 +660,45 @@ of 512 MiB on a larger machine starts so.
 
 ```
 {"time":"2026-12-05T09:00:00.000Z","level":"info","event":"memory_limit","limit":536870912,"source":"CONTAINER","budget":402653184,"pool":134217728,"work":25165824,"system_cache":134217728}
+```
+
+## Connections and memory
+
+A connection takes memory of its own, mostly the copies of pages its
+thread keeps for its reads, 3 MiB of 8 KiB pages, and its buffers, 256
+KiB. So each is charged 3.25 MiB of the budget of the database it logs
+in to, as it logs in, and gives it back as it ends. A login the budget
+cannot hold beside what is reserved of it, the buffer pool, the work
+areas of statements running and the other connections, is refused
+(SQLSTATE 08004), as one past SERVER.MAX_CONNECTIONS is, with a message
+that names the memory. So a server takes no more connections than its
+memory holds, and is never killed by its container for the connections
+it took. The charges show in INFORMATION_SCHEMA.MEMORY_RESERVATIONS as
+`connection`, and SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED and
+REFUSED_OVER_MEMORY ([Monitoring](11-monitoring.md#the-servers-counts)).
+
+Under a memory limit, SERVER.MAX_CONNECTIONS's default is the
+connections whose charges half the budget holds, at least 4 and at most
+100, its default under none. The buffer pool keeps its quarter of the
+limit only where it fits beside the charges of SERVER.MAX_CONNECTIONS,
+as set or by default, and a sixth of the budget for the work areas and
+caches. Otherwise it shrinks to what is left, to no less than a
+sixteenth of the budget. So a value of SERVER.MAX_CONNECTIONS set past
+what the memory holds takes from the pool, and the logins past what the
+budget holds are still refused.
+
+| Machine | Budget | SERVER.MAX_CONNECTIONS | Pool | Pool at 100 connections |
+|---|---|---|---|---|
+| 128 MiB | 96 MiB | 14 | 32 MiB | 6 MiB |
+| 512 MiB | 384 MiB | 59 | 128 MiB | 24 MiB |
+| 1 GiB | 768 MiB | 100 | 256 MiB | 256 MiB |
+
+Logins refused for memory are told in the event log at most once a
+minute, `connections_over_memory`, with the logins refused since, the
+bytes the charges hold and the budget ([Diagnostics](08-diagnostics.md)).
+
+```
+{"time":"2026-12-06T09:00:00.000Z","level":"warning","event":"connections_over_memory","refused":3,"charged":201064448,"budget":402653184}
 ```
 
 ## A replica's log in memory

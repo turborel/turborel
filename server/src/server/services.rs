@@ -51,7 +51,7 @@ pub(super) struct Shared {
     /// connection, so the keys of every database are kept together.
     pub(super) cancels: Arc<Cancels>,
     /// Failed accepts, and connections refused, told at most once a minute.
-    pub(super) throttles: (Throttle, Throttle),
+    pub(super) throttles: (Throttle, Throttle, Throttle),
     /// The databases served beside the default (RULES.md D1551).
     pub(super) databases: Databases,
 }
@@ -233,6 +233,20 @@ impl Services {
         if let Some(refused) = self.server.throttles.1.one(Instant::now()) {
             let limit = u64::try_from(count(self.database(), MAX_CONNECTIONS)).unwrap_or(u64::MAX);
             self.database().tell(&Event::ConnectionsRefused { refused, limit });
+        }
+    }
+
+    /// \[DESIGN\] One more login refused as the budget of `db`, the
+    /// database it logs in to, cannot hold its connection's charge, counted
+    /// and told at most once a minute (RULES.md D3910).
+    pub fn over_memory(&self, db: &turborel::db::Database) {
+        self.served().shown.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.served().shown.over_memory.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Some(refused) = self.server.throttles.2.one(Instant::now()) {
+            let shown = db.memory_followed().ok();
+            let bytes = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+            let (charged, budget) = shown.map_or((0, 0), |m| (bytes(m.connections), bytes(m.budget)));
+            db.tell(&Event::ConnectionsOverMemory { refused, charged, budget });
         }
     }
 

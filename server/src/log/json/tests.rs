@@ -296,6 +296,10 @@ fn a_servers_events_are_lines_of_json() {
             r#""level":"warning","event":"connections_refused","refused":9,"limit":256}"#,
         ),
         (
+            Event::ConnectionsOverMemory { refused: 3, charged: 201_326_592, budget: 402_653_184 },
+            r#""level":"warning","event":"connections_over_memory","refused":3,"charged":201326592,"budget":402653184}"#,
+        ),
+        (
             Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
             r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#,
         ),
