@@ -88,8 +88,8 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
 /// and ends. Each insert, its lock taken, finds the table's definitions
 /// changed since it began, as the assertion keeps totals of it, and is
 /// refused to be run again (D27). Run again, each inserts, the assertion
-/// holding, and commits, again if another's commit of the totals refused
-/// it.
+/// holding, and commits, again while another's commit of the totals
+/// refuses it as not serializable.
 /// Regression test (R-TEST-7). A waiter for a table's lock kept its worker
 /// through its wait, so two waiters held both workers, the other two
 /// waited for one, and the holder's COMMIT waited for a worker the
@@ -119,15 +119,20 @@ fn table_lock_waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
                 let insert = format!("INSERT INTO T VALUES ({n}, {n})");
                 let refused = c.query(&insert).map(|o| done(&o)).map_err(|e| e.message);
                 assert_eq!(done(&c.query("ROLLBACK").unwrap()), 0);
-                // The inserts that go on together may refuse each other
-                // at their commits, as each changes the assertion's totals,
-                // and one of them commits each round.
-                let mut again = Err(0);
+                // The inserts that go on together each read the
+                // assertion's kept totals to check it and add to them, so
+                // the totals' engine refuses all but the first to commit as
+                // not serializable (SQLSTATE 40001, RULES.md D51). A server
+                // whose workers outnumber the waiters refuses them so too.
+                // One commits each round, so as many rounds as waiters
+                // suffice.
+                let mut again = Err(String::new());
                 for _ in 0..WAITERS {
-                    again = c.query(&insert).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode);
-                    if again.is_ok() {
+                    again = c.query(&insert).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlstate);
+                    if again.as_ref().is_ok_and(|code| *code == 0) {
                         break;
                     }
+                    assert_eq!(again, Err("40001".to_owned()), "refused only as not serializable");
                     assert_eq!(done(&c.query("ROLLBACK").unwrap()), 0);
                 }
                 (refused, again)
