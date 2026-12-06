@@ -35,7 +35,7 @@ use crate::backup::timeline::{self, Ancestry, Lineage};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
 use crate::db::formats::FileFormats;
 use crate::db::image::Image;
-use crate::db::{Database, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
+use crate::db::{Database, MEMBER, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::{FileLogOptions, Log, Lsn, MemoryLog};
@@ -279,6 +279,12 @@ impl Database {
         };
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
         self.begin_timeline(timeline, lineage)?;
+        // A restore whose records are kept seeds a cluster's range, a member
+        // of its group from then on, as its page node follows it (RULES.md
+        // D3670, D3600), recorded before the checkpoint that keeps it.
+        if keep {
+            record_member_file(&**fs, staged, MEMBER)?;
+        }
         self.checkpoint()?;
         self.close()?;
         Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))

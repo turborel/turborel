@@ -30,7 +30,7 @@ use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::backup::KeptRecords;
 use crate::db::files::{DatabaseFiles, Mode};
-use crate::db::{Database, OpenOptions, Opened, api};
+use crate::db::{Database, MEMBER, OpenOptions, Opened, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -413,6 +413,10 @@ impl Database {
             return Err(not_reached(&RecoveryTarget::End));
         }
         self.copy_began(descriptor)?;
+        // Opened alone, it is a member of its range's group from then on, as
+        // its page node follows it (RULES.md D3670), recorded before the
+        // checkpoint that keeps the record.
+        record_member_file(&**fs, dir, MEMBER)?;
         self.checkpoint()?;
         versions.settle(dir)?;
         self.close()
