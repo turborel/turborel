@@ -373,7 +373,7 @@ fn unexpected(what: &str, answer: &Answer) -> SqlError {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
-        | Answer::Heard(_) => format!("{answer:?}"),
+        | Answer::Heard(_)
         | Answer::Copied(_) => format!("{answer:?}"),
     };
     refused(&format!("{what} was answered so: {why}"))
