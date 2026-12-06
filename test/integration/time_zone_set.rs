@@ -6,7 +6,8 @@
 //! default one as it begins.
 
 use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::params::Params;
+use turborel::value::{DataType, Value};
 
 use crate::common::rows;
 
@@ -68,12 +69,18 @@ fn a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4() {
         "SET TIME ZONE CAST(NULL AS INTERVAL HOUR TO MINUTE)",
         "SET SESSION.TIME_ZONE = '+14:01'",
         "SET SESSION.TIME_ZONE = '-13:00'",
-        "SET SESSION.TIME_ZONE = NULL",
     ] {
         assert_eq!(refused(&s, sql), INVALID, "{sql}");
         s.rollback().unwrap();
         assert_eq!(zone(&s), "3,0", "{sql} left the one before");
     }
+    // A setting's value is a <value specification>, which the null value
+    // reaches as a parameter's, not as the keyword NULL.
+    let mut null = Params::new().declare("Z", DataType::varying(6), Value::Null);
+    let set = s.execute("SET SESSION.TIME_ZONE = :Z", &mut null);
+    assert_eq!(set.err().map(|e| e.sqlstate().as_str().to_owned()).as_deref(), Some(INVALID), "the null value");
+    s.rollback().unwrap();
+    assert_eq!(zone(&s), "3,0", "the null value left the one before");
     assert!(s.set_setting("SESSION.TIME_ZONE", &Value::Char("+25:00".into())).is_err());
     assert_eq!(zone(&s), "3,0", "the API's refusal left it too");
 }
