@@ -22,15 +22,20 @@ const WAITERS: usize = 4;
 /// failure.
 const LOCK_WAIT_MS: u32 = 30_000;
 
-/// The update each connection makes of the one row.
-const BUMP: &str = "UPDATE T SET V = V + 1 WHERE K = 1";
+/// The update connection `n` makes of the one row. It sets the column
+/// rather than adds to it, as an increment alone is reserved and waits for
+/// no lock (RULES.md D452).
+fn change(n: usize) -> String {
+    format!("UPDATE T SET V = {n} WHERE K = 1")
+}
 
 /// Verifies: [EXTENSION] RULES.md D3832, D42, D28. A server of two
 /// workers, a connection holding a row it changed, and four connections
 /// that each change the same row, so that waiters outnumber the workers.
 /// All four wait on the row's lock at once, each having given its worker
 /// up, and the holder's COMMIT gets a worker and ends. Each waiter then
-/// changes the row in turn and commits, and the row holds every change.
+/// changes the row in turn and commits, and the row holds a waiter's
+/// change.
 /// Regression test (R-TEST-7). A waiter kept its worker through its wait,
 /// so two waiters held both workers, the other two waited for one, and
 /// the holder's COMMIT waited for a worker the waiters would give back
@@ -47,7 +52,7 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
     x.commit().unwrap();
     let server = start(&db, &[(WORKERS, WORKERS_ALLOWED)]);
     let mut holder = server.connect("X");
-    assert_eq!(done(&holder.query(BUMP).unwrap()), 0);
+    assert_eq!(done(&holder.query(&change(0)).unwrap()), 0);
     let waiters: Vec<Connection<TcpStream>> = (0..WAITERS)
         .map(|_| {
             let mut c = server.connect("X");
@@ -57,7 +62,8 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
         .collect();
     let waiting: Vec<_> = waiters
         .into_iter()
-        .map(|mut c| thread::spawn(move || c.query(BUMP).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode)))
+        .zip(1..)
+        .map(|(mut c, n)| thread::spawn(move || c.query(&change(n)).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode)))
         .collect();
     let all = WAITERS.to_string();
     let together = until(|| waiting_on(&db, "OWNER", "LOCK") == all);
@@ -67,5 +73,6 @@ fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
     assert!(together, "all {WAITERS} waiters waited on the row's lock at once, not {seen}");
     assert_eq!(committed, Ok(0), "the holder commits");
     assert!(told.iter().all(|t| *t == Ok(0)), "{told:?}");
-    assert_eq!(rows(&holder.query("SELECT V FROM T").unwrap()), [(WAITERS + 1).to_string()]);
+    let last = rows(&holder.query("SELECT V FROM T").unwrap());
+    assert!((1..=WAITERS).any(|n| last == [n.to_string()]), "a waiter's change last: {last:?}");
 }

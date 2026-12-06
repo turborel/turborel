@@ -44065,9 +44065,10 @@ wait on another transaction never needs a processor, whatever the
 workload.
 
 A server test, with two workers, has a connection change a row and four
-others change the same row, then commit. All four wait on the row's lock
-at once, and the holder's COMMIT ends at once, then each waiter's change
-and commit in turn (`server/test/locked_waits.rs`). Before, two showed
+others change the same row, then commit. Each sets the column, as an
+increment alone is reserved and waits for no lock (D452). All four wait
+on the row's lock at once, and the holder's COMMIT ends at once, then
+each waiter's change and commit in turn (`server/test/locked_waits.rs`). Before, two showed
 waiting on LOCK and two waiting for a WORKER, and the holder's COMMIT
 waited for the waits to time out. A mutation that keeps the permit
 through a row's wait fails it. The unit test of the thread's telling

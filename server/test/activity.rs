@@ -148,13 +148,13 @@ fn a_connection_shows_it_waits_for_a_worker() {
     let owner = db.session("OWNER");
     assert_eq!(wait_of(&owner, 1, "LOCK"), "LOCK,TRUE,NULL", "held by no connection");
     let mut slow = server.connect("X");
-    let (began, begun) = mpsc::channel();
+    let (began, rows_began) = mpsc::channel();
     let (go, told) = mpsc::channel();
     let taking = thread::spawn(move || {
         slow.query_into("SELECT A.S, B.S FROM W A, W B", &mut Stalled { began, go: told }).unwrap();
         slow
     });
-    begun.recv().unwrap();
+    rows_began.recv().unwrap();
     let mut queued = server.connect("X");
     let asking = thread::spawn(move || {
         queued.query("VALUES 1").unwrap();
