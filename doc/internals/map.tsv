@@ -300,7 +300,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	94ee44d134ed4490	
+06-tables	chapter	-	88ca1649b728f458	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -368,15 +368,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D3705		
-06-tables	decision	D3706		
-06-tables	decision	D3707		
+06-tables	decision	D3705	0450bbdf6a315e41	
+06-tables	decision	D3706	7ef7ba81b7553d40	
+06-tables	decision	D3707	0d357119c309f784	
 06-tables	decision	D38	2274628ff1bacfe1	
 06-tables	decision	D39	3f7a3ce993de1b04	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D500	b0af4677e42cd811	
-06-tables	decision	D502		
+06-tables	decision	D502	cc433decfc43122c	
 06-tables	decision	D532	c583a67b23e81ea8	
 06-tables	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -399,7 +399,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine	819260b7eca783bb	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
+06-tables	tree	src/engine/tree	d33a49fcd850a92f	
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	bae96aa10df67af1	
@@ -551,7 +551,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	dbc2567e509bdfc5	
+09-storage	chapter	-	e4a65d05bc1cad60	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -604,12 +604,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
-09-storage	decision	D3706		
+09-storage	decision	D3706	7ef7ba81b7553d40	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-09-storage	decision	D502		
+09-storage	decision	D502	cc433decfc43122c	
 09-storage	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D56	450b654a7fedc868	
 09-storage	decision	D590	270b09d7907b30fd	
@@ -624,7 +624,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
 09-storage	tree	src/disk	3ca752decc226e05	
 09-storage	tree	src/disk/block	7010bbedd362af23	
-09-storage	tree	src/disk/buffer	7c1b93114c790a98	
+09-storage	tree	src/disk/buffer	621a14d6c085951d	
 09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	ff7f05b045127a80	a file added to hold eviction and the order it tries files in, which leaves the account of the bound true
