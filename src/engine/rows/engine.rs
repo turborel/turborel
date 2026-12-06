@@ -73,8 +73,9 @@ impl StorageEngine for RowStore {
     /// (`rows/zones/saved.rs`, `rows/counted.rs`, `rows/stats/saved.rs`),
     /// and writes back every page and the pager's free list. A file shadowed
     /// (`TableFiles::shadowed`) holds them in memory and seals that batch,
-    /// the pages it may capture later owed to it (RULES.md D590). Its commit
-    /// is left to `checkpoint_finish`. A file not shadowed is synced now.
+    /// the pages it may capture later owed to it (RULES.md D590). It is
+    /// prepared in `checkpoint_finish` and committed in `checkpoint_commit`
+    /// (RULES.md D4040). A file not shadowed is synced now.
     fn checkpoint(&self, at: Lsn) -> Result<()> {
         if !self.checkpoints {
             return Ok(());
@@ -150,8 +151,9 @@ fn saved(files: &TableFiles) -> Result<()> {
 /// later, and the rest are owed (`BufferPool::capture`). Then the batch is
 /// sealed. A capture an earlier checkpoint left, one that failed after its
 /// writers went on, is ended and its batch committed first, so the one
-/// sealed now is the only one. If a step fails, it is given up, and what
-/// was held is let go to the side file.
+/// sealed now is the only one. A batch prepared whose image was not
+/// recorded is not, and the checkpoint fails (RULES.md D4040). If a step
+/// fails, it is given up, and what was held is let go to the side file.
 fn captured(files: &TableFiles, shadows: &ShadowFileSystem) -> Result<()> {
     if let Some(why) = lock_builtin(&files.spoiled).clone() {
         return Err(why);

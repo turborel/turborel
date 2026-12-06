@@ -60,7 +60,8 @@ fn a_table_made_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
 /// recovered as the primary holds them.
 #[test]
 fn a_table_dropped_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
-    let window = ["DELETE FROM D WHERE K = 10", "DROP TABLE D", "CREATE TABLE D (K INTEGER, W CHAR(3))", "INSERT INTO D VALUES (12, 'new')"];
+    let window =
+        ["DELETE FROM D WHERE K = 10", "DROP TABLE D", "CREATE TABLE D (K INTEGER, W CHAR(3))", "INSERT INTO D VALUES (12, 'new')"];
     alike(&window, &["INSERT INTO D VALUES (13, 'end')", "INSERT INTO T VALUES (3, 'three')"], &["T", "D"]);
 }
 
@@ -69,8 +70,12 @@ fn a_table_dropped_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
 /// recovered as the primary holds it.
 #[test]
 fn a_table_altered_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
-    let window =
-        ["ALTER TABLE D ADD COLUMN W INTEGER DEFAULT 7", "INSERT INTO D VALUES (12, 'twelve', 8)", "TRUNCATE TABLE T", "INSERT INTO T VALUES (5, 'five')"];
+    let window = [
+        "ALTER TABLE D ADD COLUMN W INTEGER DEFAULT 7",
+        "INSERT INTO D VALUES (12, 'twelve', 8)",
+        "TRUNCATE TABLE T",
+        "INSERT INTO T VALUES (5, 'five')",
+    ];
     alike(&window, &["UPDATE D SET W = 9 WHERE K = 11", "INSERT INTO T VALUES (6, 'six')"], &["T", "D"]);
 }
 

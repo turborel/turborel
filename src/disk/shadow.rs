@@ -130,7 +130,14 @@ impl ShadowFileSystem {
     /// Shadows the files of `inner`, side files checksummed with `hash`.
     pub fn new(inner: Arc<dyn FileSystem>, hash: Arc<dyn HashFunction>) -> ShadowFileSystem {
         let (decided, prepared) = (Mutex::new(None), Mutex::new(None));
-        ShadowFileSystem { inner, hash: Mutex::new(hash), files: Mutex::new(HashMap::new()), holding: AtomicBool::new(false), decided, prepared }
+        ShadowFileSystem {
+            inner,
+            hash: Mutex::new(hash),
+            files: Mutex::new(HashMap::new()),
+            holding: AtomicBool::new(false),
+            decided,
+            prepared,
+        }
     }
 
     /// Side files made from now on are checksummed with `hash` (RULES.md

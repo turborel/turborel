@@ -394,12 +394,9 @@ take the gate at all.
 The image may hold changes of transactions still open at L. Older row
 versions live in an undo store that does not outlive the process, so
 the log's before-images are what recovery undoes those changes with.
-A crash after the engines commit their capture and before the image is
-recorded leaves the tables past the last image recorded. Recovery reads
-the log to its end, so it redoes and undoes what they hold all the same.
-A database opened to follow reads no commit past its image, so it takes
-every row change logged past the image back out instead, newest first,
-and its replay writes the commits again (D4040). The
+The engines prepare their capture before the image is recorded and
+commit it after, so a crash between leaves the files as the image the
+database opens by left them, and never past it (D4040). The
 image may also hold index entries of versions waiting to be collected. A
 crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.

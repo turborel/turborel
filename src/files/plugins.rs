@@ -100,7 +100,12 @@ impl PluginFiles {
     /// # Errors
     ///
     /// As `ShadowFileSystem::recover`.
-    pub(crate) fn set_place(&self, fs: Arc<dyn FileSystem>, dir: PathBuf, (hash, decided): (Arc<dyn HashFunction>, Option<u64>)) -> Result<()> {
+    pub(crate) fn set_place(
+        &self,
+        fs: Arc<dyn FileSystem>,
+        dir: PathBuf,
+        (hash, decided): (Arc<dyn HashFunction>, Option<u64>),
+    ) -> Result<()> {
         let shadows = Arc::new(ShadowFileSystem::new(Arc::clone(&fs), hash));
         if let Some(through) = decided {
             shadows.decide(through);
