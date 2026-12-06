@@ -728,7 +728,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
-11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+11-server	decision	D1413	885d136ad29c7fb6	D1413 now gives a backup its records only through where its journal holds them durably, which the chapter does not describe; its sessions, sign-ins and services are as it says
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	ed29674c4f48e354	
@@ -815,10 +815,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	6722801dbcbb0f57	
+12-replication	chapter	-	92d76ea390687e04	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
-12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+12-replication	decision	D1413	885d136ad29c7fb6	
 12-replication	decision	D1417	1ca900e4b9713e98	
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	3a6da16065830b69	
@@ -960,14 +960,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4140	d5e5f7bff043c6e9	
+12-replication	decision	D4141	0c0df42267ed11d5	
+12-replication	decision	D4142	ce0827e5adc66faa	
+12-replication	decision	D4143	deef08d3eb4db232	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
 12-replication	decision	D926	6bf8a12bf4914104	
-12-replication	decision	D4140	0000000000000000	
-12-replication	decision	D4141	0000000000000000	
-12-replication	decision	D4142	0000000000000000	
-12-replication	decision	D4143	0000000000000000	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
 12-replication	item	replication/src/transfer.rs#StateTransfer	79573a7749725ba1	
@@ -1049,7 +1049,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
-14-cluster	decision	D3101	976553cb5468f2dd	
+14-cluster	decision	D3101	c110caa2733aff3d	D3101 now says the relay writes its file as the claim or the floor changes and a backup tells no less than its journal holds durably, which the chapter does not describe
 14-cluster	decision	D3102	fb8a5832a0d01297	
 14-cluster	decision	D3103	b37502aaf2b8bb11	
 14-cluster	decision	D3104	86e6183f2fb10d40	

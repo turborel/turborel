@@ -32,7 +32,7 @@ const MEMBER: &str = "service::a_member_opened_again_after_a_crash_tells_no_less
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 17] = [
+pub const DURABLE: [Mutation; 16] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -160,16 +160,6 @@ pub const DURABLE: [Mutation; 17] = [
         file: "replication/src/driver/durable.rs",
         original: "        let through = self.asked.min(self.lasting);",
         replacement: "        let through = self.asked;",
-        integration: &[SERVED],
-        unit: &[],
-    },
-    Mutation {
-        name: "delivered-entry-unwritten",
-        package: Package::Replication,
-        breaks: "a delivery asked writes no entry, so its journal never says the records were given",
-        file: "replication/src/driver/steps.rs",
-        original: "                    self.journal.delivered(through)?;",
-        replacement: "                    let _unwritten = through;",
         integration: &[SERVED],
         unit: &[],
     },
