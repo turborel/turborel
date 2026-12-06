@@ -673,11 +673,12 @@ fn catalogs(fs: &Arc<dyn FileSystem>) -> Vec<Vec<u8>> {
     found
 }
 
-/// A replica's database in `fs` at `/db` that installed `source`'s state
-/// and was closed, and then its journal lost, opened again over an empty
-/// one, as when `log/` was removed, with the bytes of its catalog files as
-/// it was closed.
+/// A replica's database in `fs` at `/db` that installed `source`'s state,
+/// of a checkpoint taken first, and was closed, and then its journal
+/// lost, opened again over an empty one, as when `log/` was removed, with
+/// the bytes of its catalog files as it was closed.
 fn lost_log(fs: &Arc<dyn FileSystem>, source: &Database) -> (Fetcher, Vec<Vec<u8>>) {
+    source.checkpoint().unwrap();
     let before = Fetcher::over(Lsn(0), Arc::clone(fs));
     before.fetch(&mut *source.export().unwrap());
     before.driver.carry_out(&before.db).unwrap();
