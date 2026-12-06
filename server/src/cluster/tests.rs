@@ -39,6 +39,7 @@ mod seeded;
 mod shown;
 mod simulated;
 mod spanned;
+mod spoken;
 mod standby;
 mod storage;
 mod tuned;
