@@ -17,8 +17,7 @@ use std::time::Duration;
 
 use turborel_client::connection::{Certificate, Mechanism, Trust};
 use turborel_client::ranges::{
-    Bounds, Connect, DEFAULT_BATCH_BYTES, MOST_BATCH_BYTES, Proof, Ranges, Reach, Route, SCHEMA_DEFAULT, State, in_the_clear, secured,
-    through,
+    Bounds, Connect, DEFAULT_BATCH_BYTES, MOST_BATCH_BYTES, Proof, Ranges, Reach, SCHEMA_DEFAULT, State, at, in_the_clear, secured, through,
 };
 use turborel_client::scram::Scram;
 use turborel_client::settings::TlsMode;
@@ -51,13 +50,11 @@ verified for its own host. A split or merge cut off is finished by running
 it again. The program exits with 0 if the command succeeded and 1 if it
 failed.";
 
-/// \[DESIGN\] How long the command's steps wait on others, and how long a
-/// transaction's record it left pending is kept, its connect timeout,
-/// or `CONNECT_WITHIN` if it has none (RULES.md D3924). The command begins
-/// no transaction over ranges, so the wait is the deadline's only use. A
-/// step of a move waits on a transaction that read the bounds it changes,
-/// and the command's user waits for it as for a connection, as long as a
-/// person waits for an answer.
+/// \[DESIGN\] How long the command's steps wait on others, its connect
+/// timeout, or `CONNECT_WITHIN` if it has none (RULES.md D3924). A step of
+/// a move waits on a transaction that read the bounds it changes, and the
+/// command's user waits for it as for a connection, as long as a person
+/// waits for an answer.
 pub fn wait_of(options: &Options) -> Duration {
     options.timeouts.connect.unwrap_or(CONNECT_WITHIN)
 }
@@ -219,15 +216,14 @@ pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String
 
 /// \[EXTENSION\] The ranges client whose tables are in `schema`, reaching
 /// each range by `connect`, its steps waiting `wait` on others, its moves
-/// copying `batch_bytes` at a time. It routes no key, as moves name their
-/// ranges.
+/// copying `batch_bytes` at a time. Its transactions run on range 1, the
+/// range every key is first given to.
 ///
 /// # Errors
 ///
 /// `batch_bytes` is 0 or past `MOST_BATCH_BYTES`.
 pub fn client(connect: Connect, schema: &str, (wait, batch_bytes): (Duration, usize)) -> Result<Ranges, String> {
-    let route: Route = Arc::new(|_: &str| 1);
-    Ranges::new(connect, route, schema, (u64::from(std::process::id()), wait)).batched(batch_bytes).map_err(|e| e.to_string())
+    Ranges::new(at(Arc::clone(&connect), 1), schema).reaching(connect, wait).batched(batch_bytes).map_err(|e| e.to_string())
 }
 
 /// The word of `state`.

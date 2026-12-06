@@ -1,17 +1,15 @@
-//! \[EXTENSION\] Keys moved between ranges while transactions run (RULES.md
-//! D3614 to D3617). A split gives the keys of a range from a key up to an
-//! empty range. A merge gives every key and record of a range to the range
-//! below it. Each is a run of steps, each one SERIALIZABLE transaction of
-//! one range, ordered so that a key is held by one range at every moment
-//! and no step runs on a key while it is copied.
+//! \[EXTENSION\] Keys of KV moved between ranges (RULES.md D3614 to
+//! D3617). A split gives the keys of a range from a key up to an empty
+//! range. A merge gives every key of a range to the range below it. Each
+//! is a run of steps, each one SERIALIZABLE transaction of one range's
+//! writer, reached by the client's `Connect`, ordered so that a key is
+//! held by one range at every moment.
 //!
 //! A split of range A at key k into range B:
 //!
 //! 1. B, holding no bounds and no row, becomes INCOMING from A, to hold k
-//!    up to A's end. It holds every step back.
-//! 2. A ends at k, B above it. A step on A of a key from k up is sent to
-//!    B, and held back there. A step on A that read A's bounds before is
-//!    refused at its commit, as it read what this step changed.
+//!    up to A's end.
+//! 2. A ends at k, B above it.
 //! 3. A's rows from k up are copied to B in batches, each batch written
 //!    whole or not at all and so copied again whole if a try failed.
 //! 4. B serves.
@@ -20,13 +18,12 @@
 //!
 //! A merge of range B into range A, the range below it:
 //!
-//! 1. B becomes MERGING into A and holds every step back.
-//! 2. B's rows and transaction records are copied to A in batches. A
-//!    serves none of them yet, as its bounds end where B's begin.
+//! 1. B becomes MERGING into A.
+//! 2. B's rows are copied to A in batches. A holds none of them yet, as
+//!    its bounds end where B's begin.
 //! 3. A takes B's end, and the range above B.
-//! 4. B is FORWARDED to A, its rows and records removed. Every step on B
-//!    is sent to A from then on, a record's too, as an intent may name B
-//!    as its anchor. So B's number is never used again for other keys.
+//! 4. B is FORWARDED to A, its rows removed, so B's number is never used
+//!    again for other keys.
 //! 5. The range that was above B is told A is below it.
 //!
 //! Each run looks at both ranges' bounds first and goes on from the step
@@ -38,57 +35,45 @@
 //! the mean width of the rows read so far, the first read one row, so a
 //! batch holds about its bytes whatever the rows' width.
 
+use std::sync::{Arc, PoisonError};
+
 use super::bounds::{self, Bounds, State, wrong};
 use super::patience::Patience;
-use super::steps::{number, quoted, rows, run, within};
+use super::sql::{number, quoted, rows, run, within};
 use super::{RangeError, Ranges, Result};
 use crate::agent::Connected;
 
 /// \[DESIGN\] The default bytes of rows a batch of a move copies in one
 /// statement (RULES.md D3925). A batch costs a statement's fixed time, a
 /// round trip and the commit's sync, about 2 ms, beside the time its
-/// bytes take to cross, and a step on the keys moved is held back for
-/// both. A batch whose bytes take as long to cross as the fixed time
-/// spends half the move's time on the bytes and holds a step back at most
-/// twice the fixed time. At a gigabit link's 125 MB a second that is
+/// bytes take to cross. A batch whose bytes take as long to cross as the
+/// fixed time spends half the move's time on the bytes. At a gigabit link's 125 MB a second that is
 /// 250 KB, so 256 KiB.
 pub const DEFAULT_BATCH_BYTES: usize = 256 * 1024;
 /// \[DESIGN\] The most bytes of rows a batch may copy, a quarter of the
 /// longest message a server takes by default (`MAX_BODY`). A row is
 /// written as SQL in at most twice its bytes, each quote doubled, and the
-/// quotes, commas and parentheses around its eight values add at most as
+/// quotes, commas and parentheses around its two values add at most as
 /// many again as its least text, so the INSERT of a batch stays within
 /// four times its bytes.
 pub const MOST_BATCH_BYTES: usize = 4 * 1024 * 1024;
 
-/// The columns of KV a move copies, NULL kept apart from text.
-const KV_COLUMNS: &str = "K, V, WTS, RTS, COALESCE(ITX, ''), COALESCE(IV, ''), COALESCE(ITS, 0), COALESCE(IANCHOR, 0)";
-/// The columns of TXNS a move copies.
-const TXNS_COLUMNS: &str = "TX, STATUS, TS, DEADLINE";
+/// The columns of KV a move copies, a null value kept apart from text.
+const KV_COLUMNS: &str = "K, COALESCE(V, ''), CASE WHEN V IS NULL THEN 1 ELSE 0 END";
 
-/// A row of KV or TXNS as a move reads it, its key first.
+/// A row of KV as a move reads it, its key first.
 type Row = Vec<String>;
 
-/// A row of KV, read with `KV_COLUMNS`, as SQL writes it in VALUES. An
-/// empty ITX is a row with no intent, as an intent always names its
-/// transaction.
+/// A row of KV, read with `KV_COLUMNS`, as SQL writes it in VALUES.
 fn kv_values(row: &Row) -> String {
     let text = |at: usize| quoted(row.get(at).map_or("", String::as_str));
-    let whole = |at: usize| number(row.get(at));
-    let intent = row.get(4).is_some_and(|tx| !tx.is_empty());
-    if intent {
-        return format!("({}, {}, {}, {}, {}, {}, {}, {})", text(0), text(1), whole(2), whole(3), text(4), text(5), whole(6), whole(7));
+    if number(row.get(2)) == 1 {
+        return format!("({}, NULL)", text(0));
     }
-    format!("({}, {}, {}, {}, NULL, NULL, NULL, NULL)", text(0), text(1), whole(2), whole(3))
+    format!("({}, {})", text(0), text(1))
 }
 
-/// A row of TXNS, read with `TXNS_COLUMNS`, as SQL writes it in VALUES.
-fn txns_values(row: &Row) -> String {
-    let text = |at: usize| quoted(row.get(at).map_or("", |t| t.trim()));
-    format!("({}, {}, {}, {})", text(0), text(1), number(row.get(2)), number(row.get(3)))
-}
-
-/// A table a move copies: its name, the columns it reads and those its
+/// The table a move copies: its name, the columns it reads and those its
 /// rows are written to, how a row is written back, and its key's column.
 struct Table {
     name: &'static str,
@@ -99,9 +84,7 @@ struct Table {
 }
 
 /// The keys and values.
-const KV: Table = Table { name: "KV", columns: KV_COLUMNS, into: "K, V, WTS, RTS, ITX, IV, ITS, IANCHOR", values: kv_values, key: "K" };
-/// The records of transactions.
-const TXNS: Table = Table { name: "TXNS", columns: TXNS_COLUMNS, into: TXNS_COLUMNS, values: txns_values, key: "TX" };
+const KV: Table = Table { name: "KV", columns: KV_COLUMNS, into: "K, V", values: kv_values, key: "K" };
 
 /// `bytes` as a batch's bytes (RULES.md D3925).
 ///
@@ -230,13 +213,10 @@ fn not_a_target(target: u64) -> RangeError {
     wrong(&format!("range {target} is not empty, or keeps bounds of another move"))
 }
 
-/// Whether the range `c` is connected to holds no row and no record.
+/// Whether the range `c` is connected to holds no row.
 fn empty(c: &mut Connected, schema: &str) -> Result<bool> {
-    let count = |on: &mut Connected, table: &str| -> Result<u64> {
-        Ok(rows(on, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
-    };
-    let (keys, records) = (count(c, "KV")?, count(c, "TXNS")?);
-    Ok(keys == 0 && records == 0)
+    let count = rows(c, &format!("SELECT COUNT(*) FROM {schema}.KV"))?.first().map_or(0, |row| number(row.first()));
+    Ok(count == 0)
 }
 
 /// `rows` in runs of at most `most` bytes each, a run at least one row.
@@ -276,6 +256,42 @@ fn again<T>(mut patience: Patience, mut step: impl FnMut() -> Result<T>) -> Resu
 }
 
 impl Ranges {
+    /// Runs `step` on range `range`'s writer, its connection made if none
+    /// is held, and dropped if the step fails as a connection does.
+    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connected) -> Result<T>) -> Result<T> {
+        let connect = self.connect.as_ref().ok_or_else(|| wrong("the client is given no way to reach each range"))?;
+        let link = {
+            let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(links.entry(range).or_default())
+        };
+        let mut held = link.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.is_none() {
+            *held = Some(connect(range).map_err(RangeError::Failed)?);
+        }
+        let Some(connection) = held.as_mut() else { return Err(wrong("no connection")) };
+        let outcome = step(connection);
+        if matches!(&outcome, Err(RangeError::Unknown(_) | RangeError::Failed(_))) {
+            *held = None;
+        }
+        outcome
+    }
+
+    /// \[EXTENSION\] Makes each range's KV and BOUNDS, of `ranges`, if not
+    /// made, for the moves.
+    ///
+    /// # Errors
+    ///
+    /// As a range's node fails the definitions; SQLCODE -910 if the
+    /// client is given no way to reach each range.
+    pub fn prepare_ranges(&self, ranges: &[u64]) -> Result<()> {
+        ranges.iter().try_for_each(|&range| {
+            self.on(range, |c| {
+                super::sql::define(c, &self.schema)?;
+                bounds::define(c, &self.schema)
+            })
+        })
+    }
+
     /// \[EXTENSION\] The bounds range `range` keeps, none if it keeps none
     /// (RULES.md D3612).
     ///
@@ -287,8 +303,7 @@ impl Ranges {
     }
 
     /// \[EXTENSION\] Gives range `range`, keeping no bounds, every key, so
-    /// later splits divide them (RULES.md D3612). Every client of the
-    /// ranges then routes by their bounds.
+    /// later splits divide them (RULES.md D3612).
     ///
     /// # Errors
     ///
@@ -359,8 +374,8 @@ impl Ranges {
                 }
                 Ok(to)
             }
-            // A range merged away is never given keys again, as an intent
-            // may name it as its anchor (RULES.md D3617).
+            // A range merged away is never given keys again (RULES.md
+            // D3617).
             State::Merging | State::Forwarded => Err(not_a_target(target)),
         }
     }
@@ -395,10 +410,9 @@ impl Ranges {
     }
 
     /// \[EXTENSION\] Merges range `right` into range `left`, the range below
-    /// it: every key and record `right` holds goes to `left`, and `right`
-    /// sends every step to `left` from then on, as the module's
-    /// documentation tells (RULES.md D3615). Run again after a failure, it
-    /// finishes the merge.
+    /// it: every key `right` holds goes to `left`, and `right` is
+    /// forwarded to `left`, as the module's documentation tells (RULES.md
+    /// D3615). Run again after a failure, it finishes the merge.
     ///
     /// # Errors
     ///
@@ -429,13 +443,12 @@ impl Ranges {
             }
         };
         self.drop_moved(right, &|_: &str| true)?;
-        self.drop_records(right)?;
         self.tell_below(forwarded.above, (right, left))
     }
 
     /// The bounds of `right`, MERGING into `left`, once a merge's first
-    /// three steps are taken: `left`, of bounds `low`, holds every key and
-    /// record of `right`, of bounds `high`.
+    /// three steps are taken: `left`, of bounds `low`, holds every key of
+    /// `right`, of bounds `high`.
     fn merge_given(&self, (left, low): (u64, &Bounds), (right, high): (u64, Bounds)) -> Result<Bounds> {
         let taken = high.state == State::Merging && high.high == low.high;
         if taken {
@@ -457,7 +470,6 @@ impl Ranges {
             State::Incoming | State::Forwarded => return Err(wrong(&format!("range {right} is in another move"))),
         }
         self.copy((right, left), &|_: &str| true, &KV)?;
-        self.copy((right, left), &|_: &str| true, &TXNS)?;
         let widened = Bounds { high: merging.high.clone(), above: merging.above, ..low.clone() };
         change_bounds(self, left, (Some(low), &widened), &format!("range {left} changed as it was merged"))?;
         Ok(merging)
@@ -493,12 +505,6 @@ impl Ranges {
             self.on(range, |c| remove(c, schema, &KV, &gone))?;
             after = Some(last);
         }
-    }
-
-    /// Removes every record of range `range`, which a merge copied.
-    fn drop_records(&self, range: u64) -> Result<()> {
-        let schema = &self.schema;
-        self.on(range, |c| within(c, |()| true, |c| run(c, &format!("DELETE FROM {schema}.TXNS"))))
     }
 
     /// Tells range `range`, if one, that `now` is below it in place of

@@ -1,12 +1,12 @@
 //! The program as the nodes of a cluster, each a process of its own
-//! (RULES.md D3100 to D3109). Three log nodes, a page node keeping ranges
-//! 1 and 2, and a compute node writing each range link over mutual TLS.
-//! Clients run transactions over both ranges while nodes are killed
-//! outright and started again: a compute node, which another started in a
-//! new directory replaces with no data moved, a log node, and the page
-//! node; and while range 1's compute node is cut off from every log and
-//! page node and joined again. The history checker finds nothing
-//! SERIALIZABLE excludes, and the bank's total holds. A client sent to its
+//! (RULES.md D3100 to D3109, D3792). Three log nodes, a page node keeping
+//! ranges 1 and 2, and a compute node writing each range link over mutual
+//! TLS. Clients of the ranges run transactions on range 1's writer while
+//! nodes are killed outright and started again: a compute node, which
+//! another started in a new directory replaces with no data moved, a log
+//! node, and the page node; and while range 1's compute node is cut off
+//! from every log and page node and joined again. The history checker
+//! finds nothing SERIALIZABLE excludes, and the bank's total holds. A client sent to its
 //! range's writer by any node, and ranges split and merged as clients
 //! write, are in `cluster/routed.rs`, and a range dropped and named again
 //! in `cluster/dropped.rs`. A follower and a standby given the database's
@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::Trust;
-use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::ranges::{Open, RangeError, Ranges, SCHEMA_DEFAULT};
 use turborel_client::target::{Target, connect_to};
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
@@ -116,17 +116,16 @@ impl Cluster {
         Cluster { nodes, logs, pages, compute, serving: ["compute1".into(), "compute2".into()] }
     }
 
-    /// A client of the cluster's ranges, `me` its number.
-    fn client(&self, me: u64) -> Arc<Ranges> {
-        let ports = self.nodes.ports.compute;
-        let connect: Connect = Arc::new(move |range| {
-            let port = ports[usize::try_from(range - 1).unwrap()];
+    /// A client of the cluster's ranges, its transactions run on range
+    /// 1's compute node, whichever process serves at its port.
+    fn client(&self) -> Arc<Ranges> {
+        let port = self.nodes.ports.compute[0];
+        let open: Open = Arc::new(move || {
             let mut connection = connect_to(&Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))), "X", &mut Trust)?;
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });
-        let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0').is_multiple_of(2) { 1 } else { 2 });
-        Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, Duration::from_secs(2))))
+        Arc::new(Ranges::new(open, SCHEMA_DEFAULT))
     }
 
     /// Kills `child` outright, and waits for it.
@@ -135,12 +134,11 @@ impl Cluster {
         child.wait().unwrap();
     }
 
-    /// Commits a write to each range through `ranges`, run again as a
-    /// client is told to, and reads it back, or fails telling every node's
-    /// diagnostics. A key ending in an even digit is range 1's, an odd one
-    /// range 2's. The write is the same each try, so one whose outcome was
-    /// unknown is safe to run again.
-    fn writes_each_range(&self, ranges: &Arc<Ranges>, value: &str) {
+    /// Commits a write of two keys through `ranges`, run again as a client
+    /// is told to, and reads it back, or fails telling every node's
+    /// diagnostics. The write is the same each try, so one whose outcome
+    /// was unknown is safe to run again.
+    fn writes(&self, ranges: &Arc<Ranges>, value: &str) {
         let mut last = None;
         let commits = || {
             let mut txn = ranges.begin();
@@ -151,7 +149,7 @@ impl Cluster {
             last = outcome.err();
             last.is_none() || !again
         };
-        assert!(eventually(commits) && last.is_none(), "both ranges take a write: {last:?}\n{}", self.told());
+        assert!(eventually(commits) && last.is_none(), "the write commits: {last:?}\n{}", self.told());
         let want = (Ok(Some(value.to_string())), Ok(Some(value.to_string())));
         let mut read = None;
         let holds = || {
@@ -162,20 +160,20 @@ impl Cluster {
             read = Some(got);
             held
         };
-        assert!(eventually(holds), "both ranges hold the write committed: {read:?}\n{}", self.told());
+        assert!(eventually(holds), "the write is read back: {read:?}\n{}", self.told());
     }
 
-    /// Makes each range's tables through `ranges`, asked again as a client
-    /// is told to, as making them is done once whatever the tries.
+    /// Makes the ranges client's table through `ranges`, asked again as a
+    /// client is told to, as making it is done once whatever the tries.
     fn prepares(&self, ranges: &Ranges) {
         let mut last = None;
         let made = || {
-            let outcome = ranges.prepare_ranges(&[1_u64, 2_u64]);
+            let outcome = ranges.prepare();
             let again = outcome.as_ref().is_err_and(told_again);
             last = outcome.err();
             last.is_none() || !again
         };
-        assert!(eventually(made) && last.is_none(), "the ranges are made: {last:?}\n{}", self.told());
+        assert!(eventually(made) && last.is_none(), "the table is made: {last:?}\n{}", self.told());
     }
 
     /// Waits for each range's compute node now to say it listens for
@@ -247,12 +245,14 @@ impl Drop for Cluster {
 /// Whether `done` comes true within `PATIENCE`.
 /// Whether a client is told to run a transaction that failed so again:
 /// one refused for a conflict (SQLSTATE 40001), one whose outcome is
-/// unknown, or one refused while a range's compute node claims it again
-/// (SQLSTATE class 25), as the operator's guide says.
+/// unknown, one refused while a range's compute node claims it again
+/// (SQLSTATE class 25), as the operator's guide says, and one whose
+/// connection was lost or refused before its commit was asked (class 08),
+/// which a node killed leaves rolled back.
 fn told_again(e: &RangeError) -> bool {
     match e {
         RangeError::Conflict(_) | RangeError::Unknown(_) => true,
-        RangeError::Failed(failure) => failure.sqlstate.starts_with("25"),
+        RangeError::Failed(failure) => failure.sqlstate.starts_with("25") || failure.sqlstate.starts_with("08"),
     }
 }
 
@@ -305,14 +305,14 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3100 to D3109. Six processes make a
-/// cluster over mutual TLS: three log nodes, a page node keeping ranges 1
-/// and 2, and a compute node writing each, so each transaction commits on
-/// two compute nodes. Bank and list-append histories of transactions over
-/// both ranges run while range 1's compute node is killed and replaced by
-/// one in a new directory, a log node is killed and started again, the
-/// page node is killed and started again from its store, and range 1's
-/// compute node is cut off from the log and page nodes and joined again. Outcomes a kill
+/// Verifies: [EXTENSION] RULES.md D3100 to D3109, D3792. Six processes
+/// make a cluster over mutual TLS: three log nodes, a page node keeping
+/// ranges 1 and 2, and a compute node writing each. Bank and list-append
+/// histories of the ranges client's transactions on range 1's writer run
+/// while range 1's compute node is killed and replaced by one in a new
+/// directory, a log node is killed and started again, the page node is
+/// killed and started again from its store, and range 1's compute node is
+/// cut off from the log and page nodes and joined again. Outcomes a kill
 /// left unknown are allowed; the checker finds nothing SERIALIZABLE
 /// excludes, the bank's total holds, and transactions commit throughout.
 /// Each compute node writes the range its command line names, as RULES.md
@@ -323,16 +323,16 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
 fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut cluster = Cluster::start();
     let mut round = 0u32;
-    let first = cluster.client(0);
+    let first = cluster.client();
     cluster.ready();
     cluster.prepares(&first);
-    cluster.writes_each_range(&first, "first");
+    cluster.writes(&first, "first");
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
         // The faults of the workload before may have left range 1's
         // compute node new and starting.
         cluster.ready();
-        let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
-        cluster.writes_each_range(&ranges, &format!("workload {n}"));
+        let ranges = cluster.client();
+        cluster.writes(&ranges, &format!("workload {n}"));
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
         let spec = Spec {
             workload: workload.clone(),
