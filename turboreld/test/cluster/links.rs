@@ -34,10 +34,6 @@ impl Link {
                 // The nodes listen at the loopback address itself, so a
                 // link dials the address its target is bound to.
                 let Ok(to) = TcpStream::connect(("127.0.0.1", target)) else { continue };
-                // As the nodes' own ends do, so a piece passed on never waits
-                // for a delayed acknowledgement (`relay.rs` of the test
-                // support crate).
-                drop((from.set_nodelay(true), to.set_nodelay(true)));
                 held.lock().unwrap().extend([from.try_clone().unwrap(), to.try_clone().unwrap()]);
                 pass(from.try_clone().unwrap(), to.try_clone().unwrap());
                 pass(to, from);
