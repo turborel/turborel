@@ -18,22 +18,22 @@
 //! directory and no load is under way, so the groups a load is still
 //! adding are not merged again and again as it goes.
 //!
-//! A run merged is written as a load writes a group, an extent appended
-//! to a segment of the table (`extents.rs`), so the segments of the groups
-//! it replaced are removed whole once a checkpoint no longer names them.
-//! Only groups committed before every snapshot are merged. Each row of the run
+//! A run merged is written as a load writes a group, an extent appended to
+//! a segment of the table (`extents.rs`), so the segments of the groups it
+//! replaced are removed whole once a checkpoint no longer names them. Only
+//! groups committed before every snapshot are merged. Each row of the run
 //! is kept with its id, and each entry of the tree over its range that is
 //! committed at or before the cutoff is folded in, its row's newest state,
 //! as a rewrite folds them. Every snapshot sees those commits, so each
 //! sees every row as it did. Entries committed later stay in the tree and
 //! mark the new group's shadow bits. A run is written column by column,
-//! each column's values put as records and dropped before the next is
-//! read, as a load writes a group of its columns' records. The runs of one
-//! call are each encoded on a thread of their own, as their groups are
-//! independent, then published one after another in row id order, each in
-//! the place of its run. While a load is under way one call merges one
-//! run, on the maintenance thread, so the merges follow the load at its
-//! pace and take no processor its statements encode on.
+//! each column's values put as records and its chunks written before the
+//! next column is read, so a merge holds one column of the run at a time.
+//! The runs of one call are each encoded on a thread of their own, as
+//! their groups are independent, then published one after another in row
+//! id order, each in the place of its run. While a load is under way one
+//! call merges one run, on the maintenance thread, so the merges follow
+//! the load at its pace and take no processor its statements encode on.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -41,7 +41,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Entry;
-use super::records::group_of_records;
+use super::records::group_by_column;
 use crate::disk::pager::PageId;
 use crate::engine::columns::group::sink::Sink;
 use crate::engine::columns::group::{Pages, Placed, Summary};
@@ -94,9 +94,11 @@ pub(super) fn runs(groups: &[Arc<Entry>], most: u32, quiet: bool) -> Vec<Range<u
 /// processors they encode on, as the rolling merge of a log-structured
 /// merge tree goes at the pace of its inserts (O'Neil et al. 1996). Once
 /// no load is under way the runs left are merged on half the processors
-/// online, leaving the other half to the statements running beside them.
+/// the process may run on, leaving the other half to the statements
+/// running beside them. They are asked of the system as the call begins,
+/// a few files read beside a merge's work (`threads/processors.rs`).
 fn degree(loading: bool) -> usize {
-    if loading { 1 } else { crate::threads::online().div_ceil(2).max(1) }
+    if loading { 1 } else { crate::threads::asked().div_ceil(2).max(1) }
 }
 
 impl RowTable {
@@ -136,11 +138,12 @@ impl RowTable {
     /// range committed at or before `cutoff`, written as one group, none
     /// if no row is left, and the entries folded in.
     ///
-    /// \[DESIGN\] (RULES.md D3854) It is written column by column, as a
-    /// load's group is written of its columns' records (`records.rs`). Each
-    /// column of the run is read, its values put as records and dropped
-    /// before the next is read, so a merge holds the run's records and one
-    /// column's values, not every row of it as values.
+    /// \[DESIGN\] (RULES.md D3854) It is written column by column. Each
+    /// column of the run is read of each group in turn, its chunks held
+    /// for that group alone, its values put as records, and its chunks
+    /// written before the next column is read (`records.rs`). So a merge
+    /// holds one column's values and records, and the order columns'
+    /// records, not every column of the run.
     fn merged(&self, run: &[Arc<Entry>], cutoff: Timestamp, columns: &Columns) -> Result<Merged> {
         let types = self.format.types();
         let (Some(first), Some(last)) = (run.first(), run.last()) else { return Ok((None, Vec::new())) };
@@ -171,15 +174,20 @@ impl RowTable {
         if places.is_empty() {
             return Ok((None, folded));
         }
-        let mut records = Vec::with_capacity(types.len());
+        let ids: Vec<RowId> = places.iter().map(|&(id, _)| id).collect();
         let mut prepared = Prepared::default();
-        for (c, t) in types.iter().enumerate() {
-            let values =
-                olds.iter().map(|(old, pages)| values(old, (pages, &mut prepared), (c, t), (0, old.rows))).collect::<Result<Vec<_>>>()?;
+        let mut column = |c: usize| {
+            let t = types.get(c).ok_or_else(|| corrupt("a merged column is not one of the table's"))?;
+            let mut read = Vec::with_capacity(olds.len());
+            for (old, pages) in &olds {
+                // A group's chunks are its own, so none held of the one before is read for it.
+                prepared.clear();
+                read.push(values(old, (pages, &mut prepared), (c, t), (0, old.rows))?);
+            }
             let mut out = Records { bytes: Vec::new(), ends: Vec::with_capacity(places.len()), nulls: vec![0; places.len().div_ceil(8)] };
             for (n, (id, place)) in places.iter().enumerate() {
                 let value = match *place {
-                    Place::Group(g, r) => values.get(g).and_then(|v| v.get(r)),
+                    Place::Group(g, r) => read.get(g).and_then(|v| v.get(r)),
                     Place::Tree => newest.get(id).and_then(Option::as_ref).and_then(|row| row.get(c)),
                 };
                 match value.filter(|v| !v.is_null()) {
@@ -188,10 +196,9 @@ impl RowTable {
                 }
                 out.ends.push(u32::try_from(out.bytes.len()).map_err(|_| corrupt("a merged column passes the octets a column holds"))?);
             }
-            records.push(out);
-        }
-        let ids: Vec<RowId> = places.into_iter().map(|(id, _)| id).collect();
-        Ok((Some(self.merged_out(ids, &records, columns)?), folded))
+            Ok(out)
+        };
+        Ok((Some(self.merged_out(ids, &mut column, columns)?), folded))
     }
 
     /// \[DESIGN\] (RULES.md D3854) The group of `ids` and their columns'
@@ -201,15 +208,20 @@ impl RowTable {
     /// through the pool, and the segments of the groups it replaced are
     /// removed whole after the next checkpoint, once no group names them,
     /// the space they took given back to the file system.
-    fn merged_out(&self, ids: Vec<RowId>, records: &[Records], columns: &Columns) -> Result<(Arc<Entry>, Vec<PageId>)> {
+    fn merged_out(
+        &self,
+        ids: Vec<RowId>,
+        column: &mut dyn FnMut(usize) -> Result<Records>,
+        columns: &Columns,
+    ) -> Result<(Arc<Entry>, Vec<PageId>)> {
         let types = self.format.types();
         let (bloom, sketch) = (columns.bloom.places(), columns.sketch.places());
         let places = (&columns.order, bloom.as_slice(), sketch.as_slice());
         let Some((place, _)) = self.frozen.extents.placed() else {
-            return self.made(group_of_records(&self.group_pages()?, types, (ids, records), places)?);
+            return self.made(group_by_column(&self.group_pages()?, types, ids, places, column)?);
         };
         let sink = Sink::new(place.hash())?;
-        let mut group = group_of_records(&Pages { sink: Some(&sink), ..self.group_pages()? }, types, (ids, records), places)?;
+        let mut group = group_by_column(&Pages { sink: Some(&sink), ..self.group_pages()? }, types, ids, places, column)?;
         let header = *group.header.first().ok_or_else(|| corrupt("a merged group has no header"))?;
         let extent = sink.finish((group.first, group.last, group.rows), header)?;
         let length = u64::try_from(extent.len()).unwrap_or(u64::MAX);

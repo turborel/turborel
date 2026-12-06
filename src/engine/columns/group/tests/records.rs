@@ -1,5 +1,6 @@
-//! A group written of a load's columns given as records (`written.rs`,
-//! `column.rs`) is the group written of the same rows, byte for byte.
+//! A group written of a load's columns given as records, or of records
+//! given a column at a time (`written.rs`, `column.rs`), is the group
+//! written of the same rows, byte for byte.
 
 use super::*;
 use crate::engine::columns::tests::records;
@@ -50,18 +51,35 @@ fn image(group: &Group, pages: &Pages<'_, Plain>) -> (Vec<u8>, Vec<(u64, Vec<u8>
 /// as shown.
 type Image = (Vec<u8>, Vec<(u64, Vec<u8>)>, String);
 
-/// Writes `rows` as a group to a file of its own, of rows if `by_rows`
-/// else of their records, in the layout `pax` says, with Bloom filters
-/// and sketches as `places` says. It gives its image and its zones as
-/// shown.
-fn write_one(rows: &[Row], (by_rows, pax): (bool, bool), places: (&[usize], &[usize], &[usize])) -> Image {
+/// How a group's rows are given to be written.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum By {
+    Rows,
+    Records,
+    Column,
+}
+
+/// Writes `rows` as a group to a file of its own, given as `by` says, in
+/// the layout `pax` says, with Bloom filters and sketches as `places`
+/// says. It gives its image and its zones as shown. Given a column at a
+/// time, each column is asked for once, in order.
+fn write_one(rows: &[Row], (by, pax): (By, bool), places: (&[usize], &[usize], &[usize])) -> Image {
     let (pool, file) = file();
     let pages = Pages { pax, ..plain_pages(&pool, file, 2048) };
     let ids: Vec<RowId> = (1..=u64::try_from(rows.len()).unwrap()).collect();
-    let group = if by_rows {
-        Group::write(&pages, &ALL, (&ids, rows), places).unwrap()
-    } else {
-        Group::write_records(&pages, &ALL, (&ids, &columns_of(rows)), places).unwrap()
+    let group = match by {
+        By::Rows => Group::write(&pages, &ALL, (&ids, rows), places).unwrap(),
+        By::Records => Group::write_records(&pages, &ALL, (&ids, &columns_of(rows)), places).unwrap(),
+        By::Column => {
+            let mut asked = Vec::new();
+            let mut column = |c: usize| {
+                asked.push(c);
+                Ok(columns_of(rows).swap_remove(c))
+            };
+            let group = Group::write_by_column(&pages, &ALL, &ids, places, &mut column).unwrap();
+            assert_eq!(asked, (0..ALL.len()).collect::<Vec<_>>(), "each column asked for once, in order");
+            group
+        }
     };
     assert!(!places.2.contains(&7) || !group.sketches[7].is_empty(), "a sketch");
     assert!(group.imprinted(), "imprints");
@@ -70,8 +88,9 @@ fn write_one(rows: &[Row], (by_rows, pax): (bool, bool), places: (&[usize], &[us
     (header, content, zones)
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D31. A group written of the records
-/// of each column is the group written of the same rows. Its header and
+/// Verifies: [DESIGN] RULES.md D1148, D31, D3854. A group written of the
+/// records of each column, given all at once or a column at a time, is
+/// the group written of the same rows. Its header and
 /// every page are alike byte for byte, and so are its zones, imprints and
 /// sketch. This holds of the column layout and the hybrid one, with Bloom
 /// filters and sketches and without, its rows in order of a column or
@@ -87,16 +106,20 @@ fn a_group_of_records_is_the_group_of_its_rows() {
         for (these, places) in
             [(&rows, (&[][..], &[][..], &[][..])), (&rows, (&[], &[0, 1, 4], &[1, 7])), (&sorted, (&[2], &[3, 5, 7], &[7]))]
         {
-            let of_rows = write_one(these, (true, pax), places);
+            let of_rows = write_one(these, (By::Rows, pax), places);
             assert!(of_rows.1.len() > 10, "many pages");
-            assert_eq!(write_one(these, (false, pax), places), of_rows, "pax {pax}, {places:?}");
+            for by in [By::Records, By::Column] {
+                assert_eq!(write_one(these, (by, pax), places), of_rows, "{by:?}, pax {pax}, {places:?}");
+            }
         }
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, R-ERR-2. Columns given as records
-/// that are not one of each type, or not a value of each row, are refused
-/// with SQLCODE -910, and nothing is written.
+/// Verifies: [DESIGN] RULES.md D1148, D3854, R-ERR-2. Columns given as
+/// records that are not one of each type, or not a value of each row,
+/// all at once or a column at a time, are refused with SQLCODE -910, and
+/// nothing is written. A column that cannot be given fails the write
+/// with its error, and the pages of the columns before it are freed.
 #[test]
 fn records_not_of_the_group_are_refused() {
     let (pool, file) = file();
@@ -108,4 +131,12 @@ fn records_not_of_the_group_are_refused() {
     assert_eq!(refused(&columns[..7]), Some(Code::Api), "a column short");
     columns[3].ends.pop();
     assert_eq!(refused(&columns), Some(Code::Api), "a value short");
+    let in_use = pool.pages_in_use(file).unwrap();
+    let mut short = |c: usize| Ok(if c == 3 { columns[3].clone() } else { columns_of(&rows).swap_remove(c) });
+    let by_column = Group::write_by_column(&pages, &ALL, &ids, (&[], &[], &[]), &mut short);
+    assert_eq!(by_column.err().map(|e| e.code), Some(Code::Api), "a value short, a column at a time");
+    let mut failing = |c: usize| if c == 5 { Err(SqlError::new(Code::Corrupt, "gone")) } else { Ok(columns_of(&rows).swap_remove(c)) };
+    let failed = Group::write_by_column(&pages, &ALL, &ids, (&[], &[], &[]), &mut failing);
+    assert_eq!(failed.err().map(|e| e.code), Some(Code::Corrupt), "a column's own error");
+    assert_eq!(pool.pages_in_use(file).unwrap(), in_use, "the pages written before it freed");
 }

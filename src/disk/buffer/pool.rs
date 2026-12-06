@@ -423,6 +423,27 @@ impl BufferPool {
         pager.free(&[Extent { start: id, count: 1 }])
     }
 
+    /// \[DESIGN\] (RULES.md D3854) Gives up the frame of page `id` of block
+    /// file `file`, if one holds it clean and no one holds the frame, as
+    /// the page will not be read again. It waits for no one, and a frame
+    /// held is left to the evictor. So a group merged away leaves no
+    /// frames, and the pages read after it reuse those it held.
+    pub fn forget(&self, file: FileId, id: u64) {
+        let key = Key { file, id };
+        let Ok(mut map) = self.map(key) else { return };
+        let Some(index) = map.get(&key).copied() else { return };
+        let Ok(frame) = self.frame(index) else { return };
+        // Looked at under the latch, as a page is made dirty under it.
+        let Ok(mut content) = frame.taken() else { return };
+        if frame.key() != Some(key) || frame.dirty.load(Ordering::Acquire) || frame.owed.load(Ordering::Acquire) {
+            return;
+        }
+        map.remove(&key);
+        frame.set_key(None);
+        content.clear();
+        lock_builtin(&self.empty).push(index);
+    }
+
     fn frame(&self, index: usize) -> Result<&Frame> {
         self.frames
             .get(index)

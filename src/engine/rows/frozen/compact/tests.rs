@@ -261,3 +261,35 @@ fn a_merge_keeps_what_each_snapshot_sees() {
     assert!(newest.iter().any(|(id, r)| *id == ids[600] && r.contains("-600")));
     assert!(newest.iter().all(|(id, _)| *id != ids[0]));
 }
+
+/// Verifies: [DESIGN] (RULES.md D3854) each group of a run is read by its
+/// own chunks. The groups' integers are coded by dictionaries of their own
+/// and their texts are alike within each, so the chunk of one group at a
+/// place is never read for the chunk of the next at the same place. Every
+/// row reads back as before, in groups placed in segments or on the
+/// table's pages.
+#[test]
+fn each_group_of_a_run_is_read_by_its_own_chunks() {
+    let spread = |n: usize| {
+        let (group, nth) = (i128::try_from(n.checked_div(BATCH).unwrap()).unwrap(), i128::try_from(n.checked_rem(4).unwrap()).unwrap());
+        let value = group.checked_mul(1000).and_then(|g| g.checked_add(nth.checked_mul(100_000_000)?)).unwrap();
+        vec![Value::Exact(Decimal::new(value, 0)), Value::Char(format!("group {group}").into())]
+    };
+    for table in [table(), segmented().0] {
+        table.begin(10, 1).unwrap();
+        assert_eq!(table.begin_load(10, true).unwrap(), Some(GROUP));
+        for b in 0..8_usize {
+            let first = b.checked_mul(BATCH).unwrap();
+            let rows: Vec<Row> = (first..first.checked_add(BATCH).unwrap()).map(spread).collect();
+            table.insert_group(10, &rows, true).unwrap().unwrap();
+        }
+        table.validate(10, 2).unwrap();
+        table.commit(10, 2);
+        table.end_load(10);
+        let before = seen(&table, NO_TRANSACTION);
+        assert!(before.iter().any(|(_, r)| r.contains("group 7")));
+        ended(&table, 3);
+        assert_eq!(sizes(&table), [2048, 2048]);
+        assert_eq!(seen(&table, NO_TRANSACTION), before);
+    }
+}

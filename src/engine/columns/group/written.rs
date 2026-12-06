@@ -1,16 +1,17 @@
-//! \[DESIGN\] A frozen row group written (RULES.md D31, D1148), of rows or
-//! of a load's columns given as records. Each column's chunks are made of
-//! its values written, and its zones, Bloom filters, imprints and sketch
-//! of them read where they are (`column.rs`). So either makes the same
-//! group.
+//! \[DESIGN\] A frozen row group written (RULES.md D31, D1148, D3854), of
+//! rows, of a load's columns given as records, or of records given a
+//! column at a time. Each column's chunks are made of its values written,
+//! and its zones, Bloom filters, imprints and sketch of them read where
+//! they are (`column.rs`). So each makes the same group.
 
 use std::borrow::Cow;
 
 use super::column::{Column, Decoded, Rowed};
-use super::ids::{write_by_id, write_ids};
+use super::ids::{Keyed, write_by_id, write_ids};
 use super::zones::write_column;
 use super::{Group, Pages, Seal, Zone, count32, header, pax, put_chain};
 use crate::disk::pager::PageId;
+use crate::engine::columns::sketch::Edges;
 use crate::engine::columns::{Fields, imprints, sketch};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -106,27 +107,93 @@ impl Group {
         (order, bloom, named): (&[usize], &[usize], &[usize]),
         written: &mut Vec<PageId>,
     ) -> Result<Group> {
+        let (id_runs, by_id) = (write_ids(pages, ids, written)?, write_by_id(pages, ids, written)?);
+        let parts = if pages.pax {
+            let mut columns = pax::write_pax(pages, types, (fields, values, bloom), written)?;
+            tabled(fields, &mut columns);
+            let edges = imprints::put_all(pages, (types, values), &mut columns, written)?;
+            let sketches = sketch::put_all(pages, (types, values, named), &mut columns, written)?;
+            Parts { columns, edges, sketches, lanes: vec![None; types.len()] }
+        } else {
+            let mut parts = Parts::default();
+            for (c, ((t, f), v)) in types.iter().zip(fields).zip(values).enumerate() {
+                parts.push(column_written(pages, (c, t), (f, v), (bloom, named), written)?);
+            }
+            parts
+        };
+        Self::assembled(pages, types, (ids, id_runs, by_id), parts, (order, named, written))
+    }
+
+    /// \[DESIGN\] (RULES.md D3854) As `write_records`, of each column's
+    /// records asked of `column` by its place, one at a time and in order.
+    /// Each column's chunks, imprints, sketch and lengths lane are written
+    /// and its records dropped before the next column is asked for, so a
+    /// writer holds one column's records, not every row's. The group is
+    /// the one `write_records` makes of the same records, byte for byte.
+    /// The hybrid layout writes a page of every column at once, so there
+    /// every column is asked for first.
+    ///
+    /// # Errors
+    ///
+    /// As `write_records`, and `column`'s. Nothing written is then kept.
+    pub fn write_by_column<S: Seal>(
+        pages: &Pages<'_, S>,
+        types: &[DataType],
+        ids: &[RowId],
+        (order, bloom, named): (&[usize], &[usize], &[usize]),
+        column: &mut dyn FnMut(usize) -> Result<Records>,
+    ) -> Result<Group> {
+        if pages.pax {
+            let records = (0..types.len()).map(&mut *column).collect::<Result<Vec<_>>>()?;
+            return Self::write_records(pages, types, (ids, &records), (order, bloom, named));
+        }
+        let mut written = Vec::new();
+        let made = Self::write_each(pages, types, ids, (order, bloom, named), column, &mut written);
+        if made.is_err() {
+            pages.free(&written);
+        }
+        made
+    }
+
+    /// As `write_by_column`, noting each page it writes in `written`.
+    fn write_each<S: Seal>(
+        pages: &Pages<'_, S>,
+        types: &[DataType],
+        ids: &[RowId],
+        (order, bloom, named): (&[usize], &[usize], &[usize]),
+        column: &mut dyn FnMut(usize) -> Result<Records>,
+        written: &mut Vec<PageId>,
+    ) -> Result<Group> {
+        let (id_runs, by_id) = (write_ids(pages, ids, written)?, write_by_id(pages, ids, written)?);
+        let mut parts = Parts::default();
+        for (c, t) in types.iter().enumerate() {
+            let records = column(c)?;
+            if records.len() != ids.len() {
+                return Err(SqlError::new(Code::Api, "[DESIGN] a group's columns are not one of each type, a value of each row"));
+            }
+            let f = Fields::from_records(t, Cow::Borrowed(&records));
+            parts.push(column_written(pages, (c, t), (&f, &Decoded::new(t, &records)), (bloom, named), written)?);
+        }
+        Self::assembled(pages, types, (ids, id_runs, by_id), parts, (order, named, written))
+    }
+
+    /// The group of `ids`, their runs and keys as written, `id_runs` and
+    /// `by_id`, and the `parts` of its columns, its header written last.
+    fn assembled<S: Seal>(
+        pages: &Pages<'_, S>,
+        types: &[DataType],
+        (ids, (id_runs, id_keys), (by_id, by_id_keys)): (&[RowId], Keyed, Keyed),
+        Parts { columns, edges, sketches, lanes }: Parts,
+        (order, named, written): (&[usize], &[usize], &mut Vec<PageId>),
+    ) -> Result<Group> {
         let (Some(&first), Some(&last)) = (ids.iter().min(), ids.iter().max()) else {
             return Err(SqlError::new(Code::Api, "[DESIGN] a frozen row group of no rows"));
         };
-        let (id_runs, id_keys) = write_ids(pages, ids, written)?;
-        let (by_id, by_id_keys) = write_by_id(pages, ids, written)?;
         let keys = if by_id.is_empty() { id_keys } else { by_id_keys };
-        let mut columns = if pages.pax {
-            pax::write_pax(pages, types, (fields, values, bloom), written)?
-        } else {
-            let each = types.iter().zip(fields).zip(values).enumerate();
-            each.map(|(c, ((t, f), v))| write_column(pages, t, (f, v, bloom.contains(&c)), written)).collect::<Result<Vec<_>>>()?
-        };
-        tabled(fields, &mut columns);
-        let edges = imprints::put_all(pages, (types, values), &mut columns, written)?;
-        let sketches = sketch::put_all(pages, (types, values, named), &mut columns, written)?;
-        // Each VARCHAR column gets a lengths lane, except in the hybrid layout (RULES.md D1319).
-        let lanes = if pages.pax { vec![None; types.len()] } else { super::lanes::write(pages, types, fields, written)? };
         let mut group = Group {
             first,
             last,
-            rows: count32(values.first().map_or(ids.len(), Column::len))?,
+            rows: count32(ids.len())?,
             ids: id_runs,
             by_id,
             keys,
@@ -143,4 +210,49 @@ impl Group {
         group.header = put_chain(pages, &header::encode(&group, types)?, written)?;
         Ok(group)
     }
+}
+
+/// What a group's columns are written as, of each its chunks, its
+/// imprints' edges, its sketch's edges and its lengths lane.
+#[derive(Default)]
+struct Parts {
+    columns: Vec<Vec<Zone>>,
+    edges: Vec<Vec<Value>>,
+    sketches: Vec<Edges>,
+    lanes: Vec<Option<Vec<Zone>>>,
+}
+
+impl Parts {
+    /// Adds the next column's.
+    fn push(&mut self, (zones, edges, sketch, lane): Written) {
+        self.columns.push(zones);
+        self.edges.push(edges);
+        self.sketches.push(sketch);
+        self.lanes.push(lane);
+    }
+}
+
+/// A column written, its chunks, imprints' edges, sketch's edges and lane.
+type Written = (Vec<Zone>, Vec<Value>, Edges, Option<Vec<Zone>>);
+
+/// \[DESIGN\] (RULES.md D3854) Writes column `c`, of type `t`, its values
+/// written `f` and read `v`, outside the hybrid layout: its chunks, with a
+/// Bloom filter if `bloom` names it, then its imprints, its sketch if
+/// `named` names it and its lengths lane. Each column's pages follow the
+/// one's before it, so a group is the same whether its columns are given
+/// all at once or one at a time.
+fn column_written<S: Seal, C: Column>(
+    pages: &Pages<'_, S>,
+    (c, t): (usize, &DataType),
+    (f, v): (&Fields<'_>, &C),
+    (bloom, named): (&[usize], &[usize]),
+    written: &mut Vec<PageId>,
+) -> Result<Written> {
+    let (t, f, v) = (std::slice::from_ref(t), std::slice::from_ref(f), std::slice::from_ref(v));
+    let mut zones = vec![write_column(pages, &t[0], (&f[0], &v[0], bloom.contains(&c)), written)?];
+    tabled(f, &mut zones);
+    let edges = imprints::put_all(pages, (t, v), &mut zones, written)?.pop().unwrap_or_default();
+    let sketch = sketch::put_all(pages, (t, v, if named.contains(&c) { &[0] } else { &[] }), &mut zones, written)?.pop().unwrap_or_default();
+    let lane = super::lanes::write(pages, t, f, written)?.pop().flatten();
+    Ok((zones.pop().unwrap_or_default(), edges, sketch, lane))
 }

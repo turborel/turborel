@@ -1,7 +1,8 @@
 //! Unit tests of freeing a page whose frame is held. A latch or a pin
-//! another thread holds for a moment is waited out (RULES.md D2831). And
-//! of a page read over the buffer a frame's last page left (RULES.md
-//! D3841).
+//! another thread holds for a moment is waited out (RULES.md D2831). Of
+//! a page read over the buffer a frame's last page left (RULES.md D3841).
+//! And of a frame given up as its page will not be read again (RULES.md
+//! D3854).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -98,4 +99,37 @@ fn a_page_read_over_a_frame_s_buffer_is_its_content_alone() {
     }
     let (fresh, page) = pool.new_page(file).unwrap();
     assert!(page.is_empty(), "page {} new, in the frame of a longer one", fresh.0);
+}
+
+/// Verifies: [DESIGN] RULES.md D3854. A clean page forgotten gives its
+/// frame back to the empty ones, the page kept in its file and read again
+/// whole. A page made dirty, or one whose frame is pinned, keeps its frame,
+/// as forgetting waits for no one and writes nothing back.
+#[test]
+fn a_page_forgotten_gives_up_its_frame_if_clean_and_not_held() {
+    let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/f"), hash, Pipeline::none(), 4096).unwrap();
+    let pool = BufferPool::new(4, Box::new(Clock::new(4))).unwrap();
+    let file = pool.add_pager(Arc::new(pager));
+    let [a, b, c] = [1_u8, 2, 3].map(|n| {
+        let (id, mut page) = pool.new_page(file).unwrap();
+        page.extend_from_slice(&[n; 100]);
+        id
+    });
+    pool.flush().unwrap();
+    let held = |id: PageId| pool.map(Key { file, id: id.0 }).unwrap().contains_key(&Key { file, id: id.0 });
+    let empty = lock_builtin(&pool.empty).len();
+    pool.forget(file, a.0);
+    assert!(!held(a), "a clean page's frame given up");
+    assert_eq!(lock_builtin(&pool.empty).len(), empty.checked_add(1).unwrap());
+    pool.write(file, b).unwrap().push(9);
+    pool.forget(file, b.0);
+    assert!(held(b), "a dirty page keeps its frame");
+    let frame = frame_of(&pool, file, c);
+    frame.pins.fetch_add(1, Ordering::AcqRel);
+    pool.forget(file, c.0);
+    assert!(held(c), "a pinned page keeps its frame");
+    drop(Pin(frame));
+    assert_eq!(&*pool.read(file, a.0).unwrap(), &[1_u8; 100][..], "a page forgotten read again whole");
+    assert_eq!(pool.read(file, b.0).unwrap().len(), 101);
 }

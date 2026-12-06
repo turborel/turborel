@@ -166,11 +166,16 @@ pub(super) struct Entry {
 impl Drop for Entry {
     fn drop(&mut self) {
         self.headers.forget(self.header_key());
-        // An extent's pages are its segment's, given up with it.
-        if let Some(pages) = lock_builtin(&self.retired).take().filter(|_| self.extent.is_none()) {
+        // An extent's pages are its segment's, given up with it, and only
+        // their frames are given up now (RULES.md D3854).
+        if let Some(pages) = lock_builtin(&self.retired).take() {
             for page in pages {
-                // A page that cannot be freed is left, as a drop cannot fail.
-                let _ = self.pool.free(self.file, page);
+                if self.extent.is_some() {
+                    self.pool.forget(self.file, self.base().saturating_add(page.0));
+                } else {
+                    // A page that cannot be freed is left, as a drop cannot fail.
+                    let _ = self.pool.free(self.file, page);
+                }
             }
         }
     }

@@ -86,6 +86,12 @@ fn null_against_value() -> Ordering {
 /// their ids breaking ties.
 pub(super) fn permutation(order: &[usize], types: &[DataType], (ids, columns): (&[RowId], &[Records])) -> Vec<usize> {
     let keys: Vec<Keys> = order.iter().filter_map(|&c| Some(Keys::of(types.get(c)?, columns.get(c)?))).collect();
+    sorted(&keys, ids)
+}
+
+/// The places of rows whose ids are `ids`, sorted by `keys` in turn,
+/// ascending, their ids breaking ties.
+fn sorted(keys: &[Keys], ids: &[RowId]) -> Vec<usize> {
     let mut places: Vec<usize> = (0..ids.len()).collect();
     places.sort_by(|&a, &b| {
         let by = keys.iter().map(|k| k.compare(a, b)).find(|o| o.is_ne());
@@ -138,4 +144,50 @@ pub(super) fn group_of_records<S: Seal>(
     let ids: Vec<RowId> = places.iter().filter_map(|&at| ids.get(at).copied()).collect();
     let sorted: Vec<Records> = columns.iter().map(|r| gathered(r, &places)).collect();
     Group::write_records(pages, types, (&ids, &sorted), (&order, bloom, sketch))
+}
+
+/// \[DESIGN\] (RULES.md D3854) As `group_of_records`, of each column's
+/// records made by `column` when asked for, by its place. The order
+/// columns are asked for first, the rows' places sorted by them, and their
+/// records kept to be written in their turn. Each other column is asked
+/// for in its turn, gathered in that order and written before the next is
+/// asked for (`Group::write_by_column`), so only one column's records and
+/// the order columns' are held at once.
+///
+/// # Errors
+///
+/// As `Group::write_by_column`.
+pub(super) fn group_by_column<S: Seal>(
+    pages: &Pages<'_, S>,
+    types: &[DataType],
+    ids: Vec<RowId>,
+    (order, bloom, sketch): (&Places, &[usize], &[usize]),
+    column: &mut dyn FnMut(usize) -> Result<Records>,
+) -> Result<Group> {
+    let order = order.places();
+    let mut kept: Vec<(usize, Records)> = Vec::with_capacity(order.len());
+    for &c in order.iter().filter(|&&c| c < types.len()) {
+        if !kept.iter().any(|(k, _)| *k == c) {
+            kept.push((c, column(c)?));
+        }
+    }
+    let places = (!kept.is_empty()).then(|| {
+        let keys: Vec<Keys> =
+            order.iter().filter_map(|&c| Some(Keys::of(types.get(c)?, &kept.iter().find(|(k, _)| *k == c)?.1))).collect();
+        sorted(&keys, &ids)
+    });
+    let ids: Vec<RowId> = match &places {
+        Some(places) => places.iter().filter_map(|&at| ids.get(at).copied()).collect(),
+        None => ids,
+    };
+    Group::write_by_column(pages, types, &ids, (&order, bloom, sketch), &mut |c| {
+        let records = match kept.iter().position(|(k, _)| *k == c) {
+            Some(at) => kept.swap_remove(at).1,
+            None => column(c)?,
+        };
+        Ok(match &places {
+            Some(places) => gathered(&records, places),
+            None => records,
+        })
+    })
 }

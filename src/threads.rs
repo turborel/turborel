@@ -41,7 +41,7 @@ pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};
 pub(crate) use pool::{Pool, Task};
 pub use processors::online;
-pub(crate) use processors::{Follower, Processors};
+pub(crate) use processors::{Follower, Processors, asked};
 pub(crate) use scoped::on_threads;
 pub(crate) use share::{Held as SharedWorkers, Share, below};
 pub(crate) use turn::{Hold, Turn, Turned};
