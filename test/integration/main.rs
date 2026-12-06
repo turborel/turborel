@@ -505,6 +505,7 @@ mod temporary_spills;
 mod temporary_tables;
 mod thread_manager;
 mod threads;
+mod time_zone_set;
 mod timestamps;
 mod told_at_end;
 mod topped_sorts;

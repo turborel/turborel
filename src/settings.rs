@@ -585,8 +585,8 @@ impl Own {
         if !definition.per_session {
             return Err(misuse(&format!("{} is the database's: a session does not set it for itself", definition.name)));
         }
-        // A value refused leaves the one set before, as a statement that
-        // fails changes nothing [ISO/IEC 9075-2:2023 §4.41.5] (RULES.md D3861).
+        // A value refused leaves the one set before, as SET TIME ZONE sets a
+        // displacement only if it is accepted [ISO/IEC 9075-2:2023 §19.4 GR1b] (RULES.md D3861).
         let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;
         self.0.retain(|(k, _)| *k != key);
         self.0.extend(set.map(|v| (key, v)));

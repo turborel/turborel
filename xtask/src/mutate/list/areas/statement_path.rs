@@ -7,9 +7,10 @@
 //! as rollbacks, a transaction made in a retired one left retired or with
 //! its last one's undo, a transaction's end never made for its waiters,
 //! constraint modes kept past their transaction, a transaction's session
-//! told it open past its end (D3860), and a time zone kept past a new
-//! snapshot, a session's own never parsed, or a refused value taking the
-//! one before away (D3861).
+//! told it open past its end (D3860), and a session's original time zone
+//! following the database's, its own never parsed, a refused one taking
+//! the one before away, or refused with another SQLSTATE than 22009
+//! (D3861).
 
 use super::super::{Mutation, Package};
 
@@ -25,11 +26,15 @@ const NEW_EACH: &str = "statement_path::each_statement_alone_is_a_new_transactio
 /// The test of a transaction's rollback after one that ended.
 const OWN_UNDO: &str = "statement_path::a_transaction_after_one_ended_undoes_only_its_own_changes_8_9";
 
-/// The test of each statement's time zone.
-const ZONE: &str = "statement_path::each_statement_is_bound_with_the_time_zone_set_as_it_begins_6_8";
+/// The test of a displacement in range set.
+const ZONE: &str = "time_zone_set::a_displacement_in_range_is_set_19_4";
+/// The test of a displacement refused.
+const REFUSED: &str = "time_zone_set::a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4";
+/// The test of LOCAL and the original displacement.
+const LOCAL: &str = "time_zone_set::local_restores_the_original_displacement_which_never_changes_19_4";
 
 /// The mutations of the statement's lifecycle, in the order they run.
-pub const STATEMENT_PATH: [Mutation; 14] = [
+pub const STATEMENT_PATH: [Mutation; 15] = [
     Mutation {
         name: "temporaries-kept-stale",
         package: Package::Core,
@@ -141,19 +146,29 @@ pub const STATEMENT_PATH: [Mutation; 14] = [
         unit: &["txn::stop::tests::a_transactions_stop_is_let_go_as_it_ends"],
     },
     Mutation {
-        name: "zone-kept-past-snapshot",
+        name: "original-zone-follows-database",
         package: Package::Core,
-        breaks: "a statement is bound with the database's time zone of a snapshot before, after SESSION.TIME_ZONE changed [ISO/IEC 9075:1992 §6.8 GR3]",
+        breaks: "a session's original time zone displacement follows a later change of the database's, though it cannot be changed [ISO/IEC 9075-2:2023 §4.45.2]",
         file: "src/db/clock.rs",
-        original: "            && std::ptr::eq(of.as_ptr(), Arc::as_ptr(st))",
-        replacement: "            && !of.as_ptr().is_null()",
-        integration: &[ZONE],
+        original: "        if let Some(zone) = self.original.get() {",
+        replacement: "        if let Some(zone) = self.original.get().filter(|_| false) {",
+        integration: &[LOCAL],
+        unit: &[],
+    },
+    Mutation {
+        name: "zone-refused-not-22009",
+        package: Package::Core,
+        breaks: "SET SESSION.TIME_ZONE refuses a displacement out of range or null with another SQLSTATE than SET TIME ZONE's 22009 [ISO/IEC 9075-2:2023 §19.4 GR1b ii]",
+        file: "src/db/session.rs",
+        original: "                if zone { refused.with_state(SqlState::INVALID_TIME_ZONE_DISPLACEMENT) } else { refused }",
+        replacement: "                refused",
+        integration: &[REFUSED],
         unit: &[],
     },
     Mutation {
         name: "own-zone-unparsed",
         package: Package::Core,
-        breaks: "a session's own SESSION.TIME_ZONE is never parsed, so its statements are bound with the database's displacement [ISO/IEC 9075:1992 §4.5.1]",
+        breaks: "a session's own SESSION.TIME_ZONE is never parsed, so its statements are bound with its original displacement, not the one set [ISO/IEC 9075-2:2023 §19.4 GR1b i]",
         file: "src/settings/zone.rs",
         original: "        if key == SESSION_TIME_ZONE {",
         replacement: "        if key != SESSION_TIME_ZONE {",
@@ -167,7 +182,7 @@ pub const STATEMENT_PATH: [Mutation; 14] = [
         file: "src/settings.rs",
         original: "        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n        self.0.retain(|(k, _)| *k != key);\n",
         replacement: "        self.0.retain(|(k, _)| *k != key);\n        self.zone_set(key);\n        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n",
-        integration: &[ZONE],
+        integration: &[REFUSED],
         unit: &[],
     },
 ];

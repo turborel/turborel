@@ -1,9 +1,9 @@
-//! \[DESIGN\] [ISO/IEC 9075:1992 §4.5.1, §6.8 GR3] The time zone
+//! \[DESIGN\] [ISO/IEC 9075-2:2023 §4.45.2, §19.4 GR1] The time zone
 //! displacement every statement is bound with, parsed as SESSION.TIME_ZONE
 //! is set, not as each statement begins (RULES.md D3861). A session's own
-//! value is parsed as it sets it. The database's is parsed by a session the
-//! first time it reads it of a snapshot of the definitions, and kept with
-//! that snapshot (`db/clock.rs`).
+//! value, its current default displacement, is parsed as it sets it. The
+//! database's is parsed once by a session, as its first statement begins,
+//! as the session's original displacement (`db/clock.rs`).
 
 use super::{Key, Own, SESSION_TIME_ZONE, Settings};
 use crate::value::Value;
