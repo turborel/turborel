@@ -97,7 +97,9 @@ impl Spanned {
             branch.known.truncate(known.saturating_add(1));
             match branch.link.send(Message::RollbackTo(id).encode()) {
                 Ok(()) => asked.push(*range),
-                Err(e) => drop(failed.get_or_insert(e)),
+                Err(e) => {
+                    failed.get_or_insert(e);
+                }
             }
         }
         for range in asked {
@@ -105,9 +107,11 @@ impl Spanned {
             match branch.answer(&self.types) {
                 Ok(answered) if matches!(answered.last, Message::Done(_)) => {}
                 Ok(answered) => {
-                    drop(failed.get_or_insert_with(|| lost(&format!("a branch answered ROLLBACK TO with {:?}", answered.last))))
+                    failed.get_or_insert_with(|| lost(&format!("a branch answered ROLLBACK TO with {:?}", answered.last)));
                 }
-                Err(e) => drop(failed.get_or_insert(e)),
+                Err(e) => {
+                    failed.get_or_insert(e);
+                }
             }
         }
         self.retell();

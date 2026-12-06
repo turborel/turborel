@@ -107,8 +107,12 @@ impl Spanned {
                         ranging.learn_next(range, (below, above));
                         todo.push(piece);
                     }
-                    Ok((other, _)) => drop(failed.get_or_insert_with(|| lost(&format!("a branch answered a scan with {other:?}")))),
-                    Err(e) => drop(failed.get_or_insert(e)),
+                    Ok((other, _)) => {
+                        failed.get_or_insert_with(|| lost(&format!("a branch answered a scan with {other:?}")));
+                    }
+                    Err(e) => {
+                        failed.get_or_insert(e);
+                    }
                 }
             }
             if let Some(e) = failed {

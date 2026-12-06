@@ -116,9 +116,13 @@ impl Spanned {
                         ranging.learn_next(range, (below, above));
                         todo.extend(keys);
                     }
-                    other => drop(failed.get_or_insert_with(|| lost(&format!("a branch answered a get with {other:?}")))),
+                    other => {
+                        failed.get_or_insert_with(|| lost(&format!("a branch answered a get with {other:?}")));
+                    }
                 },
-                Err(e) => drop(failed.get_or_insert(e)),
+                Err(e) => {
+                    failed.get_or_insert(e);
+                }
             }
         }
         failed.map_or(Ok(()), Err)
