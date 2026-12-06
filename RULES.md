@@ -1573,6 +1573,7 @@ as the core of its verification approach (§8).
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
+| D4032 | A word is judged an octet at a time for a character past ASCII a loop stops at only if it holds one of at most four leads of such characters, each found by a test for a byte equal to it |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -47497,6 +47498,45 @@ the bounds, and which words are marked for each octet in a word.
 Mutations pass every word, pass a word whose octets are past ASCII, take
 the bounds as one octet, pass over a stop found in a word, and read a
 lead as one of every code point its bits spell.
+
+#### D4032. A word is judged an octet at a time for a character past ASCII a loop stops at only if it holds one of at most four leads of such characters, each found by a test for a byte equal to it
+
+D4031 marked a word that may hold a character a loop stops at by a test
+of its octets of ASCII within bounds, and by any octet past ASCII where
+the loop's set leaves out a character past ASCII. The wildcard leaves
+out NEL, LINE SEPARATOR and PARAGRAPH SEPARATOR, so of a text past ASCII
+nearly every word was judged an octet at a time, though none of those
+three is in it.
+
+Such a character begins with one of a few octets, its lead, 0xC2 of NEL
+and 0xE2 of the two separators. So a set's leads are now kept each set
+in every octet of a word, where it has at most four (`FEW_LEADS` in
+`regex/compile/rest.rs`), and a word is marked past ASCII only if it
+holds one of them. A word holds an octet equal to a lead if the word
+exclusive-or the lead in every octet has a zero octet, and a word has
+one if and only if the word less 1 in every octet, and with the word's
+complement and the high bit of each octet, is not 0 (Mycroft's test, in
+Anderson, "Bit Twiddling Hacks", Stanford). A borrow runs past an octet
+only from one that is zero, so the test never misses one and marks no
+word that has none, though which octets it marks past the first may be
+wrong. It is asked only whether the word is to be judged, and the
+octets are then judged one at a time as before.
+
+Each lead's test is four operations on the word. A word judged an octet
+at a time costs a load, a test and a branch for each of its eight, about
+the tests of five or six leads. Four keeps the tests within that, and a
+set of more leads, as one leaving out every character past ASCII,
+marks a word of any octet past ASCII as before. What a search finds is
+unchanged.
+
+The unit test reads the mark of each octet at each place of a word, of
+the wildcard, of `[^/]`, of `[^é]`, of classes of four and five
+characters past ASCII with as many leads, and of one leaving out every
+character past ASCII, and of words of octets past ASCII with a lead and
+without. The scan's test of D4031 holds its stops to one a character at
+a time over texts of every newline and characters past ASCII. Mutations
+test no lead, take a set of five leads as few, and leave the complement
+out of the test for a zero octet.
 
 ## 2. Project layout
 

@@ -19,10 +19,11 @@
 //! bounds of the ASCII the set leaves out holds no character it stops
 //! at, and is passed whole. That is told of the word at once by the test
 //! of Anderson's "Bit Twiddling Hacks" for a byte between two values, and
-//! of the octets past ASCII by their high bits, of a set that may leave
-//! out a character past ASCII. The octets of any other word are judged
-//! one at a time, so a word marked wrongly costs a few tests and never a
-//! character missed.
+//! of the octets past ASCII by his test for a byte equal to each lead of
+//! a character past ASCII the set leaves out, of a set of a few such
+//! leads (RULES.md D4032), or else by their high bits. The octets of any
+//! other word are judged one at a time, so a word marked wrongly costs a
+//! few tests and never a character missed.
 
 use super::Inst;
 use crate::error::Result;
@@ -43,6 +44,11 @@ pub(in crate::regex) struct Stops {
     /// leaves out and the one past the greatest, the bounds a word's octets
     /// are tested within at once. Both are 0 if it leaves out none.
     bounds: (u8, u8),
+    /// \[DESIGN\] (RULES.md D4032) Each lead the set may leave out a
+    /// character of, set in every octet of a word, if it has at most
+    /// `FEW_LEADS`. None if it has more, and then any octet past ASCII
+    /// marks a word.
+    lead_words: Option<Vec<u64>>,
     /// The loop's set.
     set: CharSet,
 }
@@ -72,6 +78,13 @@ const FIRST_LEAD: u32 = 0xC2;
 /// begin one past the last code point.
 const LAST_LEAD: u32 = 0xF4;
 
+/// \[DESIGN\] (RULES.md D4032) The most leads a word is tested for one
+/// by one. Each test is four operations on the word, and a word judged an
+/// octet at a time costs a load, a test and a branch for each of its
+/// eight. Past four leads the tests cost about what judging the word
+/// does, so a word that holds any octet past ASCII is judged instead.
+const FEW_LEADS: usize = 4;
+
 impl Stops {
     /// The characters the loop of `set` stops at. A surrogate is no
     /// character a text holds, so none is one it stops at, and the octet
@@ -84,7 +97,12 @@ impl Stops {
         let leads = (FIRST_LEAD..=LAST_LEAD)
             .filter(|&lead| lead_range(lead).is_some_and(|(first, last)| held(first, last)))
             .fold(0_u128, |bits, lead| bits | 1_u128.checked_shl(lead.saturating_sub(0x80)).unwrap_or(0));
-        Stops { ascii, leads, bounds: bounds(ascii), set: set.clone() }
+        let each: Vec<u64> = (FIRST_LEAD..=LAST_LEAD)
+            .filter(|&lead| leads & 1_u128.checked_shl(lead.saturating_sub(0x80)).unwrap_or(0) != 0)
+            .map(|lead| ONES.wrapping_mul(u64::from(lead)))
+            .collect();
+        let lead_words = (each.len() <= FEW_LEADS).then_some(each);
+        Stops { ascii, leads, bounds: bounds(ascii), lead_words, set: set.clone() }
     }
 
     /// Whether a character of `text` from `from` to `to` is one the loop
@@ -112,19 +130,23 @@ impl Stops {
         Ok(self.first_of(text, start, tail)?.unwrap_or(to))
     }
 
-    /// \[DESIGN\] (RULES.md D4031) Whether an octet of `word` may begin
-    /// a character the loop stops at. One does if it is of ASCII within
-    /// `bounds`, by Anderson's test for a byte between two values, or past
-    /// ASCII where the set may leave out a character past it. The test
-    /// takes each octet's seven low bits apart, so no borrow crosses from
-    /// one octet to the next and an octet is marked only of itself.
+    /// \[DESIGN\] (RULES.md D4031, D4032) Whether an octet of `word` may
+    /// begin a character the loop stops at. One does if it is of ASCII
+    /// within `bounds`, by Anderson's test for a byte between two values,
+    /// or a lead the set may leave out a character of, by his test for a
+    /// byte equal to a value (`lead_words`). The first test takes each
+    /// octet's seven low bits apart, so no borrow crosses from one octet to
+    /// the next and an octet is marked only of itself.
     fn may_stop(&self, word: u64) -> bool {
         let (least, past) = self.bounds;
         let low = word & LOWS;
         let below = ONES.wrapping_mul(u64::from(ASCII_LAST.saturating_add(past))).wrapping_sub(low);
         let above = low.wrapping_add(ONES.wrapping_mul(u64::from(PAST_ASCII.saturating_sub(least))));
         let within = below & above & !word & HIGHS;
-        let beyond = if self.leads == 0 { 0 } else { word & HIGHS };
+        let beyond = match &self.lead_words {
+            Some(leads) => leads.iter().fold(0, |marked, &lead| marked | has_zero(word ^ lead)),
+            None => word & HIGHS,
+        };
         (within | beyond) != 0
     }
 
@@ -173,6 +195,16 @@ fn bounds(ascii: u128) -> (u8, u8) {
     let least = u8::try_from(ascii.trailing_zeros()).unwrap_or(0);
     let past = u8::try_from(u128::BITS.saturating_sub(ascii.leading_zeros())).unwrap_or(PAST_ASCII);
     (least, past)
+}
+
+/// \[DESIGN\] (RULES.md D4032) The high bit of each octet of `word` if
+/// one of them is zero, else 0, by Mycroft's test in Anderson's "Bit
+/// Twiddling Hacks". A borrow runs past an octet only from one that is
+/// zero, so the word has a zero octet if and only if the result is not 0,
+/// though which octets it marks past the first zero may be wrong. So it
+/// tells only whether a word is to be judged.
+fn has_zero(word: u64) -> u64 {
+    word.wrapping_sub(ONES) & !word & HIGHS
 }
 
 /// The code points a character whose first octet in UTF-8 is `lead` may

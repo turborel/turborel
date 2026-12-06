@@ -8,8 +8,9 @@
 //! (D3850), the call around the matcher (D1346), and the call's
 //! groups read in place and its strings' ASCII read once a vector
 //! (D1347), the patterns matched as steps (D1444), the rest of a loop
-//! that stops among them (D4030), and the scan of a word at a time for
-//! where such a loop stops (D4031).
+//! that stops among them (D4030), the scan of a word at a time for
+//! where such a loop stops (D4031), and its test of a word for the leads
+//! it stops at (D4032).
 
 use super::{Mutation, Package};
 
@@ -65,7 +66,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 53] = [
+pub const REGEX_VECTORS: [Mutation; 56] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -595,5 +596,35 @@ pub const REGEX_VECTORS: [Mutation; 53] = [
         replacement: "if cuts.len() >= MOST_CUTS {",
         integration: &[],
         unit: &["regex::compile::past::tests::classes_are_found_up_to_the_most_cuts"],
+    },
+    Mutation {
+        name: "regex-rest-leads-tested-none",
+        package: Package::Core,
+        breaks: "no lead a set leaves out a character of marks a word, so a word holding NEL's lead is passed whole (D4032)",
+        file: "src/regex/compile/rest.rs",
+        original: "            Some(leads) => leads.iter().fold(0, |marked, &lead| marked | has_zero(word ^ lead)),",
+        replacement: "            Some(_) => 0,",
+        integration: &[],
+        unit: &[WORD_MARKED],
+    },
+    Mutation {
+        name: "regex-rest-few-leads-five",
+        package: Package::Core,
+        breaks: "a set of five leads is tested lead by lead, past the cost of judging the word (D4032)",
+        file: "src/regex/compile/rest.rs",
+        original: "const FEW_LEADS: usize = 4;",
+        replacement: "const FEW_LEADS: usize = 5;",
+        integration: &[],
+        unit: &[WORD_MARKED],
+    },
+    Mutation {
+        name: "regex-rest-zero-test-without-complement",
+        package: Package::Core,
+        breaks: "the test for a zero octet marks an octet past ASCII that is no lead (D4032)",
+        file: "src/regex/compile/rest.rs",
+        original: "    word.wrapping_sub(ONES) & !word & HIGHS",
+        replacement: "    word.wrapping_sub(ONES) & HIGHS",
+        integration: &[],
+        unit: &[WORD_MARKED],
     },
 ];

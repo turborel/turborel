@@ -1,5 +1,5 @@
 //! Unit tests of where the loop that takes the rest of a text stops, its
-//! octets read a word at a time (RULES.md D3651, D4031).
+//! octets read a word at a time (RULES.md D3651, D4031, D4032).
 
 use super::*;
 use crate::regex::{Ascii, Regex, Utf8};
@@ -111,25 +111,44 @@ fn a_scan_a_word_at_a_time_stops_where_one_a_character_at_a_time_does() {
     assert!(stopped >= 10_000 && passed >= 5_000, "stopped {stopped}, passed {passed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D4031 the bounds of the ASCII a set leaves
-/// out are its least such character and the one past its greatest, both 0
-/// of a set that leaves out none, and a word is marked as one that may
-/// hold a character the loop stops at exactly where an octet of it is
-/// within them or, of a set that may leave out one past ASCII, is past
-/// ASCII. So of the wildcard a word is marked of its newlines and its
-/// octets past ASCII, of `[^/]` of its `/` alone, and of `[^é]` of its
-/// octets past ASCII alone.
+/// Verifies: [DESIGN] RULES.md D4031, D4032 the bounds of the ASCII a set
+/// leaves out are its least such character and the one past its greatest,
+/// both 0 of a set that leaves out none, and a word is marked as one that
+/// may hold a character the loop stops at exactly where an octet of it is
+/// within them, or is a lead the set may leave out a character of where it
+/// has at most four, or is past ASCII where it has more. So of the
+/// wildcard a word is marked of its newlines and of 0xC2 and 0xE2, which
+/// begin NEL and the two separators, of `[^/]` of its `/` alone, of `[^é]`
+/// of 0xC3 alone, of a class of four characters past ASCII of their four
+/// leads, and of one of five or one that leaves out every character past
+/// ASCII of any octet past it. That holds with the octet at each place of the word, and
+/// a lead after octets past ASCII marks it while octets past ASCII that
+/// are no such lead do not.
 #[test]
 fn a_word_is_marked_where_an_octet_may_begin_a_character_the_loop_stops_at() {
     assert_eq!(bounds(0), (0, 0));
     assert_eq!(bounds(1_u128 << 47_u32), (47, 48));
     assert_eq!(bounds((1_u128 << 10_u32) | (1_u128 << 13_u32)), (10, 14));
     assert_eq!(bounds(1_u128 | (1_u128 << 127_u32)), (0, 128));
-    let (newlines, slash, ascii) = (stops_of(".*$", false), stops_of("[^/]*$", false), stops_of("[^é]*$", false));
+    let (newlines, slash, e_acute) = (stops_of(".*$", false), stops_of("[^/]*$", false), stops_of("[^é]*$", false));
+    let (ascii, few) = (stops_of("[ -\u{7f}]*$", false), stops_of("[^\u{e9}\u{2028}\u{10000}\u{800}]*$", false));
+    let five = stops_of("[^\u{e9}\u{2028}\u{10000}\u{800}\u{400}]*$", false);
     for octet in 0..=u8::MAX {
-        let word = u64::from_le_bytes([b'a', b'b', b'c', octet, b'd', b'e', b'f', b'g']);
-        assert_eq!(newlines.may_stop(word), (0x0A..=0x0D).contains(&octet) || octet >= 0x80, "{octet:#x} of the wildcard");
-        assert_eq!(slash.may_stop(word), octet == b'/', "{octet:#x} of [^/]");
-        assert_eq!(ascii.may_stop(word), octet >= 0x80, "{octet:#x} of ASCII");
+        for at in 0..8_usize {
+            let mut octets = *b"abcdefgh";
+            *octets.get_mut(at).unwrap() = octet;
+            let word = u64::from_le_bytes(octets);
+            let wildcard = (0x0A..=0x0D).contains(&octet) || octet == 0xC2 || octet == 0xE2;
+            assert_eq!(newlines.may_stop(word), wildcard, "{octet:#x} at {at} of the wildcard");
+            assert_eq!(slash.may_stop(word), octet == b'/', "{octet:#x} at {at} of [^/]");
+            assert_eq!(e_acute.may_stop(word), octet == 0xC3, "{octet:#x} at {at} of [^é]");
+            assert_eq!(ascii.may_stop(word), octet < b' ' || octet >= 0x80, "{octet:#x} at {at} of ASCII past the controls");
+            assert_eq!(few.may_stop(word), [0xC3, 0xE2, 0xF0, 0xE0].contains(&octet), "{octet:#x} at {at} of four leads");
+            assert_eq!(five.may_stop(word), octet >= 0x80, "{octet:#x} at {at} of five leads");
+        }
     }
+    let mut each = [0x80_u8; 8];
+    each[7] = 0xC2;
+    assert!(newlines.may_stop(u64::from_le_bytes(each)), "a lead after octets past ASCII");
+    assert!(!newlines.may_stop(u64::from_le_bytes([0xC3, 0xA9, 0xD0, 0xBF, 0xE3, 0x81, 0x82, 0xC1])), "no lead of a newline");
 }
