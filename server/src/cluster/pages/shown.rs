@@ -4,7 +4,9 @@
 //! keeps, and itself. Its ranges are those it keeps, each with the newest
 //! checkpoint its store keeps and the position it replayed the log
 //! through, SEEDING while it is seeded from a backup (RULES.md D3607),
-//! and serving once opened.
+//! and serving once opened. It shows no log primary or view, as it reads
+//! the log from whichever log node answers, and the primary it last met
+//! may be long gone (RULES.md D3745).
 
 use std::sync::atomic::Ordering;
 
@@ -42,13 +44,12 @@ impl Cluster for Ranges {
     fn ranges(&self) -> Vec<RangeRow> {
         let row = |range: &std::sync::Arc<super::Range>| {
             let open = range.open.get();
-            let (log_primary, view) = range.client.answered();
             RangeRow {
                 range: range.number,
                 writer: None,
                 claim: None,
-                log_primary,
-                view,
+                log_primary: None,
+                view: None,
                 page_node: Some(self.config.listen.clone()),
                 checkpoint: open.and_then(|o| past_zero(o.checkpoint.load(Ordering::Acquire))),
                 log_position: open.map(|o| o.replayed.load(Ordering::Acquire)),

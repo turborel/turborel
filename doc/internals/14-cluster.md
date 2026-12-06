@@ -261,7 +261,9 @@ and asks every log node to drop the group (service request DROP, D3603),
 each member stopped and its journal removed. A drop not answered by
 every log node is asked again, and every step of it is harmless twice.
 The node's watch reconciles the map with CLUSTER.RANGES and
-CLUSTER.DROP_RANGES when either changes. A compute node and a follower
+CLUSTER.DROP_RANGES when either changes, and the same holds across a
+start, so a range a start leaves out is let go and only a drop
+named removes one (D3744). A compute node and a follower
 ask every log node, every few seconds and whenever their log fails,
 whether one holds their range, and stop once each answers that none
 does (D3605).
@@ -300,12 +302,50 @@ core refuses every change on it. It replays through the group's commit
 before it serves and then each tick, by the same read a compute node
 catches up with. A page node reports each range it keeps as OPENING,
 SEEDING or KEPT, and CLUSTER_RANGES shows SEEDING beside the states
-D3552 gives it (D3607).
+D3552 gives it (D3607). It shows no log primary or view there, as it
+reads the log from any log node (D3745).
+
+## 14.10 Followers beside the writer
+
+A follower stands beside the writer in two ways, both carried by the
+group's primary on the log nodes, which is where every node of a range
+already meets (`cluster/logs/followed.rs`). Neither is written to the
+group's log. Each tick a follower that takes parts or stands by sends
+FOLLOW, naming a number of its own and the address of its hub, and the
+writer sends FOLLOWERS, naming its nonce (D3740, D3741). The primary
+keeps each follower for a lease of the view timeout and answers the
+writer with the addresses heard within it. It notes when it last heard
+the writer of the claim in force, and answers a follower's FOLLOW with
+HEARD, the milliseconds since (D3742). A claim it has not heard its
+writer under counts as heard when it first sees it, so a new primary
+never makes a writer look silent.
+
+The writer registers a spreader over the followers so learned
+(`replication/ranged.rs`), and the core spreads a query's parts as it
+does over a replica group's members (chapter 12). A part's link is a
+connection to the follower's hub, the same hub type log and page nodes
+use (`replication/net/hub.rs`), which routes the parts' hello to the
+follower's database. A follower replays the same log at the same
+positions as the writer, so a part's snapshot and position mean on it
+what they mean on the writer, and the core's wait for the position
+decides whether it serves or declines.
+
+A standby is a follower that takes the range once HEARD reaches twice
+the view timeout (D3743). Its database is following, its log a
+`ServiceLog` that has never claimed, and its store the one it pinned, so
+taking the range is a compute node's start with the opening left out.
+It claims through that log, replays from what it replayed through the
+claim and is promoted (`Writer::take_over` in `cluster/compute.rs`).
+From then on the follower's watch runs the writer's watch, so a failed
+log, a fence or a drop is handled as on any compute node. The claim is
+what makes the change safe. The writer before is fenced at the log
+nodes, so nothing it commits after the claim is taken, and the standby
+replays everything committed before it.
 
 ## See also
 
-- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642
-  and D3670 in RULES.md.
+- Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
+  D3670 and D3740 to D3745 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

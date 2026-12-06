@@ -18,6 +18,9 @@
 //! | CREATE, CREATEAT, DROP, FLOOR | pages |
 //! | CLAIM, APPEND, SYNC | compute |
 //! | PIN, UNPIN, GET, LIST, SIZE | compute, follower |
+//! | FOLLOW | follower |
+//! | FOLLOWERS | compute |
+//! | a part's link of a writer's query | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
 //! any, and one naming no range serves every range, as each did before.
@@ -31,6 +34,12 @@
 //! A request kind added later takes its row here and its arm in `asked`.
 //! CREATEAT and DROP, which make a range at a position and drop one, are
 //! asked by the pages role alone, as CREATE is (RULES.md D3601, D3603).
+//! A follower tells the log nodes it takes parts with FOLLOW, and the
+//! writer asks them which followers do with FOLLOWERS and sends each a
+//! part's link (RULES.md D3740, D3741, D3742). A follower with
+//! CLUSTER.STANDBY ON claims its range and writes it once its writer falls
+//! silent (RULES.md D3743), so it asks as a compute node too, and its own
+//! certificate must name both roles as it starts.
 
 use std::collections::BTreeSet;
 
@@ -146,11 +155,17 @@ pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
         Request::Get { .. } => ("GET", &[Compute, Follower]),
         Request::List { .. } => ("LIST", &[Compute, Follower]),
         Request::Size { .. } => ("SIZE", &[Compute, Follower]),
+        Request::Follow { .. } => ("FOLLOW", &[Follower]),
+        Request::Followers { .. } => ("FOLLOWERS", &[Compute]),
     }
 }
 
 /// \[EXTENSION\] The roles that open a member's link of a log group.
 pub const MEMBER_ASKERS: (&str, &[CertifiedRole]) = ("a member's link", &[CertifiedRole::Log]);
+
+/// \[EXTENSION\] The roles that open a part's link to a follower, its
+/// range's writer's.
+pub const PART_ASKERS: (&str, &[CertifiedRole]) = ("a part's link", &[CertifiedRole::Compute]);
 
 /// \[EXTENSION\] What a link secured by TLS is taken for: the ranges its
 /// two ends' certificates bind, the roles the asker's names, and whether
@@ -178,6 +193,11 @@ impl Admission {
     /// \[EXTENSION\] Why a member's link of `group` is refused, if it is.
     pub fn member(&self, group: u64) -> Option<String> {
         self.refused(MEMBER_ASKERS, group)
+    }
+
+    /// \[EXTENSION\] Why a part's link of `group` is refused, if it is.
+    pub fn part(&self, group: u64) -> Option<String> {
+        self.refused(PART_ASKERS, group)
     }
 
     /// Why a request of `group` that `askers` ask, called `what`, is

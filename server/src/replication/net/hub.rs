@@ -11,6 +11,12 @@
 //! its position to commit. A link's requests are answered in order, and a
 //! client wanting more at once opens more links.
 //!
+//! A follower's hub takes a part's links too, each beginning with the
+//! parts' hello, `TBPART`, and an offer naming its range, answered with the
+//! follower's own, and then carrying a part of a query of the range's
+//! writer, as a member of a replica group serves one (`replication/parts.rs`,
+//! RULES.md D3741).
+//!
 //! A link secured by TLS is taken only for the ranges the certificates at
 //! both its ends bind (`cluster/bound.rs`, RULES.md D3590), and only for
 //! what the role the asker's names asks (`cluster/roles.rs`, RULES.md
@@ -30,8 +36,10 @@ use turborel::db::Database;
 use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
+use turborel_replication::{Capabilities, ReplicaId};
 
 use super::super::member_tls::Security;
+use super::super::parts::{self, Serving, Timing};
 use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
@@ -52,6 +60,12 @@ pub trait Serve: Send + Sync {
     /// which a group being opened holds, so the hub asks it on a blocking
     /// thread.
     fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
+    /// \[EXTENSION\] The database that serves a part of a query of
+    /// `group`, if the node takes parts of it, as a follower does
+    /// (RULES.md D3741).
+    fn parted(&self, _group: u64) -> Option<Database> {
+        None
+    }
 }
 
 /// \[EXTENSION\] A node's listener for its groups' links and its clients'.
@@ -77,6 +91,9 @@ pub struct Hub {
     /// counted in the budget of the database the hub serves through
     /// (`SERVICE_RESERVATION`, RULES.md D3304).
     pieces: Counter,
+    /// \[EXTENSION\] The parts it serves and how their links are kept
+    /// alive, if it takes them (`with_parts`).
+    parts: Option<(Arc<Serving>, Timing)>,
 }
 
 /// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
@@ -99,7 +116,15 @@ impl Hub {
         }
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
-        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, pieces })
+        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, pieces, parts: None })
+    }
+
+    /// \[EXTENSION\] It, taking a part's links too, each served by the
+    /// database `Serve::parted` gives (RULES.md D3741).
+    #[must_use]
+    pub fn with_parts(mut self) -> Hub {
+        self.parts = Some((Arc::new(Serving::default()), Timing::of(self.tick)));
+        self
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -112,6 +137,9 @@ impl Hub {
     /// none of them.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
         self.pieces.count_in(&db.memory_budget()?, SERVICE_RESERVATION)?;
+        if let Some((serving, _)) = &self.parts {
+            serving.count_in(&db.memory_budget()?)?;
+        }
         let (host, port) = host_and_port(&self.listen)?;
         let mut failed = refused(&format!("{} names no address", self.listen));
         let mut listening = false;
@@ -137,6 +165,9 @@ impl Hub {
             task.abort();
         }
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        if let Some((serving, timing)) = &self.parts {
+            serving.stop(timing.lost());
+        }
     }
 
     /// Takes connections until stopped, each read on a task of its own.
@@ -206,6 +237,9 @@ impl Hub {
         if name == SERVICE_HELLO.as_slice() {
             return self.answer_all(stream, admission).await;
         }
+        if name == parts::HELLO.as_slice() {
+            return self.part(stream, from, admission).await;
+        }
         if name != HELLO.as_slice() {
             return Err("not a hello of a member or a client of the cluster".to_owned());
         }
@@ -228,6 +262,29 @@ impl Hub {
         self.unheld.lock().unwrap_or_else(PoisonError::into_inner).remove(&group);
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
         transport.hosted_frames(stream, from, offered).await
+    }
+
+    /// Serves the part `stream` carries for the writer `from`, its hello
+    /// read, if the hub takes parts of the range its offer names and
+    /// `admission` allows it, a writer's of a range bound (RULES.md D3741,
+    /// D3590, D3761).
+    async fn part<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        from: ReplicaId,
+        admission: &Admission,
+    ) -> std::result::Result<(), String> {
+        let Some((serving, timing)) = &self.parts else { return Err("this node takes no part's link".to_owned()) };
+        let (theirs, first) = hello::offered(&mut stream).await?;
+        let group = theirs.map_or(hello::ONE_GROUP, |offer| offer.group);
+        if let Some(why) = admission.part(group) {
+            return Err(format!("a part's link of range {group}: {why}"));
+        }
+        let Some(db) = self.serve.parted(group) else { return Err(format!("this node takes no part of range {group}")) };
+        let ours = hello::Offer { offers: Capabilities::built(), group, threads: db.part_threads().ok() };
+        let spoken = hello::answer(&mut stream, ours, (from, theirs)).await?;
+        parts::serve(stream, db, (*timing, serving), (spoken, first)).await;
+        Ok(())
     }
 
     /// Answers each request `stream` carries, in order, until it ends,

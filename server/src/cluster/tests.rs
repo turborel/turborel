@@ -26,10 +26,12 @@ mod follow;
 mod lost;
 mod nodes;
 mod ranges;
+mod restarted;
 mod roled;
 mod seeded;
 mod shown;
 mod simulated;
+mod standby;
 mod storage;
 mod views;
 

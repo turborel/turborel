@@ -17,7 +17,7 @@ use super::super::pages::{PageNode, PagesConfig, RangeSeed};
 use super::super::stores::RangeStores;
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
-use crate::settings::cluster::RANGES;
+use crate::settings::cluster::{DROP_RANGES, RANGES};
 
 /// The log nodes, by number.
 pub(super) type LogNodes = std::collections::BTreeMap<turborel_replication::ReplicaId, String>;
@@ -62,8 +62,20 @@ pub(super) fn page_node_of(
     (listen, log_nodes): (&str, &LogNodes),
     (ranges, seed): (&[u64], Option<RangeSeed>),
 ) -> (PageNode, Database) {
+    page_node_dropping(scratch, runtime, (listen, log_nodes), (ranges, seed), "")
+}
+
+/// A page node as `page_node_of` makes it, its CLUSTER.DROP_RANGES
+/// `dropped` as it starts.
+pub(super) fn page_node_dropping(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Handle,
+    (listen, log_nodes): (&str, &LogNodes),
+    (ranges, seed): (&[u64], Option<RangeSeed>),
+    dropped: &str,
+) -> (PageNode, Database) {
     let named: Vec<String> = ranges.iter().map(u64::to_string).collect();
-    let page_db = configured(&[(REPLICATION_TLS, "OFF"), (RANGES, &named.join(","))]);
+    let page_db = configured(&[(REPLICATION_TLS, "OFF"), (RANGES, &named.join(",")), (DROP_RANGES, dropped)]);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
     let store = Arc::new(RangeStores::new(Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap()), "store"));

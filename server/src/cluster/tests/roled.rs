@@ -30,7 +30,7 @@ use super::super::stores::RangeStores;
 use super::certified::log_node;
 use super::{configured, eventually, listening_at, node_ports};
 use crate::replication::{Asking, client_tls};
-use crate::settings::cluster::{CERTIFICATES, CLOSED, OPEN, ROLE};
+use crate::settings::cluster::{CERTIFICATES, CLOSED, OPEN, ROLE, STANDBY};
 use crate::settings::{REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY};
 
 /// The tick of the nodes.
@@ -270,4 +270,28 @@ fn a_follower_starts_only_on_a_certificate_of_its_role() {
     follower(&["turborel:role:follower", "turborel:range:1"]).unwrap();
     let unbound = follower(&["turborel:role:follower"]).unwrap_err();
     assert!(unbound.msg.contains("of role follower, binds no range"), "{unbound}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3743, D3761. A follower with
+/// CLUSTER.STANDBY ON writes its range once it takes it, so the cluster's
+/// start checks its own certificate as a compute node's too: CLOSED, one
+/// of role follower alone does not serve it, SQLSTATE 28T02, naming the
+/// role compute, and one naming both roles and range 1 passes the checks,
+/// the start then refused for the settings alone, SQLCODE -910.
+#[test]
+fn a_standby_starts_only_on_a_certificate_of_both_roles() {
+    let runtime = crate::runtime::runtime(Some(1)).unwrap();
+    let authority = pki("roled-standby");
+    let start = |uris: &[&str]| {
+        let db = presenting(&authority, "standing", uris, CLOSED);
+        db.set_setting(ROLE, &turborel::value::Value::Char("FOLLOWER".into())).unwrap();
+        db.set_setting(STANDBY, &turborel::value::Value::Char("ON".into())).unwrap();
+        crate::cluster::start(&db, std::path::Path::new(""), runtime.handle()).err().unwrap()
+    };
+    let following = start(&["turborel:role:follower", "turborel:range:1"]);
+    assert_eq!((following.code, following.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND), "{following}");
+    assert!(following.msg.contains("other roles than compute"), "{following}");
+    let both = start(&["turborel:role:follower", "turborel:role:compute", "turborel:range:1"]);
+    assert_eq!(both.code, Code::Api, "{both}");
+    assert!(both.msg.contains("CLUSTER.LOG_NODES"), "{both}");
 }

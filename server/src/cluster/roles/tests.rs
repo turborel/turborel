@@ -48,6 +48,8 @@ fn every_request() -> Vec<Request> {
         Request::Size { group: 1, name: "n".into() },
         Request::CreateAt { group: 1, base: Lsn(5) },
         Request::Drop { group: 1 },
+        Request::Follow { group: 1, holder: 7, address: "f1:7432".into() },
+        Request::Followers { group: 1, nonce: 7 },
     ]
 }
 
@@ -78,11 +80,13 @@ fn a_certificate_serves_as_the_roles_it_names() {
 /// floors, and the reads of a range's state, log and objects are a
 /// compute node's, a follower's and, of the log, a page node's. A
 /// member's link is a log node's alone. Verifies: [EXTENSION] RULES.md
-/// D3601, D3603. CREATEAT and DROP are a page node's alone.
+/// D3601, D3603. CREATEAT and DROP are a page node's alone. Verifies:
+/// [EXTENSION] RULES.md D3740, D3741, D3742. FOLLOW is a follower's
+/// alone, and FOLLOWERS and a part's link a compute node's, the writer's.
 #[test]
 fn each_request_is_asked_by_the_roles_of_its_table() {
     use CertifiedRole::{Compute, Follower, Log, Pages};
-    let expected: [(&str, &[CertifiedRole]); 14] = [
+    let expected: [(&str, &[CertifiedRole]); 16] = [
         ("STATUS", &[Compute, Follower, Pages]),
         ("CREATE", &[Pages]),
         ("CLAIM", &[Compute]),
@@ -97,6 +101,8 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
         ("SIZE", &[Compute, Follower]),
         ("CREATEAT", &[Pages]),
         ("DROP", &[Pages]),
+        ("FOLLOW", &[Follower]),
+        ("FOLLOWERS", &[Compute]),
     ];
     assert_eq!(every_request().len(), expected.len(), "one request of each kind");
     for (request, (name, askers)) in every_request().iter().zip(expected) {
@@ -110,6 +116,13 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
     assert!(admitting(named(&[Log]), Binding::Every, true).member(1).is_none());
     let compute = admitting(named(&[Compute]), one(), true).member(1).unwrap();
     assert!(compute.contains("role log alone"), "{compute}");
+    assert_eq!(PART_ASKERS.1, &[Compute]);
+    for role in CertifiedRole::ALL {
+        let refused = admitting(named(&[role]), one(), true).part(1);
+        assert_eq!(refused.is_none(), role == Compute, "a part's link of {role:?}: {refused:?}");
+    }
+    let other = admitting(named(&[Compute]), one(), true).part(2).unwrap();
+    assert!(other.contains("other ranges than range 2"), "{other}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3760, D3761. What a link takes, by the

@@ -18,7 +18,9 @@
 //!   no data moved.
 //! - A follower serves one range's reads (`cluster/follower.rs`). It opens
 //!   the range as a compute node does, claims nothing, and follows the
-//!   log as it commits, refusing every change.
+//!   log as it commits, refusing every change. The writer's queries spread
+//!   their parts over the followers, and a standby takes the range once
+//!   the writer falls silent (RULES.md D3740 to D3743).
 //!
 //! A page node's ranges are taken on, let go and dropped while it runs
 //! (`cluster/pages/live.rs`), and a range made new may be seeded from a
@@ -70,7 +72,7 @@ use turborel_replication::ReplicaId;
 use crate::replication::members_of;
 use crate::settings::cluster::{
     ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGE_STORES,
-    RANGES, ROLE, STORE,
+    RANGES, ROLE, STANDBY, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
@@ -287,11 +289,17 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
         }
         Role::Compute => {
             roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
-            Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?)))
+            let node = compute::ComputeNode::start(db, &compute_config(db)?)?;
+            node.spread(runtime)?;
+            Ok(Some(Node::Compute(node)))
         }
         Role::Follower => {
+            let follow = follow_config(db);
             roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;
-            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?)))
+            if follow.standby {
+                roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
+            }
+            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?, (&follow, Some(runtime)))?)))
         }
     }
 }
@@ -315,6 +323,14 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         cache_bytes: CACHE_BYTES,
         seed: seed_of(db)?,
     })
+}
+
+/// \[EXTENSION\] What `db`'s settings have a follower do beside following
+/// (RULES.md D3740, D3743): take a part's links at CLUSTER.LISTEN, if it
+/// names an address, and stand by if CLUSTER.STANDBY is ON.
+pub fn follow_config(db: &Database) -> follower::FollowConfig {
+    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty());
+    follower::FollowConfig { listen, standby: settings::text(db, STANDBY) == turborel::settings::ON }
 }
 
 /// \[EXTENSION\] How `db`'s settings make a compute node, or a follower.
