@@ -123,7 +123,7 @@ fn a_root_reads_back_its_count_stamps_and_leaves() {
 fn a_publish_writes_its_last_leaves_and_root_alone() {
     let (table, files) = table();
     let mut written = Vec::new();
-    for n in 0..48 {
+    for n in 0_usize..48 {
         let before: Vec<u64> = lock_builtin(&table.frozen.paged).pages().iter().map(|p| p.0).collect();
         grown(&table, n.checked_mul(GROUP).unwrap(), 1);
         let after = lock_builtin(&table.frozen.paged).pages();
