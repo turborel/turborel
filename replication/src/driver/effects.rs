@@ -154,6 +154,12 @@ impl Driver {
         // it (RULES.md D3307).
         let records: Vec<(Lsn, crate::Record)> = {
             let core = self.core()?;
+            // [EXTENSION] RULES.md D3622. A database made anew holds less
+            // than the window; the state its replica fetches comes first,
+            // and the records after it are given then.
+            if core.holds < core.first && (core.fetching.is_some() || core.installs.awaited()) {
+                return Ok(());
+            }
             if core.holds < core.first {
                 return Err(misuse(&format!(
                     "the database holds the log through {}, before the window begins after {}: the records between cannot be given it",

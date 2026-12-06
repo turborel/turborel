@@ -98,6 +98,17 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+    /// \[EXTENSION\] A state transfer of member `member`'s, or asked by it,
+    /// was refused, as `why` tells (RULES.md D3624). Its export's records
+    /// ended before its log begins, so it left the request unanswered, or
+    /// the export fetched was not whole, so it was let go and is fetched
+    /// again.
+    StateRefused {
+        /// The member asked, or asking.
+        member: u32,
+        /// Why, `behind` or `not whole` first.
+        why: String,
+    },
     /// \[DESIGN\] The state transfer the replica fetches from `from`, an
     /// export of `bytes`, was refused room by its STORAGE.MAX_BYTES, and
     /// waits. A limit of `needs` would admit it, its files as they stood,
@@ -159,6 +170,7 @@ impl ReplicaChange {
             | ReplicaChange::OwnerRecovered
             | ReplicaChange::TakenOut { .. } => Level::Info,
             ReplicaChange::FrameRefused { .. }
+            | ReplicaChange::StateRefused { .. }
             | ReplicaChange::Recovering
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused
