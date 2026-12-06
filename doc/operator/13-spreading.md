@@ -24,8 +24,9 @@ then, so a small member spreading to large ones uses all their threads.
 A member of an older build states none and is asked for as many as the
 part has on its own member. A change of EXECUTOR.WORKERS on a member is
 stated on its next link. A member gives no more than its own
-EXECUTOR.WORKERS ([Appendix C](../appendix/c-settings.md)). The examples here ask each member
-for two threads, so the plans they show are the same on any machine.
+EXECUTOR.WORKERS ([Appendix C](../appendix/c-settings.md)). The examples
+here ask each member for two threads, so the plans they show are the
+same on any machine.
 
 A query on the primary and one on a backup spread alike. A change, and
 the rows it reads to change, stays on the primary.
