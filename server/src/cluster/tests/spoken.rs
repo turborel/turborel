@@ -20,7 +20,7 @@ use super::{addresses, configured, eventually, listening_at, log_node, node_port
 use crate::settings::REPLICATION_TLS;
 
 /// The definition of the ranges client's table.
-const KV: &str = "CREATE SCHEMA RANGES CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
+const KV: &str = "CREATE SCHEMA RANGES AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
 /// The keys range 2 holds from; range 1 holds those below.
 const SECOND: &str = "h";
 /// The keys range 3 holds from, up to the end of KV's keys.
@@ -46,16 +46,11 @@ fn linked(range: u64, (log_nodes, page, link): (&LogNodes, &str, &str), runtime:
 /// drew, and each range told its bounds: ranges 1 to 3 KV's keys, cut at
 /// `SECOND` and `THIRD`, and range 4 every key past them.
 fn spanned(dbs: &[Database]) {
-    let made = |db: &Database| {
-        let s = db.session("X");
-        s.run(KV).unwrap();
-        s.commit().unwrap();
-    };
-    made(&dbs[3]);
+    dbs[3].schema(KV).unwrap();
     let tag = dbs[3].span_tag(&kv()).unwrap().unwrap();
     for db in &dbs[..3] {
         db.session("X").set_span_tags(vec![(kv(), tag)]).unwrap();
-        made(db);
+        db.schema(KV).unwrap();
     }
     let key = |k: &str| dbs[3].span_key(&kv(), &[Value::Char(k.into())]).unwrap();
     let (second, third, past) = (key(SECOND), key(THIRD), tag.checked_add(1).unwrap().to_be_bytes().to_vec());

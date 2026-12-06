@@ -28,7 +28,7 @@ use turborel_test_support::server::{Running, start};
 use turborel_test_support::spans::LocalRanges;
 
 /// The definition of KV, as the ranges client makes it.
-const KV: &str = "CREATE SCHEMA RANGES CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
+const KV: &str = "CREATE SCHEMA RANGES AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
 /// The keys range 2 holds from; range 1 holds those below.
 const SECOND: &str = "l3";
 /// The keys range 3 holds from, up to the end of KV's keys.
@@ -64,10 +64,8 @@ fn spanned() -> Spanned {
     Ranges::new(open(&spanned), SCHEMA_DEFAULT).prepare().unwrap();
     let tag = spanned.dbs[3].span_tag(&kv()).unwrap().unwrap();
     for db in &spanned.dbs[..3] {
-        let s = db.session("X");
-        s.set_span_tags(vec![(kv(), tag)]).unwrap();
-        s.run(KV).unwrap();
-        s.commit().unwrap();
+        db.session("X").set_span_tags(vec![(kv(), tag)]).unwrap();
+        db.schema(KV).unwrap();
     }
     let key = |k: &str| spanned.dbs[3].span_key(&kv(), &[Value::Char(k.into())]).unwrap();
     let (second, third, past) = (key(SECOND), key(THIRD), tag.checked_add(1).unwrap().to_be_bytes().to_vec());
