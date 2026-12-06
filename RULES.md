@@ -1596,7 +1596,13 @@ as the core of its verification approach (§8).
 | D4167 | WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows |
 | D4168 | A user is made again without a password, to be given one by an administrator |
 | D4169 | The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it |
+| D4170 | Each schema and base table is written as one CREATE statement of what its descriptor holds, run by its owner |
+| D4171 | A constraint is named as the catalog names it, and one that reads other tables is added after the rows |
+| D4174 | A kept text is made again under the default schema its names resolved in |
+| D4175 | A routine whose specific name was made is given that name by SPECIFIC |
+| D4178 | A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier |
 | D4179 | A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood |
+| D4180 | A script defines spatial reference systems before the tables, grants each privilege as its grantor, and sets each remark as the identifier that may |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48279,6 +48285,50 @@ It runs in a transaction of its own, REPEATABLE READ and READ ONLY
 refused in a transaction already open, which would not be. There is no
 program option, as `turborel -c '\dump FILE'` runs it from a shell.
 
+#### D4170. Each schema and base table is written as one CREATE statement of what its descriptor holds, run by its owner
+
+A schema is made by CREATE SCHEMA. It names its owner by AUTHORIZATION unless that is the database's owner, and it is run by that owner, as a session creates only its own schemas [ISO/IEC 9075-2:2023 §11.1]. DEFINITION_SCHEMA and MODULE are made by the database, and are not written.
+
+A base table is written from its descriptor, as the checkpoint keeps no statement text. It is made by one CREATE TABLE [§11.3], run by its schema's owner. Each column is written by its domain if it is of one, else by its data type, then its collation where it is not its domain's. Then comes its identity with every option of its generator [§11.4], or its generation expression as kept, ASYNC if so, or its system time, or its default. Then come its NOT NULL constraints. The periods follow the columns, and then the UNIQUE, PRIMARY KEY and CHECK constraints of its own rows.
+
+A typed table is written OF its type and UNDER its supertable. The table of no supertable has its REF IS [§11.3 SR11b], and each originally-defined column has its WITH OPTIONS where it has a default or a NOT NULL [SR11g]. Then come WITH SYSTEM VERSIONING, ON COMMIT of a temporary table, PARTITION BY its strategy and key parts, USING its engine and WITH its options. A temporary table names no engine. A node or edge table is written AS NODE or AS EDGE, of its own columns and its CONNECTION constraints, and after the node tables those name, its pseudo-columns left to AS NODE and AS EDGE.
+
+A partition is written PARTITION OF its parent with its bound. Partitions come after their parents in the order of their ids, so a tree is remade as it was attached. The rows of each table whose rows are kept are loaded, an edge table's after the node tables'. A partitioned table holds none, and a temporary table's rows are a session's. After the rows, each identity column whose generator has gone past its start is restarted at the value it would give next [§11.20], so the copy goes on where the database stood, and so is each generator D4179 restarts.
+
+A table another statement makes is left to that statement. These are a history or an assertion's totals, in DEFINITION_SCHEMA, a declared temporary table, a GQL graph's tables, and a hybrid index's table of chunks.
+
+The texts a CREATE TABLE holds are resolved in the schema they were defined in, set before it (D4174).
+
+#### D4171. A constraint is named as the catalog names it, and one that reads other tables is added after the rows
+
+Every constraint is written with its name, the one the catalog gave it, written or generated, and its deferral mode [ISO/IEC 9075-2:2023 §10.8]. So the copy's Information Schema names each constraint as the database did, and no generated name depends on the order the copy makes them in.
+
+A constraint another definition makes is not written. These are a copy of a domain's constraint [ISO/IEC 9075:1992 §11.21 GR5], a period's constraint [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B], the UNIQUE and NOT NULL of a typed table's self-referencing column [§11.3 SR11c vii], and the NOT NULL of a node's or edge's pseudo-column.
+
+A CHECK of the table's own rows goes in the CREATE TABLE. One whose names are of another schema than the table's other texts is added by an ALTER TABLE run in that schema. A CHECK whose subqueries read other tables is added after the rows, as every foreign key is (D4166). A row is then never checked against a table whose rows are not yet loaded, and tables whose CHECKs read each other make no cycle. A constraint added after the rows checks them as it is added [§11.10], so nothing is trusted that was not checked.
+
+#### D4174. A kept text is made again under the default schema its names resolved in
+
+A view's query, a routine's definition, a module, a trigger's definition and an assertion's condition are kept as written. A name written in them without a schema resolves in the schema their descriptor records [ISO/IEC 9075:1992 §5.4 SR8]. Before such a text the script writes SET SCHEMA of that schema, only where it changes. SET SCHEMA begins no transaction, and SET SESSION AUTHORIZATION leaves the default schema as it was, so each text resolves its names in the copy as it did when it was defined. Rewriting the texts with every name qualified would need a second reading of every statement form, and would show the copy other texts than the database's.
+
+A module's own name written without a schema is of its schema, so a module is made under that schema. Triggers and assertions come after the rows (D4163), so a trigger fires on no loaded row and an assertion is checked once, against the whole data.
+
+A registered XML Schema's document and an XQuery module's text are written as character strings, so each is kept as written. No `<character string literal>` holds a line end, so a document with line ends is the concatenation of the literals between them and of each line end, which fn:codepoints-to-string gives by XMLQUERY and XMLCAST casts to a character string [ISO/IEC 9075-14:2006 draft §6.6, §6.18].
+
+A referenceable view is written of its type, and a view under none of its self-referencing column and its generation. Each column of a reference type names its scope. A subview's column whose scope is its superview's column's is inherited, and naming it is refused [ISO/IEC 9075-2:2023 §11.32 SR23u i], so it is not written.
+
+#### D4175. A routine whose specific name was made is given that name by SPECIFIC
+
+A routine defined without a `<specific name>` gets one made of its name and its order of creation, drawn from the counter of epochs (D3410) [ISO/IEC 9075-2:2023 §11.60 SR9q]. A copy made later draws other numbers. So a routine whose text writes no SPECIFIC, as the parser reads it again, is written with SPECIFIC and its specific name before its body. A module's routines are written so in the module's text, and a distance function after its RETURNS clause, where its definition takes SPECIFIC \[EXTENSION\]. Grants, DROP SPECIFIC and the Information Schema then name the routine in the copy as in the database.
+
+The copy's kept definition, shown in ROUTINES, holds the SPECIFIC written, which says the same routine. A method takes its method specification's specific name and is written as kept.
+
+#### D4178. A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier
+
+SCRIPT DATABASE makes each user but the database's owner by CREATE USER ... WITH CERTIFICATE and its limits, and writes no password and no verifier. A verifier is kept so a password can be checked but not found sooner than by guessing. A script is a text that is read, copied and kept outside the database, so a verifier written in it would be open to guessing offline, which the guidance on keeping verifiers asks be prevented (NIST SP 800-63B §5.1.1.2). So a user made by a script signs in by a certificate alone. The owner, or a holder of USER_ADMIN that manages the user, gives it a password again by ALTER USER ... SIGN IN BY PASSWORD. What ALTER USER set of the user follows its CREATE USER: its limits (D1485), the right to create roles, its protection from USER_ADMIN (D3062), the log of its statements (D2981), its certificate cutoff (D3020), and its default role (D2601), set once that role is made. The owner, who runs the script, is not made, and is only altered.
+
+The database's settings are written by SET DATABASE, after the extension that declares a setting, but those of the host alone, those fixed as the database is created and ARCHIVE.TIMELINE. DATABASE.READ_ONLY is set last. An extension named by a statement is made by CREATE EXTENSION at its version, and one made only as another required it is left to that one. A role is made as the identifier that made it, and each grant of a role as its grantor, WITH ADMIN OPTION where it was. A role no identifier holds by the system's grant that made it is refused, SQLCODE -900, as CREATE ROLE would make it otherwise.
+
 #### D4179. A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood
 
 \[EXTENSION\] A typed table's system-generated self-referencing column,
@@ -48310,6 +48360,14 @@ The script loads these columns with the others, by OVERRIDING SYSTEM
 VALUE, and after the rows restarts each generator at its next value. WITH
 DATA FILES loads such a table by INSERTs in place of a file, as
 `\import` writes no override clause.
+
+#### D4180. A script defines spatial reference systems before the tables, grants each privilege as its grantor, and sets each remark as the identifier that may
+
+SCRIPT DATABASE writes the spatial reference systems the database defines, beyond those it supplies, by ST_DEFINESRS, and its linear referencing methods by ST_DEFINELRM. They come before any table, as a column's type may name a system's SRID. Each column registered with one is registered again by ST_REGISTERGEOMETRYCOLUMN or ST_REGISTERLRCOLUMN, run as the owner of the table's schema once the table is made. These are the rows of the catalogs ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3, §21.2.2 and §21.2.3 define, which these procedures make (D121).
+
+Each privilege granted is granted again by GRANT run as its grantor, WITH GRANT OPTION or WITH HIERARCHY OPTION where it was, GRANTED BY CURRENT_ROLE where the grantor is a role. It comes after the object it is on and after the grants that let its grantor grant it, and before every statement of its grantee's that needs it (D4163). A grant on the future objects of a schema comes after every object, so it grants nothing more than it did. The privileges the system grants an object's owner are made by its definition, and none is written. A grant of SELECT on a table/method pair is refused (-900), as GRANT names the method by its name and types and the catalog keeps its specific name alone.
+
+Each remark is set by COMMENT ON after the rows, run as one the right to it is given to (D3584): the owner of the object's schema, the identifier that made a role, which holds it WITH ADMIN OPTION, and the database's owner for a user, an extension and the database. The database is named by its CATALOG.NAME, which the script sets before. A remark on an index that is not there is refused (-916).
 
 ## 2. Project layout
 

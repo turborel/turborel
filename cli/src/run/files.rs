@@ -97,7 +97,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
                 if self.connection.is_lost() {
                     return self.stop(&msg, Outcome::Lost);
                 }
-                if self.vars.on(crate::vars::STOP_ON_ERROR) && !self.typing {
+                if self.vars.on(vars::STOP_ON_ERROR) && !self.typing {
                     return self.stop(&msg, Outcome::Stopped);
                 }
                 self.tell(&msg, if gave_up { Next::Stop } else { Next::Go })
