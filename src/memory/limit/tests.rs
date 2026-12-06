@@ -171,7 +171,8 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
 
 /// Verifies: [DESIGN] RULES.md D3910. A login reserves its floor, and the
 /// copies of the connections in take what the budget leaves beside a sixth
-/// of it. A floor that does not fit takes the copies' room first, then asks
+/// of it. A floor that does not fit, as work took that sixth, takes the
+/// copies' room first. One that does not fit even then asks
 /// the pool to give way, and is refused only if it still does not fit,
 /// the copies sized again for those in. A connection leaving gives its
 /// floor back and the copies grow again.
@@ -194,8 +195,16 @@ fn logins_are_admitted_the_copies_giving_way_first() {
     // 448 copies, held to 384, as many as before.
     assert_eq!((budget.copies(), fell), (384, false));
     assert_eq!(budget.reserved_for(COPIES_CHARGE), 384 * COPY_BYTES);
-    let mut floors = vec![first];
-    for _ in 0..5 {
+    // Work takes the room, so the next floor fits only as the copies give
+    // theirs back, the pool not asked.
+    let work = budget.reserve(12 * MIB - budget.reserved(), "work").unwrap();
+    let (second, _) = admission.admit(&budget, &gives).unwrap();
+    // What is left beside the room, half a MiB, is 32 copies each.
+    let after = (budget.copies(), budget.reserved_for(COPIES_CHARGE), asked.load(Ordering::Relaxed));
+    assert_eq!(after, (32, MIB / 2, 0), "the copies gave way");
+    drop(work);
+    let mut floors = vec![first, second];
+    for _ in 0..4 {
         floors.push(admission.admit(&budget, &gives).unwrap().0);
     }
     // Six floors take 3 MiB, leaving 1 MiB beside the room, 21 copies each.

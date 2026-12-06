@@ -108,9 +108,27 @@ pub(crate) fn keep_copies(copies: usize) {
     COPIES.store(copies.min(MOST_COPIES), Ordering::Relaxed);
 }
 
-/// The copies every thread may keep now.
+/// The copies every thread may keep now, or this thread in a unit test
+/// that set its own.
 fn copies_kept() -> usize {
+    #[cfg(test)]
+    if let Some(here) = HERE.with(std::cell::Cell::get) {
+        return here;
+    }
     COPIES.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The copies a unit test has its thread keep, leaving the others'.
+    static HERE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Has this thread keep at most `copies` copies, or as every thread does
+/// for none, in a unit test.
+#[cfg(test)]
+pub(super) fn keep_copies_here(copies: Option<usize>) {
+    HERE.with(|here| here.set(copies));
 }
 
 /// The leaves' places a thread may use now, a third of the copies it may

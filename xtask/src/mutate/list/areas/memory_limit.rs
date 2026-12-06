@@ -13,6 +13,7 @@
 
 use super::super::{Mutation, Package};
 
+pub mod connections_memory;
 pub mod machine_fit;
 pub mod replica_memory;
 
