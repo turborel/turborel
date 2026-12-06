@@ -29,4 +29,10 @@ impl Database {
     pub(in crate::db) fn served_databases_slot(&self) -> &RwLock<Option<Arc<dyn ServedDatabases>>> {
         &self.0.served_databases
     }
+
+    /// \[EXTENSION\] Where what restores its cluster range in place is
+    /// kept (`backup/in_place.rs`, RULES.md D3750).
+    pub(in crate::db) fn restorer_slot(&self) -> &RwLock<Option<Arc<dyn crate::db::backup::RangeRestorer>>> {
+        &self.0.restorer
+    }
 }

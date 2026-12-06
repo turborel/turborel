@@ -1,7 +1,8 @@
 //! A cluster CLOSED to certificates naming no role, the default (RULES.md
 //! D3760, D3761), doing what an OPEN one does: any node finds the writer of
 //! a range its certificate does not bind, to send a client on to it
-//! (D3880), and a page node seeds a range from a backup (D3881).
+//! (D3880), a page node seeds a range from a backup (D3881), and a page
+//! node claims a range its writer ordered restored, and no other (D3750).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use turborel_test_support::tls::{Pki, pki};
 use super::super::client::LogClient;
 use super::super::logs::LogNode;
 use super::super::pages::{PageNode, PagesConfig, RangeSeed};
+use super::super::roles::ordered;
 use super::super::routing::writer_of;
 use super::super::stores::RangeStores;
 use super::certified::log_node;
@@ -37,7 +39,11 @@ const PAGES_ONE: [&str; 2] = ["turborel:role:pages", "turborel:range:1"];
 
 /// Three log nodes on `runtime`, CLOSED, each of a certificate of role
 /// log `authority` issued, and their addresses.
-fn closed_logs(scratch: &Scratch, runtime: &tokio::runtime::Runtime, authority: &Pki) -> (Vec<LogNode>, BTreeMap<ReplicaId, String>) {
+pub(super) fn closed_logs(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Runtime,
+    authority: &Pki,
+) -> (Vec<LogNode>, BTreeMap<ReplicaId, String>) {
     let nodes: BTreeMap<ReplicaId, String> =
         node_ports(3).iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("localhost:{port}"))).collect();
     let logs = (1..=3_u32)
@@ -135,6 +141,7 @@ fn seeding_page_node(
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed: Some(seed),
+        records: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
 }
@@ -187,6 +194,56 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
         assert!(refused(&answer(&authority, log, &PAGES_ONE, &append), "no claim a seed took here"));
     }
     pages.stop();
+    for node in &logs {
+        node.stop();
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3750, D3881. Three log nodes CLOSED,
+/// range 1 made and claimed by its writer at `compute1:7400`. A page
+/// node's certificate bound to range 1 is refused ORDERED, a claim by an
+/// order, while the writer's claim stands, and so is a compute node's.
+/// Once the writer claims the range with no address by the nonce an order
+/// makes, as it does to restore the range in place, the page node is
+/// refused ORDERED by another order and without one, and claims the range
+/// by that order, which fences the writer. The claim is kept as a seed's,
+/// so the page node appends under it and syncs, and a seed's claim of
+/// the range is refused still.
+#[test]
+fn a_closed_page_node_fences_a_writer_only_by_its_order() {
+    let scratch = Scratch::new("closed_ordered");
+    let authority = pki("closed-ordered");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let (logs, nodes) = closed_logs(&scratch, &runtime, &authority);
+    let making = client(&authority, 1, &nodes, &["turborel:role:pages"]);
+    assert!(eventually(|| making.create().unwrap_or(false)), "range 1 is made");
+    let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
+    writer.claim(7, ("compute1:7400", "")).unwrap();
+    let order = ordered::fresh().unwrap();
+    let pages = client(&authority, 1, &nodes, &PAGES_ONE);
+    let unordered = pages.claim_ordered(&order).unwrap_err();
+    assert!(unordered.msg.contains("ordered restored by no claim"), "a writer serving: {unordered}");
+    let first = nodes.values().next().unwrap();
+    let by_compute =
+        answer(&authority, first, &["turborel:role:compute", "turborel:range:1"], &Request::Ordered { group: 1, order: order.clone() });
+    assert!(refused(&by_compute, "ORDERED"), "a compute node's: {by_compute:?}");
+
+    let epoch = writer.claim(ordered::nonce_of(1, &order), ("", "")).unwrap();
+    for other in [ordered::fresh().unwrap(), Vec::new()] {
+        let wrong = pages.claim_ordered(&other).unwrap_err();
+        assert!(wrong.msg.contains("ordered restored by no claim"), "{wrong}");
+    }
+    let fence = pages.claim_ordered(&order).unwrap();
+    assert!(fence > epoch, "the page node's claim fences the writer's");
+    let forged = writer.append((epoch, ordered::nonce_of(1, &order)), &[b"late".to_vec()]).unwrap_err();
+    assert!(forged.msg.contains("fenced"), "{forged}");
+    let (_, at) = pages.append((fence, ordered::nonce_of(1, &order)), &[b"mark".to_vec()]).unwrap();
+    assert_eq!(at, [Lsn(fence.saturating_add(1))], "the page node appends under its claim");
+    for log in nodes.values() {
+        let claim =
+            answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new(), link: String::new() });
+        assert!(refused(&claim, "range 1 is claimed already"), "{claim:?}");
+    }
     for node in &logs {
         node.stop();
     }

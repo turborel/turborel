@@ -141,7 +141,8 @@ requests otherwise. A log node takes them of a page node's certificate
 binding the range only as a seed's. The claim is taken only of a range
 no writer has claimed, and the appends and syncs only under the claim
 that seed took through the same log node, so a page node never fences
-or writes under a compute node's claim.
+or writes under a compute node's claim but by a restore in place the
+compute node ordered ([Restoring a range in place](#restoring-a-range-in-place)).
 
 | Request | Asked by |
 |---|---|
@@ -154,6 +155,8 @@ or writes under a compute node's claim.
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
 | COPY, a range made a copy of another, both bound | compute |
+| RESTORE, a range restored in place as of a point | compute |
+| ORDERED, a page node's claim of a range its compute node ordered restored | pages |
 | a range link, a writer running a branch of a transaction on another range of its spanning database | compute |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
@@ -252,8 +255,12 @@ settings while it runs, from its configuration file when it is sent
 SIGHUP or from `SET DATABASE` by a user allowed to, and acts within a
 tick. A value `--set` gave is kept over the file's, as for every
 setting SIGHUP takes again, so a page node whose ranges change this way
-names them in its file alone. A range named that it does not keep is made, once every log node
-answers, and opened. A range it keeps that is no longer named is let go.
+names them in its file alone. A seed setting and CLUSTER.DROP_RANGES
+are taken from the file only as their lines change, as each names
+something done once
+([A range seeded from a backup](#a-range-seeded-from-a-backup)). A
+range named that it does not keep is made, once every log node answers,
+and opened. A range it keeps that is no longer named is let go.
 It is closed, and its pages stay in the store and its log on the log
 nodes, so this page node or another takes it on again later where it
 was. A range named by CLUSTER.DROP_RANGES is dropped. The page node
@@ -286,7 +293,22 @@ A range dropped cannot be had back except from a backup. The compute
 node writing it and each follower of it find within a few seconds that
 no log node holds it any more, and stop, saying so. A range dropped is
 taken out of CLUSTER.DROP_RANGES once the page node has done it, since a
-range of that number named again is made new.
+range of that number named again is made new. Once every range it names
+is gone from the store and from every log node, the page node gives the
+setting its default, as `SET DATABASE` with DEFAULT does, and tells the
+event `drop_settings_emptied` naming the ranges dropped. A later SIGHUP
+does not set it again from a line unchanged.
+
+The page node keeps a record of its drops in its directory,
+`cluster/drop`, written before a drop begins and again once it is done.
+A start whose CLUSTER.DROP_RANGES names only ranges the record says were
+dropped, as `--set` or the file gives it again, empties the setting
+first and drops nothing, so a range of that number CLUSTER.RANGES names
+now is kept. A drop cut short by a crash is finished as the node starts
+again, whether or not the setting still names it, and a range of it
+that CLUSTER.RANGES names is refused until it is. To drop a range of the
+same number again, set CLUSTER.DROP_RANGES by `SET DATABASE` or change
+its line in the file.
 
 ## A range seeded from a backup
 
@@ -336,8 +358,28 @@ is undone, its log and its pages removed, and tried again at the next
 tick; a page node stopped while seeding undoes the seed when it starts
 again and seeds it anew. A range whose pages are in the store with no
 log on the log nodes is never seeded over, and is refused until it is
-dropped. The seed settings apply to every range made new while they are
-set, so they are emptied once the range is seeded.
+dropped.
+
+The seed settings apply to every range made new while they are set, so
+the page node empties them itself once every range it took on under them
+is seeded and open, as `SET DATABASE` with DEFAULT does, and tells it in
+its log as the event `seed_settings_emptied`, naming the ranges seeded.
+Ranges named in one change are all seeded before the settings are
+emptied, and a range made new after is made empty. A page node stopped
+while seeding keeps the settings, seeds the range anew as it starts
+again, and empties them only once it is open.
+
+The seed settings are node settings, which `--set` and the
+configuration file give again at each start. So the page node keeps a
+record of its seed in its directory, `cluster/seed`, and one started
+again under the settings of a seed it has done empties them as it
+starts, tells the same event and seeds nothing. SIGHUP takes a seed
+setting from the configuration file only as its line changes, so a file
+still naming a seed done does not set it again. The settings set again
+while the node runs, by `SET DATABASE` or by a line of the file changed,
+are a new seed for the ranges made new from then on. A page node started
+in a new directory has no record, so take the seed settings out of its
+command line and file once its ranges are seeded.
 
 ## Followers
 
@@ -661,7 +703,9 @@ and follows the log to its claim, before it writes. It is WAITING while
 a compute node waits to try again after its log failed, while a page
 node has not yet opened the range, and while a log node knows no claim
 of it. It is SEEDING while a page node seeds the range from a backup
-([A range seeded from a backup](#a-range-seeded-from-a-backup)). It is FENCED when a compute node finds another
+([A range seeded from a backup](#a-range-seeded-from-a-backup)), and
+RESTORING while it restores the range in place
+([Restoring a range in place](#restoring-a-range-in-place)). It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
 writer's. A compute node so fenced stops.
 
@@ -780,6 +824,72 @@ for a database kept in a store, though the range's log is not kept back
 for it. A range that has copies is dropped once they are, and the page
 node refuses to drop it before. Each copy dropped lets go of the
 range's checkpoint it shared.
+
+## Restoring a range in place
+
+ALTER RANGE on the compute node writing a range restores the range in
+place as of a point, the same POSITION, TIMESTAMP or RESTORE POINT a copy
+takes ([ALTER RANGE](../sql/statements/alter-range.md)). The range keeps
+its number, its log group, its page node and its bounds, and holds every
+transaction committed by the point and none after. Its owner or a holder
+of OPERATOR runs it, outside a transaction.
+
+The compute node first claims the range's log with no address, so it
+commits nothing more and no client is sent to it. It then asks the page
+node keeping the range, with an order, a random secret its claim was
+made of. The page node claims the range by that order, which a log node
+takes of a page node's certificate only while that claim of the compute
+node stands, so a page node fences no writer on its own. It then takes
+the newest checkpoint it keeps at or before the point and the log's
+records from there to the point, and decides the restore by a note in
+its store. A point no
+checkpoint kept reaches, past the log's end or later than now is
+refused then with SQLSTATE TBB02, and the range goes on as it was.
+
+Once decided, the restore is finished whatever fails. The page node
+appends a mark to the range's log that undoes every record from the
+point on, puts the range's files back to the checkpoint, replays the
+records to the point and checkpoints the range on a new timeline. The
+range opens from that checkpoint, and the log goes on after the mark.
+A page node that fails part way finishes the restore as it starts again
+and before it opens the range, so a range is whole as it was or whole as
+restored, never a mix. CLUSTER_RANGES on the page node and on the
+compute node shows the range RESTORING meanwhile, and the event log
+tells `restored` with the `branch`, the position the range was restored
+to ([Diagnostics](08-diagnostics.md)).
+
+Every session of the compute node and of the range's followers is ended
+by the restore, the one that ran ALTER RANGE among them once it has its
+answer. Its next statement is refused with SQLSTATE 08006, and a
+transaction it had open is rolled back, as a lost connection's is.
+Clients connect again, and find the range restored. The compute node
+and each follower stop at the mark and open the restored range in
+place, with no restart. A transaction over ranges is undone only in the
+range restored, so one that also wrote other ranges keeps its changes
+there. An answer lost on the way back is SQLSTATE 40003, and whether the
+range was restored is then seen once the compute node writes it again.
+
+A split or a merge changes a range's bounds, and a restore across it
+would leave the range holding keys another range holds now, or lacking
+keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
+rows of a table BOUNDS of any schema differ at the point from the rows
+as the restore begins, and the message names the position of the change.
+A restore as of that position or later is restored. A point an earlier
+restore of the range undid, or one reached only by reading across that
+restore's mark, is refused too.
+
+Run by the owner on the compute node writing range 1, a restore as of a
+time to come and one of another range are refused.
+
+```sql
+ALTER RANGE 1 RESTORE AS OF TIMESTAMP '2999-01-01 00:00:00';
+ALTER RANGE 2 RESTORE AS OF POSITION 1;
+```
+
+```
+turborel: SQLCODE -910 (SQLSTATE TBB02): the page node refused the restore of range 1, as the time 32472144000000000 microseconds from 1970 is later than now, and the range is unchanged (at character 12)
+turborel: SQLCODE -910 (SQLSTATE TB910): range 2 is restored by its own compute node, and this one writes range 1 (at character 12)
+```
 
 ## A log node's storage
 

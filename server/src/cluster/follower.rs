@@ -26,6 +26,15 @@
 //! through its claim and is promoted, as a compute node is, with nothing
 //! opened again, and then writes and is watched as a compute node is
 //! (`cluster/compute.rs`).
+//!
+//! A range restored in place has the mark of its restore in its log
+//! (RULES.md D3751). A follower's replay stops before it, and the follower
+//! pins the restored range's checkpoint, once its page node answers one,
+//! and opens its database again in place over a store of it
+//! (`Database::reopen_over`), which ends the sessions it served (SQLSTATE
+//! 08006), and follows on from there (RULES.md D3753). A standby never
+//! takes a range whose claim in force has no address, a page node's that
+//! restores it.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -87,8 +96,9 @@ struct Follower {
     db: Database,
     client: Arc<LogClient>,
     /// Its log, which a standby claims, its store over the page nodes, and
-    /// the position the checkpoint it pinned holds the log through.
-    kept: (Arc<ServiceLog>, Arc<PagesTarget>, u64),
+    /// the position the checkpoint it pinned holds the log through, the
+    /// latter two made again as it opens a restored range (RULES.md D3753).
+    kept: (Arc<ServiceLog>, Mutex<(Arc<PagesTarget>, u64)>),
     /// Through where it replayed the log.
     replayed: AtomicU64,
     config: ComputeConfig,
@@ -253,7 +263,7 @@ impl Follower {
         let follower = Follower {
             db: db.clone(),
             client,
-            kept: (log, target, through),
+            kept: (log, Mutex::new((target, through))),
             replayed: AtomicU64::new(holds.0),
             config: config.clone(),
             follow: follow.clone(),
@@ -276,6 +286,27 @@ impl Follower {
         }
         let last = Standby::replay(&self.db, &mut records.into_iter().map(Ok))?;
         self.replayed.fetch_max(last.0, Ordering::AcqRel);
+        if self.db.restore_mark()?.is_some() {
+            self.reopened()?;
+        }
+        Ok(())
+    }
+
+    /// Opens its database again over the restored range's newest
+    /// checkpoint, its replay stopped before the restore's mark, as the
+    /// module says. A pin no page node answers yet, as none does while the
+    /// range is restored, is asked again at the next tick.
+    fn reopened(&self) -> Result<()> {
+        let current = Arc::clone(&self.kept.1.lock().unwrap_or_else(PoisonError::into_inner).0);
+        let (manifest, through) = PagesTarget::pin(self.config.range, current.pages())?;
+        let target = Arc::new(current.again(manifest));
+        let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+        let options = StoreOptions { cache_bytes: self.config.cache_bytes, local, budget: None };
+        let store: Arc<dyn ArchiveTarget> = Arc::<PagesTarget>::clone(&target);
+        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(store, options)?);
+        let holds = self.db.reopen_over(&fs)?;
+        *self.kept.1.lock().unwrap_or_else(PoisonError::into_inner) = (target, through);
+        self.replayed.store(holds.0, Ordering::Release);
         Ok(())
     }
 
@@ -332,8 +363,13 @@ impl Follower {
     /// links taken first so its claim tells where. A claim that fails
     /// leaves it following, to stand by again.
     fn take(&self) {
-        let (log, target, through) = &self.kept;
-        let kept = (Arc::clone(log), Arc::clone(target), *through);
+        // [EXTENSION] RULES.md D3753. A claim with no address is a page
+        // node's that restores the range, which no standby takes from it.
+        if self.client.status().is_ok_and(|status| status.epoch > 0 && status.leader.is_empty()) {
+            return;
+        }
+        let (target, through) = self.kept.1.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let kept = (Arc::clone(&self.kept.0), target, through);
         let replayed = Lsn(self.replayed.load(Ordering::Acquire));
         let link = match self.linked() {
             Ok(link) => link,

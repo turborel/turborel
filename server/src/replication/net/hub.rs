@@ -337,7 +337,8 @@ impl Hub {
     /// allow it of each group it acts on, a copy's range among them
     /// (RULES.md D3730), and otherwise the node's, on a thread of its own.
     /// A request `admission` allows only as a page node's seed is answered
-    /// as the seeds take it (RULES.md D3881).
+    /// as the seeds take it (RULES.md D3881), and a page node's claim by a
+    /// restore's order is kept as a seed's is (RULES.md D3750).
     async fn answered(&self, request: Request, admission: &Admission) -> Answer {
         let refused = admission.request(&request);
         if let Some(why) = &refused
@@ -350,7 +351,13 @@ impl Hub {
         }
         let (serve, seeds) = (Arc::clone(&self.serve), Arc::clone(&self.seeds));
         let answering = move || {
-            if let Some(why) = refused { seeds.answer(&request, &why, |asked| serve.answer(asked)) } else { serve.answer(&request) }
+            if let Some(why) = refused {
+                seeds.answer(&request, &why, |asked| serve.answer(asked))
+            } else if matches!(request, Request::Ordered { .. }) {
+                seeds.ordered(&request, |asked| serve.answer(asked))
+            } else {
+                serve.answer(&request)
+            }
         };
         tokio::task::spawn_blocking(answering)
             .await

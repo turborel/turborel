@@ -230,6 +230,21 @@ impl LogClient {
         Ok(at.0)
     }
 
+    /// \[EXTENSION\] Claims the group's log by `order`, as a page node
+    /// restoring the range its compute node ordered restored, and waits for
+    /// the claim to commit. Returns its epoch (`roles/ordered.rs`, RULES.md
+    /// D3750).
+    ///
+    /// # Errors
+    ///
+    /// As `ask`; SQLCODE -910 if the order is not the claim in force's.
+    pub fn claim_ordered(&self, order: &[u8]) -> Result<u64> {
+        let claimed = self.ask(&Request::Ordered { group: self.group, order: order.to_vec() }, true)?;
+        let Answer::Claimed { view, at } = claimed else { return Err(unexpected("a claim by an order", &claimed)) };
+        self.sync(at, view)?;
+        Ok(at.0)
+    }
+
     /// \[EXTENSION\] Appends `records` as the writer `nonce` of claim
     /// `epoch`, giving their positions and the view that took them.
     ///

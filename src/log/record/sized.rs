@@ -30,6 +30,7 @@ impl Record {
             Change::GroupLoaded(_)
             | Change::Commit { .. }
             | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }
             | Change::Abort { .. }
             | Change::Prepared { .. }
             | Change::Forgotten { .. }

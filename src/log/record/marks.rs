@@ -1,15 +1,18 @@
-//! \[EXTENSION\] The records that mark where a transaction stands. Two are
-//! those recovery to a point stops at (RULES.md D164). One is a commit,
-//! with the time it committed by the database's clock. The other is a
-//! restore point, with its name. Neither is ever sealed (`log/sealed.rs`),
-//! because neither holds a row. So a restore reads them from a record's
-//! bytes without the database's types or keys (`commit_wall`,
-//! `point_name`). The third is a branch's prepare record, and the fourth
-//! the end of a decision kept for branches, its name alone. No recovery
-//! stops at either (RULES.md D3776, D3777).
+//! \[EXTENSION\] The records that mark where a transaction stands. Three
+//! are those recovery to a point stops at (RULES.md D164). One is a
+//! commit, with the time it committed by the database's clock. Another is
+//! a restore point, with its name. A third marks where a cluster's range
+//! was restored in place, naming the last record the restore holds
+//! (RULES.md D3751). None is ever sealed (`log/sealed.rs`), because none
+//! holds a row. So a restore, and a node following a range's log, reads
+//! them from a record's bytes without the database's types or keys
+//! (`commit_wall`, `point_name`, `restored_branch`). The fourth is a
+//! branch's prepare record, and the fifth the end of a decision kept for
+//! branches, its name alone. No recovery stops at either (RULES.md D3776,
+//! D3777).
 
 use super::fields::{put_table, table};
-use super::kinds::{COMMIT, FORGOTTEN, RESTORE_POINT};
+use super::kinds::{COMMIT, FORGOTTEN, RANGE_RESTORED, RESTORE_POINT};
 use super::{Change, RECORD_VERSION};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
@@ -82,6 +85,18 @@ pub(super) fn point(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::RestorePoint { name, wall: wall(r)? })
 }
 
+/// Writes a range restored's body, its branch and wall time.
+pub(super) fn put_restored(out: &mut Vec<u8>, branch: u64, wall: i64) {
+    out.put_u64(branch);
+    out.put_i128(i128::from(wall));
+}
+
+/// A range restored, as `put_restored` wrote it.
+pub(super) fn restored(r: &mut Reader<'_>) -> Result<Change> {
+    let branch = r.u64()?;
+    Ok(Change::RangeRestored { branch, wall: wall(r)? })
+}
+
 /// A wall time, microseconds from 1970-01-01 00:00 UTC.
 fn wall(r: &mut Reader<'_>) -> Result<i64> {
     i64::try_from(r.i128()?).map_err(|_| r.corrupt("a wall time is out of range"))
@@ -107,6 +122,19 @@ pub fn point_name(bytes: &[u8]) -> Option<String> {
     body(bytes, RESTORE_POINT)?.str().ok()
 }
 
+/// \[EXTENSION\] The last record a range's restore in place holds, if
+/// `bytes` are the record marking it (RULES.md D3751).
+pub fn restored_branch(bytes: &[u8]) -> Option<u64> {
+    body(bytes, RANGE_RESTORED)?.u64().ok()
+}
+
+/// \[EXTENSION\] The record marking a range restored in place as of
+/// `branch`, the restore decided at `wall`, as its page node's opening
+/// that finishes the restore appends it (RULES.md D3751).
+pub fn restored_mark(branch: u64, wall: i64) -> Vec<u8> {
+    super::Record { tx: crate::txn::NO_TRANSACTION, change: Change::RangeRestored { branch, wall } }.encode()
+}
+
 // Unit tests of the marks read from a record's bytes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -125,5 +153,21 @@ mod tests {
         assert_eq!(commit_wall(&point), None);
         assert_eq!(point_name(&commit), None);
         assert_eq!(commit_wall(&[]), None);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3751. The mark of a range restored
+    /// in place gives its branch from its bytes alone, and no other record
+    /// gives one.
+    #[test]
+    fn a_restore_mark_gives_its_branch() {
+        let mark = restored_mark(41, 7);
+        assert_eq!(restored_branch(&mark), Some(41));
+        let point = Record { tx: 0, change: Change::RestorePoint { name: "P".into(), wall: 4 } }.encode();
+        assert_eq!(restored_branch(&point), None);
+        assert_eq!(point_name(&mark), None);
+        assert!(matches!(
+            Record::decode(&mark, &crate::db::Database::new().types().unwrap()).unwrap().change,
+            Change::RangeRestored { branch: 41, wall: 7 }
+        ));
     }
 }

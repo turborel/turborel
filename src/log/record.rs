@@ -47,6 +47,7 @@
 //!              u32, each u64)
 //! spatial (24): a change, as `catalog/codec/spatial.rs` says
 //! restore point (25): name | wall time i128
+//! range restored (36): branch u64 | wall time i128
 //! insert rows (26): as `record/batch.rs` says
 //! group loaded (27): as `record/groups.rs` says
 //! user limits (28): authorization identifier | each of its CONNECTION,
@@ -202,6 +203,17 @@ pub enum Change {
     Forgotten {
         /// The transaction's name.
         name: Vec<u8>,
+    },
+    /// \[EXTENSION\] A cluster's range restored in place as of `branch`,
+    /// appended by its page node's opening that finishes the restore, so a
+    /// node following the range's log stops before it and opens the range
+    /// again from its newest checkpoint (RULES.md D3751); replayed as
+    /// nothing.
+    RangeRestored {
+        /// The last record of the log before that the restore holds.
+        branch: u64,
+        /// When the restore was decided by the page node's clock.
+        wall: i64,
     },
     /// The transaction was rolled back.
     Abort {
@@ -546,6 +558,7 @@ impl Record {
             Change::Prepared { name, time, joined, ranges } => marks::put_prepared(out, (name, *time), joined, ranges),
             Change::Forgotten { name } => out.put_bytes(name),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
+            Change::RangeRestored { branch, wall } => marks::put_restored(out, *branch, *wall),
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}
             Change::StatementUndone { from } => out.put_u64(from.0),

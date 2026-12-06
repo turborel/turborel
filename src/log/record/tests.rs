@@ -65,6 +65,7 @@ fn every_kind() -> Vec<Record> {
         Change::Prepared { name: vec![], time: 0, joined: vec![], ranges: vec![] },
         Change::Forgotten { name: vec![0, 0xFF, 7] },
         Change::RestorePoint { name: "BEFORE".into(), wall: -3 },
+        Change::RangeRestored { branch: u64::MAX, wall: -4 },
         Change::Abort { at: u64::MAX },
         Change::Abort { at: 0 },
         Change::Checkpoint,

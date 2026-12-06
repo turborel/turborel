@@ -27,6 +27,9 @@ fn requests() -> Vec<Request> {
         Request::Copy { group: 15, to: 8, point: CopyPoint::Position(Lsn(42)) },
         Request::Copy { group: 15, to: 9, point: CopyPoint::Time(-5) },
         Request::Copy { group: 15, to: 10, point: CopyPoint::Point("BEFORE_SALE".into()) },
+        Request::Restore { group: 15, point: CopyPoint::Position(Lsn(41)), order: vec![7; 32] },
+        Request::Restore { group: 15, point: CopyPoint::Time(-6), order: Vec::new() },
+        Request::Ordered { group: 15, order: vec![1, 2, 3] },
     ]
 }
 
@@ -67,11 +70,12 @@ fn answers() -> Vec<Answer> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730,
-/// D3740, D3741, D3742, D3788. Every request and answer is read back as it
-/// was written, its group kept, a creation at a base, a drop, a copy at
-/// each kind of point, a follower's FOLLOW, a writer's FOLLOWERS and the
-/// answers HEARD and COPIED among them, and each kind's first byte is
-/// one the registry names. Among the refusals is that of a group a node's
+/// D3740, D3741, D3742, D3750, D3788. Every request and answer is read
+/// back as it was written, its group kept, a creation at a base, a drop,
+/// a copy at each kind of point, a restore and its ordered claim, a
+/// follower's FOLLOW, a writer's FOLLOWERS and the answers HEARD and
+/// COPIED among them, and each kind's first byte is one the registry
+/// names. Among the refusals is that of a group a node's
 /// certificate does not bind.
 #[test]
 fn every_message_is_read_back_as_written() {

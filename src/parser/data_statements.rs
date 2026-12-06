@@ -175,6 +175,8 @@ impl Parser {
             self.backup_statement()?
         } else if self.at_copy_statement() {
             self.copy_statement()?
+        } else if self.at_restore_range() {
+            self.restore_range()?
         } else if self.at_cancel_connection() {
             self.served_statement()?
         } else if self.at_truncate() {

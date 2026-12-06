@@ -16,6 +16,8 @@
 //! <space>/-d                       the mark of a space being removed
 //! <space>/-r                       the mark of a restore into the space
 //! <space>/-b                       the parent's records a copy holds
+//! <space>/-i                       a restore in place decided
+//! <space>/-j                       the records a restore in place holds
 //! ```
 //!
 //! Numbers are hexadecimal, sequences and versions of 16 digits so they
@@ -43,6 +45,12 @@ pub(super) const DROPPING: &str = "-d";
 pub(super) const RESTORING: &str = "-r";
 /// The object of the parent's records a copy is recovered with.
 pub(super) const BRANCH_LOG: &str = "-b";
+/// \[EXTENSION\] The object naming a restore in place decided (RULES.md
+/// D3752).
+pub(super) const INTENT: &str = "-i";
+/// \[EXTENSION\] The object of the records a restore in place is
+/// recovered with (RULES.md D3752).
+pub(super) const RESTORE_LOG: &str = "-j";
 /// The part a space at the root of the paths is named by.
 const ROOT_PART: &str = "-z";
 /// What begins a byte written in hexadecimal.

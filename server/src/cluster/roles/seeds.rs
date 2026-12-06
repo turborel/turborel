@@ -6,11 +6,12 @@
 //! as a seed, and the hub keeps that tight.
 //!
 //! A seed's CLAIM is taken only of a group no writer has claimed, its
-//! status showing no claim in force, so a page node never fences a
-//! writer. The claim it takes is kept, by group, with its nonce. A seed's
-//! APPEND is taken only under a claim so kept, of its epoch and nonce, so
-//! a page node never writes under a writer's claim, though STATUS tells
-//! anyone the writer's nonce. The group's own relay takes an append only
+//! status showing no claim in force, so a page node never fences a writer
+//! but by a restore in place the writer ordered (`roles/ordered.rs`,
+//! RULES.md D3750). The claim it takes is kept, by group, with its nonce,
+//! and so is a claim by such an order. A seed's APPEND is taken only under
+//! a claim so kept, of its epoch and nonce, so a page node never writes
+//! under a writer's claim, though STATUS tells anyone the writer's nonce. The group's own relay takes an append only
 //! under the claim in force, so once a writer claims the range the seed's
 //! appends are fenced. A seed's SYNC, which writes nothing, is taken of a
 //! group whose claim a seed took here.
@@ -83,8 +84,24 @@ impl Seeds {
             | Request::Size { .. }
             | Request::Follow { .. }
             | Request::Followers { .. }
-            | Request::Copy { .. } => unbound(why, "it is no request of a seed"),
+            | Request::Copy { .. }
+            | Request::Restore { .. }
+            | Request::Ordered { .. } => unbound(why, "it is no request of a seed"),
         }
+    }
+
+    /// \[EXTENSION\] The answer to ORDERED, `request`, a page node's claim
+    /// of a range by the order of a restore in place, given as `answer`
+    /// gives the node's, which checks the order (`roles/ordered.rs`,
+    /// RULES.md D3750). A claim taken is kept as a seed's is, so the
+    /// restore's appends and syncs are taken under it alone.
+    pub fn ordered(&self, request: &Request, answer: impl Fn(&Request) -> Answer) -> Answer {
+        let claimed = answer(request);
+        if let (Request::Ordered { group, order }, Answer::Claimed { at, .. }) = (request, &claimed) {
+            let nonce = super::ordered::nonce_of(*group, order);
+            self.claims.lock().unwrap_or_else(PoisonError::into_inner).insert(*group, (at.0, nonce));
+        }
+        claimed
     }
 
     /// \[EXTENSION\] Forgets the claim a seed took of `group`, as the

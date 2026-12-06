@@ -8,9 +8,11 @@
 //! is made at once. A hop back to one it has, as bounds changed under
 //! it, and a range keys are moving to or from, which holds the step back,
 //! are asked again after the doubling waits of `patience.rs`. Each ends
-//! once the client's wait limit has passed (RULES.md D3924). A record of a
-//! transaction goes to its anchor, or to the range a merge forwarded the
-//! anchor to.
+//! once the client's wait limit has passed (RULES.md D3924). A step let
+//! through after a hold forgets the ranges it met, as the move that held
+//! it changed their bounds, so the hop out of a merge back to the range
+//! it came from goes on at once. A record of a transaction goes to its
+//! anchor, or to the range a merge forwarded the anchor to.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
@@ -107,12 +109,22 @@ impl Hops {
     }
 
     /// Waits before `range`, which holds the step back, is asked again.
+    /// The ranges met before are forgotten, as the move holding the step
+    /// changes their bounds, and the hop it then makes follows the move's
+    /// progress. A merge sends a step held at the range merged away back
+    /// to the range below, often the one it came from, and that hop goes
+    /// on even when the hold took the whole limit.
     ///
     /// # Errors
     ///
     /// A conflict once the wait limit has passed.
     fn held(&mut self, range: u64) -> Result<()> {
-        if self.patience.wait() { Ok(()) } else { Err(still_moving(range, &self.patience)) }
+        if !self.patience.wait() {
+            return Err(still_moving(range, &self.patience));
+        }
+        self.met.clear();
+        self.met.insert(range);
+        Ok(())
     }
 }
 
@@ -226,7 +238,10 @@ mod tests {
     /// range it was not sent to before, whatever its wait limit, and goes
     /// back to one it was sent to only while the limit leaves time. A step
     /// held back by a move is refused as a conflict once the limit has
-    /// passed, and waits while it has not.
+    /// passed, and waits while it has not. A step let through after a hold
+    /// goes on at once to a range it met before the hold, as a step held
+    /// by a merge is sent back to the range it came from, even with no
+    /// time left, and to the range that held it only within the limit.
     #[test]
     fn hops_back_and_steps_held_back_wait_within_the_limit() {
         let mut none = Hops::new(std::time::Duration::ZERO);
@@ -238,5 +253,11 @@ mod tests {
         some.met.insert(1);
         assert!(some.hop(1), "a hop back within the limit, after a wait");
         assert!(some.held(1).is_ok());
+        let mut merged = Hops::new(std::time::Duration::from_secs(60));
+        merged.met.insert(1);
+        assert!(merged.hop(2) && merged.held(2).is_ok(), "held at range 2 as it merges into range 1");
+        merged.patience = Patience::new(std::time::Duration::ZERO);
+        assert!(merged.hop(1), "range 1, met before the hold, at once past the limit");
+        assert!(!merged.hop(2), "range 2, met since, only within the limit");
     }
 }

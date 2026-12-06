@@ -108,6 +108,7 @@ impl Analysis {
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }
             | Change::Forgotten { .. }
+            | Change::RangeRestored { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::Trained { .. }

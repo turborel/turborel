@@ -174,6 +174,7 @@ impl State {
             | Change::StatementUndone { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }
             | Change::Stale { .. }
             | Change::LobPut { .. }
             | Change::LobStale { .. }
@@ -251,6 +252,7 @@ fn renewed_by(change: &Change) -> Vec<QualifiedName> {
         | Change::StatementUndone { .. }
         | Change::Checkpoint
         | Change::RestorePoint { .. }
+        | Change::RangeRestored { .. }
         | Change::Stale { .. }
         | Change::LobPut { .. }
         | Change::LobStale { .. }

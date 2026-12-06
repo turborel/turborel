@@ -24,7 +24,9 @@
 //!
 //! A page node's ranges are taken on, let go and dropped while it runs
 //! (`cluster/pages/live.rs`), and a range made new may be seeded from a
-//! backup and the archive (`cluster/pages/seeded.rs`).
+//! backup and the archive (`cluster/pages/seeded.rs`), the seed settings
+//! emptied once the seed is done (`cluster/pages/emptied.rs`), and
+//! CLUSTER.DROP_RANGES once its drop is (`cluster/pages/drops.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. The writers of a spanning database link to
@@ -322,7 +324,12 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
         Role::Pages => {
             roles::own_fits(db, roles::CertifiedRole::Pages, &kept_ranges(db)?)?;
             let store = stores::of(db, dir, (&settings::text(db, STORE), &settings::text(db, RANGE_STORES)))?;
-            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
+            // A drop done before is emptied first, so a range of its number
+            // made new since is not refused as dropped (RULES.md D3981).
+            let records = pages::records(dir);
+            pages::drops_before(db, &records)?;
+            let config = pages::PagesConfig { records: Some(records), ..pages_config(db)? };
+            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, config)?)))
         }
         Role::Compute => {
             roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
@@ -366,6 +373,7 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         request_bytes: request_bytes(db),
         cache_bytes: cache_bytes(db),
         seed: seed_of(db)?,
+        records: None,
     })
 }
 
