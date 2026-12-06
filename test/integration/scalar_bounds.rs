@@ -17,8 +17,8 @@ use crate::common::{failed, number as int, rows};
 /// Items, and orders in each district, enough that the order lines and
 /// the stock are far larger than the lines of a district's last twenty
 /// orders and their stock.
-const ITEMS: i64 = 5_000;
-const ORDERS: i64 = 300;
+const ITEMS: i64 = 20_000;
+const ORDERS: i64 = 400;
 
 /// The tables, ORDER_COPY the order lines again with no key.
 const TABLES: [&str; 4] = [
@@ -52,7 +52,7 @@ fn loaded() -> (Database, Session) {
     s.run("INSERT INTO DIGIT VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)").unwrap();
     s.run("CREATE TABLE N (N INTEGER NOT NULL)").unwrap();
     s.run(&format!(
-        "INSERT INTO N SELECT * FROM (SELECT A.D * 1000 + B.D * 100 + C.D * 10 + E.D + 1 AS N FROM DIGIT A, DIGIT B, DIGIT C, DIGIT E) AS G \
+        "INSERT INTO N SELECT * FROM (SELECT A.D * 10000 + B.D * 1000 + C.D * 100 + E.D * 10 + F.D + 1 AS N FROM DIGIT A, DIGIT B, DIGIT C, DIGIT E, DIGIT F) AS G \
          WHERE N <= {ITEMS}"
     ))
     .unwrap();
@@ -107,6 +107,8 @@ fn literal_next(s: &Session, d: i64) -> String {
 #[test]
 fn stock_level_reads_a_range_bounded_by_a_subquery() {
     let (_db, s) = loaded();
+    let literal = physical(&s, &stock_level("ORDER_LINE", 3, &(ORDERS + 1).to_string()));
+    println!("{literal}");
     let plan = physical(&s, &stock_level("ORDER_LINE", 3, &next_of("3")));
     println!("{plan}");
     assert!(plan.contains("IndexScan ORDER_ENTRY.ORDER_LINE"), "{plan}");
@@ -176,7 +178,7 @@ fn a_whole_key_equal_to_a_subquery_finds_its_row() {
             "SELECT S_QUANTITY FROM STOCK WHERE S_W_ID = 1 AND S_I_ID = (SELECT D_NEXT_O_ID FROM DISTRICT WHERE D_W_ID = 1 AND D_ID = ?)",
         )
         .unwrap();
-    for (d, want) in [(9, Some("31")), (8, Some("11")), (1, Some("41")), (10, None), (9, Some("31"))] {
+    for (d, want) in [(9, Some("31")), (8, Some("11")), (1, Some("51")), (10, None), (9, Some("31"))] {
         let mut c = s.open_prepared(&p, &[int(d)]).unwrap();
         let row = c.fetch().unwrap();
         assert_eq!(row.as_ref().and_then(|r| r.first()).map(ToString::to_string).as_deref(), want, "district {d}");
@@ -200,7 +202,7 @@ fn a_subquery_bound_raises_its_errors_and_takes_parameters() {
     let sql = "SELECT COUNT(*) FROM ORDER_LINE WHERE OL_W_ID = 1 AND OL_D_ID = 2 \
                AND OL_O_ID >= (SELECT D_NEXT_O_ID FROM DISTRICT WHERE D_W_ID = 1 AND D_ID = ?) - ?";
     let p = s.prepare(sql).unwrap();
-    for (d, back, want) in [(1, 20, "100"), (9, 5, "1425"), (10, 5, "0"), (99, 5, "0"), (9, 21, "1500"), (1, 300, "1500")] {
+    for (d, back, want) in [(1, 20, "100"), (9, 5, "1925"), (10, 5, "0"), (99, 5, "0"), (9, 21, "2000"), (1, 300, "1500")] {
         let mut c = s.open_prepared(&p, &[int(d), int(back)]).unwrap();
         let row = c.fetch().unwrap().unwrap();
         assert_eq!(row.first().map(ToString::to_string).as_deref(), Some(want), "district {d} back {back}");
