@@ -1482,6 +1482,7 @@ as the core of its verification approach (§8).
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
+| D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 
 ### The project
 
@@ -44927,82 +44928,138 @@ stop (`txn/service/tests.rs`).
 #### D3870. A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go
 
 A hint is the leaf a row was in when its entry was written (D500). A
-split moves half a leaf's rows right, and an update that lengthens rows
-splits leaves, so under writes hints go stale. After a run of writes
-the reads that followed a right link or missed grew several times over,
-and point reads fell back to the rate of reads with no hints. D3717
-mends the entries of the row an update writes, but not those of rows a
-split moves, which are most of them.
+split moves half a leaf's rows right, and deletes that leave leaves
+sparse take them out, so under writes hints go stale. After a run of
+writes the reads that followed a right link or missed grew several
+times over, and point reads fell back to the rate of reads with no
+hints. D3717 mends the entries of the row an update writes, but not
+those of rows a split moves, which are most of them.
 
-Two ways were weighed. A split could give each row it moves a new hint
-in every index of its table. It would read each moved row's keys and
-write an entry of each index, inside the split, which holds its leaf
-alone, a cost on every write that splits for reads that may never come.
-Or a read could mend what it meets. This is the hint as a guess checked
-before use, as Lehman and Yao's right links let a reader recover from a
-split it did not see, and it repairs the guess where a guess is used,
-as a pointer swizzled on use is in the papers D500 follows. Only hints
-read are mended, and each once. The second was taken.
+The published work was read first. Lehman and Yao, "Efficient Locking for Concurrent
+Operations on B-Trees", TODS 1981, section 4, give each node a link to
+its right sibling, so a reader that reaches a node a split has halved
+since follows the link to the key and needs no latch above. Graefe,
+Kimura and Kuno, "Foster B-trees", TODS 2012, give each node fence
+keys, the bounds of its range, so a node read by any path tells whether
+it holds a key, and a node's range moved to a foster child is reached
+from the node itself until its parent learns of it. Leis et al.,
+"LeanStore", ICDE 2018, sections 3 and 4, swizzle a page's number into
+a pointer as the page is used. The pointer is kept exact because each
+page has one parent, which alone swizzles and unswizzles it, and a
+reader checks an optimistic read by the version of the page after it.
+Otaki, Chang, Elmore and Graefe, "Enhancing Transaction Processing
+through Indirection Skipping", PVLDB 18, 2025, sections 3 and 4, keep in
+a secondary index's entry the logical key of its record and a physical
+address as a hint. The hint is checked before use, a page hint by the
+page being in the tree, a leaf, and holding the key within its fence
+keys. A hint that fails is left for the search by the logical key,
+which goes on from where the hint failed. Once the record is found its
+hint is mended, lazily, and only when the page's latch is taken with no
+wait (section 4.4). Their slot hints, broken by every change of a leaf,
+cost more than they save and are off by default (sections 4.4 and 5.3).
+Under writes, mending kept 71.7% of page hints valid where 1.3% were
+without it (section 5.4). An adaptive hash index of record positions,
+as one widely used engine keeps, checks each guess it gives against the
+key under the page's latch, and a cursor kept across calls is restored
+by comparing a counter of the page's changes.
+
+Turborel builds on the last of these. Its hint is the logical row id with a page
+hint, as the last paper's. Its check is theirs, a resident page of the
+table's tree, a leaf, not deleted, whose first key is at or below the
+key and whose high key is above it, as fence keys bound a node, and a
+read past the high key follows right links as Lehman and Yao's readers
+do (D500). The repair is theirs too, made by the read that found the
+hint stale, lazily and with no wait (D3871).
+
+Other ways were rejected, each for a cost. A split could give each row it moves a new
+hint in every index of its table. It would read each moved row's keys
+and write an entry of each index inside the split, which holds its leaf
+alone, a cost on every write that splits, paid for reads that may never
+come. A link from each leaf's rows back to their entries, a parent as a
+swizzled page has, would make that repair exact, but a row has an entry
+in every index, not one owner, and the links would be written by every
+insert and moved by every split. A counter of a leaf's changes kept in
+each entry beside the hint, as a kept cursor is checked, would tell a
+changed leaf without reading it. But every insert into a leaf changes
+it, so most hints would read as stale while their rows had not moved,
+and the read then goes down the tree all the same, where the leaf read
+from the pool already tells whether the key is there at the price of
+one page. A slot within the leaf, as the last paper found, breaks at
+every change of the leaf. A frame number would skip the pool's lookup,
+which is not what a stale hint costs here. A wider hint gains nothing
+while a table's leaves are numbered within four bytes. So the entry's
+value keeps its layout, and formats stay at version 1.
 
 The tree's read of a row by its id tells, when the hint it started from
 was none, led to a leaf right of it, or led nowhere and it went down
 from the root, the leaf it was answered in, with the row and the hint
-the row was noted with. That is the row's leaf, or for a row not in the
-tree the leaf that holds the key's range, so a later read of the entry
-learns there is no row from that one leaf (`hints::found_stale`, `engine/tree/near.rs`). A
-read through an index holds no index leaf's latch while it reads the
-row, as a point read lets it go once it has the entries (D881) and a
-search reads from a scan's copy. Once the row is read, the index takes
-what the read told, if it is of that row and the row is noted still with
-the hint the read went by, and writes the leaf over the entry's hint
-where it lies, its count kept, under the index leaf's latch held alone
+the row was noted with (`hints::found_stale`, `engine/tree/near.rs`).
+That is the row's leaf, or for a row not in the tree the leaf that
+holds the key's range, so a later read of the entry learns there is no
+row from that one leaf. A read through an index holds no index leaf's
+latch while it reads the row, as a point read lets it go once it has
+the entries (D881) and a search reads from a scan's copy. Once the row
+is read, the index takes what the read told, if it is of that row and
+the row is noted still with the hint the read went by, and writes the
+leaf over the entry's hint where it lies, its count kept
 (`Index::mend_hint`, `BLinkIndex::refreshed`, `index/blink/value.rs`).
 A point read by a whole key mends in the index's own probe
-(`index/blink/encoded.rs`), and a search, a scan of a range and a join's
-probe where the entry pruning of D837 is made (`exec/entries.rs`,
-`exec/range/scan.rs`). A write of the row
-between the read and the mend notes the leaf it put the row in, which
-is newer, and the mend is not made. An entry already holding the leaf
-is left.
+(`index/blink/encoded.rs`), and a search, a scan of a range and a
+join's probe where the entry pruning of D837 is made
+(`exec/entries.rs`, `exec/range/scan.rs`). A write of the row between
+the read and the mend notes the leaf it put the row in, which is newer,
+and the mend is not made. An entry already holding the leaf is left.
 
 The change is to a hint alone. No entry's key, row or count changes, so
 no reader's visibility, no unique check and no count of the index does
 (D34, D443). Index entries are not logged and a hint is not trusted, so
 the change is not logged either. A crash that loses it, or a page read
 back with the old hint, costs the read it saved. Nothing reads a hint
-but to try a leaf, which is checked to be the key's (D500). The write
-takes the index leaf's latch alone once for each stale entry a read
-meets, after which reads of it are answered at the hint.
+but to try a leaf, which is checked to be the key's (D500).
 
-It serves the two ways hints are lost under an order-entry load. A table
-that grows at its right edge splits its last leaf again and again, each
-split moving rows right of the hints their entries took, and the first
-read of each such row follows a right link and mends it. Deletes that
-leave leaves sparse take them out and move the rows kept into others,
-so a hint names a page no longer the table's leaf, which a read cannot
-trust and so misses, going down from the root. It too finds the row and
-mends the entry. An entry whose row is gone from the tree takes the
-leaf that holds its key, until the entry is pruned (D837) or collected.
-
-Other layouts were weighed. A stamp of a leaf's generation kept in the
-entry would tell a stale hint without reading the leaf, but the read
-then goes down the tree all the same, and the hinted leaf, read from
-the pool, already tells it at the price of one page. A link from each
-leaf's rows back to their entries would let a split rehint them, at the
-cost of every write that splits. A wider hint gains nothing while a
-table's leaves are numbered within four bytes. So the entry's value
-keeps its layout. A global
-index's entries, whose reads take no pruning, are not mended. Formats
-stay at version 1.
+It covers each way a hint goes stale. A split inside a table, as rows
+that grow cause, moves the upper half of a leaf right, and the first
+read of each such row follows a right link and mends it. A table that
+grows at the right edge of each thread's block of row ids, as order
+entry's tables do, splits the leaf its rows went into again and again,
+and is mended the same way. Deletes that leave leaves sparse take them
+out and move the rows kept into others, so a hint names a page no
+longer the table's leaf, which a read cannot trust and so misses, going
+down from the root. It too finds the row and mends the entry. An entry
+whose row is gone from the tree takes the leaf that holds its key, until
+the entry is pruned (D837) or collected. A global index's entries,
+whose reads take no pruning, are not mended.
 
 A unit test tells a stale hint once and only of its row, and not after
-a write of the row (`engine/tree/hints.rs`). An integration test splits
-leaves by lengthening every row, reads sampled rows by their key twice,
-direct and prepared, and shows the second reads all answered at their
-hints, none moved or missed, and another does the same after deletes
-take out the leaves left sparse (`test/integration/row_hints.rs`). The in-repo bench's scripted
+a write of the row (`engine/tree/hints.rs`). Integration tests read
+sampled rows by their key twice and show the second reads all answered
+at their hints, none moved or missed, after leaves split inside the
+table by rows made longer, read direct and prepared, after four
+sessions inserting at once split the leaves at the right edge of their
+blocks, and after deletes take out the leaves left sparse
+(`test/integration/row_hints.rs`). The in-repo bench's scripted
 workloads take a phase of writes before their timed runs
-(`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each.
+(`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each,
+and its order-entry workload reports them by table.
+
+#### D3871. A hint's repair by a read is made only if the index leaf is free, and is otherwise put off
+
+A read that found a hint stale writes the entry's leaf, which writers
+of the index own one at a time (D503). Were the repair to wait, a read
+would queue behind writes it does not depend on, at the leaves writes
+most contend for. Otaki, Chang, Elmore and Graefe, PVLDB 2025, section
+4.4, repair a hint only when the page's latch is taken with no wait, as
+a hint is only a guess and its repair can be put off. So the repair
+owns the index leaf only if no writer owns it then
+(`BufferPool::own_if_free`, `BLinkTree::update_alone_if_free`,
+`engine/tree/write.rs`). One that finds it owned changes nothing and
+the next read past the hint tries again. A leaf right of the one asked
+for, that a split left the key to, is waited for, as that is seldom.
+An update's repair of the entries it kept waits as any write does
+(D3717). The paper's throttle of repairs by a rolling hit rate was not
+built, as each stale entry is mended once and a repair never waits. A
+unit test shows a page owned by another not owned by the repair, and
+owned once let go (`disk/buffer/owned.rs`).
 
 ## 2. Project layout
 

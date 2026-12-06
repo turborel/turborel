@@ -6,12 +6,13 @@
 //! counted by how each hint served. A global index's entries carry their
 //! partitions' leaves, a temporary table shows its counts, and an entry an
 //! undo puts back takes its row's leaf (D3719). A point read past a stale
-//! hint mends it, once and only for the row it read (D3870).
+//! hint mends it, once and only for the row it read (D3870), and only if
+//! no writer owns the index leaf (D3871).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 21] = [
+pub const ROW_HINTS: [Mutation; 22] = [
     Mutation {
         name: "version-over-found-unnoted",
         package: Package::Core,
@@ -189,7 +190,11 @@ pub const ROW_HINTS: [Mutation; 21] = [
         file: "src/engine/tree/near.rs",
         original: "            hints::found_stale(row, leaf);\n",
         replacement: "            let _ = (row, leaf);\n",
-        integration: &["row_hints::a_read_past_a_stale_hint_mends_it", "row_hints::a_read_past_a_hint_deletes_left_mends_it"],
+        integration: &[
+            "row_hints::a_read_past_a_stale_hint_mends_it",
+            "row_hints::a_read_past_a_hint_deletes_left_mends_it",
+            "row_hints::a_read_past_a_hint_appends_left_mends_it",
+        ],
         unit: &[],
     },
     Mutation {
@@ -221,5 +226,15 @@ pub const ROW_HINTS: [Mutation; 21] = [
         replacement: "        let _ = (key, id);\n    }\n\n    /// As `mend`, of an entry whose key is the bytes `key`.\n    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {\n        let _ = (key, id);\n",
         integration: &["row_hints::a_read_past_a_stale_hint_mends_it", "row_hints::a_read_past_a_hint_deletes_left_mends_it"],
         unit: &[],
+    },
+    Mutation {
+        name: "hint-repair-waits-for-the-leaf",
+        package: Package::Core,
+        breaks: "a repair of a hint owns a page another writer owns, as if it were free (RULES.md D3871)",
+        file: "src/disk/buffer/owned.rs",
+        original: "        if frame.owned.compare_exchange(false, true, Ordering::SeqCst, Ordering::Relaxed).is_err() {\n            return Ok(None);\n        }\n",
+        replacement: "        frame.owned.store(true, Ordering::SeqCst);\n",
+        integration: &[],
+        unit: &["disk::buffer::owned::tests::a_page_owned_is_not_owned_if_free_until_let_go"],
     },
 ];

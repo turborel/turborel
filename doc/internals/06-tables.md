@@ -119,7 +119,10 @@ entry an undo puts back takes its row's leaf once the row is back
 not mend them, as that would cost every write that splits. A read through
 an index that goes past a stale or missing hint writes the leaf it was
 answered in over the entry's hint once the index leaf is let go, unlogged as
-every index change is, so each stale hint costs one read (D3870).
+every index change is, so each stale hint costs one read (D3870). The
+repair is made only if no writer owns the index leaf then, and is
+otherwise left to the next read, so a read never waits on a write for
+it (D3871).
 
 Older versions of a row live apart, in an undo store that a database
 kept in a directory keeps on disk. A long reader then holds disk, not

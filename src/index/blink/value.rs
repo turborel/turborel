@@ -79,7 +79,7 @@ impl BLinkIndex {
     /// logged, and a hint is only a guess, so nothing undoes it.
     pub(super) fn rehinted(&self, key: &Key, row: RowId) -> Result<()> {
         let Some(leaf) = hints::leaf_of(row) else { return Ok(()) };
-        self.rehint_entry(&self.entry(key, row)?, leaf)
+        self.rehint_entry(&self.entry(key, row)?, leaf, true)
     }
 
     /// \[DESIGN\] (RULES.md D3870) After the read of row `row`, whose entry
@@ -90,32 +90,39 @@ impl BLinkIndex {
     pub(super) fn refreshed(&self, key: &[u8], row: RowId) -> bool {
         let Some(leaf) = hints::take_stale(row) else { return false };
         let entry = [key, row.to_be_bytes().as_slice()].concat();
-        self.rehint_entry(&entry, leaf).is_ok()
+        self.rehint_entry(&entry, leaf, false).is_ok()
     }
 
     /// As `refreshed`, of an entry under `key`, encoded only if the read
     /// found its hint stale.
     pub(super) fn refreshed_of(&self, key: &Key, row: RowId) -> bool {
         let Some(leaf) = hints::take_stale(row) else { return false };
-        self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf)).is_ok()
+        self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf, false)).is_ok()
     }
 
     /// The entry whose tree key is `entry`, if there, takes `leaf` as its
     /// hint, its count kept, written over where it lies under its leaf's
     /// latch held alone. One holding that hint already, or a leaf past
-    /// what four bytes hold, is left.
-    fn rehint_entry(&self, entry: &[u8], leaf: u64) -> Result<()> {
+    /// what four bytes hold, is left. So is one whose leaf another writer
+    /// owns, unless `wait`, as a repair a read makes is put off rather
+    /// than queued behind a writer (RULES.md D3871).
+    fn rehint_entry(&self, entry: &[u8], leaf: u64, wait: bool) -> Result<()> {
         if u32::try_from(leaf).is_err() {
             return Ok(());
         }
-        self.tree.update_alone_into(entry, 0, |old, into| {
+        let change = |old: Option<&[u8]>, into: &mut Vec<u8>| {
             let Some(old) = old else { return Ok(Updated::Keep) };
             if hint_of(old)? == leaf {
                 return Ok(Updated::Keep);
             }
             put_value_of(into, count_of(old)?, leaf);
             Ok(Updated::Put)
-        })?;
+        };
+        if wait {
+            self.tree.update_alone_into(entry, 0, change)?;
+        } else {
+            self.tree.update_alone_if_free(entry, 0, change)?;
+        }
         Ok(())
     }
 }

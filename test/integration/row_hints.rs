@@ -273,6 +273,35 @@ fn a_read_past_a_hint_deletes_left_mends_it() {
     mended(&s, |s, k| read_key(s, "T", k));
 }
 
+/// Verifies: [DESIGN] RULES.md D3870, D3871, D3718. Four sessions insert
+/// rows a few at a time at once, as order entry does, each row's entry
+/// taking the leaf its row went into. Each session's rows go to the right
+/// edge of the range of row ids its thread was given, so later inserts
+/// split the leaves earlier rows went into and move them right. A read of
+/// each sampled row past its stale hint gives its entry the row's leaf,
+/// so a second read is answered at its hint. Regression test (R-TEST-7).
+/// Without the fix a hint left stale by appends stayed stale until its
+/// row was written again.
+#[test]
+fn a_read_past_a_hint_appends_left_mends_it() {
+    let db = table();
+    std::thread::scope(|scope| {
+        for part in 0..4_i64 {
+            let db = &db;
+            scope.spawn(move || {
+                let s = db.session("S");
+                for first in (part..ROWS).step_by(20) {
+                    let rows: Vec<String> =
+                        (first..ROWS.min(first + 20)).step_by(4).map(|k| format!("({k}, 0, '{}')", "a".repeat(60))).collect();
+                    s.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
+                    s.commit().unwrap();
+                }
+            });
+        }
+    });
+    mended(&db.session("S"), |s, k| read_key(s, "T", k));
+}
+
 /// Shows the sampled rows of T read twice by `read`, the first time some
 /// past stale hints and the second all at their hints.
 fn mended(s: &Session, read: impl Fn(&Session, i64)) {
