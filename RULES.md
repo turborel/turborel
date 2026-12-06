@@ -1528,6 +1528,7 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3827 | A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps |
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
@@ -46120,6 +46121,50 @@ of several widths and gaps cut at several steps, both ways
 spans grow from a few hundred to sixteen thousand and checks that the
 reads stay within four binary searches, so a search made a scan of the
 groups again fails it.
+
+#### D3827. A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps
+
+A database opened again in place, a replica's deposed (D57) or one kept
+by no group once its disk has room (D3820), ends its service, publishes
+the state it was in before it was first opened from its files, and
+opens its files into that state. Until its log is opened into it that
+state holds no log. Logins were refused meanwhile (D1413), and a session
+of the service ended was refused as each statement asked its service,
+but a session the program began meanwhile, of the new service, was not.
+Its statement took the state being opened and its commit, with no log
+to write, was told done and kept nowhere. The next recovery lost it, as
+the automatic test of D3820 saw once, the key a commit was told done of
+gone after the disk filled a second time. A statement also asked its
+service before it took the state, so one of the service ended that
+asked just before the new service began took the state the new one
+published, and ran in a service that never admitted it.
+
+A statement now refuses to run while its database is being opened again
+(SQLCODE -919, SQLSTATE 08T02), as a login is, unless its thread is the
+one opening the database's files, whose sessions, as of the indexes it
+settles, are its own work. The opening marks its thread for as long as
+it opens the files (`opens_here`, `database/admitted.rs`). The statement
+asks its service, and whether it is being opened, both before and after
+it takes the state (`Session::current_state`). A reopen marks itself
+being opened, then moves the service, then publishes, so a statement
+that took a state published by a later service or by the opening is
+refused, and one that saw neither took the state of its own service
+opened (D780). Refusing the commit alone was rejected. A transaction
+begun on the state being opened would then hold rows and locks of a
+state about to be replaced, and a read of it would show rows that were
+never there.
+
+The integration tests (`test/integration/disk_reopening.rs`) hold a
+database whose disk filled at each write its opening again makes, and
+at each try an insert committed from a session begun then on another
+thread. Each is refused, as stopped or as being opened, and none is told
+done, and once the disk fills and it is opened again a second time it
+holds what it was told. A test hook (`Database::pause_next_statement`)
+holds a statement of a session begun before between asking its service
+and taking its state while another thread opens the database again,
+and the statement is refused as of a service ended (SQLSTATE 08006).
+Before, the first test's tries were told done and lost, and the second's
+statement ran in the later service.
 
 ## 2. Project layout
 
