@@ -29,11 +29,10 @@ const FLAPPING: u64 = 100;
 const VIEWS_PER_CUT: u64 = 2;
 
 /// The runs of `reports` that cut links, and the views and cuts of them
-/// all, the views shown so the sweeps can be compared.
-fn views_and_cuts(replicas: u32, reports: &[Report]) -> (usize, u64, u64) {
+/// all.
+fn views_and_cuts(reports: &[Report]) -> (usize, u64, u64) {
     let cut = reports.iter().filter(|r| r.parted > 0).count();
     let (views, cuts) = reports.iter().fold((0, 0), |(views, cuts), r| (views + r.view, cuts + r.parted));
-    eprintln!("groups of {replicas}: {views} views over {cuts} cuts in {cut} runs");
     (cut, views, cuts)
 }
 
@@ -47,7 +46,7 @@ fn views_and_cuts(replicas: u32, reports: &[Report]) -> (usize, u64, u64) {
 fn groups_cut_in_part_stay_safe_and_change_views_little() {
     for replicas in [4, 5] {
         let reports = sweep(&plans::parting(replicas, STANDING), SEEDS_OF_PARTING);
-        let (cut, views, cuts) = views_and_cuts(replicas, &reports);
+        let (cut, views, cuts) = views_and_cuts(&reports);
         assert!(cut > 80, "links hardly cut in groups of {replicas}: {cut}");
         assert!(reports.iter().all(|r| r.committed > 0), "every group of {replicas} commits");
         assert!(views <= VIEWS_PER_CUT * cuts, "groups of {replicas} went through {views} views over {cuts} cuts");
@@ -60,7 +59,7 @@ fn groups_cut_in_part_stay_safe_and_change_views_little() {
 fn groups_whose_links_flap_stay_safe_and_change_views_little() {
     for replicas in [4, 5] {
         let reports = sweep(&plans::parting(replicas, FLAPPING), SEEDS_OF_FLAPPING);
-        let (cut, views, cuts) = views_and_cuts(replicas, &reports);
+        let (cut, views, cuts) = views_and_cuts(&reports);
         assert!(cut > 80, "links hardly flapped in groups of {replicas}: {cut}");
         assert!(reports.iter().all(|r| r.committed > 0), "every group of {replicas} commits");
         assert!(views <= VIEWS_PER_CUT * cuts, "groups of {replicas} went through {views} views over {cuts} cuts");
