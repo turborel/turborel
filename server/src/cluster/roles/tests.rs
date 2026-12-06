@@ -4,6 +4,7 @@
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 use turborel_replication::Lsn;
+use turborel_replication::service::CopyPoint;
 use turborel_test_support::tls::{Pki, node_certificate, pki};
 
 use super::*;
@@ -50,6 +51,7 @@ fn every_request() -> Vec<Request> {
         Request::Drop { group: 1 },
         Request::Follow { group: 1, holder: 7, address: "f1:7432".into() },
         Request::Followers { group: 1, nonce: 7 },
+        Request::Copy { group: 1, to: 1, point: CopyPoint::End },
     ]
 }
 
@@ -83,10 +85,12 @@ fn a_certificate_serves_as_the_roles_it_names() {
 /// D3601, D3603. CREATEAT and DROP are a page node's alone. Verifies:
 /// [EXTENSION] RULES.md D3740, D3741, D3742. FOLLOW is a follower's
 /// alone, and FOLLOWERS and a part's link a compute node's, the writer's.
+/// Verifies: [EXTENSION] RULES.md D3730. COPY is a compute node's alone,
+/// and refused unless the asker binds both the range and its copy.
 #[test]
 fn each_request_is_asked_by_the_roles_of_its_table() {
     use CertifiedRole::{Compute, Follower, Log, Pages};
-    let expected: [(&str, &[CertifiedRole]); 16] = [
+    let expected: [(&str, &[CertifiedRole]); 17] = [
         ("STATUS", &[Compute, Follower, Pages]),
         ("CREATE", &[Pages]),
         ("CLAIM", &[Compute]),
@@ -103,6 +107,7 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
         ("DROP", &[Pages]),
         ("FOLLOW", &[Follower]),
         ("FOLLOWERS", &[Compute]),
+        ("COPY", &[Compute]),
     ];
     assert_eq!(every_request().len(), expected.len(), "one request of each kind");
     for (request, (name, askers)) in every_request().iter().zip(expected) {
@@ -123,6 +128,8 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
     }
     let other = admitting(named(&[Compute]), one(), true).part(2).unwrap();
     assert!(other.contains("other ranges than range 2"), "{other}");
+    let copy = admitting(named(&[Compute]), one(), true).request(&Request::Copy { group: 1, to: 2, point: CopyPoint::End }).unwrap();
+    assert!(copy.contains("other ranges than range 2"), "{copy}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3760, D3761. What a link takes, by the

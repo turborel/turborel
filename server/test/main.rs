@@ -64,6 +64,7 @@ mod imported;
 mod imports;
 mod json;
 mod lobs;
+mod locked_waits;
 mod logins;
 mod member_certificates;
 mod member_ports;
