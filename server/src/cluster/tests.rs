@@ -36,6 +36,7 @@ mod restarted;
 mod restored;
 mod roled;
 mod seeded;
+mod shared;
 mod shown;
 mod simulated;
 mod standby;
