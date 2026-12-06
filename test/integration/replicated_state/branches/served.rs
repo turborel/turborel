@@ -65,7 +65,7 @@ impl Branch {
         loop {
             match self.answer() {
                 Message::Rows(rows) => {
-                    got.extend(rows.iter().map(|r| r.split_last().map_or_else(String::new, |(_, values)| strings(values))))
+                    got.extend(rows.iter().map(|r| r.split_last().map_or_else(String::new, |(_, values)| strings(values))));
                 }
                 Message::Done(count) => {
                     assert_eq!(count, u64::try_from(got.len()).unwrap());

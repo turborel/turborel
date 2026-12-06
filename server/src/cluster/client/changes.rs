@@ -116,7 +116,16 @@ mod tests {
         fn ask(&self, request: &Request) -> Result<Answer> {
             if let Request::Status { .. } = request {
                 let lsn = turborel_replication::Lsn(0);
-                let status = Status { known: false, serving: false, committed: lsn, epoch: 0, leader: String::new(), nonce: 0, floor: lsn };
+                let status = Status {
+                    known: false,
+                    serving: false,
+                    committed: lsn,
+                    epoch: 0,
+                    leader: String::new(),
+                    link: String::new(),
+                    nonce: 0,
+                    floor: lsn,
+                };
                 return Ok(Answer::Status(status));
             }
             if self.creations.fetch_add(1, Ordering::AcqRel) == 0 {
