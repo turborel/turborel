@@ -26,11 +26,11 @@ const NEW_EACH: &str = "statement_path::each_statement_alone_is_a_new_transactio
 const OWN_UNDO: &str = "statement_path::a_transaction_after_one_ended_undoes_only_its_own_changes_8_9";
 
 /// The test of a displacement in range set.
-const ZONE: &str = "time_zone_set::a_displacement_in_range_is_set_19_4";
+const ZONE: &str = "settings::time_zone_set::a_displacement_in_range_is_set_19_4";
 /// The test of a displacement refused.
-const REFUSED: &str = "time_zone_set::a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4";
+const REFUSED: &str = "settings::time_zone_set::a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4";
 /// The test of LOCAL and the original displacement.
-const LOCAL: &str = "time_zone_set::local_restores_the_original_displacement_which_never_changes_19_4";
+const LOCAL: &str = "settings::time_zone_set::local_restores_the_original_displacement_which_never_changes_19_4";
 
 /// The mutations of the statement's lifecycle, in the order they run.
 pub const STATEMENT_PATH: [Mutation; 14] = [
