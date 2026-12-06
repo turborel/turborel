@@ -52,7 +52,7 @@ use turborel::db::backup::RestoreReport;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, Restored};
 use turborel::disk::io::FileSystem;
-use turborel::disk::store::{KeptCheckpoint, space_name};
+use turborel::disk::store::KeptCheckpoint;
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};

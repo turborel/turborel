@@ -46,7 +46,7 @@ pub(super) const TAKEN_RESERVATION: &str = "replication frames taken";
 /// is needed. A queue so holds at most the bound over these bytes, and
 /// the scan a replaced frame makes of it stays within a share of a tick
 /// small beside the tick's other work.
-pub(super) const HELD: usize = std::mem::size_of::<Arc<[u8]>>() + 2 * std::mem::size_of::<usize>();
+pub(super) const HELD: usize = size_of::<Arc<[u8]>>().saturating_add(size_of::<usize>().saturating_mul(2));
 /// \[DESIGN\] The rate of the link a link's bytes are sized for by
 /// default, in bytes a second, a gigabit's (RULES.md D3921). A frame past
 /// a link's bound is dropped and sent again at the next heartbeat, so a
@@ -121,6 +121,7 @@ impl Counter {
     }
 
     /// The bytes it holds.
+    #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.locked().bytes
     }

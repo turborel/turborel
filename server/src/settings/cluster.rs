@@ -139,7 +139,7 @@ const MOST_REQUEST_BYTES: i128 = 1 << 30;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain(pages()).chain(live()).chain(until()).chain(followers()).chain([certificates()])
+    nodes().into_iter().chain([requests()]).chain(pages()).chain(live()).chain(until()).chain(followers()).chain([certificates()])
 }
 
 /// A node's setting a page node takes while it runs, at once.
@@ -175,7 +175,7 @@ fn followers() -> [Definition; 1] {
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 9] {
+fn nodes() -> [Definition; 8] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -221,13 +221,18 @@ fn nodes() -> [Definition; 9] {
             whole(DEFAULT_LOG_WAIT_MS),
             "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long, and every node waits as long for another to answer as it starts or copies a range.",
         ),
-        node(
-            REQUEST_BYTES,
-            Kind::Integer { min: LEAST_REQUEST_BYTES, max: MOST_REQUEST_BYTES },
-            whole(usize::try_from(DEFAULT_REQUEST_BYTES).unwrap_or(usize::MAX)),
-            "The bytes of records a page node, compute node or follower asks the log nodes for in one read as it catches up or replays, and a seed appends in one request; each request costs a round trip, so a link with a longer one wants more.",
-        ),
     ]
+}
+
+/// The setting of the bytes a node asks the log nodes for in one request
+/// (RULES.md D3922).
+fn requests() -> Definition {
+    node(
+        REQUEST_BYTES,
+        Kind::Integer { min: LEAST_REQUEST_BYTES, max: MOST_REQUEST_BYTES },
+        whole(usize::try_from(DEFAULT_REQUEST_BYTES).unwrap_or(usize::MAX)),
+        "The bytes of records a page node, compute node or follower asks the log nodes for in one read as it catches up or replays, and a seed appends in one request; each request costs a round trip, so a link with a longer one wants more.",
+    )
 }
 
 /// The settings a page node takes while it runs: the ranges it drops,
