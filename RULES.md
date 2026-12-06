@@ -17005,9 +17005,11 @@ costs at most a few page reads and never a wrong answer.
   follows up to four right links (Lehman and Yao 1981, section 4).
   Otherwise it descends.
 - A hint is repaired where an update keeps its row's entry and moves the
-  row (D3717), and where a point read through the entry finds the row
-  past it (D3870). Row ids come in blocks per thread, so a table's leaves
-  fill once and split afterwards only as rows grow.
+  row (D3717), and where a read through the entry goes past it, if no
+  writer owns the index leaf then (D3870, D3871). Row ids come in blocks
+  per thread, so a leaf splits as its rows grow and where the blocks of
+  threads inserting at once meet, and leaves deletes leave sparse are
+  taken out.
 - Every path that writes an entry apart from its row's write notes the
   row's leaf first, so no entry is written without its hint (D3715,
   D3716). TABLE_ACTIVITY counts the reads each hint answered, moved,
@@ -45626,7 +45628,7 @@ or HINTS_MISSED against HINTS_FOUND say splits left hints stale, and
 HINTS_ABSENT above zero says entries were written without them.
 
 A unit test tells a note of no hint from none (`engine/tree/hints.rs`),
-and the integration tests of D3715 to D3717 read these counts.
+and the integration tests of D3715 to D3717 and D3870 read these counts.
 
 #### D3719. A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do
 

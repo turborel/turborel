@@ -99,9 +99,10 @@ impl BLinkTree {
     /// latch, or in a copy of the leaf, `near`'s or the thread's. It returns
     /// what `f` makes of it, or none if `key` is not in the tree, and `f` is
     /// then not called. The leaf remembered, the leaf noted and the descent
-    /// are tried in `get_near`'s order. `near` is left for the next read as
-    /// `get_near` leaves it, but for its bytes, which are not touched. `f`
-    /// must not use the tree nor wait.
+    /// are tried in `get_near`'s order. A read that went past the hint noted
+    /// tells the leaf that answered it (`tell_stale`, RULES.md D3870).
+    /// `near` is left for the next read as `get_near` leaves it, but for its
+    /// bytes, which are not touched. `f` must not use the tree nor wait.
     ///
     /// # Errors
     ///
@@ -265,8 +266,8 @@ impl BLinkTree {
     /// and a noted leaf that cannot answer is a hint gone stale. Each is
     /// counted, so a regression of the hints shows (`TreeCounts`). A read
     /// with no note of its row came by no index entry and counts nothing.
-    /// It tells too whether the hint was stale or none, so the read that
-    /// finds the row past it tells the entry's index (D3870).
+    /// It tells too whether the hint was stale or none, so the read tells
+    /// the entry's index the leaf that answered it (D3870).
     fn hinted<R, F>(
         &self,
         key: &[u8],

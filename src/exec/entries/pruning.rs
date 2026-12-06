@@ -10,6 +10,11 @@
 //! to take back. Recovery and undo are not changed. No change of an open
 //! transaction is taken back, and nothing a crash could lose is logged,
 //! as collection logs nothing.
+//!
+//! The same reads mend the hints of the entries they read rows through.
+//! An entry whose hint the read found stale, or none, is given the leaf
+//! that answered the read (RULES.md D3870), as no entry's key or row
+//! changes and nothing is logged, a pruning's terms.
 
 use std::sync::Arc;
 

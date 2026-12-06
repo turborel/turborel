@@ -11,6 +11,10 @@
 //! A note of another table's row of the same id, or of a leaf since split
 //! or freed, costs one page looked at, never a wrong answer, as a leaf is
 //! checked before it is trusted.
+//!
+//! A read that went past its row's stale hint tells the leaf that
+//! answered it here too, and the index that lent the entry takes it as
+//! the entry's hint (RULES.md D3870).
 
 use std::cell::{Cell, RefCell};
 
@@ -29,8 +33,8 @@ struct Notes {
 
 std::thread_local! {
     static NOTES: RefCell<Notes> = const { RefCell::new(Notes { rows: [0; KEPT], leaves: [NO_LEAF; KEPT], next: 0 }) };
-    /// \[DESIGN\] (RULES.md D3870) The last row a read found past its stale
-    /// hint, the hint it was noted with, and the leaf it found it in.
+    /// \[DESIGN\] (RULES.md D3870) The last row a read went past its stale
+    /// hint for, the hint it was noted with, and the leaf that answered.
     static STALE: Cell<Option<(u64, u64, u64)>> = const { Cell::new(None) };
 }
 
@@ -44,7 +48,7 @@ pub(crate) fn found_stale(row: u64, leaf: u64) {
     STALE.with(|stale| stale.set(Some((row, was, leaf))));
 }
 
-/// The leaf a read of row `row` found it in past its stale hint, if the
+/// The leaf that answered a read of row `row` past its stale hint, if the
 /// last read so told was of `row` and the row is noted still with the
 /// hint it was read by. A write of the row since notes the leaf it put it
 /// in, which is newer, and then none is given. What was told is taken,
