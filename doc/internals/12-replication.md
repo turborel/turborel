@@ -354,8 +354,11 @@ an eighth of the budget, a checkpoint asked once the records since the
 last take a sixteenth and retention keeping no more than another before
 it. A view change holds at most three more copies beside it, so the log
 peaks at half the budget and leaves the rest to the pools and work
-areas (D3306). A member behind by more than that takes the state, as
-past the window.
+areas (D3306). A backup counts the records since the last checkpoint
+only to the last it replayed, as its checkpoint holds no more, so one
+behind takes a checkpoint for each share it replays, not one after each
+replay. A member behind by more than that takes the state, as past the
+window.
 
 The state is an export of the primary's database. It holds the last
 checkpoint's image, its durable files as that checkpoint left them, and
