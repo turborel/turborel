@@ -33,7 +33,7 @@ pub(super) fn put_commit(out: &mut Vec<u8>, (at, wall): (Timestamp, i64), floor:
 }
 
 /// A commit, as `put_commit` wrote it.
-pub(super) fn commit(r: &mut Reader<'_>) -> Result<Change> {
+fn commit(r: &mut Reader<'_>) -> Result<Change> {
     let at = r.u64()?;
     let wall = wall(r)?;
     let floor = r.u64()?;
@@ -56,9 +56,20 @@ pub(super) fn put_prepared(out: &mut Vec<u8>, (name, time): (&[u8], u64), joined
     }
 }
 
+/// A record of kind `tag` that marks where a transaction stands, as this
+/// module writes it.
+pub(super) fn marked(r: &mut Reader<'_>, tag: u8) -> Result<Change> {
+    match tag {
+        COMMIT => commit(r),
+        RESTORE_POINT => point(r),
+        RANGE_RESTORED => restored(r),
+        _ => branched(r, tag),
+    }
+}
+
 /// A record of a branch of kind `tag`: a prepare, as `put_prepared` wrote
 /// it, or a decision forgotten, of its name alone.
-pub(super) fn branched(r: &mut Reader<'_>, tag: u8) -> Result<Change> {
+fn branched(r: &mut Reader<'_>, tag: u8) -> Result<Change> {
     let name = r.bytes()?.to_vec();
     if tag == FORGOTTEN {
         return Ok(Change::Forgotten { name });
@@ -80,7 +91,7 @@ pub(super) fn put_point(out: &mut Vec<u8>, name: &str, wall: i64) {
 }
 
 /// A restore point, as `put_point` wrote it.
-pub(super) fn point(r: &mut Reader<'_>) -> Result<Change> {
+fn point(r: &mut Reader<'_>) -> Result<Change> {
     let name = r.str()?;
     Ok(Change::RestorePoint { name, wall: wall(r)? })
 }
@@ -92,7 +103,7 @@ pub(super) fn put_restored(out: &mut Vec<u8>, branch: u64, wall: i64) {
 }
 
 /// A range restored, as `put_restored` wrote it.
-pub(super) fn restored(r: &mut Reader<'_>) -> Result<Change> {
+fn restored(r: &mut Reader<'_>) -> Result<Change> {
     let branch = r.u64()?;
     Ok(Change::RangeRestored { branch, wall: wall(r)? })
 }
