@@ -46624,10 +46624,10 @@ Workloads", ICDE 2006, which find that the class served first in that
 queue is served first through the database as a whole. Those resuming
 never starve a fresh request. Each is a request under way, admitted
 fresh before, and it resumes only once its lock is granted or its
-commit made durable, so it waits on no fresh request. While a fresh
-request waits no new request is admitted, so those resuming are the
-requests under way as it began to wait, each with a finite number of
-waits left, and it is let in once they have been. A test checks that a
+commit made durable, so it waits on no fresh request. While one
+resumes no fresh request is admitted, so no request joins those under
+way, each with a finite number of waits left, and a fresh request
+waiting is let in once they have resumed. A test checks that a
 fresh taker is let in within as many give backs as the requests
 resuming ahead of it. The last of those resuming to leave wakes a
 fresh taker. It counts itself gone before it reads the fresh takers, as
