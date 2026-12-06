@@ -379,6 +379,11 @@ impl Index for BLinkIndex {
         Some(self)
     }
 
+    /// Of the entry where it lies, its count kept (`blink/value.rs`).
+    fn rehint(&self, key: &Key, row: RowId) -> Result<()> {
+        self.rehinted(key, row)
+    }
+
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         // Counted only if there. A load's entries held back are undone though never inserted (RULES.md D532).
         let mut found = false;

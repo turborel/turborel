@@ -62,10 +62,12 @@ impl BLinkTree {
         } else {
             self.write(key, value, Mode::ReplaceIf(expected))?
         };
-        Ok(match written {
-            Written::Done(_, into) => Some(Placed { leaf: into.0, stamp }),
-            Written::Refused => None,
-        })
+        let Written::Done(_, into) = written else { return Ok(None) };
+        // Noted as `write` notes it, so an update sees its row moved (RULES.md D3717).
+        if let Some(row) = self.row_of(key) {
+            super::hints::note(row, into.0);
+        }
+        Ok(Some(Placed { leaf: into.0, stamp }))
     }
 
     /// \[DESIGN\] Replaces `key`'s value with the one `f` gives, shown the

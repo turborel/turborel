@@ -96,6 +96,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  SERVER.KEEPALIVE_IDLE_MS                                     | CONNECTION
  SERVER.KEEPALIVE_INTERVAL_MS                                 | CONNECTION
  SERVER.KEEPALIVE_PROBES                                      | CONNECTION
+ SERVER.LOGIN_EVENTS                                          | CONNECTION
  SERVER.MAX_MESSAGE_BYTES                                     | CONNECTION
  SERVER.SCRAM_WITHOUT_TLS                                     | CONNECTION
  SERVER.TLS_CERTIFICATE                                       | CONNECTION
@@ -107,6 +108,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  STORAGE.CHECKSUM                                             | CREATION
  STORAGE.PAGE_BYTES                                           | CREATION
  CLUSTER.ADDRESS                                              | START
+ CLUSTER.CERTIFICATES                                         | START
  CLUSTER.KEEP_SECONDS                                         | START
  CLUSTER.LISTEN                                               | START
  CLUSTER.LOG_NODES                                            | START
@@ -114,6 +116,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  CLUSTER.NODE                                                 | START
  CLUSTER.PAGE_NODES                                           | START
  CLUSTER.ROLE                                                 | START
+ CLUSTER.STANDBY                                              | START
  CLUSTER.STORE                                                | START
  PLUGINS.HOST                                                 | START
  REPLICATION.LISTEN                                           | START
@@ -134,7 +137,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(45 rows)
+(48 rows)
 ```
 
 A setting fixed when the database is made is refused after.

@@ -93,6 +93,12 @@ fn shown(owner: &mut Connection<TcpStream>, name: &str) -> Vec<String> {
     rows(&owner.query(&sql).unwrap())
 }
 
+/// The label of the job that opens a database again in place once its log
+/// failed, if the database `c` is connected to runs it (RULES.md D3820).
+fn reopening(c: &mut Connection<TcpStream>) -> Vec<String> {
+    rows(&c.query("SELECT TRIM(LABEL) FROM INFORMATION_SCHEMA.JOBS WHERE LABEL = 'turborel-reopen'").unwrap())
+}
+
 /// The directories of a test's databases: the default, SALES and HR.
 fn directories(scratch: &Scratch) -> [PathBuf; 3] {
     let dirs = [scratch.path("home"), scratch.path("sales"), scratch.path("hr")];
@@ -102,13 +108,14 @@ fn directories(scratch: &Scratch) -> [PathBuf; 3] {
     dirs
 }
 
-/// Verifies: [EXTENSION] RULES.md D1551, D1552, D160, D40. The program
+/// Verifies: [EXTENSION] RULES.md D1551, D1552, D160, D40, D3820. The program
 /// opens each database SERVER.DATABASES lists from its directory, beside
 /// its own. A table made in SALES is in neither HR nor the default. SALES
 /// is closed and opened again by its operator's statements, its rows kept.
 /// Its owner backs it up, and the backup restored holds SALES's table
 /// alone. The log's lines of SALES's events name it, and the default's
-/// tell each database opened.
+/// tell each database opened. Each, the default too, runs the job that
+/// opens it again in place once its log fails (RULES.md D3820).
 #[test]
 fn the_program_serves_the_databases_it_lists() {
     let scratch = Scratch::new("turboreld-databases");
@@ -129,6 +136,9 @@ fn the_program_serves_the_databases_it_lists() {
     assert_eq!(state(&server.to(Some("SALES")).unwrap_err()).0, "08004");
     assert_eq!(done(&owner.query("OPEN DATABASE SALES").unwrap()), 0);
     assert_eq!(rows(&server.to(Some("SALES")).unwrap().query("SELECT K FROM T").unwrap()), ["1"]);
+    for mut c in [server.to(None).unwrap(), server.to(Some("SALES")).unwrap(), server.to(Some("HR")).unwrap()] {
+        assert_eq!(reopening(&mut c), ["turborel-reopen"], "opened again in place once its log fails");
+    }
     server.stopped();
     let told = std::fs::read_to_string(&log).unwrap();
     assert!(told.contains(r#""event":"database_opened","name":"SALES""#), "{told}");
@@ -173,4 +183,22 @@ fn a_database_that_cannot_recover_fails_alone() {
     let told = std::fs::read_to_string(&log).unwrap();
     assert!(told.contains(r#""event":"database_failed","name":"HR""#), "{told}");
     assert!(told.contains(r#""event":"database_failed","name":"SALES""#), "{told}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1551, D3670. A database SERVER.DATABASES
+/// lists in a directory not there yet is made by the program as it opens
+/// it, and its member file records it kept by no group, as the default's
+/// does.
+#[test]
+fn a_listed_database_made_by_the_program_records_itself_kept_alone() {
+    let scratch = Scratch::new("turboreld-databases-made");
+    let (home, new) = (scratch.path("home"), scratch.path("new"));
+    made(&home);
+    let server = serving(&home, &format!("NEW={}", new.display()), &scratch.path("log"));
+    let mut owner = server.to(None).unwrap();
+    assert_eq!(shown(&mut owner, "NEW"), ["OPEN,FALSE"]);
+    server.stopped();
+    for dir in [&home, &new] {
+        assert_eq!(std::fs::read_to_string(dir.join(turborel::db::MEMBER_FILE)).unwrap(), "standalone\n", "{}", dir.display());
+    }
 }

@@ -5,7 +5,7 @@ use turborel::db::Database;
 
 use super::super::ground::SYNC_GRACE;
 use super::{READERS, Replicas, Violation};
-use crate::database::contents;
+use crate::database::{contents, rows};
 
 impl Replicas {
     /// Moves the group on until one replica alone serves as primary and its
@@ -40,8 +40,19 @@ impl Replicas {
 /// whether its log of statements is on, and the log's entries, read
 /// through the API so no session of a user ends as its database is opened
 /// again (RULES.md D1485, D2602, D2730, D2741, D2951, D2981, D2985, D3063).
+/// The remarks on the readers' tables and columns are read as their rows
+/// are (RULES.md D3580).
 pub(super) fn held(db: &Database) -> Vec<String> {
     let mut found = contents(db, &READERS);
+    for &reader in &READERS {
+        let s = db.session(reader);
+        let tables = "SELECT TABLE_NAME, REMARKS FROM INFORMATION_SCHEMA.TABLES WHERE REMARKS IS NOT NULL ORDER BY 1";
+        let columns = "SELECT TABLE_NAME, COLUMN_NAME, REMARKS FROM INFORMATION_SCHEMA.COLUMNS WHERE REMARKS IS NOT NULL ORDER BY 1, 2";
+        for sql in [tables, columns] {
+            found.extend(rows(&s, sql).unwrap().into_iter().map(|row| format!("{reader} remark: {row}")));
+        }
+        s.commit().unwrap();
+    }
     found.extend(db.statement_log().unwrap().iter().map(|(_, entry)| format!("entry {entry:?}")));
     for user in db.users().unwrap() {
         let user_held = (

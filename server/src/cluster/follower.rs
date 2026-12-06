@@ -14,44 +14,93 @@
 //! node lost and replaced leaves it for a while. If every log node answers
 //! that it holds the range no more, the range was dropped, and the
 //! follower stops (RULES.md D3605).
+//!
+//! Each tick it also tells the log nodes it follows, naming where it
+//! takes a part's links if CLUSTER.LISTEN names an address (RULES.md
+//! D3740). Its hub there takes the parts the writer's queries spread over
+//! it, each read at the part's own snapshot once it replayed through the
+//! part's position (RULES.md D1512, D3741). A follower whose CLUSTER.STANDBY
+//! is ON stands by. Once the log nodes tell it the writer has not been
+//! heard for `standby_ticks`, it takes the range (RULES.md D3743). It
+//! claims it, which fences the writer, replays from where it stands
+//! through its claim and is promoted, as a compute node is, with nothing
+//! opened again, and then writes and is watched as a compute node is
+//! (`cluster/compute.rs`).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use tokio::runtime::Handle;
+use turborel::backup::ArchiveTarget;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{StoreFileSystem, StoreOptions};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
+use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::client::LogClient;
 use super::clock::{Clock, wall};
-use super::compute::{ComputeConfig, dropped, patiently};
+use super::compute::{ComputeConfig, Writer, dropped, patiently};
 use super::follow;
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
-use crate::replication::{Ask, Asking, client_tls};
+use crate::replication::{Ask, Asking, Hub, Serve, TcpTransport, client_tls};
 
 /// \[DESIGN\] The bytes of records a follower replays at once.
 const FOLLOW_BYTES: u32 = 4 << 20;
+
+/// \[DESIGN\] The ticks a standby waits after the writer was last heard
+/// before it takes the range. The writer is heard each tick. The log
+/// group gives up a silent primary after its view timeout, and the
+/// writer's asks wait out such a change, so a standby waits that long
+/// for the writer's silence to mean anything and that long again for a
+/// change of the log's primary the writer waits on: twice the view
+/// timeout.
+pub fn standby_ticks() -> u64 {
+    turborel_replication::VrOptions::default().view_timeout_ticks.saturating_mul(2)
+}
+
+/// \[EXTENSION\] What a follower does beside following.
+#[derive(Debug, Clone, Default)]
+pub struct FollowConfig {
+    /// Where it takes a part's links of its writer's queries, if anywhere
+    /// (CLUSTER.LISTEN).
+    pub listen: Option<String>,
+    /// Whether it takes the range once the writer falls silent
+    /// (CLUSTER.STANDBY).
+    pub standby: bool,
+}
 
 /// \[EXTENSION\] A follower started.
 pub struct FollowerNode {
     follower: Arc<Follower>,
     stopping: Arc<AtomicBool>,
     watch: Mutex<Option<JoinHandle<()>>>,
+    hub: Option<Arc<Hub>>,
 }
 
 /// What a follower follows.
 struct Follower {
     db: Database,
     client: Arc<LogClient>,
+    /// Its log, which a standby claims, its store over the page nodes, and
+    /// the position the checkpoint it pinned holds the log through.
+    kept: (Arc<ServiceLog>, Arc<PagesTarget>, u64),
     /// Through where it replayed the log.
     replayed: AtomicU64,
+    config: ComputeConfig,
+    follow: FollowConfig,
+    /// Its own number as it tells the log nodes it follows.
+    holder: u64,
+    /// The runtime its parts' links run on, if it was given one.
+    runtime: Option<Handle>,
+    /// The writer it became, once it took the range.
+    taken: OnceLock<Arc<Writer>>,
 }
 
 /// An error of the follower's.
@@ -62,19 +111,20 @@ fn refused(why: &str) -> SqlError {
 impl FollowerNode {
     /// \[EXTENSION\] Opens `db`, not yet opened, as a follower of range
     /// `config.range`, as the module's documentation tells, and watches
-    /// it. The config's address is unused, as a follower claims nothing.
+    /// it. The config's address is the one its claim tells if it takes the
+    /// range. A hub at `follow.listen`, if one is named, runs on `runtime`.
     ///
     /// # Errors
     ///
     /// As the log nodes or page nodes fail to answer within its patience,
-    /// or the database fails to open or follow.
-    pub fn start(db: &Database, config: &ComputeConfig) -> Result<FollowerNode> {
+    /// the database fails to open or follow, or the hub fails to listen.
+    pub fn start(db: &Database, config: &ComputeConfig, (follow, runtime): (&FollowConfig, Option<&Handle>)) -> Result<FollowerNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
         let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)));
         let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
         let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
-        FollowerNode::start_over(db, config, (client, pages))
+        FollowerNode::start_over(db, config, (follow, runtime), (client, pages))
     }
 
     /// \[EXTENSION\] Starts as `start` does, over the log service's client
@@ -83,8 +133,18 @@ impl FollowerNode {
     /// # Errors
     ///
     /// As `start`'s.
-    pub fn start_over(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>)) -> Result<FollowerNode> {
-        let follower = Arc::new(Follower::open(db, config, (client, pages), &wall())?);
+    pub fn start_over(
+        db: &Database,
+        config: &ComputeConfig,
+        (follow, runtime): (&FollowConfig, Option<&Handle>),
+        nodes: (Arc<LogClient>, Vec<Arc<dyn Ask>>),
+    ) -> Result<FollowerNode> {
+        let follower = Arc::new(Follower::open(db, (config, follow, runtime), nodes, &wall())?);
+        let hub = match (&follow.listen, runtime) {
+            (Some(listen), Some(runtime)) => Some(parts_hub(db, (listen, config.tick), &follower, runtime)?),
+            (Some(_), None) => return Err(refused("a follower taking parts needs a runtime for its hub")),
+            (None, _) => None,
+        };
         let stopping = Arc::new(AtomicBool::new(false));
         let (watching, tick, watcher) = (Arc::clone(&stopping), config.tick, Arc::clone(&follower));
         // Through the thread manager's builder, labeled and given its stack
@@ -92,7 +152,7 @@ impl FollowerNode {
         let watch = turborel::threads::builder(format!("turborel-follower-{}", config.range))
             .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3606: no thread for the watch: {e}")))?;
-        Ok(FollowerNode { follower, stopping, watch: Mutex::new(Some(watch)) })
+        Ok(FollowerNode { follower, stopping, watch: Mutex::new(Some(watch)), hub })
     }
 
     /// \[EXTENSION\] Through where it replayed the range's log.
@@ -100,23 +160,63 @@ impl FollowerNode {
         Lsn(self.follower.replayed.load(Ordering::Acquire))
     }
 
-    /// \[EXTENSION\] Stops its watch. The database is closed by its node.
+    /// \[EXTENSION\] The claim it writes under, once it took the range, a
+    /// standby whose writer fell silent (RULES.md D3743).
+    pub fn epoch(&self) -> Option<u64> {
+        self.follower.taken.get().map(|writer| writer.epoch())
+    }
+
+    /// \[EXTENSION\] Stops its hub and its watch, and its parts' links if
+    /// it took the range. The database is closed by its node.
     pub fn stop(&self) {
+        if let Some(hub) = &self.hub {
+            hub.stop();
+        }
         self.stopping.store(true, Ordering::Release);
         if let Some(watch) = self.watch.lock().unwrap_or_else(PoisonError::into_inner).take() {
             // A watch that panicked has nothing more to stop.
             let _ended = watch.join();
         }
+        if let Some(writer) = self.follower.taken.get() {
+            writer.unspread();
+        }
     }
+}
+
+/// \[EXTENSION\] What a follower's hub serves: a part of its range's
+/// queries, and no request (RULES.md D3741).
+struct Parted(Arc<Follower>);
+
+impl Serve for Parted {
+    fn answer(&self, request: &Request) -> Answer {
+        Answer::Refused(Refusal::Failed(format!("a follower answers no request of range {}", request.group())))
+    }
+
+    fn transport(&self, _group: u64) -> Option<Arc<TcpTransport>> {
+        None
+    }
+
+    fn parted(&self, group: u64) -> Option<Database> {
+        (group == self.0.config.range).then(|| self.0.db.clone())
+    }
+}
+
+/// The hub of `follower`, of `db`, taking a part's links at `listen`, kept
+/// alive as a node ticking every `tick` keeps them, on `runtime`.
+fn parts_hub(db: &Database, (listen, tick): (&str, Duration), follower: &Arc<Follower>, runtime: &Handle) -> Result<Arc<Hub>> {
+    let serve: Arc<dyn Serve> = Arc::new(Parted(Arc::clone(follower)));
+    let hub = Arc::new(Hub::new(db, (listen.to_owned(), tick), serve)?.with_parts());
+    hub.serve(runtime, db)?;
+    Ok(hub)
 }
 
 impl Follower {
     /// Opens `db` as range `config.range`'s follower over `client` and
-    /// `pages`, waiting by `clock`, and replays the log through where the
-    /// group tells it committed.
+    /// `pages`, doing as `follow` says, waiting by `clock`, and replays the
+    /// log through where the group tells it committed.
     fn open(
         db: &Database,
-        config: &ComputeConfig,
+        (config, follow, runtime): (&ComputeConfig, &FollowConfig, Option<&Handle>),
         (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>),
         clock: &Arc<dyn Clock>,
     ) -> Result<Follower> {
@@ -124,16 +224,28 @@ impl Follower {
         patiently(&**clock, timing, || {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
         })?;
-        let (manifest, _) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
+        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.tick.saturating_mul(100), config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
         let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
-        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
-        db.set_log_storage(Box::new(ServiceLogs(Arc::new(ServiceLog::new(Arc::clone(&client))))))?;
+        let store: Arc<dyn ArchiveTarget> = Arc::<PagesTarget>::clone(&target);
+        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(store, options)?);
+        let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
+        db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
         let committed = client.status()?.committed;
-        let follower = Follower { db: db.clone(), client, replayed: AtomicU64::new(holds.0) };
+        let follower = Follower {
+            db: db.clone(),
+            client,
+            kept: (log, target, through),
+            replayed: AtomicU64::new(holds.0),
+            config: config.clone(),
+            follow: follow.clone(),
+            holder: turborel_replication::nonce(),
+            runtime: runtime.cloned(),
+            taken: OnceLock::new(),
+        };
         let read = |next: Lsn| follower.client.read(next, FOLLOW_BYTES);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| follower.replay(records);
         follow::caught_up((committed, Lsn(holds.0.saturating_add(1))), (&**clock, config.patience, config.tick), read, replay)?;
@@ -151,26 +263,73 @@ impl Follower {
     }
 
     /// Replays what the group commits every `tick` until `stopping`, as
-    /// the module's documentation tells.
+    /// the module's documentation tells, and once it took the range is
+    /// watched as its writer.
     fn watch(&self, stopping: &AtomicBool, tick: Duration) {
         while !stopping.load(Ordering::Acquire) {
             std::thread::sleep(tick);
-            if !self.watch_once() {
+            let going = match self.taken.get() {
+                Some(writer) => writer.watch_once(),
+                None => self.watch_once(),
+            };
+            if !going {
                 return;
             }
         }
     }
 
-    /// Replays the records committed past those replayed. Whether the
-    /// follower goes on: it stops once the range was dropped.
+    /// Replays the records committed past those replayed, and tells the
+    /// log nodes it follows. Whether the follower goes on: it stops once
+    /// the range was dropped.
     fn watch_once(&self) -> bool {
         let from = Lsn(self.replayed.load(Ordering::Acquire).saturating_add(1));
-        let Err(e) = self.client.read(from, FOLLOW_BYTES).and_then(|(_, records)| self.replay(records)) else { return true };
-        if self.client.held_by_none() {
-            let _stopped = self.db.stop_node(&dropped(self.client.group()).msg);
-            return false;
+        if let Err(e) = self.client.read(from, FOLLOW_BYTES).and_then(|(_, records)| self.replay(records)) {
+            if self.client.held_by_none() {
+                let _stopped = self.db.stop_node(&dropped(self.client.group()).msg);
+                return false;
+            }
+            self.db.tell(&turborel::diagnostics::Event::Failed(e));
+            return true;
         }
-        self.db.tell(&turborel::diagnostics::Event::Failed(e));
+        self.followed();
         true
+    }
+
+    /// Tells the log nodes it follows, if it takes parts or stands by,
+    /// and takes the range if it stands by and the writer fell silent
+    /// (RULES.md D3740, D3743). An ask that fails is asked again at the
+    /// next tick.
+    fn followed(&self) {
+        if self.follow.listen.is_none() && !self.follow.standby {
+            return;
+        }
+        let address = self.follow.listen.clone().unwrap_or_default();
+        let Ok(silent) = self.client.follow(self.holder, &address) else { return };
+        let ticks = u32::try_from(standby_ticks()).unwrap_or(u32::MAX);
+        if self.follow.standby && silent >= self.config.tick.saturating_mul(ticks) {
+            self.take();
+        }
+    }
+
+    /// Takes the range, as the module's documentation tells. A claim that
+    /// fails leaves it following, to stand by again.
+    fn take(&self) {
+        let (log, target, through) = &self.kept;
+        let kept = (Arc::clone(log), Arc::clone(target), *through);
+        let replayed = Lsn(self.replayed.load(Ordering::Acquire));
+        let writer = match Writer::take_over(&self.db, &self.config, kept, (&wall(), replayed)) {
+            Ok(writer) => writer,
+            Err(e) => {
+                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+                return;
+            }
+        };
+        if let Some(runtime) = &self.runtime
+            && let Err(e) = writer.spread(runtime)
+        {
+            self.db.tell(&turborel::diagnostics::Event::Failed(e));
+        }
+        // Taken once, by the watch's one thread.
+        let _first = self.taken.set(writer);
     }
 }

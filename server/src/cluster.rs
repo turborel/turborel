@@ -18,7 +18,9 @@
 //!   no data moved.
 //! - A follower serves one range's reads (`cluster/follower.rs`). It opens
 //!   the range as a compute node does, claims nothing, and follows the
-//!   log as it commits, refusing every change.
+//!   log as it commits, refusing every change. The writer's queries spread
+//!   their parts over the followers, and a standby takes the range once
+//!   the writer falls silent (RULES.md D3740 to D3743).
 //!
 //! A page node's ranges are taken on, let go and dropped while it runs
 //! (`cluster/pages/live.rs`), and a range made new may be seeded from a
@@ -42,7 +44,12 @@
 //! (`turborel_replication::service`), protocol version 1. A node's
 //! certificate may bind it to ranges, and a link's requests are then taken
 //! only of a range both ends' certificates bind (`cluster/bound.rs`,
-//! RULES.md D3590).
+//! RULES.md D3590). It names its role too, and a request is taken only of
+//! a role that asks it. Unless CLUSTER.CERTIFICATES is OPEN, a certificate
+//! naming no role, or a compute node's naming no range, is taken by no
+//! node, and no node starts with plain links (`cluster/roles.rs`, RULES.md
+//! D3760, D3761). A page node may keep sets of its ranges in stores of
+//! their own (`cluster/stores.rs`, RULES.md D3762).
 
 pub mod bound;
 pub mod client;
@@ -53,9 +60,12 @@ pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+pub mod roles;
 pub mod routing;
+mod seeding;
 pub mod service_log;
 pub mod shown;
+pub mod stores;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -66,10 +76,12 @@ use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
 use crate::settings::cluster::{
-    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE,
-    SEED_ARCHIVE, SEED_BACKUP, STORE,
+    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGE_STORES,
+    RANGES, ROLE, STANDBY, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
+
+pub use self::seeding::seed_of;
 
 /// \[EXTENSION\] What a node is of the cluster.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,14 +191,6 @@ fn named_ranges(db: &Database, name: &str) -> Result<Vec<u64>> {
     Ok(ranges)
 }
 
-/// \[EXTENSION\] The seed CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE
-/// give a range made new, if a backup is named (RULES.md D3600).
-pub fn seed_of(db: &Database) -> Option<pages::RangeSeed> {
-    let backup = Some(settings::text(db, SEED_BACKUP)).filter(|b| !b.is_empty())?;
-    let archive = Some(settings::text(db, SEED_ARCHIVE)).filter(|a| !a.is_empty());
-    Some(pages::RangeSeed { backup, archive })
-}
-
 /// \[EXTENSION\] The time between the ticks of `db`'s node
 /// (REPLICATION.TICK_MS).
 pub fn tick(db: &Database) -> Duration {
@@ -271,30 +275,40 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; SQLCODE -919, SQLSTATE 28T02,
-/// if a page or compute node's or a follower's certificate does not bind
-/// its ranges (RULES.md D3590); as the node fails to start.
+/// SQLCODE -910 if the settings are wrong, CLUSTER.CERTIFICATES CLOSED
+/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -104,
+/// SQLSTATE 28T02, if the node's certificate does not serve its role or
+/// bind its ranges, a page or compute node's or a follower's (RULES.md
+/// D3590, D3761); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
     match role(db) {
         Role::None => Ok(None),
-        Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
+        Role::Log => {
+            roles::own_fits(db, roles::CertifiedRole::Log, &[])?;
+            Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?)))
+        }
         Role::Pages => {
-            bound::own_binds(db, &kept_ranges(db)?)?;
-            let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
+            roles::own_fits(db, roles::CertifiedRole::Pages, &kept_ranges(db)?)?;
+            let store = stores::of(db, dir, (&settings::text(db, STORE), &settings::text(db, RANGE_STORES)))?;
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
         }
         Role::Compute => {
-            bound::own_binds(db, &ranges(db)?)?;
+            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
             let config = compute_config(db)?;
             // Listened for before the claim tells where (RULES.md D3788).
             let links = compute::linked::Links::listen(db, &config, runtime)?;
             let node = compute::ComputeNode::start(db, &config)?;
             node.linked(links);
+            node.spread(runtime)?;
             Ok(Some(Node::Compute(node)))
         }
         Role::Follower => {
-            bound::own_binds(db, &ranges(db)?)?;
-            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?)?)))
+            let follow = follow_config(db);
+            roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;
+            if follow.standby {
+                roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
+            }
+            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?, (&follow, Some(runtime)))?)))
         }
     }
 }
@@ -316,8 +330,16 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         tick: tick(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         cache_bytes: CACHE_BYTES,
-        seed: seed_of(db),
+        seed: seed_of(db)?,
     })
+}
+
+/// \[EXTENSION\] What `db`'s settings have a follower do beside following
+/// (RULES.md D3740, D3743): take a part's links at CLUSTER.LISTEN, if it
+/// names an address, and stand by if CLUSTER.STANDBY is ON.
+pub fn follow_config(db: &Database) -> follower::FollowConfig {
+    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty());
+    follower::FollowConfig { listen, standby: settings::text(db, STANDBY) == turborel::settings::ON }
 }
 
 /// \[EXTENSION\] How `db`'s settings make a compute node, or a follower.

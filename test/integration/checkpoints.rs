@@ -485,10 +485,10 @@ fn only_the_recovered_checkpoints_stale_entries_are_taken_back() {
 
 /// Verifies: [DESIGN] RULES.md D25. Once a sync of the log fails, a
 /// database kept in a directory takes no checkpoint, whose image would
-/// claim what the log may not hold, and cannot be closed cleanly (SQLCODE
-/// -915). The commit whose sync failed is in doubt (SQLCODE -922), seen by
-/// no session. Opened again, it is recovered from what its log holds, the
-/// commit record among it, and takes changes again.
+/// claim what the log may not hold, and is closed as a crash leaves it,
+/// with none (RULES.md D3823). The commit whose sync failed is in doubt
+/// (SQLCODE -922), seen by no session. Opened again, it is recovered from
+/// what its log holds, the commit record among it, and takes changes again.
 #[test]
 fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     let scratch = Scratch::new("checkpoint-log-failed");
@@ -506,7 +506,8 @@ fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     assert_eq!(rows(&crashed.session("APP"), "SELECT COUNT(*) FROM T WHERE V = 'kept'"), Ok(vec!["0".into()]), "in doubt");
     assert_eq!(crashed.log_failure().map(|e| e.code), Some(Code::Io), "the sync stopped it");
     assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "no checkpoint");
-    assert_eq!(crashed.close().err().map(|e| e.code), Some(Code::Io), "no clean close");
+    crashed.close().unwrap();
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Api), "closed, as a crash leaves it");
     drop((s, crashed));
     let (db, opened) = open(&dir, i64::MAX);
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");

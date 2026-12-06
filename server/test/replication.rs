@@ -173,6 +173,31 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
     done.unwrap()
 }
 
+/// `node`'s own APPLIED_LSN and COMMITTED_LSN, as `applied,committed`.
+fn own_positions(node: &Node) -> String {
+    let own = "SELECT APPLIED_LSN, COMMITTED_LSN FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'";
+    rows(&node.db.session("OWNER"), own).ok().and_then(|r| r.first().cloned()).unwrap_or_default()
+}
+
+/// The applied and committed positions `node` shows of itself.
+fn positions_of(node: &Node) -> Option<(u64, u64)> {
+    let at = own_positions(node);
+    let (applied, committed) = at.split_once(',')?;
+    Some((applied.parse().ok()?, committed.parse().ok()?))
+}
+
+/// Whether each of `nodes` applied the log through where `primary` has
+/// it committed, the primary through there at least, as it applies what
+/// it appends before it is committed, and each knows the log committed
+/// through some of what it applied.
+fn positioned(primary: &Node, nodes: &[Node]) -> bool {
+    let Some((_, through)) = positions_of(primary) else { return false };
+    through > 0
+        && nodes
+            .iter()
+            .all(|n| positions_of(n).is_some_and(|(applied, committed)| applied >= through && committed > 0 && committed <= applied))
+}
+
 /// Verifies: [EXTENSION] RULES.md D57. Three nodes over TCP with mutual
 /// TLS. One serves, its view told `serving` and `view_changed`, its links
 /// to the others up, told `connected`. The rows it commits reach the
@@ -181,6 +206,10 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
 /// the primary, the view and the links, and of the primary each member's
 /// lag, none once it holds every record, while a backup shows none known
 /// (RULES.md D1489). The transport keeps its contract.
+/// Verifies: [EXTENSION] RULES.md D3577. Each node's own row of REPLICAS
+/// shows the log position it holds and the one it knows committed, and
+/// every other row neither. Caught up, every node holds the same position,
+/// committed on the primary.
 /// The primary stopped, a backup serves the next view and commits. The one
 /// stopped, opened again from its files, follows and holds every row.
 #[test]
@@ -220,6 +249,15 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let backup = nodes.iter().find(|n| !n.serves()).unwrap();
     let unknown: Vec<String> = (1..=3).map(|m| format!("{m},-1,-1")).collect();
     assert_eq!(rows(&backup.db.session("OWNER"), lag), Ok(unknown), "a backup knows no lag");
+    // [EXTENSION] RULES.md D3577. Each node shows its own positions, and
+    // none of another's. Caught up, every node applied the log through
+    // where the primary has it committed, and each knows it committed
+    // through some of what it applied.
+    let placed = "SELECT IS_SELF FROM INFORMATION_SCHEMA.REPLICAS WHERE APPLIED_LSN IS NOT NULL AND COMMITTED_LSN IS NOT NULL";
+    for node in &nodes {
+        assert_eq!(rows(&node.db.session("OWNER"), placed), Ok(vec!["YES".to_owned()]), "its own row alone");
+    }
+    assert!(eventually(|| positioned(first, &nodes)), "{:?}", nodes.iter().map(own_positions).collect::<Vec<_>>());
     let events = first.kept.all();
     assert!(events.iter().any(|e| e.contains("Serving { view:")) && events.iter().any(|e| e.contains("ViewChanged")), "{events:?}");
     assert!(events.iter().any(|e| e.contains("Connected { member:")), "{events:?}");

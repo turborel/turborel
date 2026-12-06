@@ -434,7 +434,8 @@ fn every_durable_file_is_exported() {
     }
     for path in on_disk(&dir) {
         let name = path.strip_prefix(&dir).unwrap().to_string_lossy().replace('\\', "/");
-        let elsewhere = ["lock", "catalog.", "data.shadow", "log/", "undo/", "tmp/"].iter().any(|p| name.starts_with(p));
+        // The member file is the node's own (RULES.md D3670), no file of the state.
+        let elsewhere = ["lock", "member", "catalog.", "data.shadow", "log/", "undo/", "tmp/"].iter().any(|p| name.starts_with(p));
         assert_eq!(listed.contains(&path.as_path()), !elsewhere, "{name}");
     }
     for file in &manifest {

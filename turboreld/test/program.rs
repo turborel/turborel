@@ -15,8 +15,11 @@ use turborel_test_support::client::{done, rows};
 #[cfg(unix)]
 use turborel_test_support::server::Raw;
 
-/// The configuration of `line`, a server's.
+/// The configuration of `line`, a server's, about to be started. The port
+/// of the member it names, if any, is let go for it to listen on
+/// (`release_own`).
 pub(crate) fn config(line: &[String]) -> Config {
+    crate::replication::release_own(line);
     match turboreld::parse(line).unwrap() {
         Command::Serve(config) => config,
         Command::Help
@@ -38,18 +41,9 @@ pub(crate) type Running = (Vec<String>, tokio::sync::oneshot::Sender<()>, std::t
 
 /// Runs `config` on a thread until the returned sender is used or dropped.
 pub(crate) fn running(config: Config) -> Running {
-    running_then(config, |_| {})
-}
-
-/// Runs `config` as `running` does, doing `then` as it is ready, before
-/// the test is told where it listens.
-fn running_then(config: Config, then: impl FnOnce(&[String]) + Send + 'static) -> Running {
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let (tell, told) = mpsc::channel();
-    let ready = move |at: &[String]| {
-        then(at);
-        tell.send(at.to_vec()).unwrap();
-    };
+    let ready = move |at: &[String]| tell.send(at.to_vec()).unwrap();
     let thread = std::thread::spawn(move || turboreld::run(&config, ready, (async { drop(stopped.await) }, std::future::pending())));
     match told.recv() {
         Ok(at) => (at, stop, thread),
@@ -133,45 +127,66 @@ fn the_program_serves_a_kept_database_until_told_to_stop() {
 /// file again, as a log rotation asks once it has moved the file away. The
 /// lines before go to the file moved, and those after to a new one at the
 /// path. The server goes on, then stops cleanly when told. The rotation is
-/// done as soon as the program is ready, as a supervisor may. SIGHUP is
-/// heard by then, and `listening` is told in the file moved, `stopping` in
-/// the new one.
+/// done as soon as the program says it listens, as a supervisor may.
+/// SIGHUP is heard by then, and `listening` is told in the file moved,
+/// `stopping` in the new one. The program runs as a process of its own,
+/// so it hears only the signals sent it.
 ///
 /// Regression test (R-TEST-7): SIGHUP ended the server uncleanly, and the
 /// log was never opened again. Regression test (R-TEST-7): the program was
 /// ready before it told `listening`, so a rotation then put that line in
 /// the new file. Regression test (R-TEST-7): a connection refused could
 /// still be counted as the server stopped, after its client saw it
-/// closed.
+/// closed. Regression test (R-TEST-7): served on a thread of the tests'
+/// process, the server heard the SIGHUP another test sent that process
+/// before the file was moved. Its writer, behind under load, opened the
+/// file again only after the move, so `listening` went to the new file.
 #[cfg(unix)]
 #[test]
 fn sighup_opens_the_log_again() {
+    use std::io::{BufRead, BufReader};
     let scratch = Scratch::new("program-sighup");
-    let log = scratch.path("log");
-    let line = ["--memory", "--set", "SERVER.PORT=0", "--log", &log.display().to_string()];
-    let (path, moved) = (log.clone(), scratch.path("log.1"));
-    let (at, stop, thread) = running_then(config(&line.map(str::to_owned)), move |_| {
-        std::fs::rename(&path, moved).unwrap();
-        let hup = std::process::Command::new("kill").args(["-HUP", &std::process::id().to_string()]).status().unwrap();
-        assert!(hup.success());
-        // Opened again by the sink's thread, as the signal is heard.
-        let reopened = (0..10_000_u32).any(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            path.exists()
-        });
-        assert!(reopened, "a new log at the path");
+    let (log, moved) = (scratch.path("log"), scratch.path("log.1"));
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_turboreld"))
+        .args(["--memory", "--set", "SERVER.PORT=0", "--log", &log.display().to_string()])
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id().to_string();
+    let signal = |name: &str| assert!(std::process::Command::new("kill").args([name, &pid]).status().unwrap().success());
+    // Kept to the end, so what the program says after is not written to a
+    // pipe closed.
+    let mut said = BufReader::new(child.stderr.take().unwrap()).lines().map(Result::unwrap);
+    let at = said.find_map(|l| l.strip_prefix("turboreld: listening at ").map(str::to_owned)).unwrap();
+    std::fs::rename(&log, &moved).unwrap();
+    signal("-HUP");
+    // Opened again by the sink's thread, as the signal is heard.
+    let reopened = (0..10_000_u32).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        log.exists()
     });
+    assert!(reopened, "a new log at the path");
     // It is alive, and answers, refusing trust, which it is not set to take.
     // Its place is given back before the client sees the connection closed.
-    let mut raw = Raw(std::net::TcpStream::connect(at[0].parse::<SocketAddr>().unwrap()).unwrap());
+    let mut raw = Raw(std::net::TcpStream::connect(at.parse::<SocketAddr>().unwrap()).unwrap());
     assert_eq!(state(&raw.hello_refused("X")).0, "28000");
-    stop.send(()).unwrap();
-    thread.join().unwrap().unwrap();
-    let rotated = std::fs::read_to_string(scratch.path("log.1")).unwrap();
-    assert!(rotated.contains(&format!(r#""event":"listening","addresses":["{}"]"#, at[0])), "{rotated}");
-    assert!(!rotated.contains(r#""event":"stopping""#), "{rotated}");
+    signal("-TERM");
+    assert!(child.wait().unwrap().success());
+    drop(said);
+    let rotated = std::fs::read_to_string(&moved).unwrap();
     let after = std::fs::read_to_string(&log).unwrap();
-    assert!(after.contains(r#""event":"stopping","connections":0"#) && !after.contains(r#""event":"listening""#), "{after}");
+    // Told short, so a gate's log keeps the whole message.
+    let told = || format!("the file moved ends {:?}; the new one {:?}", last_lines(&rotated), last_lines(&after));
+    assert!(rotated.contains(&format!(r#""event":"listening","addresses":["{at}"]"#)), "{}", told());
+    assert!(!rotated.contains(r#""event":"stopping""#), "{}", told());
+    assert!(after.contains(r#""event":"stopping","connections":0"#) && !after.contains(r#""event":"listening""#), "{}", told());
+}
+
+/// The last three lines of `text`, each cut to its first 120 characters.
+#[cfg(unix)]
+fn last_lines(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines.iter().skip(lines.len().saturating_sub(3)).map(|line| line.chars().take(120).collect()).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D40, D42. On Unix, SIGHUP takes the

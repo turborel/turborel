@@ -2,11 +2,11 @@
 //! a store cover a binding that allows every range, a link that takes the
 //! asker's certificate for any range, a listener that answers a request
 //! no certificate binds, a node that starts for ranges its certificate
-//! does not bind, a space being restored that any opener claims, a restore
-//! cut short that the next restore does not begin anew, a restore into a
-//! store staged and renamed as into a directory, and the program's restore
-//! that takes no store from its settings (RULES.md R-TEST-9, D3590,
-//! D3591).
+//! does not bind, a range not bound refused as the connection's failure, a
+//! space being restored that any opener claims, a restore cut short that
+//! the next restore does not begin anew, a restore into a store staged and
+//! renamed as into a directory, and the program's restore that takes no
+//! store from its settings (RULES.md R-TEST-9, D3590, D3591, D3720).
 
 use super::super::{Mutation, Package};
 
@@ -15,7 +15,7 @@ const CERTIFIED: &str = "cluster::tests::certified::a_certificate_bound_to_range
 
 /// The mutations of bound certificates and restores into a store, in the
 /// order they run.
-pub const BOUND_RESTORES: [Mutation; 8] = [
+pub const BOUND_RESTORES: [Mutation; 9] = [
     Mutation {
         name: "bound-every-range",
         package: Package::Server,
@@ -41,8 +41,8 @@ pub const BOUND_RESTORES: [Mutation; 8] = [
         package: Package::Server,
         breaks: "a log node answers a request of a range a certificate at either end does not bind",
         file: "server/src/replication/net/hub.rs",
-        original: "        if let Some(why) = bindings.refused(request.group()) {",
-        replacement: "        if let Some(why) = bindings.refused(request.group()).filter(|_| false) {",
+        original: "        if let Some(why) = admission.request(&request) {",
+        replacement: "        if let Some(why) = admission.request(&request).filter(|_| false) {",
         integration: &[],
         unit: &[CERTIFIED],
     },
@@ -55,6 +55,16 @@ pub const BOUND_RESTORES: [Mutation; 8] = [
         replacement: "    let Some(own) = own_certificate(db)?.filter(|_| false) else { return Ok(()) };",
         integration: &[],
         unit: &["cluster::tests::certified::a_node_whose_certificate_does_not_bind_its_ranges_refuses_to_start"],
+    },
+    Mutation {
+        name: "bound-refused-connection",
+        package: Package::Server,
+        breaks: "a range not bound is refused with SQLCODE -919, so a client drops a connection the server keeps",
+        file: "server/src/cluster/bound.rs",
+        original: "    SqlError::new(Code::Privilege, format!(\"[EXTENSION] RULES.md D3590: {why}\"))",
+        replacement: "    SqlError::new(Code::Connection, format!(\"[EXTENSION] RULES.md D3590: {why}\"))",
+        integration: &["ending::a_statement_refused_a_range_not_bound_keeps_its_connection"],
+        unit: &["cluster::bound::tests::a_range_not_bound_is_the_statements_refusal", CERTIFIED],
     },
     Mutation {
         name: "restoring-space-opened",

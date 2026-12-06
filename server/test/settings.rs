@@ -8,7 +8,8 @@
 /// `WORKERS_PER_PROCESSOR` for each processor the process may run on, at
 /// most `MAX_WORKERS`. RULES.md D2520. As the count changes, here
 /// simulated, its default follows once a setting changes or the server's
-/// databases count again, and a value set stands over it.
+/// databases count again, and a value set stands over it. SERVER.LOGIN_EVENTS
+/// is among them (RULES.md D3571).
 #[test]
 fn the_servers_settings_are_the_databases() {
     use turborel::settings::Effect;
@@ -20,7 +21,7 @@ fn the_servers_settings_are_the_databases() {
     let listed = db.settings().unwrap();
     let effect = |name: &str| listed.iter().find(|l| l.definition.name == name).map(|l| l.definition.effect);
     assert_eq!((effect(HOST), effect(PORT), effect(WORKERS)), (Some(Effect::Start), Some(Effect::Start), Some(Effect::Statement)));
-    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 30);
+    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 31);
     assert_eq!(db.setting(PORT).unwrap().to_string(), "7422");
     let workers = db.processors().unwrap().saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);
     assert_eq!(db.setting(WORKERS).unwrap().to_string(), workers.to_string());
@@ -249,10 +250,11 @@ fn appendix_g_says_each_table_option_as_declared() {
 /// The settings that name an address, a path or a target, each seen by
 /// the owner and the role that acts on it alone (RULES.md D3520), with
 /// that role's user of `seen_by`: none of the owner's alone.
-const LAYOUT: [(&str, Option<&str>); 18] = [
+const LAYOUT: [(&str, Option<&str>); 19] = [
     ("ARCHIVE.TARGET", Some("BAK")),
     ("BACKUP.TARGETS", Some("BAK")),
     ("CLUSTER.LOG_NODES", Some("REP")),
+    ("CLUSTER.RANGE_STORES", Some("REP")),
     ("CLUSTER.SEED_ARCHIVE", Some("BAK")),
     ("CLUSTER.SEED_BACKUP", Some("BAK")),
     ("CLUSTER.STORE", Some("REP")),

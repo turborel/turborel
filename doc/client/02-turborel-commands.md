@@ -584,9 +584,9 @@ in place are taken again when `turboreld` is sent SIGHUP
 them, with the calls of the ranges client
 ([Library Connections](04-library-connections.md)). The connection
 options name any node of the cluster, and each range is reached at the
-node that writes it. The ranges are reached over TCP in the clear, as
-the cluster's links are, so the command takes `--tls-mode disable` and
-a user the nodes trust. `--schema NAME` names the schema of the ranges'
+node that writes it, over TLS and proved by the password or certificate
+given, as any session is, each node verified for its own host.
+`--schema NAME` names the schema of the ranges'
 tables, RANGES unless given. *(extension)*
 
 | Command | Does |

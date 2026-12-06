@@ -22,6 +22,19 @@ A database kept in a directory holds these files there.
 | `transfer/` | on a replica, the files of a state transfer it is fetching, until it installs them |
 | `plugins/` | the files of plug-in engines and index methods, each in a directory of its name, made as one first keeps a file. A plug-in that declares its directory shadowed has its writes reach it at checkpoints, through side files `NAME.shadow0` and `NAME.shadow1`, so a crash leaves it as the last checkpoint did |
 | `lock` | held while a server, or a program, has the database open |
+| `member` | what the directory holds, `standalone` for a database kept by no group, `member` for a member of a replica group, or the member a database made a group in place took, as `number=host:port` ([Replication](09-replication.md#a-replica-group)) |
+
+`member` is written before any other file as the directory is made, by
+writing `member.staged`, syncing it and renaming it over `member`, so a
+crash leaves the record whole or none, and a staged file a crash left is
+removed as the database next opens. A database is opened alone only
+from a directory recording `standalone`, and as a member only from one
+recording a member. Either other opening is refused, SQLCODE -910,
+before anything there is read. A directory holding a database but no
+`member` was made before the file was kept, and records what it is
+opened as once it has opened. No backup holds `member`, so a restore
+writes `standalone` and a member installing the primary's database keeps
+its own.
 
 `undo/` and `tmp/` are made anew each time the database opens, and
 `transfer/` is emptied as it first opens, so no file a process killed
@@ -119,6 +132,9 @@ Closing, as the server stops, takes a checkpoint and marks the catalog
 closed cleanly. Then, before it lets go of `lock`, it removes the spill
 files left in `tmp/` and closes every file of the database. A spill file
 it cannot remove, or a file still in use, is told as a `failed` event.
+A database whose log failed closes with no checkpoint, as a crash
+leaves it ([Opened again after a full
+disk](#opened-again-after-a-full-disk)).
 
 ## How long a start takes
 
@@ -210,8 +226,9 @@ nothing is removed.
 If a sync of the log fails as the database runs, the system may have
 lost what the log held, and a sync tried again may succeed without it.
 So the log syncs nothing more, and the database takes no change until it
-is opened again, which recovers it from what its log holds. It is not
-closed cleanly either (SQLCODE -915). The commit whose sync failed is in
+is opened again, which recovers it from what its log holds. A write of
+the log that fails stops it the same way. Meanwhile a change is refused
+with SQLCODE -915 and queries go on. The commit whose sync failed is in
 doubt. Its session is told SQLCODE -922 (SQLSTATE 08007), and no session
 sees its changes. Opened again, the database commits it if its commit record
 reached the disk, and rolls it back if not. The failure is told as a
@@ -242,6 +259,43 @@ OK
 A replicated database's log is its node's, synced before the node
 acknowledges a record to the group, whatever LOG.DURABILITY says
 ([Replication](09-replication.md)).
+
+## Opened again after a full disk
+
+The server opens such a database again itself, in place, its default
+and each database SERVER.DATABASES lists alike, with no restart. Its
+job `turborel-reopen` looks each second whether the database's changes
+stopped. It first makes sure the directory has room for the megabyte
+the log writes ahead of its records, by writing and syncing a file
+there, and while the disk is full the database goes on serving queries
+and refusing changes. Once there is room the database ends its service,
+gives its files up and opens them again, recovered from its log as
+after a crash, and takes changes again. A try that fails is told as a
+`failed` event and tried again after twice as long each time, up to a
+minute. The wait begins again from a second once the database has run
+a minute with no failure.
+
+```
+{"time":"2026-12-05T10:02:41.507Z","level":"error","event":"failed","sqlcode":-915,"sqlstate":"TB915","message":"[DESIGN] RULES.md D3820: the database could not be opened again yet, and is tried again: ..."}
+{"time":"2026-12-05T10:02:44.512Z","level":"warning","event":"opened","how":"recovered","records":3,"definitions":0,"committed":0,"not_committed":1,"redone":0,"undone":1,"cut":0,"catalog_micros":380,"replay_micros":95,"decode_micros":12,"take_back_micros":4,"mend_micros":31,"reads_micros":6,"rebuild_micros":0,"image_micros":290}
+```
+
+The database stays OPEN in INFORMATION_SCHEMA.DATABASES throughout. A
+session begun before it was opened again is refused from then on with
+SQLSTATE 08006, as its connection lost, and a login while it opens
+meets SQLSTATE 08T02, which a client tries again. A database whose
+STORAGE.MAX_BYTES refused the try meets SQLSTATE 53100 instead
+([A storage limit](#a-storage-limit)). A database kept by a group of
+replicas is opened again by its replica the same way
+([Replication](09-replication.md)).
+
+A database whose log failed closes with no checkpoint, as a crash
+leaves it, and tells no `closed` event. It gives its directory's lock up
+all the same, and opening it again recovers it. So CLOSE DATABASE of a
+database listed in SERVER.DATABASES always lets its lock go, and so does
+the server stopping. A database whose close failed for another reason
+is closed the same way and shown FAILED with why, and CLOSE DATABASE of
+a database shown FAILED succeeds at once.
 
 ## Checkpoints
 
@@ -502,8 +556,9 @@ The files the database grows on its own stay within the limit too.
 - A state transfer's staged files count as they are written, with room
   for the install's copy of every byte staged, a plug-in's transfer as
   much as a built-in one. A fetch refused room lets what it staged go,
-  waits, and begins again, so a member waits for room rather than
-  stopping ([Replication](09-replication.md)).
+  waits, and begins again, at once as the limit is raised, so a member
+  waits for room rather than stopping. A `transfer_refused` event gives
+  the limit that would admit it ([Replication](09-replication.md)).
 - On a cluster's log node, each range's journal and staging in
   `cluster/` count as written, and an append the limit leaves no room
   for is refused with SQLSTATE 53100, none of it taken
@@ -768,6 +823,9 @@ fails, as the server starts or as it is opened again, is FAILED, its
 failure told as the `database_failed` event and shown, and the server
 serves the others. It is served again once it is repaired, from a backup
 if need be ([Backups and Recovery](10-backups.md)), and opened again.
+One whose log failed, as on a full disk, is opened again in place by
+itself, and stays OPEN ([Opened again after a full
+disk](#opened-again-after-a-full-disk)).
 
 A host plug-in's failure that stops one database's node fails that
 database alone. Its connections are ended, it is closed and shown

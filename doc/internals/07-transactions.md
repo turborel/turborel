@@ -234,12 +234,13 @@ READ UNCOMMITTED   read as READ COMMITTED
 ```
 
 A statement takes a new snapshot only while its session has no cursor
-open. Engines are told how a transaction reads, and one that ignores it
-reads as SERIALIZABLE, as a table under the coordinator's locks does,
-those being held to the end. Constraint checks and referential actions
-are serializable at every level. TRANSACTION.ISOLATION gives the level
-of a transaction that names none, and set to SERIALIZABLE it gives what
-the standard asks for.
+open, and keeps the one it has while that is still the durable
+timestamp, which a new one would be (D3711). Engines are told how a
+transaction reads, and one that ignores it reads as SERIALIZABLE, as a
+table under the coordinator's locks does, those being held to the end.
+Constraint checks and referential actions are serializable at every
+level. TRANSACTION.ISOLATION gives the level of a transaction that names
+none, and set to SERIALIZABLE it gives what the standard asks for.
 
 No level reads anything uncommitted, and at none does one statement
 lose an update. With one snapshot a write over a row committed after it

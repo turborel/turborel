@@ -372,7 +372,8 @@ OK
        Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
          Parallel  (degree=2, cut by rows of TAGS_V)
            NearestScan ANN.TAGS using TAGS_V [inverted]: VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')  (first=2, cost=33.0; approximate DOT post-filter, target accuracy=index, search list=index, beam width=index, probes=index, rerank=every candidate by exact distance)
-(20 rows)
+ -- plan id: 739b71e87edd15db
+(21 rows)
 ```
 
 ## See also

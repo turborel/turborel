@@ -33,12 +33,13 @@
 //! they show it reached, so a split or a merge cut off by a failure is
 //! finished by running it again.
 
-use std::net::TcpStream;
+use std::time::Instant;
 
 use super::bounds::{self, Bounds, State, wrong};
+use super::route::{MOVING_PAUSE, MOVING_WAIT};
 use super::steps::{number, quoted, rows, run, within};
 use super::{RangeError, Ranges, Result};
-use crate::connection::Connection;
+use crate::agent::Connected;
 
 /// \[DESIGN\] The most bytes of rows a batch of a move copies in one
 /// statement, well within a message the server takes by default.
@@ -91,7 +92,7 @@ const TXNS: Table = Table { name: "TXNS", columns: TXNS_COLUMNS, into: TXNS_COLU
 /// The rows of `table` after the key `after`, or from the first, at most
 /// `BATCH_ROWS`, in the order of their keys, read in their own
 /// transaction.
-fn batch(c: &mut Connection<TcpStream>, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
+fn batch(c: &mut Connected, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
     let past = after.map_or_else(String::new, |key| format!(" WHERE {} > {}", table.key, quoted(key)));
     let sql =
         format!("SELECT {} FROM {schema}.{}{past} ORDER BY {} FETCH FIRST {BATCH_ROWS} ROWS ONLY", table.columns, table.name, table.key);
@@ -106,7 +107,7 @@ fn keys_of(rows: &[&Row]) -> Vec<String> {
 /// Writes `rows` of `table` to the range `c` is connected to in one
 /// transaction, each row there of the same key removed first, so a batch
 /// copied again is copied once.
-fn write(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+fn write(c: &mut Connected, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -125,7 +126,7 @@ fn write(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Ro
 
 /// Removes the rows of `table` of the range `c` is connected to whose
 /// keys are those of `rows`, in one transaction.
-fn remove(c: &mut Connection<TcpStream>, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
+fn remove(c: &mut Connected, schema: &str, table: &Table, rows: &[&Row]) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -172,8 +173,8 @@ fn not_a_target(target: u64) -> RangeError {
 }
 
 /// Whether the range `c` is connected to holds no row and no record.
-fn empty(c: &mut Connection<TcpStream>, schema: &str) -> Result<bool> {
-    let count = |on: &mut Connection<TcpStream>, table: &str| -> Result<u64> {
+fn empty(c: &mut Connected, schema: &str) -> Result<bool> {
+    let count = |on: &mut Connected, table: &str| -> Result<u64> {
         Ok(rows(on, &format!("SELECT COUNT(*) FROM {schema}.{table}"))?.first().map_or(0, |row| number(row.first())))
     };
     let (keys, records) = (count(c, "KV")?, count(c, "TXNS")?);
@@ -196,6 +197,21 @@ fn parts<'a>(rows: &'a [&'a Row]) -> Vec<&'a [&'a Row]> {
         runs.push(rows.get(start..).unwrap_or_default());
     }
     runs
+}
+
+/// Runs `step`, a move's, again while it fails as a conflict, as a
+/// transaction it read the bounds of changed them, for as long as a step
+/// held back by a move is asked again (`MOVING_WAIT`). Each step of a move
+/// sets bounds only if they are still those read, so a move run again
+/// takes up where it stopped (RULES.md D3614).
+fn again<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
+    let began = Instant::now();
+    loop {
+        match step() {
+            Err(RangeError::Conflict(_)) if began.elapsed() < MOVING_WAIT => std::thread::sleep(MOVING_PAUSE),
+            done => return done,
+        }
+    }
 }
 
 impl Ranges {
@@ -235,8 +251,14 @@ impl Ranges {
     ///
     /// As a range's node fails a step; SQLCODE -910 if `source` does not
     /// serve keys on both sides of `at`, or `target` is not empty or keeps
-    /// bounds of another move.
+    /// bounds of another move. A step that conflicts is run again, as
+    /// `again` tells.
     pub fn split(&self, source: u64, at: &str, target: u64) -> Result<()> {
+        again(|| self.split_once(source, at, target))
+    }
+
+    /// `split`, once.
+    fn split_once(&self, source: u64, at: &str, target: u64) -> Result<()> {
         let to = self.split_begun(source, at, target)?;
         let moved = |key: &str| key >= at;
         if to.state == State::Incoming {
@@ -320,8 +342,14 @@ impl Ranges {
     /// # Errors
     ///
     /// As a range's node fails a step; SQLCODE -910 if the two do not serve
-    /// keys next to each other, `left` below.
+    /// keys next to each other, `left` below. A step that conflicts is run
+    /// again, as `again` tells.
     pub fn merge(&self, left: u64, right: u64) -> Result<()> {
+        again(|| self.merge_once(left, right))
+    }
+
+    /// `merge`, once.
+    fn merge_once(&self, left: u64, right: u64) -> Result<()> {
         let missing = |range: u64| wrong(&format!("range {range} keeps no bounds"));
         let low = bounds_of(self, left)?.ok_or_else(|| missing(left))?;
         let high = bounds_of(self, right)?.ok_or_else(|| missing(right))?;

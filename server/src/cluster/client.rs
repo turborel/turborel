@@ -21,6 +21,7 @@ use super::clock::{Clock, passed, wall};
 use crate::replication::{Ask, Asking, LinkSeen};
 
 mod changes;
+mod followed;
 
 /// An error of the client's, the service's answer `what` said.
 fn refused(what: &str) -> SqlError {
@@ -91,8 +92,8 @@ impl LogClient {
     ///
     /// SQLCODE -919, SQLSTATE 08006, if no primary answered within the
     /// wait, or the link failed asking what is not asked again. SQLCODE
-    /// -919, SQLSTATE 28T02, if a certificate does not bind the group
-    /// (RULES.md D3590).
+    /// -104, SQLSTATE 28T02, if a certificate does not bind the group
+    /// (RULES.md D3590, D3720).
     pub fn ask(&self, request: &Request, again: bool) -> Result<Answer> {
         let began = self.clock.now();
         loop {
@@ -271,7 +272,10 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Appended { .. }
         | Answer::Synced(_)
         | Answer::Refused(Refusal::Fenced(_))
-        | Answer::Refused(Refusal::Unsettled(_)) => true,
+        | Answer::Refused(Refusal::Unsettled(_))
+        // Only a primary hears a writer, so only one answers how long ago
+        // (RULES.md D3742).
+        | Answer::Heard(_) => true,
         Answer::Status(status) => status.serving,
         Answer::Done
         | Answer::Records { .. }
@@ -304,6 +308,7 @@ fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
+        | Answer::Heard(_)
         | Answer::Refused(_) => Err(unexpected("a sync", answer)),
     }
 }
@@ -366,7 +371,8 @@ fn unexpected(what: &str, answer: &Answer) -> SqlError {
         | Answer::Pinned(_)
         | Answer::Bytes(_)
         | Answer::Names(_)
-        | Answer::Size(_) => format!("{answer:?}"),
+        | Answer::Size(_)
+        | Answer::Heard(_) => format!("{answer:?}"),
     };
     refused(&format!("{what} was answered so: {why}"))
 }

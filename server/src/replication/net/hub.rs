@@ -13,10 +13,18 @@
 //! its position to commit. A link's requests are answered in order, and a
 //! client wanting more at once opens more links.
 //!
+//! A follower's hub takes a part's links too, each beginning with the
+//! parts' hello, `TBPART`, and an offer naming its range, answered with the
+//! follower's own, and then carrying a part of a query of the range's
+//! writer, as a member of a replica group serves one (`replication/parts.rs`,
+//! RULES.md D3741).
+//!
 //! A link secured by TLS is taken only for the ranges the certificates at
-//! both its ends bind (`cluster/bound.rs`, RULES.md D3590). A member's link
-//! of a group another binds is refused, told once, and a request of such a
-//! group is answered UNBOUND.
+//! both its ends bind (`cluster/bound.rs`, RULES.md D3590), and only for
+//! what the role the asker's names asks (`cluster/roles.rs`, RULES.md
+//! D3761). A member's link so refused is told once, and a request so
+//! refused is answered UNBOUND. A hub CLOSED to certificates naming no
+//! role is made only over TLS (RULES.md D3760).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -30,13 +38,16 @@ use turborel::db::Database;
 use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
+use turborel_replication::{Capabilities, ReplicaId};
 
 use super::super::member_tls::Security;
+use super::super::parts::{self, Serving, Timing};
 use super::super::spans::Spanning;
 use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
 use crate::cluster::bound::{Binding, Bindings};
+use crate::cluster::roles::{self, Admission, Roles};
 use crate::listening::addresses;
 
 /// \[EXTENSION\] The hello of a client's link to a service, its name and
@@ -52,12 +63,20 @@ pub trait Serve: Send + Sync {
     /// which a group being opened holds, so the hub asks it on a blocking
     /// thread.
     fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
+    /// \[EXTENSION\] The database that serves a part of a query of
+    /// `group`, if the node takes parts of it, as a follower does
+    /// (RULES.md D3741).
+    fn parted(&self, _group: u64) -> Option<Database> {
+        None
+    }
 }
 
 /// \[EXTENSION\] A node's listener for its groups' links and its clients'.
 pub struct Hub {
     listen: String,
     security: Option<Security>,
+    /// Whether CLUSTER.CERTIFICATES is CLOSED (RULES.md D3760).
+    closed: bool,
     tick: Duration,
     serve: Arc<dyn Serve>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
@@ -68,12 +87,16 @@ pub struct Hub {
     /// refusal is told once, not at each try.
     unheld: Mutex<BTreeSet<u64>>,
     /// The groups whose links were refused as a certificate does not bind
-    /// them, told once, as a peer links again every few ticks.
+    /// them or name a member's role, told once, as a peer links again
+    /// every few ticks.
     unbound: Mutex<BTreeSet<u64>>,
     /// The bytes held of requests read in pieces and not yet whole,
     /// counted in the budget of the database the hub serves through
     /// (`SERVICE_RESERVATION`, RULES.md D3304).
     pieces: Counter,
+    /// \[EXTENSION\] The parts it serves and how their links are kept
+    /// alive, if it takes them (`with_parts`).
+    parts: Option<(Arc<Serving>, Timing)>,
     /// \[EXTENSION\] The ranges of the compute node whose range links it
     /// takes, if it takes any (RULES.md D3788).
     spans: OnceLock<Arc<Spanning>>,
@@ -89,12 +112,25 @@ impl Hub {
     ///
     /// # Errors
     ///
-    /// As `Security::of`.
+    /// As `Security::of`; SQLCODE -910 if CLUSTER.CERTIFICATES is CLOSED
+    /// and REPLICATION.TLS OFF, as no plain link is taken (RULES.md D3760).
     pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
         let security = Security::of(db)?;
+        let closed = roles::closed(db);
+        if closed && security.is_none() {
+            return Err(roles::plain());
+        }
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
-        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, unbound, pieces, spans: OnceLock::new() })
+        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, pieces, parts: None, spans: OnceLock::new() })
+    }
+
+    /// \[EXTENSION\] It, taking a part's links too, each served by the
+    /// database `Serve::parted` gives (RULES.md D3741).
+    #[must_use]
+    pub fn with_parts(mut self) -> Hub {
+        self.parts = Some((Arc::new(Serving::default()), Timing::of(self.tick)));
+        self
     }
 
     /// \[EXTENSION\] Takes the range links of `spanning`'s range from now
@@ -113,6 +149,9 @@ impl Hub {
     /// none of them.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
         self.pieces.count_in(&db.memory_budget()?, SERVICE_RESERVATION)?;
+        if let Some((serving, _)) = &self.parts {
+            serving.count_in(&db.memory_budget()?)?;
+        }
         let (host, port) = host_and_port(&self.listen)?;
         let mut failed = refused(&format!("{} names no address", self.listen));
         let mut listening = false;
@@ -138,6 +177,9 @@ impl Hub {
             task.abort();
         }
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        if let Some((serving, timing)) = &self.parts {
+            serving.stop(timing.lost());
+        }
     }
 
     /// Takes connections until stopped, each read on a task of its own.
@@ -171,49 +213,55 @@ impl Hub {
         }
     }
 
-    /// Reads a connection, secured if the links are, and bound as the
-    /// certificates at its two ends say (RULES.md D3590).
+    /// Reads a connection, secured if the links are, and taken as the
+    /// certificates at its two ends say (RULES.md D3590, D3761). A plain
+    /// one is taken only by a hub OPEN, as `new` makes no other.
     async fn read_all(&self, stream: TcpStream) -> std::result::Result<(), String> {
         match &self.security {
             Some(security) => {
                 let secured = security.acceptor().accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
                 // Mutual TLS has the peer present a certificate, so one
-                // missing binds the link to nothing.
+                // missing binds the link to nothing and names no role.
                 let presented = secured.get_ref().1.peer_certificates().and_then(<[_]>::first);
                 let peer = presented.map_or_else(|| Binding::Ranges(BTreeSet::new()), |c| Binding::of(c));
+                let roles = presented.map_or_else(|| Roles::Named(BTreeSet::new()), |c| Roles::of(c));
                 let bindings = Bindings { own: Binding::of(&security.own_certificate()), peer };
-                self.route(secured, &bindings).await
+                self.route(secured, &Admission { bindings, roles, closed: self.closed }).await
             }
-            None => self.route(stream, &Bindings::OPEN).await,
+            None => self.route(stream, &Admission::OPEN).await,
         }
     }
 
     /// Reads the hello of `stream`, and hands it to its group's transport
-    /// or answers its requests, as `bindings` allow. A member's link for a
-    /// group held by no member here is refused, told the first time and
+    /// or answers its requests, as `admission` allows. A member's link for
+    /// a group held by no member here is refused, told the first time and
     /// then with no reason, an empty one, until the group is held. One for
-    /// a group a certificate does not bind is refused, told the first time.
+    /// a group a certificate does not bind, or of an asker whose
+    /// certificate names no member's role, is refused, told the first time.
     async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         &self,
         mut stream: S,
-        bindings: &Bindings,
+        admission: &Admission,
     ) -> std::result::Result<(), String> {
         let mut bytes = [0_u8; hello::LEN];
         stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
         let (name, from) = hello::read_hello(&bytes);
         if name == SERVICE_HELLO.as_slice() {
-            return self.answer_all(stream, bindings).await;
+            return self.answer_all(stream, admission).await;
+        }
+        if name == parts::HELLO.as_slice() {
+            return self.part(stream, from, admission).await;
         }
         if name == super::super::spans::HELLO.as_slice() {
             let spanning = self.spans.get().cloned().ok_or_else(|| "this node takes no range links".to_owned())?;
-            return spanning.taken(stream, bindings).await;
+            return spanning.taken(stream, admission).await;
         }
         if name != HELLO.as_slice() {
             return Err("not a hello of a member or a client of the cluster".to_owned());
         }
         let offered = hello::offered(&mut stream).await?;
         let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
-        if let Some(why) = bindings.refused(group) {
+        if let Some(why) = admission.member(group) {
             let first = self.unbound.lock().unwrap_or_else(PoisonError::into_inner).insert(group);
             return Err(if first { format!("a member's link of group {group}: {why}") } else { String::new() });
         }
@@ -232,20 +280,43 @@ impl Hub {
         transport.hosted_frames(stream, from, offered).await
     }
 
+    /// Serves the part `stream` carries for the writer `from`, its hello
+    /// read, if the hub takes parts of the range its offer names and
+    /// `admission` allows it, a writer's of a range bound (RULES.md D3741,
+    /// D3590, D3761).
+    async fn part<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        from: ReplicaId,
+        admission: &Admission,
+    ) -> std::result::Result<(), String> {
+        let Some((serving, timing)) = &self.parts else { return Err("this node takes no part's link".to_owned()) };
+        let (theirs, first) = hello::offered(&mut stream).await?;
+        let group = theirs.map_or(hello::ONE_GROUP, |offer| offer.group);
+        if let Some(why) = admission.part(group) {
+            return Err(format!("a part's link of range {group}: {why}"));
+        }
+        let Some(db) = self.serve.parted(group) else { return Err(format!("this node takes no part of range {group}")) };
+        let ours = hello::Offer { offers: Capabilities::built(), group, threads: db.part_threads().ok() };
+        let spoken = hello::answer(&mut stream, ours, (from, theirs)).await?;
+        parts::serve(stream, db, (*timing, serving), (spoken, first)).await;
+        Ok(())
+    }
+
     /// Answers each request `stream` carries, in order, until it ends,
     /// each a message read and written in as many pieces as its length
-    /// needs (RULES.md D3304). A request of a group `bindings` do not allow
-    /// is refused as UNBOUND, unanswered by the node (RULES.md D3590).
+    /// needs (RULES.md D3304). A request `admission` does not allow is
+    /// refused as UNBOUND, unanswered by the node (RULES.md D3590, D3761).
     async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         &self,
         mut stream: S,
-        bindings: &Bindings,
+        admission: &Admission,
     ) -> std::result::Result<(), String> {
         let mut pieces = Pieces::new(&self.pieces);
         loop {
             let frame = pieces.next(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
             let answer = match Request::decode(&frame) {
-                Ok(request) => self.answered(request, bindings).await,
+                Ok(request) => self.answered(request, admission).await,
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             };
             let bytes = answer.encode().map_err(|e| e.to_string())?;
@@ -253,10 +324,10 @@ impl Hub {
         }
     }
 
-    /// The answer to `request`, refused as UNBOUND if `bindings` do not
-    /// allow its group, and otherwise the node's, on a thread of its own.
-    async fn answered(&self, request: Request, bindings: &Bindings) -> Answer {
-        if let Some(why) = bindings.refused(request.group()) {
+    /// The answer to `request`, refused as UNBOUND if `admission` does not
+    /// allow it, and otherwise the node's, on a thread of its own.
+    async fn answered(&self, request: Request, admission: &Admission) -> Answer {
+        if let Some(why) = admission.request(&request) {
             return Answer::Refused(Refusal::Unbound(why));
         }
         let serve = Arc::clone(&self.serve);

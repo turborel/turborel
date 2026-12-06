@@ -271,7 +271,12 @@ Commits that wait for a sync form a group in the transaction layer
 through the last record queued, marks every commit that sync covered
 durable in one pass, and wakes each alone. Those that came during the
 sync form the next group. No lock is held during the sync, so appends
-and commits go on meanwhile.
+and commits go on meanwhile. The leader wakes the next group's leader
+before its own group, so the next sync begins while that group is woken
+(D3831). A commit tells its thread's host as its wait for the sync
+begins and ends, and the server gives the commit's worker up meanwhile,
+so the commits one sync takes grow with the clients that commit, not
+with the workers (D3830).
 
 ## 8.6 What a crash may lose
 
@@ -313,6 +318,23 @@ whether it committed is not known, it never becomes durable, and no
 snapshot counts it (D25, D441). Recovery decides when the database is
 opened again. The transaction commits if its record reached the disk and
 is undone if not.
+
+A database a group keeps is opened again in place by its replica's
+driver (D1429). One kept by no group is opened again by the same code,
+with the options it first opened with, once its directory has room for what the
+log writes ahead, which a file written and synced there shows (D3820).
+A job of its own looks each second and backs off as the driver does, if
+the program asked for it, as the server does. The handles of its old
+service are fenced by kind as the service ends, so a segment of the old
+log written as it is dropped cannot write over the new log at the same
+offsets (D3821). For the same reason a transaction rolled back once the
+changes stopped appends no abort record, which recovery would not need
+(D3822). Each service makes the database's own files through a view of
+its own, which makes none once the service has ended or its changes
+stopped, so no append that checked before the stop begins a segment after
+it (D3824). Closing such a database takes no checkpoint, as none can claim
+what the log may have lost. It is closed as a crash leaves it and gives
+its directory's lock up, and recovers as it opens (D3823).
 
 A log may answer an append in doubt, the record perhaps stored though
 the append failed, as a replica's log does when its journal write fails
@@ -589,8 +611,8 @@ too (D1545).
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412, D3591, D3776 and D3777 in
-  RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3776, D3777, D3830 and
+  D3831 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

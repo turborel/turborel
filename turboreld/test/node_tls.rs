@@ -3,14 +3,20 @@
 //! state (RULES.md D3510). A backup carries none of them and a restore
 //! makes none, and a member fetching the database from a primary that
 //! holds them takes none. A directory `tls init` made a database in, kept
-//! by no group, is not started as a member (RULES.md D3511).
+//! by no group, records so in its member file and is not started as a
+//! member (RULES.md D3670), and one made before that record was kept is
+//! refused by its log, which is no replica's journal (RULES.md D3511).
 
 use std::io::Cursor;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use turborel::db::{Database, MEMBER_FILE};
+use turborel::disk::io::OsFileSystem;
+use turborel::hash::xxhash::Xxh3Hash;
+use turborel::log::{FileLog, FileLogOptions};
 use turborel_client::connection::{self, Trust};
 use turborel_test_support::Scratch;
 use turborel_test_support::client::{done, rows};
@@ -68,8 +74,9 @@ fn served(config: Config, queries: &[&str]) -> Vec<String> {
 /// Verifies: [DESIGN] RULES.md D3510, D3215. A database `tls init` made a
 /// certificate authority of its own is backed up by BACKUP DATABASE, and
 /// `--verify-backup` finds the backup sound. Restored into a new
-/// directory, it holds its rows and no `tls/`, and `tls init` there makes
-/// the restored node certificates of its own.
+/// directory, it holds its rows and no `tls/`, its member file records a
+/// database kept alone (RULES.md D3670), and `tls init` there makes the
+/// restored node certificates of its own.
 /// Regression test (R-TEST-7): the backup failed, SQLCODE -910, as
 /// `tls/ca.pem` was a file of no kind the database knows.
 #[test]
@@ -97,6 +104,7 @@ fn a_database_with_its_own_certificates_is_backed_up_and_restored() {
     let restored = backup_command(&format!("--dir {} --restore {}", back.display(), target.display())).unwrap();
     assert!(restored.starts_with("restored B"), "{restored}");
     assert!(!back.join("tls").exists(), "a restore makes no tls/");
+    assert_eq!(member_file(&back), "standalone\n", "a restore records a database kept alone (RULES.md D3670)");
     tls_init(&words(&format!("--dir {}", back.display()))).unwrap();
     assert!(back.join("tls").join("ca.pem").exists());
     let again = format!("--dir {} --set SERVER.PORT=0 --set SERVER.TRUST_LOCAL=ON", back.display());
@@ -132,8 +140,16 @@ fn stop(node: Running) {
 /// place, and member 2, started over an empty directory, joins by fetching
 /// the primary's database, told as `state_installed`. It holds every row,
 /// its owner signs in there, and it holds no `tls/` of the primary's.
+/// The first's member file records a database kept alone, then the member
+/// it took made a group in place, and member 2's records a member from its
+/// first start, kept as it installs the primary's state (RULES.md D3670).
 /// Regression test (R-TEST-7): the export the state transfer serves
 /// refused `tls/ca.pem`, so no member could be seeded from such a primary.
+/// Regression test (R-TEST-7): the log was read as soon as member 2
+/// showed the rows, and under load `state_installed` was not written yet.
+/// Regression test (R-TEST-7): the first's port was let go as its command
+/// line was made, long before the change of members made it listen there,
+/// and under load another test process took it meanwhile.
 #[test]
 fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     let scratch = Scratch::new("turboreld-node-tls-transfer");
@@ -143,26 +159,33 @@ fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     tls_init(&first_line).unwrap();
     let first_dir = scratch.path("node1");
     assert!(first_dir.join("tls").join("ca.pem").exists());
+    assert_eq!(member_file(&first_dir), "standalone\n");
     let mut first = config(&first_line);
     first.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
     let first = running(first);
     assert!(done_at(&first, "CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     assert!(done_at(&first, "INSERT INTO T VALUES (1), (2)") && done_at(&first, "COMMIT WORK"));
     let members = ports.iter().enumerate().map(|(k, p)| format!("{}=localhost:{p}", k + 1)).collect::<Vec<_>>().join(",");
+    // Its port is let go as it is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[0]);
     let mut owner = connect(&first, "OWNER");
     owner.query(&format!("ALTER DATABASE REPLICATION MEMBERS '{members}'")).unwrap();
     drop(owner.terminate());
+    assert_eq!(member_file(&first_dir), format!("1=localhost:{}\n", ports[0]));
     let second = running(config(&line(&scratch, (2, &ports), &pki)));
     let read = "SELECT K FROM T ORDER BY K";
     assert!(eventually(|| rows_at(&second, "X", read) == ["1", "2"]), "member 2 joined");
-    let log = std::fs::read_to_string(scratch.path("node2.log")).unwrap();
-    assert!(log.contains(r#""change":"state_installed""#), "{log}");
+    // Told once the install is done, so after its rows may be seen, and
+    // written by the log's own thread in its time.
+    let installed = || std::fs::read_to_string(scratch.path("node2.log")).unwrap().contains(r#""change":"state_installed""#);
+    assert!(eventually(installed), "state_installed told");
     // The owner fetched with the database signs in at member 2, where it
     // was refused, SQLSTATE 28000, while no state was installed.
     let mut signed_in = connect(&second, "OWNER");
     assert!(signed_in.query("COMMIT WORK").is_ok());
     signed_in.terminate().unwrap();
     assert!(!scratch.path("node2").join("tls").exists(), "the primary's own files stay its own");
+    assert_eq!(member_file(&scratch.path("node2")), "member\n");
     stop(second);
     stop(first);
 }
@@ -178,10 +201,16 @@ fn started(line: &[String]) -> Result<(), String> {
     told.recv_timeout(PATIENCE).expect("a node over a database kept alone is refused as it starts")
 }
 
-/// Verifies: [EXTENSION] RULES.md D3511, D2930. A directory `tls init`
-/// made a database in, kept by no group, started as member 3 of a group of
-/// three, is refused as it starts, saying how a database kept alone
-/// becomes a member, and is left as it was: started as itself, it serves.
+/// The text of the member file of `dir`.
+fn member_file(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join(MEMBER_FILE)).unwrap()
+}
+
+/// Verifies: [EXTENSION] RULES.md D3670, D2930. A directory `tls init`
+/// made a database in, kept by no group, records so in its member file.
+/// Started as member 3 of a group of three, it is refused as it starts,
+/// saying how a database kept alone becomes a member, and is left as it
+/// was: started as itself, it serves.
 /// Regression test (R-TEST-7): the node failed with "a stored replication
 /// journal entry is malformed", SQLSTATE TB916, saying nothing of why.
 #[test]
@@ -191,10 +220,54 @@ fn a_database_kept_alone_is_not_started_as_a_member() {
     let ports = turborel_test_support::ports::ports(3);
     let member = line(&scratch, (3, &ports), &pki);
     tls_init(&alone(&member)).unwrap();
+    assert_eq!(member_file(&scratch.path("node3")), "standalone\n");
     let refused = started(&member).unwrap_err();
-    assert!(refused.contains("is no replica's journal"), "{refused}");
+    assert!(refused.contains("is not started as a member"), "{refused}");
     assert!(refused.contains("ALTER DATABASE REPLICATION MEMBERS"), "{refused}");
     let itself = running(config(&alone(&member)));
     stop(itself);
     assert!(Path::new(&scratch.path("node3")).join("tls").join("key.pem").exists());
+}
+
+/// Verifies: [EXTENSION] RULES.md D3670. A database kept by no group whose
+/// log holds no record, which reads as a replica's journal holding none,
+/// started as member 3 of a group of three, is refused as it starts by the
+/// record of its member file, and its catalog and data are left in place.
+/// Regression test (R-TEST-7): its log passed the journal's check, so the
+/// member's start took the database's files for a member's that lost its
+/// journal, and cleared them to fetch the group's state.
+#[test]
+fn a_database_with_a_log_like_a_journal_is_not_started_as_a_member() {
+    let scratch = Scratch::new("turboreld-node-tiny-log");
+    let pki = pki("turboreld-node-tiny-log-pki");
+    let ports = turborel_test_support::ports::ports(3);
+    let member = line(&scratch, (3, &ports), &pki);
+    let dir = scratch.path("node3");
+    let db = Database::open(&dir).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
+    db.close().unwrap();
+    std::fs::remove_dir_all(dir.join("log")).unwrap();
+    drop(FileLog::create(Arc::new(OsFileSystem), &dir.join("log"), Arc::new(Xxh3Hash), FileLogOptions::default()).unwrap());
+    let refused = started(&member).unwrap_err();
+    assert!(refused.contains("is not started as a member"), "{refused}");
+    assert!(dir.join("catalog.0").exists() && dir.join("data").exists(), "the database's files stay");
+    assert_eq!(member_file(&dir), "standalone\n");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3511, D3670. A directory `tls init` made
+/// a database in whose member file is gone, as one made before the record
+/// was kept, started as a member, is refused by the second line, its log
+/// read as no replica's journal, saying how a database kept alone becomes
+/// a member.
+#[test]
+fn a_directory_made_before_the_record_is_refused_by_its_journal() {
+    let scratch = Scratch::new("turboreld-node-tls-before");
+    let pki = pki("turboreld-node-tls-before-pki");
+    let ports = turborel_test_support::ports::ports(3);
+    let member = line(&scratch, (3, &ports), &pki);
+    tls_init(&alone(&member)).unwrap();
+    std::fs::remove_file(scratch.path("node3").join(MEMBER_FILE)).unwrap();
+    let refused = started(&member).unwrap_err();
+    assert!(refused.contains("is no replica's journal"), "{refused}");
+    assert!(refused.contains("ALTER DATABASE REPLICATION MEMBERS"), "{refused}");
 }

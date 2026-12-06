@@ -288,9 +288,13 @@ impl Area {
     /// [ISO/IEC 9075:1992 §4.19] The area emptied, as a statement other than
     /// GET DIAGNOSTICS begins. The statement is the one `command` names, of
     /// the prepared statement `dynamic` names, if one. The stack below it is
-    /// kept.
+    /// kept. Each field is set in place as `Area::default` makes it, so no
+    /// whole area is made and moved for each statement, and they are named
+    /// whole, so one added is not left as it was (RULES.md D3714).
     pub(in crate::db) fn begin(&mut self, (command, dynamic): (Command, Command)) {
-        *self = Area { command, dynamic, stacked: std::mem::take(&mut self.stacked), ..Area::default() };
+        let Area { command: was, dynamic: prepared, row_count, ended, condition, heard, more, drawn, generated, stacked: _ } = self;
+        (*was, *prepared, *row_count, *ended, *heard, *more) = (command, dynamic, 0, Ended::default(), None, false);
+        (*condition, *drawn, *generated) = (None, Vec::new(), Vec::new());
     }
 
     /// [ISO/IEC 9075:1992 §4.19] The condition of a statement's `outcome`

@@ -91,7 +91,7 @@ impl Session {
         self.locators_ended(false);
         self.temporaries_ended(st, id);
         self.db.checkpoint_if_due(None);
-        self.db.maintain_if_due();
+        self.db.maintain_if_due_in(st);
         ended
     }
 }

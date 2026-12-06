@@ -12,6 +12,7 @@
 //! UNPIN   group holder             GET     group name offset most
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
+//! FOLLOW  group holder address     FOLLOWERS group nonce
 //! ```
 //!
 //! A refusal says why, as a kind of its own and words for the operator,
@@ -23,6 +24,10 @@ use turborel::error::Result;
 
 use crate::Lsn;
 use crate::capabilities::service as kinds;
+
+use self::told::{put_refusal, put_status, refusal, status};
+
+mod told;
 
 /// What a message is called in errors.
 const WHAT: &str = "a service link's message";
@@ -150,6 +155,24 @@ pub enum Request {
         /// The group.
         group: u64,
     },
+    /// The follower `holder` takes parts of `group`'s queries at
+    /// `address`, for a while; answered HEARD (RULES.md D3740, D3742).
+    Follow {
+        /// The group.
+        group: u64,
+        /// The follower's own number, new at each start.
+        holder: u64,
+        /// Where it takes a part's links.
+        address: String,
+    },
+    /// The followers of `group` heard lately, asked by the writer `nonce`,
+    /// which the asking tells is alive (RULES.md D3741, D3742).
+    Followers {
+        /// The group.
+        group: u64,
+        /// The writer's nonce, as its claim names it.
+        nonce: u64,
+    },
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -249,6 +272,9 @@ pub enum Answer {
     Names(Vec<String>),
     /// An object's size.
     Size(u64),
+    /// The milliseconds since the writer of the claim in force was last
+    /// heard, as the primary answering knows (RULES.md D3742).
+    Heard(u64),
     /// Refused.
     Refused(Refusal),
 }
@@ -270,7 +296,9 @@ impl Request {
             | Request::List { group, .. }
             | Request::Size { group, .. }
             | Request::CreateAt { group, .. }
-            | Request::Drop { group } => *group,
+            | Request::Drop { group }
+            | Request::Follow { group, .. }
+            | Request::Followers { group, .. } => *group,
         }
     }
 
@@ -307,7 +335,11 @@ impl Request {
                 out.put_u64(from.0);
                 out.put_u32(*most);
             }
-            Request::Pin { holder, .. } | Request::Unpin { holder, .. } => out.put_u64(*holder),
+            Request::Pin { holder, .. } | Request::Unpin { holder, .. } | Request::Followers { nonce: holder, .. } => out.put_u64(*holder),
+            Request::Follow { holder, address, .. } => {
+                out.put_u64(*holder);
+                out.put_str(address);
+            }
             Request::Get { name, offset, most, .. } => {
                 out.put_str(name);
                 out.put_u64(*offset);
@@ -335,6 +367,8 @@ impl Request {
             Request::Size { .. } => kinds::SIZE,
             Request::CreateAt { .. } => kinds::CREATE_AT,
             Request::Drop { .. } => kinds::DROP,
+            Request::Follow { .. } => kinds::FOLLOW,
+            Request::Followers { .. } => kinds::FOLLOWERS,
         }
     }
 
@@ -362,6 +396,8 @@ impl Request {
             kinds::SIZE => Request::Size { group, name: r.str()? },
             kinds::CREATE_AT => Request::CreateAt { group, base: Lsn(r.u64()?) },
             kinds::DROP => Request::Drop { group },
+            kinds::FOLLOW => Request::Follow { group, holder: r.u64()?, address: r.str()? },
+            kinds::FOLLOWERS => Request::Followers { group, nonce: r.u64()? },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;
@@ -411,7 +447,7 @@ impl Answer {
                     out.put_str(name);
                 }
             }
-            Answer::Size(size) => out.put_u64(*size),
+            Answer::Size(size) | Answer::Heard(size) => out.put_u64(*size),
             Answer::Refused(refusal) => put_refusal(&mut out, refusal),
         }
         Ok(out)
@@ -430,6 +466,7 @@ impl Answer {
             Answer::Bytes(_) => kinds::BYTES,
             Answer::Names(_) => kinds::NAMES,
             Answer::Size(_) => kinds::SIZE_IS,
+            Answer::Heard(_) => kinds::HEARD,
             Answer::Refused(_) => kinds::REFUSED,
         }
     }
@@ -459,31 +496,13 @@ impl Answer {
                 Answer::Names((0..count).map(|_| r.str()).collect::<Result<_>>()?)
             }
             kinds::SIZE_IS => Answer::Size(r.u64()?),
+            kinds::HEARD => Answer::Heard(r.u64()?),
             kinds::REFUSED => Answer::Refused(refusal(&mut r)?),
             other => return Err(r.corrupt(&format!("no answer is of kind {other}"))),
         };
         r.finish()?;
         Ok(answer)
     }
-}
-
-/// Writes `status`.
-fn put_status(out: &mut Vec<u8>, status: &Status) {
-    out.put_u8(u8::from(status.known));
-    out.put_u8(u8::from(status.serving));
-    out.put_u64(status.committed.0);
-    out.put_u64(status.epoch);
-    out.put_str(&status.leader);
-    out.put_str(&status.link);
-    out.put_u64(status.nonce);
-    out.put_u64(status.floor.0);
-}
-
-/// The status `r` holds next.
-fn status(r: &mut Reader<'_>) -> Result<Status> {
-    let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
-    let (committed, epoch, leader, link) = (Lsn(r.u64()?), r.u64()?, r.str()?, r.str()?);
-    Ok(Status { known, serving, committed, epoch, leader, link, nonce: r.u64()?, floor: Lsn(r.u64()?) })
 }
 
 /// Writes the records read, through where the log is committed and each
@@ -504,66 +523,6 @@ fn read_records(r: &mut Reader<'_>) -> Result<Answer> {
     let count = r.u32()?;
     let records = (0..count).map(|_| -> Result<(Lsn, Vec<u8>)> { Ok((Lsn(r.u64()?), r.bytes()?.to_vec())) }).collect::<Result<_>>()?;
     Ok(Answer::Records { committed, records })
-}
-
-/// The refusals' own kinds.
-const NOT_PRIMARY: u8 = 1;
-/// A writer fenced.
-const FENCED: u8 = 2;
-/// No such group.
-const NO_GROUP: u8 = 3;
-/// A failure.
-const FAILED: u8 = 4;
-/// A claim not committed yet.
-const UNSETTLED: u8 = 5;
-/// No room under the node's limit.
-const FULL: u8 = 6;
-/// A group a certificate does not bind (RULES.md D3590).
-const UNBOUND: u8 = 7;
-
-/// Writes `refusal`.
-fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
-    match refusal {
-        Refusal::NotPrimary(primary) => {
-            out.put_u8(NOT_PRIMARY);
-            out.put_u32(primary.unwrap_or(0));
-        }
-        Refusal::Fenced(epoch) => {
-            out.put_u8(FENCED);
-            out.put_u64(*epoch);
-        }
-        Refusal::Unsettled(epoch) => {
-            out.put_u8(UNSETTLED);
-            out.put_u64(*epoch);
-        }
-        Refusal::NoGroup => out.put_u8(NO_GROUP),
-        Refusal::Failed(why) => {
-            out.put_u8(FAILED);
-            out.put_str(why);
-        }
-        Refusal::Full(why) => {
-            out.put_u8(FULL);
-            out.put_str(why);
-        }
-        Refusal::Unbound(why) => {
-            out.put_u8(UNBOUND);
-            out.put_str(why);
-        }
-    }
-}
-
-/// The refusal `r` holds next. A primary of number 0 is none known.
-fn refusal(r: &mut Reader<'_>) -> Result<Refusal> {
-    Ok(match r.u8()? {
-        NOT_PRIMARY => Refusal::NotPrimary(Some(r.u32()?).filter(|&p| p > 0)),
-        FENCED => Refusal::Fenced(r.u64()?),
-        UNSETTLED => Refusal::Unsettled(r.u64()?),
-        NO_GROUP => Refusal::NoGroup,
-        FAILED => Refusal::Failed(r.str()?),
-        FULL => Refusal::Full(r.str()?),
-        UNBOUND => Refusal::Unbound(r.str()?),
-        other => return Err(r.corrupt(&format!("no refusal is of kind {other}"))),
-    })
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
 //! The mutations of a cluster's ranges changed while it runs (RULES.md
-//! R-TEST-9, D3600 to D3606). A seed's base and rename, a group begun at a
+//! R-TEST-9, D3600 to D3609). A seed's base and rename, a group begun at a
 //! base, a drop at a log node, the settings taken and checked, a writer
 //! pinning before it claims, a writer stopping on a range dropped, a
-//! follower's watch and who sees a seed's target, each broken.
+//! follower's watch, who sees a seed's target, a seed's member record, its
+//! target and its event, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -10,10 +11,12 @@ use super::super::{Mutation, Package};
 const LIVE: &str = "cluster::tests::ranges::ranges_are_taken_on_let_go_and_dropped_live";
 /// The test of a range seeded.
 const SEEDED: &str = "cluster::tests::seeded::a_range_is_seeded_from_a_backup_and_the_archive";
+/// The test of a range seeded to a point while its page node runs.
+const POINT: &str = "cluster::tests::seeded::a_running_page_node_seeds_a_range_to_a_restore_point";
 
 /// Each mechanism of ranges changed live taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RANGES: [Mutation; 11] = [
+pub const CLUSTER_RANGES: [Mutation; 15] = [
     Mutation {
         name: "ranges-seed-base",
         package: Package::Server,
@@ -99,8 +102,8 @@ pub const CLUSTER_RANGES: [Mutation; 11] = [
         package: Package::Server,
         breaks: "a follower's watch ends at once, so it serves only what it held as it started",
         file: "server/src/cluster/follower.rs",
-        original: "            if !self.watch_once() {",
-        replacement: "            if self.watch_once() || true {",
+        original: "                None => self.watch_once(),",
+        replacement: "                None => self.watch_once() && false,",
         integration: &[],
         unit: &["cluster::tests::ranges::a_follower_serves_a_ranges_reads"],
     },
@@ -131,5 +134,45 @@ pub const CLUSTER_RANGES: [Mutation; 11] = [
         replacement: "    Definition { seen_by: SeenBy::Everyone, ..live_node(name, default, doc) }\n",
         integration: &["settings::a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it"],
         unit: &[],
+    },
+    Mutation {
+        name: "ranges-seed-member",
+        package: Package::Core,
+        breaks: "a range's restore leaves its directory recorded standalone, so following it is refused",
+        file: "src/db/backup/restore.rs",
+        original: "        keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;",
+        replacement: "        let _ = keep;",
+        integration: &[],
+        unit: &[SEEDED],
+    },
+    Mutation {
+        name: "ranges-seed-until",
+        package: Package::Server,
+        breaks: "a seed recovers to the archive's end whatever its settings name",
+        file: "server/src/cluster/pages/seeded.rs",
+        original: "        target: seed.until.clone(),",
+        replacement: "        target: RecoveryTarget::End,",
+        integration: &[],
+        unit: &[POINT],
+    },
+    Mutation {
+        name: "ranges-seed-one-target",
+        package: Package::Server,
+        breaks: "a seed given two targets takes the last and refuses neither",
+        file: "server/src/cluster/seeding.rs",
+        original: "    if !targets.is_empty() {",
+        replacement: "    if targets.len() > 99 {",
+        integration: &[],
+        unit: &["cluster::tests::a_seed_stops_where_its_settings_say"],
+    },
+    Mutation {
+        name: "ranges-seed-told",
+        package: Package::Server,
+        breaks: "a range seeded is not told in its page node's log",
+        file: "server/src/cluster/pages.rs",
+        original: "                    node.tell(&Event::Restored(restored(range.number, &done)));",
+        replacement: "                    let _ = (node, restored(range.number, &done));",
+        integration: &[],
+        unit: &[POINT],
     },
 ];

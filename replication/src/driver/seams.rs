@@ -167,10 +167,42 @@ pub trait Watch: Send + Sync {
     /// \[EXTENSION\] A state transfer's request from `from` is answered,
     /// out of the export served (RULES.md D57).
     fn answering(&self, _from: ReplicaId) {}
+    /// \[DESIGN\] The state transfer fetched from `from`, of an export of
+    /// `bytes`, was refused room by its database's STORAGE.MAX_BYTES, and
+    /// waits. A limit of `needs` would admit it, as its database's files
+    /// stood (RULES.md D3661). It is told as a fetch is first refused, and
+    /// at most once a minute after. By default it does nothing.
+    fn transfer_refused(&self, _from: ReplicaId, _bytes: u64, _needs: u64) {}
     /// \[EXTENSION\] The replica is in `epoch`, of `configuration` [VRR
     /// §7]. It is told as the replica opens, and at each reconfiguration.
     /// By default it does nothing.
     fn epoch(&self, _epoch: u64, _configuration: &Configuration) {}
+    /// \[EXTENSION\] A state transfer of `member`'s, or asked by it, was
+    /// refused, as `refusal` tells (RULES.md D3624). By default it does
+    /// nothing.
+    fn refused(&self, _member: ReplicaId, _refusal: &StateRefusal) {}
+}
+
+/// \[EXTENSION\] Why a state transfer was refused (RULES.md D3623,
+/// D3624).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StateRefusal {
+    /// Told by the replica asked. Its export's records end at `through`,
+    /// before its journal begins after `first`, so its database holds less
+    /// than its log let go and a replica installing it could take nothing
+    /// after it. The request is left unanswered.
+    Behind {
+        /// Where the export's records end.
+        through: Lsn,
+        /// The position before the first record its journal holds.
+        first: Lsn,
+    },
+    /// Told by the replica fetching. The export fetched is not whole, or
+    /// cannot be read, as `why` tells. It is let go and fetched again.
+    NotWhole {
+        /// The refusal's message.
+        why: String,
+    },
 }
 
 /// \[EXTENSION\] A watch that tells nothing.

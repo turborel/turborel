@@ -129,6 +129,14 @@ pub struct Activity {
     plan: AtomicU64,
     /// Which of its statements read the CPU clock.
     sampling: sampling::Sampling,
+    /// \[EXTENSION\] Whether its running statement is the first run of its
+    /// text its tallies count, which notes its plan as one that reads the
+    /// CPU clock does (RULES.md D3578).
+    noting: AtomicBool,
+    /// \[EXTENSION\] The text and user its tallies were last found to
+    /// count, mixed into one number, so a run of the same statement as the
+    /// last takes no lock to tell it is not the first (RULES.md D3578).
+    tallied: AtomicU64,
     /// \[EXTENSION\] The progress of its statements running, each listed
     /// while its statement holds it (RULES.md D2641).
     watched: Mutex<Vec<Weak<Watched>>>,
@@ -236,12 +244,26 @@ impl Activity {
 
     /// \[EXTENSION\] The statement running read or changed rows by a plan
     /// not kept, whose identifier `id` makes. It is made only if the
-    /// statement is one that reads the CPU clock and noted no plan before,
-    /// so no other statement hashes its plan (RULES.md D2545).
-    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) {
-        if self.sampling.reading() && self.plan.load(Ordering::Relaxed) == 0 {
-            self.plan.store(id().max(1), Ordering::Relaxed);
+    /// statement is one that reads the CPU clock, or the first run of its
+    /// text its session tallies (RULES.md D3578), and noted no plan before,
+    /// so no other statement hashes its plan (RULES.md D2545). The
+    /// identifier made, if it is, so the statement lists it with
+    /// STATEMENT_PLANS (RULES.md D3573). So a tally's first run gives it its
+    /// plan, listed as it is noted.
+    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) -> Option<u64> {
+        let noting = self.sampling.reading() || self.noting.load(Ordering::Relaxed);
+        if !noting || self.plan.load(Ordering::Relaxed) != 0 {
+            return None;
         }
+        let made = id().max(1);
+        self.plan.store(made, Ordering::Relaxed);
+        Some(made)
+    }
+
+    /// \[EXTENSION\] The user its statements last ran as, if any, which a
+    /// plan it lists with STATEMENT_PLANS names (RULES.md D3573).
+    pub(crate) fn user_name(&self) -> Option<Arc<str>> {
+        tallies::user_of(&self.tallies)
     }
 
     /// The plan identifier its running statement noted, 0 for none, and

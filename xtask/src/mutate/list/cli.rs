@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the client broken alone, and the tests that fail.
-pub const CLI: [Mutation; 20] = [
+pub const CLI: [Mutation; 21] = [
     Mutation {
         name: "cli-timing-off-screen",
         package: Package::Cli,
@@ -194,6 +194,16 @@ pub const CLI: [Mutation; 20] = [
         original: "ranges.split(*source, at, *target).map(|()| vec![*source, *target])",
         replacement: "ranges.split(*source, at, *target).map(|()| vec![*source])",
         integration: &["subcommands::range_commands_move_keys_and_tell_bounds"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cli-range-in-the-clear",
+        package: Package::Cli,
+        breaks: "turborel range reaches the nodes over plain TCP whatever the TLS options say, so a password is never proved",
+        file: "cli/src/range.rs",
+        original: "inner(address).map(|(targets, _)| (targets, preferring))",
+        replacement: "in_the_clear()(address).map(|(targets, _)| (targets, preferring))",
+        integration: &["manual::ranges::the_range_examples_run_as_printed"],
         unit: &[],
     },
     Mutation {

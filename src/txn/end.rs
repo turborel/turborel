@@ -141,17 +141,20 @@ impl State {
     /// \[DESIGN\] Syncs the commit record of `tx`, committed at `at`, at
     /// `lsn` if it has one to sync. It returns once every commit up to `at`
     /// is durable, so its session's next snapshot counts it (RULES.md D29,
-    /// D441).
+    /// D441). The thread's host is told the wait for a sync, as the
+    /// transaction holds no lock and runs nothing until it ends (RULES.md
+    /// D3830).
     ///
     /// # Errors
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
     fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
-        if let Some(lsn) = lsn {
+        let Some(lsn) = lsn else { return self.tx.wait_durable(at) };
+        crate::threads::waiting_for_sync(|| {
             // Marked durable by its group's sync (`txn/group.rs`).
             tx.sync_commit(lsn, at)?;
-        }
-        self.tx.wait_durable(at)
+            self.tx.wait_durable(at)
+        })
     }
 
     /// `commit_publishing`'s first phase. It takes the commit timestamp,

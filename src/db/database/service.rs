@@ -4,13 +4,26 @@
 //! handle with its jobs, settings and sinks. Each time, it begins another
 //! service, and a session of an earlier one is refused.
 
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use super::super::standby::Opening;
 use super::{Database, State};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::sync::{lock, lock_builtin};
+use crate::threads::JobHandle;
+
+/// \[DESIGN\] What a database kept by no group keeps to be opened again in
+/// place once its log failed (`standby/alone.rs`, RULES.md D3820).
+#[derive(Default)]
+pub(in crate::db) struct Alone {
+    /// Whether a try to open it again failed part way, giving its files up,
+    /// so the next try is owed though no failure of its log stopped the
+    /// service it has now.
+    owed: AtomicBool,
+    /// The job that opens it again, once a program asked for it.
+    pub(in crate::db) job: OnceLock<JobHandle>,
+}
 
 impl Database {
     /// The service it is in, 0 until it is first opened again in place.
@@ -125,6 +138,24 @@ impl Database {
     /// Whether its replica was removed from its group.
     pub(in crate::db) fn marked_retired(&self) -> bool {
         self.0.retired.load(Ordering::Acquire)
+    }
+
+    /// What it keeps to be opened again in place once its log failed
+    /// (RULES.md D3820).
+    pub(in crate::db) fn alone(&self) -> &Alone {
+        &self.0.alone
+    }
+
+    /// \[DESIGN\] Notes a try to open it again in place under way, `owed`,
+    /// or done (RULES.md D3820). One that fails part way leaves it noted, so
+    /// the next is owed.
+    pub(in crate::db) fn mark_reopen(&self, owed: bool) {
+        self.0.alone.owed.store(owed, Ordering::Release);
+    }
+
+    /// Whether a try to open it again in place is owed (`mark_reopen`).
+    pub(in crate::db) fn reopen_marked(&self) -> bool {
+        self.0.alone.owed.load(Ordering::Acquire)
     }
 
     /// Keeps how it was first opened from its files, unless it keeps one.

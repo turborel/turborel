@@ -191,6 +191,28 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
+/// is a replica's line of JSON, a warning naming the member and why.
+#[test]
+fn a_refused_state_transfer_is_a_line_of_json() {
+    let change = ReplicaChange::StateRefused { member: 2, why: "not whole: gone".into() };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole: gone"}"#
+    );
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
+/// is a warning line of JSON naming the member fetched from, the export's
+/// bytes, the limit that would admit it and SQLSTATE 53100. Regression
+/// test (R-TEST-7). A refused transfer told only of a staged file.
+#[test]
+fn a_transfer_refused_room_is_a_line_of_json() {
+    let change = ReplicaChange::TransferRefused { from: 1, bytes: 5000, needs: 12000 };
+    let rest = r#""level":"warning","event":"replica","change":"transfer_refused","from":1,"bytes":5000,"needs":12000,"sqlstate":"53100"}"#;
+    assert_eq!(line(at(0, 0), &Event::Replica { change }), format!(r#"{{"time":"1970-01-01T00:00:00.000Z",{rest}"#));
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
 /// formats are a line of JSON, naming the encodings and the checksum's
 /// key.
@@ -200,6 +222,19 @@ fn the_files_settled_are_a_line_of_json() {
     assert_eq!(
         line(at(0, 0), &settled),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"formats_settled","encodings":"LZ4,AES-256-GCM:SPARE","checksum_key":"SPARE"}"#
+    );
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D3609. A range a page node seeded
+/// is a line of JSON at the info level, the event `restored`, with the
+/// range, the backup, why it was chosen, the records replayed, the last
+/// and the timeline begun.
+#[test]
+fn a_range_restored_is_a_line_of_json() {
+    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3 };
+    assert_eq!(
+        line(at(0, 0), &Event::Restored(done)),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#
     );
 }
 
@@ -290,6 +325,16 @@ fn a_servers_events_are_lines_of_json() {
         not_reopened(at(0, 0), "/var/log/t", "denied"),
         format!(r#"{head}"level":"error","event":"log_not_reopened","path":"/var/log/t","message":"denied"}}"#)
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3571. A login that succeeds is a line
+/// of JSON, information, with its user, peer and mechanism, and no
+/// password.
+#[test]
+fn a_login_is_a_line_of_json() {
+    let event = Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() };
+    let told = r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#;
+    assert_eq!(line(at(0, 0), &event), told);
 }
 
 /// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit

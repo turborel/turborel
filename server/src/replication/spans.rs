@@ -31,8 +31,8 @@ use turborel_replication::ReplicaId;
 
 use super::net::host_and_port;
 use super::parts::{Serving, Timing, Wire, lost};
-use crate::cluster::bound::Bindings;
 use crate::cluster::client::LogClient;
+use crate::cluster::roles::Admission;
 
 /// \[EXTENSION\] What a range link begins with, the name of this protocol
 /// and its version, before the asking node's range.
@@ -90,16 +90,17 @@ impl Spanning {
     }
 
     /// \[EXTENSION\] Takes the range link `stream` carries, its hello read,
-    /// as `bindings` allow, and serves its branch until it ends.
+    /// as `admission` allows, and serves its branch until it ends.
     ///
     /// # Errors
     ///
     /// Why it was refused: a range asked not this node's, or one a
-    /// certificate does not bind.
+    /// certificate does not bind, or an asker whose certificate names no
+    /// compute node's role (RULES.md D3761).
     pub(super) async fn taken<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         self: Arc<Self>,
         mut stream: S,
-        bindings: &Bindings,
+        admission: &Admission,
     ) -> std::result::Result<(), String> {
         let mut asked = [0_u8; 8];
         stream.read_exact(&mut asked).await.map_err(|e| format!("a range link names no range: {e}"))?;
@@ -107,7 +108,7 @@ impl Spanning {
         if asked != self.own {
             return Err(format!("a range link asked range {asked} of the writer of range {}", self.own));
         }
-        if let Some(why) = bindings.refused(asked) {
+        if let Some(why) = admission.span(asked) {
             return Err(format!("a range link of range {asked}: {why}"));
         }
         if !self.serving.begin() {

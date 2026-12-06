@@ -105,10 +105,7 @@ impl Transactions {
                 None => SqlError::new(Code::Io, why),
             });
         }
-        if !self.holding.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        lock_builtin(&self.held).map_or(Ok(()), |held| Err(held.refusal()))
+        self.held().map_or(Ok(()), |held| Err(held.refusal()))
     }
 
     /// \[DESIGN\] Stops the database taking changes, for `e`. That is a
@@ -121,13 +118,15 @@ impl Transactions {
     pub(crate) fn stop_changes(&self, e: &SqlError) {
         lock_builtin(&self.stopped).get_or_insert_with(|| e.clone());
         self.stopping.store(true, Ordering::Release);
-        self.clock.halt();
+        self.halt();
     }
 
     /// What holds the database's changes beside a failed sync, if anything
-    /// does (RULES.md D57).
+    /// does (RULES.md D57). Every statement asks, so while nothing holds
+    /// them it reads `holding` alone, which `hold` stores as it sets
+    /// `held`, and locks no mutex every session shares (RULES.md D3713).
     pub(crate) fn held(&self) -> Option<Held> {
-        *lock_builtin(&self.held)
+        self.holding.load(Ordering::Acquire).then(|| *lock_builtin(&self.held)).flatten()
     }
 
     /// Holds the database's changes for `held`, or, for none, takes them
@@ -487,12 +486,12 @@ impl Txn {
 
     /// Appends its abort record, naming the commit timestamp `at` it took
     /// and committed nothing the log holds at, 0 for none, unless the
-    /// database is held. A failed append stops the database's changes, but
-    /// for one refused as a connection lost of a transaction with no record
-    /// in the log (RULES.md D2938).
+    /// database is held or its changes stopped, as recovery undoes it then
+    /// (D3822). A failed append stops its changes, but for one refused as a
+    /// connection lost of a transaction with no record in the log (D2938).
     fn append_abort(&self, at: Timestamp) {
         let shared = &self.origin.shared;
-        if shared.held().is_some() {
+        if shared.held().is_some() || shared.stopping.load(Ordering::Acquire) {
             return;
         }
         let Some(log) = self.origin.log.as_ref() else { return };

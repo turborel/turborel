@@ -47,18 +47,19 @@ mod steps;
 mod through;
 
 use std::collections::BTreeMap;
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::Failure;
-use crate::connection::Connection;
+use crate::agent::Connected;
 use bounds::{Away, Placed};
 
 pub use bounds::{Bounds, State};
 pub use steps::{SCHEMA_DEFAULT, Status};
-pub use through::{Proof, through};
+#[cfg(feature = "tls")]
+pub use through::secured;
+pub use through::{Proof, Reach, in_the_clear, through};
 
 /// \[DESIGN\] The bits of a timestamp below its microseconds that name the
 /// client, so no two clients take one timestamp.
@@ -111,13 +112,13 @@ impl std::fmt::Display for RangeError {
 pub type Result<T> = std::result::Result<T, RangeError>;
 
 /// \[EXTENSION\] What connects to the writer of a range, given its number.
-pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connection<TcpStream>> + Send + Sync>;
+pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connected> + Send + Sync>;
 
 /// \[EXTENSION\] What says which range holds a key.
 pub type Route = Arc<dyn Fn(&str) -> u64 + Send + Sync>;
 
 /// A connection to one range's writer, opened when first needed.
-type Link = Arc<Mutex<Option<Connection<TcpStream>>>>;
+type Link = Arc<Mutex<Option<Connected>>>;
 
 /// \[EXTENSION\] A client of a cluster's ranges.
 pub struct Ranges {
@@ -222,7 +223,7 @@ impl Ranges {
 
     /// Runs `step` on range `range`'s writer, its connection made if none
     /// is held, and dropped if the step fails as a connection does.
-    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>) -> Result<T> {
+    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connected) -> Result<T>) -> Result<T> {
         let link = {
             let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(links.entry(range).or_default())

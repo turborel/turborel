@@ -184,11 +184,13 @@ impl PageNode {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if a setting is malformed, or a range is both kept and
-    /// dropped; as `keep` and `drop_range`.
+    /// SQLCODE -910 if a setting is malformed, the seed's among them
+    /// (RULES.md D3608), or a range is both kept and dropped; as `keep` and
+    /// `drop_range`.
     pub fn reconcile(&self, db: &Database) -> Result<bool> {
         let kept: BTreeSet<u64> = super::super::kept_ranges(db)?.into_iter().collect();
         let dropped: BTreeSet<u64> = super::super::dropped_ranges(db)?.into_iter().collect();
+        let seed = super::super::seed_of(db)?;
         if let Some(both) = kept.intersection(&dropped).next() {
             return Err(refused(&format!("range {both} is named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both, so neither is taken")));
         }
@@ -196,7 +198,6 @@ impl PageNode {
         for range in held.difference(&kept) {
             self.let_go(*range);
         }
-        let seed = super::super::seed_of(db);
         for range in kept.difference(&held) {
             self.keep(db, *range, seed.clone())?;
         }

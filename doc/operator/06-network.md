@@ -79,9 +79,10 @@ DB/tls is the node's own, not the database's state. A backup copies
 none of it and a restore makes none
 ([Restoring](10-backups.md#restoring)), and a member that fetches the
 database of a primary holding it takes none. `tls init` over a
-directory not there yet makes a database kept by no group, which is
-not then started as a member of a replica group. Started so, it is
-refused, saying so, and is made a group in place instead
+directory not there yet makes a database kept by no group, and its
+directory records so in its file `member`, so it is not then started as
+a member of a replica group. Started so, it is refused, saying so, and
+is made a group in place instead
 ([Making a running database a group](09-replication.md#making-a-running-database-a-group)).
 
 ```
@@ -265,7 +266,8 @@ client's next request itself while it comes within a second, so a client
 that thinks between its requests is answered with no move between
 threads. A connection idle for ten seconds gives its thread back and
 takes another at its next request. SERVER.WORKERS still bounds how many statements run at once, and an idle
-connection's thread runs none.
+connection's thread runs none. Nor does a commit waiting for the log's sync, which gives its worker up
+meanwhile, so more connections than SERVER.WORKERS can commit together in one sync.
 
 A connection past SERVER.MAX_CONNECTIONS is refused, and told why once
 its TLS, if any, is begun.

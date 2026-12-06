@@ -22,6 +22,13 @@
 //! and the node stops too (RULES.md D3605). The watch asks that every
 //! `DROP_TICKS` even while nothing fails, so an idle node stops as well.
 //!
+//! Each tick its watch asks the log nodes for the range's followers
+//! (RULES.md D3741, D3742). The asking tells the log nodes that the writer
+//! is alive, so a standby follower takes the range only once the writer
+//! falls silent (`cluster/follower.rs`, RULES.md D3743). Given a runtime
+//! (`spread`), the node spreads its queries' parts over the followers so
+//! learned, as a replica spreads them over its group's members.
+//!
 //! The node shows its log and page nodes and its range in
 //! INFORMATION_SCHEMA's cluster views (`compute/shown.rs`, RULES.md
 //! D3551). A copy of its range is refused, as what it writes is in memory
@@ -47,7 +54,7 @@ use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
-use crate::replication::{Ask, Asking, client_tls};
+use crate::replication::{Ask, Asking, RangeParts, client_tls};
 
 pub mod linked;
 mod shown;
@@ -60,6 +67,7 @@ const FOLLOW_BYTES: u32 = 4 << 20;
 pub const DROP_TICKS: u64 = 50;
 
 /// \[EXTENSION\] How a compute node is made.
+#[derive(Debug, Clone)]
 pub struct ComputeConfig {
     /// The range it writes.
     pub range: u64,
@@ -93,8 +101,9 @@ pub struct ComputeNode {
     links: Mutex<Option<linked::Links>>,
 }
 
-/// What a compute node writes as and to.
-struct Writer {
+/// What a compute node writes as and to, or a standby follower once it
+/// took its range (RULES.md D3743).
+pub(super) struct Writer {
     db: Database,
     log: Arc<ServiceLog>,
     nonce: u64,
@@ -117,6 +126,9 @@ struct Writer {
     pages: (OnceLock<Arc<PagesTarget>>, AtomicU64),
     /// Where it stands, as INFORMATION_SCHEMA.CLUSTER_RANGES shows it.
     phase: Mutex<Phase>,
+    /// Its spreader over the range's followers, once given a runtime
+    /// (RULES.md D3741).
+    spread: OnceLock<Arc<RangeParts>>,
 }
 
 /// \[EXTENSION\] Where a compute node stands (RULES.md D3552).
@@ -219,14 +231,25 @@ impl ComputeNode {
         self.writer.log.epoch()
     }
 
-    /// \[EXTENSION\] Stops its watch. The database is deposed by its
-    /// close, as a replica's is.
+    /// \[EXTENSION\] Spreads its queries' parts over the range's
+    /// followers, their links run on `runtime` (RULES.md D3741).
+    ///
+    /// # Errors
+    ///
+    /// As `RangeParts::new`, or the database is closed.
+    pub fn spread(&self, runtime: &tokio::runtime::Handle) -> Result<()> {
+        self.writer.spread(runtime)
+    }
+
+    /// \[EXTENSION\] Stops its watch, and its parts' links. The database
+    /// is deposed by its close, as a replica's is.
     pub fn stop(&self) {
         self.stopping.store(true, Ordering::Release);
         if let Some(watch) = self.watch.lock().unwrap_or_else(PoisonError::into_inner).take() {
             // A watch that panicked has nothing more to stop.
             let _ended = watch.join();
         }
+        self.writer.unspread();
         if let Some(links) = self.links.lock().unwrap_or_else(PoisonError::into_inner).take() {
             links.stop();
         }
@@ -253,21 +276,7 @@ impl Writer {
         patiently(&**clock, timing, || {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
         })?;
-        let waits = (Arc::clone(clock), config.patience, config.tick);
-        let writer = Writer {
-            db: db.clone(),
-            log,
-            nonce: turborel_replication::nonce(),
-            address: config.address.clone(),
-            link: config.link.clone(),
-            timing: waits,
-            serving: AtomicBool::new(false),
-            claimed: AtomicU64::new(0),
-            watched: AtomicU64::new(0),
-            log_nodes: config.log_nodes.clone(),
-            pages: (OnceLock::new(), AtomicU64::new(0)),
-            phase: Mutex::new(Phase::Claiming),
-        };
+        let writer = Writer::made(db, config, log, clock);
         // Pinned before the claim, as a page node pins a range only once it
         // is open, so no writer claims a range being seeded (RULES.md D3604).
         let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
@@ -290,6 +299,104 @@ impl Writer {
         Ok(writer)
     }
 
+    /// The writer of `db` over `log`, as `config` makes it, waiting by
+    /// `clock`, claiming nothing yet.
+    fn made(db: &Database, config: &ComputeConfig, log: Arc<ServiceLog>, clock: &Arc<dyn Clock>) -> Writer {
+        Writer {
+            db: db.clone(),
+            log,
+            nonce: turborel_replication::nonce(),
+            address: config.address.clone(),
+            link: config.link.clone(),
+            timing: (Arc::clone(clock), config.patience, config.tick),
+            serving: AtomicBool::new(false),
+            claimed: AtomicU64::new(0),
+            watched: AtomicU64::new(0),
+            log_nodes: config.log_nodes.clone(),
+            pages: (OnceLock::new(), AtomicU64::new(0)),
+            phase: Mutex::new(Phase::Claiming),
+            spread: OnceLock::new(),
+        }
+    }
+
+    /// \[EXTENSION\] Takes range `config.range` for `db`, a follower's
+    /// database open over `log` and `target`, its checkpoint holding the
+    /// log through `through`, and replayed through `replayed` (RULES.md
+    /// D3743). It claims the range, which fences the writer before it,
+    /// replays from where it stands through its claim and is promoted, as a
+    /// compute node is, with nothing opened again. A replay or promotion
+    /// that fails leaves it to serve again at its next watch, as a failed
+    /// log leaves a compute node.
+    ///
+    /// # Errors
+    ///
+    /// As the claim fails, the range then left as it was, or the cluster's
+    /// views cannot be registered.
+    pub(super) fn take_over(
+        db: &Database,
+        config: &ComputeConfig,
+        (log, target, through): (Arc<ServiceLog>, Arc<PagesTarget>, u64),
+        (clock, replayed): (&Arc<dyn Clock>, Lsn),
+    ) -> Result<Arc<Writer>> {
+        let writer = Arc::new(Writer::made(db, config, log, clock));
+        // Made once, as the node takes the range.
+        let _first = writer.pages.0.set(target);
+        writer.pages.1.store(through, Ordering::Release);
+        // A follower's hub takes no range links yet, so its claim tells none
+        // (RULES.md D3788).
+        patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, (&writer.address, "")))?;
+        show_cluster(db, &writer)?;
+        if let Err(e) = writer.serve_from(replayed) {
+            writer.entered(Phase::Waiting);
+            db.tell(&turborel::diagnostics::Event::Failed(e));
+            return Ok(writer);
+        }
+        writer.serving.store(true, Ordering::Release);
+        writer.entered(Phase::Serving);
+        Ok(writer)
+    }
+
+    /// \[EXTENSION\] Spreads its database's queries' parts over the
+    /// range's followers, their links run on `runtime` (RULES.md D3741).
+    /// A second call keeps the first spreader.
+    ///
+    /// # Errors
+    ///
+    /// As `RangeParts::new`, or the database is closed.
+    pub(super) fn spread(&self, runtime: &tokio::runtime::Handle) -> Result<()> {
+        let (_, _, tick) = &self.timing;
+        let parts = Arc::new(RangeParts::new(&self.db, self.log.client().group(), runtime, *tick)?);
+        if self.spread.set(Arc::clone(&parts)).is_ok() {
+            self.db.set_spreader(Some(parts))?;
+        }
+        Ok(())
+    }
+
+    /// \[EXTENSION\] The claim it writes under.
+    pub(super) fn epoch(&self) -> u64 {
+        self.log.epoch()
+    }
+
+    /// Spreads no more, its parts' links ended.
+    pub(super) fn unspread(&self) {
+        if let Some(parts) = self.spread.get() {
+            // A database closed already spreads nothing.
+            let _closed = self.db.set_spreader(None);
+            parts.stop();
+        }
+    }
+
+    /// Asks the log nodes for the range's followers, which tells them
+    /// the writer is alive, and offers them to its spreader (RULES.md
+    /// D3741, D3742). An ask that fails is asked again at the next tick.
+    fn heard(&self) {
+        if let Ok(addresses) = self.log.client().followers(self.nonce)
+            && let Some(parts) = self.spread.get()
+        {
+            parts.offer(&addresses);
+        }
+    }
+
     /// Follows the log from past `holds` through the node's claim, every
     /// record before it, and promotes the database to write (RULES.md
     /// D3114).
@@ -305,7 +412,7 @@ impl Writer {
 
     /// Watches the database every `tick` until `stopping`, serving again
     /// after its log failed, as the module's documentation tells.
-    fn watch(&self, stopping: &AtomicBool, tick: Duration) {
+    pub(super) fn watch(&self, stopping: &AtomicBool, tick: Duration) {
         while !stopping.load(Ordering::Acquire) {
             std::thread::sleep(tick);
             if !self.watch_once() {
@@ -315,11 +422,13 @@ impl Writer {
     }
 
     /// Serves again if the database's log failed, or an earlier try to
-    /// serve again did (RULES.md D3116). Whether the node goes on: it stops
-    /// once another writer holds the range.
-    fn watch_once(&self) -> bool {
+    /// serve again did (RULES.md D3116), and is heard by the log nodes
+    /// while it serves. Whether the node goes on: it stops once another
+    /// writer holds the range.
+    pub(super) fn watch_once(&self) -> bool {
         let failure = self.db.log_failure();
         if failure.is_none() && self.serving.load(Ordering::Acquire) {
+            self.heard();
             return self.standing();
         }
         let why = failure.map_or_else(|| "an earlier try to serve again failed".to_owned(), |e| e.msg);
@@ -393,7 +502,7 @@ pub fn dropped(range: u64) -> SqlError {
 }
 
 /// Registers the cluster's views of `writer` with `db`, its database.
-fn show_cluster(db: &Database, writer: &Arc<Writer>) -> Result<()> {
+pub(super) fn show_cluster(db: &Database, writer: &Arc<Writer>) -> Result<()> {
     cluster_shown::register(db, writer, false)
 }
 

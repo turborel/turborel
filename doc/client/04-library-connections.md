@@ -583,10 +583,15 @@ each range's tables if they are not there.
 ```rust
 use std::sync::Arc;
 use std::time::Duration;
-use turborel_client::connection::{self, Trust};
-use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_client::connection::Trust;
+use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT, in_the_clear};
+use turborel_client::target::connect_to;
 
-let connect: Connect = Arc::new(|range| connection::connect(format!("compute{range}:7422"), "ann", &mut Trust));
+let reach = in_the_clear();
+let connect: Connect = Arc::new(move |range| {
+    let (targets, _) = reach(&format!("compute{range}:7422"))?;
+    connect_to(&targets[0], "ann", &mut Trust)
+});
 let route: Route = Arc::new(|key: &str| if key < "m" { 1 } else { 2 });
 let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
 ranges.prepare_ranges(&[1, 2])?;
@@ -611,7 +616,11 @@ aborts it. Each client is given its own number, so no two take the same
 timestamp.
 
 `ranges::through` makes a `Connect` that reaches each range's writer
-through any of the compute nodes it is told. It names the range as it
+through any of the compute nodes it is told, each node reached as a
+`Reach` says and the user proved by a mechanism a `Proof` makes.
+`ranges::secured` reaches every node over TLS of a configuration, each
+verified for the host its address names, and `ranges::in_the_clear`
+over plain TCP, where no password is proved. It names the range as it
 connects, and a node that does not write the range refuses with SQLSTATE
 08T03 and the writer's address, which is connected to next. The writer
 found for each range is asked first the next time. A `range` setting
@@ -630,11 +639,15 @@ holds.
 ```rust
 use std::sync::Arc;
 use std::time::Duration;
-use turborel_client::connection::{Mechanism, Trust};
-use turborel_client::ranges::{Proof, Ranges, Route, SCHEMA_DEFAULT, through};
+use turborel_client::connection::Mechanism;
+use turborel_client::ranges::{Proof, Ranges, Route, SCHEMA_DEFAULT, secured, through};
+use turborel_client::scram::Scram;
+use turborel_client::settings::{TlsFiles, TlsMode};
 
-let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) });
-let connect = through(vec!["compute1:7422".to_owned()], "ann", proof);
+let files = TlsFiles { roots: Some("ca.pem".into()), ..TlsFiles::default() };
+let config = turborel_client::tls::modes::config(TlsMode::VerifyFull, &files)?.ok_or("TLS that verifies")?;
+let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new("ann's")) });
+let connect = through(vec!["compute1:7422".to_owned()], "ann", (secured(config, None), proof));
 let route: Route = Arc::new(|_: &str| 1);
 let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
 ranges.prepare_ranges(&[1, 2, 3])?;

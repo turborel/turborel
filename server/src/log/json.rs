@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, StorageBound};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, Restored, StorageBound};
 use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
@@ -127,6 +127,24 @@ fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
     json.texts(&[("event", "tls_reloaded"), ("certificate", certificate), ("ca_digest", ca_digest)]);
 }
 
+/// \[EXTENSION\] A range seeded from a backup, what its restore did, as
+/// `turboreld --restore` reports it (RULES.md D3609), written to `json`.
+fn restored(json: &mut Json, done: &Restored) {
+    json.text("event", "restored");
+    json.number("range", done.range);
+    json.texts(&[("backup", done.backup.as_str()), ("chosen", done.chosen.as_str())]);
+    json.number("records", done.records);
+    json.number("last", done.last);
+    json.number("timeline", u64::from(done.timeline));
+}
+
+/// A graph index that met a change of a list it could not follow, `index`,
+/// and the change's log position `at`, written to `json`.
+fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
+    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
+    json.number("at", at);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -148,6 +166,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::StorageBound { bound } => storage_bound(json, bound),
         Event::Fenced => json.text("event", "fenced"),
+        Event::Restored(done) => restored(json, done),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
@@ -163,15 +182,11 @@ fn fields(json: &mut Json, event: &Event) {
             json.text("message", message);
         }
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
-        Event::IndexUnfollowed { index, at } => {
-            json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-            json.number("at", *at);
-        }
+        Event::IndexUnfollowed { index, at } => index_unfollowed(json, index, *at),
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
-        Event::LoginFailed { user, peer, mechanism, message } => {
-            json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
-        }
+        Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
+        Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, refused } => {
@@ -179,6 +194,16 @@ fn fields(json: &mut Json, event: &Event) {
         }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
+    }
+}
+
+/// A login, `event`, of `who`, its user, peer and mechanism, refused for
+/// `message` if it was (RULES.md D43, D3571).
+fn login(json: &mut Json, event: &str, who: [&str; 3], message: Option<&str>) {
+    let [user, peer, mechanism] = who;
+    json.texts(&[("event", event), ("user", user), ("peer", peer), ("mechanism", mechanism)]);
+    if let Some(message) = message {
+        json.text("message", message);
     }
 }
 
@@ -286,11 +311,8 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::Serving { view } => numbered(json, "serving", ("view", *view)),
         ReplicaChange::Stopped => json.text("change", "stopped"),
-        ReplicaChange::FrameRefused { from, why } => {
-            json.text("change", "frame_refused");
-            json.number("from", u64::from(*from));
-            json.text("why", why);
-        }
+        ReplicaChange::FrameRefused { from, why } => numbered_why(json, "frame_refused", ("from", u64::from(*from)), why),
+        ReplicaChange::StateRefused { member, why } => numbered_why(json, "state_refused", ("member", u64::from(*member)), why),
         ReplicaChange::AppendRefused => json.text("change", "append_refused"),
         ReplicaChange::Recovering => json.text("change", "recovering"),
         ReplicaChange::Recovered { view, from } => {
@@ -305,11 +327,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::Removed => json.text("change", "removed"),
         ReplicaChange::Connected { member } => numbered(json, "connected", ("member", u64::from(*member))),
-        ReplicaChange::Disconnected { member, why } => {
-            json.text("change", "disconnected");
-            json.number("member", u64::from(*member));
-            json.text("why", why);
-        }
+        ReplicaChange::Disconnected { member, why } => numbered_why(json, "disconnected", ("member", u64::from(*member)), why),
         ReplicaChange::SendsDropped { member, bound, dropped } => {
             numbered(json, "sends_dropped", ("member", u64::from(*member)));
             json.number("bound", *bound);
@@ -317,6 +335,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
         ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
+        ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
             json.number("position", *position);
@@ -326,6 +345,16 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
         ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
+}
+
+/// \[DESIGN\] The fields of a state transfer refused room by
+/// STORAGE.MAX_BYTES, fetched `from` a member, of an export of `bytes`
+/// that a limit of `needs` admits (RULES.md D3661).
+fn transfer_refused(json: &mut Json, from: u32, (bytes, needs): (u64, u64)) {
+    numbered(json, "transfer_refused", ("from", u64::from(from)));
+    json.number("bytes", bytes);
+    json.number("needs", needs);
+    json.text("sqlstate", SqlState::DISK_FULL.as_str());
 }
 
 /// The fields of a replica's change `change` that names a log position.
@@ -338,6 +367,13 @@ fn positioned(json: &mut Json, change: &str, position: u64) {
 fn numbered(json: &mut Json, change: &str, (name, value): (&str, u64)) {
     json.text("change", change);
     json.number(name, value);
+}
+
+/// The fields of a replica's change `change` that names one number, its
+/// field `name` of `value`, and why, `why`.
+fn numbered_why(json: &mut Json, change: &str, named: (&str, u64), why: &str) {
+    numbered(json, change, named);
+    json.text("why", why);
 }
 
 /// The fields of checkpoints overdue, the log keeping `changes` row

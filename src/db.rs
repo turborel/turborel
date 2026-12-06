@@ -78,6 +78,7 @@ mod character_sets;
 mod checkpoint;
 mod clock;
 mod collations;
+mod comments;
 mod compiled;
 mod completion;
 mod configured;
@@ -193,14 +194,13 @@ pub(crate) use users::{
     default_role_change, put_default_role, put_limits, put_sign_in, put_statement_log, put_user, sign_in_change, user_change, user_limits,
 };
 pub(crate) use users::{logged, put_logged, statement_log_change};
-
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
 pub const REKEY_BYTES_PER_SECOND: u64 = 8 << 20;
 pub use checkpoint::OVERDUE;
 pub use completion::{Completion, SQLCODE_NO_DATA};
 pub use database::{Counting, Database, DatabaseCounts, EndedCounts, StoreState, TransactionsEnded};
-pub use export::{ExportedFile, RECORDS_FILE, StateSource, decode_records};
+pub use export::{ExportedFile, RECORDS_FILE, StateSource, check_whole, decode_records, records_through};
 pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, POOL_BYTES};
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
@@ -208,6 +208,7 @@ pub use session::TransactionMode;
 pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
 pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
+pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_member_file, recorded_kind};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
@@ -300,9 +301,9 @@ struct SessionState {
     injected: Option<Arc<crate::physical::Injected>>,
     /// The procedures' bodies it keeps (`db/routines/kept.rs`).
     routines: routines::KeptRoutines,
-    /// What its transactions begin from, while its snapshots give the same
-    /// (`txn/begin.rs`, RULES.md D844).
-    origin: Option<Arc<crate::txn::Origin>>,
+    /// What its transactions begin from, while its snapshots give the same,
+    /// and the last to make the next in (`txn/reuse.rs`, RULES.md D844, D3714).
+    origin: crate::txn::Begins,
 }
 
 /// \[DESIGN\] An application program bound to a `<module>`. It holds an
@@ -372,8 +373,7 @@ pub struct Session {
     /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of the
     /// statement running, which a PTF describe component procedure reads.
     compile: RefCell<Option<crate::binder::Compile>>,
-    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators
-    /// (`db/lobs.rs`).
+    /// [ISO/IEC 9075-2:2023 §4.37.5] Its large object locators (`db/lobs.rs`).
     locators: RefCell<lobs::Locators>,
     /// The tables of the INSERTs it ran directly, resolved (`db/write/targets.rs`).
     targets: RefCell<write::Targets>,
@@ -518,14 +518,14 @@ impl Session {
         }
         let reading = self.mode.get().reading();
         let SessionState { tx, origin, .. } = &mut *inner;
-        Arc::clone(tx.get_or_insert_with(|| Arc::new(st.begin_waiting((wait, reading, Arc::clone(&self.stop)), origin))))
+        Arc::clone(tx.get_or_insert_with(|| st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin)))
     }
 
     /// Take the current transaction, closing every cursor it opened
     /// [X3.135-1986 §4.12, §8.2 GR2, §8.9 GR2].
     fn end_transaction(&self) -> Option<Arc<Txn>> {
         // [ISO/IEC 9075:1992 §14.2 GR1] Its constraint modes were its own.
-        *self.deferral.borrow_mut() = Deferral::default();
+        self.deferral_ended();
         let mut inner = self.inner.borrow_mut();
         for c in inner.cursors.values_mut() {
             c.open = None;
@@ -579,14 +579,12 @@ impl Session {
         // while a column waits for them (RULES.md D922).
         let watched = wrote && st.embedders.watching();
         let tables = ending.as_ref().filter(|_| watched).map_or_else(Vec::new, |tx| tx.written_tables());
-        if let (Some(tx), true) = (ending, self.commit_ended(&ended, committed.get())) {
-            self.db.hold_in_doubt(tx);
-        }
+        self.ended_with(ending, self.commit_ended(&ended, committed.get()));
         self.locators_ended(ended.is_ok() || committed.get());
         self.temporaries_ended(st, id);
         // The transaction has ended. The garbage collected as it ended may leave maintenance due. A transaction that
         // wrote may leave due a checkpoint, a fold of kept totals, embeddings, or a sync of the log its commit did not wait for.
-        self.db.maintain_if_due();
+        self.db.maintain_if_due_in(st);
         if wrote {
             // [DESIGN] The log is counted to its commit's record, and the log itself is not asked (RULES.md D1231).
             self.db.written(&tables, self.stop.served().last_committed());

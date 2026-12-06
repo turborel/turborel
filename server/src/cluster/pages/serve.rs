@@ -31,6 +31,8 @@ fn unopened(range: &Range, request: &Request) -> Answer {
         Request::Create { .. }
         | Request::CreateAt { .. }
         | Request::Drop { .. }
+        | Request::Follow { .. }
+        | Request::Followers { .. }
         | Request::Claim { .. }
         | Request::Append { .. }
         | Request::Sync { .. }
@@ -91,6 +93,8 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
         Request::Create { .. }
         | Request::CreateAt { .. }
         | Request::Drop { .. }
+        | Request::Follow { .. }
+        | Request::Followers { .. }
         | Request::Claim { .. }
         | Request::Append { .. }
         | Request::Sync { .. }

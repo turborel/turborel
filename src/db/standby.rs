@@ -50,7 +50,12 @@
 //! refused in a database a group keeps. The database is not opened to
 //! follow, given records, promoted or exported while one exists
 //! (`standby/elsewhere.rs`).
+//!
+//! A database kept by no group whose log failed is opened again in place
+//! by the same means, recovered from its whole log (`standby/alone.rs`,
+//! RULES.md D3820).
 
+mod alone;
 mod elsewhere;
 mod grouped;
 mod import;

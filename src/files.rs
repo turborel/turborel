@@ -129,6 +129,8 @@ struct Handle {
     lost: Mutex<Option<SqlError>>,
     /// Its length as the count of bytes holds it (`meter.rs`), if counted.
     cell: Option<Arc<meter::Cell>>,
+    /// Set as the service that opened it ends in place, after which it is changed no more (`fence.rs`).
+    ended: AtomicBool,
 }
 
 /// What came of closing a handle's descriptor.
@@ -238,25 +240,6 @@ impl Registry {
                 drop(self.done.wait_timeout(waiting, LOOK_AGAIN).unwrap_or_else(PoisonError::into_inner));
             }
         }
-    }
-
-    /// Closes an open file other than `asking` that no one reads or writes
-    /// now. Of those without writes not yet synced, it closes the one used
-    /// least recently. Else, of those with, it closes the one used least
-    /// recently whose sync succeeds. It returns whether it closed one, and
-    /// adds to `failed` each sync's failure new to its file.
-    fn evict(&self, asking: u64, failed: &mut Vec<SqlError>) -> bool {
-        let mut handles: Vec<(u64, Arc<Handle>)> =
-            self.locked().iter().filter(|(id, _)| **id != asking).filter_map(|(id, h)| Some((*id, h.upgrade()?))).collect();
-        handles.sort_by_key(|(id, h)| (h.dirty.load(Ordering::Acquire), h.used.load(Ordering::Relaxed), *id));
-        for (_, handle) in handles {
-            let closing = handle.close_if_idle(true);
-            failed.extend(closing.failed);
-            if closing.closed {
-                return true;
-            }
-        }
-        false
     }
 
     /// Tells each of `failed`.
@@ -448,7 +431,7 @@ impl DiskFile for Managed {
         self.handle.with(self.id, Use::Read, |f| f.read_at(buf, offset)).inspect(|&n| crate::threads::meter::read(n))
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
-        self.handle.registry.fenced(&self.handle.path)?;
+        self.handle.fenced()?;
         crate::threads::meter::wrote(data.len());
         let end = Moved::Reached(offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)));
         self.handle.admitted(&end)?;
@@ -458,15 +441,15 @@ impl DiskFile for Managed {
         self.handle.with(self.id, Use::Read, |f| f.size())
     }
     fn set_size(&self, size: u64) -> Result<()> {
-        self.handle.registry.fenced(&self.handle.path)?;
+        self.handle.fenced()?;
         self.handle.write(self.id, |f| self.handle.counted(f, f.set_size(size), &Moved::Sized(size)))
     }
     fn sync(&self, durability: Durability) -> Result<()> {
-        self.handle.registry.fenced(&self.handle.path)?;
+        self.handle.fenced()?;
         self.handle.sync(self.id, durability).inspect_err(|_| self.handle.registry.sync_failed())
     }
     fn reserve(&self, size: u64) -> Result<()> {
-        self.handle.registry.fenced(&self.handle.path)?;
+        self.handle.fenced()?;
         self.handle.with(self.id, Use::Write, |f| f.reserve(size))
     }
 }
@@ -525,6 +508,7 @@ impl FileSystem for FileManager {
             dirty: AtomicBool::new(false),
             lost: Mutex::new(None),
             cell,
+            ended: AtomicBool::new(false),
         });
         self.registry.locked().insert(id, Arc::downgrade(&handle));
         Ok(Box::new(Managed { id, handle }))
@@ -583,17 +567,20 @@ impl FileSystem for FileManager {
 }
 
 mod classes;
+mod evicted;
 mod fence;
 mod meter;
 mod noted;
 pub mod plugins;
 mod room;
+mod served;
 mod spent;
 mod told;
 
-pub use classes::{FileClass, FileKind, FileOwner, OPENED, TRANSFER};
+pub use classes::{FileClass, FileKind, FileOwner, OPENED, REMADE, TRANSFER};
 pub use noted::Noted;
 pub use room::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging, UNBOUNDED};
+pub(crate) use served::{ServedFiles, ServiceEnd, the_databases};
 
 // Unit tests of the limit, the files opened again as used, and the counts.
 #[cfg(test)]

@@ -19,6 +19,9 @@ use crate::replication::eventually;
 /// seen the scan's own rows and its members' are every row of the table,
 /// so a morsel dropped or counted twice fails. The statement ended leaves
 /// no progress.
+///
+/// Verifies: [EXTENSION] RULES.md D3575. Each member's row shows the time
+/// and bytes its feed took in, which never fall.
 #[test]
 fn a_spread_part_shows_each_members_rows() {
     let group = Group::new("spread-progress", 3);
@@ -61,5 +64,14 @@ fn a_spread_part_shows_each_members_rows() {
     let scanned: Vec<_> = last.iter().filter(|p| Some(p.node) == node).map(|p| (p.member, p.rows)).collect();
     let sum: u64 = scanned.iter().filter_map(|(_, rows)| *rows).sum();
     assert_eq!(usize::try_from(sum), Ok(ROWS), "{scanned:?}");
+    // [EXTENSION] RULES.md D3575. Each member's row shows the time and the
+    // bytes its feed took in, more than none once it gave a morsel, and
+    // neither falls. The node's own rows show neither.
+    assert!(seen.iter().flatten().filter(|p| p.member.is_none()).all(|p| p.moved.is_none()), "own rows move nothing");
+    assert!(told.iter().all(|p| p.moved.is_some_and(|(_, bytes)| bytes > 0)), "{told:?}");
+    for member in told.iter().filter_map(|p| p.member).collect::<BTreeSet<_>>() {
+        let moved: Vec<_> = told.iter().filter(|p| p.member == Some(member)).filter_map(|p| p.moved).collect();
+        assert!(moved.windows(2).all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1), "member {member}: {moved:?}");
+    }
     group.stop_all();
 }

@@ -345,8 +345,8 @@ impl TableStorage for RowTable {
         self.measured(by_column)
     }
 
-    fn group_counts(&self) -> Option<crate::storage::GroupCounts> {
-        self.keeps_columns().then(|| self.frozen.tallies.now())
+    fn activity(&self) -> crate::storage::EngineCounts {
+        self.engine_counts()
     }
 
     /// A row of the tree costs 0.8, up to 1 as all its columns are read, and

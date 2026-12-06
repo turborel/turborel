@@ -35,7 +35,7 @@ use crate::backup::timeline::{self, Ancestry, Lineage};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
 use crate::db::formats::FileFormats;
 use crate::db::image::Image;
-use crate::db::{Database, OpenOptions, StorePlace, api};
+use crate::db::{Database, MEMBER, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::{FileLogOptions, Log, Lsn, MemoryLog};
@@ -174,7 +174,9 @@ impl Database {
     /// returned, each at its position (RULES.md D3600). So a program that
     /// keeps the database's log elsewhere, as a cluster's range is kept,
     /// gives it those records, and the database opened from that log
-    /// recovers from its last checkpoint as it would from its own log.
+    /// recovers from its last checkpoint as it would from its own log. Its
+    /// directory is recorded a member's, as it follows that log (RULES.md
+    /// D3670).
     ///
     /// # Errors
     ///
@@ -243,6 +245,9 @@ impl Database {
             self.planned(options, &target, archive.as_ref())?;
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
+        // [EXTENSION] RULES.md D3670. A restored database is kept by no
+        // group, and its directory says so before it holds anything.
+        record_member_file(&**fs, staged, STANDALONE)?;
         for file in &newest.files {
             assemble(&target, (&chain, file), (&**fs, &place_of(staged, &file.within)), &reading)?;
         }
@@ -277,6 +282,11 @@ impl Database {
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
         self.begin_timeline(timeline, lineage)?;
         self.checkpoint()?;
+        // [EXTENSION] RULES.md D3670. One whose records are kept for a log
+        // elsewhere is a cluster range's, which follows its group's log, so
+        // it is recorded a member's once its own opening, alone, is done
+        // and while the store still holds it (D3600).
+        keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;
         self.close()?;
         Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))
     }

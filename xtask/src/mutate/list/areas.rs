@@ -13,10 +13,12 @@ mod budget;
 mod bulk;
 mod call_modes;
 mod capabilities;
+mod certificate_roles;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod cluster_followers;
 mod cluster_ranges;
 mod cluster_views;
 mod coded_hashes;
@@ -49,6 +51,7 @@ mod node_settings;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
+mod row_hints;
 mod spanning;
 mod storage_bounds;
 mod write_costs;
@@ -93,6 +96,7 @@ mod implied_edges;
 mod in_place;
 mod index_cuts;
 mod insert_values;
+mod installs;
 mod ivf_logged;
 mod join_build;
 mod join_estimates;
@@ -138,7 +142,9 @@ mod range_joins;
 mod range_path;
 mod range_reads;
 mod release_fixes;
+mod remarks;
 mod reopened;
+mod reopened_alone;
 mod retained;
 mod review_fixes;
 mod rewrites;
@@ -161,7 +167,9 @@ mod spilled_joins;
 mod split_pairs;
 mod spread_parts;
 mod stalls;
+mod statement_path;
 mod statistics;
+mod statistics_views;
 mod steady;
 mod stores;
 mod sub_part_order;
@@ -294,8 +302,9 @@ fn second() -> [&'static [Mutation]; 48] {
     ]
 }
 
-/// The planner's newest areas, in the order they run.
-fn planner() -> [&'static [Mutation]; 18] {
+/// The planner's newest areas, in the order they run, then the statistics
+/// views' later ones, as `last` holds no more.
+fn planner() -> [&'static [Mutation]; 19] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -315,6 +324,7 @@ fn planner() -> [&'static [Mutation]; 18] {
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
+        &statistics_views::STATISTICS_VIEWS,
     ]
 }
 
@@ -366,7 +376,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 46] {
+fn grouping() -> [&'static [Mutation]; 49] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -379,6 +389,7 @@ fn grouping() -> [&'static [Mutation]; 46] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &reopened_alone::REOPENED_ALONE,
         &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,
@@ -411,8 +422,10 @@ fn grouping() -> [&'static [Mutation]; 46] {
         &histories::HISTORIES,
         &histories::CLUSTER,
         &cluster_ranges::CLUSTER_RANGES,
+        &cluster_followers::CLUSTER_FOLLOWERS,
         &bound_restores::BOUND_RESTORES,
         &stalls::STALLS,
+        &certificate_roles::CERTIFICATE_ROLES,
         &spanning::SPANNING,
     ]
 }
