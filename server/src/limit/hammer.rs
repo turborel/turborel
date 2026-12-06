@@ -37,9 +37,27 @@ fn waker(woken: &Arc<Woken>) -> Waker {
     Waker::from(Arc::clone(woken))
 }
 
+/// One thread's rounds of taking one of `limit` at `most`, resuming if
+/// `resumes` else afresh, and giving it back, noting how many hold one at
+/// once in `inside` and the most that did in `peak`.
+fn rounds(limit: &Arc<Limit>, most: usize, resumes: bool, (inside, peak): (&AtomicUsize, &AtomicUsize)) {
+    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    for _ in 0..ROUNDS {
+        let held = if resumes {
+            runtime.block_on(limit.resume(|| most))
+        } else {
+            limit.try_take(most).unwrap_or_else(|| runtime.block_on(limit.take(|| most)))
+        };
+        let now = inside.fetch_add(1, Ordering::SeqCst).saturating_add(1);
+        peak.fetch_max(now, Ordering::SeqCst);
+        inside.fetch_sub(1, Ordering::SeqCst);
+        drop(held);
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D4001. Threads taking and giving back at
-/// once, afresh and resuming, each waiting when none is free, never hold more than the limit,
-/// and every one finishes, so no wake is lost: a give back that finds no
+/// once, afresh and resuming, each waiting when none is free, never hold
+/// more than the limit, and every one finishes, so no wake is lost: a give back that finds no
 /// waiter counted leaves the count for the waiter to read, and one that
 /// finds a waiter wakes it. Once all are done none is held and none waits.
 #[test]
@@ -53,20 +71,7 @@ fn many_threads_never_hold_more_than_the_limit_and_none_is_left_waiting() {
                 let (limit, inside, peak) = (Arc::clone(&limit), Arc::clone(&inside), Arc::clone(&peak));
                 // Half the threads take afresh, half resume.
                 let resumes = thread % 2 == 1;
-                scope.spawn(move || {
-                    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-                    for _ in 0..ROUNDS {
-                        let held = if resumes {
-                            runtime.block_on(limit.resume(|| most))
-                        } else {
-                            limit.try_take(most).unwrap_or_else(|| runtime.block_on(limit.take(|| most)))
-                        };
-                        let now = inside.fetch_add(1, Ordering::SeqCst).saturating_add(1);
-                        peak.fetch_max(now, Ordering::SeqCst);
-                        inside.fetch_sub(1, Ordering::SeqCst);
-                        drop(held);
-                    }
-                });
+                scope.spawn(move || rounds(&limit, most, resumes, (&inside, &peak)));
             }
         });
         assert!(peak.load(Ordering::SeqCst) <= most, "never past the limit");
@@ -131,17 +136,17 @@ fn a_waiter_dropped_as_it_is_woken_passes_the_wake_on() {
     // Room left: two wait at a limit of one, the limit is raised to three,
     // and the first one in wakes the second.
     let raised = Arc::new(AtomicUsize::new(1));
-    let held = limit.try_take(1).unwrap();
+    let full = limit.try_take(1).unwrap();
     let most = || raised.load(Ordering::SeqCst);
-    let mut first = Box::pin(limit.take(most));
-    let mut second = Box::pin(limit.take(most));
-    assert!(first.as_mut().poll(&mut Context::from_waker(&first_waker)).is_pending());
-    assert!(second.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending());
+    let mut raised_first = Box::pin(limit.take(most));
+    let mut raised_second = Box::pin(limit.take(most));
+    assert!(raised_first.as_mut().poll(&mut Context::from_waker(&first_waker)).is_pending());
+    assert!(raised_second.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending());
     raised.store(3, Ordering::SeqCst);
-    drop(held);
-    let Poll::Ready(_one) = first.as_mut().poll(&mut Context::from_waker(&first_waker)) else { panic!("not let in") };
+    drop(full);
+    let Poll::Ready(_one) = raised_first.as_mut().poll(&mut Context::from_waker(&first_waker)) else { panic!("not let in") };
     assert!(second_woken.taken(), "room left wakes the next");
-    let Poll::Ready(_two) = second.as_mut().poll(&mut Context::from_waker(&second_waker)) else { panic!("not let in") };
+    let Poll::Ready(_two) = raised_second.as_mut().poll(&mut Context::from_waker(&second_waker)) else { panic!("not let in") };
     // No room left: one more waits at a limit of two, and is not woken by
     // a take that fills it.
     let third_woken = Arc::new(Woken::default());
@@ -178,13 +183,13 @@ fn one_resuming_is_let_in_ahead_of_fresh_takers() {
 
     // Room for a fresh taker, refused only while one resumes, which then
     // gives its wait up.
-    let mut resumed = Box::pin(limit.resume(|| 1));
-    assert!(resumed.as_mut().poll(&mut Context::from_waker(&resumed_waker)).is_pending(), "one held of one");
-    let mut fresh = Box::pin(limit.take(|| 3));
-    assert!(fresh.as_mut().poll(&mut Context::from_waker(&fresh_waker)).is_pending(), "refused while one resumes");
-    drop(resumed);
+    let mut resumed_again = Box::pin(limit.resume(|| 1));
+    assert!(resumed_again.as_mut().poll(&mut Context::from_waker(&resumed_waker)).is_pending(), "one held of one");
+    let mut fresh_again = Box::pin(limit.take(|| 3));
+    assert!(fresh_again.as_mut().poll(&mut Context::from_waker(&fresh_waker)).is_pending(), "refused while one resumes");
+    drop(resumed_again);
     assert!(fresh_woken.taken(), "the last resuming to leave woke it");
-    let Poll::Ready(_third) = fresh.as_mut().poll(&mut Context::from_waker(&fresh_waker)) else { panic!("not let in") };
+    let Poll::Ready(_third) = fresh_again.as_mut().poll(&mut Context::from_waker(&fresh_waker)) else { panic!("not let in") };
     assert_eq!(limit.held(), 2);
     assert!(!limit.wanted());
     drop(second);
