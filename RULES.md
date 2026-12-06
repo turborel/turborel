@@ -1558,6 +1558,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3913 | A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
@@ -46891,6 +46892,38 @@ An update's repair of the entries it kept waits as any write does
 built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
+
+#### D3913. A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved
+
+A database opening sized its data file's pool of the built-in budget of
+1 GiB, as the limit was followed only once it was open, when its
+settings are applied. A limit and a pool of half the budget derived of
+it, both given before it opened and no budget, then refused to open
+(SQLCODE -918), though under a limit a pool set is held to half the
+budget (D2961) and that pool was within it.
+
+As a database opens, made or opened again from its files, the budget
+and the pool are now sized of the limit its settings and the source
+give, the defaults that follow the limit standing for what is not set,
+and each held to it, before the pool is reserved
+(`Database::opening_sizes`, `db/settings/memory.rs`). The settings
+applied once it is open size them the same, so the pool is not resized
+as it opens. The sizes are reckoned of a copy of the settings, and the
+limit is followed and told only as the settings are applied, as before.
+
+A server gave its databases the source of its limit only once the
+default one was open, so a pool given past the built-in budget by
+`--set STORAGE.POOL_BYTES` was refused the same way under a container's
+limit. The source is now given before the database opens
+(`Database::follow_memory_on_opening`), and `turboreld` gives its
+container's then, so the opening reads it too. Once the server serves,
+it gives each database its share of the limit as before (D2965).
+
+An integration test makes and then opens again a database given a pool
+of half the budget of a limit, and one given a pool past half, with no
+budget, the limit set and given as a source, and finds each open with
+its budget of the limit and its pool held to half, as told
+(`memory_limit.rs`).
 
 #### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
 
