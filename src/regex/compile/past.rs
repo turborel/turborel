@@ -1,66 +1,156 @@
-//! \[DESIGN\] (RULES.md D1345) Whether a program tells the characters past
-//! ASCII apart. It does not if each instruction that matches a character
-//! by what it is matches every one of them or none. `[^/]` and the wildcard
-//! of the flag `s` hold them all, and a character of ASCII holds
-//! none. A class of letters past ASCII, any one character past ASCII,
-//! and the wildcard without the flag, which leaves out the newlines past
-//! ASCII, tell them apart.
+//! \[DESIGN\] (RULES.md D1345, D3650) The classes a program reads the
+//! characters past ASCII in. Two characters are of one class if every
+//! instruction that matches a character by what it is matches both or
+//! neither, so the matchers may read the class in place of the character.
+//! The code points past ASCII are cut at each bound of each such
+//! instruction's set, and the pieces that every instruction holds alike
+//! are one class. `[^/]` and the wildcard of the flag `s` hold every
+//! character past ASCII and a character of ASCII none, so a program of
+//! those reads them all as one class. The wildcard without the flag
+//! leaves out the newlines past ASCII, so a program of it reads two, the
+//! newlines and the rest.
 //!
-//! A program that does not reads every character past ASCII alike, so
-//! they are one class of input. The automaton keeps a state's step of
-//! them all once, as it keeps one of each character of ASCII, and a
-//! matcher that goes back tests one by its instruction alone, decoding
-//! none. That is the automaton's classes of the input it cannot tell
-//! apart, here of the characters past ASCII. In Cox, "Regular Expression
-//! Matching in the Wild", 2010, the bytes a program treats alike share a
-//! step.
+//! The automaton keeps a state's step of each class once, as it keeps one
+//! of each character of ASCII, and a matcher that goes back tests a
+//! character by its class's mark in the instruction. A program of one
+//! class needs no character decoded to know its class. These are the
+//! automaton's classes of the input it cannot tell apart (Cox, "Regular
+//! Expression Matching in the Wild", 2010, where the bytes a program
+//! treats alike share a step). A program of more pieces than `MOST_CUTS`,
+//! of more classes than `MOST`, or with a back-reference, which may match
+//! any character, has no classes and reads each such character alone.
 
 use super::Inst;
-use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
+use super::runs::taken_by;
+use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, LAST};
 
 /// The first character past ASCII.
 const FIRST_PAST: u32 = 0x80;
 
-/// Of each instruction of `insts`, whether it matches every character
-/// past ASCII, if each that matches a character by what it is matches
-/// all of them or none; none if one matches some of them alone.
-pub(super) fn past(insts: &[Inst]) -> Option<Vec<bool>> {
-    insts.iter().map(every).collect()
+/// \[DESIGN\] (RULES.md D3650) The most classes past ASCII a program
+/// reads in, a bit each in an instruction's mark (`Past::holds`), and the
+/// most steps past ASCII an automaton's state keeps beside ASCII's. Eight
+/// hold the wildcard, the negated sets of ASCII and a few characters or
+/// ranges past ASCII besides, while a state's steps grow by a twentieth.
+pub(in crate::regex) const MOST: usize = 8;
+
+/// \[DESIGN\] (RULES.md D3650) The most pieces past ASCII the code points
+/// are cut into before they are put in classes. A program of more, as one
+/// of a category of letters, has too many bounds for a class to be found
+/// in a few comparisons, and reads each character alone.
+const MOST_CUTS: usize = 64;
+
+/// The classes of the characters past ASCII a program reads in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::regex) struct Past {
+    /// The first code point of each piece after the first, in order. The
+    /// first piece begins at `FIRST_PAST`.
+    cuts: Vec<u32>,
+    /// The class of each piece.
+    classes: Vec<u8>,
+    /// Of each instruction, the classes it matches, a bit each.
+    holds: Vec<u8>,
+    /// How many classes there are.
+    count: usize,
 }
 
-/// Of `inst`, whether it matches every character past ASCII. It is
-/// false of one that matches none, or no character by what it is, and
-/// none of one that matches some of them alone or what a group
-/// captured, which may be any.
-fn every(inst: &Inst) -> Option<bool> {
+impl Past {
+    /// Whether every character past ASCII is of one class, so none need
+    /// be decoded to be read.
+    #[inline]
+    pub(in crate::regex) fn one(&self) -> bool {
+        self.count <= 1
+    }
+
+    /// The class of `code`, a code point past ASCII.
+    #[inline]
+    pub(in crate::regex) fn class(&self, code: u32) -> usize {
+        let piece = self.cuts.partition_point(|&cut| cut <= code);
+        usize::from(self.classes.get(piece).copied().unwrap_or(0))
+    }
+
+    /// Whether instruction `pc` matches the characters of `class`.
+    #[inline]
+    pub(in crate::regex) fn holds(&self, pc: usize, class: usize) -> bool {
+        let mark = u32::try_from(class).ok().and_then(|class| 1_u8.checked_shl(class)).unwrap_or(0);
+        self.holds.get(pc).is_some_and(|holds| holds & mark != 0)
+    }
+
+    /// How many classes there are.
+    #[cfg(test)]
+    pub(in crate::regex) fn count(&self) -> usize {
+        self.count
+    }
+}
+
+/// The classes `insts` read the characters past ASCII in, as the module
+/// says, or none.
+pub(super) fn past(insts: &[Inst]) -> Option<Past> {
+    let sets = insts.iter().map(taken).collect::<Option<Vec<_>>>()?;
+    let mut cuts: Vec<u32> = Vec::new();
+    for &(first, last) in sets.iter().flatten() {
+        cuts.extend([first, last.saturating_add(1)].into_iter().filter(|&cut| cut > FIRST_PAST && cut <= LAST));
+    }
+    cuts.sort_unstable();
+    cuts.dedup();
+    if cuts.len() >= MOST_CUTS {
+        return None;
+    }
+    // Each piece's mark, whether each instruction holds its first code point.
+    let starts = std::iter::once(FIRST_PAST).chain(cuts.iter().copied());
+    let marks: Vec<Vec<bool>> = starts.map(|start| sets.iter().map(|ranges| holds(ranges, start)).collect()).collect();
+    let mut kinds: Vec<&Vec<bool>> = Vec::new();
+    let mut classes = Vec::with_capacity(marks.len());
+    for mark in &marks {
+        let class = kinds.iter().position(|kind| *kind == mark).unwrap_or_else(|| {
+            kinds.push(mark);
+            kinds.len().saturating_sub(1)
+        });
+        classes.push(u8::try_from(class).ok()?);
+    }
+    if kinds.len() > MOST {
+        return None;
+    }
+    let holds = (0..insts.len()).map(|pc| marked(&kinds, pc)).collect();
+    Some(Past { cuts, classes, holds, count: kinds.len() })
+}
+
+/// The mark of instruction `pc`, a bit of each of the classes `kinds`
+/// that it holds.
+fn marked(kinds: &[&Vec<bool>], pc: usize) -> u8 {
+    let held = kinds.iter().enumerate().filter(|(_, kind)| kind.get(pc) == Some(&true));
+    held.fold(0_u8, |bits, (class, _)| bits | u32::try_from(class).ok().and_then(|class| 1_u8.checked_shl(class)).unwrap_or(0))
+}
+
+/// The code points past ASCII `inst` matches, as ranges, the wildcard of
+/// the flag `s` all of them, and no range of an instruction that matches
+/// no character; none at all of a back-reference, which may match any.
+fn taken(inst: &Inst) -> Option<Vec<(u32, u32)>> {
     match inst {
-        Inst::Char(c) => c.is_ascii().then_some(false),
-        Inst::Set(set) => of_set(set),
-        // Any character but a CR before an LF.
-        Inst::AnyButCrlf => Some(true),
+        Inst::AnyButCrlf => Some(vec![(FIRST_PAST, LAST)]),
         Inst::BackRef(_) => None,
-        Inst::LineStart(_)
+        Inst::Char(_)
+        | Inst::Set(_)
+        | Inst::LineStart(_)
         | Inst::LineEnd(_)
         | Inst::Split(..)
         | Inst::Jump(_)
         | Inst::Save(_)
         | Inst::LoopEnter(_)
         | Inst::LoopCheck(_)
-        | Inst::Match => Some(false),
+        | Inst::Match => Some(taken_by(inst).map(|set| set.ranges().to_vec()).unwrap_or_default()),
     }
 }
 
-/// Whether `set` holds every character past ASCII, false if it holds
-/// none of them, and none if it holds some alone.
-fn of_set(set: &CharSet) -> Option<bool> {
-    let past = CharSet::of(vec![(FIRST_PAST, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]);
-    if past.apart(set) {
-        return Some(false);
-    }
-    past.minus(set).ranges().is_empty().then_some(true)
+/// Whether `ranges` hold the piece that begins at `start`. A piece that
+/// begins among the surrogates, which are no characters, is held as the
+/// first character after them is, the first of it a text may hold.
+fn holds(ranges: &[(u32, u32)], start: u32) -> bool {
+    let code = if (BEFORE_SURROGATES.saturating_add(1)..AFTER_SURROGATES).contains(&start) { AFTER_SURROGATES } else { start };
+    ranges.iter().any(|&(first, last)| first <= code && code <= last)
 }
 
-// Unit tests of which programs tell the characters past ASCII apart, and
-// of what the matchers find of them (RULES.md R-TEST-1).
+// Unit tests of the classes a program reads in, and of what the matchers
+// find of the characters past ASCII (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

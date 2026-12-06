@@ -77,7 +77,8 @@ EXPLAIN SELECT A FROM T WHERE A > 5 AND A < 3;
  -- physical:
  Project #0
    Values
-(11 rows)
+ -- plan id: e87a8300dce88bc2
+(12 rows)
 ```
 
 A rule is an optimization, so its failure fails nothing. A rule whose
@@ -111,7 +112,8 @@ EXPLAIN SELECT A FROM T WHERE A > 6;
  Project T.A
    Filter T.A > 6  (est. rows=3)
      SeqScan ANN.T  (rows=8, cost=7.2)
-(13 rows)
+ -- plan id: 0591c2079b4b78cb
+(14 rows)
 ```
 
 A prepared statement keeps its plan, so it makes no call when run
@@ -237,7 +239,8 @@ OK
  Project F.V
    Filter F.K = 1  (est. rows=16)
      SeqScan ANN.F  (rows=64, cost=64.0)
-(13 rows)
+ -- plan id: 5869ed9484127a2b
+(14 rows)
 ```
 
 An index method's distinct keys estimate an equality on all its

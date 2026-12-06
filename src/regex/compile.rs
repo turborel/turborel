@@ -4,8 +4,8 @@
 //! `.` keep the line boundaries of UTS #18 RL1.6 [ISO/IEC 9075-2:2023
 //! §9.28 GR9a i] that `regex/text.rs` finds.
 
-mod past;
-mod rest;
+pub(super) mod past;
+pub(super) mod rest;
 mod runs;
 mod steps;
 
@@ -78,10 +78,13 @@ pub(super) struct Program {
 /// that goes back passes without following their forks.
 #[derive(Debug, Clone)]
 pub(super) struct Passed {
-    /// The loop that takes the rest of any text, if the program has one
+    /// The loop that takes the rest of a text, if the program has one
     /// (`compile/rest.rs`), as its first instruction and the one after
     /// it.
     pub(super) rest: Option<(usize, usize)>,
+    /// \[DESIGN\] (RULES.md D3651) The characters that loop stops at,
+    /// none if it takes every one.
+    pub(super) stops: Option<rest::Stops>,
     /// Of each instruction, whether it is the fork of a loop the program
     /// runs through with no fork kept (`compile/runs.rs`).
     pub(super) runs: Vec<bool>,
@@ -103,10 +106,10 @@ pub(super) struct Passed {
     /// Whether the program has few ways, so a matcher that goes back
     /// keeps no mark of it.
     pub(super) few_ways: bool,
-    /// \[DESIGN\] (RULES.md D1345) Of each instruction, whether it matches
-    /// every character past ASCII, if the program tells none of them
-    /// from another (`compile/past.rs`).
-    pub(super) past: Option<Vec<bool>>,
+    /// \[DESIGN\] (RULES.md D1345, D3650) The classes the program reads
+    /// the characters past ASCII in, and of each instruction which of them
+    /// it matches, if it reads them in few (`compile/past.rs`).
+    pub(super) past: Option<past::Past>,
     /// \[DESIGN\] (RULES.md D1444) Its steps, if its pattern is matched
     /// so (`regex/onepass.rs`).
     pub(super) onepass: Option<OnePass>,
@@ -131,12 +134,13 @@ pub(super) fn compile(parsed: &Parsed, flags: Flags) -> Result<Program> {
     c.emit(Inst::Save(1))?;
     c.emit(Inst::Match)?;
     let slots = parsed.groups.saturating_add(1).saturating_mul(SLOTS_PER_GROUP);
-    let (rest, runs) = (rest::rest(&c.insts), runs::runs(&c.insts));
+    let (rest, stops) = rest::rest(&c.insts).map_or((None, None), |(rest, stops)| (Some(rest), stops));
+    let runs = runs::runs(&c.insts);
     let (meets, ascii) = (steps::meets(&c.insts, rest), steps::tables(&c.insts));
     let ends = steps::ends(&c.insts, &runs, LOOP_TAKES);
     let ((octets, straight), few_ways) = (steps::straight(&c.insts, &meets), steps::few_ways(&c.insts, &runs, rest));
     let (past, onepass) = (past::past(&c.insts), OnePass::of(&parsed.node, flags));
-    let known = Box::new(Passed { rest, runs, meets, ascii, ends, octets, straight, few_ways, past, onepass });
+    let known = Box::new(Passed { rest, stops, runs, meets, ascii, ends, octets, straight, few_ways, past, onepass });
     Ok(Program { passed: known, insts: c.insts, slots, loops: c.loops })
 }
 

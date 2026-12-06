@@ -54,11 +54,12 @@ fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<R
     (LogNode::start(&db, runtime.handle(), config).unwrap(), db)
 }
 
-/// Verifies: [EXTENSION] RULES.md D3590. Three log nodes over mutual TLS,
+/// Verifies: [EXTENSION] RULES.md D3590, D3720. Three log nodes over mutual TLS,
 /// the first two of certificates naming no range and the third bound to
 /// range 1. A writer whose certificate binds range 1 makes it and claims
-/// it. The same certificate asking range 2 is refused with SQLCODE -919
-/// and SQLSTATE 28T02, at once, by the asker's binding. The third node
+/// it. The same certificate asking range 2 is refused with SQLCODE -104
+/// and SQLSTATE 28T02, at once, by the asker's binding, a refusal that
+/// ends no client's connection (D3720). The third node
 /// refuses range 2 to an asker bound to nothing, by its own binding, and
 /// answers that asker of range 1.
 #[test]
@@ -83,8 +84,9 @@ fn a_certificate_bound_to_ranges_is_refused_every_other() {
     assert!(one.claim(7, "c1:7400").unwrap() > 0);
     let two = LogClient::new(2, &nodes, writer.as_ref(), wait);
     let refused = two.status().unwrap_err();
-    assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::RANGE_NOT_BOUND), "{refused}");
+    assert_eq!((refused.code, refused.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND), "{refused}");
     assert!(refused.msg.contains("the node asking"), "{refused}");
+    assert!(!turborel_protocol::Failure::from(&refused).ends_connection(), "{refused}");
 
     let third: BTreeMap<ReplicaId, String> = nodes.iter().filter(|(id, _)| id.0 == 3).map(|(id, a)| (*id, a.clone())).collect();
     let every = tls("every", &[]);
@@ -98,7 +100,7 @@ fn a_certificate_bound_to_ranges_is_refused_every_other() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3590. A node whose certificate binds
+/// Verifies: [EXTENSION] RULES.md D3590, D3720. A node whose certificate binds
 /// it to range 1 is refused ranges 1 and 2 to keep, with SQLSTATE 28T02
 /// naming range 2, and starts for range 1. One whose certificate names no
 /// range starts for any, and one presenting none, REPLICATION.TLS OFF, is
@@ -108,7 +110,7 @@ fn a_node_whose_certificate_does_not_bind_its_ranges_refuses_to_start() {
     let authority = pki("bound-own");
     let bound = presenting(&authority, "one", &[1]);
     let refused = own_binds(&bound, &[1, 2]).unwrap_err();
-    assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::RANGE_NOT_BOUND));
+    assert_eq!((refused.code, refused.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND));
     assert!(refused.msg.contains("range 2"), "{refused}");
     own_binds(&bound, &[1]).unwrap();
     own_binds(&presenting(&authority, "every", &[]), &[1, 2, 3]).unwrap();
