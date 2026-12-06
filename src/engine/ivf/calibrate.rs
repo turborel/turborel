@@ -158,12 +158,34 @@ impl Ivf {
     }
 
     /// The least probes that meet `accuracy`, a percentage, as it last
-    /// measured them, or none untrained.
+    /// measured them, counting the entries deleted since (`thinned`), or
+    /// none untrained.
     pub fn probes_for(&self, accuracy: u8) -> Option<usize> {
         let state = read(&self.inner.state).ok()?;
-        let at = usize::from(accuracy).clamp(1, ACCURACIES).saturating_sub(1);
-        state.shape.probes.get(at).and_then(|p| usize::try_from(*p).ok())
+        let lists = state.shape.heads.len().max(1);
+        measured(&state.shape.probes, accuracy).map(|probes| thinned(probes, (state.live, state.dead)).min(lists))
     }
+}
+
+/// The least probes of the table `probes` that meet `accuracy`, a
+/// percentage, or none of a table not measured.
+fn measured(probes: &[u32], accuracy: u8) -> Option<usize> {
+    let at = usize::from(accuracy).clamp(1, ACCURACIES).saturating_sub(1);
+    probes.get(at).and_then(|p| usize::try_from(*p).ok())
+}
+
+/// \[DESIGN\] (RULES.md D3930) The probes measured as `probes` once the
+/// lists hold `dead` entries deleted beside `live` ones. The table was
+/// measured on lists of live entries alone, as training writes them, and
+/// a deleted entry stays in its list until maintenance writes the lists
+/// anew past a share of them (R10.10). A list then gives `live` of every
+/// `live + dead` entries it held, so a search reads as many live entries
+/// as the measured probes read by probing that many more lists, rounded
+/// up. A list of no live entry is probed as measured.
+pub(super) fn thinned(probes: usize, (live, dead): (u64, u64)) -> usize {
+    let Ok(measured) = u64::try_from(probes) else { return probes };
+    let total = measured.saturating_mul(live.saturating_add(dead)).saturating_add(live.saturating_sub(1));
+    total.checked_div(live).and_then(|p| usize::try_from(p).ok()).unwrap_or(probes)
 }
 
 impl Scan {

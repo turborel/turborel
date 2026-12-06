@@ -22,9 +22,9 @@
 //! malformed is dropped as one lost.
 //!
 //! \[DESIGN\] The database's own room also bounds the log the driver
-//! keeps (RULES.md D3421). Retention keeps no more of the log before the
-//! last checkpoint than its share of the database's limit
-//! (`Space::retained`), whatever REPLICATION.RETAIN_BYTES asks, so the
+//! keeps (RULES.md D3421, D3926). Retention keeps no more of the log
+//! before the last checkpoint than the room the database's limit leaves
+//! free (`Space::retained`), whatever REPLICATION.RETAIN_BYTES asks, so the
 //! journal in `log/` stands within the limit beside the files. As the
 //! bound first bites, and again as it bites at another value, the database
 //! is told (`Standby::tell_bound`).
@@ -77,7 +77,7 @@ impl Rooms {
 
     /// \[DESIGN\] The bytes of the log before the last checkpoint that
     /// retention keeps of the `asked` REPLICATION.RETAIN_BYTES, held to
-    /// their share of its database's limit (RULES.md D3421). A bound that
+    /// the room its database's limit leaves free (RULES.md D3421, D3926). A bound that
     /// bites anew is kept to tell.
     pub(super) fn retained(&mut self, asked: u64) -> u64 {
         let Some(own) = self.own else { return asked };

@@ -25,6 +25,8 @@
 //! failed. The database's DIAGNOSTICS.LEVEL is the least level told, and
 //! events below it are dropped before any sink sees them.
 
+use std::time::Duration;
+
 mod checkpoint;
 mod limits;
 mod replica;
@@ -548,6 +550,17 @@ fn worth(code: Code) -> Option<Level> {
 /// (`Diagnostics::name`). No built-in setting is in this group, so what
 /// the sink declares is never taken for the database's own (RULES.md D36).
 pub const DIAGNOSTICS_PLUGIN: &str = "diagnostics_plugin";
+
+/// \[DESIGN\] The least time between two tellings of one trouble that
+/// goes on, a minute, for every such warning of the database's, its
+/// server's and its replication's (RULES.md D36, D3928). It is how often
+/// an operator hears of a trouble still there, not a pace of work, so it
+/// is fixed, not a setting, and one value serves every warning, so a log
+/// read at any pace shows each trouble at the same rhythm. A minute is the
+/// finest step of the schedules operators' tools read logs and raise
+/// alerts at, so a trouble told once a minute is seen at every look and
+/// fills no more of the log than one look reads.
+pub const TOLD_EVERY: Duration = Duration::from_secs(60);
 
 /// \[DESIGN\] Where the database's events go. It is an extension point
 /// (RULES.md D40).

@@ -1,5 +1,6 @@
-//! \[DESIGN\] What the database tells of its checkpoints, taken
-//! (`Event::CheckpointTaken`) and overdue (`Event::CheckpointOverdue`).
+//! \[DESIGN\] What a database tells of its checkpoints (RULES.md D25), a
+//! checkpoint taken and the log grown with checkpoints overdue, as events
+//! (`Event::CheckpointTaken`, `Event::CheckpointOverdue`).
 
 use std::time::Duration;
 

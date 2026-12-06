@@ -17,7 +17,7 @@ const CHANGE: &str = "replication/src/vr/view_change.rs";
 const RESTARTED: &str = "recovered_memory::a_member_restarted_under_writes_stays_within_its_budget";
 
 /// The mutations of a replica's log held to its memory budget.
-pub const REPLICA_MEMORY: [Mutation; 9] = [
+pub const REPLICA_MEMORY: [Mutation; 11] = [
     Mutation {
         name: "replica-log-uncounted",
         package: Package::Server,
@@ -101,11 +101,31 @@ pub const REPLICA_MEMORY: [Mutation; 9] = [
     Mutation {
         name: "part-pieces-unbounded",
         package: Package::Server,
-        breaks: "a part's link holds pieces of a message past the parts' share of the budget",
+        breaks: "a part's link holds pieces of a message past REPLICATION.LINK_BYTES",
         file: "server/src/replication/parts.rs",
-        original: "let mut pieces = Pieces::within(&held.pieces, PIECES_PART);",
+        original: "let mut pieces = Pieces::within(&held.pieces, held.most());",
         replacement: "let mut pieces = Pieces::new(&held.pieces);",
         integration: &[],
-        unit: &["replication::parts::tests::a_part_links_pieces_are_counted_and_bounded_by_their_share"],
+        unit: &["replication::parts::tests::a_part_links_pieces_are_counted_and_bounded_by_the_link_bytes"],
+    },
+    Mutation {
+        name: "link-bytes-ignored",
+        package: Package::Server,
+        breaks: "a link's queue holds the derived default whatever REPLICATION.LINK_BYTES says",
+        file: "server/src/replication/net/queue.rs",
+        original: "        match self.per_link.load(Ordering::Acquire) {",
+        replacement: "        match 0 {",
+        integration: &[],
+        unit: &["replication::net::queue::tests::each_link_holds_what_it_drains_between_heartbeats"],
+    },
+    Mutation {
+        name: "link-bytes-heartbeat-ignored",
+        package: Package::Server,
+        breaks: "the default link bytes ignore the heartbeat's ticks, a link holding what it drains in one tick",
+        file: "server/src/replication/net/queue.rs",
+        original: ".saturating_mul(turborel_replication::vr::HEARTBEAT_TICKS);",
+        replacement: ";",
+        integration: &[],
+        unit: &["replication::net::queue::tests::each_link_holds_what_it_drains_between_heartbeats"],
     },
 ];

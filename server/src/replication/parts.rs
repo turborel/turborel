@@ -27,7 +27,7 @@
 //! on a blocking thread, as the asking session's authorization identifier
 //! (`Database::serve_part`).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -43,7 +43,7 @@ use turborel_replication::{Capabilities, ReplicaId, VrOptions};
 
 use turborel::memory::MemoryBudget;
 
-use super::net::{Counter, Pieces, TcpTransport, write_message};
+use super::net::{Counter, Pieces, TcpTransport, default_link_bytes, write_message};
 use super::shown::Links;
 
 /// \[DESIGN\] What a connection carrying a part begins with, the name of
@@ -97,21 +97,33 @@ pub(super) struct Serving {
     /// The bytes every part's link of the node holds of messages read in
     /// pieces and not yet whole (`PIECES_RESERVATION`, RULES.md D3309).
     pieces: Counter,
+    /// The bytes of a message each link may hold in pieces, 0 for
+    /// `default_link_bytes` (REPLICATION.LINK_BYTES, RULES.md D3921).
+    most: AtomicUsize,
 }
 
 /// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes the parts' links
 /// hold of messages not yet whole (RULES.md D3309).
 pub(super) const PIECES_RESERVATION: &str = "replication part pieces";
-/// \[DESIGN\] The share of the memory budget the parts' links may hold of
-/// messages not yet whole, one part in this many, all links together
-/// (RULES.md D3309). A replica's window takes an eighth, its links to the
-/// members a quarter, and the pools what is left. A part's messages are
-/// morsels of rows a member sends as it reads, one at a time, so a part's
-/// link needs no more than a few, and it takes a sixteenth of the pools'
-/// quarter, the share the log's checkpoint is due at.
-pub(super) const PIECES_PART: usize = 16;
-
 impl Serving {
+    /// \[DESIGN\] Bounds what each part's link holds of a message read in
+    /// pieces to `bytes`, as each link between members holds no more of
+    /// frames waiting (REPLICATION.LINK_BYTES, RULES.md D3309, D3921). A
+    /// part's messages are morsels of rows a member sends as it reads, so a
+    /// link holds one not yet whole at a time, and the links together hold
+    /// no more than one each.
+    pub(super) fn bound_links(&self, bytes: usize) {
+        self.most.store(bytes, Ordering::Release);
+    }
+
+    /// The bytes of a message each part's link may hold in pieces.
+    fn most(&self) -> usize {
+        match self.most.load(Ordering::Acquire) {
+            0 => default_link_bytes(),
+            bytes => bytes,
+        }
+    }
+
     /// Counts a part begun, unless the node is stopping.
     fn begin(&self) -> bool {
         let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
@@ -269,7 +281,7 @@ impl Wire {
             }
             // What the link holds of a message not yet whole is counted
             // with every part's link of the node, within their share.
-            let mut pieces = Pieces::within(&held.pieces, PIECES_PART);
+            let mut pieces = Pieces::within(&held.pieces, held.most());
             loop {
                 let frame = match tokio::time::timeout(timing.lost, pieces.next(&mut reading)).await {
                     Ok(Ok(frame)) => Ok(frame),
@@ -364,7 +376,7 @@ mod tests {
     use turborel::parts::PartLink;
 
     use super::super::net::write_frame;
-    use super::{PIECES_PART, PIECES_RESERVATION, Serving, Timing, Wire};
+    use super::{PIECES_RESERVATION, Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
     /// heartbeat and a tick to have applied through a part's position, and
@@ -449,15 +461,15 @@ mod tests {
         false
     }
 
-    /// Verifies: [DESIGN] RULES.md D3309, D3304. What a part's link holds
-    /// of a message read in pieces is counted in the database's budget as
-    /// `replication part pieces`. A piece that would take the parts' links
-    /// past their share, a sixteenth of the limit, ends the link as lost,
-    /// with SQLCODE -919, and what it held is counted no more. Regression
-    /// test (R-TEST-7). A part's link held up to the longest message in
-    /// pieces, counted nowhere.
+    /// Verifies: [DESIGN] RULES.md D3309, D3304, D3921. What a part's link
+    /// holds of a message read in pieces is counted in the database's
+    /// budget as `replication part pieces`. A piece that would take the
+    /// message past REPLICATION.LINK_BYTES ends the link as lost, with
+    /// SQLCODE -919, and what it held is counted no more. Regression test
+    /// (R-TEST-7). A part's link held up to the longest message in pieces,
+    /// counted nowhere.
     #[test]
-    fn a_part_links_pieces_are_counted_and_bounded_by_their_share() {
+    fn a_part_links_pieces_are_counted_and_bounded_by_the_link_bytes() {
         const LIMIT: usize = 1 << 20;
         const PIECE: usize = 40 << 10;
         let runtime = crate::runtime::runtime(Some(1)).unwrap();
@@ -465,17 +477,17 @@ mod tests {
         let budget = MemoryBudget::new(LIMIT);
         let serving = Arc::new(Serving::default());
         serving.count_in(&budget).unwrap();
+        serving.bound_links(PIECE.saturating_add(PIECE.div_euclid(2)));
         let (near, mut far) = tokio::io::duplex(1_usize << 20);
         let wire = Wire::over(near, (runtime.handle(), timing), Arc::clone(&serving));
         let more = u32::try_from(PIECE).unwrap() | 0x8000_0000;
         let piece = vec![7_u8; PIECE];
         runtime.block_on(async { far.write_all(&more.to_le_bytes()).await.and(far.write_all(&piece).await) }).unwrap();
         assert!(soon(|| held(&budget) == Some(PIECE)), "the first piece counted: {:?}", held(&budget));
-        assert!(PIECE.saturating_mul(2) > LIMIT.div_euclid(PIECES_PART), "the second passes the share");
         runtime.block_on(async { far.write_all(&more.to_le_bytes()).await.and(far.write_all(&piece).await) }).unwrap();
         let why = given_up(&wire).unwrap().unwrap_err();
         assert_eq!(why.code, Code::Connection, "{why:?}");
-        assert!(why.msg.contains("pieces held past"), "{why:?}");
+        assert!(why.msg.contains("REPLICATION.LINK_BYTES"), "{why:?}");
         assert!(soon(|| held(&budget) == Some(0)), "let go as the link ended: {:?}", held(&budget));
         drop(far);
     }

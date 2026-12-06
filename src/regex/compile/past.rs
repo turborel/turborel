@@ -16,7 +16,7 @@
 //! class needs no character decoded to know its class. These are the
 //! automaton's classes of the input it cannot tell apart (Cox, "Regular
 //! Expression Matching in the Wild", 2010, where the bytes a program
-//! treats alike share a step). A program of more pieces than `MOST_CUTS`,
+//! treats alike share a step). A program of more cuts than `MOST_CUTS`,
 //! of more classes than `MOST`, or with a back-reference, which may match
 //! any character, has no classes and reads each such character alone.
 
@@ -27,18 +27,26 @@ use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, LAST};
 /// The first character past ASCII.
 const FIRST_PAST: u32 = 0x80;
 
-/// \[DESIGN\] (RULES.md D3650) The most classes past ASCII a program
-/// reads in, a bit each in an instruction's mark (`Past::holds`), and the
-/// most steps past ASCII an automaton's state keeps beside ASCII's. Eight
-/// hold the wildcard, the negated sets of ASCII and a few characters or
-/// ranges past ASCII besides, while a state's steps grow by a twentieth.
+/// \[DESIGN\] (RULES.md D3650, D3938) The most classes past ASCII a
+/// program reads in, a bit each in an instruction's mark, a `u8`
+/// (`Past::holds`), so the bits of the mark and no tuning. They are also
+/// the most steps past ASCII an automaton's state keeps beside ASCII's.
+/// Eight hold the wildcard, the negated sets of ASCII and a few characters
+/// or ranges past ASCII besides, while a state's steps grow by a
+/// twentieth.
 pub(in crate::regex) const MOST: usize = 8;
 
-/// \[DESIGN\] (RULES.md D3650) The most pieces past ASCII the code points
-/// are cut into before they are put in classes. A program of more, as one
-/// of a category of letters, has too many bounds for a class to be found
-/// in a few comparisons, and reads each character alone.
-const MOST_CUTS: usize = 64;
+/// \[DESIGN\] (RULES.md D3650, D3938) The most cuts of the code points
+/// past ASCII before they are put in classes. A class is found by a binary
+/// search of the cuts, which replaces a search of its set by each
+/// instruction that reads the character. Swept on a loop of a set of 4 to
+/// 128 ranges past ASCII, 8 to 256 cuts, over texts of its characters, in
+/// runs ordered A B B A, the classes ran faster than reading each
+/// character alone at every count, with no crossover. So the bound is the
+/// most swept, 256 cuts, a kilobyte that stays in the nearest cache. A
+/// program of more, as one of a category of letters, reads each character
+/// alone.
+const MOST_CUTS: usize = 256;
 
 /// The classes of the characters past ASCII a program reads in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +101,7 @@ pub(super) fn past(insts: &[Inst]) -> Option<Past> {
     }
     cuts.sort_unstable();
     cuts.dedup();
-    if cuts.len() >= MOST_CUTS {
+    if cuts.len() > MOST_CUTS {
         return None;
     }
     // Each piece's mark, whether each instruction holds its first code point.

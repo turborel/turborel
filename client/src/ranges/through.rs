@@ -23,11 +23,6 @@ use crate::target::{Target, connect_offering, connect_preferring};
 use crate::timeouts::Timeouts;
 use crate::told::Offer;
 
-/// \[DESIGN\] The most times one connection is sent on to another node
-/// before it fails. A node sends a client to the writer its range's claim
-/// names, so one send reaches it unless the writer moved meanwhile.
-const SENDS: u32 = 3;
-
 /// \[EXTENSION\] What makes the mechanism each connection proves its user
 /// by.
 pub type Proof = Arc<dyn Fn() -> Box<dyn Mechanism> + Send + Sync>;
@@ -102,7 +97,7 @@ fn reached(address: &str, range: u64, (user, reach, proof): (&str, &Reach, &Proo
         match connect_at(at.as_str(), (user, mechanism.as_mut()), (reach, Offer::default().range(range))) {
             Ok(connected) => return Ok((connected, at)),
             Err(failure) => {
-                let next = sent_on(&failure).filter(|_| sends < SENDS);
+                let next = sent_on(&failure).filter(|_| sends < crate::failover::SENDS);
                 at = next.ok_or(failure)?;
                 sends = sends.saturating_add(1);
             }

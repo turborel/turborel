@@ -20,8 +20,13 @@ use crate::plugin::manifest::HostDeclared;
 use crate::plugin::payload::hosted::{CLOCK_NOW, JOB_RUN};
 use crate::threads::BackgroundJob;
 
-/// \[DESIGN\] The milliseconds between asks of the program's time when the
-/// declaration writes no EVERY.
+/// \[DESIGN\] (RULES.md D3940) The milliseconds between asks of the
+/// program's time when the declaration writes no EVERY. The clock read is
+/// late by up to this, so it is no coarser than the shortest tick a server
+/// runs its timers at, REPLICATION.TICK_MS's least. An ask is a call to
+/// the program and its answer, some tens of microseconds, so it costs
+/// under half a percent of a processor. A declaration needing a finer
+/// clock writes its own EVERY.
 const DEFAULT_EVERY_MS: u64 = 10;
 
 /// A host plug-in's clock. It reads the program's time as last pushed.

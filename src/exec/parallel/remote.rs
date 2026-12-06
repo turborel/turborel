@@ -47,10 +47,11 @@ use crate::storage::{Row, Tally};
 use crate::txn::{Stop, TxId};
 use crate::value::types::TypeRegistry;
 
-/// \[DESIGN\] How long a thread waiting for a member's morsel waits before
-/// it looks at its statement's cancellation again. It is the wait between
-/// two looks of a READ_AFTER wait (`server/src/native/position.rs`).
-const LOOK: Duration = Duration::from_millis(5);
+/// \[DESIGN\] (RULES.md D3936) How long a thread waiting for a member's
+/// morsel waits before it looks at its statement's cancellation again. A
+/// morsel landing or a member's answer wakes it, so the wait bounds only
+/// how late a cancel is seen, as a lock wait's does.
+const LOOK: Duration = crate::txn::STOP_POLL;
 
 /// Where a morsel is, as the threads here see it.
 enum Slot {
