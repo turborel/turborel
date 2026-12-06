@@ -8,6 +8,8 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use turborel::backup::BackupTarget;
 use turborel::backup::seed::RecoveryTarget;
@@ -25,6 +27,9 @@ use crate::common::{Kept, Scratch};
 
 /// The most changes a flush makes here, past which a test fails.
 const MOST: u64 = 400;
+/// The longest the commits of `crashed` take, past which one waits on
+/// the store rather than the journal and the test fails.
+const ACK_LIMIT: Duration = Duration::from_secs(60);
 
 /// A file system over `store` whose spaces' journals are in `journals`,
 /// if it names a directory, giving up the journal `discard` names.
@@ -95,8 +100,8 @@ fn crashed(inner: &Arc<dyn BackupTarget>, dir: &Path, journals: &Path) -> (Vec<S
 
 /// Verifies: [EXTENSION] RULES.md D3592, D3593. A commit acknowledged by
 /// the journal alone, the store dead before any flush and the process
-/// with it, is held by the database the same journal opens again, which
-/// replays it. An opener without the journal is refused with SQLCODE -915
+/// with it, returns at once and is held by the database the same journal
+/// opens again, which replays it. An opener without the journal is refused with SQLCODE -915
 /// and SQLSTATE TBS02, naming the journal, rather than open the store
 /// without it, and so is one with another journal directory; neither
 /// changes the store, so the journal still opens it.
@@ -105,7 +110,10 @@ fn a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush() {
     let scratch = Scratch::new("journal-crash");
     let inner = store_at(&scratch, "store");
     let (dir, journals) = (scratch.path("db"), scratch.path("journals"));
-    let (flushed, acknowledged) = crashed(&inner, &dir, &journals);
+    let (sent, done) = channel();
+    let (store, at, kept) = (Arc::clone(&inner), dir.clone(), journals.clone());
+    std::thread::spawn(move || sent.send(crashed(&store, &at, &kept)).unwrap());
+    let (flushed, acknowledged) = done.recv_timeout(ACK_LIMIT).expect("not waiting on the store");
     assert_ne!(flushed, acknowledged);
     let plain = opening(&fs_of(&inner), &dir, &Kept::default()).unwrap_err();
     let id = named(&plain);
