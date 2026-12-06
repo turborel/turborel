@@ -5,7 +5,7 @@
 //! answers with the ranges next to its own, so the asking node reaches
 //! every range of the chain.
 
-use super::{DEFINE, put_table, table};
+use super::{DEFINE, DEFINED, Message, put_table, table};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
@@ -21,8 +21,24 @@ pub struct Define {
     pub tags: Vec<(QualifiedName, u64)>,
 }
 
+/// Writes `message`, a DEFINE or a DEFINED.
+pub(super) fn put(out: &mut Vec<u8>, message: &Message) {
+    if let Message::Define(define) = message {
+        put_define(out, define);
+    } else if let Message::Defined(below, above) = message {
+        out.put_u8(DEFINED);
+        out.put_u64(*below);
+        out.put_u64(*above);
+    }
+}
+
+/// The message of `kind`, DEFINE or DEFINED, whose body `r` reads.
+pub(super) fn message(kind: u8, r: &mut Reader<'_>) -> Result<Message> {
+    if kind == DEFINE { define(r).map(Message::Define) } else { Ok(Message::Defined(r.u64()?, r.u64()?)) }
+}
+
 /// Writes `define` as DEFINE.
-pub(super) fn put_define(out: &mut Vec<u8>, define: &Define) {
+fn put_define(out: &mut Vec<u8>, define: &Define) {
     out.put_u8(DEFINE);
     out.put_str(&define.sql);
     out.put_str(&define.schema);
@@ -34,7 +50,7 @@ pub(super) fn put_define(out: &mut Vec<u8>, define: &Define) {
 }
 
 /// The body of a DEFINE `put_define` wrote.
-pub(super) fn define(r: &mut Reader<'_>) -> Result<Define> {
+fn define(r: &mut Reader<'_>) -> Result<Define> {
     let (sql, schema) = (r.str()?, r.str()?);
     let count = r.u32()?;
     let tags = (0..count).map(|_| Ok((table(r)?, r.u64()?))).collect::<Result<_>>()?;

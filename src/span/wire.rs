@@ -284,11 +284,7 @@ impl Message {
                 out.put_u64(*range);
             }
             Message::Decided(decision) => put_decision(&mut out, decision),
-            Message::Define(define) => define::put_define(&mut out, define),
-            Message::Defined(below, above) => {
-                put_number(&mut out, DEFINED, *below);
-                out.put_u64(*above);
-            }
+            defining @ (Message::Define(_) | Message::Defined(..)) => define::put(&mut out, defining),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -346,8 +342,7 @@ impl Message {
             }
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
-            DEFINE => Message::Define(define::define(&mut r)?),
-            DEFINED => Message::Defined(r.u64()?, r.u64()?),
+            kind @ (DEFINE | DEFINED) => define::message(kind, &mut r)?,
             DECIDED => Message::Decided(match r.u8()? {
                 1 => Decision::Committed(r.u64()?),
                 2 => Decision::Aborted,
