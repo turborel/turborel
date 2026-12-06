@@ -133,10 +133,11 @@ impl RowTable {
             || !lock_builtin(&self.frozen.freeing).is_empty()
     }
 
-    /// Freezes the rows due, if any, committed at or before `horizon`, and
-    /// writes again the groups due (`rewrite.rs`). It first takes out the
-    /// entries of rows frozen before that no reader needs. Gives whether it
-    /// froze or wrote a group.
+    /// Freezes the rows due, if any, committed at or before `horizon`,
+    /// writes again the groups due (`rewrite.rs`) and merges the runs of
+    /// small groups due (`compact.rs`). It first takes out the entries of
+    /// rows frozen before that no reader needs. Gives whether it froze,
+    /// wrote or merged a group.
     pub(in crate::engine::rows) fn freeze_due(&self, horizon: Timestamp) -> Result<bool> {
         let Some(columns) = *read(&self.frozen.columns)? else { return Ok(false) };
         let Ok(_one) = self.frozen.freezing.try_lock() else { return Ok(false) };

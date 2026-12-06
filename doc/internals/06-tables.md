@@ -171,8 +171,8 @@ published writes again only the leaves whose groups changed and the
 root, and a load that adds groups at the end writes its last leaf alone,
 however many groups came before (D3852). One publish at a time stores
 the next directory under a lock of its own and takes the directory's
-lock only to swap it in, so no reader and no other load waits while it
-is written (D3853).
+lock only to swap it in, so no reader, and no load encoding its next
+group, waits while it is written (D3853).
 
 A frozen row has no versions, because every reader sees the same value.
 A change to it is made in the tree, over a version that holds its

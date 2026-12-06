@@ -20,14 +20,9 @@
 //! its summary (`group/summary.rs`), so a scan passes over a group no
 //! condition may match without its header; a header is read as it is
 //! needed, and held while it was read recently (`columns/cache.rs`). The
-//! summaries are kept on a chain of pages, the first named by the table's
-//! meta page, and read as the table first needs them (`unread.rs`).
-//!
-//! ```text
-//! directory:  groups u32, the high bit set if stamps follow
-//!             (`stamped.rs`) | each group's stamp u64, if they do |
-//!             each group's summary (`group/header.rs`)
-//! ```
+//! summaries lie on leaves under a root the table's meta page names, laid
+//! out as `paged.rs` says (RULES.md D3852), and are read as the table
+//! first needs them (`unread.rs`).
 
 mod batches;
 mod compact;
