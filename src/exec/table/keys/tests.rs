@@ -228,6 +228,43 @@ fn texts_of(texts: &[Option<&str>], unpadded: bool) -> Keys {
     keys
 }
 
+/// Whether two texts, or nulls, are equal, by every octet if
+/// `unpadded`, else without their trailing spaces.
+fn texts_equal(pair: (Option<&str>, Option<&str>), unpadded: bool) -> bool {
+    match pair {
+        (None, None) => true,
+        (Some(a), Some(b)) if unpadded => a == b,
+        (Some(a), Some(b)) => a.trim_end_matches(' ') == b.trim_end_matches(' '),
+        _ => false,
+    }
+}
+
+/// The keys of `keys` copied into a table of their own, or, if `share`,
+/// their texts' chunks shared and then copied out of them, so the rows
+/// tell where their own texts lie.
+fn moved_of(keys: &Keys, unpadded: bool, share: bool) -> Keys {
+    let all: Vec<u32> = (0..u32::try_from(keys.len()).unwrap()).collect();
+    let mut into = Keys::new(1);
+    into.lanes[0].unpadded = unpadded;
+    into.extend(keys, &all, share);
+    if share {
+        into.settle(&|_, _| None);
+    }
+    into
+}
+
+/// A batch of one column of the texts `tried`.
+fn batch_of(tried: &[Option<&str>]) -> Batch {
+    let text: String = tried.iter().map(|t| t.unwrap_or("")).collect();
+    let ends = tried.iter().scan(0, |end, t| {
+        *end += t.unwrap_or("").len();
+        Some(*end)
+    });
+    let nulls: Vec<bool> = tried.iter().map(Option::is_none).collect();
+    let column = Texts::new(text, ends.collect(), mask_of(&nulls));
+    Batch { columns: vec![Column::Texts(column)], rows: tried.len() }
+}
+
 /// Verifies: [DESIGN] (RULES.md D3900, D1183) [X3.135-1986 §5.11 GR5] Texts
 /// are equal as they compare, padded without their trailing spaces and
 /// unpadded by every octet, whichever way a key is compared: by the words of
@@ -259,36 +296,11 @@ fn texts_compare_by_their_words_and_their_octets() {
         let mut widened = texts_of(&tried, unpadded);
         widened.push(Key::Values(&[exact(1, 0)]));
         assert!(matches!(widened.lanes[0].data, Data::Values { .. }));
-        let text: String = tried.iter().map(|t| t.unwrap_or("")).collect();
-        let ends = tried.iter().scan(0, |end, t| {
-            *end += t.unwrap_or("").len();
-            Some(*end)
-        });
-        let nulls: Vec<bool> = tried.iter().map(Option::is_none).collect();
-        // Rows copied from another table, and rows whose texts are shared
-        // and then copied out of the shared chunks, tell where their own
-        // texts lie.
-        let all: Vec<u32> = (0..u32::try_from(tried.len()).unwrap()).collect();
-        let moved = |share: bool| {
-            let mut into = Keys::new(1);
-            into.lanes[0].unpadded = unpadded;
-            into.extend(&keys, &all, share);
-            if share {
-                into.settle(&|_, _| None);
-            }
-            into
-        };
-        let (copied, shared) = (moved(false), moved(true));
-        let column = Texts::new(text, ends.collect(), mask_of(&nulls));
-        let batch = Batch { columns: vec![Column::Texts(column)], rows: tried.len() };
+        let (copied, shared) = (moved_of(&keys, unpadded, false), moved_of(&keys, unpadded, true));
+        let batch = batch_of(&tried);
         for (g, mine) in tried.iter().enumerate() {
             for (i, theirs) in tried.iter().enumerate() {
-                let expected = match (mine, theirs) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) if unpadded => a == b,
-                    (Some(a), Some(b)) => a.trim_end_matches(' ') == b.trim_end_matches(' '),
-                    _ => false,
-                };
+                let expected = texts_equal((*mine, *theirs), unpadded);
                 let case = format!("{mine:?} against {theirs:?}, unpadded {unpadded}");
                 assert_eq!(keys.equal(g, Key::Group(&keys, i), &mut scratch), expected, "rows: {case}");
                 assert_eq!(copied.equal(g, Key::Group(&keys, i), &mut scratch), expected, "copied rows: {case}");

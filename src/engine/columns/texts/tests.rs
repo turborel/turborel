@@ -299,5 +299,6 @@ fn a_run_that_seldom_repeats_stops_looking_codes_up() {
     let on = gathered(&TEXT, &[(&repeating, Asked::Run(0, 1300))]).unwrap();
     let rows = read(&TEXT, &repeating, Asked::Run(0, 1300));
     assert_eq!(shown(&on), rows);
-    assert_eq!(entries(&on), Some(distinct(&rows).saturating_add(1)), "rows that repeat keep being looked up");
+    // The second row repeats the first, so the run is coded before any null.
+    assert_eq!(entries(&on), Some(distinct(&rows)), "rows that repeat keep being looked up");
 }
