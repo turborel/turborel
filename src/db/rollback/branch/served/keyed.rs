@@ -132,10 +132,14 @@ impl Session {
         let call = self.enter()?;
         let st = call.state();
         let tx = self.ensure_transaction(st);
+        // [EXTENSION] RULES.md D3789. A hand-off's branch writes the keys
+        // handed, which its range does not hold yet, as the database's own.
+        let handing = matches!(self.inner.borrow().origin.bounded, crate::span::gate::Bounded::Exempt);
         let (allowed, _) = privileges(st, open, table);
-        if let Some(away) = away(st, table, changes)? {
+        if let Some(away) = away(st, table, changes)?.filter(|_| !handing) {
             return Ok(away);
         }
+        let allowed = (!handing).then_some(&allowed);
         // Its changes find their rows by reading the table, which the
         // transaction joins first, as a get does, whatever change comes
         // first.
@@ -146,7 +150,7 @@ impl Session {
         let mut count = 0_u64;
         let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
-            let (done, wrote) = make_change(st, (tx.as_ref(), table), (change, &allowed), named)?;
+            let (done, wrote) = make_change(st, (tx.as_ref(), table), (change, allowed), named)?;
             written.extend(wrote);
             count = count.saturating_add(u64::from(done));
             Ok(())
@@ -249,19 +253,19 @@ fn away(st: &State, table: &QualifiedName, changes: &[Change]) -> Result<Option<
 }
 
 /// Makes `change` to `table` in `tx`, refused if `allowed` does not let
-/// it. A row it inserts named by the asking node is noted in `named`. It
+/// it, none letting a hand-off's branch make any. A row it inserts named by the asking node is noted in `named`. It
 /// gives whether it changed a row, and the row it wrote, if it wrote one.
 fn make_change<'c>(
     st: &Arc<State>,
     (tx, table): (&Txn, &QualifiedName),
-    (change, allowed): (&'c Change, &crate::catalog::Actions),
+    (change, allowed): (&'c Change, Option<&crate::catalog::Actions>),
     named: &mut Named,
 ) -> Result<(bool, Option<&'c Row>)> {
-    let needs = match change {
+    let needs = allowed.and_then(|allowed| match change {
         Change::Insert(_) | Change::InsertId(..) => allowed.insert.is_empty().then_some("INSERT"),
         Change::Update(..) | Change::UpdateId(..) => allowed.update.is_empty().then_some("UPDATE"),
         Change::Delete(_) | Change::DeleteId(_) => (!allowed.delete).then_some("DELETE"),
-    };
+    });
     if let Some(what) = needs {
         return Err(not_allowed(what, table));
     }
@@ -330,7 +334,7 @@ fn sent(st: &State, rows: RowIter, link: &dyn BranchLink) -> Result<()> {
 /// # Errors
 ///
 /// SQLCODE -910 if the table is gone, or its key's index; the read's.
-pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
+pub(in crate::db) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
     let desc = st.catalog.table(table).ok_or_else(|| refused(&format!("no table {}.{}", table.auth, table.ident)))?;
     let degree = desc.columns.len();
     let mut rows: RowIter = if let Some(primary) = desc.primary_key() {

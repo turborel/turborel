@@ -21,7 +21,8 @@
 //! DATABASE COPY, which no `<schema definition>` or `<drop schema
 //! statement>` begins. The restore in place of a cluster's range (RULES.md
 //! D3750) begins ALTER RANGE, which no `<alter table statement>` or other
-//! ALTER begins, as RANGE names no object of the standard's.
+//! ALTER begins, as RANGE names no object of the standard's. So do the
+//! statements that hand a range's keys off (`ranges.rs`).
 
 use super::Parser;
 use crate::ast::{CopyPoint, SqlStatement, UserStatement};
@@ -81,7 +82,9 @@ impl Parser {
 
     /// \[EXTENSION\] The `<restore range statement>` that begins here
     /// (`at_restore_range`, RULES.md D3750). Its point is written, as a
-    /// restore to the log's end would undo nothing.
+    /// restore to the log's end would undo nothing. A range's number not
+    /// followed by RESTORE begins an `<alter range statement>` instead
+    /// (`ranges.rs`, RULES.md D3793).
     pub(super) fn restore_range(&mut self) -> Result<SqlStatement> {
         self.expect_kw(kw::ALTER)?;
         self.expect_word(RANGE)?;
@@ -89,7 +92,9 @@ impl Parser {
         let Tok::ExactNumeric(digits) = self.peek().clone() else { return Err(self.syntax("a range's number, an unsigned integer")) };
         let range = digits.parse::<u64>().map_err(|_| self.syntax("a range's number, an unsigned integer of at most 64 bits"))?;
         self.advance();
-        self.expect_word(RESTORE)?;
+        if !self.accept_word(RESTORE) {
+            return self.range_hand_off((range, at));
+        }
         self.expect_kw(kw::AS)?;
         self.expect_kw(kw::OF)?;
         let point = self.copy_point()?;

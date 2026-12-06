@@ -135,7 +135,8 @@ impl Change {
             | UserStatement::Rescan { .. }
             | UserStatement::CreateCopy { .. }
             | UserStatement::DropCopy { .. }
-            | UserStatement::RestoreRange { .. } => Change::Operates,
+            | UserStatement::RestoreRange { .. }
+            | UserStatement::HandRange { .. } => Change::Operates,
         }
     }
 }

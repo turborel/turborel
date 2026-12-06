@@ -4,6 +4,7 @@
 //! statement does.
 
 mod coordinated;
+mod handing;
 mod outcome;
 mod ranged;
 mod served;

@@ -18,13 +18,15 @@
 mod keyed;
 mod saved;
 
+pub(super) use keyed::located;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::db::{Database, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::span::gate::{self, Bounded};
-use crate::span::wire::{Message, Open};
+use crate::span::wire::{Hand, Message, Open};
 use crate::span::{BranchLink, Ranger};
 use crate::value::types::TypeRegistry;
 
@@ -78,8 +80,11 @@ impl Database {
     /// sent back, and ends nothing.
     pub fn serve_branch(&self, link: &dyn BranchLink, ranger: &dyn Ranger) -> Result<()> {
         let types = self.snapshot()?.types.clone();
-        let open = match next(link, &types)? {
-            Some(Message::Open(open)) => open,
+        let (open, handing) = match next(link, &types)? {
+            Some(Message::Open(open)) => (open, false),
+            // [EXTENSION] RULES.md D3789. A hand-off's branch, or what it asks of the range.
+            Some(Message::Hand(Hand::Begin(open))) => (open, true),
+            Some(Message::Hand(asked)) => return self.serve_hand(asked, link, &types),
             Some(Message::Outcome(name, range)) => {
                 let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
                 return link.send(answer.encode());
@@ -87,7 +92,7 @@ impl Database {
             _ => return Ok(()),
         };
         ranger.saw(open.seen);
-        let session = match begun(self, &open) {
+        let session = match begun(self, &open, handing) {
             Ok(session) => session,
             Err(e) => return link.send(Message::Failed(e).encode()),
         };
@@ -149,11 +154,14 @@ fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn Br
 /// The session the branch `open` runs in, as its authorization identifier
 /// and role, its next transaction at its isolation level.
 /// Its place in the range's bounds lock is taken first, and the branch is
-/// refused while a hand-off holds the lock closed (RULES.md D3789).
-fn begun(db: &Database, open: &Open) -> Result<Session> {
+/// refused while a hand-off holds the lock closed. A hand-off's own branch
+/// takes none, as it runs while the lock is closed (RULES.md D3789).
+fn begun(db: &Database, open: &Open, handing: bool) -> Result<Session> {
     let st = db.snapshot()?;
     let ranging = st.jobs.ranging();
-    let bounded = if ranging.spans() {
+    let bounded = if handing {
+        Bounded::Exempt
+    } else if ranging.spans() {
         let entered = ranging.gate().try_enter().ok_or_else(|| gate::refused("the range's keys are being handed off"))?;
         Bounded::Given(entered)
     } else {
@@ -172,7 +180,7 @@ fn begun(db: &Database, open: &Open) -> Result<Session> {
 /// # Errors
 ///
 /// SQLCODE -919 if the link is lost or a message is malformed.
-fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> {
+pub(super) fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> {
     loop {
         match link.recv(LOOK) {
             Ok(None) => {}
@@ -230,6 +238,8 @@ fn answered(
         | Message::Failed(_)
         | Message::Away(..)
         | Message::Outcome(..)
-        | Message::Decided(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
+        | Message::Decided(_)
+        | Message::Hand(_)
+        | Message::Handed(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
     }
 }

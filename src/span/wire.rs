@@ -27,6 +27,7 @@
 //!   savepoints (11): ids (count u32, each u64)
 //!   rollback to (12): id u64
 //!   outcome (13): name bytes | the asking range u64
+//!   hand (15):    what a hand-off asks (`wire/hand.rs`)
 //! from the branch:
 //!   opened (20)
 //!   rows (21):    rows (count u32, each a row)
@@ -36,6 +37,7 @@
 //!   away (25):    below u64 | above u64 | the keys it holds
 //!   decided (26): u8 1 then the global timestamp u64 for committed, 2
 //!                 for rolled back, 3 for not yet decided
+//!   handed (28):  bytes a hand-off asked for
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
 //! ```
@@ -58,8 +60,11 @@
 //! range, the one its name begins with, which answers decided (RULES.md
 //! D3777).
 
+mod hand;
 #[cfg(test)]
 mod tests;
+
+pub use hand::Hand;
 
 use super::bounds::{keys, put_keys};
 use super::keys::Interval;
@@ -101,6 +106,8 @@ pub const SAVEPOINTS: u8 = 11;
 pub const ROLLBACK_TO: u8 = 12;
 /// \[EXTENSION\] OUTCOME.
 pub const OUTCOME: u8 = 13;
+/// \[EXTENSION\] HAND (`wire/hand.rs`, RULES.md D3789).
+pub const HAND: u8 = 15;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -115,6 +122,8 @@ pub const FAILED: u8 = 24;
 pub const AWAY: u8 = 25;
 /// \[EXTENSION\] DECIDED.
 pub const DECIDED: u8 = 26;
+/// \[EXTENSION\] HANDED (`wire/hand.rs`, RULES.md D3789).
+pub const HANDED: u8 = 28;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a branch";
@@ -230,6 +239,10 @@ pub enum Message {
     Away(u64, u64, Interval),
     /// The decision an outcome asked.
     Decided(Decision),
+    /// What a hand-off asks (RULES.md D3789).
+    Hand(Hand),
+    /// What a hand-off asked for, as bytes.
+    Handed(Vec<u8>),
 }
 
 /// The byte of `level`.
@@ -271,6 +284,8 @@ impl Message {
                 out.put_u64(*range);
             }
             Message::Decided(decision) => put_decision(&mut out, decision),
+            Message::Hand(asked) => hand::put_hand(&mut out, asked),
+            Message::Handed(bytes) => hand::put_handed(&mut out, bytes),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -328,6 +343,8 @@ impl Message {
             }
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
+            HAND => Message::Hand(hand::hand(&mut r)?),
+            HANDED => Message::Handed(r.bytes()?.to_vec()),
             DECIDED => Message::Decided(match r.u8()? {
                 1 => Decision::Committed(r.u64()?),
                 2 => Decision::Aborted,
@@ -381,6 +398,11 @@ pub fn write_encoded(table: &QualifiedName, count: usize, changes: &[u8]) -> Vec
 /// Writes an open message.
 fn put_open(out: &mut Vec<u8>, open: &Open) {
     out.put_u8(OPEN);
+    put_open_body(out, open);
+}
+
+/// Writes an open message's body.
+fn put_open_body(out: &mut Vec<u8>, open: &Open) {
     out.put_bytes(&open.name);
     out.put_str(&open.auth);
     put_optional(out, open.role.as_deref());

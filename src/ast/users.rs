@@ -158,6 +158,41 @@ pub enum UserStatement {
         /// The point it is restored as of, never the end.
         point: CopyPoint,
     },
+    /// \[EXTENSION\] `<alter range statement>` ::= ALTER RANGE `<unsigned
+    /// integer>` `<range hand-off>` (RULES.md D3793).
+    HandRange {
+        /// The range, and where its number begins.
+        range: (u64, usize),
+        /// What it does.
+        action: RangeAction,
+    },
+}
+
+/// \[EXTENSION\] `<range hand-off>` ::= BOUND | SPLIT AT `<range key>`
+/// INTO RANGE `<unsigned integer>` | MERGE INTO RANGE `<unsigned integer>`
+/// | MOVE BOUNDARY TO `<range key>` (RULES.md D3793).
+#[derive(Debug, Clone)]
+pub enum RangeAction {
+    /// BOUND: the range holds every key.
+    Bound,
+    /// SPLIT: the range's keys from the key up go to the range named.
+    Split(RangeKey, u64),
+    /// MERGE: every key of the range goes to the range named.
+    Merge(u64),
+    /// MOVE BOUNDARY: the boundary of the range nearer the key moves to it.
+    Move(RangeKey),
+}
+
+/// \[EXTENSION\] `<range key>` ::= `<table name>` `<left paren>`
+/// `<literal>` \[ { `<comma>` `<literal>` }... \] `<right paren>`: the key
+/// of the table's row whose primary key's first columns hold the
+/// literals, the rest least (RULES.md D3793).
+#[derive(Debug, Clone)]
+pub struct RangeKey {
+    /// The table.
+    pub table: crate::ast::TableName,
+    /// The literals, in the order written.
+    pub values: Vec<crate::ast::Literal>,
 }
 
 /// \[EXTENSION\] `<copy point>` ::= POSITION `<unsigned integer>` |

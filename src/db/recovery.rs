@@ -333,7 +333,8 @@ impl Database {
     /// Replays the record `change` of no row change, logged at `lsn` by
     /// `tx`. A definition is made or kept for its commit, a commit makes
     /// what its transaction kept, an abort forgets it, and a statement
-    /// undone cancels its changes.
+    /// undone cancels its changes. \[EXTENSION\] A statement logged is
+    /// taken in unless the image holds it (RULES.md D2985).
     fn replay_other(&self, (lsn, tx): (Lsn, TxId), change: Change, replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<()> {
         match change {
             definition @ (Change::Schema { .. }
@@ -354,7 +355,6 @@ impl Database {
             | Change::Trained { .. }
             | Change::Linked { .. }
             | Change::Ranged(_)) => self.definition_at((lsn, tx), definition, replaying, report)?,
-            // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
             Change::StatementLogged(entry) => {
                 let st = self.snapshot()?;
                 st.ran.statement_log.replayed(lsn, &entry, st.statement_retention());

@@ -221,5 +221,11 @@ fn user_command(u: &UserStatement) -> Command {
         UserStatement::CreateCopy { .. } => commands::CREATE_DATABASE_COPY,
         UserStatement::DropCopy { .. } => commands::DROP_DATABASE_COPY,
         UserStatement::RestoreRange { .. } => commands::ALTER_RANGE,
+        UserStatement::HandRange { action, .. } => match action {
+            crate::ast::RangeAction::Bound => commands::ALTER_RANGE_BOUND,
+            crate::ast::RangeAction::Split(..) => commands::ALTER_RANGE_SPLIT,
+            crate::ast::RangeAction::Merge(_) => commands::ALTER_RANGE_MERGE,
+            crate::ast::RangeAction::Move(_) => commands::ALTER_RANGE_MOVE,
+        },
     }
 }

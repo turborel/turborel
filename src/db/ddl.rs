@@ -139,7 +139,8 @@ impl Dropped {
 impl State {
     /// Makes `change`, a change of definitions a transaction made, with
     /// what its statement made, if given, or else anew. Returns what it
-    /// took away. The checks of its statement were made when it ran.
+    /// took away. The checks of its statement were made when it ran. An
+    /// ALTER TABLE makes no routine, so its record numbers none.
     ///
     /// # Errors
     ///
@@ -150,7 +151,6 @@ impl State {
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
                 let _typed = making_typed(*typed);
                 let action = Parser::for_stored(action)?.alter_table_action()?;
-                // An ALTER TABLE makes no routine, so its record numbers none.
                 Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs, false)))?.0)
             }
             Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {

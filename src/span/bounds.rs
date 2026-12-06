@@ -67,10 +67,13 @@ impl Bounds {
     }
 
     /// \[EXTENSION\] The range toward `key`, which the range does not hold:
-    /// its peer while keys move to or from it, else the range below it for
-    /// a key below its least, else the one above. 0 if there is none that
-    /// way.
+    /// its peer for a key it hands off, or for any while keys move to or
+    /// from it whole, else the range below it for a key below its least,
+    /// else the one above. 0 if there is none that way.
     pub fn toward(&self, key: &[u8]) -> u64 {
+        if self.peer != 0 && self.handing.as_ref().is_some_and(|keys| keys.holds(key)) {
+            return self.peer;
+        }
         match self.state {
             State::Incoming | State::Merging | State::Forwarded => self.peer,
             State::Serving if key < self.keys.low.as_slice() => self.below,

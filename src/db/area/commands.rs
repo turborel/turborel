@@ -377,3 +377,11 @@ pub(in crate::db) const DROP_DATABASE_COPY: Command = command("DROP DATABASE COP
 pub(in crate::db) const COMMENT: Command = command("COMMENT", -45);
 /// \[EXTENSION\] ALTER RANGE (RULES.md D3750), past COMMENT ON.
 pub(in crate::db) const ALTER_RANGE: Command = command("ALTER RANGE", -46);
+/// \[EXTENSION\] ALTER RANGE BOUND (RULES.md D3793), past the restore.
+pub(in crate::db) const ALTER_RANGE_BOUND: Command = command("ALTER RANGE BOUND", -47);
+/// \[EXTENSION\] ALTER RANGE SPLIT (RULES.md D3793).
+pub(in crate::db) const ALTER_RANGE_SPLIT: Command = command("ALTER RANGE SPLIT", -48);
+/// \[EXTENSION\] ALTER RANGE MERGE (RULES.md D3793).
+pub(in crate::db) const ALTER_RANGE_MERGE: Command = command("ALTER RANGE MERGE", -49);
+/// \[EXTENSION\] ALTER RANGE MOVE BOUNDARY (RULES.md D3793).
+pub(in crate::db) const ALTER_RANGE_MOVE: Command = command("ALTER RANGE MOVE BOUNDARY", -50);

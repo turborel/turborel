@@ -117,7 +117,8 @@ impl Session {
             | UserStatement::Rescan { .. }
             | UserStatement::CreateCopy { .. }
             | UserStatement::DropCopy { .. }
-            | UserStatement::RestoreRange { .. } => Ok(()),
+            | UserStatement::RestoreRange { .. }
+            | UserStatement::HandRange { .. } => Ok(()),
         }
     }
 
@@ -143,7 +144,8 @@ impl Session {
             | UserStatement::Rescan { .. }
             | UserStatement::CreateCopy { .. }
             | UserStatement::DropCopy { .. }
-            | UserStatement::RestoreRange { .. } => {}
+            | UserStatement::RestoreRange { .. }
+            | UserStatement::HandRange { .. } => {}
         }
         Ok(Completion::Success)
     }
@@ -170,6 +172,7 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Rescan { .. }
         | UserStatement::CreateCopy { .. }
         | UserStatement::DropCopy { .. }
-        | UserStatement::RestoreRange { .. } => None,
+        | UserStatement::RestoreRange { .. }
+        | UserStatement::HandRange { .. } => None,
     }
 }

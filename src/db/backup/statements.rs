@@ -101,6 +101,10 @@ impl Session {
                 self.as_operator("ALTER RANGE", true)?;
                 self.db.restore_range(*range, &target_of(point)?).or_at(*at)?;
             }
+            UserStatement::HandRange { range: (range, at), action } => {
+                self.as_operator("ALTER RANGE", true)?;
+                self.hand_range(*range, action).or_at(*at)?;
+            }
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
