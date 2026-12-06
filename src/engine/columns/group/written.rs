@@ -18,15 +18,16 @@ use crate::storage::RowId;
 use crate::storage::lanes::Records;
 use crate::value::{DataType, Value};
 
-/// \[DESIGN\] (RULES.md D1342) Hangs on each chunk of `columns` the table
-/// of symbols its column's texts were coded by, of `fields`. One table is
-/// shared by the column's chunks, for the group's header to hold once. It
-/// is asked of the fields after their chunks are written, so a column none
-/// of whose chunks ended coded by its table holds none.
+/// \[DESIGN\] (RULES.md D1342, D3855) Hangs on each chunk of `columns`
+/// the table of symbols the texts of its block were coded by, of
+/// `fields`. One table is shared by the chunks of a block, for the group's
+/// header to hold once. It is asked of the fields after their chunks are
+/// written, so a block none of whose chunks ended coded by its table
+/// holds none.
 fn tabled(fields: &[Fields<'_>], columns: &mut [Vec<Zone>]) {
-    for (zones, table) in columns.iter_mut().zip(fields.iter().map(Fields::coded_by)) {
+    for (zones, fields) in columns.iter_mut().zip(fields) {
         for zone in zones {
-            zone.table.clone_from(&table);
+            zone.table = fields.coded_at(usize::try_from(zone.run.first).unwrap_or(usize::MAX));
         }
     }
 }

@@ -3,17 +3,17 @@
 //! Access String Compression", VLDB 2020). A column's texts in a frozen
 //! row group have at most `MOST_SYMBOLS` symbols of 1 to 8 bytes, each
 //! written as a one-byte code. A byte no symbol matches at is written as
-//! `ESCAPE` and the byte itself. So a value is decoded alone, by its codes.
-//! A text of many values alike in their parts, as names, addresses or
-//! paths are, takes a part of its bytes. The table is chosen once of all
-//! the column's texts in the group, about `SAMPLE` bytes of them in
-//! `BLOCKS` runs taken evenly through them, in `ROUNDS` rounds, as FSST
-//! chooses it. Each round the texts are encoded with the table so far, and
-//! the symbols and the pairs of symbols next to each other that save the
-//! most bytes are kept.
+//! `ESCAPE` and the byte itself. So a value is decoded alone, by its
+//! codes. A text of many values alike in their parts, as names, addresses
+//! or paths are, takes a part of its bytes. The table is chosen once of
+//! each block of the column's texts in the group (RULES.md D3855,
+//! `fields.rs`), about `SAMPLE` bytes of them in `BLOCKS` runs taken
+//! evenly through them, in `ROUNDS` rounds, as FSST chooses it. Each round
+//! the texts are encoded with the table so far, and the symbols and the
+//! pairs of symbols next to each other that save the most bytes are kept.
 //!
 //! \[DESIGN\] (RULES.md D1342) The table is written once, in the group's
-//! header (`group/header.rs`), and each chunk of the column coded by it
+//! header (`group/header.rs`), and each chunk of its block coded by it
 //! finds it through its zone, so a chunk holds its codes and no table.
 //!
 //! ```text
@@ -58,8 +58,9 @@ const ESCAPE: u8 = 255;
 /// The values a byte takes, one list of codes for each first byte.
 const BYTE_VALUES: usize = 256;
 /// \[DESIGN\] The bytes of texts a table is chosen by. It is 16 KiB, the
-/// sample FSST takes of each 4 MB of strings (section 4.4 of the paper), which a
-/// column of a group of 65,536 texts of some 80 bytes is about.
+/// sample FSST takes of each 4 MB of strings (section 4.4 of the paper).
+/// A block of texts a table is chosen of is smaller (RULES.md D3855), so
+/// the sample is a larger part of it.
 const SAMPLE: usize = 16 << 10;
 /// \[DESIGN\] The runs of texts a table is chosen of.
 const BLOCKS: usize = 16;

@@ -186,12 +186,13 @@ fn chunks_coded_by_a_table_their_group_does_not_hold_are_refused() {
     assert_eq!(orphan.value(&pages, (2, &TEXT), 9).unwrap().to_string(), all[9][2].to_string(), "its other columns read");
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, R-ERR-2, a header's tables of
+/// Verifies: [DESIGN] RULES.md D1342, D3855, R-ERR-2, a header's tables of
 /// symbols. A header that ends with tables, cut at any byte, is refused
 /// with SQLCODE -916, as is one with a byte after it. So is one whose
 /// layout says tables follow where none do, whose layout holds a bit of
-/// no section, whose table is of a column the group has not, or whose
-/// table is not the bytes it says.
+/// no section, whose table is of a column the group has not, of chunks
+/// its column has not or of none, or whose table is not the bytes it
+/// says.
 #[test]
 fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
     let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 7_i32), "tables").unwrap();
@@ -203,7 +204,7 @@ fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
         read(&pages, chain[0], &KINDS, None).map(|g| g.table(1).is_some())
     };
     assert!(read_back(&bytes).unwrap(), "its table read");
-    let section = bytes.len() - group.table_bytes(1) - 12;
+    let section = bytes.len() - group.table_bytes(1) - 20;
     for cut in (1..bytes.len()).filter(|cut| cut % 97 == 0 || *cut >= section) {
         assert_eq!(read_back(&bytes[..cut]).unwrap_err().code, Code::Corrupt, "cut at {cut}");
     }
@@ -217,10 +218,48 @@ fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
     assert_eq!(damaged(LAYOUT, bytes[LAYOUT] | 8), Err(Code::Corrupt), "a bit of no section");
     assert_eq!(damaged(LAYOUT, HYBRID | LANED | TABLED), Err(Code::Corrupt), "a hybrid said to have lanes");
     assert_eq!(damaged(section + 4, 3), Err(Code::Corrupt), "a table of a column it has not");
-    assert_eq!(damaged(section + 12, bytes[section + 12] - 1), Err(Code::Corrupt), "a table of fewer symbols than its bytes");
+    assert_eq!(damaged(section + 8, 200), Err(Code::Corrupt), "a table of chunks its column has not");
+    assert_eq!(damaged(section + 12, 0), Err(Code::Corrupt), "a table of no chunk");
+    assert_eq!(damaged(section + 20, bytes[section + 20] - 1), Err(Code::Corrupt), "a table of fewer symbols than its bytes");
     let bare = header::encode(&untabled(&group), &KINDS).unwrap();
     let mut said = bare.clone();
     said[LAYOUT] |= TABLED;
     assert_eq!(read_back(&said).unwrap_err().code, Code::Corrupt, "tables said, none there");
     assert!(!read_back(&bare).unwrap(), "a header of no table reads, its chunks' tables then missed as they are read");
+}
+
+/// Verifies: [DESIGN] RULES.md D3855, a table of symbols for each block
+/// of a column's texts. A group of texts past `BLOCK_BYTES` holds a table
+/// of each block whose chunks are coded by one, each shared by the chunks
+/// one after another that begin in its block, and its header holds each
+/// once with the chunks it reads. Read back, each chunk shares its
+/// block's table as written, the rows read as written, and the tables are
+/// counted once each in what the group takes in memory.
+#[test]
+fn a_group_holds_a_table_for_each_block_of_its_texts() {
+    let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 7_i32), "blocks").unwrap();
+    let pages = pages_of(&pool, file, false);
+    let all: Vec<Row> = (0..24_000_u32).map(line).collect();
+    let ids: Vec<RowId> = (1..=24_000).collect();
+    let group = Group::write(&pages, &KINDS, (&ids, &all), (&[], &[], &[])).unwrap();
+    let tables = group.tables(1);
+    assert!(tables.len() >= 2, "a table of each block, {} of them", tables.len());
+    let zones = group.zones(1).unwrap().unwrap();
+    let mut seen: Vec<&Arc<Symbols>> = Vec::new();
+    for zone in zones.iter() {
+        let table = zone.table.as_ref().expect("each chunk coded by its block's table");
+        if !seen.last().is_some_and(|last| Arc::ptr_eq(last, table)) {
+            assert!(seen.iter().all(|t| !Arc::ptr_eq(t, table)), "a block's chunks one after another");
+            seen.push(table);
+        }
+    }
+    assert_eq!(seen.len(), tables.len());
+    let back = read(&pages, group.header[0], &KINDS, None).unwrap();
+    let read_tables = back.tables(1);
+    assert_eq!(read_tables.len(), tables.len());
+    assert!(read_tables.iter().zip(&tables).all(|(a, b)| ***a == ***b), "the same symbols, block by block");
+    let shared = |g: &Group| g.zones(1).unwrap().unwrap().iter().map(|z| z.table.as_ref().map(|t| **t == *tables[0])).collect::<Vec<_>>();
+    assert_eq!(shared(&back), shared(&group), "each chunk reads its block's table");
+    assert_eq!(read_rows(&back, &pages).unwrap(), shown(&all));
+    assert_eq!(back.bytes(), untabled(&back).bytes() + tables.len() * size_of::<Symbols>(), "each counted once");
 }

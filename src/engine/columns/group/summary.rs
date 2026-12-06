@@ -158,8 +158,8 @@ impl Group {
         let runs = self.ids.len().saturating_add(self.by_id.len()).saturating_mul(size_of::<Run>());
         let keys = self.keys.len().saturating_mul(size_of::<RowId>());
         let sketches: usize = self.sketches.iter().map(super::super::sketch::Edges::bytes).sum();
-        // [DESIGN] RULES.md D1342. A column's table of symbols is counted once, though each of its chunks points at it.
-        let tables = (0..self.columns.len()).filter(|&c| self.table(c).is_some()).count().saturating_mul(size_of::<Symbols>());
+        // [DESIGN] RULES.md D1342, D3855. A table of symbols is counted once, though each chunk of its block points at it.
+        let tables = (0..self.columns.len()).map(|c| self.tables(c).len()).fold(0, usize::saturating_add).saturating_mul(size_of::<Symbols>());
         let held = [zones, lanes, edges, runs, keys, sketches, tables].into_iter().fold(0, usize::saturating_add);
         size_of::<Group>().saturating_add(held)
     }

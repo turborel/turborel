@@ -452,19 +452,33 @@ impl Group {
         pages.with_zone(zone, |bytes| Chunk::parse_of(bytes, zone)?.value(at, t))
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The table of symbols it holds of
-    /// column `column`, which each of the column's zones holds too. None of
-    /// a column with no chunk coded by one, or whose chunks its header was
-    /// read without.
-    pub(in crate::engine::columns) fn table(&self, column: usize) -> Option<&Arc<Symbols>> {
-        self.columns.get(column)?.as_ref()?.first()?.table.as_ref()
+    /// \[DESIGN\] (RULES.md D1342, D3855) The tables of symbols it holds of
+    /// column `column`, each once, in the order of the chunks they read.
+    /// Each chunk of a block of the column's texts holds its block's. None
+    /// of a column with no chunk coded by one, or whose chunks its header
+    /// was read without.
+    pub(in crate::engine::columns) fn tables(&self, column: usize) -> Vec<&Arc<Symbols>> {
+        let mut out: Vec<&Arc<Symbols>> = Vec::new();
+        for table in self.columns.get(column).and_then(Option::as_ref).into_iter().flatten().filter_map(|z| z.table.as_ref()) {
+            if !out.last().is_some_and(|last| Arc::ptr_eq(last, table)) {
+                out.push(table);
+            }
+        }
+        out
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The bytes the table of symbols of
-    /// column `column` takes in its header, which no chunk of the column
+    /// The table of symbols its first chunk of column `column` reads, if
+    /// any, as `tables` gives it.
+    #[cfg(test)]
+    pub(in crate::engine::columns) fn table(&self, column: usize) -> Option<&Arc<Symbols>> {
+        self.tables(column).first().copied()
+    }
+
+    /// \[DESIGN\] (RULES.md D1342, D3855) The bytes the tables of symbols
+    /// of column `column` take in its header, which no chunk of the column
     /// holds. It is 0 if it holds none.
     pub fn table_bytes(&self, column: usize) -> usize {
-        self.table(column).map_or(0, |table| table.written())
+        self.tables(column).iter().map(|table| table.written()).fold(0, usize::saturating_add)
     }
 }
 

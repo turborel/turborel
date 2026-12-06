@@ -1544,6 +1544,7 @@ as the core of its verification approach (§8).
 | D3852 | A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root |
 | D3853 | One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in |
 | D3854 | Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, column by column and behind a load at its pace |
+| D3855 | A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
@@ -29854,7 +29855,7 @@ D1320 still hold the vector to `cast_at` of each value.
 #### D1342. A group holds a column's table of symbols once, of up to 255 symbols, and its chunks hold none
 
 Texts coded by symbols (D31) are coded by a table chosen once of a
-column's texts in a group. The table is the group's, held once in the
+column's texts in a group, of each block of them since D3855. The table is the group's, held once in the
 group's header, and it holds up to 255 symbols. That is every value of
 a code's octet but the escape, the table FSST describes (Boncz, Neumann
 and Leis, VLDB 2020, section 3). A table written in every chunk, a page,
@@ -29877,7 +29878,8 @@ by it.
 The group's header holds the table (`engine/columns/group/header.rs`).
 After its sketches, and after its lengths lanes if it has any (D1319), a
 header that holds tables ends with their count and, of each, its
-column's place, the bytes it takes and the table as `fsst.rs` writes it.
+column's place, the chunks it reads (D3855), the bytes it takes and the
+table as `fsst.rs` writes it.
 The bytes come first, so a header read for other columns (D1173) passes
 over a table and reads none of it.
 
@@ -46869,20 +46871,36 @@ is folded in as its row's newest state, and every snapshot sees those
 commits, so each sees every row as before. Entries committed later stay
 in the tree and mark the new group's shadow bits. The groups of a run are
 independent, so once no load is under way the runs of one call are each
-encoded on a thread of their own, half the processors online at most,
-leaving the rest to the statements beside them, and then published one
+encoded on a thread of their own, half the processors the process may
+run on at most, as its quota and affinity allow, leaving the rest to the
+statements beside them, and then published one
 after another in row id order, each in the place of its run, under one
 publish each (D3853).
 
-A run is written column by column, each column's values read from the
-run's groups, put as records and dropped before the next column is read,
-and the group written of the records as a load's group is (D1148). So a
-merge holds the run's records and one column's values, about the run's
-stored size, not every row of it as values. While a load is under way a
+A run is written column by column. The order columns are read first and
+the rows' places sorted by them. Then each column is read of the run's
+groups in turn, put as records in that order, and its chunks, imprints,
+sketch and lengths lane written before the next column is read, each
+column's pages after the one's before it, as every group is written now
+(`group/written.rs`). So a merge holds one column of the run and the
+order columns, not every column of it, and a group is the same byte for
+byte whether its columns are given at once or one at a time. Each group
+of a run is read with no chunk held of the group before, as a scan takes
+up each group afresh. While a load is under way a
 call merges one run, on the maintenance thread alone, so the merges
 follow the load at its pace, as the rolling merge of a log-structured
 merge tree keeps pace with its inserts (O'Neil et al. 1996), and take no
 processor the load's statements encode on.
+
+The pages of a group merged away are read again by no one, so once its
+entry is let go the pool gives up their frames (`BufferPool::forget`),
+each one clean and held by no one, and the pages the next merges read
+take those frames. A merge then leaves the pool no larger than a load
+with none, as a buffer manager that knows a page dead frees its frame at
+once rather than leaving it to age out (Chou and DeWitt, "An Evaluation
+of Buffer Management Strategies for Relational Database Systems", VLDB
+1985). A frame held or dirty is left to the evictor, as forgetting waits
+for no one.
 
 Unit tests (`frozen/compact/tests.rs`) load eight batches of a quarter
 group and find them merged into two full groups that read back with
@@ -46891,8 +46909,50 @@ once none is, merge one run a call while a load is under way, merge a
 run a full group ends while one is, and check that a reader from before a deletion and an
 update committed after the horizon, and a writer with an update not
 committed, each read what they read before, while scans run beside the
-merge and after it, and that every row is read in its newest state once
-all commit.
+merge and after it, that every row is read in its newest state once
+all commit, and that groups whose integers are coded by dictionaries of
+their own read back as before once merged, on sealed pages too, whose
+chunks are read opened. Group tests (`group/tests/records.rs`) find a
+group given a column at a time the group of its rows byte for byte, and
+a column short or failing refused with nothing left written. A pool test
+(`buffer/pool/tests.rs`) finds a clean page forgotten giving up its
+frame, a dirty or pinned one keeping it, and the page read again whole.
+
+#### D3855. A column's texts in a group are coded by a table of symbols for each block of them, each held once in the header with the chunks it reads
+
+A group held one table of symbols for each column of texts (D1342),
+chosen of a sample of all the column's texts in the group. FSST fits its
+symbols to the texts it samples (Boncz, Neumann and Leis, "FSST: Fast
+Random Access String Compression", VLDB 2020, section 4), so a table
+chosen of a whole group of texts of many kinds codes each kind less
+well than one chosen of fewer texts alike. A group of the full size
+merged of a load's small groups (D3854), whose rows came from several
+loads at once, held its long texts in about a tenth more bytes than the
+small groups did, its chunks coded by symbols fewer and its
+dictionaries more.
+
+So the texts of a column in a group are now cut into blocks, each
+beginning past `BLOCK_BYTES` of the texts of the one before
+(`engine/columns/fields.rs`), and a table is chosen of each block as one
+was of the group, of the same sample and rounds. Each chunk is sized and
+coded by the table of the block it begins in, and priced by that
+block's table of `MOST_OWN` symbols, so a chunk that runs on past its
+block's end codes the rest by the same table. A column of short texts
+is one block, and its group holds one table as before. BLOCK_SWEEP
+
+The header holds each table once. Of each it holds its column's place,
+the first of the column's chunks it reads and how many, one after
+another, then the bytes it takes and the table (`group/header.rs`). The
+reader hangs it on those chunks alone, and refuses a table of chunks
+its column has not or of none. The format stays version 1. A table
+that no chunk of its block ended coded by is not held. The cache of
+headers and COLUMN_STORAGE count each table once.
+
+Unit tests write a group of texts past a block and find a table of each
+block, each shared by its block's chunks one after another, read back
+the same symbols chunk by chunk, read every row as written, and count
+each table once. A header whose table names chunks its column has not,
+or none, is refused.
 
 #### D3894. Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior
 

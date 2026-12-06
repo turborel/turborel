@@ -6,8 +6,8 @@
 //! chunks a group's pages hold, each sized once.
 
 use std::borrow::Cow;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use super::encoded::{self, Plan, Sizer};
 #[cfg(test)]
@@ -80,14 +80,43 @@ fn width_of(cells: Cells<'_>, t: &DataType) -> Option<usize> {
 /// for a null, end to end (`Records`).
 pub struct Fields<'r> {
     records: Cow<'r, Records>,
-    table: std::sync::OnceLock<Option<fsst::Table>>,
+    /// The blocks of texts each table of symbols is chosen of (RULES.md
+    /// D3855), found once they are asked for.
+    blocks: OnceLock<Vec<Block>>,
+    width: Option<usize>,
+}
+
+/// \[DESIGN\] (RULES.md D3855) The bytes of texts one table of symbols
+/// is chosen of, at most, and a block of texts begins past them. A table
+/// fits the texts it is chosen of, so one of a few thousand texts alike
+/// codes them shorter than one of a whole group of texts of many kinds.
+/// A table of 255 symbols takes 2,296 bytes at most, under a
+/// three-hundredth of a block's texts, and is chosen of `SAMPLE` bytes of them however many
+/// there are (`fsst.rs`).
+const BLOCK_BYTES: usize = 3 << 18;
+
+/// \[DESIGN\] (RULES.md D1342, D3855) Texts from one first among those
+/// of a column, as far as the next block's, and what is chosen of them.
+struct Block {
+    /// The first of them.
+    first: usize,
+    /// The table of symbols the chunks beginning among them are coded by.
+    table: OnceLock<Option<fsst::Table>>,
     /// The table a chunk of them would have held in itself, which their
     /// chunks are priced by (RULES.md D1342).
-    priced: std::sync::OnceLock<Option<fsst::Table>>,
-    /// Whether a chunk made of them was coded by the table (RULES.md
-    /// D1342), known once their chunks are sized and written.
+    priced: OnceLock<Option<fsst::Table>>,
+    /// Whether a chunk beginning among them was coded by the table,
+    /// known once their chunks are sized and written.
     coded: AtomicBool,
-    width: Option<usize>,
+    /// The table as a group holds it, made once, so the chunks of the
+    /// block share it.
+    symbols: OnceLock<Option<Arc<fsst::Symbols>>>,
+}
+
+impl Block {
+    fn at(first: usize) -> Block {
+        Block { first, table: OnceLock::new(), priced: OnceLock::new(), coded: AtomicBool::new(false), symbols: OnceLock::new() }
+    }
 }
 
 impl Fields<'static> {
@@ -122,7 +151,7 @@ impl<'r> Fields<'r> {
     /// copied. The width they share is found once (RULES.md D1144, D1148).
     pub fn from_records(t: &DataType, records: Cow<'r, Records>) -> Fields<'r> {
         let width = width_of(Cells::whole(&records), t);
-        Fields { records, table: std::sync::OnceLock::new(), priced: std::sync::OnceLock::new(), coded: AtomicBool::new(false), width }
+        Fields { records, blocks: OnceLock::new(), width }
     }
 
     /// Their records.
@@ -164,7 +193,7 @@ impl<'r> Fields<'r> {
     /// same order. A value alone longer than a chunk is given no plan.
     fn fitting_planned(&self, t: &DataType, from: usize, (capacity, compress): (usize, bool)) -> (usize, Option<Plan>) {
         let rest = self.cells(from, self.len());
-        let mut sizer = self.sizer(t, compress);
+        let mut sizer = self.sizer(t, (from, compress));
         let mut fits = None;
         for (n, field) in rest.iter().enumerate() {
             sizer.add(field);
@@ -177,9 +206,10 @@ impl<'r> Fields<'r> {
         (rest.len(), fits)
     }
 
-    /// A sizer of its values, of type `t`, compressed if `compress`.
-    fn sizer(&self, t: &DataType, compress: bool) -> Sizer<'_> {
-        let tables = self.table(t, compress).zip(self.priced(t, compress));
+    /// A sizer of its values from `from` on, of type `t`, compressed if
+    /// `compress`, by the tables of the block `from` is in.
+    fn sizer(&self, t: &DataType, (from, compress): (usize, bool)) -> Sizer<'_> {
+        let tables = self.table(t, (from, compress)).zip(self.priced(t, (from, compress)));
         Sizer::new(self.width, (compress, matches!(t, DataType::Approximate { .. })), tables)
     }
 
@@ -188,7 +218,7 @@ impl<'r> Fields<'r> {
     /// fields and their type, compressed if `compress`. None if even the
     /// first row's chunks do not (the hybrid layout, `group/pax.rs`).
     pub fn fitting_together(columns: &[(&Fields<'_>, &DataType)], from: usize, (capacity, compress): (usize, bool)) -> usize {
-        let mut sizers: Vec<Sizer<'_>> = columns.iter().map(|&(f, t)| f.sizer(t, compress)).collect();
+        let mut sizers: Vec<Sizer<'_>> = columns.iter().map(|&(f, t)| f.sizer(t, (from, compress))).collect();
         let end = columns.iter().map(|(f, _)| f.len()).min().unwrap_or(0);
         for n in from..end {
             let mut size = 0_usize;
@@ -239,15 +269,17 @@ impl<'r> Fields<'r> {
             return Err(corrupt("its values are out of range"));
         }
         let cells = self.cells(from, count);
-        let mut sizer = self.sizer(t, compress);
+        let mut sizer = self.sizer(t, (from, compress));
         let plan = plan.unwrap_or_else(|| {
             for f in cells.iter() {
                 sizer.add(f);
             }
             sizer.best().0
         });
-        if plan == Plan::Fsst {
-            self.coded.store(true, Ordering::Relaxed);
+        if plan == Plan::Fsst
+            && let Some(block) = self.block(from)
+        {
+            block.coded.store(true, Ordering::Relaxed);
         }
         let mut out = vec![encoded::kind_of(plan)];
         out.extend_from_slice(&word(count)?);
@@ -264,37 +296,73 @@ impl<'r> Fields<'r> {
         Ok(out)
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The table of symbols a chunk made of
-    /// them was coded by, as a group holds it for the column's chunks to
-    /// be read by. None if no chunk made so far was, whatever was sized,
-    /// so a group whose chunks all ended in other encodings holds no
-    /// table it would never read.
-    pub(super) fn coded_by(&self) -> Option<Arc<fsst::Symbols>> {
-        if !self.coded.load(Ordering::Relaxed) {
+    /// \[DESIGN\] (RULES.md D1342, D3855) The table of symbols the chunk
+    /// beginning at `first` was coded by, as a group holds it for the
+    /// chunks of its block to be read by. Those of one block share it.
+    /// None if no chunk of the block was coded by it, whatever was sized,
+    /// so a group whose chunks all ended in other encodings holds no table
+    /// it would never read.
+    pub(super) fn coded_at(&self, first: usize) -> Option<Arc<fsst::Symbols>> {
+        let block = self.block(first)?;
+        if !block.coded.load(Ordering::Relaxed) {
             return None;
         }
-        self.table.get()?.as_ref().and_then(fsst::Symbols::of).map(Arc::new)
+        block.symbols.get_or_init(|| block.table.get()?.as_ref().and_then(fsst::Symbols::of).map(Arc::new)).clone()
+    }
+
+    /// \[DESIGN\] (RULES.md D3855) The block of texts `from` is in. The
+    /// blocks are cut once, each beginning past `BLOCK_BYTES` of the
+    /// texts of the one before, so a column of short texts is one block.
+    fn block(&self, from: usize) -> Option<&Block> {
+        let blocks = self.blocks.get_or_init(|| {
+            let mut blocks = vec![Block::at(0)];
+            let mut begun = 0_usize;
+            for n in 1..self.len() {
+                let end = end_of(&self.records, n.saturating_sub(1), begun);
+                if end.saturating_sub(begun) > BLOCK_BYTES {
+                    blocks.push(Block::at(n));
+                    begun = end;
+                }
+            }
+            blocks
+        });
+        blocks.get(blocks.partition_point(|b| b.first <= from).checked_sub(1)?)
+    }
+
+    /// The texts of `block`, as far as the next block's first.
+    fn block_cells(&self, block: &Block) -> Vec<&[u8]> {
+        let next = self.blocks.get().and_then(|all| all.iter().find(|b| b.first > block.first)).map_or(self.len(), |b| b.first);
+        self.cells(block.first, next.saturating_sub(block.first)).iter().flatten().collect()
     }
 
     /// Of texts of a VARCHAR type `t`, compressed if `compress`, the table
-    /// of symbols chosen of them all once (`fsst.rs`), each chunk then
-    /// sized and written by it.
-    fn table(&self, t: &DataType, compress: bool) -> Option<&fsst::Table> {
+    /// of symbols chosen once of the block `from` is in (`fsst.rs`), each
+    /// chunk beginning in the block then sized and written by it.
+    fn table(&self, t: &DataType, (from, compress): (usize, bool)) -> Option<&fsst::Table> {
         let (DataType::Varying { .. }, true) = (t, compress) else { return None };
-        self.table.get_or_init(|| Some(fsst::Table::chosen(&Cells::whole(&self.records).iter().flatten().collect::<Vec<_>>()))).as_ref()
+        let block = self.block(from)?;
+        block.table.get_or_init(|| Some(fsst::Table::chosen(&self.block_cells(block)))).as_ref()
     }
 
     /// \[DESIGN\] (RULES.md D1342) Of texts as `table` says, the table of
     /// `fsst::MOST_OWN` symbols a chunk of them would have held in itself,
-    /// chosen of them all once, which each chunk is priced by.
-    fn priced(&self, t: &DataType, compress: bool) -> Option<&fsst::Table> {
+    /// chosen once of the block `from` is in, which each chunk beginning
+    /// there is priced by.
+    fn priced(&self, t: &DataType, (from, compress): (usize, bool)) -> Option<&fsst::Table> {
         let (DataType::Varying { .. }, true) = (t, compress) else { return None };
-        self.priced.get_or_init(|| Some(fsst::Table::priced(&Cells::whole(&self.records).iter().flatten().collect::<Vec<_>>()))).as_ref()
+        let block = self.block(from)?;
+        block.priced.get_or_init(|| Some(fsst::Table::priced(&self.block_cells(block)))).as_ref()
     }
 }
 
 #[cfg(test)]
 impl Fields<'_> {
+    /// The table of symbols the chunks of the first block were coded by,
+    /// as `coded_at` gives it.
+    pub(super) fn coded_by(&self) -> Option<Arc<fsst::Symbols>> {
+        self.coded_at(0)
+    }
+
     /// As `chunk`, of a chunk a test reads standing alone, in no group,
     /// with the table of symbols its texts are coded by, if any (RULES.md
     /// D1342).
@@ -306,7 +374,7 @@ impl Fields<'_> {
     /// symbols.
     pub(super) fn symbols_cut(&self, t: &DataType, (from, count): (usize, usize), (compress, most): (bool, usize)) -> Result<Alone> {
         let made = self.chunk(t, from, (count, compress))?;
-        let Some(table) = self.table(t, compress).map(|table| table.cut(most)) else { return Ok(Alone { bytes: made, table: None }) };
+        let Some(table) = self.table(t, (from, compress)).map(|table| table.cut(most)) else { return Ok(Alone { bytes: made, table: None }) };
         let symbols = fsst::Symbols::of(&table).map(Arc::new);
         if made.first() != Some(&FSST) {
             return Ok(Alone { bytes: made, table: symbols });

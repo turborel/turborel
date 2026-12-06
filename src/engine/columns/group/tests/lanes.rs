@@ -82,7 +82,7 @@ fn a_header_with_no_lane_is_read_as_a_group_without_lanes() {
     let without = header::encode(&group, &TYPES).unwrap();
     assert!(without.len() < with.len(), "a header with no lane ends before them");
     // The tables of symbols the group holds end both, after the lanes of the one (RULES.md D1342).
-    let held: Vec<usize> = (0..TYPES.len()).filter_map(|c| group.table(c).map(|_| group.table_bytes(c) + 8)).collect();
+    let held: Vec<usize> = (0..TYPES.len()).filter_map(|c| group.table(c).map(|_| group.table_bytes(c) + 16)).collect();
     let lanes_at = without.len() - held.iter().sum::<usize>() - if held.is_empty() { 0 } else { 4 };
     let apart: Vec<usize> = (0..lanes_at).filter(|&n| with[n] != without[n]).collect();
     assert_eq!(apart.len(), 1, "alike to there but for the layout's byte, which says lanes follow");

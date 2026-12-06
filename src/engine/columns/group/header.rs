@@ -128,10 +128,33 @@ fn laned(group: &Group) -> bool {
     (0..group.lanes.len()).any(|c| group.lane(c).is_some())
 }
 
-/// The columns of `group` it holds a table of symbols of, each with its
-/// table, in order.
-fn tables_of(group: &Group) -> Vec<(usize, &Arc<Symbols>)> {
-    (0..group.columns.len()).filter_map(|c| group.table(c).map(|table| (c, table))).collect()
+/// \[DESIGN\] (RULES.md D3855) The tables of symbols `group` holds, each
+/// with its column's place, the first of the column's chunks it is
+/// shared by and how many, in order. A table is shared by chunks one
+/// after another, those of a block of the column's texts.
+fn tables_of(group: &Group) -> Vec<(usize, (usize, usize), &Arc<Symbols>)> {
+    let mut out = Vec::new();
+    for (c, zones) in group.columns.iter().enumerate() {
+        let Some(zones) = zones else { continue };
+        let mut at = 0;
+        while let Some(zone) = zones.get(at) {
+            let shared = zones.iter().skip(at).take_while(|z| same_table(z.table.as_ref(), zone.table.as_ref())).count().max(1);
+            if let Some(table) = &zone.table {
+                out.push((c, (at, shared), table));
+            }
+            at = at.saturating_add(shared);
+        }
+    }
+    out
+}
+
+/// Whether two chunks are read by one table, or neither by any.
+fn same_table(a: Option<&Arc<Symbols>>, b: Option<&Arc<Symbols>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// The layout byte of `group`'s header, an or of its bits.
@@ -162,19 +185,22 @@ fn put_lanes(out: &mut Vec<u8>, group: &Group) -> Result<()> {
     Ok(())
 }
 
-/// \[DESIGN\] (RULES.md D1342) Appends the tables of symbols of `group`,
-/// if it holds any. That is how many, then for each its column's place,
-/// the bytes it takes, and the table as `fsst.rs` writes it. The bytes
-/// come before the table, so a reader that does not want the column
-/// passes over it and reads none of it.
+/// \[DESIGN\] (RULES.md D1342, D3855) Appends the tables of symbols of
+/// `group`, if it holds any. That is how many, then for each its column's
+/// place, the first chunk of the column it reads and how many, the bytes
+/// it takes, and the table as `fsst.rs` writes it. The bytes come before
+/// the table, so a reader that does not want the column passes over it
+/// and reads none of it.
 fn put_tables(out: &mut Vec<u8>, group: &Group) -> Result<()> {
     let tables = tables_of(group);
     if tables.is_empty() {
         return Ok(());
     }
     put_u32(out, count32(tables.len())?);
-    for (column, table) in tables {
+    for (column, (first, shared), table) in tables {
         put_u32(out, count32(column)?);
+        put_u32(out, count32(first)?);
+        put_u32(out, count32(shared)?);
         let mut written = Vec::with_capacity(table.written());
         table.write(&mut written);
         put_u32(out, count32(written.len())?);
@@ -285,18 +311,19 @@ impl<'a> Reader<'a> {
         Ok((byte & HYBRID != 0, byte & LANED != 0, byte & TABLED != 0))
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The tables of symbols a header ends
-    /// with if its layout says they `follow`. Each is hung on every chunk
-    /// of its column among `columns`, one table shared by them. The table
-    /// of a column the header was read without (RULES.md D1173) is passed
-    /// over by the bytes it takes, none of it read. So a reader of other
-    /// columns reads eight bytes a table and holds nothing of it.
+    /// \[DESIGN\] (RULES.md D1342, D3855) The tables of symbols a header
+    /// ends with if its layout says they `follow`. Each is hung on the
+    /// chunks of its column among `columns` it says it reads, shared by
+    /// them. The table of a column the header was read without (RULES.md
+    /// D1173) is passed over by the bytes it takes, none of it read. So a
+    /// reader of other columns reads sixteen bytes a table and holds
+    /// nothing of it.
     fn tables(&mut self, columns: &mut [Option<Vec<Zone>>], follow: bool) -> Result<()> {
         if !follow {
             return Ok(());
         }
         for _ in 0..self.count()? {
-            let (column, len) = (self.count()?, self.count()?);
+            let (column, first, shared, len) = (self.count()?, self.count()?, self.count()?, self.count()?);
             let written = self.take(len)?;
             let Some(zones) = columns.get_mut(column).ok_or_else(|| corrupt("a table of symbols is of no column"))? else { continue };
             let (symbols, taken) = Symbols::read(written).ok_or_else(|| corrupt("a table of symbols is malformed"))?;
@@ -304,7 +331,8 @@ impl<'a> Reader<'a> {
                 return Err(corrupt("a table of symbols is not the bytes it says"));
             }
             let table = Arc::new(symbols);
-            for zone in zones {
+            let read = zones.get_mut(first..first.saturating_add(shared)).filter(|z| !z.is_empty());
+            for zone in read.ok_or_else(|| corrupt("a table of symbols is of chunks its column does not have"))? {
                 zone.table = Some(Arc::clone(&table));
             }
         }
