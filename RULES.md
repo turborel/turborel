@@ -1570,6 +1570,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -42051,7 +42052,7 @@ cluster refuses a connection naming a range with 08004, as one naming a
 database it does not serve. A follower of the range (D3606) sends the
 connection on too, since a client naming its range asks for the range's
 writer. The client library follows 08T03 by the
-connection setting `range`, at most two sends in a row (D3924), and by
+connection setting `range`, at most three sends in a row (D4050), and by
 `ranges::through`, which keeps the writer it found for each range.
 
 #### D3611. The range a connection names travels as a Hello attribute under the capability `range`
@@ -46651,18 +46652,11 @@ SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A forward
 learned is followed until a range forwarded nowhere or one met before.
 A move's steps that conflict are run again with the same waits.
 
-A connection sent on to a range's writer, SQLSTATE 08T03, is sent on at
-most twice (`SENDS` in `client/src/failover.rs`, shared by
-`ranges/through.rs`). The first send reaches the writer the claim named
-as the node answered. A second is needed only if a new writer claimed
-the range while the client connected, and no node claims twice within
-one connect, as a claim follows the opening of the range from a page
-node's checkpoint, many round trips long. A third would only chase a
-writer that does not stay for one connect. `turborel range` begins no
-transaction over ranges, so its deadline only sets its wait, which is
-its connect timeout, or 30 seconds (`CONNECT_WITHIN`) with none, as long
-as a person waits for an answer, rather than a fixed 30 seconds or a
-flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
+The sends of a connection to a range's writer are counted by D4050.
+`turborel range` begins no transaction over ranges, so its deadline
+only sets its wait, which is its connect timeout, or 30 seconds
+(`CONNECT_WITHIN`) with none, as long as a person waits for an answer,
+rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
 what is left and none past it, and the hops back and held steps within
 the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
 has a client of no wait refused at once by a pending intent and by a
@@ -47338,6 +47332,38 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+
+#### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
+
+A node of a cluster that does not write a range sends a connection
+naming it on to the writer, SQLSTATE 08T03 (D3610). The count of sends
+a client follows in a row was three, a guess, then two, from the claim
+that no node claims twice within one connect, while the library's guide
+said three. Every client of the protocol follows the same count, so it
+is a rule of the protocol and stated in its page.
+
+Each refusal names the writer of the claim in force as the refusing node
+asked the log nodes (D3105). So the first send reaches the writer if no
+claim is made while the client goes to it, and each send past the first
+is needed only for a claim made while the client went to the node the
+last refusal named, which then no longer writes the range and refuses
+in turn. A change of writer can make two such claims. Two standbys may
+both take a range, the later claim winning (D3743), and a node started
+in a writer's place claims as it opens the range (D3107). The next
+change waits until the new writer has been unheard for twice the view
+timeout (D3743), far longer than the few round trips of a connect's
+sends. So three sends reach the writer through a change of two claims,
+and a fourth would chase a writer that does not stay for one connect.
+Past the sends the last refusal is given, and the settings' next host
+or the next node a `ranges::through` client is told is tried. Splits and
+merges move keys between ranges and change no range's writer (D3614,
+D3615), so they need no send.
+
+The count is `SENDS` in `client/src/failover/sent.rs`, and `followed`
+there is the one loop both the connection setting `range` and
+`ranges::through` follow it by. The unit test reaches a range whose
+writer changed twice during one connect in three sends and gives the
+fourth refusal as it is (`failover/sent.rs`).
 
 ## 2. Project layout
 

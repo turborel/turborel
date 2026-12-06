@@ -18,7 +18,7 @@ use turborel_protocol::Failure;
 use super::Connect;
 use crate::agent::Connected;
 use crate::connection::{self, Mechanism};
-use crate::failover::sent_on;
+use crate::failover::followed;
 use crate::target::{Target, connect_offering, connect_preferring};
 use crate::timeouts::Timeouts;
 use crate::told::Offer;
@@ -91,18 +91,11 @@ fn connect_at(
 /// first and sent on as a node says, with the address of the node that
 /// served it.
 fn reached(address: &str, range: u64, (user, reach, proof): (&str, &Reach, &Proof)) -> connection::Result<(Connected, String)> {
-    let (mut at, mut sends) = (address.to_owned(), 0_u32);
-    loop {
+    let at = |address: &str| {
         let mut mechanism = proof();
-        match connect_at(at.as_str(), (user, mechanism.as_mut()), (reach, Offer::default().range(range))) {
-            Ok(connected) => return Ok((connected, at)),
-            Err(failure) => {
-                let next = sent_on(&failure).filter(|_| sends < crate::failover::SENDS);
-                at = next.ok_or(failure)?;
-                sends = sends.saturating_add(1);
-            }
-        }
-    }
+        connect_at(address, (user, mechanism.as_mut()), (reach, Offer::default().range(range))).map(|c| (c, address.to_owned()))
+    };
+    at(address).or_else(|failure| followed(failure, |next| Some(at(next))))
 }
 
 /// \[EXTENSION\] A `Connect` that reaches each range's writer through the
