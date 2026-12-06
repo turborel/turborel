@@ -75,8 +75,8 @@ impl Keys {
         }
         self.lanes.iter().zip(&other.lanes).all(|(lane, them)| {
             let (Data::Texts(texts), Data::Texts(their_texts)) = (&lane.data, &them.data) else { return true };
-            let words = |row: &'_ [u64]| row.get(lane.at..).unwrap_or_default();
-            long_equal(texts, (words(mine), words(theirs)), their_texts)
+            let (a, b) = (mine.get(lane.at..).unwrap_or_default(), theirs.get(lane.at..).unwrap_or_default());
+            long_equal(texts, (a, b), their_texts)
         })
     }
 
