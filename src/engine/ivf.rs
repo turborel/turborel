@@ -140,7 +140,16 @@ struct Retired {
 impl Shape {
     /// A shape of no lists yet.
     fn new(centroids: Vec<f32>, codec: Option<Arc<dyn Codec>>, layout: Layout) -> Shape {
-        Shape { centroids, codec, layout, heads: Vec::new(), radii: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new(), probes: Vec::new() }
+        Shape {
+            centroids,
+            codec,
+            layout,
+            heads: Vec::new(),
+            radii: Vec::new(),
+            retired: Mutex::new(None),
+            fingerprint: OnceLock::new(),
+            probes: Vec::new(),
+        }
     }
 }
 
