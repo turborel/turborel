@@ -237,12 +237,14 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
 /// over ranges, some decided only after other transactions ran beside
 /// them prepared, some rolled back by their coordinator, the database
 /// crashed every few commits and its branches kept again, hold no G0, G1
-/// or G2 and no wrong bank total.
+/// or G2 and no wrong bank total. A branch kept again counts as having
+/// read its tables whole, so until it is decided it refuses every writer
+/// of them, and each history runs enough transactions for many to commit.
 #[test]
 fn branches_prepared_stay_serializable_through_crashes() {
     for workload in [Workload::ListAppend { keys: 4 }, Workload::Register { keys: 4 }, Workload::Bank { accounts: 4, each: 100 }] {
         for seed in 0..2 {
-            branched_run(&workload, (4, 200), seed);
+            branched_run(&workload, (4, 300), seed);
         }
     }
 }
