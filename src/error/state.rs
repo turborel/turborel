@@ -83,9 +83,6 @@ impl SqlState {
     /// \[EXTENSION\] Connection exception: the range of a cluster the connection names is written by another node, whose
     /// address the detail gives, or no range holds a key after as many hops as a client takes (RULES.md D3610, D3613).
     pub const RANGE_ELSEWHERE: SqlState = SqlState(*b"08T03");
-    /// \[EXTENSION\] Connection exception: a range of a cluster that keeps bounds refuses a client that does not read them,
-    /// as it would write keys the range no longer holds; not to be retried (RULES.md D3619).
-    pub const RANGE_UNREAD: SqlState = SqlState(*b"08T04");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
     /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role specification.
