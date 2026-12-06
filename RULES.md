@@ -1586,6 +1586,16 @@ as the core of its verification approach (§8).
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
+| D4160 | SCRIPT DATABASE gives a database's script as rows, a statement any client runs |
+| D4161 | A script is read in one snapshot while the database serves |
+| D4162 | Only the database's owner, or a holder of BACKUP, scripts the database |
+| D4163 | A script is in an order that runs, by Kahn's topological sort |
+| D4164 | SCHEMA scripts the schemas named, and nothing of the database's own |
+| D4165 | A script runs as the database's owner, and as each object's owner where it is another's |
+| D4166 | Foreign keys are added after the tables and their rows |
+| D4167 | WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows |
+| D4168 | A user is made again without a password, to be given one by an administrator |
+| D4169 | The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48097,6 +48107,165 @@ members whose links each take a round trip of 600 ms, past the lease,
 and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
+
+#### D4160. SCRIPT DATABASE gives a database's script as rows, a statement any client runs
+
+\[EXTENSION\] A database is written as SQL that makes it again by the
+statement `SCRIPT DATABASE [ SCHEMA <schema name> [ { , <schema name> }... ] ]
+[ WITH DATA [ FILES ] ]`. No part of ISO/IEC 9075 has a statement that
+writes a schema's definitions back as SQL. Part 11 describes them as
+rows of the Information Schema, which a program may read but not run.
+So the statement is Turborel's own, and it is written as the standard
+writes statements, with key words it already reserves.
+
+It is a direct statement whose rows are the script, as EXPLAIN's are a
+plan (`db/direct/script.rs`). Each row is PHASE, 1 before the rows of the
+tables, 2 the rows and 3 after them, OBJECT_KIND, OBJECT_SCHEMA and
+OBJECT_NAME of what the statement makes, and STATEMENT, the SQL, one
+statement whole. A client of any kind runs it and reads the rows as
+those of a query, and so needs no other protocol. A cursor may be
+declared over it. Run as a statement that gives no rows it is refused,
+SQLSTATE 42000, as it would give nothing. Its command code in the
+diagnostics area is -47.
+
+The statements are those a user would write, each alone, read back by
+the parser that reads the user's. Where the catalog keeps the text of a
+definition, as of a view, a routine, a trigger, a module, a CHECK or a
+generation expression, the text kept is written, so the copy is what
+was written. Elsewhere the catalog's own renderers write it, a data
+type as `<data type>` writes it, a value as a literal, a name as an
+identifier quoted only where it must be.
+
+#### D4161. A script is read in one snapshot while the database serves
+
+The definitions and every table's rows are read in one statement, so
+in one snapshot of the transaction that runs it, as BACKUP DATABASE
+copies one state while the database serves (D160). Readers never block
+writers and writers never block readers (D29), so a script is taken
+while the database is in use and holds each transaction committed
+before its snapshot and no other. The rows of each table are read by a
+scan opened in that transaction, stream by stream as the client fetches
+them, so a script of a large database is never held whole in memory.
+
+The client's `\dump` (D4169) reads the script and then each table's
+rows by queries of its own, so it runs them in one transaction set
+REPEATABLE READ and READ ONLY, whose reads all see its first snapshot
+(ISO/IEC 9075-2:2023 §4.43.4).
+
+A sequence's next value is read as the statement opens, with the
+catalog. A value taken after that by a transaction the snapshot does
+not see is not in the script, so the copy may skip it. A sequence
+generator's values are not controlled by transactions, so a rolled back
+transaction leaves such gaps as well (ISO/IEC 9075-2:2023 §4.29). A value
+handed out before the snapshot is never handed out again by the copy.
+
+#### D4162. Only the database's owner, or a holder of BACKUP, scripts the database
+
+A script holds every object and, WITH DATA, every row, whoever's they
+are. So it is taken by those who may take a backup, the database's
+owner and the holders of the role BACKUP (D2481), and by no one else,
+SQLSTATE 42000, SQLCODE -104. The tables' rows are read without the
+privilege checks of a query, as a backup reads files. A holder of
+OPERATOR alone is refused, as for BACKUP DATABASE.
+
+#### D4163. A script is in an order that runs, by Kahn's topological sort
+
+Each statement names what it makes and what it needs made before it,
+each in its space of names, a relation, a type, a routine, a schema and
+so on. Within each phase the statements are put in order by Kahn's
+algorithm (A. B. Kahn, "Topological sorting of large networks",
+Communications of the ACM 5(11), 1962). A statement goes once all it
+needs has gone, and among those ready the one added first goes first, so
+the order is the same for the same database. A need nothing in the
+script makes, as a built-in type, is met already. Should statements
+still need each other in a cycle, the one added first of those left goes
+next, and its statement fails as it would in the database it came from.
+Foreign keys, which are where tables need each other in a cycle, never
+form one (D4166).
+
+#### D4164. SCHEMA scripts the schemas named, and nothing of the database's own
+
+SCHEMA names the schemas whose objects are written, each once and each
+there, or SQLSTATE 3F000 is raised. The script then writes no user,
+role, setting or extension, as they are the database's and not a
+schema's, and a script of a schema is run in a database that has them.
+The grants of the schemas' objects are written. Without SCHEMA every
+schema but the system's is written, and every object of the database.
+
+#### D4165. A script runs as the database's owner, and as each object's owner where it is another's
+
+A script is run by the owner of the database it makes, who may act as
+any user (ISO/IEC 9075-2:2023 §19.2 GR4 leaves who may set the session's
+user implementation-defined, and Turborel lets the owner). An object
+owned by another user is made after `SET SESSION AUTHORIZATION` of that
+user, so it is that user's as it was, and a grant is made as its
+grantor, so it is the grantor's to revoke. A role's object is made after
+`SET ROLE`. Then the owner's own is set back by the owner's name, the
+name of whoever runs the script. A COMMIT precedes each change, as a
+session's user and role are set only outside a transaction (§19.2 GR1,
+§19.3 GR1), and the script ends with one. The owner itself is never
+made by the script nor granted to, as the database run into already
+has its owner, and the privileges an owner holds by owning are never
+written.
+
+#### D4166. Foreign keys are added after the tables and their rows
+
+Every foreign key is written as ALTER TABLE ADD CONSTRAINT after every
+table and after the rows. So tables that reference each other, or
+themselves, are made in any order, and their rows are inserted with no
+key to check them, as they were already checked in the database they
+came from. A cycle of foreign keys therefore never stalls the order of
+D4163. Indexes, triggers, assertions, grants and comments follow the
+rows as well, so the rows are loaded once, with no trigger firing and
+no index updated row by row.
+
+#### D4167. WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows
+
+WITH DATA writes an INSERT of each row of each base table, in phase 2,
+naming its columns that take a value. A column generated, or of a
+period of system time, is left out and computed again as the row is
+inserted. A column of an identity that is GENERATED ALWAYS is written
+with OVERRIDING SYSTEM VALUE, so the row keeps its value. A value is
+written as a literal of its type, and of a type a literal does not show,
+as a user-defined type, as CAST of one. A large object is written whole.
+A typed table's rows are read as its own alone, ONLY, as its subtables
+write theirs.
+
+WITH DATA FILES writes, for each table, a row of kind ROWS whose
+statement is the query of the columns its rows take a value in, for a
+client to export to a file and import back. A column that is an identity
+GENERATED ALWAYS is set GENERATED BY DEFAULT before the rows and back to
+ALWAYS after, so the rows keep their values.
+
+#### D4168. A user is made again without a password, to be given one by an administrator
+
+Passwords are never written, nor anything a password is checked
+against. Turborel keeps a password's verifier and never the password,
+and a verifier written in a script, a file that is copied, mailed and
+kept, could be guessed at offline, which security practice forbids, as
+in NIST SP 800-63B §5.1.1.2, verifiers shall be stored in a form that
+resists offline attack. So each user but the owner is made by
+`CREATE USER` with its other properties and no password. It signs in by
+a certificate as before, and one that signed in by password is given
+one by the database's owner or a holder of USER_ADMIN with
+`ALTER USER ... PASSWORD`, the same as a user new to the database.
+
+#### D4169. The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it
+
+\[EXTENSION\] `\dump FILE [ inserts | csv | text ] [ schema NAME... ]`
+runs SCRIPT DATABASE and writes each statement to FILE, ended by a
+semicolon, or, where it holds one as a routine's body does, between
+`\delimiter` lines with a delimiter it does not hold (`cli/src/dump.rs`).
+So the client runs the file back with `-f` or `\i`. `inserts` writes
+WITH DATA. `csv` and `text` write WITH DATA FILES, each table's rows to
+a file beside the script, named after it, a number and the table, as
+`\export` writes them with a header, and `\import` of each in the
+script. `schema` names the schemas written.
+
+It runs in a transaction of its own, REPEATABLE READ and READ ONLY
+(D4161), so the script and every file are of one snapshot, and it is
+refused in a transaction already open, which would not be. There is no
+program option, as `turborel -c '\dump FILE'` runs it from a shell.
 
 ## 2. Project layout
 
