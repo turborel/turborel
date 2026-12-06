@@ -82,6 +82,16 @@ dates and times. The plan then ends with a line `-- summarized by
 storage:` naming the table. A query with EXECUTOR.BATCHES OFF reads
 every row and has neither line.
 
+*(extension)* In a database whose tables span the ranges of a cluster,
+a plan whose reads may reach rows of other ranges ends with a line
+`-- reaches other ranges:` naming each such table and how the read
+reaches them. A scan sends its pieces to each range its keys reach,
+which judge their rows by its filter and send only those it keeps. An
+index join sends the keys of a batch of its outer rows to the ranges
+holding them, one message a range. A read of keys the node's own range
+holds, as a point read of one of them, sends nothing and is not named
+([Clusters](../../operator/14-cluster.md)).
+
 EXPLAIN is direct SQL, as a query is. The `turborel` command shows its
 rows as it shows a query's. A program reaches the same text by the
 embedded library's `Session::explain`

@@ -40,6 +40,8 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
 | CLUSTER.LISTEN | log, page and compute nodes and followers | the host and port it takes links at, at every address a name gives, a compute node's range links; empty, a log node's own in CLUSTER.LOG_NODES, no range links, and a follower takes no part of its writer's queries |
+| CLUSTER.BATCH_BYTES | compute nodes, a session's own | the most octets a transaction sends another range in one message, 1 MiB by default |
+| CLUSTER.BATCH_CHANGES | compute nodes, a session's own | the most changes or keys in one such message, 16384 by default |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
@@ -438,6 +440,21 @@ nodes. A transaction so run is serializable. One refused for a conflict
 is rolled back and is run again, as SQLSTATE 40001 says. One whose
 commit was asked and never answered may have committed, and is told so.
 The Client Reference has the calls.
+
+A compute node taking range links (CLUSTER.LISTEN) also runs a
+statement over the rows of tables that span the ranges, its session's
+transaction opening a branch on each other range it reaches. A read of
+keys its own range holds is read there as on any database, with no
+message. A read that reaches other ranges sends each range its piece,
+its filter with it, and an index join sends the keys of a batch of its
+outer rows to each range in one message. Writes to another range go in
+batches of up to CLUSTER.BATCH_BYTES octets and CLUSTER.BATCH_CHANGES
+changes. The default suits hosts of one data center; a link of a longer
+round trip or more bandwidth wants a batch of about nine times its
+bandwidth times its round trip. Savepoints and ROLLBACK TO reach every
+range the transaction wrote on. EXPLAIN names the reads that reach other
+ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
+its range takes its range links too, at its CLUSTER.LISTEN.
 
 ## Sending clients to their range
 

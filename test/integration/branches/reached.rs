@@ -94,3 +94,20 @@ fn a_read_of_a_range_down_fails_and_the_transaction_goes_on() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM L, T WHERE T.K = L.B"), Err(Code::Connection));
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 60").unwrap(), strings(&["2"]));
 }
+
+/// Verifies: [EXTENSION] RULES.md D3774. EXPLAIN names each read that may
+/// reach other ranges and how it reaches them: the join of L and T names
+/// T, whose keys lie on ranges 2 and 3. A database with no ranges names
+/// none.
+#[test]
+fn explain_names_the_reads_that_reach_other_ranges() {
+    let (dbs, _ranges) = filled();
+    let s = dbs[0].session("APP");
+    let shown = rows(&s, "EXPLAIN SELECT COUNT(*) FROM L, T WHERE T.K = L.B").unwrap().join("\n");
+    let line = shown.lines().find(|l| l.starts_with("-- reaches other ranges:")).unwrap_or_default();
+    assert!(line.contains("APP.T ("), "{shown}");
+    let plain = Database::new();
+    plain.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    let shown = rows(&plain.session("APP"), "EXPLAIN SELECT V FROM T").unwrap().join("\n");
+    assert!(!shown.contains("reaches other ranges"), "{shown}");
+}

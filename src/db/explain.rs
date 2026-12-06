@@ -10,6 +10,7 @@ mod analyzed;
 mod changed;
 mod injected;
 mod overseen;
+mod ranged;
 #[cfg(feature = "test-hooks")]
 mod scans;
 mod unrun;
@@ -113,7 +114,7 @@ impl Session {
     fn planned(&self, st: &Arc<State>, sql: &str, params: &Params) -> Result<(String, Option<u64>)> {
         let spec = Self::parse_cursor(st, sql, params)?;
         let compiled = self.compile(st, &spec, params)?;
-        let text = with_count(st, &compiled.physical, shown(&compiled));
+        let text = ranged::with_ranges(st, &compiled.physical, with_count(st, &compiled.physical, shown(&compiled)));
         Ok((with_plugin_calls(st, text), Some(crate::physical::plan_id(&compiled.physical))))
     }
 }
