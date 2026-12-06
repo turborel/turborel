@@ -251,7 +251,7 @@ fn live() -> [Definition; 4] {
         live_node(
             DROP_RANGES,
             empty(),
-            "The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.",
+            "The ranges a page node drops, by commas, each a number from 1. It stops keeping each, removes its pages and their directories from its store and its log from every log node, and then gives the setting its default. A start whose value names only ranges dropped before gives it its default too, and the value --set or the configuration file gave stays there, done. One CLUSTER.RANGES names too is refused.",
         ),
         seed_target(
             SEED_BACKUP,

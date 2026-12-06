@@ -1589,12 +1589,17 @@ as the core of its verification approach (§8).
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
+| D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
+| D4001 | The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests |
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
+| D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
+| D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
+| D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -41896,7 +41901,8 @@ one keeping the range answers. The kind is COPY, and its answer COPIED
 gives the copy's checkpoint, branch point, records and timeline, as
 `CopyReport` does. They are new kinds of the service link, which grows
 within version 1, as a node that does not know them refuses them as
-unknown kinds. The hub checks the binding of both ranges. Any other
+unknown kinds. The hub checks the binding of both ranges, and CLOSED
+the range copied alone (D4080). Any other
 directory is refused as before, SQLSTATE 0A000.
 
 The page node makes the copy as `cluster/pages/copied.rs` says, one at
@@ -42436,7 +42442,7 @@ PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
 are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
 makes one range a copy of another, is a compute node's, taken only if
-the asker binds both ranges (D3730). RESTORE, which restores a range in
+the asker binds both ranges (D3730), or CLOSED the range copied (D4080). RESTORE, which restores a range in
 place, is a compute node's, and ORDERED, the page node's claim by that
 restore's order, a page node's (D3750). A range link of a spanning
 database is a compute node's, taken by another range's compute node
@@ -43087,6 +43093,38 @@ The tests `a_drop_done_is_emptied_and_no_start_drops_again`,
 each also in a cluster CLOSED, `a_record_of_drops_reads_back_as_written`,
 `drop_settings_emptied_are_a_line_of_json` (with the seed's event) and
 `a_reload_takes_a_seed_only_as_its_line_changes` hold it.
+
+#### D4090. A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced
+
+A `dir:` store keeps an object as a file, its name's parts its
+directories (D166). Removing the object leaves them. A range dropped
+(D3603) so left every directory of its space in the store, empty, a
+dozen or more of each range. They held nothing and cost little, but an
+operator looking for what a drop left found them, and a store of many
+ranges dropped and made again gathered them.
+
+So `BackupTarget::remove_emptied` removes what a target keeps for the
+objects under a name's parts once none is left. A directory target
+walks the directory of the parts, removes each directory that holds no
+file, the deepest first and the parts' own last, and syncs the
+directory each was in, as an object's making is synced (D166) and as
+the drop's record is written (D3981). A directory still holding a file,
+as an upload a crash left behind, is kept with it. A target of objects
+keeps nothing of a name with no object, so the default does nothing. A
+range's stores apart pass it to the range's own store (D3762). The page
+node calls it for the range's space and its seeding space, each after
+the space's objects are removed and before the log nodes are asked to
+drop the group. Like the drop's other steps it is harmless twice, so a
+drop cut short and done again (D3981) removes them too.
+
+Removing a directory as an object is removed was weighed and not taken.
+An upload begun in the same directory makes it before it makes its own
+file, so a removal between the two would fail the upload. A range's
+space has no upload once the range is let go, so the drop alone removes
+its directories. The tests
+`a_directory_target_removes_the_directories_left_empty`,
+`a_drop_done_is_emptied_and_no_start_drops_again` and, through the
+program, `a_range_dropped_is_made_new_when_named_again` hold it.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
@@ -48077,6 +48115,60 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
+#### D4000. SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured
+
+A request reads SERVER.WORKERS as its worker takes its permit and as it
+takes it again, and each read takes the published snapshot under its lock
+with its count of references. Profiles of point reads at many clients
+showed that line moving between cores, beside the count of snapshots
+published that every statement reads. So the limit was made to keep the
+setting's value with the count of publications it was read at, read
+again only once that count moved, its value and count two atomic words
+read between two reads of the count as a sequence lock's reader does
+(Boehm, "Can Seqlocks Get Along with Programming Language Memory
+Models?", MSPC 2012), and the snapshot's lock was put alone on its lines
+(D782).
+
+It was measured beside D4001 against the code before it, with the
+counters of a processor's cache. The lines taken from another core's
+cache for each query did not fall, and neither the point reads nor the
+order-entry mix moved beyond the spread of runs of one build. The
+moves profiled were a small share of each query, below what a run
+shows. So the snapshot is still read as each permit is taken, and
+neither the kept value nor the lock alone on its lines is carried.
+
+#### D4001. The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests
+
+Each request takes a worker's permit and gives it back (D42, D815), and
+the limit kept its count under a mutex and woke a waiter on every give
+back. A count held in one atomic word, taken by compare-and-swap and
+given back by subtraction, with waiters counted apart and a wake sent
+only while one waits, is the fast path of a futex-based lock (Drepper,
+"Futexes Are Tricky", 2011) and of the synchronizer of Lea, "The
+java.util.concurrent Synchronizer Framework", Science of Computer
+Programming 58(3), 2005. It was built so, with no wake lost between a
+waiter's count and its registration, and a waiter dropped as it is woken
+passing the wake on.
+
+A request that gave its permit up as it waited in the engine, for the
+log's sync (D3830) or a lock (D3832), was also made to take it again
+ahead of every fresh request, as a queue ordered by class before a bound
+on the transactions running at once serves the first class first through
+the database (Schroeder et al., "How to Determine a Good
+Multi-Programming Level for External Scheduling", ICDE 2006; Schroeder
+et al., "Achieving Class-Based QoS for Transactional Workloads", ICDE
+2006). A request held its transaction's locks as it queued, so the aim
+was to let those locks go sooner.
+
+Neither was kept. Against the code before them, the lines moved between
+caches for each query stayed as they were, and the point reads and the
+order-entry mix stayed within the spread of runs of one build. And with
+two workers, the least a small machine runs, the class resuming first
+kept fresh requests waiting while requests resuming came one after
+another, so a cluster's clients moving rows between ranges committed
+far fewer transfers in a fixed time. A class served first needs a bound
+on how long the other waits, and with no gain to pay for it the limit
+stays as it was.
 
 #### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
 
@@ -48461,6 +48553,79 @@ members whose links each take a round trip of 600 ms, past the lease,
 and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
+#### D4080. CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it
+
+A copy of a range makes a new range (D3730), and the hub took COPY only
+if the asking certificate bound both. A copy always names a range no
+node keeps yet, so under CLUSTER.CERTIFICATES CLOSED each copy, a branch
+or a restore to a moment, needed the writer restarted with a
+certificate naming the new number first, a failover with a standby and
+an outage without one. Binding writers ahead to numbers kept for later
+copies gives a certificate rights over ranges it does not serve.
+
+Two ways were weighed. A page node could take a COPY into a range no
+node keeps when the asking certificate binds the range copied alone,
+or a user holding OPERATOR or the database's owner could ask the copy
+of the page node over SQL. The first is taken, from the capability
+literature. Dennis and Van Horn tie a process's authority to the
+capabilities it holds for objects, not to names granted ahead, and
+Macaroons (Birgisson et al., NDSS 2014) derive a credential from another
+only by attenuation, so the derived one carries at most what its source
+did. A certificate binding range 1 already reads and writes every page
+and record of range 1, so a copy of it, all of whose content is range
+1's, is derived from authority the holder has and discloses nothing new.
+What it adds is a number, which the page node checks free under the lock
+every copy takes. Where Dennis and Van Horn hand the maker of a new
+object a capability for it, here the copy gives its asker none, as
+Saltzer and Schroeder's least privilege asks, and the authority over the
+new range stays with the authority that issues certificates. Every later
+request of the new range, its claim, its reads and its pins, is checked
+against the asker's binding as any range's is, so the new range is
+served only by a node whose certificate binds it, and fail-safe defaults
+hold. The second way would add a second path of authority to the
+page nodes, a catalog of users and a session there, which the cluster's
+nodes do not have, for a copy that the writer's statement already asks
+under the database's own privileges.
+
+So, CLOSED, the hub takes COPY of a certificate naming the role compute
+and bound, as both ends' certificates are, to the range copied, and the
+new range only if the node's own certificate binds it
+(`Admission::derives` in `cluster/roles.rs`). The page node takes it
+only as a new range, refusing range 0, the range copied itself, a range
+it keeps or its CLUSTER.RANGES names, one CLUSTER.DROP_RANGES names, one
+being dropped (D3981), and one a log node or its store holds already, all
+under the lock each copy holds until it names its range in
+CLUSTER.RANGES, where every range a page node keeps is recorded. The
+page node takes on the ranges its settings come to name under the same
+lock (`reconcile` in `cluster/pages/live.rs`), so a copy never makes a
+range the node is taking on. Two copies as one range on one page node
+are so made one at a time, and the second finds the first's. OPEN is unchanged, both ranges checked
+against the asker's binding. The unit test
+`closed_a_copy_is_taken_of_a_certificate_binding_the_range_copied`
+holds the check's MC/DC pairs, and
+`closed_a_writer_bound_to_its_range_alone_copies_it_as_a_range` makes a
+copy on a CLOSED cluster whose writer's certificate binds its own range
+alone, serves it by a compute node bound to the new range, and refuses
+each case above and two copies as one range asked at once.
+
+#### D4081. A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim
+
+Copies as one range on two page nodes are not ordered by either node's
+lock, and a copy that failed dropped the new range's group from every log
+node, so a copy that lost a race could drop the range another copy made.
+The log nodes order a group's claims, so they decide. A copy, settled,
+makes its group only if no log node holds it, and its claim must take
+the position just before its records, which only the group's first claim
+does (`claimed_first` in `cluster/pages/seeded.rs`). A page node's claim
+through a CLOSED log node is taken only of a group no writer has claimed
+(D3881). A copy that fails after taking that first claim drops the group
+and its space as before. One that fails before drops its own space alone
+and leaves the group to whoever made it. A group made and claimed by
+none, its maker failing in between, stays and refuses the number to
+later copies until the range is dropped, which refuses and never widens.
+The test `a_copy_that_loses_its_range_to_another_leaves_the_others` has
+another node make and claim the range once the copy is settled, and the
+copy is refused and leaves the other's group under its claim.
 
 ## 2. Project layout
 
@@ -48818,6 +48983,12 @@ The decisions draw on these papers, among others they name.
   on B-Trees", ACM TODS 6(4), 1981, for the B-link tree.
 - W. Litwin, "Linear Hashing: A New Tool for File and Table Addressing",
   VLDB 1980, for the hash table.
+- J. B. Dennis and E. C. Van Horn, "Programming Semantics for
+  Multiprogrammed Computations", CACM 9(3), 1966; J. H. Saltzer and M. D.
+  Schroeder, "The Protection of Information in Computer Systems", Proc.
+  IEEE 63(9), 1975; A. Birgisson, J. G. Politz, U. Erlingsson, A. Taly,
+  M. Vrable and M. Lentczner, "Macaroons", NDSS 2014. These are for the
+  authority a copy of a range is taken by (D4080).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*

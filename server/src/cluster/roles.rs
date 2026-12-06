@@ -46,7 +46,11 @@
 //! silent (RULES.md D3743), so it asks as a compute node too, and its own
 //! certificate must name both roles as it starts. A compute node asks a
 //! page node with COPY to make one range a copy of another (RULES.md
-//! D3730), and the asker's certificate must bind both ranges. It asks one
+//! D3730). OPEN, the asker's certificate must bind both ranges. CLOSED,
+//! it must name the compute role and bind the range copied, and the new
+//! range need only be one the page node's own certificate binds, as the
+//! copy is what makes that range and gives the asker no right over it
+//! (`Admission::derives`, RULES.md D4080). It asks one
 //! with RESTORE to restore its range in place, and the page node then
 //! claims the range by ORDERED, which the log node takes only by the order
 //! the compute node gave it (`roles/ordered.rs`, RULES.md D3750). That is
@@ -284,7 +288,24 @@ impl Admission {
         if of_any_range(request) {
             return self.role_refused(what, askers).or_else(|| self.bindings.own_refused(group));
         }
+        if let Some((source, made)) = self.derives(request) {
+            return self.refused((what, askers), source).or_else(|| self.bindings.own_refused(made));
+        }
         request.groups().into_iter().find_map(|each| self.refused((what, askers), each))
+    }
+
+    /// \[EXTENSION\] The range `request` is asked of and the new range it
+    /// makes from it, if it is a COPY asked of a CLOSED node (RULES.md
+    /// D4080). The right to a range carries the right to derive a new range
+    /// from it, so the asker's certificate is checked for the range copied
+    /// alone, its role and both ends' bindings, and the new range by the
+    /// node's own certificate. The page node makes the copy only as a
+    /// range no node keeps, makes or drops (`pages/copied.rs`), and the
+    /// asker gains no right to the new range, whose every later request is
+    /// checked as any range's. OPEN, both ranges are checked as before.
+    fn derives(&self, request: &Request) -> Option<(u64, u64)> {
+        let Request::Copy { group, to, .. } = request else { return None };
+        self.closed.then_some((*group, *to))
     }
 
     /// \[EXTENSION\] Whether `request`, which `request` refuses, is taken
