@@ -155,6 +155,7 @@ mod retained;
 mod review_fixes;
 mod rewrites;
 mod row_path;
+mod scalar_bounds;
 mod scan_cuts;
 mod scrolled_wire;
 mod semi_joins;
@@ -311,7 +312,7 @@ fn second() -> [&'static [Mutation]; 48] {
 
 /// The planner's newest areas, in the order they run, then the statistics
 /// views' later ones, as `last` holds no more.
-fn planner() -> [&'static [Mutation]; 19] {
+fn planner() -> [&'static [Mutation]; 20] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -332,6 +333,7 @@ fn planner() -> [&'static [Mutation]; 19] {
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
         &statistics_views::STATISTICS_VIEWS,
+        &scalar_bounds::SCALAR_BOUNDS,
     ]
 }
 

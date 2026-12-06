@@ -161,6 +161,13 @@ impl<'a> Writer<'a> {
     /// `tables` found, so another is none here.
     pub(super) fn plan(&mut self, plan: &Plan, depth: usize) -> Option<()> {
         let deeper = deeper(depth)?;
+        // A scan's run-time constant is a subquery's value, which no member
+        // runs (RULES.md D4113).
+        if let Plan::IndexScan { runs, .. } = plan
+            && !runs.is_empty()
+        {
+            return None;
+        }
         if let Plan::SeqScan { .. } | Plan::IndexScan { .. } = plan {
             return self.scan(plan);
         }
@@ -218,31 +225,11 @@ impl<'a> Writer<'a> {
             self.flag(*located);
             return Some(());
         }
-        let Plan::IndexScan {
-            table,
-            index,
-            method,
-            probe,
-            slots,
-            runs,
-            reverse,
-            columns,
-            detail,
-            est,
-            cost,
-            covering,
-            located,
-            decided,
-            ..
-        } = plan
+        let Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided, .. } =
+            plan
         else {
             return None;
         };
-        // A run-time constant's value is a subquery's, which no member runs
-        // (RULES.md D4111).
-        if !runs.is_empty() {
-            return None;
-        }
         // A lateral step's query keeps its slots, placed as each row runs.
         let placed = if self.rows { std::borrow::Cow::Borrowed(probe) } else { self.db.probe(probe, slots).ok()? };
         self.out.put_u8(INDEX_SCAN);

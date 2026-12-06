@@ -383,6 +383,25 @@ OK
 (19 rows)
 ```
 
+A key compared with a subquery that reads nothing of the query's rows,
+as `O < (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1)` does, or
+with a sum or difference of one, is bounded by its value as by a
+parameter's. The subquery runs once, as the scan opens and before it
+reads a row, and its value bounds the index range. A null value reads
+no row, and a subquery of two rows raises its error as the scan opens.
+The range is estimated as one bounded by parameters is, so a range of a
+key whose first columns are held equal makes probing a joined table by
+its key cheaper than reading that table whole. EXPLAIN shows IndexScan,
+the subquery among its conditions. Of the 3000 orders, the 20 below a
+district's next order are read by the key's range alone.
+
+```sql
+CREATE TABLE DISTRICT (W INTEGER, D INTEGER, NEXT_O INTEGER, PRIMARY KEY (W, D));
+INSERT INTO DISTRICT VALUES (1, 1, 2990);
+SELECT COUNT(*) FROM NEW_ORDER WHERE W = 1 AND D = 1 AND O < (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) AND O >= (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) - 20;
+EXPLAIN SELECT COUNT(*) FROM NEW_ORDER WHERE W = 1 AND D = 1 AND O < (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) AND O >= (SELECT NEXT_O FROM DISTRICT WHERE W = 1 AND D = 1) - 20;
+```
+
 A query whose select list is MIN and MAX alone, with no GROUP BY, needs
 the values of the columns those functions read, not how often a join
 repeats them. Once its joins are ordered, each join of a table nothing

@@ -162,6 +162,29 @@ fn each_operator_keeps_the_rows_a_filter_keeps() {
     assert!(compared(&s, "ORDER_LINE", ("<", 0), (2, "99")).is_empty(), "no row is a null");
 }
 
+/// Verifies: [DESIGN] RULES.md D4110, D4113. A whole unique key held equal
+/// to a subquery is read by its index, not as a point read, and finds the
+/// row of the subquery's value, as written and as prepared.
+#[test]
+fn a_whole_key_equal_to_a_subquery_finds_its_row() {
+    let (_db, s) = loaded();
+    let sql = format!("SELECT S_QUANTITY FROM STOCK WHERE S_W_ID = 1 AND S_I_ID = {}", next_of("9"));
+    assert!(physical(&s, &sql).contains("IndexScan ORDER_ENTRY.STOCK"), "{}", physical(&s, &sql));
+    assert_eq!(rows(&s, &sql).unwrap(), vec!["31"]);
+    let p = s
+        .prepare(
+            "SELECT S_QUANTITY FROM STOCK WHERE S_W_ID = 1 AND S_I_ID = (SELECT D_NEXT_O_ID FROM DISTRICT WHERE D_W_ID = 1 AND D_ID = ?)",
+        )
+        .unwrap();
+    for (d, want) in [(9, Some("31")), (8, Some("11")), (1, Some("41")), (10, None), (9, Some("31"))] {
+        let mut c = s.open_prepared(&p, &[int(d)]).unwrap();
+        let row = c.fetch().unwrap();
+        assert_eq!(row.as_ref().and_then(|r| r.first()).map(ToString::to_string).as_deref(), want, "district {d}");
+        drop(c);
+        s.commit().unwrap();
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D4110, D4111. A subquery bounding the key
 /// that gives two rows raises its cardinality error, keyed or not, and one
 /// in a prepared statement, of a `?`, gives each execution's rows.

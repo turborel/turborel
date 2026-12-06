@@ -35,8 +35,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
         .map(|probe| {
             let shown = whole.clone().unwrap_or_else(|| read.shown.text(|names| render_probe(&probe, &columns, names)));
             let (index, method, table) = (index.clone(), method.clone(), read.table.clone());
-            // The `?`s are of a probe alone, the one of a point path, and
-            // so are the run-time constants (`access/keys.rs`).
+            // The `?`s and run-time constants are of a probe alone.
             let (slots, runs) = (std::mem::take(&mut slots), std::mem::take(&mut runs));
             Plan::IndexScan {
                 watch: crate::physical::Watch::default(),

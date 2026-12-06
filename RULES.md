@@ -722,6 +722,10 @@ as the core of its verification approach (§8).
 | D1084 | Integers known as runs are judged by walking their runs and the rows asked of together |
 | D1086 | An equality of an expression of each operand's columns is a hash join on the keys computed once a row |
 | D1087 | A probe of a join table past a thread's share of the cache is screened by its key's Bloom filter, and a semi join of many held keys filters its right |
+| D4110 | A key compared with an uncorrelated scalar subquery, or a sum or difference of one, is bounded by it as by a parameter |
+| D4111 | A scan evaluates its run-time bounds once as it opens, a null bound reading no row |
+| D4112 | A run-time bound keeps the share a comparison with an unknown value keeps |
+| D4113 | A scan of run-time bounds is not cut among threads, shipped to a member, kept as a point read, or repeated by a lateral step |
 | **Planning statistics** | |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
 | **Column store reads** | |
@@ -22588,6 +22592,87 @@ A semi join that builds its left (D1070) tells its right's scan a
 filter of a range and a Bloom filter whatever the number of its keys.
 Past the cache the probe that filter spares is a read from memory,
 which costs more than the scan's comparison.
+
+#### D4110. A key compared with an uncorrelated scalar subquery, or a sum or difference of one, is bounded by it as by a parameter
+
+A scalar subquery that reads nothing of the rows around it has one
+value for the statement [ISO/IEC 9075:1992 §7.11 GR1]. An order-entry
+workload's stock level query, written as one statement, bounds the
+order lines' order number by such a subquery and by its difference with
+twenty. Its subquery is a row by its key, which D773 does not join, as
+its plan is not one row at most by its shape. So it stayed a filter's
+conjunct (D1127), and the order lines were read whole, and the stock
+joined to them by a hash join.
+
+Selinger et al., "Access Path Selection in a Relational Database
+Management System" (SIGMOD 1979, §6), evaluate such a subquery once,
+before the query around it, and take its single value "as though it
+had been part of the original query statement". Neumann and Kemper,
+"Unnesting Arbitrary Queries" (BTW 2015, §2), give a subquery a
+dependent join, and one of no free variable is an ordinary join, here
+with one row. Their introduction leaves a nested evaluation, an index
+lookup for a small outer side, as the optimizer's conscious choice.
+Here the outer side is one value, known before any row is read.
+
+So a comparison of a column with a run-time constant is planned as a
+comparison with a `?` (D610). A run-time constant is an expression of
+uncorrelated scalar subqueries, constants, parameters and casts, by
+sums and differences, holding a subquery, at most 64 deep
+(`physical/run.rs`). Its operator is any but `<>`. Its type is known as
+`expr_type` knows a subquery's, and it is taken only of a type placed
+among the column's values as it is (`probe::placed_as_is`), as its
+value is cast to nothing. The planner places a null in the probe where
+its value goes, notes its expression and place on the scan
+(`Plan::IndexScan`'s `runs`), and answers the conjunct by the probe.
+The probe is a range, a prefix or an equality of a key's columns. An OR
+of ranges is not made of one, and no column bound on its own takes one,
+as each places its values only in a probe of its own. A point read is
+not made of one either (D4113).
+
+#### D4111. A scan evaluates its run-time bounds once as it opens, a null bound reading no row
+
+The scan evaluates each run-time constant as it opens, before it reads
+any entry, with the statement's parameters, and places its value in the
+probe (`exec/scan/ran.rs`). A subquery among them runs once, as a
+filter's does. One of two rows raises its cardinality error as the scan
+opens [ISO/IEC 9075:1992 §7.11 GR1], and does so where a filter would
+have judged no row. Whether an inessential part raises is the
+implementation's choice (D15). A null value makes the comparison
+unknown for every row [X3.135-1986 §5.11 GR1], so the scan reads no row
+and keeps none [§5.18 GR2], and the rest of its run-time constants are
+not evaluated. A subquery of no row is a null [ISO/IEC 9075:1992 §7.11
+GR1], and so reads none too.
+
+A kept plan's run-time constants are filled with each execution's
+values as its filters are (D45), and its shape holds each one's place.
+
+#### D4112. A run-time bound keeps the share a comparison with an unknown value keeps
+
+A run-time constant's value is not known as the statement is planned,
+so its comparison keeps the share a comparison with a `?` planned with
+no value keeps, a third for a range and a hundredth for an equality.
+Two of them bounding one column keep a ninth, as two such bounds do
+(`access/keys.rs`). The index is asked neither its count of the probe
+nor its pages, as its probe holds a null where the value goes. The
+rows are the guess, and the pages to find them a tree's levels. Its
+scan's estimate is what a join weighs its outer rows by (D890), so a
+range of a key's first columns held equal, of a few rows, makes probing
+the inner table by its key cheaper than reading it whole for a hash
+join, as Selinger et al. weigh a nested loop join by its outer rows.
+
+#### D4113. A scan of run-time bounds is not cut among threads, shipped to a member, kept as a point read, or repeated by a lateral step
+
+A scan of run-time constants places their values as it opens, on the
+statement's thread, by its transaction. So it is not cut among
+threads (`physical/parallel.rs`, `exec/parallel/pipeline.rs`), as each
+part would evaluate its subqueries again. It is not written into a
+fragment shipped to a member (`spread/fragment/plan.rs`), whose member
+runs no subquery of the statement. It is no point read and no direct
+range read (`physical::keepable`, `exec/range/scan.rs`), which place a
+probe's values without the scan's operator. A lateral step does not
+repeat it alone (`physical/nodes/lateral.rs`), as its subqueries would
+run once for each row. Each of these reads the scan as an index scan's
+operator reads it, or its plan as it was before.
 
 ### Planning statistics
 
