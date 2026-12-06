@@ -18,7 +18,13 @@
 //! So are a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 //! of a range made new, which its watch takes within a tick (D3602), and
 //! its CLUSTER.RANGE_STORES, which keeps the ranges not yet placed in the
-//! stores it names as it is taken (D3763).
+//! stores it names as it is taken (D3763). A seed setting, and
+//! CLUSTER.DROP_RANGES, is taken only as its line changes from the file
+//! read before, the start's or the last SIGHUP's. Each names an action
+//! done once, and the page node empties the setting once it is done
+//! (D3980, D3981), so a file still naming it would otherwise set it again
+//! at the next SIGHUP. A range made new after would be seeded from the
+//! same backup, or dropped.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -36,8 +42,8 @@ use crate::config_file;
 /// changes with no session, the targets backups may name, the users
 /// pinned, the ranges a page node keeps, drops and seeds, and the stores
 /// it keeps ranges apart in (RULES.md D2488, D3007, D3054, D3381, D3602,
-/// D3763).
-const RETAKEN: [&str; 11] = [
+/// D3608, D3763).
+const RETAKEN: [&str; 14] = [
     "DATABASE.HOLD",
     "DATABASE.HOLD_MESSAGE",
     "STORAGE.MAX_BYTES",
@@ -48,8 +54,27 @@ const RETAKEN: [&str; 11] = [
     "CLUSTER.DROP_RANGES",
     "CLUSTER.SEED_BACKUP",
     "CLUSTER.SEED_ARCHIVE",
+    "CLUSTER.SEED_UNTIL_TIME",
+    "CLUSTER.SEED_UNTIL_LSN",
+    "CLUSTER.SEED_UNTIL_POINT",
     "CLUSTER.RANGE_STORES",
 ];
+
+/// The settings of those retaken that name an action done once, the seed
+/// and the drop, each taken only as its line changes (RULES.md D3980,
+/// D3981).
+const ONCE: [&str; 6] = [
+    "CLUSTER.SEED_BACKUP",
+    "CLUSTER.SEED_ARCHIVE",
+    "CLUSTER.SEED_UNTIL_TIME",
+    "CLUSTER.SEED_UNTIL_LSN",
+    "CLUSTER.SEED_UNTIL_POINT",
+    "CLUSTER.DROP_RANGES",
+];
+
+/// The file's line of each setting of `ONCE` as it was last read, its
+/// value as text, none if it named none.
+type OnceLines = Arc<Mutex<Vec<(&'static str, Option<String>)>>>;
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.
@@ -64,13 +89,19 @@ pub(crate) struct Held {
     file: Option<PathBuf>,
     /// The values `--set` gave it, which a file does not change.
     set: Vec<(String, Value)>,
+    /// The file's lines of the settings of `ONCE` as last read.
+    once: OnceLines,
 }
 
 impl Held {
     /// `db`, its hold taken from `file`, but for what `set` gives.
     pub(crate) fn new(db: Database, file: Option<PathBuf>, set: &[(String, Value)]) -> Held {
         let set = set.iter().filter(|(n, _)| RETAKEN.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
-        Held { db, file, set }
+        let mut held = Held { db, file, set, once: OnceLines::default() };
+        // A file not read now names none, so its first read sets any.
+        let lines = held.entries().map_or_else(|_| once_lines(&[]), |entries| once_lines(&entries));
+        held.once = Arc::new(Mutex::new(lines));
+        held
     }
 
     /// Reads its file again and sets the hold and the other settings
@@ -87,7 +118,9 @@ impl Held {
             Ok(entries) => entries,
             Err(why) => return self.told(&why),
         };
-        let own = RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let unchanged = self.once_unchanged(&entries);
+        let own =
+            RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim()))).filter(|h| !unchanged.contains(*h));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
         let (mut given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
         let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| !self.kept_unnamed(name)).collect();
@@ -100,6 +133,17 @@ impl Held {
                 self.told(&format!("cannot set {name}: {e}"));
             }
         }
+    }
+
+    /// The settings of `ONCE` whose lines in `entries` are as the file's
+    /// last read had them, which are not taken, as the module says. The
+    /// lines are kept as read now.
+    fn once_unchanged(&self, entries: &[config_file::Entry]) -> Vec<&'static str> {
+        let now = once_lines(entries);
+        let mut last = self.once.lock().unwrap_or_else(PoisonError::into_inner);
+        let unchanged = now.iter().zip(last.iter()).filter(|(n, l)| n == l).map(|((name, _), _)| *name).collect();
+        *last = now;
+        unchanged
     }
 
     /// Whether the setting `name` stays as it is when the file does not
@@ -125,6 +169,12 @@ impl Held {
         let msg = format!("[DESIGN] SIGHUP kept the setting as it was: {why}");
         self.db.tell(&Event::Failed(SqlError::new(Code::Api, msg)));
     }
+}
+
+/// The line of each setting of `ONCE` in `entries`, its value as text.
+fn once_lines(entries: &[config_file::Entry]) -> Vec<(&'static str, Option<String>)> {
+    let line = |name: &str| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| e.value.to_string());
+    ONCE.iter().map(|name| (*name, line(name))).collect()
 }
 
 /// \[DESIGN\] RULES.md D2489. Held while the holds are taken again, so
@@ -329,5 +379,48 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         held.retake();
         assert_eq!(value(&db, "CLUSTER.RANGE_STORES"), "", "put back as the file no longer names it");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3602, D3608, D3980, D3981. A reload
+    /// takes a seed setting, and CLUSTER.DROP_RANGES, only as its line
+    /// changes from the file read before. A file naming the seed and the
+    /// drop the node started with sets neither once the page node has
+    /// emptied them, so no range made new later is seeded from the backup
+    /// or dropped, and leaves a seed set by SQL as it is. A line changed is
+    /// taken, the target CLUSTER.SEED_UNTIL_POINT and the drop among them,
+    /// and a line taken out puts its setting back to empty. MC/DC of a
+    /// setting taken as the file names it: a seed's or drop's line
+    /// unchanged (kept), one changed (taken), and another setting's line
+    /// unchanged (taken). Regression test (R-TEST-7). Every reload set the
+    /// file's seed and drop again, and the seed's target was not taken at
+    /// all.
+    #[test]
+    fn a_reload_takes_a_seed_only_as_its_line_changes() {
+        let scratch = Scratch::new("turboreld-held-seed");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        turborel_server::settings::declare_replication(&db).unwrap();
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/b'\nDROP_RANGES = '2'\n").unwrap();
+        db.set_setting("CLUSTER.SEED_BACKUP", &Value::Char("dir:/b".into())).unwrap();
+        db.set_setting("CLUSTER.DROP_RANGES", &Value::Char("2".into())).unwrap();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        db.reset_setting("CLUSTER.SEED_BACKUP").unwrap();
+        db.reset_setting("CLUSTER.DROP_RANGES").unwrap();
+        db.set_setting("CLUSTER.RANGES", &Value::Char("2".into())).unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "", "the seed emptied stays so");
+        assert_eq!(value(&db, "CLUSTER.DROP_RANGES"), "", "the drop emptied stays so");
+        assert_eq!(value(&db, "CLUSTER.RANGES"), "1", "another setting is taken as the file is");
+        db.set_setting("CLUSTER.SEED_BACKUP", &Value::Char("dir:/sql".into())).unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "dir:/sql", "a seed set by SQL stays");
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/c'\nSEED_UNTIL_POINT = 'FIVE'\nDROP_RANGES = '3'\n").unwrap();
+        held.retake();
+        assert_eq!((value(&db, "CLUSTER.SEED_BACKUP"), value(&db, "CLUSTER.SEED_UNTIL_POINT")), ("dir:/c".into(), "FIVE".into()));
+        assert_eq!(value(&db, "CLUSTER.DROP_RANGES"), "3", "a drop's line changed is taken");
+        std::fs::write(&file, "[CLUSTER]\nRANGES = '1'\nSEED_BACKUP = 'dir:/c'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "CLUSTER.SEED_UNTIL_POINT"), "", "a line taken out");
+        assert_eq!(value(&db, "CLUSTER.SEED_BACKUP"), "dir:/c");
     }
 }

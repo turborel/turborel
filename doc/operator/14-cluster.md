@@ -248,8 +248,12 @@ settings while it runs, from its configuration file when it is sent
 SIGHUP or from `SET DATABASE` by a user allowed to, and acts within a
 tick. A value `--set` gave is kept over the file's, as for every
 setting SIGHUP takes again, so a page node whose ranges change this way
-names them in its file alone. A range named that it does not keep is made, once every log node
-answers, and opened. A range it keeps that is no longer named is let go.
+names them in its file alone. A seed setting and CLUSTER.DROP_RANGES
+are taken from the file only as their lines change, as each names
+something done once
+([A range seeded from a backup](#a-range-seeded-from-a-backup)). A
+range named that it does not keep is made, once every log node answers,
+and opened. A range it keeps that is no longer named is let go.
 It is closed, and its pages stay in the store and its log on the log
 nodes, so this page node or another takes it on again later where it
 was. A range named by CLUSTER.DROP_RANGES is dropped. The page node
@@ -282,7 +286,22 @@ A range dropped cannot be had back except from a backup. The compute
 node writing it and each follower of it find within a few seconds that
 no log node holds it any more, and stop, saying so. A range dropped is
 taken out of CLUSTER.DROP_RANGES once the page node has done it, since a
-range of that number named again is made new.
+range of that number named again is made new. Once every range it names
+is gone from the store and from every log node, the page node gives the
+setting its default, as `SET DATABASE` with DEFAULT does, and tells the
+event `drop_settings_emptied` naming the ranges dropped. A later SIGHUP
+does not set it again from a line unchanged.
+
+The page node keeps a record of its drops in its directory,
+`cluster/drop`, written before a drop begins and again once it is done.
+A start whose CLUSTER.DROP_RANGES names only ranges the record says were
+dropped, as `--set` or the file gives it again, empties the setting
+first and drops nothing, so a range of that number CLUSTER.RANGES names
+now is kept. A drop cut short by a crash is finished as the node starts
+again, whether or not the setting still names it, and a range of it
+that CLUSTER.RANGES names is refused until it is. To drop a range of the
+same number again, set CLUSTER.DROP_RANGES by `SET DATABASE` or change
+its line in the file.
 
 ## A range seeded from a backup
 
@@ -332,8 +351,28 @@ is undone, its log and its pages removed, and tried again at the next
 tick; a page node stopped while seeding undoes the seed when it starts
 again and seeds it anew. A range whose pages are in the store with no
 log on the log nodes is never seeded over, and is refused until it is
-dropped. The seed settings apply to every range made new while they are
-set, so they are emptied once the range is seeded.
+dropped.
+
+The seed settings apply to every range made new while they are set, so
+the page node empties them itself once every range it took on under them
+is seeded and open, as `SET DATABASE` with DEFAULT does, and tells it in
+its log as the event `seed_settings_emptied`, naming the ranges seeded.
+Ranges named in one change are all seeded before the settings are
+emptied, and a range made new after is made empty. A page node stopped
+while seeding keeps the settings, seeds the range anew as it starts
+again, and empties them only once it is open.
+
+The seed settings are node settings, which `--set` and the
+configuration file give again at each start. So the page node keeps a
+record of its seed in its directory, `cluster/seed`, and one started
+again under the settings of a seed it has done empties them as it
+starts, tells the same event and seeds nothing. SIGHUP takes a seed
+setting from the configuration file only as its line changes, so a file
+still naming a seed done does not set it again. The settings set again
+while the node runs, by `SET DATABASE` or by a line of the file changed,
+are a new seed for the ranges made new from then on. A page node started
+in a new directory has no record, so take the seed settings out of its
+command line and file once its ranges are seeded.
 
 ## Followers
 

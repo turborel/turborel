@@ -1052,10 +1052,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
-14-cluster	decision	D3600	c52e3f636ab9e508	
+14-cluster	decision	D3600	39a71ee70bee9f39	
 14-cluster	decision	D3601	baf797fc7bb2681b	the chapter cited the seeding decisions already, and only their rows were missing
-14-cluster	decision	D3602	c4adc7ee02d529d3	
-14-cluster	decision	D3603	110bc8d3a5a77c99	the chapter cited the seeding decisions already, and only their rows were missing
+14-cluster	decision	D3602	acbc197f884ead08	D3602 and D3744 now name the drop record, which the chapter tells already
+14-cluster	decision	D3603	4f8ed40a9a091e55	
 14-cluster	decision	D3604	71962578683c674b	the chapter cited the seeding decisions already, and only their rows were missing
 14-cluster	decision	D3605	5d41da6741e99988	
 14-cluster	decision	D3606	feb4b73ed65f73ce	
@@ -1087,7 +1087,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3741	a10060903c98db19	
 14-cluster	decision	D3742	3023b794c3864290	
 14-cluster	decision	D3743	f1b5d615c3a12d28	
-14-cluster	decision	D3744	444e59e5019859ae	
+14-cluster	decision	D3744	9306e30233e18b76	D3602 and D3744 now name the drop record, which the chapter tells already
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	cc3d7bc6241fbbc3	
@@ -1097,6 +1097,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3881	603cba3a5739f789	
 14-cluster	decision	D3920	2307de2480c1d6c2	
 14-cluster	decision	D3922	be5852bb49764619	
+14-cluster	decision	D3980	4686123800432b70	
+14-cluster	decision	D3981	87306eb9005b8e60	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

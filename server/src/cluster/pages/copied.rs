@@ -91,6 +91,9 @@ impl Ranges {
         {
             return Err(refused(&format!("range {to} is named by CLUSTER.DROP_RANGES")));
         }
+        if self.drops_unfinished()?.contains(&to) {
+            return Err(refused(&format!("range {to} is being dropped (RULES.md D3981)")));
+        }
         if let Some(placing) = &self.placing
             && !placing.together(group, to)?
         {

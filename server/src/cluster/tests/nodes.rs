@@ -101,6 +101,7 @@ pub(super) fn page_node_dropping(
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed,
+        records: None,
     };
     (PageNode::start(&page_db, runtime, store, config).unwrap(), page_db)
 }
