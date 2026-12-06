@@ -156,6 +156,7 @@ mod review_fixes;
 mod rewrites;
 mod row_path;
 mod scan_cuts;
+mod script;
 mod scrolled_wire;
 mod semi_joins;
 mod served_databases;
@@ -327,6 +328,7 @@ fn planner() -> [&'static [Mutation]; 19] {
         &write_costs::WRITE_COSTS,
         &fetch_path::FETCH_PATH,
         &explain_unrun::EXPLAIN_UNRUN,
+        &script::SCRIPT,
         &shared_work::SHARED_WORK,
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,

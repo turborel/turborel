@@ -32,7 +32,7 @@ fn database() -> Database {
         "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, '')",
         "INSERT INTO S.U VALUES (10, 1), (20, 2)",
     ] {
-        s.run(sql).unwrap();
+        s.direct(sql).map(drop).unwrap();
     }
     s.commit().unwrap();
     db
