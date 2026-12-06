@@ -86,7 +86,7 @@ statements.
 | REFUSE | none | in ALTER USER, after the user's name |
 | CERTIFICATES | none | in ALTER USER, after REFUSE or REFUSE NO |
 | ISSUED | none | in ALTER USER, after REFUSE CERTIFICATES |
-| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, in CREATE and DROP DATABASE COPY, and in COMMENT ON |
+| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, in CREATE and DROP DATABASE COPY, in SCRIPT DATABASE, and in COMMENT ON |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |
 | RESEAL | none | in ALTER TABLE |
@@ -99,6 +99,8 @@ statements.
 | INCREMENTAL | none | in BACKUP DATABASE and the statements of backups |
 | LABEL | none | in BACKUP DATABASE and the statements of backups |
 | TARGET | none | in BACKUP DATABASE and the statements of backups |
+| SCRIPT | none | at the start of SCRIPT DATABASE |
+| FILES | none | in SCRIPT DATABASE, after WITH DATA |
 | EXPLAIN | none | at the start of a statement |
 | DEBUG | none | as an action of GRANT and REVOKE |
 | COMMENT | none | at the start of a statement, where ON follows it |
@@ -297,7 +299,7 @@ which SQL-92 reserves, begins NEXT VALUE FOR.
 | INCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
 | EXCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
 | DEFAULTS | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
-| DATA | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| DATA | none | in a LIKE clause of CREATE TABLE, in its WITH DATA and WITH NO DATA, and in SCRIPT DATABASE's WITH DATA |
 | NULLS | none | after UNIQUE before DISTINCT or NOT DISTINCT, in a table constraint and the UNIQUE predicate, and after a sort key before FIRST or LAST |
 | RECURSIVE | SQL:2023 | after WITH, unless AS or a column list follows it |
 | SEARCH | SQL:2023 | in a WITH, after a query of the list |

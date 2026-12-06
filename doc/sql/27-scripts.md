@@ -37,9 +37,10 @@ OK
 
 Each row of a script is a statement, with the phase it runs in, what it
 makes, and where. Phase 1 makes the database's users, roles and
-settings, its schemas and every object a table's rows go in. Phase 2
-holds the rows. Phase 3 adds what checks or reads the rows, as foreign
-keys, indexes, triggers and assertions, and the grants and comments.
+settings, its schemas and every object a table's rows go in, and grants
+the privileges on them. Phase 2 holds the rows. Phase 3 adds what checks
+or reads the rows, as foreign keys, indexes, triggers and assertions,
+what is made of the rows, as property graphs, and the comments.
 
 ```sql
 SCRIPT DATABASE SCHEMA SHOP;
@@ -92,8 +93,11 @@ OK
 
 WITH DATA writes each row of each table as an INSERT, in phase 2. A
 generated column is left out, and computed again as the row goes in,
-and an identity's value is kept by OVERRIDING SYSTEM VALUE. A
-sequence's next value is set, so the copy goes on from where the
+and an identity's value is kept by OVERRIDING SYSTEM VALUE. So is each
+value the system drew, a node's or edge's identity and a typed table's
+self-referencing column's, so the rows that refer to them still do. A
+sequence's next value is set, and so is each identity's and each
+generator's of drawn values, so the copy goes on from where the
 database was.
 
 ```sql

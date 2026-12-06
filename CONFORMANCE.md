@@ -4554,6 +4554,32 @@ RESCAN BACKUP TARGET 'target'
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key
 words. A backup is canceled as a statement is.
 
+### Database scripts
+
+No standard defines this (RULES.md D4160 to D4180). SCRIPT DATABASE gives
+the SQL that makes the database again as the rows of a direct statement,
+read in one snapshot while the database serves.
+
+```
+SCRIPT DATABASE [SCHEMA name [, name]...] [WITH DATA [FILES]]
+```
+
+| What | Behavior |
+|---|---|
+| Rows (D4160) | PHASE, OBJECT_KIND, OBJECT_SCHEMA, OBJECT_NAME and STATEMENT, one statement each, phase 1 before the rows, 2 the rows, 3 after them. Command code -47. |
+| Snapshot (D4161) | One statement, so the definitions and every table's rows are of one snapshot, while writers go on. Each sequence goes on in the copy with no value given twice. |
+| Who (D4162) | The database's owner, or a holder of BACKUP, else SQLSTATE 42000. |
+| Order (D4163) | Kahn's topological sort within each phase, ties by the order added. A statement needing what a later phase makes goes to that phase. |
+| Schemas (D4164) | SCHEMA writes the objects of the schemas named, and nothing of the database's own. |
+| Owners (D4165, D4180) | Another's object is made after SET SESSION AUTHORIZATION or SET ROLE, with a COMMIT before each change, and a grant as its grantor, before what its grantee makes. |
+| Foreign keys (D4166) | Added by ALTER TABLE after every table and its rows. |
+| Rows (D4167, D4179) | WITH DATA an INSERT of each row, WITH DATA FILES the query of each table's rows. Identities, a node's or edge's identity and a self-referencing column's keep their values by OVERRIDING SYSTEM VALUE, and each generator is restarted where it stood. |
+| Users (D4168) | Made with no password. |
+| Objects (D4170 to D4178) | Schemas, tables of every kind, constraints, collations, domains, types, casts, orderings, transforms, sequences, views, routines, modules, triggers, assertions, XML Schemas, XQuery modules, indexes of every method, property graphs, graph types, GQL graphs, embedding models, vector pipelines, settings, extensions, users, roles, spatial definitions, grants and comments. A grant of SELECT on a table/method pair is refused, SQLSTATE 0A000. |
+| Client (D4169) | `\dump FILE [inserts \| csv \| text] [schema NAME...]` in a REPEATABLE READ READ ONLY transaction, its rows as INSERTs or files beside the script. |
+
+SCRIPT is no key word.
+
 ### Files in a store, and copies as of a point
 
 No standard defines these (RULES.md D1530 to D1545). The statements run
