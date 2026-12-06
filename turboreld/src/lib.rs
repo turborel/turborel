@@ -313,6 +313,20 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     within_begun(config, (hearing, None), |server, _| work(server))
 }
 
+/// A setting fixed as a database is created in its directory, refused
+/// for a database kept in memory, which is created in no directory
+/// (RULES.md D36).
+fn refuse_fixed_in_memory(db: &Database, config: &Config, early: &[&config_file::Given]) -> Result<(), String> {
+    let fixed = early.iter().find(|g| effect_of(db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
+    match fixed {
+        Some(g) => Err(format!(
+            "cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory",
+            g.name
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Does `work` as `within` does, handing it too the work the program does
 /// on the database once the server serves it, if it has any (`settled`).
 /// The store journal `discard` names, if it names one, is given up as the
@@ -353,14 +367,7 @@ fn within_begun(
     let (early, late): (Vec<_>, Vec<_>) = given.iter().partition(|g| read_as_opened(&db, &g.name));
     let presented: Vec<&config_file::Given> = given.iter().filter(|g| before_open(&g.name) && !read_as_opened(&db, &g.name)).collect();
     let set = |g: &&config_file::Given| g.set(&db);
-    // A database kept in memory is created in no directory (RULES.md D36).
-    let fixed = early.iter().find(|g| effect_of(&db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
-    if let Some(g) = fixed {
-        return Err(format!(
-            "cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory",
-            g.name
-        ));
-    }
+    refuse_fixed_in_memory(&db, config, &early)?;
     early.iter().try_for_each(set)?;
     hosted::start(&db, config, &host_keys, false)?;
     if adopted(&db, config)? || turborel_server::cluster::clustered(&db) {
