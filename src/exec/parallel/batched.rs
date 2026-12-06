@@ -445,15 +445,11 @@ mod tests {
         assert!(!told(&pipeline_of(&joined(0))), "a join's probing side is told none");
     }
 
-    /// Verifies: [DESIGN] (RULES.md D3989) A pipeline whose steps before
-    /// its index join are read by batch is read so up to that join, the join
-    /// and the projection after it row by row, and its morsels give, in
-    /// order, the rows it gives read row by row whole, as with
-    /// EXECUTOR.BATCHES off.
-    #[test]
-    fn a_pipeline_is_read_by_batch_up_to_its_index_join() {
-        use crate::physical::{JoinProbe, Preserved};
-        use std::sync::Arc;
+    /// F of 5000 rows kept by column, K counting, P its tenth's remainder
+    /// and Q three times K, and D the even keys K below 5000 of N their
+    /// seventh's remainder, with the index D_K of its K, read in morsels of
+    /// 700 rows.
+    fn probed_tables() -> Database {
         let db = Database::new();
         db.schema(
             "CREATE SCHEMA AUTHORIZATION A CREATE TABLE F (K INTEGER, P INTEGER, Q INTEGER) USING columnstore \
@@ -461,14 +457,21 @@ mod tests {
         )
         .unwrap();
         let a = db.session("A");
-        let fs: Vec<String> = (0_i32..5000).map(|k| format!("({k}, {}, {})", k % 10, k.saturating_mul(3))).collect();
+        let fs: Vec<String> = (0_i32..5_000_i32).map(|k| format!("({k}, {}, {})", k % 10_i32, k.saturating_mul(3))).collect();
         a.run(&format!("INSERT INTO F VALUES {}", fs.join(", "))).unwrap();
-        let ds: Vec<String> = (0_i32..5000).step_by(2).map(|k| format!("({k}, {})", k % 7)).collect();
+        let ds: Vec<String> = (0_i32..5_000_i32).step_by(2).map(|k| format!("({k}, {})", k % 7_i32)).collect();
         a.run(&format!("INSERT INTO D VALUES {}", ds.join(", "))).unwrap();
         a.commit().unwrap();
         db.maintain().unwrap();
         db.create_index("D_K", "A.D", &["K"], "btree").unwrap();
         db.set_setting("EXECUTOR.MORSEL_ROWS", &Value::Exact(Decimal::new(700, 0))).unwrap();
+        db
+    }
+
+    /// F's K and D's N of the rows of F whose P is below 3 joined by D_K
+    /// with D's row of the same K.
+    fn probed_plan() -> Plan {
+        use crate::physical::{JoinProbe, Preserved};
         let cond = Cond::Compare(Expr::Column(1), CompOp::Lt, Expr::Const(Value::Exact(Decimal::new(3, 0))));
         let left = Plan::Filter { cond, detail: String::new(), est: 0.0_f64, of_read: false, input: Box::new(scan("F", vec![0, 1, 2])) };
         let joined = Plan::IndexJoin {
@@ -488,7 +491,18 @@ mod tests {
             cost: 1.0_f64,
             located: false,
         };
-        let plan = Plan::Project { exprs: vec![Expr::Column(0), Expr::Column(4)], detail: String::new(), input: Box::new(joined) };
+        Plan::Project { exprs: vec![Expr::Column(0), Expr::Column(4)], detail: String::new(), input: Box::new(joined) }
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D3989) A pipeline whose steps before
+    /// its index join are read by batch is read so up to that join, the join
+    /// and the projection after it row by row, and its morsels give, in
+    /// order, the rows it gives read row by row whole, as with
+    /// EXECUTOR.BATCHES off.
+    #[test]
+    fn a_pipeline_is_read_by_batch_up_to_its_index_join() {
+        use std::sync::Arc;
+        let (db, plan) = (probed_tables(), probed_plan());
         let rows_of = |headed: bool| {
             let state = Db::from(db.snapshot().unwrap());
             let tx = crate::txn::NO_TRANSACTION;
