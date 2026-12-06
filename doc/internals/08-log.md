@@ -324,8 +324,8 @@ with the options it first opened with, once its directory has room for what the
 log writes ahead, which a file written and synced there shows (D3820).
 A job of its own looks each second, if the program asked for it, as the
 server does. After a failed try it waits a time drawn evenly below a
-ceiling that doubles with each failed try in a row, from a second up to
-64 seconds, so databases one disk stopped together try apart (D3825). The handles of its old
+ceiling that doubles with each failed try in a row up to a cap (D3825),
+so databases one disk stopped together try apart. The handles of its old
 service are fenced by kind as the service ends, so a segment of the old
 log written as it is dropped cannot write over the new log at the same
 offsets (D3821). For the same reason a transaction rolled back once the

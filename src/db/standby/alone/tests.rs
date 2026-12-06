@@ -77,7 +77,7 @@ fn the_ceiling_begins_again_after_a_calm() {
     let job = ReopenJob::new(start, 7);
     assert!(!job.due(start, false), "not owed, not tried");
     let mut now = start;
-    for _ in 0..4 {
+    for _ in 0..4_u32 {
         assert!(job.due(now, true));
         now = job.tries.lock().unwrap().at;
     }
