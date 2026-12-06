@@ -30,7 +30,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use super::{PREPARED, Timestamp, TxId, Txn};
 use crate::catalog::QualifiedName;
-use crate::db::{Staged, State};
+use crate::db::{Publish, Staged, State};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::Lsn;
 use crate::log::record::{Change, Record};
@@ -352,15 +352,11 @@ impl State {
     ///
     /// SQLCODE -910 if no branch of that name is prepared, or it was told
     /// to commit already.
-    pub(crate) fn commit_prepared(
-        &self,
-        (name, global): (&[u8], Timestamp),
-        publish: &mut dyn FnMut(&Staged, Timestamp) -> Result<()>,
-    ) -> Result<(Arc<Txn>, Result<()>)> {
+    pub(crate) fn commit_prepared(&self, (name, global): (&[u8], Timestamp), publish: &mut Publish<'_>) -> Result<(Arc<Txn>, Result<()>)> {
         let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
-        let mut committed = |tx: &Txn| match &staged {
-            Some(staged) => self.commit_publishing(tx, &mut |at| publish(staged, at)),
-            None => self.commit(tx),
+        let mut committed = |ending: &Txn| match &staged {
+            Some(defined) => self.commit_publishing(ending, &mut |at| publish(defined, at)),
+            None => self.commit(ending),
         };
         let ended = tx.set_global(global).and_then(|()| if tx.wrote() || anchor { committed(&tx) } else { self.rollback(&tx) });
         self.tx.branches.ended(name, Some(global));

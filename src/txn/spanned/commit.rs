@@ -14,8 +14,8 @@
 
 use std::sync::Arc;
 
-use super::super::{Timestamp, Txn};
-use crate::db::{Staged, State};
+use super::super::Txn;
+use crate::db::{Publish, Staged, State};
 use crate::error::{Code, Result, SqlError};
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
@@ -26,7 +26,7 @@ pub(super) fn committed(
     st: &State,
     tx: &Arc<Txn>,
     spanned: &mut Spanned,
-    (staged, publish): (Option<Staged>, &mut dyn FnMut(&Staged, Timestamp) -> Result<()>),
+    (staged, publish): (Option<Staged>, &mut Publish<'_>),
 ) -> Result<()> {
     // Held until every branch was told, so none asking is told it rolled
     // back while it may commit.

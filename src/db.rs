@@ -213,7 +213,7 @@ pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_mem
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
-    ddl::Staged,
+    ddl::{Publish, Staged},
     routines::run_unhosted,
     triggers::trigger_texts,
 };

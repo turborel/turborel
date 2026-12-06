@@ -68,7 +68,8 @@ impl Database {
         &self,
         changes: &mut Changes,
         analysis: &Analysis,
-        (open, mut defined): (Vec<(TxId, Lsn, Change)>, HashMap<TxId, Vec<Change>>),
+        open: Vec<(TxId, Lsn, Change)>,
+        mut defined: HashMap<TxId, Vec<Change>>,
     ) -> Result<Vec<Left>> {
         let st = self.snapshot()?;
         let mut left: Vec<Left> = open

@@ -129,6 +129,10 @@ impl Session {
     pub(super) fn branch_write(&self, open: &Open, table: &QualifiedName, changes: &[Change], named: &mut Named) -> Result<Message> {
         let call = self.enter()?;
         let st = call.state();
+        // A branch changes definitions or rows, not both (RULES.md D3780).
+        if self.inner.borrow().staged.is_some() {
+            return Err(super::super::mixing());
+        }
         let tx = self.ensure_transaction(st);
         let (allowed, _) = privileges(st, open, table);
         if let Some(away) = away(st, table, changes)? {

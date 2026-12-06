@@ -126,7 +126,8 @@ impl Session {
     /// the operator's, may create any.
     fn own_schema(&self, sql: &str) -> Result<Completion> {
         self.emptied((commands::CREATE_SCHEMA, commands::UNRECOGNIZED));
-        let made = self.schema_owned(sql);
+        // [EXTENSION] RULES.md D3786. Made on every range of a spanning database.
+        let made = self.schema_owned(sql).and_then(|done| self.spread_definition(&self.db.snapshot()?, sql).map(|()| done));
         self.diagnosed(made, |done| done.sqlstate())
     }
 

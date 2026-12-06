@@ -4,6 +4,7 @@
 //! statement does.
 
 mod coordinated;
+mod defining;
 mod outcome;
 mod served;
 
@@ -13,6 +14,7 @@ use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::settings::COMMIT_SYNC;
 use crate::span::PreparedBranch;
+pub(in crate::db) use defining::spreads;
 
 impl Session {
     /// \[EXTENSION\] Prepares the session's transaction as the branch `name`

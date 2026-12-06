@@ -110,7 +110,11 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let outcome = parsed.and_then(|stmt| self.execute_targeted(&call, &stmt, params, keeping.as_ref()));
+        let outcome = parsed.and_then(|stmt| {
+            let done = self.execute_targeted(&call, &stmt, params, keeping.as_ref())?;
+            // [EXTENSION] RULES.md D3786. A definition runs on every range of a spanning database.
+            if super::rollback::spreads(&stmt) { self.spread_definition(call.state(), sql).map(|()| done) } else { Ok(done) }
+        });
         // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
         // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();
