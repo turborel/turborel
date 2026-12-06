@@ -120,8 +120,9 @@ pub struct Faults {
     /// The most moments a disk stays slow.
     pub slow_moments: u64,
     /// \[DESIGN\] Per mille, at each moment no member is deaf, that one
-    /// member chosen at random hears none of the others while they hear
-    /// it, as one cut off on its incoming links (RULES.md D1620, D1682).
+    /// member other than the last primary hears none of the others while
+    /// they hear it, as one cut off on its incoming links (RULES.md D1620,
+    /// D1682, D4182).
     pub deaf: u32,
     /// The most moments a member stays deaf.
     pub deaf_moments: u64,

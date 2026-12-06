@@ -419,7 +419,7 @@ pub fn lapsing(elders: u32) -> Plan {
 }
 
 /// Three replicas of which the last `elders` speak none of the links'
-/// capabilities, one member at a time deaf at 2 moments in a thousand, for
+/// capabilities, one backup at a time deaf at 2 moments in a thousand, for
 /// up to 300 moments, six view timeouts, so a deaf backup times out and
 /// asks again and again (RULES.md D1620, D1682). Frames take up to 10
 /// moments, and none is lost. There is no partition, crash or failing

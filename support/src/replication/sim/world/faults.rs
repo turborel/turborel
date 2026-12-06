@@ -33,7 +33,12 @@ impl World {
         }
         if faults.deaf > 0 && !self.network.losing() && self.rng.chance(faults.deaf) {
             let members = self.epochs.members().to_vec();
-            let (to, until) = (members[self.rng.index(members.len())], self.now + self.rng.between(1, faults.deaf_moments));
+            // \[DESIGN\] A deaf primary hears no quorum's echo, falls
+            // silent and is replaced (RULES.md D4182), so the member made
+            // deaf is a backup, never the last primary.
+            let primary = self.checker.last_primary();
+            let backups: Vec<ReplicaId> = members.iter().copied().filter(|&m| Some(m) != primary).collect();
+            let (to, until) = (backups[self.rng.index(backups.len())], self.now + self.rng.between(1, faults.deaf_moments));
             self.network.deafen(to, &members, until);
             self.report.deafened += 1;
         }
