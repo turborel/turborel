@@ -4,7 +4,8 @@
 //! scan asks them of the key's column, a vector of integers, after the
 //! conjuncts that cost less a row and before the other columns are
 //! decoded. It asks them once a run of equal keys where the column is
-//! kept as runs, and of each row if not. A run of which few rows are kept
+//! kept as runs, and of each row if not, a Bloom filter of the whole vector
+//! at once (RULES.md D3986). A run of which few rows are kept
 //! is then decoded at those rows alone (`rows/frozen/batches/run.rs`), so
 //! the filter over the scan, the join's own filter step and its probe see
 //! those rows and no others of it.
@@ -16,6 +17,7 @@
 //! (`Members::asking`), as a run given whole gains nothing by it.
 
 use super::{Pred, rows};
+use crate::kernels::Kernels;
 use crate::storage::mask::index;
 use crate::storage::{Conjunct, Ints, Members};
 
@@ -38,12 +40,17 @@ impl Pred {
 /// The rows of `given`, or of all, of `ints` whose key `members` may
 /// hold. A null is never kept, because the filter is of a key no null
 /// matches. The keys are asked once a run of integers kept as runs
-/// (`Ints::kept_by_runs`), and of each row if not.
-pub(super) fn kept(members: &Members, ints: &Ints, given: Option<&[u32]>) -> Vec<u32> {
+/// (`Ints::kept_by_runs`). Else a Bloom filter is asked of the vector at
+/// once by the kernels (`Members::bloom_kept`, RULES.md D3986), and any
+/// other form of each row.
+pub(super) fn kept(members: &Members, ints: &Ints, given: Option<&[u32]>, kernels: &dyn Kernels) -> Vec<u32> {
     let holds = |u: i64| members.may_hold(u, ints.scale);
     if ints.runs().is_some()
         && let Some(kept) = ints.kept_by_runs(given, holds)
     {
+        return kept;
+    }
+    if let Some(kept) = members.bloom_kept(ints, given, kernels) {
         return kept;
     }
     let unit = |r: u32| ints.units.get(index(r)).copied().filter(|_| !ints.is_null(index(r)));

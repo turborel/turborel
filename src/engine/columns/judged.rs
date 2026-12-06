@@ -390,7 +390,7 @@ impl Pred {
     fn kept(&self, column: &Column, given: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
         if let Some(members) = self.among() {
             let Column::Ints(ints) = column else { return None };
-            return Some(among::kept(members, ints, given));
+            return Some(among::kept(members, ints, given, kernels));
         }
         if let Conjunct::Null { not, .. } = self.conjunct {
             let (len, nulls) = shape(column)?;

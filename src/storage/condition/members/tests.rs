@@ -20,7 +20,7 @@ fn bloom(keys: &[i32], blocks: usize) -> Held {
             words[base.checked_add(w).unwrap()] |= bit;
         }
     }
-    Held::Bloom { words, hash }
+    Held::Bloom { words, hash, seed: SEED }
 }
 
 /// Verifies: [DESIGN] RULES.md D1294. Each form holds every built key. A
@@ -74,4 +74,36 @@ fn a_scan_stops_asking_once_its_first_runs_kept_too_many() {
     few.count(80, 80);
     many.count(80, 0);
     assert!(few.asking(8) && !many.asking(8), "a run past the first is not counted");
+}
+
+/// Verifies: [DESIGN] RULES.md D3986. A Bloom filter asked of a vector at
+/// once keeps the rows `may_hold` holds of each, of every row and of rows
+/// given: every built key, the few others it holds, a key too large to
+/// ask, and no null. Of another scale, or of keys held as a set, it is not
+/// asked so, and the caller asks key by key.
+#[test]
+fn a_vector_asked_at_once_keeps_what_each_key_asked_keeps() {
+    use crate::kernels::Portable;
+    use crate::storage::{Ints, Mask};
+    let built: Vec<i32> = (-300_i32..300_i32).map(|k| k.checked_mul(11).unwrap()).collect();
+    let filter = Members::new(bloom(&built, 8), 0, 16);
+    let mut units: Vec<i64> = (-4_000_i64..4_000_i64).collect();
+    units.extend([1_i64 << 52_u32, -(1_i64 << 51_u32), i64::MIN, 22, 33]);
+    let nulls = Mask::from_bools(&(0..units.len()).map(|n| n % 97 == 5 || n == units.len() - 1).collect::<Vec<_>>());
+    let ints = Ints::new(units.clone(), 0, Some(nulls));
+    let each = |rows: &mut dyn Iterator<Item = u32>| -> Vec<u32> {
+        rows.filter(|&r| !ints.is_null(index(r)) && filter.may_hold(units[index(r)], 0)).collect()
+    };
+    let all = u32::try_from(units.len()).unwrap();
+    let whole = filter.bloom_kept(&ints, None, &Portable).unwrap();
+    assert_eq!(whole, each(&mut (0..all)));
+    let place = |k: &i32| u32::try_from(i64::from(*k) + 4_000).unwrap();
+    assert!(built.iter().all(|k| whole.contains(&place(k)) || ints.is_null(index(place(k)))), "every built key not null");
+    assert!(whole.contains(&(all - 5)) && whole.contains(&(all - 4)) && whole.contains(&(all - 3)), "too large to ask: kept");
+    assert!(!whole.contains(&(all - 1)), "a null is never kept");
+    let given: Vec<u32> = (0..all).step_by(7).collect();
+    assert_eq!(filter.bloom_kept(&ints, Some(&given), &Portable).unwrap(), each(&mut given.iter().copied()));
+    assert!(filter.bloom_kept(&Ints::new(units.clone(), 2, None), None, &Portable).is_none(), "another scale");
+    let keys = Members::new(Held::Keys(vec![1, 2]), 0, 16);
+    assert!(keys.bloom_kept(&ints, None, &Portable).is_none(), "a key set is asked key by key");
 }

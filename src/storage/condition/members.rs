@@ -20,6 +20,13 @@
 //! it. An integer of another scale, or one too large, is not asked and is
 //! kept.
 //!
+//! A vector of keys not kept as runs is asked of a Bloom filter at once
+//! (`Members::bloom_kept`, RULES.md D3986). The kernels hash every key's
+//! word in one pass and probe the filter with the hashes in another, as
+//! Polychroniou, Raghavan and Ross (SIGMOD 2015) vectorize a hash and a
+//! Bloom filter's probe over a vector of keys, and as the join's own
+//! filter step judges a batch.
+//!
 //! It counts the rows the scan asked it of in its first runs, and those it
 //! kept. A run of which the scan keeps one row in a few or more is given
 //! whole (`engine/rows/frozen/batches/run.rs`), so asking the filter of it
@@ -29,7 +36,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::hash::xxhash::Words;
+use crate::kernels::Kernels;
 use crate::kernels::portable::bloom::may_hold;
+use crate::storage::Ints;
+use crate::storage::mask::index;
 
 /// \[DESIGN\] 1.5 × 2^52. A whole number below 2^51 in magnitude is added
 /// to it in a double's bits to give the `f64` equal to that number, as the
@@ -62,6 +72,8 @@ pub enum Held {
         words: Vec<u64>,
         /// XXH3-64 of a word by the join's seed.
         hash: Words,
+        /// That seed, as the kernels' hash of words takes it.
+        seed: u64,
     },
 }
 
@@ -104,14 +116,53 @@ impl Members {
                 place.is_some_and(|p| words.get(p.div_euclid(WORD_BITS)).is_some_and(|w| (w >> (p % WORD_BITS)) & 1 == 1))
             }
             Held::Keys(keys) => keys.binary_search(&u).is_ok(),
-            Held::Bloom { words, hash } => {
+            Held::Bloom { words, hash, .. } => {
                 if scale != 0 || u.unsigned_abs() >= MAGIC_UNITS {
                     return true;
                 }
-                let bits = (f64::from_bits(MAGIC.to_bits().wrapping_add(u.cast_unsigned())) - MAGIC).to_bits();
-                may_hold(words, hash.hash(bits))
+                may_hold(words, hash.hash(word_of(u)))
             }
         }
+    }
+
+    /// \[DESIGN\] (RULES.md D3986) The rows of `given`, or of all, of
+    /// `ints` whose key a Bloom filter may hold, as `may_hold` says of
+    /// each, asked of the vector at once. The words of the keys it can be
+    /// asked of are hashed by the kernels' hash of words, by the join's
+    /// seed, and the hashes probed by their Bloom probe. A null is never
+    /// kept, and a key too large to ask is. None if the keys are held
+    /// otherwise, or `ints` is of another scale, which the caller asks key
+    /// by key.
+    pub fn bloom_kept(&self, ints: &Ints, given: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
+        let Held::Bloom { words, seed, .. } = &self.held else { return None };
+        if ints.scale != self.scale || self.scale != 0 {
+            return None;
+        }
+        let all = u32::try_from(ints.units.len()).unwrap_or(u32::MAX);
+        let places: Box<dyn Iterator<Item = u32>> = match given {
+            Some(rows) => Box::new(rows.iter().copied()),
+            None => Box::new(0..all),
+        };
+        let (mut asked, mut keys, mut wide) = (Vec::new(), Vec::new(), Vec::new());
+        for r in places {
+            let Some(&u) = ints.units.get(index(r)).filter(|_| !ints.is_null(index(r))) else { continue };
+            if u.unsigned_abs() >= MAGIC_UNITS {
+                wide.push(r);
+            } else {
+                asked.push(r);
+                keys.push(word_of(u).cast_signed());
+            }
+        }
+        let mut hashes = Vec::with_capacity(keys.len());
+        kernels.hash_i64(&keys, *seed, None, &mut hashes);
+        let mut held = Vec::with_capacity(keys.len());
+        kernels.bloom_probe(words, &hashes, &mut held);
+        let mut kept: Vec<u32> = held.into_iter().filter_map(|n| asked.get(index(n)).copied()).collect();
+        if !wide.is_empty() {
+            kept.extend(wide);
+            kept.sort_unstable();
+        }
+        Some(kept)
     }
 
     /// Whether a scan still asks it. It asks through its first runs, and
@@ -138,6 +189,12 @@ impl Members {
             self.kept.fetch_add(kept, Ordering::Relaxed);
         }
     }
+}
+
+/// The bits of the `f64` equal to `u`, a whole number below 2^51 in
+/// magnitude, the word a join hashes of it (`exec/table/join/keys.rs`).
+fn word_of(u: i64) -> u64 {
+    (f64::from_bits(MAGIC.to_bits().wrapping_add(u.cast_unsigned())) - MAGIC).to_bits()
 }
 
 // Unit tests of what each form holds, and of when a scan stops asking

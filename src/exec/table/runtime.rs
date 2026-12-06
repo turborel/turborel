@@ -156,7 +156,7 @@ impl RuntimeFilter {
             } else {
                 // Its hashes are of whole numbers hashed as words alone.
                 let words = bloom.clone().filter(|_| scale == 0 && !how.direct)?;
-                Held::Bloom { words, hash: Words::new(seed.word_seed()) }
+                Held::Bloom { words, hash: Words::new(seed.word_seed()), seed: seed.word_seed() }
             };
             Some(Arc::new(Members::new(told, scale, TRIED)))
         });

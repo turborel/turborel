@@ -1557,6 +1557,7 @@ as the core of its verification approach (§8).
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
 | D3985 | An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed |
+| D3986 | A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46995,6 +46996,31 @@ over each order of a join's relations (Selinger et al., "Access Path
 Selection in a Relational Database Management System", SIGMOD 1979,
 §5). The work of a nested loop's probes is shared by morsels of the
 outer input (Leis et al., "Morsel-Driven Parallelism", SIGMOD 2014).
+
+#### D3986. A column store's scan asks a hash join's Bloom filter of a vector of keys at once, by the kernels' hash and probe
+
+A column store's scan asks a hash join's keys of the key's column before
+it decodes the others (D1294). Of keys held in a Bloom filter it asked
+them a key at a time. Each key's word was hashed by XXH3 in scalar code
+and the filter's block read and tested before the next key was hashed.
+The join's own filter step and its probe screen hash a batch's keys by
+the kernels and probe the filter with a vector of hashes (D369, D1087).
+So the scan's question cost several times the same question asked by the
+step after it, and it was the most costly part of scans that the filter
+cuts to few rows.
+
+So a vector of keys not kept as runs is asked at once
+(`Members::bloom_kept`). The word of each key not null and below 2^51 in
+magnitude is gathered, the kernels' hash of words hashes them all by the
+join's seed (`Kernels::hash_i64`), and their Bloom probe tests the hashes
+(`Kernels::bloom_probe`). It keeps the rows the key by key question keeps:
+the hash is the same XXH3 of the same word, a null is never kept, and a
+key too large to ask is kept. Keys kept as runs are still asked once a
+run (D1084), and a bitmap or a set of keys key by key, which costs a load
+and a compare. Polychroniou, Raghavan and Ross ("Rethinking SIMD
+Vectorization for In-Memory Databases", SIGMOD 2015, §5 and §8) show a
+hash and a Bloom filter's probe gain most when done for a vector of keys
+in one pass each, with no branch per key between them.
 
 ## 2. Project layout
 

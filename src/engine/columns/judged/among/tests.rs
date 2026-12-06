@@ -9,6 +9,7 @@ use super::super::tests::{INTEGER, Plain, file, pages};
 use super::super::{Judgment, KEPT_SHARE};
 use super::*;
 use crate::index::Probe;
+use crate::kernels::Portable;
 use crate::storage::{Condition, Conjunct, Conjunction, Held, Mask, Row};
 use crate::value::{CompOp, DataType, Decimal, Value};
 
@@ -74,15 +75,15 @@ fn a_joins_keys_keep_the_rows_whose_key_they_hold() {
     let holds = |r: &u32| ![1, 21].contains(r) && [3, 7, 20].contains(&units[index(*r)]);
     let all: Vec<u32> = (0..40).collect();
     let third: Vec<u32> = (0..40).step_by(3).collect();
-    assert_eq!(kept(&keys, &ints, None), all.iter().copied().filter(holds).collect::<Vec<u32>>());
-    assert_eq!(kept(&keys, &ints, Some(&third)), third.iter().copied().filter(holds).collect::<Vec<u32>>());
-    assert_ne!(kept(&keys, &ints, None), Vec::<u32>::new(), "some row is kept");
+    assert_eq!(kept(&keys, &ints, None, &Portable), all.iter().copied().filter(holds).collect::<Vec<u32>>());
+    assert_eq!(kept(&keys, &ints, Some(&third), &Portable), third.iter().copied().filter(holds).collect::<Vec<u32>>());
+    assert_ne!(kept(&keys, &ints, None, &Portable), Vec::<u32>::new(), "some row is kept");
     let sorted: Vec<i64> = (0..40_i64).map(|n| n.checked_div(4).unwrap()).collect();
     let runs = Ints::new(sorted.clone(), 0, None).with_runs((1..=10).map(|n: usize| n.saturating_mul(4)).collect());
     assert!(runs.runs().is_some());
     let in_runs = |r: &u32| [3, 7, 20].contains(&sorted[index(*r)]);
-    assert_eq!(kept(&keys, &runs, None), all.iter().copied().filter(in_runs).collect::<Vec<u32>>());
-    assert_eq!(kept(&keys, &runs, Some(&third)), third.iter().copied().filter(in_runs).collect::<Vec<u32>>());
+    assert_eq!(kept(&keys, &runs, None, &Portable), all.iter().copied().filter(in_runs).collect::<Vec<u32>>());
+    assert_eq!(kept(&keys, &runs, Some(&third), &Portable), third.iter().copied().filter(in_runs).collect::<Vec<u32>>());
 }
 
 /// Verifies: [DESIGN] RULES.md D1294. A scan told a join's keys of a

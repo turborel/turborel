@@ -6,7 +6,8 @@
 //! and a judged column's values held of the rows kept with their nulls,
 //! from the batch's first run, a morsel's columns told late given late
 //! (D366), and a join's keys asked by a scan before its other columns are
-//! decoded (D1294).
+//! decoded (D1294), a Bloom filter of them asked of a vector at once
+//! (D3986).
 
 use super::super::{Mutation, Package};
 
@@ -29,7 +30,7 @@ const KEYS_TOLD: &str = "exec::table::runtime::tests::the_keys_told_a_scan_hold_
 const KEYS_SCANNED: &str = "scan_keys::a_scan_told_few_keys_gives_their_rows_alone";
 
 /// Mechanisms whose removal must fail late materialization's requirements.
-pub const LATE: [Mutation; 15] = [
+pub const LATE: [Mutation; 16] = [
     Mutation {
         name: "late-shadowed-rows-judged",
         package: Package::Core,
@@ -179,5 +180,15 @@ pub const LATE: [Mutation; 15] = [
         replacement: "",
         integration: &[KEYS_SCANNED],
         unit: &[KEYS_TOLD],
+    },
+    Mutation {
+        name: "scan-keys-vector-drops-wide",
+        package: Package::Core,
+        breaks: "a Bloom filter asked of a vector at once drops the keys too large to ask, which the join may match (D3986)",
+        file: "src/storage/condition/members.rs",
+        original: "        if !wide.is_empty() {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &["storage::condition::members::tests::a_vector_asked_at_once_keeps_what_each_key_asked_keeps"],
     },
 ];
