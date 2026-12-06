@@ -83,8 +83,6 @@ fn a_certificate_serves_as_the_roles_it_names() {
 /// D3601, D3603. CREATEAT and DROP are a page node's alone. Verifies:
 /// [EXTENSION] RULES.md D3740, D3741, D3742. FOLLOW is a follower's
 /// alone, and FOLLOWERS and a part's link a compute node's, the writer's.
-/// Verifies: [EXTENSION] RULES.md D3788. A range link is a compute
-/// node's alone, of a range both certificates bind.
 #[test]
 fn each_request_is_asked_by_the_roles_of_its_table() {
     use CertifiedRole::{Compute, Follower, Log, Pages};
@@ -125,6 +123,13 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
     }
     let other = admitting(named(&[Compute]), one(), true).part(2).unwrap();
     assert!(other.contains("other ranges than range 2"), "{other}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3788, D3761. A range link is a
+/// compute node's alone, of a range both certificates bind.
+#[test]
+fn a_range_link_is_a_compute_nodes_of_a_range_bound() {
+    use CertifiedRole::Compute;
     assert_eq!(SPAN_ASKERS.1, &[Compute]);
     for role in CertifiedRole::ALL {
         let refused = admitting(named(&[role]), one(), true).span(1);
