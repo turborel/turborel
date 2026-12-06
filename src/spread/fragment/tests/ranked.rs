@@ -173,8 +173,11 @@ fn statistics_a_member_cannot_weigh_by_are_refused() {
         let e = refused.unwrap_or_else(|| panic!("{why}: refused"));
         assert_eq!((e.code, e.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{why}: {e:?}");
     };
-    malformed(part(&[], 17).err(), "more indexes than a part ranks by");
-    let counted = part(&[], 16).err().unwrap_or_else(|| panic!("cut short"));
+    let most = u32::try_from(crate::spread::fragment::MOST_RANKED).unwrap();
+    let filled = crate::spread::fragment::MOST_RANKED.saturating_mul(crate::spill::WORK_FLOOR);
+    assert_eq!(filled, crate::spill::DEFAULT_WORK_MEMORY, "the most statistics fill the default work area (D3931)");
+    malformed(part(&[], most.saturating_add(1)).err(), "more indexes than a part ranks by");
+    let counted = part(&[], most).err().unwrap_or_else(|| panic!("cut short"));
     assert!(!counted.msg.contains("more than"), "as many as a part ranks by are counted: {counted:?}");
     malformed(part(&[(index.as_str(), statistics()), (index.as_str(), statistics())], 2).err(), "an index twice");
     let mut wrong = statistics();

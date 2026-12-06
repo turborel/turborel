@@ -9,10 +9,8 @@ const PATTERNS: [(&str, &str); 31] = [
     ("^https?://(www\\.)?([^/]+)/.*$", "s"),
     ("^https?://(www\\.)?([^/]+)/", ""),
     ("^(a)?(ab)?([^b]+)b", ""),
-    ("^([^ ,;]*) (.*)", "s"),
     ("^x[^/]*$", ""),
     ("^é(ü)?[^/]+/", ""),
-    ("^(www\\.)?(w)?([^/.]+)\\.", ""),
     ("^a b c", "x"),
     ("^https?://(www\\.)?([^/]+)/.*$", ""),
     ("^.*$", ""),
@@ -33,14 +31,16 @@ const PATTERNS: [(&str, &str); 31] = [
     ("^ab$", "m"),
     ("^[a-z]+/", ""),
     ("^[^abcd]+/", ""),
+    ("^([^ ,;]*) (.*)", "s"),
+    ("^(www\\.)?(w)?([^/.]+)\\.", ""),
     ("^\\s", ""),
-    ("^(a)?(b)?(c)?(d)?(e)?x", ""),
+    ("^(a)?(b)?(c)?x", ""),
     ("^[^/]*.+$", ""),
     ("^.*?$", ""),
 ];
 
 /// How many of `PATTERNS` come first and are matched as steps.
-const STEPPED: usize = 15;
+const STEPPED: usize = 13;
 
 /// Texts of ASCII and not. They hold links with a host and without, `www.`
 /// as a host or before one, characters past ASCII in hosts and paths, and
@@ -78,21 +78,22 @@ const TEXTS: [&str; 27] = [
 
 /// Verifies: [DESIGN] RULES.md D1444, D4030 a pattern is matched as steps
 /// where it is anchored at the string's start and made of literals,
-/// optional literals, greedy loops of a class of all but a few octets of
-/// ASCII whose longest way is their only one, the rest under the flag
-/// `s`, and a greedy loop of any class before the string's `$`. So are
-/// the patterns of a link's host, of optional groups that overlap a loop,
-/// of a loop to the string's end, of characters past ASCII, of literals
-/// under the flag `x`, of the wildcard's loop without `s` before `$`, of
-/// at least one, of a class of many octets and of one past ASCII before
-/// `$`, and of a loop before a rest that may take nothing. Of each
-/// condition broken one pattern is not, for no anchor, two loops one
-/// after another, a loop before a literal it does not stop at, a loop not
-/// greedy, a choice, the wildcard's loop without `s` and no `$`, a counted
-/// loop, a back-reference, the flags `i` and `m`, a class that leaves out
-/// the characters past ASCII, or too many octets, before a literal, a
-/// class alone, more optional groups than are tried, a loop before a rest
-/// that must take a character, and a rest not greedy.
+/// optional literals, greedy loops of a class of all but one octet of
+/// ASCII whose longest way is their only one (RULES.md D3938), the rest
+/// under the flag `s`, and a greedy loop of any class before the string's
+/// `$`. So are the patterns of a link's host, of optional groups that
+/// overlap a loop, of a loop to the string's end, of characters past
+/// ASCII, of literals under the flag `x`, of the wildcard's loop without
+/// `s` before `$`, of at least one, of a class of many octets and of one
+/// past ASCII before `$`, and of a loop before a rest that may take
+/// nothing. Of each condition broken one pattern is not, for no anchor,
+/// two loops one after another, a loop before a literal it does not stop
+/// at, a loop not greedy, a choice, the wildcard's loop without `s` and no
+/// `$`, a counted loop, a back-reference, the flags `i` and `m`, a class
+/// that leaves out the characters past ASCII, or four, three or two
+/// octets, before a literal, a class alone, more optional groups than are
+/// tried, a loop before a rest that must take a character, and a rest not
+/// greedy.
 #[test]
 fn which_patterns_are_matched_as_steps() {
     for (n, (pattern, flag)) in PATTERNS.iter().enumerate() {

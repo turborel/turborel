@@ -22,8 +22,9 @@
 //!   with one of them, the string's end, or a rest that may take nothing,
 //!   so the loop's longest way is its only one. A shorter one stops at a
 //!   character of the class, which no literal such as that takes, and
-//!   leaves such a rest more to take (`alone`). An octet that goes on a character past ASCII is
-//!   none of ASCII's, so the search stops only where a character begins.
+//!   leaves such a rest more to take (`alone`). An octet that goes on a
+//!   character past ASCII is none of ASCII's, so the search stops only
+//!   where a character begins.
 //! - `Rest`: the wildcard's greedy loop under the flag `s`, before the
 //!   string's end, which takes every character to the end. \[DESIGN\]
 //!   (RULES.md D4030) So does a greedy loop of any class before the
@@ -49,13 +50,26 @@ use super::parse::{Node, Quantity};
 use super::text::Text;
 use crate::error::Result;
 
-/// \[DESIGN\] (RULES.md D1444) The most octets a loop's class may leave out
-/// to be crossed by a search for them.
-const STOPS: usize = 3;
+/// \[DESIGN\] (RULES.md D1444, D3938) The most octets a loop's class may
+/// leave out to be crossed by a search for them, the acceleration of
+/// Hyperscan (Wang et al., NSDI 2019). One octet is found by the kernels'
+/// search for bytes (`kernels/portable/find.rs`), and more by a compare of
+/// each octet with each of them. Swept from one to six stops on a loop of
+/// a few thousand octets, in runs ordered A B B A, the steps of one stop
+/// ran as fast as the matchers, and those of two or more ran slower. So a
+/// class leaving out more than one octet is the matchers'.
+const STOPS: usize = 1;
 
-/// \[DESIGN\] (RULES.md D1444) The most optional groups of a pattern, so
-/// a text is tried at most 2^4 ways.
-const MAYBES: usize = 4;
+/// \[DESIGN\] (RULES.md D1444, D3938) The most optional groups of a
+/// pattern, so a text is tried at most 2^2 ways. Swept on patterns of one
+/// to nine optional groups of literals, in runs ordered A B B A, a text
+/// that matches ran about as fast by the steps as by the matchers up to
+/// three groups and faster past them. One that takes every group and then
+/// fails, the worst, is tried twice as many ways for each group more, so
+/// the steps fell behind the matchers from two groups on and further at
+/// each group past. Two keep that worst within a few times the
+/// matchers'.
+const MAYBES: usize = 2;
 
 /// One step (see the module).
 #[derive(Debug, Clone, PartialEq, Eq)]
