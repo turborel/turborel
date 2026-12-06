@@ -6,7 +6,10 @@
 //! unindexed, the coordinator's hold not seen by a call, commits counted
 //! as rollbacks, a transaction made in a retired one left retired or with
 //! its last one's undo, a transaction's end never made for its waiters,
-//! and constraint modes kept past their transaction.
+//! constraint modes kept past their transaction, and a session's original
+//! time zone following the database's, its own never parsed, a refused
+//! one taking the one before away, or refused with another SQLSTATE than
+//! 22009 (D3861).
 
 use super::super::{Mutation, Package};
 
@@ -22,8 +25,15 @@ const NEW_EACH: &str = "statement_path::each_statement_alone_is_a_new_transactio
 /// The test of a transaction's rollback after one that ended.
 const OWN_UNDO: &str = "statement_path::a_transaction_after_one_ended_undoes_only_its_own_changes_8_9";
 
+/// The test of a displacement in range set.
+const ZONE: &str = "time_zone_set::a_displacement_in_range_is_set_19_4";
+/// The test of a displacement refused.
+const REFUSED: &str = "time_zone_set::a_displacement_out_of_range_or_null_is_refused_and_changes_nothing_19_4";
+/// The test of LOCAL and the original displacement.
+const LOCAL: &str = "time_zone_set::local_restores_the_original_displacement_which_never_changes_19_4";
+
 /// The mutations of the statement's lifecycle, in the order they run.
-pub const STATEMENT_PATH: [Mutation; 10] = [
+pub const STATEMENT_PATH: [Mutation; 14] = [
     Mutation {
         name: "temporaries-kept-stale",
         package: Package::Core,
@@ -122,6 +132,46 @@ pub const STATEMENT_PATH: [Mutation; 10] = [
         original: "        self.all.is_none() && self.named.is_empty() && self.nothing_waits()",
         replacement: "        true",
         integration: &["statement_path::constraint_modes_end_with_the_commit_of_their_transaction_14_2"],
+        unit: &[],
+    },
+    Mutation {
+        name: "original-zone-follows-database",
+        package: Package::Core,
+        breaks: "a session's original time zone displacement follows a later change of the database's, though it cannot be changed [ISO/IEC 9075-2:2023 §4.45.2]",
+        file: "src/db/clock.rs",
+        original: "        if let Some(zone) = self.original.get() {",
+        replacement: "        if let Some(zone) = self.original.get().filter(|_| false) {",
+        integration: &[LOCAL],
+        unit: &[],
+    },
+    Mutation {
+        name: "zone-refused-not-22009",
+        package: Package::Core,
+        breaks: "SET SESSION.TIME_ZONE refuses a displacement out of range with another SQLSTATE than SET TIME ZONE's 22009 [ISO/IEC 9075-2:2023 §19.4 GR1b ii]",
+        file: "src/db/session.rs",
+        original: "                if zone { refused.with_state(SqlState::INVALID_TIME_ZONE_DISPLACEMENT) } else { refused }",
+        replacement: "                refused",
+        integration: &[REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "own-zone-unparsed",
+        package: Package::Core,
+        breaks: "a session's own SESSION.TIME_ZONE is never parsed, so its statements are bound with its original displacement, not the one set [ISO/IEC 9075-2:2023 §19.4 GR1b i]",
+        file: "src/settings/zone.rs",
+        original: "        if key == SESSION_TIME_ZONE {",
+        replacement: "        if key != SESSION_TIME_ZONE {",
+        integration: &[ZONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "refused-setting-drops-own",
+        package: Package::Core,
+        breaks: "a SET of a session's own setting that is refused takes the value set before away [ISO/IEC 9075-2:2023 §4.41.5]",
+        file: "src/settings.rs",
+        original: "        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n        self.0.retain(|(k, _)| *k != key);\n",
+        replacement: "        self.0.retain(|(k, _)| *k != key);\n        self.zone_set(key);\n        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n",
+        integration: &[REFUSED],
         unit: &[],
     },
 ];

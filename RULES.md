@@ -1534,6 +1534,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46048,6 +46049,66 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3861. A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins
+
+Each statement is bound with an instant and a time zone displacement
+as it begins [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1]. Each statement found
+SESSION.TIME_ZONE, the session's own values looked through and then the
+database's, and parsed the value's text, showing it UTF-8 first. That
+repeated, for each statement, work whose answer changes only when the
+setting does. Harizopoulos, Abadi, Madden and Stonebraker found such
+overhead, spread thin over many places, to be most of the instructions
+of an OLTP engine whose data fits in memory (*OLTP Through the Looking
+Glass, and What We Found There*, SIGMOD 2008). Diaconu et al. took what each execution decided
+again out of it and did it once, as a procedure was compiled, so only
+the work that changes is left to each run (SIGMOD 2013, on a
+memory-optimized OLTP engine).
+
+The standard says when the displacement changes. An SQL-session has an
+original time zone displacement and a current default one, both first
+the same implementation-defined value (ID044). The current default one
+changes only by a successful SET TIME ZONE, and the original cannot be
+changed [ISO/IEC 9075-2:2023 §4.45.2]. SET TIME ZONE LOCAL sets the
+current default one to the original [§19.4 GR1a]. A value not null and
+from the least permitted displacement to the greatest sets it to that
+value [GR1b i]. Any other raises SQLSTATE 22009 [GR1b ii], so the
+displacement is left as it was. The value is an INTERVAL HOUR TO MINUTE
+[SR1]. The least and the greatest are implementation-defined, not
+greater than -12:00 (IL061) and not less than +14:00 (IL062)
+[§4.7.2], and are -12:59 and +14:00 here (`value/datetime.rs`).
+
+So the displacement is now parsed where it is set. A session's own
+values hold its current default displacement, parsed as SET TIME ZONE
+or SET SESSION.TIME_ZONE sets it, and taken away with it (`Own::zone`,
+`settings/zone.rs`). Its original displacement is the database's
+SESSION.TIME_ZONE as its first statement begins, parsed then and kept
+for as long as the session lasts (`Moment`, `db/clock.rs`). Before, a
+session that set none read the database's again at each statement, so a
+change of the database's changed the displacement of every session open
+then, which the original's never changing forbids. A session begun
+after the change takes the new one. A value accepted is always one
+displacement written in ASCII, and it is read as octets. A statement of
+no session reads the database's as before.
+
+SET SESSION.TIME_ZONE [EXTENSION] sets the same current default
+displacement as SET TIME ZONE, so it keeps 19.4's rules for what the two
+share. A displacement out of range is refused with SQLSTATE 22009, as
+SET TIME ZONE refuses it, not with another data exception's. Its value
+is a `<value specification>`, which NULL is not, so it is never given
+the null value, and the API refuses that value. Its DEFAULT takes the session's own away, which leaves the
+original, as LOCAL does. A value refused leaves the one set before, by
+SQL and through the API alike (`Own::set`), where the API took the one
+before away and then failed.
+
+An integration test checks each of 19.4's rules
+(`test/integration/time_zone_set.rs`). Values in range, the least and
+the greatest among them, are set by both statements [GR1b i]. Values out
+of range raise 22009 by both, the null value by SET TIME ZONE, and the
+API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
+DEFAULT give the original again, which a change of the database's does
+not change, while a session begun after takes the new one [GR1a,
+§4.45.2]. A value of another type is refused [SR1].
 
 ## 2. Project layout
 

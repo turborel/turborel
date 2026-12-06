@@ -15,8 +15,9 @@ impl Session {
     /// [ISO/IEC 9075:1992 §16.5] SET TIME ZONE `v`, an INTERVAL HOUR TO
     /// MINUTE [SR1], from `MIN_DISPLACEMENT` to `MAX_DISPLACEMENT`. Any
     /// other value raises SQLSTATE 22009 [ISO/IEC 9075-2:2023 §19.4 GR1b].
-    /// With no `v`, for LOCAL, the session takes the database's
-    /// displacement again, the one a session begins with [GR1a].
+    /// With no `v`, for LOCAL, the session takes its original displacement
+    /// again, the database's as its first statement began [GR1a, §4.45.2]
+    /// (`db/clock.rs`, RULES.md D3861).
     pub(super) fn set_time_zone(&self, st: &State, v: Option<&ValueExpression>, params: &Params) -> Result<()> {
         let name = st.settings.definition(SESSION_TIME_ZONE).map(|d| d.name.clone()).unwrap_or_default();
         let Some(v) = v else { return self.own.borrow_mut().set(&st.settings, &name, None) };
