@@ -502,50 +502,6 @@ impl Pager {
         self.read_from(id, PageVersion::NONE, content)
     }
 
-    /// `read`'s work, the page refused if its version is before `floor`
-    /// (`version.rs`).
-    ///
-    /// \[DESIGN\] RULES.md D3841. The page is read into `content`'s own
-    /// buffer, the frame's that a pool reuses, and checked there. A plain
-    /// page whose content it holds whole has its content moved to the
-    /// buffer's front, so a miss allocates nothing and copies the page once
-    /// from the file. Any other page is loaded from that buffer as before.
-    fn read_from(&self, id: PageId, floor: PageVersion, content: &mut Vec<u8>) -> Result<()> {
-        self.check_in_use(id)?;
-        add(&self.counters.reads, 1);
-        if !self.read_body_into(id.0, floor, content)? {
-            add(&self.counters.new_reads, 1);
-            self.known.set(id.0, &[]);
-            return Ok(());
-        }
-        self.check_data(id, content)?;
-        let header = format::data_header(content).ok_or_else(|| self.damaged("a data page is malformed"))?;
-        // With no directory its overflow is known without reading anything
-        // else. It is none, or only what the page lists itself.
-        if header.directory == NONE {
-            self.known.set(id.0, &header.extents);
-        }
-        let plain = self.pipeline.plain(&header.ids);
-        if plain && let Some(inline) = format::inline_whole(&header, content.len()) {
-            let len = inline.len();
-            content.copy_within(inline, 0);
-            content.truncate(len);
-            return Ok(());
-        }
-        let mut body = std::mem::take(content);
-        if plain {
-            return self.load(&body, content);
-        }
-        let mut stored = Vec::new();
-        self.load(&body, &mut stored)?;
-        let decoded = self.pipeline.decode(id.0, &header.ids, &stored)?;
-        // The buffer the page was read into holds the decoded content.
-        body.clear();
-        body.extend_from_slice(&decoded);
-        *content = body;
-        Ok(())
-    }
-
     /// Writes `content`, of any length, as the content of page `id`, in
     /// place, encoded by the file's pipeline. What does not fit goes to
     /// overflow pages allocated here, and the page's old overflow pages are

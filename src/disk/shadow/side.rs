@@ -155,6 +155,32 @@ pub(super) fn copy_content(number: u64, content: &[u8], within: usize, out: &mut
     Ok(())
 }
 
+/// Granules of a read in blocks of one side file, each after the last in
+/// the read, read together once all are found (RULES.md D3842). It names
+/// the side file, the blocks, the byte of the first granule the read
+/// starts at, and the bytes of the read's buffer they fill.
+pub(super) struct InBlocks<'a> {
+    pub(super) side: &'a Side,
+    pub(super) blocks: Vec<BlockId>,
+    pub(super) within: usize,
+    pub(super) fills: std::ops::Range<usize>,
+}
+
+impl InBlocks<'_> {
+    /// Reads them into `buf`.
+    pub(super) fn read(&self, buf: &mut [u8]) -> Result<()> {
+        self.side.read_blocks(&self.blocks, self.within, buf.get_mut(self.fills.clone()).unwrap_or_default())
+    }
+}
+
+/// `content` with `from` copied over it from `within`.
+pub(super) fn patched(mut content: Vec<u8>, within: usize, from: &[u8]) -> Vec<u8> {
+    if let Some(to) = content.get_mut(within..within.saturating_add(from.len())) {
+        to.copy_from_slice(from);
+    }
+    content
+}
+
 /// The granule `number`'s offset in the file.
 pub(super) fn offset(number: u64) -> u64 {
     number.saturating_mul(GRANULE_BYTES)

@@ -8,7 +8,7 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 use super::GRANULE;
 use super::flight::Flight;
 use super::side::{At, GRANULE_PAYLOAD, Held, Op, Side, copy_content, encode, granule_of, granule_payloads, offset, recover, side_path};
-use crate::disk::block::{BlockFile, BlockId};
+use crate::disk::block::BlockFile;
 use crate::disk::io::{DiskFile, Durability, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::{read, write};
@@ -23,8 +23,7 @@ pub(super) struct Sealed {
 
 /// Where a granule's content is (`Shadow::source`).
 enum Source<'a> {
-    /// Written since the last commit, in this side file, there as `Held`
-    /// says.
+    /// Written since the last commit, in this side file, as `Held` says.
     Written(&'a Side, Held<'a>),
     /// The file's, to read.
     Base(Arc<dyn DiskFile>),
@@ -35,24 +34,6 @@ enum Source<'a> {
 /// A run of a read's buffer that is the file's. It names the file, where
 /// in it the run starts, and the run.
 type BaseRun = (Arc<dyn DiskFile>, u64, std::ops::Range<usize>);
-
-/// Granules of a read in blocks of one side file, each after the last in
-/// the read, read together once all are found (RULES.md D3842). It names
-/// the side file, the blocks, the byte of the first granule the read
-/// starts at, and the bytes of the read's buffer they fill.
-struct InBlocks<'a> {
-    side: &'a Side,
-    blocks: Vec<BlockId>,
-    within: usize,
-    fills: std::ops::Range<usize>,
-}
-
-impl InBlocks<'_> {
-    /// Reads them into `buf`.
-    fn read(&self, buf: &mut [u8]) -> Result<()> {
-        self.side.read_blocks(&self.blocks, self.within, buf.get_mut(self.fills.clone()).unwrap_or_default())
-    }
-}
 
 /// What a shadowed file has written since its last commit.
 pub(super) struct Pending {
@@ -235,12 +216,9 @@ impl Shadow {
     fn granule(&self, pending: &Pending, number: u64) -> Result<Vec<u8>> {
         let mut content = vec![0; GRANULE];
         match self.source(pending, number)? {
-            Source::Written(side, held) => {
+            Source::Written(side, _) => {
                 self.flight.wait_for(number);
-                match held {
-                    Held::Memory(held) => copy_content(number, held, 0, &mut content)?,
-                    Held::Block(block) => side.read_blocks(&[block], 0, &mut content)?,
-                }
+                side.copy_held(number, 0, &mut content)?;
             }
             Source::Base(base) => {
                 let _ = base.read_at(&mut content, offset(number))?;
@@ -276,13 +254,12 @@ impl Shadow {
     }
 
     /// Fills `buf`'s first `available` bytes, read from `at`, with what was
-    /// written since the last commit and zeros, under the lock. Granules
-    /// next to each other in the read and in blocks of one side file are
-    /// read together (RULES.md D3842). It returns the runs of `buf` that
+    /// written since the last commit, a run of blocks at a time (RULES.md
+    /// D3842), and zeros, under the lock. It returns the runs of `buf` that
     /// are the file's, left to read, each with where in the file it starts.
     fn placed(&self, pending: &Pending, buf: &mut [u8], (at, available): (u64, usize)) -> Result<Vec<BaseRun>> {
         let mut runs: Vec<BaseRun> = Vec::new();
-        let mut in_blocks: Option<InBlocks<'_>> = None;
+        let mut in_blocks: Option<super::side::InBlocks<'_>> = None;
         let mut done = 0_usize;
         while done < available {
             let position = at.saturating_add(u64::try_from(done).unwrap_or(u64::MAX));
@@ -295,7 +272,7 @@ impl Shadow {
                     if let Some(run) = in_blocks.as_mut().filter(|run| std::ptr::eq(run.side, side) && run.fills.end == done) {
                         run.blocks.push(block);
                         run.fills.end = to.end;
-                    } else if let Some(run) = in_blocks.replace(InBlocks { side, blocks: vec![block], within, fills: to }) {
+                    } else if let Some(run) = in_blocks.replace(super::side::InBlocks { side, blocks: vec![block], within, fills: to }) {
                         run.read(buf)?;
                     }
                 }
@@ -335,7 +312,7 @@ impl Shadow {
             if whole > 0 {
                 pending.put(&self.at, number, from)?;
             } else {
-                let content = patched(self.granule(pending, number)?, within, from);
+                let content = super::side::patched(self.granule(pending, number)?, within, from);
                 pending.put(&self.at, number, &content)?;
             }
             done = done.saturating_add(n);
@@ -557,14 +534,6 @@ impl DiskFile for ShadowFile {
     fn sync(&self, _durability: Durability) -> Result<()> {
         Ok(())
     }
-}
-
-/// `content` with `from` copied over it from `within`.
-fn patched(mut content: Vec<u8>, within: usize, from: &[u8]) -> Vec<u8> {
-    if let Some(to) = content.get_mut(within..within.saturating_add(from.len())) {
-        to.copy_from_slice(from);
-    }
-    content
 }
 
 /// \[DESIGN\] The most bytes of granules one op closing a side file, and

@@ -81,7 +81,7 @@ pub const MISS_PATH: [Mutation; 13] = [
         name: "miss-content-uncut",
         package: Package::Core,
         breaks: "a page read over a frame's buffer is cut to its content (RULES.md D3841)",
-        file: "src/disk/pager.rs",
+        file: "src/disk/pager/sealed.rs",
         original: "            content.truncate(len);\n",
         replacement: "",
         integration: &[],
