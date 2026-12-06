@@ -172,8 +172,7 @@ pub(super) fn group_by_column<S: Seal>(
         }
     }
     let places = (!kept.is_empty()).then(|| {
-        let keys: Vec<Keys> =
-            order.iter().filter_map(|&c| Some(Keys::of(types.get(c)?, &kept.iter().find(|(k, _)| *k == c)?.1))).collect();
+        let keys: Vec<Keys> = order.iter().filter_map(|&c| Some(Keys::of(types.get(c)?, &kept.iter().find(|(k, _)| *k == c)?.1))).collect();
         sorted(&keys, &ids)
     });
     let ids: Vec<RowId> = match &places {

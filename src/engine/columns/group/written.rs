@@ -252,7 +252,8 @@ fn column_written<S: Seal, C: Column>(
     let mut zones = vec![write_column(pages, &t[0], (&f[0], &v[0], bloom.contains(&c)), written)?];
     tabled(f, &mut zones);
     let edges = imprints::put_all(pages, (t, v), &mut zones, written)?.pop().unwrap_or_default();
-    let sketch = sketch::put_all(pages, (t, v, if named.contains(&c) { &[0] } else { &[] }), &mut zones, written)?.pop().unwrap_or_default();
+    let sketched: &[usize] = if named.contains(&c) { &[0] } else { &[] };
+    let sketch = sketch::put_all(pages, (t, v, sketched), &mut zones, written)?.pop().unwrap_or_default();
     let lane = super::lanes::write(pages, t, f, written)?.pop().flatten();
     Ok((zones.pop().unwrap_or_default(), edges, sketch, lane))
 }
