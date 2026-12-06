@@ -142,7 +142,7 @@ fn a_word_is_marked_where_an_octet_may_begin_a_character_the_loop_stops_at() {
             assert_eq!(newlines.may_stop(word), wildcard, "{octet:#x} at {at} of the wildcard");
             assert_eq!(slash.may_stop(word), octet == b'/', "{octet:#x} at {at} of [^/]");
             assert_eq!(e_acute.may_stop(word), octet == 0xC3, "{octet:#x} at {at} of [^é]");
-            assert_eq!(ascii.may_stop(word), octet < b' ' || octet >= 0x80, "{octet:#x} at {at} of ASCII past the controls");
+            assert_eq!(ascii.may_stop(word), !(b' '..0x80).contains(&octet), "{octet:#x} at {at} of ASCII past the controls");
             assert_eq!(few.may_stop(word), [0xC3, 0xE2, 0xF0, 0xE0].contains(&octet), "{octet:#x} at {at} of four leads");
             assert_eq!(five.may_stop(word), octet >= 0x80, "{octet:#x} at {at} of five leads");
         }
