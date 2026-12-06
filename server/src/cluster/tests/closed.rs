@@ -37,7 +37,11 @@ const PAGES_ONE: [&str; 2] = ["turborel:role:pages", "turborel:range:1"];
 
 /// Three log nodes on `runtime`, CLOSED, each of a certificate of role
 /// log `authority` issued, and their addresses.
-fn closed_logs(scratch: &Scratch, runtime: &tokio::runtime::Runtime, authority: &Pki) -> (Vec<LogNode>, BTreeMap<ReplicaId, String>) {
+pub(super) fn closed_logs(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Runtime,
+    authority: &Pki,
+) -> (Vec<LogNode>, BTreeMap<ReplicaId, String>) {
     let nodes: BTreeMap<ReplicaId, String> =
         node_ports(3).iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("localhost:{port}"))).collect();
     let logs = (1..=3_u32)
@@ -133,6 +137,7 @@ fn seeding_page_node(
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         seed: Some(seed),
+        seed_record: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
 }

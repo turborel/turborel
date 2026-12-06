@@ -161,6 +161,7 @@ fn closed_page_node(
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         seed: None,
+        seed_record: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
 }

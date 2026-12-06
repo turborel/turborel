@@ -46,9 +46,8 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 use turborel::backup::{BackupTarget, DirectoryTarget};
-use turborel::db::backup::RestoreReport;
 use turborel::db::{Database, OpenOptions, Standby};
-use turborel::diagnostics::{Event, Restored};
+use turborel::diagnostics::Event;
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
@@ -65,6 +64,7 @@ use super::stores::RangeStores;
 use crate::replication::{Hub, Serve, client_tls};
 
 mod copied;
+mod emptied;
 mod live;
 mod seeded;
 mod serve;
@@ -72,6 +72,7 @@ mod shown;
 
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
+pub use emptied::seed_record;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
@@ -103,6 +104,9 @@ pub struct PagesConfig {
     /// The backup and archive a range it makes new is seeded from, if any
     /// (RULES.md D3600).
     pub seed: Option<RangeSeed>,
+    /// Where it records its seed, so its seed settings are emptied once
+    /// the seed is done (`seed_record`, RULES.md D3980), if it does.
+    pub seed_record: Option<PathBuf>,
 }
 
 /// A range opened.
@@ -137,6 +141,8 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
+    /// Whether the seed settings it was kept under were emptied since.
+    spent: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
 }
@@ -164,6 +170,8 @@ struct Ranges {
     node: OnceLock<Database>,
     /// Held while a copy of a range is made, so two are made one at a time.
     copying: Mutex<()>,
+    /// Held while the seed's record is read and written.
+    recording: Mutex<()>,
     /// Itself, held weakly, so a copy takes on the range it made.
     me: Weak<Ranges>,
 }
@@ -243,9 +251,10 @@ impl PageNode {
     fn begun(
         db: &Database,
         (store, placing): (Arc<dyn BackupTarget>, Option<Arc<RangeStores>>),
-        config: PagesConfig,
+        mut config: PagesConfig,
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
+        emptied::done_before(db, &mut config)?;
         let node = PageNode { ranges: Ranges::of((store, placing), config, clients, false), hub: None };
         // Set once, as the node starts.
         let _first = node.ranges.node.set(db.clone());
@@ -362,6 +371,7 @@ impl Range {
             failed: Mutex::default(),
             seed,
             seeding: AtomicBool::new(false),
+            spent: AtomicBool::new(false),
             gone: AtomicBool::new(false),
         }
     }
@@ -387,7 +397,7 @@ impl Ranges {
         let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range::new(number, client, config.seed.clone())));
         let kept = Mutex::new(clients.into_iter().map(made).collect());
         let (dropped, threads) = (Mutex::default(), Mutex::default());
-        let (node, copying) = (OnceLock::new(), Mutex::default());
+        let (node, copying, recording) = (OnceLock::new(), Mutex::default(), Mutex::default());
         Arc::new_cyclic(|me| Ranges {
             kept,
             store,
@@ -400,6 +410,7 @@ impl Ranges {
             threads,
             node,
             copying,
+            recording,
             me: me.clone(),
         })
     }
@@ -471,7 +482,7 @@ impl Ranges {
         match &range.seed {
             Some(seed) => {
                 if let Some(done) = self.seeded(range, seed)? {
-                    node.tell(&Event::Restored(restored(range.number, &done)));
+                    node.tell(&Event::Restored(seeded::restored(range.number, &done)));
                 }
             }
             None => {
@@ -509,19 +520,6 @@ impl Ranges {
     fn keep_of(&self, range: u64) -> u64 {
         let own = self.node.get().and_then(|db| super::range_keeps(db).ok()).and_then(|keeps| keeps.get(&range).copied());
         own.unwrap_or(self.config.keep_seconds)
-    }
-}
-
-/// What the restore that seeded range `range` did, `done`, as an event
-/// tells it (RULES.md D3609).
-fn restored(range: u64, done: &RestoreReport) -> Restored {
-    Restored {
-        range,
-        backup: done.backup.clone(),
-        chosen: done.chosen.why().to_owned(),
-        records: done.records,
-        last: done.last.0,
-        timeline: done.timeline,
     }
 }
 

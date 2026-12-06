@@ -29,10 +29,12 @@
 
 use std::time::Duration;
 
+mod database;
 mod replica;
 mod restored;
 mod storage;
 
+pub use database::DatabaseChange;
 pub use replica::ReplicaChange;
 pub use restored::Restored;
 pub use storage::StorageBound;
@@ -261,6 +263,9 @@ pub enum Event {
     Fenced,
     /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
+    /// \[EXTENSION\] A page node emptied its seed settings, the seed done,
+    /// naming the ranges seeded under them (RULES.md D3980).
+    SeedSettingsEmptied(Vec<u64>),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -417,29 +422,6 @@ pub enum Event {
     },
 }
 
-/// \[EXTENSION\] What became of a database a server serves beside its
-/// default (`Event::Database`, RULES.md D1551).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DatabaseChange {
-    /// It was opened, and its sessions are served.
-    Opened,
-    /// It was closed, its connections ended first.
-    Closed,
-    /// It could not be opened, or a failure of its own closed it. Why, as
-    /// its error says.
-    Failed(String),
-}
-
-impl DatabaseChange {
-    /// How much it matters, a failure an error.
-    fn level(&self) -> Level {
-        match self {
-            DatabaseChange::Opened | DatabaseChange::Closed => Level::Info,
-            DatabaseChange::Failed(_) => Level::Error,
-        }
-    }
-}
-
 /// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
 /// D810), in microseconds. It tells the whole, and the steps writers feel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -520,6 +502,7 @@ impl Event {
             | Event::HandedOver { .. }
             | Event::Registered { .. }
             | Event::Restored(_)
+            | Event::SeedSettingsEmptied(_)
             | Event::Listening { .. }
             | Event::Stopping { .. }
             | Event::TlsReloaded { .. }

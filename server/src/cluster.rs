@@ -314,7 +314,8 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
         Role::Pages => {
             roles::own_fits(db, roles::CertifiedRole::Pages, &kept_ranges(db)?)?;
             let store = stores::of(db, dir, (&settings::text(db, STORE), &settings::text(db, RANGE_STORES)))?;
-            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
+            let config = pages::PagesConfig { seed_record: Some(pages::seed_record(dir)), ..pages_config(db)? };
+            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, config)?)))
         }
         Role::Compute => {
             roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
@@ -352,6 +353,7 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         cache_bytes: CACHE_BYTES,
         seed: seed_of(db)?,
+        seed_record: None,
     })
 }
 

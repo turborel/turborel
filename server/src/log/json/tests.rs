@@ -261,6 +261,19 @@ fn a_range_restored_is_a_line_of_json() {
     );
 }
 
+/// Verifies: [EXTENSION] RULES.md D40, D3980. A page node's seed settings
+/// emptied are a line of JSON at the info level, the event
+/// `seed_settings_emptied`, with the ranges seeded under them as numbers,
+/// none as an empty list.
+#[test]
+fn seed_settings_emptied_are_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::SeedSettingsEmptied(vec![1, 3])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"seed_settings_emptied","ranges":[1,3]}"#
+    );
+    assert!(line(at(0, 0), &Event::SeedSettingsEmptied(Vec::new())).ends_with(r#""ranges":[]}"#));
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D1526. An index built is a line of
 /// JSON at the info level, with the threads it took, its parts, its
 /// entries and its name.

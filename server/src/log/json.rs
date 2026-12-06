@@ -138,6 +138,14 @@ fn restored(json: &mut Json, done: &Restored) {
     json.number("timeline", u64::from(done.timeline));
 }
 
+/// \[EXTENSION\] A page node's seed settings emptied, the ranges seeded
+/// under them, as numbers (RULES.md D3980), written to `json`.
+fn seed_settings_emptied(json: &mut Json, ranges: &[u64]) {
+    json.text("event", "seed_settings_emptied");
+    let numbers: Vec<String> = ranges.iter().map(u64::to_string).collect();
+    json.raw("ranges", &format!("[{}]", numbers.join(",")));
+}
+
 /// A graph index that met a change of a list it could not follow, `index`,
 /// and the change's log position `at`, written to `json`.
 fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
@@ -167,6 +175,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::StorageBound { bound } => storage_bound(json, bound),
         Event::Fenced => json.text("event", "fenced"),
         Event::Restored(done) => restored(json, done),
+        Event::SeedSettingsEmptied(ranges) => seed_settings_emptied(json, ranges),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }

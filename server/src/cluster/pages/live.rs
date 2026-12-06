@@ -18,7 +18,8 @@
 //! CLUSTER.RANGES kept and CLUSTER.DROP_RANGES dropped. The node's watch
 //! calls it within a tick of a change of either, as SIGHUP sets them from
 //! the configuration file, and again at each tick until every drop is
-//! whole. A range taken on or let go by a call stays so until the settings
+//! whole. At each tick after, the watch empties the seed settings once
+//! their seed is done (`emptied.rs`, RULES.md D3980). A range taken on or let go by a call stays so until the settings
 //! change, as the watch acts on a change, not on what it finds.
 
 use std::collections::BTreeSet;
@@ -262,20 +263,20 @@ impl PageNode {
         Ok(())
     }
 
-    /// The watch's work, as `watch` says.
+    /// The watch's work, as `watch` says. Once the ranges kept are what the
+    /// settings say, it empties the seed settings if their seed is done
+    /// (`emptied.rs`, RULES.md D3980), so every range made new in the
+    /// same change is taken on under them first.
     fn watching(&self, db: &Database, tick: Duration, mut done: Option<(String, String)>) {
         let mut told: Option<String> = None;
         while !self.ranges.stopping() {
             std::thread::sleep(tick);
             let named = (settings::text(db, RANGES), settings::text(db, DROP_RANGES));
-            if done.as_ref() == Some(&named) {
-                continue;
-            }
-            let reconciled = self.reconcile(db);
+            let reconciled = if done.as_ref() == Some(&named) { Ok(true) } else { self.reconcile(db) };
             if let Ok(true) = reconciled {
                 done = Some(named);
             }
-            let failed = reconciled.err();
+            let failed = reconciled.and_then(|_| self.ranges.settle_seed(db)).err();
             let now = failed.as_ref().map(ToString::to_string);
             if let Some(e) = failed.filter(|_| now != told) {
                 db.tell(&turborel::diagnostics::Event::Failed(e));

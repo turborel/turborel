@@ -87,6 +87,7 @@ pub(super) fn page_node_dropping(
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         seed,
+        seed_record: None,
     };
     (PageNode::start(&page_db, runtime, store, config).unwrap(), page_db)
 }
