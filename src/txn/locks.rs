@@ -32,9 +32,17 @@ use crate::error::{Code, Result, SqlError};
 use crate::sync::{Signal, lock, lock_builtin};
 use crate::threads::{self, WaitKind};
 
-/// \[DESIGN\] How long a lock wait sleeps before it looks again for a
-/// cancel of its statement (RULES.md D44), unless a release wakes it.
-pub(super) const STOP_POLL: std::time::Duration = std::time::Duration::from_millis(20);
+/// \[DESIGN\] (RULES.md D44, D3936) How long a wait that an event wakes
+/// sleeps before it looks again for a cancel of its statement, here a
+/// lock wait unless a release wakes it. A cancel is to be felt at once,
+/// and a person reads an answer within a tenth of a second as at once
+/// (Miller, "Response time in man-computer conversational transactions",
+/// AFIPS 1968). A fifth of that is left to the look, the rest to the
+/// cancel's trip and the statement's undo. A look is one wake of a
+/// thread, a few microseconds (Li, Ding and Shen, "Quantifying the cost
+/// of context switch", ExpCS 2007), so a waiter spends a few parts in ten
+/// thousand of a processor on it.
+pub const STOP_POLL: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// \[DESIGN\] What a failed undo damaged (RULES.md D19).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

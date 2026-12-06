@@ -4,34 +4,24 @@
 //! forwarded. A key is sent to the range whose bounds it learned take it,
 //! else where the client's `Route` says. A range that does not hold the
 //! key says which range is toward it, and what it holds, so the client
-//! learns and goes there, as many hops as `HOPS` at most. A range keys are
-//! moving to or from holds the step back, and the client asks again a
-//! moment later, for `MOVING_WAIT` at most. A record of a transaction
-//! goes to its anchor, or to the range a merge forwarded the anchor to.
+//! learns and goes there. A hop to a range the step has not been sent to
+//! is made at once. A hop back to one it has, as bounds changed under
+//! it, and a range keys are moving to or from, which holds the step back,
+//! are asked again after the doubling waits of `patience.rs`. Each ends
+//! once the client's wait limit has passed (RULES.md D3924). A record of a
+//! transaction goes to its anchor, or to the range a merge forwarded the
+//! anchor to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 use std::sync::PoisonError;
-use std::time::{Duration, Instant};
 
 use turborel::error::{Code, SqlError, SqlState};
 
 use super::bounds::{Away, Held, Placed};
+use super::patience::Patience;
 use super::{RangeError, Ranges, Result};
 use crate::agent::Connected;
-
-/// \[DESIGN\] The most ranges a step is sent on to before it fails. A step
-/// goes from a range toward its key at each hop, so it reaches the key's
-/// range in as many hops as there are ranges between, and a client that
-/// learned the bounds goes there at once.
-const HOPS: u32 = 64;
-/// \[DESIGN\] How long a step held back by a range its keys move to or
-/// from is asked again, before it fails as a conflict to be run again.
-/// A move holds a key back for the copy of one batch of rows and its
-/// commit.
-pub(super) const MOVING_WAIT: Duration = Duration::from_secs(10);
-/// \[DESIGN\] The pause before a step held back is asked again.
-pub(super) const MOVING_PAUSE: Duration = Duration::from_millis(5);
 
 /// What a client has learned of the ranges.
 #[derive(Default)]
@@ -66,10 +56,11 @@ impl Learned {
     }
 
     /// The range `range`'s records went to, following each forward
-    /// learned, at most `HOPS`.
+    /// learned up to a range forwarded nowhere, or one met before, as
+    /// forwards learned at different times may name each other in a ring.
     fn anchor(&self, range: u64) -> u64 {
-        let mut at = range;
-        for _ in 0..HOPS {
+        let (mut at, mut met) = (range, BTreeSet::new());
+        while met.insert(at) {
             match self.forwards.get(&at) {
                 Some(next) => at = *next,
                 None => return at,
@@ -79,32 +70,49 @@ impl Learned {
     }
 }
 
-/// The error of a key whose range was not found in `HOPS` hops (SQLSTATE
-/// 08T03).
-fn no_way(what: &str) -> RangeError {
-    let e = SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3613: no range holds {what} after {HOPS} hops"))
+/// The error of a key whose range was not found within the wait limit,
+/// the ranges sending it back and forth (SQLSTATE 08T03).
+fn no_way(what: &str, patience: &Patience) -> RangeError {
+    let wait = patience.limit();
+    let e = SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3613: no range held {what} within {wait:?}"))
         .with_state(SqlState::RANGE_ELSEWHERE);
     RangeError::Failed(crate::Failure::from(&e))
 }
 
-/// The error of a step held back past `MOVING_WAIT`, to be run again.
-fn still_moving(range: u64) -> RangeError {
-    RangeError::Conflict(format!("[EXTENSION] RULES.md D3616: keys moved to or from range {range} for longer than {MOVING_WAIT:?}"))
+/// The error of a step held back past the wait limit, to be run again.
+fn still_moving(range: u64, patience: &Patience) -> RangeError {
+    let wait = patience.limit();
+    RangeError::Conflict(format!("[EXTENSION] RULES.md D3616: keys moved to or from range {range} for longer than {wait:?}"))
 }
 
-/// How a step held back waits: when it began to, if it has been.
-struct Patience(Option<Instant>);
+/// How a step finds its range: the ranges it was sent to, and its wait.
+struct Hops {
+    met: BTreeSet<u64>,
+    patience: Patience,
+}
 
-impl Patience {
-    /// Waits a moment before the step is asked again of `range`, or fails
-    /// once it has waited `MOVING_WAIT`.
-    fn wait(&mut self, range: u64) -> Result<()> {
-        let began = *self.0.get_or_insert_with(Instant::now);
-        if began.elapsed() > MOVING_WAIT {
-            return Err(still_moving(range));
-        }
-        std::thread::sleep(MOVING_PAUSE);
-        Ok(())
+impl Hops {
+    /// A step's hops, its wait limit `limit`.
+    fn new(limit: std::time::Duration) -> Hops {
+        Hops { met: BTreeSet::new(), patience: Patience::new(limit) }
+    }
+
+    /// Goes on to `next`: at once if the step was never sent there, as
+    /// each such hop brings it a range nearer its key, and a cluster has
+    /// so many ranges; else after a wait, as the bounds changed under it.
+    /// Whether it goes on, which a hop back does only while the wait limit
+    /// leaves time.
+    fn hop(&mut self, next: u64) -> bool {
+        self.met.insert(next) || self.patience.wait()
+    }
+
+    /// Waits before `range`, which holds the step back, is asked again.
+    ///
+    /// # Errors
+    ///
+    /// A conflict once the wait limit has passed.
+    fn held(&mut self, range: u64) -> Result<()> {
+        if self.patience.wait() { Ok(()) } else { Err(still_moving(range, &self.patience)) }
     }
 }
 
@@ -132,11 +140,11 @@ impl Ranges {
     ///
     /// # Errors
     ///
-    /// As `step`'s; SQLSTATE 08T03 past `HOPS`; a conflict held back past
-    /// `MOVING_WAIT`.
+    /// As `step`'s; SQLSTATE 08T03 if no range holds the key within the
+    /// wait limit; a conflict held back past it.
     pub(super) fn on_key<T>(&self, key: &str, mut step: impl FnMut(&mut Connected) -> Result<Placed<T>>) -> Result<(u64, T)> {
-        let (mut range, mut patience) = (self.route_of(key), Patience(None));
-        let mut hops = 0_u32;
+        let (mut range, mut hops) = (self.route_of(key), Hops::new(self.wait));
+        hops.met.insert(range);
         loop {
             match self.on(range, &mut step)? {
                 Placed::Here(done, held) => {
@@ -145,13 +153,12 @@ impl Ranges {
                 }
                 Placed::Away(Away::Moved(next, held)) => {
                     self.learn(range, held);
-                    hops = hops.saturating_add(1);
-                    if hops > HOPS {
-                        return Err(no_way(&format!("the key {key}")));
+                    if !hops.hop(next) {
+                        return Err(no_way(&format!("the key {key}"), &hops.patience));
                     }
                     range = next;
                 }
-                Placed::Away(Away::Moving) => patience.wait(range)?,
+                Placed::Away(Away::Moving) => hops.held(range)?,
             }
         }
     }
@@ -164,20 +171,19 @@ impl Ranges {
     ///
     /// As `on_key`'s.
     pub(super) fn on_record<T>(&self, anchor: u64, mut step: impl FnMut(&mut Connected) -> Result<Placed<T>>) -> Result<(u64, T)> {
-        let (mut range, mut patience) = (self.anchor_of(anchor), Patience(None));
-        let mut hops = 0_u32;
+        let (mut range, mut hops) = (self.anchor_of(anchor), Hops::new(self.wait));
+        hops.met.insert(range);
         loop {
             match self.on(range, &mut step)? {
                 Placed::Here(done, _) => return Ok((range, done)),
                 Placed::Away(Away::Moved(next, _)) => {
                     self.learned.lock().unwrap_or_else(PoisonError::into_inner).forwards.insert(range, next);
-                    hops = hops.saturating_add(1);
-                    if hops > HOPS {
-                        return Err(no_way(&format!("the records of range {anchor}")));
+                    if !hops.hop(next) {
+                        return Err(no_way(&format!("the records of range {anchor}"), &hops.patience));
                     }
                     range = next;
                 }
-                Placed::Away(Away::Moving) => patience.wait(range)?,
+                Placed::Away(Away::Moving) => hops.held(range)?,
             }
         }
     }
@@ -191,8 +197,9 @@ mod tests {
     /// ranges' bounds sends a key to the range learned to hold it, and
     /// none past the last key a range holds. Learning a range's new bounds
     /// forgets what it and others were thought to hold of them. A record's
-    /// anchor follows each forward learned, and a range learned to hold
-    /// keys again is forwarded no more.
+    /// anchor follows each forward learned, forwards in a ring ending
+    /// where they began, and a range learned to hold keys again is
+    /// forwarded no more.
     #[test]
     fn a_client_routes_by_what_it_learned() {
         let mut learned = Learned::default();
@@ -206,9 +213,30 @@ mod tests {
         learned.forwards.insert(3, 1);
         learned.forwards.insert(1, 4);
         assert_eq!(learned.anchor(3), 4);
+        learned.forwards.insert(4, 3);
+        assert_eq!(learned.anchor(3), 3, "forwards in a ring end where they began");
+        learned.forwards.remove(&4);
         learned.hold(1, ("a".into(), Some("b".into())));
         assert_eq!(learned.anchor(3), 1, "range 1 holds keys again");
         assert!(overlap(("a", Some("c")), ("b", None)));
         assert!(!overlap(("a", Some("b")), ("b", None)), "a range's end is the next one's start");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3924. A step goes on at once to each
+    /// range it was not sent to before, whatever its wait limit, and goes
+    /// back to one it was sent to only while the limit leaves time. A step
+    /// held back by a move is refused as a conflict once the limit has
+    /// passed, and waits while it has not.
+    #[test]
+    fn hops_back_and_steps_held_back_wait_within_the_limit() {
+        let mut none = Hops::new(std::time::Duration::ZERO);
+        none.met.insert(1);
+        assert!(none.hop(2) && none.hop(3), "new ranges at once");
+        assert!(!none.hop(2), "a hop back past the limit");
+        assert!(matches!(none.held(3), Err(RangeError::Conflict(_))));
+        let mut some = Hops::new(std::time::Duration::from_secs(60));
+        some.met.insert(1);
+        assert!(some.hop(1), "a hop back within the limit, after a wait");
+        assert!(some.held(1).is_ok());
     }
 }

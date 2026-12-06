@@ -115,10 +115,12 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  CLUSTER.LOG_WAIT_MS                                          | START
  CLUSTER.NODE                                                 | START
  CLUSTER.PAGE_NODES                                           | START
+ CLUSTER.REQUEST_BYTES                                        | START
  CLUSTER.ROLE                                                 | START
  CLUSTER.STANDBY                                              | START
  CLUSTER.STORE                                                | START
  PLUGINS.HOST                                                 | START
+ REPLICATION.LINK_BYTES                                       | START
  REPLICATION.LISTEN                                           | START
  REPLICATION.MEMBERS                                          | START
  REPLICATION.REPLICA                                          | START
@@ -138,7 +140,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(49 rows)
+(51 rows)
 ```
 
 A setting fixed when the database is made is refused after.
@@ -647,11 +649,11 @@ not yet taken by its replica as `replication inbox`. A node serving the
 cluster's clients counts the pieces of a request not yet whole, as an
 Append of a long transaction, as `replication service pieces`. The links
 that carry a query's parts count what they hold of a message not yet
-whole as `replication part pieces`, all of them within a sixteenth of
-the budget. A link that would pass it ends, and the node that asked the
-part reads it itself. The records waiting
-for the links share an eighth of the budget, and the inbox holds an
-eighth before a frame arrived replaces the older of its kind. A newer
+whole as `replication part pieces`, each within REPLICATION.LINK_BYTES
+of a message. A link that would pass it ends, and the node that asked
+the part reads it itself. Each link holds REPLICATION.LINK_BYTES of the
+records waiting for it, and the inbox holds that much for each other
+member before a frame arrived replaces the older of its kind. A newer
 frame of a kind that makes the older useless replaces it in a link at
 once, so a view change resent at each heartbeat is held once. These are
 counted past the budget rather than refused, as what a replica must send

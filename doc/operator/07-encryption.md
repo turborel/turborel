@@ -105,8 +105,8 @@ Either copies the table's rows anew through the encodings it names, and
 makes its indexes anew ([ALTER TABLE](../sql/statements/alter-table.md)).
 `reseal` commits, and closes the database, which checkpoints it. Once
 committed, the rows need the old key no more after a checkpoint follows
-(CHECKPOINT.AFTER_CHANGES, CHECKPOINT.AFTER_BYTES, or the database
-closed). Once each table that named the old key is sealed again, and
+(CHECKPOINT.AFTER_CHANGES, CHECKPOINT.AFTER_BYTES,
+CHECKPOINT.AFTER_MS, or the database closed). Once each table that named the old key is sealed again, and
 checkpointed, its file may leave the key directory.
 
 ## The files' formats
