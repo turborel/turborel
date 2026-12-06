@@ -42,7 +42,11 @@ fn held(case: &Case, db: &Database) -> Vec<String> {
     for name in case.indexes {
         let contents = db.index_contents(name).unwrap_or_else(|e| panic!("{}: {name}: {e}", case.method));
         assert_eq!(contents.broken, Vec::<String>::new(), "{}: {name} is sound", case.method);
-        if case.exact {
+        if case.method == "btree" {
+            // Its value is the leaf the table wrote the row in, a hint each
+            // member makes of its own pages (RULES.md D500), so its keys alone.
+            out.extend(contents.entries.iter().map(|e| format!("{name} {}", e.split(' ').next().unwrap_or_default())));
+        } else if case.exact {
             out.extend(contents.entries.into_iter().map(|e| format!("{name} {e}")));
         } else {
             out.push(format!("{name}: {} entries", contents.entries.len()));
