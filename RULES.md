@@ -46584,6 +46584,21 @@ word a hot node's readers share. The nodes every reader shares are read
 from copies, which write no shared word, and those designs need code
 the rule against unsafe does not allow (R-SAFE-1, D30).
 
+Reads served in place with no latch at all were weighed too. Optimistic
+lock coupling reads a node's bytes, then checks that its version did not
+move, and retries if it did (Leis et al., "The ART of Practical
+Synchronization", DaMoN 2016, section 3), and LeanStore reads its pages
+so with no copy and no latch (Leis et al., "LeanStore: In-Memory Data
+Management Beyond Main Memory", ICDE 2018). Both read memory a writer
+may be changing at the same moment. Safe Rust allows that only through
+atomic words, so every page would be kept as words and every parse,
+search and key comparison of the trees would read through them (R-SAFE-1).
+That rewrites the whole read path of the trees, for little over the rule
+here. A hot node is read from a copy, which
+writes no shared word, as an optimistic read writes none. A cold node is
+read under a latch that no other core holds, which costs one atomic
+operation on a line no one else writes.
+
 #### D3706. A pool keeps each page's copy at a stamp once for every thread that copies it, and a thread holds it by a count of its own
 
 Each thread kept its own copies of the nodes it read most, up to 2 MiB
