@@ -460,7 +460,7 @@ impl Txn {
             }
             match pass {
                 Pass::Prepared => return Ok(()),
-                Pass::Past(past) => self.push(past)?,
+                Pass::Past(read) => self.push(read)?,
                 Pass::Sent => {}
             }
         }

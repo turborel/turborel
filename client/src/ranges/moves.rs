@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(batch_bytes(MOST_BATCH_BYTES).unwrap(), MOST_BATCH_BYTES);
         for refused in [0, MOST_BATCH_BYTES.saturating_add(1)] {
             let Err(RangeError::Failed(failure)) = batch_bytes(refused) else { panic!("{refused} taken") };
-            assert_eq!(failure.sqlcode, -910, "{refused}");
+            assert_eq!(failure.sqlcode, -910_i32, "{refused}");
         }
         let mut reading = Reading::of(1000);
         assert_eq!(reading.rows(), 1, "one row first");
@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(Reading::of(10).rows(), 1);
         let wide = Reading { bytes: 10, read: 1, seen: 100 };
         assert_eq!(wide.rows(), 1, "at least one row");
-        let rows: Vec<Row> = (0..10).map(|n| vec![format!("{n:0>10}")]).collect();
+        let rows: Vec<Row> = (0..10_u32).map(|n| vec![format!("{n:0>10}")]).collect();
         let held: Vec<&Row> = rows.iter().collect();
         assert_eq!(parts(&held, 1000).len(), 1);
         assert_eq!(parts(&held, 20).len(), 5, "two rows of ten bytes a run");
