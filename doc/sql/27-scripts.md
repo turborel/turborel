@@ -77,12 +77,12 @@ before each change, as a session's user changes between transactions.
 A script writes no password, nor what a password is checked against. A
 verifier in a file that is copied and kept could be guessed at away
 from the server, which no password should allow. Each user is made
-again with its other properties. One that signs in by a certificate
-signs in as before. One that signed in by a password is given one by
-the database's owner, or a holder of USER_ADMIN, as a new user is.
+again with its other properties, and signs in by a certificate alone.
+One that signed in by a password is given one again by the database's
+owner, or a holder of USER_ADMIN that manages it, by SIGN IN BY.
 
 ```sql
-ALTER USER BOB PASSWORD 'new secret';
+ALTER USER BOB SIGN IN BY PASSWORD 'new secret';
 ```
 
 ```

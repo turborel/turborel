@@ -4,6 +4,7 @@
 //! makes the objects of one family and checks its round trip.
 
 use turborel::db::{Database, Direct, Session};
+use turborel::error::Code;
 
 use crate::common::rows;
 
@@ -123,7 +124,15 @@ pub fn held(db: &Database, readers: &[&str]) -> Vec<(String, Vec<String>)> {
             if kept.is_empty() {
                 continue;
             }
-            let mut read = rows(&s, &format!("SELECT {} FROM \"{schema}\".\"{name}\"", kept.join(", "))).unwrap();
+            // A table seen by a privilege other than SELECT is not read.
+            let mut read = match rows(&s, &format!("SELECT {} FROM \"{schema}\".\"{name}\"", kept.join(", "))) {
+                Ok(read) => read,
+                Err(e) => {
+                    assert_eq!(e.code, Code::Privilege, "{schema}.{name}: {e:?}");
+                    s.rollback().unwrap();
+                    continue;
+                }
+            };
             read.sort();
             found.push((format!("{user} {schema}.{name}"), read));
         }

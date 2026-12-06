@@ -472,7 +472,7 @@ of BACKUP.
 The script is run back by the owner of an empty database, as
 `turborel -d copy -f shop.sql` does, or by `\i`, and makes the database
 again. It writes no password. A user who signed in by one is given one
-again by `ALTER USER`.
+again by `ALTER USER ... SIGN IN BY PASSWORD`.
 
 ```
 turborel> \dump shop.sql csv schema SHOP

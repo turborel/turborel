@@ -57,10 +57,11 @@ transactions, before each statement run outside a transaction, as
 CREATE INDEX is, and at the end.
 
 Passwords are never written, nor what a password is checked against. A
-user is made again with its other properties, and signs in as before by
-a certificate. One that signed in by a password is given one, as a new
-user is, by the database's owner or a holder of USER_ADMIN, with
-`ALTER USER name PASSWORD 'secret'`
+user is made again with its other properties, and signs in by a
+certificate alone. One that signed in by a password is given one again
+by the database's owner or a holder of USER_ADMIN that manages it, with
+`ALTER USER name SIGN IN BY PASSWORD 'secret'`, or `SIGN IN BY PASSWORD
+'secret' OR CERTIFICATE` to sign in either way
 ([Users and Privileges](../../operator/05-users.md)). A password in a
 script could be read by anyone who reads the file, and a verifier could
 be guessed at away from the server.

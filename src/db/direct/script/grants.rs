@@ -99,16 +99,19 @@ fn word_of(space: Space) -> Option<&'static str> {
     OBJECT_WORDS.iter().find(|(_, s)| *s == space).map(|(word, _)| *word)
 }
 
-/// Adds to each of `items` run by another than the owner the grants to
-/// whom it runs as, or to PUBLIC, on each object it needs, so it comes
-/// after them, as a view of another's table needs SELECT on it.
+/// Adds to each of `items` run by another than the owner the user or
+/// role it runs as, and the grants to it, or to PUBLIC, on each object it
+/// needs, so it comes after them, as a view of another's table needs
+/// SELECT on it.
 pub(super) fn privileges_needed(items: &mut [Item]) {
     for item in items.iter_mut() {
-        let who = match &item.acting {
+        let (who, space) = match &item.acting {
             Acting::Owner => continue,
-            Acting::User(who) | Acting::Role(who) => who.clone(),
+            Acting::User(who) => (who.clone(), Space::User),
+            Acting::Role(who) => (who.clone(), Space::Role),
         };
-        let mut granted: Vec<(Space, QualifiedName)> = Vec::new();
+        // Whom it runs as is made before it.
+        let mut granted: Vec<(Space, QualifiedName)> = vec![(space, global(&who))];
         for (space, name) in &item.needs {
             let Some(word) = word_of(*space) else { continue };
             let on = format!("{word}{}", qualified(name));
