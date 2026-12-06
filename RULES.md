@@ -44470,10 +44470,11 @@ waited for the waits to time out. A mutation that keeps the permit
 through a row's wait fails it. The unit test of the thread's telling
 shows a wait told in two parts tells as one told around it does, and a
 wait within another tells nothing more (`threads/waits.rs`). A mutation
-that tells the inner wait fails it. The server test of a connection
-waiting for a worker (`server/test/activity.rs`) kept the only worker
-busy with a statement waiting on a row, which no longer holds it, and
-now keeps it busy writing rows to a client that takes none (D232).
+that tells the inner wait fails it. The server tests of a connection
+waiting for a worker (`server/test/activity.rs`) and of each database's
+own workers (`server/test/databases.rs`) kept a worker busy with a
+statement waiting on a row, which no longer holds it, and now keep it
+busy writing rows to a client that takes none (D232).
 
 ## 2. Project layout
 

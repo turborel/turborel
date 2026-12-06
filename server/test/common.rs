@@ -85,3 +85,52 @@ impl Kept {
         self.0.lock().unwrap().clone()
     }
 }
+
+/// The rows of 500 characters `fill_wide` puts in a table. A query of the
+/// product of two such tables answers about 40 MB, far more than the
+/// sockets between a client and the server hold.
+pub const WIDE: usize = 200;
+
+/// Fills `table`, of one column of up to 1,000 characters, through
+/// `session` with `WIDE` rows of 500 characters, and commits.
+pub fn fill_wide(session: &turborel::db::Session, table: &str) {
+    let insert = session.prepare(&format!("INSERT INTO {table} VALUES (?)")).unwrap();
+    for _ in 0..WIDE {
+        session.execute_prepared(&insert, &[turborel::value::Value::Char("s".repeat(500).into())]).unwrap();
+    }
+    session.commit().unwrap();
+}
+
+/// A client's rows, none taken until it is told to go on.
+struct Stalled {
+    /// Told the rows began.
+    began: std::sync::mpsc::Sender<()>,
+    /// Told to go on.
+    go: std::sync::mpsc::Receiver<()>,
+}
+
+impl connection::Sink for Stalled {
+    fn columns(&mut self, _: &[turborel_protocol::Column]) {
+        self.began.send(()).unwrap();
+        self.go.recv().unwrap();
+    }
+    fn rows(&mut self, _: &[turborel::storage::Row]) {}
+}
+
+/// Runs the query `sql` on `c` as a client that takes none of its rows,
+/// and returns once they begin. A query answering more than the sockets
+/// hold, as one over `fill_wide`'s tables does, so keeps the worker
+/// writing them, its permit held, as a client slow to take its rows does
+/// (RULES.md D232). It answers what lets the client go on, and the thread,
+/// which gives the connection back once every row is taken.
+pub fn stalled(mut c: Connection<std::net::TcpStream>, sql: &str) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<Connection<std::net::TcpStream>>) {
+    let (began, rows_began) = std::sync::mpsc::channel();
+    let (go, told) = std::sync::mpsc::channel();
+    let sql = sql.to_owned();
+    let taking = std::thread::spawn(move || {
+        c.query_into(&sql, &mut Stalled { began, go: told }).unwrap();
+        c
+    });
+    rows_began.recv().unwrap();
+    (go, taking)
+}
