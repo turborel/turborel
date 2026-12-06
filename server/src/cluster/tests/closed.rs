@@ -60,7 +60,11 @@ fn client(authority: &Pki, range: u64, nodes: &BTreeMap<ReplicaId, String>, uris
 /// writer at that address, the one a client naming range 1 is sent on to
 /// with SQLSTATE 08T03. So does a follower of range 3 of its own
 /// certificate, a page node whose certificate binds range 3 alone, and a
-/// log node. The compute node of range 3 is refused range 1's log still.
+/// log node. What must stay refused stays so. The compute node of range 3 is
+/// refused a read of range 1's log and an append under the writer's claim,
+/// whose epoch and nonce STATUS told it, and, CLOSED, a compute node's
+/// certificate naming no range, and one naming no role, are refused the
+/// writer of range 1.
 ///
 /// Regression test (R-TEST-7). STATUS was bound to the asker's ranges, so
 /// a compute node CLOSED was refused range 1's writer, and the client
@@ -92,6 +96,16 @@ fn a_closed_node_finds_the_writer_of_a_range_it_is_not_bound_to() {
     let other = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:3"]);
     let read = other.read(Lsn(0), 1 << 10).unwrap_err();
     assert!(read.msg.contains("other ranges than range 1"), "{read}");
+    let append = other.append((status_of(&writer).epoch, status_of(&writer).nonce), &[b"forged".to_vec()]).unwrap_err();
+    assert!(append.msg.contains("other ranges than range 1"), "the writer's nonce opens no append: {append}");
+    for (uris, why) in [(&["turborel:role:compute"][..], "binds no range"), (&["turborel:range:3"][..], "names no role")] {
+        let db = presenting(&authority, "unfit", uris, CLOSED);
+        for (name, value) in [(ROLE, "COMPUTE"), (RANGES, "3"), (LOG_NODES, listed.as_str())] {
+            db.set_setting(name, &turborel::value::Value::Char(value.into())).unwrap();
+        }
+        let refused = writer_of(&db, 1).unwrap_err();
+        assert!(refused.msg.contains(why), "{refused}");
+    }
     for node in &logs {
         node.stop();
     }
@@ -121,6 +135,11 @@ fn seeding_page_node(
         seed: Some(seed),
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
+}
+
+/// The status of the range `client` asks of.
+fn status_of(client: &LogClient) -> turborel_replication::service::Status {
+    client.status().unwrap()
 }
 
 /// Whether `answer` is a refusal saying `why`.

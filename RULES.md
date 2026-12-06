@@ -41998,6 +41998,23 @@ still name its ranges. The node's own certificate still binds STATUS,
 as a node bound to other ranges holds no group of the range. The
 protocol and the table's other rows are unchanged.
 
+The right is argued as a capability is, by what its holder can do with
+it and nothing more. What the redirect needs is the writer's address,
+and STATUS is the least request that gives it, as no request tells the
+address alone. What STATUS adds beside it gives no further power. The
+committed position and the floor say how far the log has gone, not what
+it holds. The nonce is the writer's own number, which an APPEND must
+carry, but an APPEND is taken only of a certificate of role compute
+bound to the range, so a node that learns another range's nonce still
+cannot write it, and a page node, whose certificate may bind the range,
+cannot append under it either (D3881). Every request that reads or
+changes a range's contents, READ, CLAIM, APPEND, SYNC, PIN, GET and the
+rest, stays bound to the asker's ranges, so the widened right reads no
+row and changes nothing. A certificate naming no role, or CLOSED a
+compute node's or follower's naming no range, is refused STATUS as
+before, so the right goes only to a certificate the authority issued
+for a role of the cluster.
+
 #### D3881. A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took
 
 A page node seeding a range from a backup makes the range's group at a
@@ -42029,6 +42046,22 @@ the range's first claim. A page node may drop the range's group outright
 (D3603), which is more than that. The protocol, the log's records and
 the table's other rows are unchanged, and the refusal is UNBOUND as any
 role's.
+
+The right is argued as a capability is, by what its holder can do with
+it and nothing more. A seed needs to put the restore's records at the
+head of a range's log that holds nothing yet, and a claim of a group no
+writer has claimed, appends under that claim alone and syncs of it give
+exactly that. They do not give the power the compute role holds, to
+write a range a writer serves. A claim of a range already claimed is
+refused, so a page node takes no range from its writer. An append is
+taken only under the epoch and nonce of the claim the seed itself took,
+so the writer's nonce, which STATUS tells, opens nothing. A sync only
+waits for the log to commit and tells how far, which STATUS tells too.
+The right is held by a certificate of role pages bound to the range,
+the same certificate that may already make, drop and let go below a
+checkpoint that range's group, so it reaches no range the page node
+was not given. Because what the hub keeps of a seed is lost rather than
+guessed after a restart or a primary's move, a loss can only refuse.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
