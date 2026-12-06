@@ -124,7 +124,7 @@ pub use stop::{
     Activity, BUCKETS, CPU_EVERY, Counted, MAX_NOTES, Now, Served, SessionCounts, Spent, Stop, Tallied, Tallies, Tally, Waiting, bucket_of,
     bucket_upper,
 };
-pub(crate) use stop::{checked, counted, counted_for, counted_scan, debuggers_attached, watched_scan};
+pub(crate) use stop::{Looks, checked, counted, counted_for, counted_scan, debuggers_attached, watched_scan};
 use undo::UndoLog;
 
 /// How a transaction begins. It holds whether the transaction waits for

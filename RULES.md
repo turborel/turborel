@@ -1534,6 +1534,7 @@ as the core of its verification approach (§8).
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3890 | A sort of keys longer than sixteen bytes orders their first sixteen as integers, and compares the rest of a key only among rows alike in those |
 | D3891 | DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come |
+| D3892 | Rows read one at a time look for a cancel in full once every sixteen, and a record decoded in part writes its nulls in place |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -4710,8 +4711,9 @@ thread may hold. Each call and each cursor fetch is a window with its own
 generation, so a cancel that arrives as a statement ends never stops the
 next.
 
-A statement read a row at a time checks before and after reading each
-row, as a spilled operator reads back each record or batch, and while it
+A statement read a row at a time looks before and after the first row of
+its window, before one row in every sixteen and as its rows end (D3892),
+as a spilled operator reads back each record or batch, and while it
 waits for a lock. A stream read by batch checks once a batch, not once a
 row, and each morsel of a part
 run in parallel checks before it starts, so none past a cancel is taken
@@ -46041,6 +46043,41 @@ Management System", SIGMOD 1979; Simmen, Shekita and Malkemus,
 "Fundamental Techniques for Order Optimization", SIGMOD 1996), already
 made as D550 and D1218 make it. An ORDER BY of the keys an index range
 is read in already needs no sort.
+
+#### D3892. Rows read one at a time look for a cancel in full once every sixteen, and a record decoded in part writes its nulls in place
+
+A statement read a row at a time looked for a cancel (D44) before and
+after reading each row, two looks a row of four ordered loads of the
+statement's flags, and read the clock for its deadline once in every
+sixty-four looks. A range read of a hundred rows by its index paid two
+hundred looks. Its rows, decoded in part, were each first filled with
+nulls cloned one by one from a null. Together these were about two
+percent of the time of a read-only mix of short ranges and point reads.
+
+Now each reader holds a `Looks` (`txn/stop/looks.rs`). Before each row
+it reads the stop's generation, one word written only as a window
+opens, and looks in full, the flags and the clock, when the window is
+new or once in every `LOOK_EVERY` rows, sixteen. It looks in full again
+after the first row of a window, so a cursor's fetch of one row canceled
+as it reads fails as before, and as the rows end, so no statement ends
+past a cancel. A batch counts as a full look. The executor's scans
+(`counted.rs`) and the direct range read (`exec/range/scan.rs`) look so.
+
+Sixteen follows from the costs. A row read by its id costs a few hundred
+nanoseconds in the pool and up to a disk read past it, and a full look
+about two clock readings, so a look in sixteen rows costs under a
+nanosecond a row, and a cancel or a deadline is seen within sixteen rows,
+far inside the millisecond STATEMENT.TIMEOUT_MS is given in. This is the
+amortized polling of an interrupt flag at a bounded interval that
+interpreters use for their safepoints (Agesen, "GC Points in a Threaded
+Environment", Sun Labs TR 98-70, 1998), its bound set by the work done
+between polls.
+
+A record decoded in part (`RecordFormat::decode_some`) fills its row
+with nulls written in place rather than cloned from one, as Graefe's
+survey asks of the inner loop of an iterator, no work per row that
+need not be done ("Query Evaluation Techniques for Large Databases",
+ACM Computing Surveys, 1993).
 
 ## 2. Project layout
 

@@ -29,6 +29,7 @@ mod activity;
 mod changed;
 mod counted;
 mod debugged;
+mod looks;
 mod served;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -47,6 +48,7 @@ pub use activity::{
 pub(crate) use changed::Changed;
 pub(crate) use counted::{checked, counted, counted_for, counted_scan, watched_scan};
 pub(crate) use debugged::{Debugged, attached as debuggers_attached};
+pub(crate) use looks::Looks;
 pub use served::{MAX_NOTES, Served};
 
 /// The flag a session's statements look at.

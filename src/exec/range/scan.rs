@@ -32,7 +32,7 @@ use crate::index::{EncodedEntries, EncodedEntry, Index, Key, KeyOrder, Probe};
 use crate::noted::{self, Noted};
 use crate::physical::{Plan, ProbeSlot, placed};
 use crate::storage::{Condition, Near, Row, TableStorage};
-use crate::txn::{Stop, TxId};
+use crate::txn::{Looks, Stop, TxId};
 use crate::value::Value;
 
 /// An index range read direct, and what it keeps of its index.
@@ -160,11 +160,6 @@ impl Scan {
     }
 }
 
-/// Whether `stop`, if any, lets its statement go on.
-fn looked(stop: Option<&Stop>) -> Result<()> {
-    stop.map_or(Ok(()), Stop::check)
-}
-
 /// One run of a range read, with its table, its index, and what it counts.
 struct Reading<'s> {
     scan: &'s Scan,
@@ -185,13 +180,13 @@ struct Reading<'s> {
 impl Reading<'_> {
     /// Lends `each` the row of each of `entries` its transaction sees,
     /// until it wants no more. Each entry is counted and looked to for a
-    /// cancel as the scan's are (RULES.md D44, D521).
+    /// cancel as the scan's are (RULES.md D44, D521, D3892).
     fn rows(&mut self, entries: &mut dyn EncodedEntries, stop: Option<&Stop>, each: Each<'_>) -> Result<()> {
+        let mut looks = Looks::default();
         loop {
-            looked(stop)?;
-            let next = entries.next_encoded();
-            looked(stop)?;
-            let Some(entry) = next else { return Ok(()) };
+            looks.look(stop)?;
+            let Some(entry) = entries.next_encoded() else { return Looks::ended(stop) };
+            looks.read(stop)?;
             let entry = entry?;
             self.entries = self.entries.saturating_add(1);
             if self.row(&entry)? && !each(&mut self.held.wide)? {

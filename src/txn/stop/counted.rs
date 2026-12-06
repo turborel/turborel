@@ -6,15 +6,15 @@
 
 use std::sync::Arc;
 
-use super::Stop;
+use super::{Looks, Stop};
 use crate::error::{Result, SqlError};
 use crate::physical::{Count, TOLD_EVERY};
 
-/// `rows`, each read only while `stop`, if any, is not canceled, and
-/// taken only if it was not canceled as the row was read. From a cancel
-/// on, every read gives its error. The rows were cut short there, and a
-/// row read as the cancel came is not taken, so none may seem to be the
-/// last.
+/// `rows`, read while `stop`, if any, is not canceled, a cancel seen
+/// within a few rows of it, at the first row of a window and as the rows
+/// end (`Looks`, RULES.md D3892). From a cancel on, every read gives its
+/// error. The rows were cut short there, and no read that ends them is
+/// taken past a cancel, so none may seem to be the last.
 pub(crate) fn checked<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
     stop: Option<Arc<Stop>>,
@@ -38,7 +38,7 @@ pub(crate) fn counted<T>(
 where
     T: Send + 'static,
 {
-    Checked { rows, stop, weigh, read: 0, cut: None, told: (), table: None }
+    Checked { rows, stop, weigh, read: 0, looks: Looks::default(), cut: None, told: (), table: None }
 }
 
 /// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
@@ -55,7 +55,7 @@ pub(crate) fn counted_scan<T>(
 where
     T: Send + 'static,
 {
-    Checked { rows, stop, weigh, read: 0, cut: None, told: (), table }
+    Checked { rows, stop, weigh, read: 0, looks: Looks::default(), cut: None, told: (), table }
 }
 
 /// \[EXTENSION\] `counted_scan`, the weights told also to `watch` as
@@ -72,10 +72,10 @@ where
     T: Send + 'static,
 {
     match watch {
-        None => Either::Plain(Checked { rows, stop, weigh, read: 0, cut: None, told: (), table }),
+        None => Either::Plain(Checked { rows, stop, weigh, read: 0, looks: Looks::default(), cut: None, told: (), table }),
         Some(watch) => {
             let told = Told { watch, given: 0, next: TOLD_EVERY };
-            Either::Told(Checked { rows, stop, weigh, read: 0, cut: None, told, table })
+            Either::Told(Checked { rows, stop, weigh, read: 0, looks: Looks::default(), cut: None, told, table })
         }
     }
 }
@@ -181,6 +181,8 @@ struct Checked<I, T, W: Tells> {
     weigh: fn(&T) -> u64,
     /// Their weights, not yet given to the count.
     read: u64,
+    /// Where they look for a cancel (RULES.md D3892).
+    looks: Looks,
     /// The error that cut them short, if one did.
     cut: Option<SqlError>,
     /// What they tell the count of the node reading them, if it counts.
@@ -197,10 +199,13 @@ impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
         if let Some(e) = &self.cut {
             return Some(Err(e.clone()));
         }
-        let looked = |flag: &Option<Arc<Stop>>| flag.as_deref().map_or(Ok(()), Stop::check);
-        let read = looked(&self.stop).and_then(|()| {
-            let row = self.rows.next();
-            looked(&self.stop).map(|()| row)
+        // A row is looked for a cancel before, the first of a window after
+        // too, and the rows' end in full (RULES.md D3892).
+        let stop = self.stop.as_deref();
+        let looks = &mut self.looks;
+        let read = looks.look(stop).and_then(|()| match self.rows.next() {
+            None => Looks::ended(stop).map(|()| None),
+            row => looks.read(stop).map(|()| row),
         });
         match read {
             Ok(row) => {
@@ -208,6 +213,11 @@ impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
                     Some(Ok(row)) => {
                         let weight = (self.weigh)(row);
                         self.read = self.read.saturating_add(weight);
+                        // A batch, a look's worth of rows, makes the next
+                        // look a full one, each batch looked at in full.
+                        if weight > 1 {
+                            self.looks = Looks::default();
+                        }
                         self.told.read(self.read, weight);
                     }
                     Some(Err(_)) => {}
