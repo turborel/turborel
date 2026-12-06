@@ -23,7 +23,7 @@ use turborel_replication::service::{Answer, Refusal, Request};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
-use turborel_test_support::server::{Running, start};
+use turborel_test_support::server::{Running, start_at};
 use turborel_test_support::tls::{Pki, pki};
 
 use super::super::client::LogClient;
@@ -40,7 +40,6 @@ use super::roled::{answer, presenting};
 use super::seeded::source;
 use super::{eventually, listening_at, node_ports};
 use crate::replication::client_tls;
-use crate::settings::PORT;
 use crate::settings::cluster::{CLOSED, LOG_NODES, RANGES, ROLE};
 
 /// The tick of the nodes.
@@ -148,7 +147,7 @@ fn closed_node(
 /// A server of `db` listening at 127.0.0.1:`port`, and that address.
 fn served(db: &Database, port: u16) -> (Running, String) {
     let address = listening_at(&format!("127.0.0.1:{port}"));
-    let running = start(db, &[(PORT, i128::from(port))]);
+    let running = start_at(db, port);
     assert_eq!(running.address.port(), port, "the server listens where its claim tells clients");
     (running, address)
 }

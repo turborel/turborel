@@ -48,18 +48,32 @@ pub struct Running {
 /// machine, with `more` authenticators beside. It is bound as `turboreld`
 /// binds, by the settings, which a test may have set before.
 pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authenticator>>) -> Running {
-    started(db, settings, more, None)
+    started(db, (settings, None), more, None)
 }
 
 /// A server of `db` as `start` makes, `opener` opening the databases its
 /// SERVER.DATABASES lists (RULES.md D1551).
 pub fn start_opening(db: &Database, opener: Arc<dyn Opener>) -> Running {
-    started(db, &[], vec![], Some(opener))
+    started(db, (&[], None), vec![], Some(opener))
+}
+
+/// A server of `db`, a database of a cluster's range, listening at `port`
+/// as `start` makes it. The port is given as a default kept nowhere, as a
+/// setting the database keeps is the range's, carried by its log to every
+/// node that follows the range.
+pub fn start_at(db: &Database, port: u16) -> Running {
+    started(db, (&[], Some(port)), vec![], None)
 }
 
 /// A server of `db` as `start_with` makes, `opener` opening the databases
-/// its SERVER.DATABASES lists, if given.
-fn started(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authenticator>>, opener: Option<Arc<dyn Opener>>) -> Running {
+/// its SERVER.DATABASES lists, if given, listening at `port` given as a
+/// default if one is given.
+fn started(
+    db: &Database,
+    (settings, port): (&[(&str, i128)], Option<u16>),
+    more: Vec<Arc<dyn Authenticator>>,
+    opener: Option<Arc<dyn Opener>>,
+) -> Running {
     let (stop, stopped) = oneshot::channel::<()>();
     let (tell, told) = std::sync::mpsc::channel();
     let mut server = Server::new(db.clone()).unwrap();
@@ -67,17 +81,15 @@ fn started(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authentic
         server.set_opener(opener);
     }
     let any = Value::Exact(Decimal::new(0, 0));
-    if db.set_setting(PORT, &any).is_err() {
+    if let Some(port) = port {
+        db.set_setting_default(PORT, &Value::Exact(Decimal::new(i128::from(port), 0))).unwrap();
+    } else if db.set_setting(PORT, &any).is_err() {
         // A database following a group's log takes no change (RULES.md
         // D57), so its server is given the port as a default kept nowhere.
         db.set_setting_default(PORT, &any).unwrap();
     }
     for (name, n) in settings {
-        let given = Value::Exact(Decimal::new(*n, 0));
-        if db.set_setting(name, &given).is_err() {
-            // As the port above, on a database following a group's log.
-            db.set_setting_default(name, &given).unwrap();
-        }
+        set(db, name, *n);
     }
     let (operator, logins, databases) = (server.operator(), server.logins(), server.databases());
     server.add_authenticator(Arc::new(Trusted)).unwrap();
