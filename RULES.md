@@ -1471,6 +1471,11 @@ as the core of its verification approach (§8).
 | D3717 | An update that keeps its row's entries and finds the row in another leaf after its write gives the kept entries that leaf |
 | D3718 | TABLE_ACTIVITY counts a table's reads by hints, those answered at the hint, moved right, missed and of no hint |
 | D3719 | A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do |
+| D3820 | A database kept by no group whose log failed is opened again in place by its job once its directory has room, as a replica's is, the server asking it for each database it opens as itself |
+| D3821 | The files a service ended in place left open are fenced by kind as it ends, so a handle of the old service writes, grows and syncs none of them over what the new one writes |
+| D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
+| D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
+| D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 
 ### The project
 
@@ -44648,6 +44653,141 @@ index and a temporary table's rows by its key, and show each answered at
 its hint in TABLE_ACTIVITY (`test/integration/row_hints.rs`). A unit test
 undoes an update and its removed entry, and shows the entry put back
 with no hint and then given the row's leaf (`txn/undo/tests/reinserted.rs`).
+
+#### D3820. A database kept by no group whose log failed is opened again in place by its job once its directory has room, as a replica's is, the server asking it for each database it opens as itself
+
+A write or sync of a database's log that fails, as a full disk fails
+one, stops its changes until it is opened again and recovered from what
+its log holds (D25). A replica's database is opened again in place by
+its driver's job (D1429, D3640). A database kept by no group had
+nothing to open it again, so once its disk was freed it refused every
+change (SQLCODE -915) until its process was started again, and the
+server's CLOSE DATABASE and OPEN DATABASE could not stand in, as its
+close failed the same way (D3823).
+
+A database is now opened again in place as a replica's is, by the same
+code (`standby/reopen.rs`), from how it was first opened, its handle,
+jobs, settings and sinks kept (`Database::reopen_if_stopped`,
+`standby/alone.rs`). It ends its service, which takes the checkpoint
+and maintenance turns and gives its files and lock up, and opens them
+again to serve, recovering from its whole log as after a crash. A
+commit in doubt (SQLSTATE 08007) is then committed if its record reached
+the disk and rolled back if not. A session begun before is refused with
+08006 and a login while it opens with 08T02, as on a replica, or with
+53100 if STORAGE.MAX_BYTES refused the try (D3641). It is tried only
+once its directory has room for the bytes the log writes ahead of its
+records, shown by a file made there, written, synced and removed, so a
+full disk leaves it serving reads and refusing changes as before rather
+than giving its files up for a try that would fail. A program asks for
+it (`Database::reopen_when_stopped`), and the job `turborel-reopen` then
+looks each second, trying at once, then after twice as long each time
+up to 64 seconds, as a replica's driver is started again, the wait
+beginning again once the database ran that long unstopped. A failed try
+is told as a `failed` event and the try that opens it as `opened` with
+how `recovered`. It is opt in, as a test or program embedding a database
+may look at it stopped, and the server asks it for its default and for
+each database SERVER.DATABASES lists that it opens as itself. One a
+group keeps is left to its driver. The tests fill a disk under a
+database created and under one opened again from its files, twice each,
+and see it refuse changes while full, opened again once freed, and take
+a commit with no restart, by a call and by the job, and over a disk that
+refuses as the limit does (`test/integration/disk_filled.rs`). The
+program's test sees the job run in its default and in each listed
+database (`turboreld/test/databases.rs`).
+
+#### D3821. The files a service ended in place left open are fenced by kind as it ends, so a handle of the old service writes, grows and syncs none of them over what the new one writes
+
+A log segment holds bytes it has not written and writes them as it is
+dropped (`log/file/buffered.rs`). Once a database is opened again in
+place, a session or job of the old service may still hold the old log,
+and its drop would write over the log the new service writes at the
+same offsets, as would a late write of a page of the old pool. A
+replica's reopen came after its driver stopped everything that wrote. A
+database opened again for a failed log has sessions that may outlive it.
+
+Each handle of the file manager now carries a mark set as the service
+that opened it ends in place (`Registry::fence_open`). The database's
+own files, its tables, shadow, catalog, log, undo, groups and opened
+files, are so marked for the handles open as the service ends, and a
+marked handle refuses a write, a growth, a sync and a reservation as an
+I/O error naming the decision, though it is read as before. A handle
+opened after, of the same file, is not marked, and spill, transfer,
+plug-in and server files are left alone. A unit test fences a log
+segment's handle and sees its writes refused, its reads kept, and a new
+handle of the same file written (`files/fence/tests.rs`).
+
+#### D3822. A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's
+
+A transaction rolled back appends an abort record, and a failed append
+stops the database's changes (D1258). Once the changes stopped, recovery
+undoes every transaction with no commit record, so the record says
+nothing a recovery needs. A session that rolls back after its database
+was opened again in place would append it to the old service's log,
+whose segment may be created anew through the shared file manager over
+the new log's. So no abort record is appended once the database's
+changes stopped, as none is while it is held (D57). The tests of a
+database opened again roll back the transactions their full disk left
+open and see the database recover as it opens
+(`test/integration/disk_filled.rs`).
+
+#### D3823. A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly
+
+`Database::close` takes a checkpoint, which needs changes, so on a
+database whose log failed it failed with SQLCODE -915 and left the
+database open, its directory's lock held until the last handle of it
+was dropped. The server showed such a database FAILED, but whether the
+lock went depended on what still held the handle, so OPEN DATABASE, or
+a second program, could be refused by the lock.
+
+Now such a database closes with no checkpoint, as a crash leaves it.
+Every file is closed with nothing synced, so a write a failed sync left
+is not made durable by a later sync the system may grant though it lost
+the write (D25), the lock is given up, and opening it again recovers it
+from its log. No
+`closed` event is told, as it was not closed cleanly. A program may also
+close any database so (`Database::close_without_checkpoint`), the
+commits LOG.COMMIT_SYNC OFF left unsynced first synced if the log takes
+it, and the
+server does when a database's close fails for another reason, so its
+lock is given up whatever the failure, and the database is shown FAILED
+with why. CLOSE DATABASE of a database shown FAILED succeeds, as it did.
+The tests close a database whose log failed on a full disk and open its
+directory with another handle, recovered, its commits kept
+(`test/integration/disk_filled.rs`), and the tests of a failed sync now
+see the close succeed (`test/integration/durability.rs`,
+`test/integration/checkpoints.rs`).
+
+#### D3824. Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped
+
+A database's file manager and its registry are shared by every service
+that a database opened again in place begins (D3820). A record appended
+outside the checkpoints' turn, of a sequence, a restore point, the
+statement log or a trained or linked object, checks that the database
+takes changes, then appends, and the append may find its segment full
+and begin the next. A stop between the check and the beginning let that
+append make a segment through the shared manager just as the changes
+stopped, or once the next service had begun and wrote the log, so the
+segment stood in the next service's log or was one it made again.
+
+Each service now opens its files through a view of its own
+(`ServedFiles`, `files/served.rs`) that watches the end of the service
+(`ServiceEnd`), kept with the service's transactions, as each service has
+transactions of its own (`txn/service.rs`). The end is reached as the
+changes stop (`Transactions::stop_changes`) and as a database opened
+again in place ends its service (`end_service`). From then on the view
+refuses to make any of the database's own files, its tables, shadow,
+catalog, log, undo, groups and opened files, as an I/O error naming the
+decision, at the moment of making, whenever the append checked. The log
+then goes on in the segment it has, as when a segment cannot be begun
+(D40), and that segment's handle is fenced as the service ends (D3821).
+Spill files, transfers and the files of plug-ins are made as ever, as
+queries go on. The service after has its own end, not reached, and makes
+its files. A unit test fills part of a segment through a service's view,
+ends the service, and appends past the segment's size, which begins no
+segment and makes no file, while a spill file is still made and a log
+through the next service's view begins its segments
+(`files/served/tests.rs`). Another sees the end reached as the changes
+stop (`txn/service/tests.rs`).
 
 ## 2. Project layout
 

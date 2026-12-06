@@ -318,6 +318,23 @@ snapshot counts it (D25, D441). Recovery decides when the database is
 opened again. The transaction commits if its record reached the disk and
 is undone if not.
 
+A database a group keeps is opened again in place by its replica's
+driver (D1429). One kept by no group is opened again by the same code,
+with the options it first opened with, once its directory has room for what the
+log writes ahead, which a file written and synced there shows (D3820).
+A job of its own looks each second and backs off as the driver does, if
+the program asked for it, as the server does. The handles of its old
+service are fenced by kind as the service ends, so a segment of the old
+log written as it is dropped cannot write over the new log at the same
+offsets (D3821). For the same reason a transaction rolled back once the
+changes stopped appends no abort record, which recovery would not need
+(D3822). Each service makes the database's own files through a view of
+its own, which makes none once the service has ended or its changes
+stopped, so no append that checked before the stop begins a segment after
+it (D3824). Closing such a database takes no checkpoint, as none can claim
+what the log may have lost. It is closed as a crash leaves it and gives
+its directory's lock up, and recovers as it opens (D3823).
+
 A log may answer an append in doubt, the record perhaps stored though
 the append failed, as a replica's log does when its journal write fails
 part way. The database takes that answer for a transaction's records or

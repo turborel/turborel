@@ -15,7 +15,10 @@
 //! the program was given `--owner`, which makes that owner once it serves,
 //! as it does for the default. That and the settings of its file it logs
 //! wait until the server serves it (`Opener::served`, RULES.md D1619), as
-//! the default's wait until the server is made.
+//! the default's wait until the server is made. One opened as itself is
+//! opened again in place once its log fails, as the default is (RULES.md
+//! D3820), and one that cannot be closed cleanly is closed as a crash
+//! leaves it, so its directory's lock is always given up (RULES.md D3823).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -153,6 +156,8 @@ impl Opening {
         let fs = db.file_system()?;
         let Some(prepared) = replication::prepare(db, &dir, self.owner.is_some())? else {
             db.open_files(&fs, &dir, &OpenOptions::default())?;
+            // [DESIGN] RULES.md D3820. Opened again in place once its log failed.
+            db.reopen_when_stopped()?;
             late.iter().try_for_each(|g| g.set(db)).map_err(refused(name))?;
             self.offer_grouping(name, db, &dir)?;
             return Ok(None);
@@ -232,7 +237,10 @@ impl Opener for Opening {
         self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let node = self.nodes.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let stopped = node.map_or(Ok(()), |node| node.stop(db));
-        stopped.and(db.close())
+        // [DESIGN] RULES.md D3823. One that cannot be closed cleanly is
+        // closed as a crash leaves it, so its directory's lock is given up
+        // and opening it again recovers it. Why it was not clean is told.
+        stopped.and(db.close().or_else(|refused| db.close_without_checkpoint().and(Err(refused))))
     }
 }
 
