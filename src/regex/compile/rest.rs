@@ -181,15 +181,15 @@ fn bounds(ascii: u128) -> (u8, u8) {
 /// shorter lengths hold (RFC 3629 §3), so 0xE0 begins none below U+0800
 /// and 0xF0 none below U+10000, and 0xC0 and 0xC1 begin none.
 fn lead_range(lead: u32) -> Option<(u32, u32)> {
-    let (bits, shift, least) = match lead {
+    let (bits, shift, shortest) = match lead {
         0xC0..=0xDF => (lead & 0x1F, 6, 0x80),
         0xE0..=0xEF => (lead & 0x0F, 12, 0x800),
         0xF0..=0xF7 => (lead & 0x07, 18, 0x1_0000),
         _ => return None,
     };
     let first = bits.checked_shl(shift)?;
-    let last = first.saturating_add(1_u32.checked_shl(shift)?.saturating_sub(1));
-    (first.max(least) <= last).then_some((first.max(least), last))
+    let (low, high) = (first.max(shortest), first.saturating_add(1_u32.checked_shl(shift)?.saturating_sub(1)));
+    (low <= high).then_some((low, high))
 }
 
 /// The loop of `insts` that takes the rest of a text, if they have one.
