@@ -32,10 +32,10 @@ pub const EXECUTOR_POINT_OPERATIONS: Key = Key(94);
 /// EXECUTOR.COMPILED_PROCEDURES (RULES.md D841), at its key's place after
 /// the planner's predicate transfer.
 pub const COMPILED_PROCEDURES: Key = Key(96);
-/// EXECUTOR.CONDITION_CACHE (RULES.md D3859), after STORAGE.JOURNAL_BYTES.
-pub const EXECUTOR_CONDITION_CACHE: Key = Key(117);
+/// EXECUTOR.CONDITION_CACHE (RULES.md D3859), after CHECKPOINT.AFTER_MS.
+pub const EXECUTOR_CONDITION_CACHE: Key = Key(118);
 /// EXECUTOR.CONDITION_CACHE_BYTES (RULES.md D3859).
-pub const EXECUTOR_CONDITION_CACHE_BYTES: Key = Key(118);
+pub const EXECUTOR_CONDITION_CACHE_BYTES: Key = Key(119);
 
 /// The most bytes of EXECUTOR.KERNELS, a kernels set's name.
 const KERNELS_NAME_MAX: usize = 64;

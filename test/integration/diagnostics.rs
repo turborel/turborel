@@ -113,11 +113,15 @@ fn a_database_tells_its_sink_of_its_life() {
             info("Opened(Created)"),
             // The commit leaves T awaiting collection, so it asks for the
             // maintenance job, whose thread is started to run its pass a
-            // second later (RULES.md D920), and stopped by the close.
+            // second later (RULES.md D920), and stopped by the close. It
+            // logged a row, so the checkpoint job's thread is started too,
+            // to look again as CHECKPOINT.AFTER_MS ends (RULES.md D3960).
             info("Thread { label: \"turborel-maintenance\", change: Started }"),
+            info("Thread { label: \"turborel-checkpoint\", change: Started }"),
             info("CheckpointTaken { taken: 1 }"),
             info("SettingChanged { name: \"LOCKS.WAIT\", value: Some(Char(\"ON\")) }"),
             registered(Extension::IndexMethod, "btree"),
+            info("Thread { label: \"turborel-checkpoint\", change: Stopped }"),
             info("Thread { label: \"turborel-maintenance\", change: Stopped }"),
             info("Closed"),
         ]

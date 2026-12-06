@@ -24,6 +24,7 @@ mod certified;
 mod closed;
 mod copied;
 mod early;
+mod ended;
 mod follow;
 mod lost;
 mod nodes;
@@ -184,7 +185,12 @@ pub(super) fn addresses(ports: &[u16]) -> BTreeMap<ReplicaId, String> {
     ports.iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("127.0.0.1:{port}"))).collect()
 }
 
-/// Log node `me` of `nodes`, kept under `scratch`, on `runtime`.
+/// The tick of the log nodes the tests of the log service alone start,
+/// whose waits are counted in it.
+const LOG_TICK: Duration = Duration::from_millis(20);
+
+/// Log node `me` of `nodes`, kept under `scratch`, on `runtime`, its tick
+/// `LOG_TICK`.
 pub(super) fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
     log_node_telling(scratch, runtime, (me, nodes), None)
 }
@@ -197,6 +203,17 @@ pub(super) fn log_node_telling(
     (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
     sink: Option<Box<dyn Diagnostics>>,
 ) -> (LogNode, Database) {
+    log_node_ticking(scratch, runtime, (me, nodes), (LOG_TICK, sink))
+}
+
+/// Log node `me` as `log_node` makes it, its tick `tick`, telling its
+/// events to `sink` if one is given.
+pub(super) fn log_node_ticking(
+    scratch: &Scratch,
+    runtime: &Runtime,
+    (me, nodes): (u32, &BTreeMap<ReplicaId, String>),
+    (tick, sink): (Duration, Option<Box<dyn Diagnostics>>),
+) -> (LogNode, Database) {
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
     if let Some(sink) = sink {
         db.set_diagnostics(sink).unwrap();
@@ -207,7 +224,7 @@ pub(super) fn log_node_telling(
         members: (ReplicaId(me), nodes.clone()),
         listen: listening_at(&nodes[&ReplicaId(me)]),
         dir: scratch.path(&format!("log{me}")),
-        tick: Duration::from_millis(20),
+        tick,
         retain_bytes: 1 << 20,
         hold: Duration::from_secs(1),
     };
