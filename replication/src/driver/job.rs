@@ -100,8 +100,10 @@ struct Tries {
 /// standby given in its place.
 struct ApplyJob(Arc<Driver>, Option<Arc<dyn Standby>>);
 
-/// \[DESIGN\] The job making a replica's journal durable (RULES.md D1635).
-struct SyncJob(Arc<Driver>);
+/// \[DESIGN\] The job making a replica's journal durable (RULES.md D1635),
+/// and the one carrying out what the database is asked, which it asks for
+/// as a sync lets records be given the database (RULES.md D4141).
+struct SyncJob(Arc<Driver>, JobHandle);
 
 impl DriverJob {
     /// Adds `driver`'s jobs to `db`, its database, and gives the handle of
@@ -165,7 +167,7 @@ impl DriverJob {
         remake: Option<Remake>,
     ) -> Result<JobHandle> {
         let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver), standby.clone())))?;
-        let sync = db.add_job(Arc::new(SyncJob(Arc::clone(driver))))?;
+        let sync = db.add_job(Arc::new(SyncJob(Arc::clone(driver), apply)))?;
         let next = Mutex::new(Tries { at: Instant::now(), wait: every, limit: limit_of(db) });
         db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, sync, remake, next, standby }))
     }
@@ -294,8 +296,13 @@ impl BackgroundJob for SyncJob {
         SYNC_LABEL
     }
 
-    fn run(&self, _db: &Database) -> Result<Option<Duration>> {
+    fn run(&self, db: &Database) -> Result<Option<Duration>> {
         self.0.move_durable()?;
+        // [DESIGN] RULES.md D4141. The records its sync made deliverable
+        // are given at once, not a tick later.
+        if self.0.owes() {
+            db.request_job(self.1, Duration::ZERO);
+        }
         Ok(None)
     }
 }

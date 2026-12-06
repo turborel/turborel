@@ -1586,6 +1586,10 @@ as the core of its verification approach (§8).
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 | D4060 | A link's steps and silence take the time its member's measured round trips allow, never less than the ticks give, and the lease and the view timeout stay in ticks |
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
+| D4140 | A backup's database is given the records committed only through where its journal's delivered entries are durable |
+| D4141 | A delivery waits for the journal's next sync, a group commit's own under load, and the sync's job asks for it at once |
+| D4142 | A deposed primary's journal is made durable before its database is opened again in place |
+| D4143 | A log service member that is a backup tells as committed no less than its journal holds durably as given |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -30619,23 +30623,30 @@ after the checkpoint could not log in, a session open on the node would
 be ended as of a user dropped, and a run that took no checkpoint would
 open every node with no users at all.
 
-The records a backup's database was given are committed, and no view
+The records a backup's database is given are committed, and no view
 change replaces a committed record [VRR §4.2]. So the driver writes to
-its journal, after each delivery, the position its database was given
-the log through (`Journal::delivered`, an entry of its own). It is
-written unsynced and goes durable with the next record the journal
-syncs, so a crash that loses it loses only what the database recovers
-at once. Opened again, the journal holds it no further than the records
-it holds, cut back by a truncation. It is lowered to where retention
-begins the log again before it, since a state transfer's records after
-are not known given. A journal of a host plug-in keeps none, the
-trait's default, and its database recovers from its checkpoint alone. A
-primary's database holds the records it wrote, so its driver writes the
-same entry as each sync answered tells it the group committed more,
-through the last record it holds.
+its journal, as its consensus asks a delivery, the position its
+database may be given the log through (`Journal::delivered`, an entry
+of its own). It is written unsynced and made durable by the journal's
+next sync, and the database is given the records through it only once
+that sync has returned (D4140, D4141). A crash that loses the entry
+loses only records the database was never given, so the backup opened
+again serves nothing older than it served. Opened again, the journal
+holds it no further than the records it holds, cut back by a
+truncation. It is lowered to where retention begins the log again
+before it, since a state transfer's records after are not known given.
+A journal of a host plug-in keeps none, the trait's default, and its
+database recovers from its checkpoint alone. A primary's database holds
+the records it wrote, so its driver writes the same entry as each sync
+answered tells it the group committed more, through the last record it
+holds. A primary serves its commits before that entry is durable, and
+may count a commit before its own copy is [VRR §4.1]. So a primary that
+crashes opens again through the last entry its journal made durable,
+and its group gives it the rest, while one deposed has its journal made
+durable before it is opened again in place (D4142).
 
-The driver's log tells the database that position (`Log::committed`,
-none for a log no group keeps). Opened to follow, in place or from its
+The driver's log tells the database the position its journal holds
+durably (`Log::committed`, none for a log no group keeps). Opened to follow, in place or from its
 files, the database recovers from its checkpoint and then follows the
 records through it, by the continuous replay a delivery uses
 (`Standby::replay`), a transaction still open there held. The consensus
@@ -41294,8 +41305,9 @@ the position below which a page node holds the records in a checkpoint,
 and the journal lets go records before it and REPLICATION.RETAIN_BYTES.
 The relay keeps the claim in force, the floor and the position through
 which it was given the log in its file, digested by XXH3, written again
-as each changes, so a member opened again knows them without reading its
-journal through. As a backup it is given the committed records and
+as the claim or the floor changes, so a member opened again knows them
+without reading its journal through. A backup tells as committed no
+less than its journal holds durably (D4143). As a backup it is given the committed records and
 takes the claims and floors among them. A member promoted takes as the
 claim in force the last it was given, unless the log past it holds a
 later one, since a claim it appended as primary and was never given may
@@ -48098,6 +48110,100 @@ and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
 
+#### D4140. A backup's database is given the records committed only through where its journal's delivered entries are durable
+
+A backup's database serves logins and reads of the records its driver
+gave it (D1413). Its journal's delivered entry says how far that was,
+so the database opened again recovers through it. The entry was written
+unsynced after the records were given, and a following database
+recovers no records of its own. A crash that lost unsynced writes lost
+the entry, and the backup opened again served an older state than it
+had served. Users it had listed were gone until its group told it the
+commit-number again. A client reading the node before and after the
+crash saw writes vanish, which the monotonic reads guarantee forbids
+[Terry et al. 1994]. VR has a replica made again after a crash take no
+part until it has its state back [VRR §4.3], and a backup there serves
+no client at all. Serving a backup's reads is Turborel's extension
+(D1413), so what such a backup may show is bounded by what its crash
+keeps.
+
+There were two ways to bound it. A sync of the entry before each
+delivery adds an fsync per delivery to every backup. A watermark adds
+none. So the driver gives its database the records only through where
+the journal's delivered entries are durable as of its last sync
+(`Journal::delivered_durable`). The journal kept in a log notes the
+position each entry names as it is written, as a sync begins, and as
+that sync ends, and tells the last. A journal that keeps no entry tells
+none, and its records are given at once, as its database recovers from
+its checkpoint alone (D1413). The simulator's journal tells the entries
+its disk made durable.
+
+The bound costs no sync on the commit path. A primary answers its
+client once a quorum holds the record, before any backup gives it to
+its database. Under load a backup's entry rides the sync of the records
+the same PREPARE brought, so its database is given a commit at most one
+sync later than before. Only a backup told a commit with no record
+after it syncs the entry alone, which it would have synced at its next
+record anyway.
+
+The test gives a backup two rows on a disk that loses what was not
+synced. Its inputs, its database's work and its sync are carried out
+one at a time, and it crashes as soon as its database serves both rows.
+Opened again from what the disk kept, its journal says the rows were
+given and its database serves both before any turn. A second test finds
+an entry told durable only once a sync that began after it was written
+has ended. Mutations give the records past the watermark, and tell an
+entry written during a sync durable as that sync ends.
+
+#### D4141. A delivery waits for the journal's next sync, a group commit's own under load, and the sync's job asks for it at once
+
+The consensus asks a delivery as before (`Output::Deliver`). The driver
+writes the entry then, notes how far it was asked, and asks its
+database the records through the lesser of that and the watermark
+(`Core::owe_delivery`). It asks again each time a sync ends, so a
+delivery owed is given as soon as its entry is durable. The job that
+syncs the journal asks at once for the job that gives the database the
+records, so a delivery waits for the sync and not for the next tick.
+The log the database opens through tells the watermark too
+(`Log::committed`), and so do the positions REPLICAS shows (D3577), so
+neither tells a position a crash could take from the node.
+
+A new primary is promoted once its database holds the log it took over
+(D3804), so it waits for that sync too, once, as a view changes.
+
+#### D4142. A deposed primary's journal is made durable before its database is opened again in place
+
+A deposed primary's database is opened again in place, through the
+position its log tells (D1413). As primary it wrote its entries as its
+commits were answered, so the last of them may not be durable yet.
+Opened through the watermark alone it would serve less than it had
+served until its group gave it the rest. Opened through the entry
+written, it would serve a state a crash could then take. So the driver
+makes its journal durable before the database is opened again, on the
+job carrying out what the database is asked and apart from the
+driver's lock (D1635), which costs a sync as a view changes and none on
+the commit path. A driver that failed has a journal opened again from
+its files, whose entries are durable already, and makes nothing durable
+then.
+
+The test tells a primary's driver its two rows committed and then that
+it is deposed, the inputs taken alone. Its database opened again in
+place serves both rows, and so does one opened again after a crash that
+loses what was not synced. A mutation opens it again without the sync.
+
+#### D4143. A log service member that is a backup tells as committed no less than its journal holds durably as given
+
+A member of a range's log group answers a status and a read with the
+position it knows committed (D3101). A backup told the position its
+relay was given the log through, which its relay keeps in memory and
+writes to its file only as a claim or a floor changes. Opened again
+after a crash, its relay named an earlier position, so it told less
+than it had told. So a backup tells the greater of its relay's position
+and its driver's watermark (D4140). Its relay is given records only
+through the watermark, so it tells the watermark while it runs, and the
+watermark its journal kept after a crash. The records through it are in
+its journal, so a read through it finds them.
+
 ## 2. Project layout
 
 ```
@@ -48456,6 +48562,10 @@ The decisions draw on these papers, among others they name.
   VLDB 1980, for the hash table.
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
+- D. B. Terry, A. J. Demers, K. Petersen, M. J. Spreitzer, M. M. Theimer
+  and B. B. Welch, "Session Guarantees for Weakly Consistent Replicated
+  Data", PDIS 1994 [Terry et al. 1994], for what a backup serves after a
+  crash (D4140).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High

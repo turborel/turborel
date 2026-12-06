@@ -72,7 +72,14 @@ impl Core {
             Output::Deliver { through } => {
                 let held = self.index(through).map_or(0, |n| n.saturating_add(1)).min(self.records.len());
                 self.watch.committed((self.first, through), self.records.get(..held).unwrap_or_default());
-                self.pending.push_back(Effect::Deliver(through));
+                // [DESIGN] RULES.md D4141. Written now, made durable by the
+                // next sync, and given the database once it is.
+                if through > self.delivered {
+                    self.delivered = through;
+                    self.journal.delivered(through)?;
+                }
+                self.asked = self.asked.max(through);
+                self.owe_delivery();
             }
             Output::Outcome { at, kept } => {
                 let record = self.doubted.remove(&at.0).ok_or_else(|| misuse("an outcome of a record this replica did not append"))?;

@@ -250,10 +250,12 @@ impl Log for GroupLog {
 
     /// \[EXTENSION\] Through where the records its database was given, or
     /// it committed serving, are committed (RULES.md D1413), as no view
-    /// change replaces them.
+    /// change replaces them. \[DESIGN\] It is where the journal holds that
+    /// durably, so a database opened through it is never opened again
+    /// after a crash behind what it served (RULES.md D4141).
     fn committed(&self) -> Lsn {
         let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
-        core.delivered
+        core.lasting
     }
 
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {

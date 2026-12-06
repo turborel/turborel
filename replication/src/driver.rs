@@ -191,10 +191,17 @@ struct Core {
     pending: VecDeque<Effect>,
     /// Through where the database holds the log.
     holds: Lsn,
-    /// Through where the records the database was given are committed,
-    /// all held, which it recovers through, opened again (`Log::committed`,
-    /// RULES.md D1413).
+    /// Through where the journal was told the records the database may be
+    /// given are committed, all held (`Journal::delivered`, RULES.md D1413).
     delivered: Lsn,
+    /// \[DESIGN\] Through where the delivered entries are durable, which
+    /// the database is given the records through, and recovers through
+    /// opened again (`Log::committed`, RULES.md D4140, D4141).
+    lasting: Lsn,
+    /// \[DESIGN\] Through where the consensus asked the records delivered
+    /// (`Output::Deliver`), given once `lasting` reaches them (RULES.md
+    /// D4141).
+    asked: Lsn,
     /// The position the last append was given, if one was.
     assigned: Option<Lsn>,
     /// \[EXTENSION\] How a state transfer crosses (RULES.md D57).
@@ -432,11 +439,12 @@ impl Driver {
     /// The first is through where it applied the log, its end as it serves,
     /// as the database wrote each record, and otherwise through where it
     /// holds it. The second is through where the records it was given, or
-    /// committed serving, are known committed, as either role keeps it.
+    /// committed serving, are known committed, as either role keeps it,
+    /// and durable here (RULES.md D4142).
     pub fn positions(&self) -> (Lsn, Lsn) {
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let applied = if core.serving.is_some() { core.end() } else { core.holds };
-        (applied, core.delivered)
+        (applied, core.lasting)
     }
 
     /// \[EXTENSION\] The log its database writes to, through this driver.
@@ -493,6 +501,8 @@ impl Core {
             counted: None,
             holds: Lsn(0),
             delivered: parts.delivered,
+            lasting: parts.delivered,
+            asked: Lsn(0),
             assigned: None,
             transfer: parts.transfer,
             fetching: None,

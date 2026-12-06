@@ -137,6 +137,8 @@ impl Core {
         self.marks = ByteMarks::of(recovered.records.iter().map(|r| &**r));
         self.records = recovered.records;
         self.delivered = recovered.delivered;
+        self.lasting = recovered.delivered;
+        self.asked = Lsn(0);
         self.end_service();
         self.committed = Lsn(0);
         self.serving = None;

@@ -257,8 +257,15 @@ impl LogMember {
 
     /// \[EXTENSION\] Through where it knows the log committed. A primary
     /// knows it by its consensus, and a backup by what it was given.
+    /// \[DESIGN\] A backup tells no less than its journal holds durably as
+    /// given, which a crash keeps, though its relay's file, written as a
+    /// claim or a floor changes, names an earlier position (RULES.md D4143).
     pub fn committed(&self) -> Lsn {
-        if self.driver.serving().is_some() { self.driver.committed() } else { self.relay.state().through }
+        if self.driver.serving().is_some() {
+            self.driver.committed()
+        } else {
+            self.relay.state().through.max(self.driver.positions().1)
+        }
     }
 
     /// \[EXTENSION\] What it holds of the group.

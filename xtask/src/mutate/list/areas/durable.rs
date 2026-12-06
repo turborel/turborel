@@ -3,7 +3,10 @@
 //! on a job of its own. A record truncated while its sync flies waits for
 //! the next, and a retention's cut waits for a sync. A retention never
 //! cuts the journal's last state or the mark of its first record kept
-//! (D3500).
+//! (D3500). A backup's database is given records only through where its
+//! journal's delivered entries are durable, and a deposed primary's
+//! journal is made durable before its database is opened again (D4140 to
+//! D4143).
 
 use super::super::{Mutation, Package};
 
@@ -16,11 +19,20 @@ const FLIES: &str = "durable::a_record_truncated_while_its_sync_flies_waits_for_
 
 /// The test of a journal's state and marks kept through retention.
 const KEPT: &str = "retention::a_retention_keeps_the_last_state_and_the_first_marks";
+/// The test of a backup crashed as soon as it served.
+const SERVED: &str = "driver::lasting::a_backup_opened_again_after_a_crash_serves_nothing_older";
+/// The test of when a delivered entry is told durable.
+const TOLD: &str = "driver::lasting::a_delivered_entry_is_told_durable_once_its_sync_returns";
+/// The test of a deposed primary opened again in place.
+const DEPOSED: &str = "driver::lasting::a_primary_deposed_opens_again_through_what_lasts";
+/// The test of a log service member opened again after a crash.
+const MEMBER: &str = "service::a_member_opened_again_after_a_crash_tells_no_less_committed";
+
 /// The test of a whole group stopped at once after retention.
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 12] = [
+pub const DURABLE: [Mutation; 17] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -139,6 +151,56 @@ pub const DURABLE: [Mutation; 12] = [
         original: "        recovered.marks.insert(Lsn(position), mark);",
         replacement: "        drop(mark);",
         integration: &[KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "delivered-past-the-watermark",
+        package: Package::Replication,
+        breaks: "a backup's database is given records before the entry saying so is durable, so a crash opens it serving less",
+        file: "replication/src/driver/durable.rs",
+        original: "        let through = self.asked.min(self.lasting);",
+        replacement: "        let through = self.asked;",
+        integration: &[SERVED],
+        unit: &[],
+    },
+    Mutation {
+        name: "delivered-entry-unwritten",
+        package: Package::Replication,
+        breaks: "a delivery asked writes no entry, so its journal never says the records were given",
+        file: "replication/src/driver/steps.rs",
+        original: "                    self.journal.delivered(through)?;",
+        replacement: "                    let _unwritten = through;",
+        integration: &[SERVED],
+        unit: &[],
+    },
+    Mutation {
+        name: "delivered-flown-told-durable",
+        package: Package::Replication,
+        breaks: "an entry written while a sync flies is told durable as that sync ends, though the sync never covered it",
+        file: "replication/src/journal.rs",
+        original: "        self.delivered.2 = self.delivered.2.max(self.delivered.1);",
+        replacement: "        self.delivered.2 = self.delivered.0;",
+        integration: &[TOLD],
+        unit: &[],
+    },
+    Mutation {
+        name: "deposed-opened-unsynced",
+        package: Package::Replication,
+        breaks: "a deposed primary's database is opened again before its journal is made durable, so it serves less than it served",
+        file: "replication/src/driver/effects.rs",
+        original: "        if !failed {\n            self.make_durable()?;\n        }",
+        replacement: "        let _unsynced = failed;",
+        integration: &[DEPOSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "member-tells-its-relay-alone",
+        package: Package::Replication,
+        breaks: "a backup member opened again after a crash tells the position its relay's file names, less than it told",
+        file: "replication/src/service/member.rs",
+        original: "            self.relay.state().through.max(self.driver.positions().1)",
+        replacement: "            self.relay.state().through",
+        integration: &[MEMBER],
         unit: &[],
     },
 ];
