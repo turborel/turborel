@@ -1043,11 +1043,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
 14-cluster	chapter	-	cb077868459158ed	
-14-cluster	decision	D2965	a86d6817a41e90a3	
-14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1550	b31008321c8e36b4	
+14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
+14-cluster	decision	D2965	a86d6817a41e90a3	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
 14-cluster	decision	D3101	976553cb5468f2dd	
 14-cluster	decision	D3102	fb8a5832a0d01297	
