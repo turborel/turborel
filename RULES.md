@@ -1546,6 +1546,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46534,6 +46535,85 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+
+#### D3960. A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still
+
+A checkpoint came due by row changes (CHECKPOINT.AFTER_CHANGES) and by
+bytes written to the side file or the log (CHECKPOINT.AFTER_BYTES,
+D1137), never by time. A host that raises both to load a large database
+at the speed of its device, as a load is meant to run, then took no
+checkpoint for the whole load. The log was kept from the first record,
+every segment of it, beside the side file the load wrote, so the load
+held its data twice over and filled its disk before it ended. A database
+that writes slowly took none for hours, and a crash then replayed every
+record since.
+
+So a checkpoint is also due once CHECKPOINT.AFTER_MS milliseconds have
+passed on the database's clock (D54) since the last ended, and something
+was logged since (`db/checkpoint/due.rs`). The period begins again as
+each checkpoint ends, and first as the first transaction after the
+database opens ends, so a clock a program gives after it opens is the
+one counted. Something is logged since once the log has grown past where
+it ended after the last checkpoint's own record. A checkpoint logs that
+record itself, so counting the bytes since the position it captured, as
+CHECKPOINT.AFTER_BYTES does, would have every idle period take one more.
+A database that logs nothing takes none, however long it stands. Zero
+takes none by time.
+
+The end of a transaction looks, as it does for the other bounds. A
+database that logged and then went still has no transaction end to find
+the period over, so the end that finds a period running asks the
+checkpoint job's thread to wake as it ends (`Jobs::wake_after`), which
+asks for nothing and so shows no job due meanwhile. A wake already asked
+for by then is not asked again, so the threads that commit ask once a
+period, and the time is kept in a word they read and seldom write. The
+job, once it has run, asks to run again as the period ends while
+something is logged, and not otherwise. Under MANUAL and PAUSED no
+thread runs, and a transaction's end alone finds the period over.
+
+The default is two minutes. Recovery repeats the history logged since
+the last checkpoint and applies each record with none of the reads, lock
+waits or round trips that made it (Mohan et al., ARIES, ACM TODS 17(1),
+1992), so the period bounds the replay after a crash to about its own
+length. Each checkpoint costs the writes of the pages changed since the
+last, each page once however often it changed. It writes no more than
+CHECKPOINT.AFTER_BYTES, a GiB, since past that the bytes bound comes due
+first, which is about a second of a device writing a GB a second. A
+fuzzy checkpoint holds writers only while it notes which pages are owed
+(D590), so that second is the device's time, not a pause. Two minutes is
+the shortest period at which that second stays under a hundredth of the
+device's time, and a page rewritten many times within it is written once.
+
+Young's optimum interval (Young, A first order approximation to the
+optimum checkpoint interval, CACM 17(9), 1974), the square root of twice
+the checkpoint's cost times the mean time between failures, was
+considered and lost. With a second's cost and a failure a month it gives
+about forty minutes. It weighs the work a failure loses against the cost
+of checkpoints spread over the uptime, and here no committed work is
+lost. What a failure costs is the replay, an outage the clients wait out
+whole, and the log held on disk until the next checkpoint, so the bound
+is set by those and by the cost of the checkpoint, not by how seldom
+failures come. Ten or thirty seconds lost too, as a checkpoint at its
+bound then takes a tenth or a thirtieth of the device's time and absorbs
+fewer rewrites of a hot page. No period at all, the old behaviour, lost
+as above. The period's default is derived and not taken from another
+system.
+
+The diagnostics' warning of checkpoints overdue (D40, `overdue.rs`)
+counts the bounds by changes and by bytes alone. It tells of a log and a
+side file grown past CHECKPOINT.OVERDUE_FACTOR times those bounds with no
+checkpoint letting them go, which is growth, and time passing with
+nothing grown is no trouble to tell. A period passed while checkpoints
+are refused grows the log, and that growth is told as before.
+
+A unit test on a clock set by hand checks the time left on each side of
+the bound, with nothing logged and with a period of zero, each condition
+turned alone, and when a thread is asked to look
+(`db/checkpoint/due/tests.rs`). An integration test sets the period by
+SET DATABASE and checks a checkpoint taken at the bound and not short of
+it, none after a checkpoint with nothing logged since, none at zero, and
+a database gone still after a row taking its checkpoint by its thread
+alone and then no more (`test/integration/checkpoint_period.rs`).
 
 ## 2. Project layout
 

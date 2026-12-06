@@ -42,11 +42,13 @@
 //! then fails, its files closed under it.
 //!
 //! A checkpoint is taken when asked (`Database::checkpoint`), when the
-//! database is closed, and when one comes due. One is due when a
-//! transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
+//! database is closed, and when one comes due (`due.rs`). One is due when
+//! a transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
 //! CHECKPOINT.AFTER_BYTES written to the side file or the log (RULES.md
 //! D1137), or, under STORAGE.MAX_BYTES, once the log since the last and
-//! the side files take their share of the limit (D3420, `files/room.rs`). A failed checkpoint leaves its changes counted. The ending
+//! the side files take their share of the limit (D3420, `files/room.rs`),
+//! or once CHECKPOINT.AFTER_MS has passed with something logged since
+//! (D3960). A failed checkpoint leaves its changes counted. The ending
 //! thread asks for the checkpoint job (`db/background.rs`), so no
 //! transaction waits for it. Checkpoints overdue are told (`overdue.rs`).
 //!
@@ -61,6 +63,7 @@
 //! lock is given up, the spill files are removed and every descriptor is
 //! closed (RULES.md D56). A file left open is told as an event.
 
+mod due;
 mod following;
 mod given_up;
 mod imaged;
@@ -68,11 +71,12 @@ mod overdue;
 mod record;
 mod taking;
 
+pub(super) use due::checkpointed;
 pub use overdue::OVERDUE;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::files::DatabaseFiles;
 use super::image::Image;
@@ -82,7 +86,6 @@ use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
-use crate::settings::{CHECKPOINT_AFTER_BYTES, CHECKPOINT_AFTER_CHANGES};
 use crate::storage::{Kept, Row, RowId, TableStorage};
 use crate::sync::{lock, lock_builtin};
 use crate::threads::{Turn, Turned};
@@ -129,33 +132,6 @@ impl Database {
     pub fn checkpoint_failure(&self) -> Option<SqlError> {
         let files = self.files().ok().flatten()?;
         lock_builtin(&files.checkpointer.failure).clone()
-    }
-
-    /// Whether a checkpoint is due. It is when enough row changes were
-    /// logged since the last, or enough bytes written to the side file or
-    /// the log (RULES.md D1137). The log is counted to `at`, a commit's
-    /// record, or else to its end (RULES.md D1231). A log that holds its
-    /// records in memory has it due too once they take their share of the
-    /// budget (RULES.md D3306), and under STORAGE.MAX_BYTES once what it
-    /// gives back takes its share of the limit (RULES.md D3420).
-    fn checkpoint_due(&self, at: Option<Lsn>) -> bool {
-        let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return false };
-        let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
-        let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| log.end())));
-        let written = files.shadows.pending_bytes().max(logged);
-        let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current).max(1));
-        let owed = current.files.checkpoint_owed(logged);
-        i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes || held || owed
-    }
-
-    /// Asks for the checkpoint job if a checkpoint is due, the log counted
-    /// to `at` (`checkpoint_due`). It then tells if checkpoints are overdue
-    /// (`overdue.rs`), as each checkpoint taken does.
-    pub(super) fn checkpoint_if_due(&self, at: Option<Lsn>) {
-        if self.checkpoint_due(at) {
-            self.request_checkpoint();
-            self.tell_if_overdue();
-        }
     }
 
     /// \[DESIGN\] Closes the database cleanly, as the module's
@@ -337,30 +313,9 @@ pub(super) struct Checkpointer {
     failure: Mutex<Option<SqlError>>,
     /// When checkpoints overdue were last told (`overdue.rs`).
     overdue_told: Mutex<Option<Instant>>,
-}
-
-/// \[DESIGN\] The bytes of a log held in memory past which a checkpoint
-/// is due, a share of the budget (`HELD_LOG_SHARE`, RULES.md D3306).
-fn held_share(st: &State) -> u64 {
-    u64::try_from(st.memory.limit().checked_div(crate::log::HELD_LOG_SHARE).unwrap_or(0)).unwrap_or(u64::MAX)
-}
-
-/// The checkpoint job's work. It takes the checkpoint if one is still due,
-/// since one taken meanwhile may have made it due no more, and keeps the
-/// outcome.
-///
-/// # Errors
-///
-/// The checkpoint's.
-pub(super) fn checkpointed(db: &Database) -> Result<Option<Duration>> {
-    if db.checkpoint_due(None) {
-        let outcome = db.checkpoint();
-        if let Ok(Some(files)) = db.files() {
-            *lock_builtin(&files.checkpointer.failure) = outcome.as_ref().err().cloned();
-        }
-        outcome?;
-    }
-    Ok(None)
+    /// The period after which one comes due by time (`due.rs`, RULES.md
+    /// D3960).
+    pub(super) period: due::Period,
 }
 
 /// How a checkpoint's image ends the database's run (`capture_checkpoint`).
@@ -532,11 +487,14 @@ impl State {
     /// let go, and the log is synced through the record. So every record
     /// before L, and the stale entries, are durable before the image is
     /// recorded.
-    fn sync_checkpoint_record(&self, turn: Turned<'_>, image: &Image) -> Result<()> {
+    /// It returns where the log ended after the record, past which what is
+    /// logged counts toward a checkpoint by time (RULES.md D3960).
+    fn sync_checkpoint_record(&self, turn: Turned<'_>, image: &Image) -> Result<Lsn> {
         let log = self.file_log()?;
         let at = if image.clean { None } else { Some(checkpoint_record(&*log)?) };
+        let end = log.end();
         drop(turn);
-        at.map_or(Ok(()), |at| self.tx.sync(&*log, at))
+        at.map_or(Ok(()), |at| self.tx.sync(&*log, at)).map(|()| end)
     }
 
     /// Steps 5 to 7, with the turn held. Every engine's capture is made

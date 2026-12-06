@@ -276,6 +276,12 @@ impl Database {
         self.background().jobs.request(self.background().checkpoint, self, self.job_policy());
     }
 
+    /// Wakes the checkpoint job's thread `after` from now, to look whether a
+    /// checkpoint came due by time (RULES.md D3960).
+    pub(super) fn request_checkpoint_after(&self, after: Duration) {
+        self.background().jobs.wake_after(self.background().checkpoint, self, self.job_policy(), after);
+    }
+
     /// Asks for the job reading the memory limit again.
     pub(super) fn request_memory_watch(&self) {
         self.background().jobs.request(self.background().memory, self, self.job_policy());

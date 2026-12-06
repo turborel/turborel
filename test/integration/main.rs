@@ -93,6 +93,7 @@ mod candidate_keys;
 mod case_folding;
 mod char_strings;
 mod check_rebind;
+mod checkpoint_period;
 mod checkpoint_phases;
 mod checkpoints;
 mod checks;

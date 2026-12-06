@@ -42,7 +42,7 @@ pub const REPLICA_MEMORY: [Mutation; 9] = [
         name: "held-log-checkpoint-ignored",
         package: Package::Server,
         breaks: "a checkpoint comes due only by its settings, the records a replica holds past its share",
-        file: "src/db/checkpoint.rs",
+        file: "src/db/checkpoint/due.rs",
         original: "log.holds_records() && logged >= held_share(&current).max(1)",
         replacement: "false && logged >= held_share(&current).max(1)",
         integration: &[RESTARTED],

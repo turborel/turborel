@@ -77,6 +77,7 @@ SERVER.LOGIN_EVENTS, which logins the node tells of
 | CATALOG.NAME | TURBOREL | AN IDENTIFIER | at once |  |
 | CHECKPOINT.AFTER_BYTES | 1073741824 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | CHECKPOINT.AFTER_CHANGES | 4000000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
+| CHECKPOINT.AFTER_MS | 120000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | CHECKPOINT.OVERDUE_FACTOR | 4 | INTEGER FROM 1 TO 1000000 | at once |  |
 | COLUMNSTORE.HEADER_CACHE_BYTES | -1 | INTEGER FROM -1 TO 9223372036854775807 | at once |  |
 | DATABASE.HOLD | OFF | ONE OF OFF, READ_ONLY, REFUSED | at once | *node* |
@@ -229,6 +230,7 @@ Each is described in a sentence.
 - CATALOG.NAME. The name of the catalog the schemata are in, as the Information Schema gives it [ISO/IEC 9075:1992 §21.2.2].
 - CHECKPOINT.AFTER_BYTES. The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.
 - CHECKPOINT.AFTER_CHANGES. The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.
+- CHECKPOINT.AFTER_MS. The milliseconds since the last checkpoint ended, or since the first transaction after the database opened, after which a checkpoint is asked for if anything was logged since, by the end of a transaction or by the checkpoint job looking again on its own as the time comes, which the job then takes on its own thread. A database that logs nothing takes none. Zero takes none by time.
 - CHECKPOINT.OVERDUE_FACTOR. How many times CHECKPOINT.AFTER_CHANGES or CHECKPOINT.AFTER_BYTES the log, or the data file's side file, grows to with no checkpoint giving it up before the diagnostics are told that checkpoints are overdue.
 - COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
 - DATABASE.HOLD. The node operator's hold on the database. READ_ONLY refuses every change with SQLSTATE 25006 whatever DATABASE.READ_ONLY says. REFUSED does that too, and refuses each client's login and ends each session at its next request with SQLSTATE 08T01, not to be retried, but a user's granted BACKUP. OFF holds nothing. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.
