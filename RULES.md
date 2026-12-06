@@ -46040,8 +46040,8 @@ which goes on from where the hint failed. Once the record is found its
 hint is mended, lazily, and only when the page's latch is taken with no
 wait (section 4.4). Their slot hints, broken by every change of a leaf,
 cost more than they save and are off by default (sections 4.4 and 5.3).
-Under writes, mending kept 71.7% of page hints valid where 1.3% were
-without it (section 5.4). An adaptive hash index of record positions,
+Under writes, mending kept most page hints valid where almost none
+were without it (section 5.4). An adaptive hash index of record positions,
 as one widely used engine keeps, checks each guess it gives against the
 key under the page's latch, and a cursor kept across calls is restored
 by comparing a counter of the page's changes.
