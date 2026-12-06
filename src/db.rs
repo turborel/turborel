@@ -360,7 +360,7 @@ pub struct Session {
     conflict: RefCell<Option<String>>,
     /// The instant of the statement running, and the session's time zone
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1], set as it begins.
-    now: Cell<crate::value::datetime::Now>,
+    now: clock::Moment,
     /// The transaction its running call runs on this thread, once it has
     /// one (`db/running.rs`).
     running: RefCell<Option<Arc<Txn>>>,
@@ -454,7 +454,7 @@ impl Session {
             stop: Arc::default(),
             temporaries: temporary::Temporaries::default(),
             conflict: RefCell::new(None),
-            now: Cell::default(),
+            now: clock::Moment::default(),
             triggering: triggers::Triggering::default(),
             nesting: nested::Nesting::default(),
             compile: RefCell::new(None),
@@ -488,7 +488,7 @@ impl Session {
         }
         match self.current_state() {
             Ok(snapshot) => {
-                self.now.set(snapshot.now(&self.own.borrow()));
+                self.now.begin(&snapshot, &self.own.borrow());
                 let millis = |key| u64::try_from(snapshot.settings.integer(key)).unwrap_or(0);
                 self.stop.set_timeout(millis(STATEMENT_TIMEOUT_MS));
                 self.stop.set_lock_timeout(millis(LOCKS_TIMEOUT_MS));

@@ -1528,6 +1528,8 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3825 | The job that opens a database again after its log failed waits after each failed try a time drawn evenly from 0.1 s to a ceiling that doubles from 1 s to 64 s, capped exponential back-off with full jitter |
+| D3826 | The server gives up the directory's lock of a database it opened whenever it closes it or the database fails, whatever the program's close did, and a close without a checkpoint gives the lock up whatever state the database is in |
 | D3827 | A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps |
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
@@ -1535,6 +1537,9 @@ as the core of its verification approach (§8).
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 | D3893 | The stripes every running thread takes are sixteen a processor online, a power of two within each structure's least and most |
+| D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
+| D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
+| D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -42095,8 +42100,10 @@ The hub of a log or page node reads the asker's roles beside its ranges
 and checks each request against the table `cluster/roles.rs` holds and
 the operator's chapter prints, before the ranges. A member's link of a
 log group is a log node's alone. STATUS and READ are a compute node's, a
-follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
-page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
+follower's and a page node's, and STATUS a log node's too, of any range
+(D3880). CREATE, CREATEAT, DROP and FLOOR are a
+page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's,
+and a page node's only as its seed (D3881).
 PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
 are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
@@ -42167,6 +42174,100 @@ is, every range staying where it was. A store the change names is
 opened once and kept while the node runs, so an upload begun stays with
 its store. A malformed text or a store that cannot be opened is refused
 alike, told once.
+
+#### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
+
+A connection naming a range is sent on to the range's writer by any node
+of the cluster, which asks the log nodes STATUS of the range to learn
+where the writer takes clients (D3610). STATUS was taken only of a
+range the asker's certificate binds, as every request was (D3590), and
+was no log node's request (D3761). So under CLUSTER.CERTIFICATES CLOSED
+a compute node or follower bound to range 3, a page node bound to other
+ranges and every log node were refused the writer of range 1, and a
+client naming range 1 was refused rather than sent on, while OPEN sent
+it on.
+
+A node could answer from what it knows instead, but a compute node or
+follower knows the claim of its own range alone, and a log node or page
+node of no range holds no writer's address unless it asks. The writer
+moves as compute nodes start and stop, so a copy kept would go stale,
+and the log nodes are where the claim in force is. So STATUS is now
+asked of any range, whatever ranges the asker's certificate binds, and
+the log role asks it too. STATUS tells whether a node holds the group,
+where it knows the log committed, the claim in force with its writer's
+address and nonce, and the floor. None of it lets the asker read or
+write the range, as READ, CLAIM and APPEND stay bound, and an APPEND
+under a claim needs that claim's range bound. A log node is a member of
+every group and holds more than STATUS tells. The role is checked as
+before, and CLOSED a certificate of a compute node or follower must
+still name its ranges. The node's own certificate still binds STATUS,
+as a node bound to other ranges holds no group of the range. The
+protocol and the table's other rows are unchanged.
+
+The right is argued as a capability is, by what its holder can do with
+it and nothing more. What the redirect needs is the writer's address,
+and STATUS is the least request that gives it, as no request tells the
+address alone. What STATUS adds beside it gives no further power. The
+committed position and the floor say how far the log has gone, not what
+it holds. The nonce is the writer's own number, which an APPEND must
+carry, but an APPEND is taken only of a certificate of role compute
+bound to the range, so a node that learns another range's nonce still
+cannot write it, and a page node, whose certificate may bind the range,
+cannot append under it either (D3881). Every request that reads or
+changes a range's contents, READ, CLAIM, APPEND, SYNC, PIN, GET and the
+rest, stays bound to the asker's ranges, so the widened right reads no
+row and changes nothing. A certificate naming no role, or CLOSED a
+compute node's or follower's naming no range, is refused STATUS as
+before, so the right goes only to a certificate the authority issued
+for a role of the cluster.
+
+#### D3881. A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took
+
+A page node seeding a range from a backup makes the range's group at a
+base, claims it, appends the restore's own records and syncs them
+(D3600, D3601). CLAIM, APPEND and SYNC were a compute node's alone
+(D3761), so under CLUSTER.CERTIFICATES CLOSED a page node's certificate
+was refused the seed's claim, the range stayed WAITING, and its compute
+node never opened it. A seed with no claim is not sound, as the group's
+relay takes an append only under the claim in force, which fences every
+other writer, and a request that appends without one would be new to
+the protocol.
+
+So a hub takes a CLAIM, APPEND or SYNC of a certificate serving as a
+page node, of a range both ends' certificates bind, as a seed's, and
+keeps it to what a seed asks. A seed's CLAIM is taken only of a group
+whose status shows no claim in force, so a page node never fences a
+writer. The hub keeps in memory, by group, the epoch and nonce of each
+claim a seed took through it. A seed's APPEND is taken only under such a
+claim, so a page node never writes under a writer's claim, whose nonce
+STATUS tells anyone. Once a writer claims the range the relay fences the
+seed's appends as any. A seed's SYNC, which writes nothing, is taken of
+a group a seed claimed there. A group dropped through the hub is
+forgotten. What is kept is lost when the hub starts again or the
+primary moves, and the seed's next append is then refused, which the
+page node undoes and seeds anew as after any failure, so a loss refuses
+and never widens. The status is read before the claim is asked, so a
+writer's claim landing between the two is fenced by the seed's once, at
+the range's first claim. A page node may drop the range's group outright
+(D3603), which is more than that. The protocol, the log's records and
+the table's other rows are unchanged, and the refusal is UNBOUND as any
+role's.
+
+The right is argued as a capability is, by what its holder can do with
+it and nothing more. A seed needs to put the restore's records at the
+head of a range's log that holds nothing yet, and a claim of a group no
+writer has claimed, appends under that claim alone and syncs of it give
+exactly that. They do not give the power the compute role holds, to
+write a range a writer serves. A claim of a range already claimed is
+refused, so a page node takes no range from its writer. An append is
+taken only under the epoch and nonce of the claim the seed itself took,
+so the writer's nonce, which STATUS tells, opens nothing. A sync only
+waits for the log to commit and tells how far, which STATUS tells too.
+The right is held by a certificate of role pages bound to the range,
+the same certificate that may already make, drop and let go below a
+checkpoint that range's group, so it reaches no range the page node
+was not given. Because what the hub keeps of a seed is lost rather than
+guessed after a restart or a primary's move, a loss can only refuse.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
@@ -45694,9 +45795,8 @@ records, shown by a file made there, written, synced and removed, so a
 full disk leaves it serving reads and refusing changes as before rather
 than giving its files up for a try that would fail. A program asks for
 it (`Database::reopen_when_stopped`), and the job `turborel-reopen` then
-looks each second, trying at once, then after twice as long each time
-up to 64 seconds, as a replica's driver is started again, the wait
-beginning again once the database ran that long unstopped. A failed try
+looks each second, trying at once, then after waits drawn below a
+ceiling that doubles up to 64 seconds (D3825). A failed try
 is told as a `failed` event and the try that opens it as `opened` with
 how `recovered`. It is opt in, as a test or program embedding a database
 may look at it stopped, and the server asks it for its default and for
@@ -45802,6 +45902,75 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3825. The job that opens a database again after its log failed waits after each failed try a time drawn evenly from 0.1 s to a ceiling that doubles from 1 s to 64 s, capped exponential back-off with full jitter
+
+The job of D3820 tried at once, then after one second, two, four and so
+on to 64 seconds, the same waits for every database. The databases one
+full disk stopped together, several served by one server or several
+servers on one volume, then probed the disk and gave their files up in
+step, each try of each landing in the same second as the others', which
+is the contention the published analyses of retrying clients measure
+and the reason they draw the waits. Metcalfe and Boggs drew each
+station's wait at random below a ceiling doubled after each collision
+("Ethernet: Distributed Packet Switching for Local Computer Networks",
+Communications of the ACM 19(7), 1976), and the job follows them with
+the ceiling held to a cap.
+
+The job now draws each wait. The first try comes as soon as the job sees
+the changes stopped. After the n-th failed try in a row the ceiling is
+`BASE` times 2 to the n - 1, held to `CAP`, so 1, 2, 4, 8, 16, 32 and,
+from the seventh on, 64 seconds, and the wait is drawn evenly, to the
+millisecond, from `FLOOR`, 0.1 s, to the ceiling (`standby/alone.rs`).
+No wait is shorter than 0.1 s, so a draw near nothing does not try again
+at once, nor longer than 64 s, the most a replica's driver waits
+(D1429), and a wait is about half its ceiling on average, so a disk freed
+is found sooner than by waiting the whole ceiling. Full jitter was taken
+over drawing only the upper half of the ceiling, which spreads the tries
+less, and over a wait decorrelated from the last, whose bounds are
+harder to state. The job looks again at the time of the next try when it
+comes within a second, so the wait drawn is kept to the millisecond, and
+each second otherwise. Once the database has run 64 seconds since a try
+was last due with its changes going on, the ceiling begins again from a
+second. The draws come from SplitMix64 (`vector/random.rs`), seeded by
+the clock's nanoseconds mixed with where the job lies in memory, so two
+databases' jobs made in one instant draw apart. Nothing needs the
+sequence secret or the same on every run. Unit tests see each wait of
+two hundred seeds within its ceiling and the floor, the waits of two
+thousand seeds after the seventh failure in each eighth of the range and
+averaging about half of it, the ceiling begin again after a calm, and
+the job look again at the next try's time (`standby/alone/tests.rs`).
+The Operator's Guide gives the bounds as a table.
+
+#### D3826. The server gives up the directory's lock of a database it opened whenever it closes it or the database fails, whatever the program's close did, and a close without a checkpoint gives the lock up whatever state the database is in
+
+A database served beside the default is closed by the program's
+`Opener::close`. The server marked it FAILED when that close failed, and
+the directory's lock went only when the last handle of the database was
+dropped. A program that kept a handle, or a close that failed before its
+lock was given up, left the lock held, so OPEN DATABASE, or another
+program, was refused by the database's own lock until the handle went,
+as an operator saw a minute after a full disk.
+
+Now the server, after the program's close, whatever it returned, closes
+the database without a checkpoint (`Database::close_without_checkpoint`,
+D3823) when it is still open, and gives its lock up. It does so too for a
+database whose services could not be made as it opened. A close that
+succeeded leaves nothing for it to do. One that failed is told as before
+and the database is shown FAILED, its lock free the moment CLOSE
+DATABASE returns. `close_without_checkpoint` gives the lock up in any
+state: of a database closed already, or half closed by a close that
+failed, it gives up the lock if anything left it held, and asked within
+a checkpoint, whose turn it cannot take, it closes all the same, syncing
+nothing. A poisoned slot of the lock is taken whole, as it holds the
+lock or none. The server's tests close a database whose program refuses
+to close it and keeps a handle, and take its lock the moment CLOSE
+DATABASE returns, then open it at once. They take the lock the moment
+CLOSE DATABASE returns of a database a full disk stopped, and the moment
+an OPEN DATABASE that the full disk failed returns, and the core's test
+closes a database whose close a transaction refused and opens its
+directory with another handle at once (`server/test/databases/filled.rs`,
+`test/integration/disk_filled.rs`).
 
 #### D3840. XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged
 
@@ -46099,6 +46268,66 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3861. A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins
+
+Each statement is bound with an instant and a time zone displacement
+as it begins [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1]. Each statement found
+SESSION.TIME_ZONE, the session's own values looked through and then the
+database's, and parsed the value's text, showing it UTF-8 first. That
+repeated, for each statement, work whose answer changes only when the
+setting does. Harizopoulos, Abadi, Madden and Stonebraker found such
+overhead, spread thin over many places, to be most of the instructions
+of an OLTP engine whose data fits in memory (*OLTP Through the Looking
+Glass, and What We Found There*, SIGMOD 2008). Diaconu et al. took what each execution decided
+again out of it and did it once, as a procedure was compiled, so only
+the work that changes is left to each run (SIGMOD 2013, on a
+memory-optimized OLTP engine).
+
+The standard says when the displacement changes. An SQL-session has an
+original time zone displacement and a current default one, both first
+the same implementation-defined value (ID044). The current default one
+changes only by a successful SET TIME ZONE, and the original cannot be
+changed [ISO/IEC 9075-2:2023 §4.45.2]. SET TIME ZONE LOCAL sets the
+current default one to the original [§19.4 GR1a]. A value not null and
+from the least permitted displacement to the greatest sets it to that
+value [GR1b i]. Any other raises SQLSTATE 22009 [GR1b ii], so the
+displacement is left as it was. The value is an INTERVAL HOUR TO MINUTE
+[SR1]. The least and the greatest are implementation-defined, not
+greater than -12:00 (IL061) and not less than +14:00 (IL062)
+[§4.7.2], and are -12:59 and +14:00 here (`value/datetime.rs`).
+
+So the displacement is now parsed where it is set. A session's own
+values hold its current default displacement, parsed as SET TIME ZONE
+or SET SESSION.TIME_ZONE sets it, and taken away with it (`Own::zone`,
+`settings/zone.rs`). Its original displacement is the database's
+SESSION.TIME_ZONE as its first statement begins, parsed then and kept
+for as long as the session lasts (`Moment`, `db/clock.rs`). Before, a
+session that set none read the database's again at each statement, so a
+change of the database's changed the displacement of every session open
+then, which the original's never changing forbids. A session begun
+after the change takes the new one. A value accepted is always one
+displacement written in ASCII, and it is read as octets. A statement of
+no session reads the database's as before.
+
+SET SESSION.TIME_ZONE [EXTENSION] sets the same current default
+displacement as SET TIME ZONE, so it keeps 19.4's rules for what the two
+share. A displacement out of range is refused with SQLSTATE 22009, as
+SET TIME ZONE refuses it, not with another data exception's. Its value
+is a `<value specification>`, which NULL is not, so it is never given
+the null value, and the API refuses that value. Its DEFAULT takes the session's own away, which leaves the
+original, as LOCAL does. A value refused leaves the one set before, by
+SQL and through the API alike (`Own::set`), where the API took the one
+before away and then failed.
+
+An integration test checks each of 19.4's rules
+(`test/integration/settings/time_zone_set.rs`). Values in range, the least and
+the greatest among them, are set by both statements [GR1b i]. Values out
+of range raise 22009 by both, the null value by SET TIME ZONE, and the
+API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
+DEFAULT give the original again, which a change of the database's does
+not change, while a session begun after takes the new one [GR1a,
+§4.45.2]. A value of another type is refused [SR1].
 
 ## 2. Project layout
 
