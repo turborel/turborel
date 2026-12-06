@@ -180,6 +180,21 @@ impl Database {
         Ok(())
     }
 
+    /// \[DESIGN\] Gives `source` to a database before it opens, so it
+    /// sizes its budget and its data file's pool of the limit `source`
+    /// gives as it opens, and follows it once open, as the settings are
+    /// applied (RULES.md D3913). A pool set past the built-in budget, but
+    /// within half the budget of that limit, then opens.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn follow_memory_on_opening(&self, source: Arc<dyn LimitSource>) -> Result<()> {
+        self.snapshot()?;
+        self.background().follow.set_source(source);
+        Ok(())
+    }
+
     /// \[DESIGN\] The memory limit followed and what is sized of it now
     /// (RULES.md D2963).
     ///

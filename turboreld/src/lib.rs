@@ -366,6 +366,8 @@ fn within_begun(
     if adopted(&db, config)? || turborel_server::cluster::clustered(&db) {
         presented.iter().try_for_each(set)?;
     }
+    // Its limit read as it opens, so its pool is sized of it (RULES.md D3913).
+    db.follow_memory_on_opening(memory::container()).map_err(|e| e.to_string())?;
     let (node, grown) = match &config.store {
         Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
         Store::Memory => (Node::default(), Grown::default()),
