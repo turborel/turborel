@@ -8,6 +8,30 @@ fn chunks(group: &Group) -> Vec<Option<String>> {
     (0..TYPES.len()).map(|c| group.zones(c).ok().flatten().map(|zones| format!("{zones:?}"))).collect()
 }
 
+/// Verifies: [DESIGN] RULES.md D3855. A header read for some columns holds
+/// the imprint edges and sketches of those columns, as a header read for
+/// every column does, and none of the others', which a header read for
+/// every column of this group has. A header read for no column holds no
+/// edges at all.
+#[test]
+fn headers_read_for_some_columns_hold_their_edges_alone() {
+    let (pool, file) = file();
+    let pages = plain_pages(&pool, file, 1024);
+    let group = written(&pages, (100, 1), 4000);
+    let all = read(&pages, group.header[0], &TYPES, None).unwrap();
+    assert!(all.edges.iter().all(|e| !e.is_empty()), "every column has imprints");
+    for wanted in [vec![1_usize], vec![0, 2], vec![2]] {
+        let some = read(&pages, group.header[0], &TYPES, Some(&wanted)).unwrap();
+        for c in 0..TYPES.len() {
+            let held = wanted.contains(&c);
+            assert_eq!(some.edges[c], if held { all.edges[c].clone() } else { Vec::new() }, "{wanted:?}, column {c}");
+            assert_eq!(some.sketches[c], if held { all.sketches[c].clone() } else { sketch::Edges::default() }, "{wanted:?}, column {c}");
+        }
+    }
+    let none = read(&pages, group.header[0], &TYPES, Some(&[])).unwrap();
+    assert!(none.edges.iter().all(Vec::is_empty));
+}
+
 /// Verifies: [DESIGN] RULES.md D1173. A header read for some columns holds
 /// each of their chunks as a header read for every column does, and none
 /// of the others. Asked of one of those, it fails rather than say it has

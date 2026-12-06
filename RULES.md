@@ -1534,6 +1534,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3855 | A group's header read for some columns holds their imprint edges and sketches alone, the others passed over undecoded |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46048,6 +46049,28 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3855. A group's header read for some columns holds their imprint edges and sketches alone, the others passed over undecoded
+
+D1173 reads a header for the columns its reader asks for, but it still
+decoded every column's imprint edges (Sidirourgos and Kersten, "Column
+Imprints: A Secondary Index Structure", SIGMOD 2013) and every sketch's
+edges. A column's edges are up to 63 of its values, so a header read for
+one column of a table of a hundred columns held some 6,000 values of
+the others, many times its own chunks. A large table in small groups so
+took more headers than the cache holds by default (D1090) for queries
+that read a few columns, and each query read again the headers the one
+before had pushed out, which made a short query of a set several times
+slower than run alone.
+
+So a column's imprint edges and sketch are read with its chunks and
+passed over with them (`group::read`, `Reader::edges`, `Reader::sketch`).
+A column passed over has no edges and an empty sketch in the group, as
+it has no chunks. Its imprints are judged only with its chunks, which a
+column not read lacks, so an empty edge list is never taken for a column
+without imprints. A header read for every column, as a group's pages, its
+summary and its rewriting read it, holds every column's edges as before.
+The format does not change.
 
 ## 2. Project layout
 
