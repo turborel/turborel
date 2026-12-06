@@ -1078,7 +1078,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
-14-cluster	decision	D3730	4b1d115b1ff6fb64	
+14-cluster	decision	D3730	32d636fd782d6d7e	
 14-cluster	decision	D3731	35b95853f497c339	
 14-cluster	decision	D3732	882b4bb5108f5c19	
 14-cluster	decision	D3733	76a4f1db6959e54f	
@@ -1101,7 +1101,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3754	c81b47af79cd9731	
 14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	ad179c9d6ae762ea	
+14-cluster	decision	D3761	5604cb2294509961	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	
@@ -1110,8 +1110,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3922	be5852bb49764619	
 14-cluster	decision	D3980	4686123800432b70	
 14-cluster	decision	D3981	87306eb9005b8e60	
-14-cluster	decision	D4080		
-14-cluster	decision	D4081		
+14-cluster	decision	D4080	d0dcbf6beea48d6c	
+14-cluster	decision	D4081	13a2a96ec1e19673	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
