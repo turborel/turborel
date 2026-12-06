@@ -4,7 +4,7 @@
 
 use std::net::TcpStream;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use turborel_client::connection::{self, Connection, Mechanism, Outcome, Trust};
@@ -16,6 +16,9 @@ use super::{Cluster, eventually, told_again};
 
 /// The accounts, `a0` up.
 const ACCOUNTS: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
+/// The transfers committed before the split, after it and after the
+/// merge, each phase running until its own have committed.
+const PER_PHASE: u32 = 2;
 
 /// A client of the cluster's ranges, `me` its number, told compute node
 /// 1's address alone, every key sent to range 1 first.
@@ -57,10 +60,11 @@ fn total(cluster: &Cluster, ranges: &Arc<Ranges>) -> i64 {
     sum
 }
 
-/// Transfers between the accounts by client `me` until `stop`, giving how
-/// many committed. A failure a client is told to run again is passed.
-fn transfers(ranges: &Arc<Ranges>, me: usize, stop: &AtomicBool) -> u32 {
-    let (mut committed, mut i) = (0_u32, me);
+/// Transfers between the accounts by client `me` until `stop`, each one
+/// committed counted in `committed`. A failure a client is told to run
+/// again is passed.
+fn transfers(ranges: &Arc<Ranges>, me: usize, (stop, committed): (&AtomicBool, &AtomicU32)) {
+    let mut i = me;
     while !stop.load(Ordering::Acquire) {
         let (from, to) = (ACCOUNTS[i % ACCOUNTS.len()], ACCOUNTS[(i * 3 + 1) % ACCOUNTS.len()]);
         i += 1;
@@ -76,11 +80,30 @@ fn transfers(ranges: &Arc<Ranges>, me: usize, stop: &AtomicBool) -> u32 {
             txn.commit()
         })();
         match moved {
-            Ok(()) => committed += 1,
+            Ok(()) => {
+                committed.fetch_add(1, Ordering::AcqRel);
+            }
             Err(e) => assert!(told_again(&e), "a transfer by client {me} failed: {e}"),
         }
     }
-    committed
+}
+
+/// Waits until `PER_PHASE` more transfers have committed than had now,
+/// failing the test telling every node's diagnostics if they do not.
+fn phase(cluster: &Cluster, what: &str, committed: &AtomicU32) {
+    let target = committed.load(Ordering::Acquire).saturating_add(PER_PHASE);
+    let done = || committed.load(Ordering::Acquire) >= target;
+    assert!(eventually(done), "{what}: {} transfers committed\n{}", committed.load(Ordering::Acquire), cluster.told());
+}
+
+/// Stops the clients' transfers as it is dropped, so a phase that fails
+/// the test ends them and the threads' scope ends too.
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
 }
 
 /// Opens a connection to the compute node at `port` as a client of an
@@ -104,7 +127,8 @@ fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
 /// writer, serves range 1, and settings naming range 2 and compute node 1
 /// alone reach range 2. Clients told compute node 1 alone move amounts
 /// between eight accounts held by range 1 while range 1 is split at a4
-/// into range 2 and range 2 merged back into it. The total holds, every
+/// into range 2 and range 2 merged back into it, transfers committing
+/// before the split, after it and after the merge. The total holds, every
 /// account is held by one range only, and range 2 sends every step on. A
 /// client asking for no capability, as one of an earlier release, is
 /// served by a range until it keeps bounds, and refused with SQLSTATE 08T04
@@ -138,25 +162,26 @@ fn any_node_sends_a_client_to_its_range_as_ranges_split_and_merge() {
         }
         txn.commit()
     });
-    let stop = AtomicBool::new(false);
-    let committed: u32 = std::thread::scope(|scope| {
+    let (stop, committed) = (AtomicBool::new(false), AtomicU32::new(0));
+    std::thread::scope(|scope| {
         let workers: Vec<_> = (1..=3_usize)
             .map(|me| {
-                let (ranges, stop) = (routed(&cluster, u64::try_from(me).unwrap()), &stop);
-                scope.spawn(move || transfers(&ranges, me, stop))
+                let (ranges, shared) = (routed(&cluster, u64::try_from(me).unwrap()), (&stop, &committed));
+                scope.spawn(move || transfers(&ranges, me, shared))
             })
             .collect();
-        // Each phase runs long enough for transfers to commit on a loaded
-        // machine, three clients contending for eight accounts.
-        std::thread::sleep(Duration::from_millis(1500));
+        let stops = Stops(&stop);
+        // Each phase runs until its transfers have committed, not for a
+        // time, as three clients contending for eight accounts commit at a
+        // rate that varies with the machine's load.
+        phase(&cluster, "transfers before the split", &committed);
         done(&cluster, "range 1 is split", || first.split(1, "a4", 2));
-        std::thread::sleep(Duration::from_millis(1500));
+        phase(&cluster, "transfers after the split", &committed);
         done(&cluster, "range 2 is merged into range 1", || first.merge(1, 2));
-        std::thread::sleep(Duration::from_millis(1000));
-        stop.store(true, Ordering::Release);
-        workers.into_iter().map(|w| w.join().unwrap()).sum()
+        phase(&cluster, "transfers after the merge", &committed);
+        drop(stops);
+        workers.into_iter().for_each(|w| w.join().unwrap());
     });
-    assert!(committed > 5, "{committed} transfers committed");
     assert_eq!(total(&cluster, &first), 800);
     let (held_one, held_two) = (keys_of(&cluster, 1), keys_of(&cluster, 2));
     assert!(ACCOUNTS.iter().all(|a| held_one.iter().filter(|k| *k == a).count() == 1), "range 1 holds {held_one:?}");
