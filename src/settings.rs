@@ -28,6 +28,7 @@ mod started;
 mod storage;
 mod vector;
 mod words;
+mod zone;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -528,14 +529,15 @@ impl Settings {
     }
 }
 
-/// A session's own values of the settings it may set for itself, and its
+/// A session's own values of the settings it may set for itself, its
 /// transform group names [ISO/IEC 9075-2:2023 §4.45.3], which SET
-/// TRANSFORM GROUP sets [§19.9].
+/// TRANSFORM GROUP sets [§19.9], and its time zone displacement parsed as
+/// it was set, if it set one (`settings/zone.rs`, RULES.md D3861).
 #[derive(Debug, Clone, Default)]
-pub struct Own(Vec<(Key, Value)>, TransformNames);
+pub struct Own(Vec<(Key, Value)>, TransformNames, Option<i16>);
 
 /// No values of one's own, as of a statement of no session's.
-pub static NONE: Own = Own(Vec::new(), TransformNames { default: String::new(), for_type: Vec::new() });
+pub static NONE: Own = Own(Vec::new(), TransformNames { default: String::new(), for_type: Vec::new() }, None);
 
 impl Own {
     /// Whether it set no value.
@@ -583,10 +585,12 @@ impl Own {
         if !definition.per_session {
             return Err(misuse(&format!("{} is the database's: a session does not set it for itself", definition.name)));
         }
+        // A value refused leaves the one set before, as SET TIME ZONE sets a
+        // displacement only if it is accepted [ISO/IEC 9075-2:2023 §19.4 GR1b] (RULES.md D3861).
+        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;
         self.0.retain(|(k, _)| *k != key);
-        if let Some(v) = value {
-            self.0.push((key, accepted(&definition.name, &definition.kind, v)?));
-        }
+        self.0.extend(set.map(|v| (key, v)));
+        self.zone_set(key);
         Ok(())
     }
 }
