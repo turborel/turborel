@@ -84,7 +84,7 @@ impl Database {
         self.resume_handing(&*ranger)?;
         let own = self.span_bounds().ok_or_else(|| refused("the range was given no bounds"))?;
         let control = Control::open(&*ranger, to, st.types.clone())?;
-        let plan = self.planned(&own, (to, &keys), &control)?;
+        let plan = self.hand_plan(&own, (to, &keys), &control)?;
         self.hand(&st, (&control, &*ranger), &plan, keys)
     }
 
@@ -141,8 +141,8 @@ impl Database {
         };
         sent?;
         self.set_span_bounds(plan.handing.clone())?;
-        let moved = mover.trim_handed(&moving.keys).map(drop).and_then(|()| mover.commit());
-        if let Err(e) = moved {
+        let cut = mover.trim_handed(&moving.keys).map(drop).and_then(|()| mover.commit());
+        if let Err(e) = cut {
             drop(mover.rollback());
             self.set_span_bounds(plan.was.clone())?;
             return Err(e);
@@ -164,7 +164,7 @@ impl Database {
     /// The hand-off of `keys` from `own`'s range to `to`, which `control`
     /// reaches: a range never given bounds takes this range's catalog and
     /// is made incoming first.
-    fn planned(&self, own: &Bounds, (to, keys): (u64, &Interval), control: &Control) -> Result<Plan> {
+    fn hand_plan(&self, own: &Bounds, (to, keys): (u64, &Interval), control: &Control) -> Result<Plan> {
         let at = ends(own, keys, to)?;
         let theirs = control.bounds()?;
         let made = match &theirs {
