@@ -46564,7 +46564,7 @@ Unit tests (`columns/conditions/tests.rs`) find a condition named the
 same in any order and refuse the conditions not kept, find runs by
 group and condition and none of another, give up the entry not used
 past the bound, hold nothing off, and give back what a refused
-reservation is short of. An integration test (`condition_cache.rs`)
+reservation is short of. An integration test (`batches/conditions.rs`)
 reads four conditions of a column store table as the row store reads
 them, the second time from the cache, as rows are deleted, changed and
 added, after a group is written again, whose new entry is not found,
