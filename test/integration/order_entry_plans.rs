@@ -17,6 +17,10 @@ use turborel::value::Value;
 use crate::common::number as int;
 use crate::common::rows;
 
+// The stock level query written as one statement, its bounds a subquery's
+// (RULES.md D4110).
+mod scalar_bounds;
+
 /// The procedures, one after another.
 const PROCEDURES: &str = include_str!("order_entry_plans/procedures.sql");
 

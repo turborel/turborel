@@ -27,8 +27,8 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         original: "        held.runs.extend(c.run_at(Place::Key(held.equal.len())));\n",
         replacement: "",
         integration: &[
-            "scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps",
-            "scalar_bounds::a_whole_key_equal_to_a_subquery_finds_its_row",
+            "order_entry_plans::scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps",
+            "order_entry_plans::scalar_bounds::a_whole_key_equal_to_a_subquery_finds_its_row",
         ],
         unit: &[],
     },
@@ -39,7 +39,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/physical/access/keys.rs",
         original: "        runs.extend(c.run_at(Place::Key(fixed)));\n",
         replacement: "",
-        integration: &["scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps"],
+        integration: &["order_entry_plans::scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps"],
         unit: &[],
     },
     Mutation {
@@ -49,7 +49,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/physical/access/keys.rs",
         original: "        runs.extend(lo_c.run_at(Place::Low).into_iter().chain(hi_c.run_at(Place::High)));",
         replacement: "        runs.extend(lo_c.run_at(Place::Low));",
-        integration: &["scalar_bounds::stock_level_counts_as_written_with_the_value"],
+        integration: &["order_entry_plans::scalar_bounds::stock_level_counts_as_written_with_the_value"],
         unit: &[],
     },
     Mutation {
@@ -59,7 +59,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/exec/scan/ran.rs",
         original: "        if value.is_null() {\n            return Ok(None);\n        }\n",
         replacement: "",
-        integration: &["scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps"],
+        integration: &["order_entry_plans::scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps"],
         unit: &[],
     },
     Mutation {
@@ -69,7 +69,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/exec/scan.rs",
         original: "    let probe = match slotted(probe, &slots, db).and_then(|probe| ran(probe, &runs, db, tx)) {",
         replacement: "    let probe = match slotted(probe, &slots, db).map(Some) {",
-        integration: &["scalar_bounds::stock_level_counts_as_written_with_the_value"],
+        integration: &["order_entry_plans::scalar_bounds::stock_level_counts_as_written_with_the_value"],
         unit: &[],
     },
     Mutation {
@@ -79,7 +79,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/physical/kept.rs",
         original: "            runs.is_empty() && st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))",
         replacement: "            st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))",
-        integration: &["scalar_bounds::a_whole_key_equal_to_a_subquery_finds_its_row"],
+        integration: &["order_entry_plans::scalar_bounds::a_whole_key_equal_to_a_subquery_finds_its_row"],
         unit: &[],
     },
     Mutation {
@@ -89,7 +89,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/optimizer.rs",
         original: "        if outer.can_raise() && !raises_of_no_row(outer) {",
         replacement: "        if outer.can_raise() {",
-        integration: &["scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
+        integration: &["order_entry_plans::scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
         unit: &[],
     },
     Mutation {
@@ -99,7 +99,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/physical/access/keys.rs",
         original: "band(lo_c, hi_c, known).unwrap_or_else(|| (a + b - 1.0_f64).max(a * b))",
         replacement: "(a + b - 1.0_f64).max(a * b)",
-        integration: &["scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
+        integration: &["order_entry_plans::scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
         unit: &[],
     },
 ];
