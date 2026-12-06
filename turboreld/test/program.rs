@@ -232,10 +232,10 @@ fn sighup_takes_tls_again() {
     assert!(std::fs::read_to_string(&log).unwrap().contains(r#""event":"tls_reloaded""#));
 }
 
-/// Verifies: [DESIGN] RULES.md D2520, D3070. On Linux, SIGHUP has the
+/// Verifies: [DESIGN] RULES.md D2520, D3070, D3702. On Linux, SIGHUP has the
 /// server count again the processors it may run on, so the default of
 /// SERVER.WORKERS follows an affinity given every thread of the process,
-/// narrowed to two processors while it runs, eight workers, and widened
+/// narrowed to two processors while it runs, sixteen workers, and widened
 /// again, the count before. It is set by `taskset -a` on the process, as
 /// an operator does, and tried again when a thread of another test ends
 /// while `taskset` walks them. A thread held to one processor is placed, not
@@ -276,10 +276,10 @@ fn sighup_counts_the_processors_again() {
         })
     };
     assert!(affinity(&each[..2].join(",")));
-    let narrowed = becomes("8");
+    let narrowed = becomes("16");
     assert!(affinity(&before));
     let widened = becomes(&first);
-    assert!(narrowed && widened, "eight workers on two processors, then {first} again");
+    assert!(narrowed && widened, "sixteen workers on two processors, then {first} again");
     c.terminate().unwrap();
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();
