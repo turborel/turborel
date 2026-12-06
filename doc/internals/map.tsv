@@ -40,7 +40,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
-02-invariants	decision	D1640	d3a8b10576fe9764	
+02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
 02-invariants	decision	D19	e3562c4d5bfc3b70	
 02-invariants	decision	D220	79999babea857988	
@@ -573,7 +573,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1530	e7b40a01de25992d	
 09-storage	decision	D1531	d1be68f74f3aa361	
 09-storage	decision	D1532	c9c1351fb6de232a	
-09-storage	decision	D1533	4c8acbbb958ac249	
+09-storage	decision	D1533	82a41e6e725371d9	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1534	17861ffae3e245b2	
 09-storage	decision	D1535	9df4b2618a8795e5	
 09-storage	decision	D1536	ca673d53b2089323	
@@ -583,7 +583,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1628	c248b00672d10a21	
 09-storage	decision	D1630	5c19cd9546d1d398	
 09-storage	decision	D1631	5d7a6eadfb8acf4e	
-09-storage	decision	D1640	d3a8b10576fe9764	
+09-storage	decision	D1640	380352dcafd3a842	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1641	4a45e2070aacbf47	
 09-storage	decision	D1642	4adea9197757045f	
 09-storage	decision	D1645	6789f7bbab3c59d1	
