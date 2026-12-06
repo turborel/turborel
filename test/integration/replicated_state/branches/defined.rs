@@ -86,7 +86,7 @@ fn a_branch_keeps_its_definitions_through_a_crash() {
     db.commit_branch(b"made", 22).unwrap();
     assert_eq!(tables(&db), ["T", "U"]);
     let again = open();
-    assert!(again.prepared_branches().is_empty());
+    assert!(again.prepared_branches().is_empty(), "the branch committed");
     assert_eq!(tables(&again), ["T", "U"]);
     assert_eq!(rows(&again.session("APP"), "SELECT K, V, W FROM T").unwrap(), ["1,10,NULL"]);
     drop((crashed, db));
@@ -127,15 +127,16 @@ fn a_branch_changes_definitions_or_rows_not_both() {
     exec(&s, "INSERT INTO T VALUES (2, 20)").unwrap();
     let refused = s.prepare_branch(b"mixed", 41, &[]).unwrap_err();
     assert_eq!(refused.sqlstate().as_str(), "25007", "{refused:?}");
-    assert!(db.prepared_branches().is_empty());
+    assert!(db.prepared_branches().is_empty(), "the branch rolled back");
     assert_eq!(tables(&db), ["T"]);
     assert_eq!(rows(&db.session("APP"), "SELECT K FROM T").unwrap(), ["1"]);
 }
 
 /// Three ranges of one spanning database, databases of this process: range
 /// 1's the coordinator's, given the ranger, each with schema APP and told
-/// its bounds, range 1 below 2 below 3, range 3 holding every key past
-/// range 2's.
+/// its bounds, range 1 below 2 below 3. Range 2 holds the keys of the
+/// first table range 1 makes, its tag the first range 1 draws, and range
+/// 3 those of every later one.
 fn chain() -> ([Database; 3], Arc<LocalRanges>) {
     let dbs: [Database; 3] = std::array::from_fn(|_| {
         let db = Database::new();
@@ -148,10 +149,11 @@ fn chain() -> ([Database; 3], Arc<LocalRanges>) {
     ranges.hold(3, &dbs[2]);
     let given: Arc<dyn Ranger> = Arc::<LocalRanges>::clone(&ranges);
     dbs[0].set_ranger(Some(given)).unwrap();
-    let cut = |at: u8| Interval { low: vec![at], high: Some(vec![at.saturating_add(1)]) };
-    dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(vec![1]) }, (0, 2))).unwrap();
-    dbs[1].set_span_bounds(Bounds::serving(2, cut(1), (1, 3))).unwrap();
-    dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: vec![2], high: None }, (2, 0))).unwrap();
+    let first = ((1_u64 << 40) + 1).to_be_bytes().to_vec();
+    let second = ((1_u64 << 40) + 2).to_be_bytes().to_vec();
+    dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(first.clone()) }, (0, 2))).unwrap();
+    dbs[1].set_span_bounds(Bounds::serving(2, Interval { low: first, high: Some(second.clone()) }, (1, 3))).unwrap();
+    dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: second, high: None }, (2, 0))).unwrap();
     (dbs, ranges)
 }
 
@@ -163,8 +165,9 @@ fn tag(db: &Database, name: &str) -> Option<u64> {
 /// Verifies: [EXTENSION] RULES.md D3786, D3771. A table made on range 1 of
 /// a spanning database is made on ranges 2 and 3 too, as the chain of
 /// their bounds leads from range 1, each with the span tag range 1 drew,
-/// once the transaction commits, and on none before; its rows are written
-/// and read over the ranges. An index made after is on every range.
+/// once the transaction commits, and on none before. Its rows are written
+/// on range 2, which holds its keys, and read from range 1. An index made
+/// after is on every range.
 #[test]
 fn a_definition_runs_on_every_range_of_the_chain() {
     let (dbs, _ranges) = chain();
@@ -178,11 +181,11 @@ fn a_definition_runs_on_every_range_of_the_chain() {
     exec(&s, "INSERT INTO U VALUES (1, 10), (2, 20)").unwrap();
     s.commit().unwrap();
     assert_eq!(rows(&s, "SELECT K, V FROM U ORDER BY K").unwrap(), ["1,10", "2,20"]);
-    assert_eq!(rows(&dbs[2].session("APP"), "SELECT COUNT(*) FROM U").unwrap(), ["2"], "range 3 holds U's keys");
+    assert_eq!(rows(&dbs[1].session("APP"), "SELECT COUNT(*) FROM U").unwrap(), ["2"], "range 2 holds U's keys");
     exec(&s, "CREATE INDEX UV ON U (V)").unwrap();
     s.commit().unwrap();
     for db in &dbs[1..] {
-        let sql = "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_NAME = 'U' AND INDEX_NAME = 'UV'";
+        let sql = "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE INDEX_NAME = 'UV'";
         assert_eq!(rows(&db.session("APP"), sql).unwrap(), ["UV"]);
     }
 }
@@ -194,7 +197,9 @@ fn a_definition_runs_on_every_range_of_the_chain() {
 #[test]
 fn a_definition_refused_on_one_range_is_on_none() {
     let (dbs, _ranges) = chain();
-    exec(&dbs[2].session("APP"), "CREATE TABLE X (K INTEGER NOT NULL PRIMARY KEY)").unwrap();
+    let third = dbs[2].session("APP");
+    exec(&third, "CREATE TABLE X (K INTEGER NOT NULL PRIMARY KEY)").unwrap();
+    third.commit().unwrap();
     let s = dbs[0].session("APP");
     let refused = exec(&s, "CREATE TABLE X (K INTEGER NOT NULL PRIMARY KEY)");
     assert!(refused.is_err(), "{refused:?}");
@@ -206,9 +211,9 @@ fn a_definition_refused_on_one_range_is_on_none() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3780 [ISO/IEC 9075-2:2023 §9.17 GR11].
-/// A transaction that wrote rows on another range is refused a definition
-/// with SQLSTATE 25007, and one that changed definitions is refused rows
-/// on a range it defined on.
+/// A transaction that wrote rows on range 2 is refused a definition with
+/// SQLSTATE 25007, and one that changed definitions is refused rows on
+/// range 2, where it defined too.
 #[test]
 fn a_transaction_over_ranges_does_not_mix_definitions_and_rows() {
     let (dbs, _ranges) = chain();

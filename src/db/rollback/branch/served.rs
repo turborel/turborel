@@ -188,14 +188,14 @@ fn answered(
             let answer = session.branch_write(open, &table, &changes, named)?;
             link.send(answer.encode()).map(|()| Next::On)
         }
-        Message::Mark => session.branch_mark().map(|()| Next::On),
+        Message::Mark => session.branch_mark(named).map(|()| Next::On),
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
         Message::RollbackTo(id) => {
             session.branch_rollback_to(id, saved)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
         Message::Undo => {
-            session.branch_undo()?;
+            session.branch_undo(named)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
         Message::Prepare(seen) => {

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use super::mixing;
 use crate::ast::SqlStatement;
-use crate::db::{Session, State};
+use crate::db::{Completion, Session, State};
 use crate::error::Result;
 use crate::span::branches::Spanned;
 use crate::span::wire::{Define, Message};
@@ -36,6 +36,38 @@ pub(in crate::db) fn spreads(stmt: &SqlStatement) -> bool {
 }
 
 impl Session {
+    /// \[EXTENSION\] Runs a statement, written `sql`, by `run` in a
+    /// database `st`, and if it `spreads`, on every other range of its
+    /// chain as well (`spread_definition`). If a range refuses it, the
+    /// definitions it staged here are canceled and what it did on each
+    /// range undone, so it fails whole.
+    ///
+    /// # Errors
+    ///
+    /// As `run`, or as `spread_definition`.
+    pub(in crate::db) fn spreading(
+        &self,
+        (spreads, sql, st): (bool, &str, &Arc<State>),
+        run: impl FnOnce() -> Result<Completion>,
+    ) -> Result<Completion> {
+        if !spreads {
+            return run();
+        }
+        let staged = self.staged_count();
+        let done = run()?;
+        let Err(refused) = self.spread_definition(st, sql) else { return Ok(done) };
+        if let Some(tx) = self.inner.borrow().tx.clone() {
+            let cancelled = if self.staged_count() > staged { self.cancel_definitions(&tx, staged) } else { Ok(()) };
+            tx.undo_spanned().and(cancelled)?;
+        }
+        Err(refused)
+    }
+
+    /// How many changes of definitions the session's transaction staged.
+    pub(in crate::db) fn staged_count(&self) -> usize {
+        self.inner.borrow().staged.as_ref().map_or(0, crate::db::Staged::len)
+    }
+
     /// \[EXTENSION\] Runs `sql`, a definition this session ran here in a
     /// database `st` that spans ranges, on every other range of its
     /// chain, through its transaction's branches (RULES.md D3786). A
