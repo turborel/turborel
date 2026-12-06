@@ -57,9 +57,11 @@ pub mod clock;
 pub mod compute;
 pub mod follow;
 pub mod follower;
+pub mod links;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+pub mod ranged;
 pub mod roles;
 pub mod routing;
 mod seeding;
@@ -68,6 +70,7 @@ pub mod shown;
 pub mod stores;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use turborel::db::Database;
@@ -278,10 +281,9 @@ pub enum Node {
     Log(logs::LogNode),
     /// A page node.
     Pages(pages::PageNode),
-    /// A compute node.
-    Compute(compute::ComputeNode),
-    /// A follower.
-    Follower(follower::FollowerNode),
+    /// A compute node or a follower, each range it writes or serves a
+    /// database of its own (RULES.md D4120).
+    Ranges(ranged::RangesNode),
 }
 
 impl Node {
@@ -294,10 +296,24 @@ impl Node {
         match self {
             Node::Log(node) => node.stop(),
             Node::Pages(node) => node.stop(),
-            Node::Compute(node) => node.stop(),
-            Node::Follower(node) => node.stop(),
+            Node::Ranges(node) => node.stop(),
         }
         Ok(())
+    }
+
+    /// \[EXTENSION\] Has a compute node or a follower serve each of its
+    /// ranges' databases beside the default through `databases`, and take
+    /// CLUSTER.RANGES from then on while it runs (RULES.md D4120, D4124).
+    /// A node of another role serves nothing more.
+    ///
+    /// # Errors
+    ///
+    /// As a range's database cannot be served, or the watch's thread made.
+    pub fn serve(&self, databases: &crate::databases::Databases) -> Result<()> {
+        match self {
+            Node::Ranges(node) => node.serve(databases),
+            Node::Log(_) | Node::Pages(_) => Ok(()),
+        }
     }
 }
 
@@ -313,6 +329,21 @@ impl Node {
 /// bind its ranges, a page or compute node's or a follower's (RULES.md
 /// D3590, D3761); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
+    start_making(db, dir, (runtime, Arc::new(ranged::Plain::default())))
+}
+
+/// \[EXTENSION\] Starts the node as `start` does, the database of each
+/// range a compute node or a follower writes or serves made by `maker`, the
+/// program's (RULES.md D4121).
+///
+/// # Errors
+///
+/// As `start`'s.
+pub fn start_making(
+    db: &Database,
+    dir: &std::path::Path,
+    (runtime, maker): (&tokio::runtime::Handle, Arc<dyn ranged::RangeMaker>),
+) -> Result<Option<Node>> {
     match role(db) {
         Role::None => Ok(None),
         Role::Log => {
@@ -329,21 +360,30 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
             let config = pages::PagesConfig { records: Some(records), ..pages_config(db)? };
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, config)?)))
         }
-        Role::Compute => {
-            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
-            let node = compute::ComputeNode::start(db, &compute_config(db)?)?;
-            node.spread(runtime)?;
-            Ok(Some(Node::Compute(node)))
-        }
-        Role::Follower => {
-            let follow = follow_config(db);
-            roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;
-            if follow.standby {
-                roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
-            }
-            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?, (&follow, Some(runtime)))?)))
+        Role::Compute | Role::Follower => {
+            ranged_fits(db, &ranges(db)?)?;
+            Ok(Some(Node::Ranges(ranged::RangesNode::start(db, maker, runtime)?)))
         }
     }
+}
+
+/// \[EXTENSION\] Refuses a compute node or follower of `db`'s settings
+/// whose own certificate does not serve its role or bind each of
+/// `ranges`, a standby's as a compute node's too (RULES.md D3590, D3761,
+/// D4126).
+///
+/// # Errors
+///
+/// As `roles::own_fits`.
+pub fn ranged_fits(db: &Database, ranges: &[u64]) -> Result<()> {
+    if role(db) == Role::Compute {
+        return roles::own_fits(db, roles::CertifiedRole::Compute, ranges);
+    }
+    roles::own_fits(db, roles::CertifiedRole::Follower, ranges)?;
+    if follow_config(db).standby {
+        roles::own_fits(db, roles::CertifiedRole::Compute, ranges)?;
+    }
+    Ok(())
 }
 
 /// \[EXTENSION\] How `db`'s settings make a page node.
@@ -379,15 +419,13 @@ pub fn follow_config(db: &Database) -> follower::FollowConfig {
     follower::FollowConfig { listen, standby: settings::text(db, STANDBY) == turborel::settings::ON }
 }
 
-/// \[EXTENSION\] How `db`'s settings make a compute node, or a follower.
+/// \[EXTENSION\] How `db`'s settings make the writer, or a follower, of
+/// range `range`, one of those CLUSTER.RANGES names (RULES.md D4120).
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong, as CLUSTER.RANGES names other
-/// than one range.
-pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
-    let named = ranges(db)?;
-    let &[range] = named.as_slice() else { return Err(refused("CLUSTER.RANGES names the one range a compute node writes")) };
+/// SQLCODE -910 if the settings are wrong.
+pub fn compute_config(db: &Database, range: u64) -> Result<compute::ComputeConfig> {
     Ok(compute::ComputeConfig {
         range,
         log_nodes: log_nodes(db)?,

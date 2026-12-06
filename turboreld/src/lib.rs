@@ -367,13 +367,14 @@ fn within_begun(
         presented.iter().try_for_each(set)?;
     }
     let (node, grown) = match &config.store {
-        Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
+        Store::Dir(dir) => opened(&db, dir, hearing, config)?,
         Store::Memory => (Node::default(), Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
+        node.serve(&server.databases())?;
         let begin = settled(config, &db, (&node, hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server, begin)
     });
@@ -496,6 +497,7 @@ mod hosted;
 mod member;
 mod memory;
 mod opening;
+mod ranges;
 mod password_file;
 mod rekey;
 mod reseal;

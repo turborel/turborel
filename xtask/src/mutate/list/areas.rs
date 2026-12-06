@@ -54,6 +54,7 @@ mod layout_seen;
 mod memory_limit;
 mod mended_lookups;
 mod node_settings;
+mod ranged_nodes;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
