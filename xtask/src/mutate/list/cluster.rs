@@ -22,7 +22,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 37] = [
+pub const CLUSTER: [Mutation; 38] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -366,6 +366,16 @@ pub const CLUSTER: [Mutation; 37] = [
         file: "client/src/ranges/route.rs",
         original: "        self.met.insert(next) || self.patience.wait()",
         replacement: "        self.met.insert(next) || true",
+        integration: &[],
+        unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
+    },
+    Mutation {
+        name: "cluster-hold-keeps-met",
+        package: Package::Client,
+        breaks: "a step a merge held back and sent back to the range it came from is refused once the hold took the limit",
+        file: "client/src/ranges/route.rs",
+        original: "        self.met.clear();",
+        replacement: "        self.met.retain(|_| true);",
         integration: &[],
         unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
     },

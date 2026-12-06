@@ -46934,8 +46934,16 @@ time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
 not sent to before goes on at once, as it comes a range nearer its key
 and a cluster has finitely many ranges. A step sent back to a range it
 met waits as above, as the bounds changed under it, and fails with
-SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A forward
-learned is followed until a range forwarded nowhere or one met before.
+SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A step a
+move held back forgets the ranges it met once it is let through, as the
+move changed their bounds. A merge sends a step held at the range merged
+away to the range below, often the one the step came from, and that hop
+follows the move's progress, not bounds changing under the step, so it
+goes on at once even when the hold took the whole limit. Counting it as
+a hop back refused the step with 08T03, not to be run again, whenever a
+merge ended in the last wait of its hold, while a hold a moment longer
+gave a conflict to be run again. A forward learned is followed until a
+range forwarded nowhere or one met before.
 A move's steps that conflict are run again with the same waits.
 
 A connection sent on to a range's writer, SQLSTATE 08T03, is sent on at
