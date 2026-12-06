@@ -30,7 +30,7 @@ use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::backup::KeptRecords;
 use crate::db::files::{DatabaseFiles, Mode};
-use crate::db::{Database, DirectoryKind, OpenOptions, Opened, STANDALONE, api, record_member_file, recorded_kind};
+use crate::db::{Database, DirectoryKind, MEMBER_FILE, OpenOptions, Opened, STANDALONE, api, record_member_file, recorded_kind};
 use crate::disk::io::FileSystem;
 use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -390,8 +390,13 @@ impl Database {
         // A copy of a database following a group shares its member file,
         // and is first opened alone, as a restore into a store records its
         // database (RULES.md D3670).
+        // The parent's file is removed first, as the copy shares it.
         if recorded_kind(&**fs, dir)? == Some(DirectoryKind::Member) {
+            fs.remove(&dir.join(MEMBER_FILE))?;
             record_member_file(&**fs, dir, STANDALONE)?;
+        }
+        if recorded_kind(&**fs, dir)? == Some(DirectoryKind::Member) {
+            return Err(api(format!("[EXTENSION] RULES.md D3670: {} still records a member once recorded alone", dir.display())));
         }
         let (_, reading) = self.backup_formats()?;
         let part = SeedPart { target: versions.store(), object: of.descriptor.log.clone(), upto: None };
