@@ -2,9 +2,10 @@
 //! transaction over ranges, under crashes (RULES.md D3776, D3777). The
 //! workloads of `engine.rs` run in sessions of one database kept in a
 //! directory. Each commit prepares its transaction as a branch, and a
-//! coordinator of the test decides it, at once or a few transactions later, so
-//! branches stay prepared while other transactions run beside them. Every
-//! few commits the database crashes and is opened again from its files.
+//! coordinator of the test decides it, at once or a few transactions
+//! later, so branches stay prepared while other transactions run beside
+//! them. Every few commits the database crashes and is opened again from
+//! its files.
 //! The branches it held prepared are kept again and decided as before.
 //! The transactions open in other sessions at the crash are lost, and
 //! roll back. The histories must stay serializable.
