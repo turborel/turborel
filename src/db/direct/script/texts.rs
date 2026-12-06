@@ -67,21 +67,18 @@ fn views(cx: &Cx<'_>, script: &mut Script) {
 /// are named as they are whatever its query would name them [ISO/IEC
 /// 9075-2:2023 §11.32].
 fn view_sql(v: &ViewDesc) -> String {
-    let mut sql = format!("CREATE VIEW {}", qualified(&v.name));
-    if let Some(t) = &v.typed {
-        sql.push_str(&typed_clause(v, t));
+    let shape = if let Some(t) = &v.typed {
+        typed_clause(v, t)
     } else {
         let columns: Vec<String> = v.columns.iter().map(|c| ident(&c.name)).collect();
-        sql.push_str(&format!(" ({})", columns.join(", ")));
-    }
-    sql.push_str(" AS ");
-    sql.push_str(&v.query);
-    sql.push_str(match v.check_option {
+        format!(" ({})", columns.join(", "))
+    };
+    let check = match v.check_option {
         Some(CheckLevels::Cascaded) => " WITH CASCADED CHECK OPTION",
         Some(CheckLevels::Local) => " WITH LOCAL CHECK OPTION",
         None => "",
-    });
-    sql
+    };
+    format!("CREATE VIEW {}{shape} AS {}{check}", qualified(&v.name), v.query)
 }
 
 /// The `<referenceable view specification>` of `v`, of type and superview
@@ -89,10 +86,9 @@ fn view_sql(v: &ViewDesc) -> String {
 /// self-referencing column and its generation, and the scope of each other
 /// column of a reference type that has one.
 fn typed_clause(v: &ViewDesc, t: &TypedDesc) -> String {
-    let mut sql = format!(" OF {}", qualified(&t.udt));
+    let of = format!(" OF {}", qualified(&t.udt));
     if let Some(under) = &t.supertable {
-        sql.push_str(&format!(" UNDER {}", qualified(under)));
-        return sql;
+        return format!("{of} UNDER {}", qualified(under));
     }
     let mut elements = vec![format!("REF IS {} {}", ident(&t.self_referencing), t.generation.name())];
     for c in v.columns.iter().skip(1) {
@@ -103,8 +99,7 @@ fn typed_clause(v: &ViewDesc, t: &TypedDesc) -> String {
             elements.push(format!("{} WITH OPTIONS SCOPE {}", ident(&c.name), qualified(&table)));
         }
     }
-    sql.push_str(&format!(" ({})", elements.join(", ")));
-    sql
+    format!("{of} ({})", elements.join(", "))
 }
 
 /// The assertions, each a CREATE ASSERTION of its search condition as

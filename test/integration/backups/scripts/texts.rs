@@ -175,7 +175,7 @@ fn a_trigger_fires_on_no_loaded_row() {
     assert!(last_row.is_none_or(|row| row < trigger), "every row is loaded before the trigger is made");
     // The rows as the script loads them, the audit table's as they are.
     let loaded = ["INSERT INTO S.T VALUES (1, 1), (2, 2)", "INSERT INTO S.AUDIT VALUES (2)", "COMMIT"];
-    let copy = copied(&db, &[BASE.as_slice(), &loaded].concat(), "WITH DATA");
+    let copy = copied(&db, &[BASE.as_slice(), loaded.as_slice()].concat(), "WITH DATA");
     same(&db, &copy, &[OWNER]);
     for d in [&db, &copy] {
         run(d, &["INSERT INTO S.T VALUES (3, 3)", "COMMIT"]);

@@ -10,7 +10,7 @@
 use super::super::{Cx, Item, Phase, Script, Space, qualified};
 use super::{horizon_needs, relations};
 use crate::ast::{RoutineKind, SchemaStatement, SqlStatement};
-use crate::catalog::{ModuleDesc, QualifiedName, SqlRoutineDesc, TriggerDesc, types_in};
+use crate::catalog::{ModuleDesc, PipelineDesc, QualifiedName, SqlRoutineDesc, TriggerDesc, types_in};
 use crate::parser::Parser;
 
 /// The key word that begins a routine's kept text.
@@ -30,7 +30,7 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) {
             routines.iter().copied().filter(|r| r.module.as_deref() == Some(m.name.ident.as_str()) && r.name.auth == m.name.auth).collect();
         script.push(module_item(cx, m, &own));
     }
-    let made: Vec<QualifiedName> = catalog.embeddings().pipelines.iter().flat_map(|p| p.triggers()).collect();
+    let made: Vec<QualifiedName> = catalog.embeddings().pipelines.iter().flat_map(PipelineDesc::triggers).collect();
     for t in catalog.triggers().into_iter().filter(|t| cx.holds(&t.name.auth) && !made.contains(&t.name)) {
         script.push(trigger_item(cx, t));
     }
