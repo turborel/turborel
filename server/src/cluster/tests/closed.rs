@@ -1,0 +1,171 @@
+//! A cluster CLOSED to certificates naming no role, the default (RULES.md
+//! D3760, D3761), doing what an OPEN one does: any node finds the writer of
+//! a range its certificate does not bind, to send a client on to it
+//! (D3880), and a page node seeds a range from a backup (D3881).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use turborel::backup::DirectoryTarget;
+use turborel::backup::seed::RecoveryTarget;
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel_replication::service::{Answer, Refusal, Request};
+use turborel_replication::{Lsn, ReplicaId};
+use turborel_test_support::Scratch;
+use turborel_test_support::database::rows;
+use turborel_test_support::tls::{Pki, pki};
+
+use super::super::client::LogClient;
+use super::super::logs::LogNode;
+use super::super::pages::{PageNode, PagesConfig, RangeSeed};
+use super::super::routing::writer_of;
+use super::super::stores::RangeStores;
+use super::certified::log_node;
+use super::roled::{answer, presenting};
+use super::seeded::source;
+use super::{eventually, listening_at, node_ports};
+use crate::replication::client_tls;
+use crate::settings::cluster::{CLOSED, LOG_NODES, RANGES, ROLE};
+
+/// The tick of the nodes.
+const TICK: Duration = Duration::from_millis(20);
+/// A page node's certificate of range 1.
+const PAGES_ONE: [&str; 2] = ["turborel:role:pages", "turborel:range:1"];
+
+/// Three log nodes on `runtime`, CLOSED, each of a certificate of role
+/// log `authority` issued, and their addresses.
+fn closed_logs(scratch: &Scratch, runtime: &tokio::runtime::Runtime, authority: &Pki) -> (Vec<LogNode>, BTreeMap<ReplicaId, String>) {
+    let nodes: BTreeMap<ReplicaId, String> =
+        node_ports(3).iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("localhost:{port}"))).collect();
+    let logs = (1..=3_u32)
+        .map(|me| log_node(scratch, runtime, (me, &nodes), presenting(authority, &format!("log{me}"), &["turborel:role:log"], CLOSED)).0)
+        .collect();
+    (logs, nodes)
+}
+
+/// A log client of `range` over `nodes` presenting `authority`'s
+/// certificate naming `uris`, CLOSED.
+fn client(authority: &Pki, range: u64, nodes: &BTreeMap<ReplicaId, String>, uris: &[&str]) -> LogClient {
+    let tls = client_tls(&presenting(authority, "client", uris, CLOSED)).unwrap();
+    LogClient::new(range, nodes, tls.as_ref(), (Duration::from_secs(10), TICK))
+}
+
+/// Verifies: [EXTENSION] RULES.md D3610, D3880. Three log nodes CLOSED,
+/// range 1 made by a page node's certificate and claimed by a compute
+/// node's of range 1 at `compute1:7400`. A compute node of range 3, its
+/// certificate of role compute bound to range 3 alone, finds range 1's
+/// writer at that address, the one a client naming range 1 is sent on to
+/// with SQLSTATE 08T03. So does a follower of range 3 of its own
+/// certificate, a page node whose certificate binds range 3 alone, and a
+/// log node. The compute node of range 3 is refused range 1's log still.
+///
+/// Regression test (R-TEST-7). STATUS was bound to the asker's ranges, so
+/// a compute node CLOSED was refused range 1's writer, and the client
+/// naming range 1 was refused rather than sent on.
+#[test]
+fn a_closed_node_finds_the_writer_of_a_range_it_is_not_bound_to() {
+    let scratch = Scratch::new("closed_writer");
+    let authority = pki("closed-writer");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let (logs, nodes) = closed_logs(&scratch, &runtime, &authority);
+    let making = client(&authority, 1, &nodes, &["turborel:role:pages"]);
+    assert!(eventually(|| making.create().unwrap_or(false)), "range 1 is made");
+    let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
+    assert!(writer.claim(7, "compute1:7400").unwrap() > 0, "a compute node claims range 1");
+    let named: Vec<String> = nodes.iter().map(|(id, at)| format!("{}={at}", id.0)).collect();
+    let listed = named.join(",");
+    for (role, uris) in [
+        ("COMPUTE", &["turborel:role:compute", "turborel:range:3"][..]),
+        ("FOLLOWER", &["turborel:role:follower", "turborel:range:3"][..]),
+        ("PAGES", &["turborel:role:pages", "turborel:range:3"][..]),
+        ("LOG", &["turborel:role:log"][..]),
+    ] {
+        let db = presenting(&authority, "asker", uris, CLOSED);
+        for (name, value) in [(ROLE, role), (RANGES, "3"), (LOG_NODES, listed.as_str())] {
+            db.set_setting(name, &turborel::value::Value::Char(value.into())).unwrap();
+        }
+        assert_eq!(writer_of(&db, 1).unwrap(), Some("compute1:7400".to_owned()), "a {role} node finds range 1's writer");
+    }
+    let other = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:3"]);
+    let read = other.read(Lsn(0), 1 << 10).unwrap_err();
+    assert!(read.msg.contains("other ranges than range 1"), "{read}");
+    for node in &logs {
+        node.stop();
+    }
+}
+
+/// A page node keeping range 1 at `listen` over the log nodes `nodes`,
+/// CLOSED, its certificate of role pages bound to range 1, the range made
+/// new seeded as `seed` says.
+fn seeding_page_node(
+    scratch: &Scratch,
+    runtime: &tokio::runtime::Handle,
+    authority: &Pki,
+    (listen, nodes): (&str, &BTreeMap<ReplicaId, String>),
+    seed: RangeSeed,
+) -> PageNode {
+    let page_db = presenting(authority, "pages", &PAGES_ONE, CLOSED);
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
+    let store = Arc::new(RangeStores::new(Arc::new(DirectoryTarget::new("store", &scratch.path("store")).unwrap()), "store"));
+    let config = PagesConfig {
+        listen: listen.to_owned(),
+        ranges: vec![1],
+        log_nodes: nodes.clone(),
+        tick: TICK,
+        keep_seconds: 3600,
+        cache_bytes: 16 << 20,
+        seed: Some(seed),
+    };
+    PageNode::start(&page_db, runtime, store, config).unwrap()
+}
+
+/// Whether `answer` is a refusal saying `why`.
+fn refused(answer: &Answer, why: &str) -> bool {
+    matches!(answer, Answer::Refused(Refusal::Unbound(said)) if said.contains(why))
+}
+
+/// Verifies: [EXTENSION] RULES.md D3600, D3881. Three log nodes and a page
+/// node CLOSED, the page node's certificate of role pages bound to range
+/// 1, and a seed given. The page node claims range 1 as its seed, appends
+/// the restore's records and opens the range, which holds every row of
+/// the backup and the archive. A compute node of range 1 then claims it.
+/// The page node's certificate is refused a claim of range 1 now, as a
+/// writer has claimed it, and an append under the writer's claim, its
+/// nonce told by STATUS, as no seed took that claim.
+///
+/// Regression test (R-TEST-7). CLAIM, APPEND and SYNC were a compute
+/// node's alone, so a page node's seed was refused its claim, the range
+/// stayed WAITING, and its compute node never opened it.
+#[test]
+fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
+    let scratch = Scratch::new("closed_seed");
+    let (backup, archive) = source(&scratch);
+    let authority = pki("closed-seed");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let (logs, nodes) = closed_logs(&scratch, &runtime, &authority);
+    let listen = listening_at(&format!("localhost:{}", node_ports(1)[0]));
+    let seed = RangeSeed { backup, archive: Some(archive), until: RecoveryTarget::End };
+    let pages = seeding_page_node(&scratch, runtime.handle(), &authority, (&listen, &nodes), seed);
+    assert!(eventually(|| pages.replayed(1).is_some()), "range 1 is seeded: {:?}", pages.failure(1));
+    let seeded = pages.database(1).unwrap();
+    assert_eq!(rows(&seeded.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "3", "4", "5", "6"]);
+
+    let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
+    let epoch = writer.claim(8, "compute1:7400").unwrap();
+    let status = writer.status().unwrap();
+    assert_eq!((status.epoch, status.nonce), (epoch, 8), "the writer's claim is in force");
+    for log in nodes.values() {
+        let claim = answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new() });
+        assert!(refused(&claim, "range 1 is claimed already"), "{claim:?}");
+        let append = Request::Append { group: 1, epoch, nonce: status.nonce, records: vec![b"forged".to_vec()] };
+        assert!(refused(&answer(&authority, log, &PAGES_ONE, &append), "no claim a seed took here"));
+    }
+    pages.stop();
+    for node in &logs {
+        node.stop();
+    }
+}

@@ -1496,6 +1496,8 @@ as the core of its verification approach (§8).
 | D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
+| D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
+| D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -41894,8 +41896,10 @@ The hub of a log or page node reads the asker's roles beside its ranges
 and checks each request against the table `cluster/roles.rs` holds and
 the operator's chapter prints, before the ranges. A member's link of a
 log group is a log node's alone. STATUS and READ are a compute node's, a
-follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
-page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
+follower's and a page node's, and STATUS a log node's too, of any range
+(D3880). CREATE, CREATEAT, DROP and FLOOR are a
+page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's,
+and a page node's only as its seed (D3881).
 PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
 are a compute node's, the writer's (D3740, D3741, D3742). The table is
@@ -41964,6 +41968,67 @@ is, every range staying where it was. A store the change names is
 opened once and kept while the node runs, so an upload begun stays with
 its store. A malformed text or a store that cannot be opened is refused
 alike, told once.
+
+#### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
+
+A connection naming a range is sent on to the range's writer by any node
+of the cluster, which asks the log nodes STATUS of the range to learn
+where the writer takes clients (D3610). STATUS was taken only of a
+range the asker's certificate binds, as every request was (D3590), and
+was no log node's request (D3761). So under CLUSTER.CERTIFICATES CLOSED
+a compute node or follower bound to range 3, a page node bound to other
+ranges and every log node were refused the writer of range 1, and a
+client naming range 1 was refused rather than sent on, while OPEN sent
+it on.
+
+A node could answer from what it knows instead, but a compute node or
+follower knows the claim of its own range alone, and a log node or page
+node of no range holds no writer's address unless it asks. The writer
+moves as compute nodes start and stop, so a copy kept would go stale,
+and the log nodes are where the claim in force is. So STATUS is now
+asked of any range, whatever ranges the asker's certificate binds, and
+the log role asks it too. STATUS tells whether a node holds the group,
+where it knows the log committed, the claim in force with its writer's
+address and nonce, and the floor. None of it lets the asker read or
+write the range, as READ, CLAIM and APPEND stay bound, and an APPEND
+under a claim needs that claim's range bound. A log node is a member of
+every group and holds more than STATUS tells. The role is checked as
+before, and CLOSED a certificate of a compute node or follower must
+still name its ranges. The node's own certificate still binds STATUS,
+as a node bound to other ranges holds no group of the range. The
+protocol and the table's other rows are unchanged.
+
+#### D3881. A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took
+
+A page node seeding a range from a backup makes the range's group at a
+base, claims it, appends the restore's own records and syncs them
+(D3600, D3601). CLAIM, APPEND and SYNC were a compute node's alone
+(D3761), so under CLUSTER.CERTIFICATES CLOSED a page node's certificate
+was refused the seed's claim, the range stayed WAITING, and its compute
+node never opened it. A seed with no claim is not sound, as the group's
+relay takes an append only under the claim in force, which fences every
+other writer, and a request that appends without one would be new to
+the protocol.
+
+So a hub takes a CLAIM, APPEND or SYNC of a certificate serving as a
+page node, of a range both ends' certificates bind, as a seed's, and
+keeps it to what a seed asks. A seed's CLAIM is taken only of a group
+whose status shows no claim in force, so a page node never fences a
+writer. The hub keeps in memory, by group, the epoch and nonce of each
+claim a seed took through it. A seed's APPEND is taken only under such a
+claim, so a page node never writes under a writer's claim, whose nonce
+STATUS tells anyone. Once a writer claims the range the relay fences the
+seed's appends as any. A seed's SYNC, which writes nothing, is taken of
+a group a seed claimed there. A group dropped through the hub is
+forgotten. What is kept is lost when the hub starts again or the
+primary moves, and the seed's next append is then refused, which the
+page node undoes and seeds anew as after any failure, so a loss refuses
+and never widens. The status is read before the claim is asked, so a
+writer's claim landing between the two is fenced by the seed's once, at
+the range's first claim. A page node may drop the range's group outright
+(D3603), which is more than that. The protocol, the log's records and
+the table's other rows are unchanged, and the refusal is UNBOUND as any
+role's.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

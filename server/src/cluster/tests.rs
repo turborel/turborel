@@ -21,6 +21,7 @@ use turborel_test_support::Scratch;
 mod apart;
 mod bounded;
 mod certified;
+mod closed;
 mod early;
 mod follow;
 mod lost;

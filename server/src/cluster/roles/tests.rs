@@ -78,7 +78,8 @@ fn a_certificate_serves_as_the_roles_it_names() {
 /// roles of the table and no other: a compute node's claims, appends and
 /// syncs, a page node's makes groups, at a base too, drops them and tells
 /// floors, and the reads of a range's state, log and objects are a
-/// compute node's, a follower's and, of the log, a page node's. A
+/// compute node's, a follower's and, of the log, a page node's. Verifies:
+/// [EXTENSION] RULES.md D3880. STATUS is a log node's too. A
 /// member's link is a log node's alone. Verifies: [EXTENSION] RULES.md
 /// D3601, D3603. CREATEAT and DROP are a page node's alone. Verifies:
 /// [EXTENSION] RULES.md D3740, D3741, D3742. FOLLOW is a follower's
@@ -87,7 +88,7 @@ fn a_certificate_serves_as_the_roles_it_names() {
 fn each_request_is_asked_by_the_roles_of_its_table() {
     use CertifiedRole::{Compute, Follower, Log, Pages};
     let expected: [(&str, &[CertifiedRole]); 16] = [
-        ("STATUS", &[Compute, Follower, Pages]),
+        ("STATUS", &[Log, Compute, Follower, Pages]),
         ("CREATE", &[Pages]),
         ("CLAIM", &[Compute]),
         ("APPEND", &[Compute]),
@@ -151,7 +152,7 @@ fn a_link_takes_a_request_of_a_named_role_and_closed_a_bound_range() {
     assert_eq!(admitting(named(&[Compute]), one(), true).request(&status), None, "pair three, bound");
     assert_eq!(admitting(named(&[Compute, Pages]), Binding::Every, true).request(&status), None, "a page node's role asks");
     assert_eq!(admitting(named(&[Pages]), Binding::Every, true).request(&Request::Floor { group: 9, through: Lsn(1) }), None);
-    let other = admitting(named(&[Compute]), one(), true).request(&Request::Status { group: 2 }).unwrap();
+    let other = admitting(named(&[Compute]), one(), true).request(&Request::Read { group: 2, from: Lsn(1), most: 1 }).unwrap();
     assert!(other.contains("other ranges than range 2"), "{other}");
     assert_eq!(Admission::OPEN.request(&claim), None);
     assert_eq!(Admission::OPEN.member(4), None);
@@ -184,4 +185,59 @@ fn a_certificate_issued_from_the_chapters_lines_serves_as_they_say() {
     let der = CertificateDer::from_pem_slice(ISSUED_ELSEWHERE.as_bytes()).unwrap();
     assert_eq!(Roles::of(&der), named(&[CertifiedRole::Compute]));
     assert_eq!(Binding::of(&der), one());
+}
+
+/// Verifies: [EXTENSION] RULES.md D3880. The writer of any range is asked
+/// of a log node by a compute node's or a follower's certificate bound to
+/// another range, CLOSED, and by a page node's or a log node's, so any
+/// node sends a client on to the writer. A READ of that range is refused
+/// still, by the asker's binding, and a STATUS of a range the node's own
+/// certificate does not bind is refused by the node's own (the MC/DC pair
+/// of `own_refused` under a request of any range). A compute node's
+/// naming no range is refused STATUS still, CLOSED.
+///
+/// Regression test (R-TEST-7). STATUS was bound to the asker's ranges, so
+/// a compute node asked for another range's connection was refused the
+/// writer's address and the client was refused rather than sent on.
+#[test]
+fn the_writer_of_any_range_is_asked_by_any_node() {
+    use CertifiedRole::{Compute, Follower, Log, Pages};
+    let status = Request::Status { group: 2 };
+    for role in [Compute, Follower, Pages, Log] {
+        assert_eq!(admitting(named(&[role]), one(), true).request(&status), None, "STATUS of range 2 by {role:?}");
+    }
+    let read = Request::Read { group: 2, from: Lsn(1), most: 1 };
+    assert!(admitting(named(&[Compute]), one(), true).request(&read).unwrap().contains("the node asking"));
+    let own = Admission { bindings: Bindings { own: one(), peer: Binding::Every }, roles: named(&[Log]), closed: true };
+    assert!(own.request(&status).unwrap().contains("this node's certificate"), "the node's own binding");
+    assert_eq!(own.request(&Request::Status { group: 1 }), None, "a range its own binds");
+    let unnamed = admitting(named(&[Compute]), Binding::Every, true).request(&status).unwrap();
+    assert!(unnamed.contains("binds no range"), "{unnamed}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3881. A CLAIM, APPEND or SYNC refused
+/// a page node's certificate is taken as its seed, by the MC/DC pairs of
+/// the conditions: a seed's request of a page node of a range both ends
+/// bind is a seed (against a request no seed asks, a CREATE or a READ,
+/// pair one), against an asker serving as no page node, a follower's
+/// (pair two), and against a range the asker's certificate does not bind
+/// (pair three). A compute node's claim is no seed, as it is taken.
+#[test]
+fn a_page_nodes_claim_append_and_sync_are_taken_only_as_a_seed() {
+    use CertifiedRole::{Compute, Follower, Pages};
+    let claim = Request::Claim { group: 1, nonce: 7, address: String::new() };
+    let append = Request::Append { group: 1, epoch: 1, nonce: 7, records: Vec::new() };
+    let sync = Request::Sync { group: 1, through: Lsn(1), view: 1 };
+    let pages = admitting(named(&[Pages]), one(), true);
+    for request in [&claim, &append, &sync] {
+        assert!(pages.request(request).is_some() && pages.seeding(request), "{request:?}");
+    }
+    assert!(!pages.seeding(&Request::Read { group: 1, from: Lsn(1), most: 1 }), "pair one");
+    assert!(!pages.seeding(&Request::Create { group: 1 }), "pair one");
+    assert!(!admitting(named(&[Follower]), one(), true).seeding(&claim), "pair two");
+    assert!(!pages.seeding(&Request::Claim { group: 2, nonce: 7, address: String::new() }), "pair three");
+    assert!(admitting(named(&[Pages]), Binding::Every, true).seeding(&claim), "a page node's naming no range binds every one");
+    assert!(admitting(named(&[Compute]), one(), true).request(&claim).is_none());
+    let seeding = every_request().iter().filter(|r| asked_by_seed(r)).count();
+    assert_eq!(seeding, 3, "CLAIM, APPEND and SYNC alone");
 }
