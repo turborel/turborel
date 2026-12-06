@@ -234,24 +234,6 @@ impl BLinkIndex {
         Ok(out)
     }
 
-    /// The tree's key of the entry of `row` under `key`; refused if the
-    /// entry would not fit a node.
-    fn entry(&self, key: &Key, row: RowId) -> Result<Vec<u8>> {
-        let mut entry = self.prefix(key)?;
-        entry.extend_from_slice(&row.to_be_bytes());
-        let most = self.tree.max_key();
-        if entry.len() > most {
-            return Err(SqlError::new(
-                Code::Unsupported,
-                format!(
-                    "[DESIGN] an index entry of {} bytes is longer than the limit of {most} bytes for this database's page size; a database created with a larger STORAGE.PAGE_BYTES holds longer entries",
-                    entry.len()
-                ),
-            ));
-        }
-        Ok(entry)
-    }
-
     /// The keys `probe` reads, a superset of those it selects, exact if
     /// the probe's values are of their columns' types. None for a
     /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2],
@@ -382,6 +364,14 @@ impl Index for BLinkIndex {
     /// Of the entry where it lies, its count kept (`blink/value.rs`).
     fn rehint(&self, key: &Key, row: RowId) -> Result<()> {
         self.rehinted(key, row)
+    }
+
+    fn mend_hint(&self, key: &Key, row: RowId) {
+        self.refreshed_of(key, row);
+    }
+
+    fn mend_hint_encoded(&self, key: &[u8], row: RowId) {
+        self.refreshed(key, row);
     }
 
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
