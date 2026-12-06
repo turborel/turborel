@@ -47386,11 +47386,21 @@ SERVER.WORKERS was four for each processor. A sweep on 4 processors at
 16 to 256 clients lost most of its point selects at one worker a
 processor and still some at two, as a worker waiting on its client holds
 its permit a moment. At eight, sixteen and thirty-two a processor the
-rates were flat within noise. Four was not measured apart, so the
-default is now eight, measured on the plateau, with margin against the
-fall below it. The proof of the quota's throttling count falling is the
-measurement of the branch at one and two processors' quotas against the
-same processors pinned.
+rates were flat within noise, but for read-write transactions at many
+clients, which gained at sixteen. On 2 processors, pinned and under a
+quota, eight a processor against four helped no workload at any count
+of clients and lost point selects at few. So the default is eight,
+measured on the plateau with margin against the fall below it.
+
+A quota bounds the time a group's threads run, not how many run at once.
+The I/O threads are fewer under a quota now, but the workers, eight a
+processor of the quota, still run on every processor the affinity
+allows, so a quota's periods are still spent early and waited out. The
+measurement found the quota's cost against the same processors pinned
+unchanged by the fewer I/O threads. The I/O threads stay as they are,
+one where there were several, as they only move requests, and halving
+the workers under a quota measured no gain. One background thread of
+the allocator's (D765) is the other thread a quota no longer wakes.
 
 #### D3703. A server sizes FILES.MAX_OPEN of the soft limit of descriptors, two for each connection, and refuses a connection past the room left (SQLSTATE 08004)
 
