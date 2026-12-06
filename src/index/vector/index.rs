@@ -54,9 +54,13 @@ use self::loads::kept;
 const LOCATOR_VERSION: u8 = 1;
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an approximate search's candidates";
-/// Bytes a candidate costs, near enough, for its distance, key and row.
-/// The sparse inverted index's candidates cost as much.
-pub(crate) const CANDIDATE_BYTES: usize = 64;
+/// \[DESIGN\] (RULES.md D3935) Bytes a candidate costs, as an index's
+/// stream gives it and a walk holds it: its distance, key and row
+/// (`NeighbourEntries`), and the one value its key holds (`entry_key`),
+/// whose binary is empty. The sparse inverted index's candidates are the
+/// same, and a round's (`exec/nearest/rounds.rs`) are smaller, so the
+/// count holds for each.
+pub(crate) const CANDIDATE_BYTES: usize = size_of::<(f64, Key, RowId)>().saturating_add(size_of::<Value>());
 
 /// \[EXTENSION\] An index of a vector index method.
 pub(crate) struct VectorIndex<E: Engine> {

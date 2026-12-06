@@ -7,18 +7,20 @@
 //!
 //! A position is the group's, so the positions of its records skip those
 //! of the service's own records, a claim or a floor. Positions only rise,
-//! as the log's contract asks. A sync of a record appended in a view that
-//! ended fails, as the record may have been replaced, and the database
-//! then takes no change until it is opened again (RULES.md D25), its
-//! commit in doubt. The records its writer appended and the group has not
-//! yet committed are held here, so a read of the log sees them.
+//! as the log's contract asks. The records its writer appended and the
+//! group has not yet committed are held here, so a read of the log sees
+//! them.
 //!
-//! A record is known committed only by an answer to a sync naming the
-//! view it was appended in, from the primary of that view (RULES.md
-//! D3102). That the group committed past its position says nothing, as a
-//! later view may hold another's record there, so each record's view is
-//! kept until such an answer, whatever the group is known committed
-//! through.
+//! A record is known committed by an answer to a sync naming the view it
+//! was appended in, from the primary of that view (RULES.md D3102). That
+//! the group committed past its position says nothing, as a later view
+//! may hold another's record there, so each record's view and bytes are
+//! kept until it is known committed, whatever the group is known
+//! committed through. A sync the primary of a later view refuses, as the
+//! record's view ended, is settled from the log (`service_log/settle.rs`):
+//! the record is committed if it stands at its position in the log read
+//! through a fence, and is otherwise in doubt, so the database then takes
+//! no change until it is opened again (RULES.md D25).
 //!
 //! The service keeps the records a page node's checkpoints may still need,
 //! as its floor says, so the database's own truncation lets nothing go.
@@ -33,13 +35,11 @@ use turborel::db::{LogStorage, OpenedLog, StorePlace};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{Log, LogCapabilities, Records};
 use turborel_replication::Lsn;
+use turborel_replication::service::VIEW_ENDED;
 
 use super::client::LogClient;
 
 mod settle;
-
-/// \[DESIGN\] The bytes of records a read asks for at once.
-const READ_BYTES: u32 = 1 << 20;
 
 /// \[EXTENSION\] A range's log, kept by the log service.
 pub struct ServiceLog {
@@ -190,12 +190,19 @@ impl ServiceLog {
     }
 
     /// Notes the group committed through `through`, letting go the records
-    /// held before it.
+    /// held before it but those not yet known committed, whose bytes settle
+    /// a sync of a view that ended (RULES.md D3102).
     fn committed_through(&self, through: Lsn) {
         self.committed.fetch_max(through.0, Ordering::AcqRel);
         self.end.fetch_max(through.0.saturating_add(1), Ordering::AcqRel);
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        *held = held.split_off(&Lsn(through.0.saturating_add(1)));
+        let mut after = held.split_off(&Lsn(through.0.saturating_add(1)));
+        if !held.is_empty() {
+            let unsynced = self.unsynced.lock().unwrap_or_else(PoisonError::into_inner);
+            held.retain(|at, _| unsynced.records.get(at).is_some_and(|&(_, done)| !done));
+        }
+        after.append(&mut held);
+        *held = after;
     }
 
     /// The records from `from`: those committed, read in batches, then the
@@ -204,7 +211,7 @@ impl ServiceLog {
         let mut out = Vec::new();
         let mut next = from;
         loop {
-            let (committed, records) = self.client.read(next, READ_BYTES)?;
+            let (committed, records) = self.client.read_next(next)?;
             self.committed_through(committed);
             let Some(&(last, _)) = records.last() else { break };
             next = Lsn(last.0.saturating_add(1));
@@ -278,10 +285,20 @@ impl Log for ServiceLog {
             ));
         };
         for (at, view) in asks {
+            // A record of a view that ended is committed if it stands at
+            // its position in the log read through a fence (RULES.md D3102).
+            let synced = self.client.sync(at, view).or_else(|e| {
+                if !e.msg.contains(VIEW_ENDED) {
+                    return Err(e);
+                }
+                match self.view_settled(view, at) {
+                    Ok(Some(fence)) => Ok(fence),
+                    Ok(None) | Err(_) => Err(e),
+                }
+            });
             // As a connection lost, so each change the database refuses
             // after is told so too, and its client connects again.
-            let committed =
-                self.client.sync(at, view).map_err(|e| SqlError::new(Code::Connection, e.msg).with_state(SqlState::CONNECTION_FAILURE))?;
+            let committed = synced.map_err(|e| SqlError::new(Code::Connection, e.msg).with_state(SqlState::CONNECTION_FAILURE))?;
             self.unsynced.lock().unwrap_or_else(PoisonError::into_inner).synced(view, committed);
             self.committed_through(committed);
         }

@@ -1,6 +1,7 @@
 // Unit tests of a link's queue, its bound and its count (RULES.md
 // R-TEST-1, D3303).
 
+use turborel::memory::DEFAULT_BUDGET;
 use turborel_replication::capabilities::tags;
 
 use super::*;
@@ -57,22 +58,28 @@ fn a_frame_past_the_bound_is_dropped_and_the_first_drop_told() {
     assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None });
     assert_eq!(queue.push(frame(tags::START_VIEW, 900), 100), Queued::Waiting, "replaceable");
     assert_eq!(taken(&queue), [(tags::PREPARE, 500), (tags::START_VIEW, 900)]);
-    assert_eq!(queue.push(frame(tags::PREPARE, 60), 100), Queued::Waiting);
-    assert_eq!(queue.push(frame(tags::PREPARE, 40), 100), Queued::Waiting, "at the bound");
-    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, now), Queued::Dropped { told: None }, "not told again soon");
+    let bound = 100 + 2 * HELD;
+    assert_eq!(queue.push(frame(tags::PREPARE, 60), bound), Queued::Waiting);
+    assert_eq!(queue.push(frame(tags::PREPARE, 40), bound), Queued::Waiting, "at the bound");
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), bound, now), Queued::Dropped { told: None }, "not told again soon");
     let later = now + TOLD_EVERY;
-    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), 100, later), Queued::Dropped { told: Some(3) }, "told with the count");
+    assert_eq!(queue.push_at(frame(tags::PREPARE, 1), bound, later), Queued::Dropped { told: Some(3) }, "told with the count");
 }
 
-/// Verifies: [DESIGN] RULES.md D3303. Small frames that may not be
-/// replaced are bounded by their count, `QUEUE`, too.
+/// Verifies: [DESIGN] RULES.md D3303, D3928. Small frames that may not be
+/// replaced count what holding each costs, `HELD`, against the bound with
+/// their bytes, so a bound holds a few of them only. Taken, each gives its
+/// cost back.
 #[test]
-fn a_queue_holds_at_most_queue_frames_that_may_not_be_replaced() {
+fn a_small_frame_counts_what_holding_it_costs() {
     let queue = Queue::new(Arc::default());
-    for _ in 0..QUEUE {
-        assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Waiting);
+    let bound = 3 * (1 + HELD);
+    for _ in 0_u8..3 {
+        assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Waiting);
     }
-    assert_eq!(queue.push(frame(tags::PREPARE, 1), NO_BOUND), Queued::Dropped { told: Some(1) });
+    assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Dropped { told: Some(1) });
+    assert_eq!(taken(&queue).len(), 3);
+    assert_eq!(queue.push(frame(tags::PREPARE, 1), bound), Queued::Waiting, "the cost given back");
 }
 
 /// Verifies: [DESIGN] RULES.md D3303, D3302. A frame sent to two members
@@ -99,15 +106,20 @@ fn a_frame_shared_by_two_queues_is_counted_once() {
     assert_eq!((sends.bytes(), listed()), (0, Some(0)), "a queue let go");
 }
 
-/// Verifies: [DESIGN] RULES.md D3303. Each link's bound is its share of
-/// `SENDS_PART` of the budget, of the default budget before one is known.
+/// Verifies: [DESIGN] RULES.md D3303, D3921. Each link holds what one at
+/// `LINK_RATE` carries between two heartbeats by default, 25,000,000 bytes
+/// at the default tick, the bandwidth-delay product of a gigabit link over
+/// a heartbeat, and REPLICATION.LINK_BYTES once given, whatever the
+/// budget.
 #[test]
-fn each_link_holds_its_share_of_the_budget() {
+fn each_link_holds_what_it_drains_between_heartbeats() {
     let sends = Sends::default();
-    assert_eq!(sends.bound(1), DEFAULT_BUDGET.checked_div(SENDS_PART).unwrap());
-    assert_eq!(sends.bound(0), DEFAULT_BUDGET.checked_div(SENDS_PART).unwrap(), "no link counts as one");
-    sends.count_in(&MemoryBudget::new(SENDS_PART.saturating_mul(4000))).unwrap();
-    assert_eq!(sends.bound(4), 1000);
+    assert_eq!(sends.bound(), 25_000_000);
+    assert_eq!(link_bytes_at(Duration::from_millis(10)), 2_500_000, "a tenth of the tick, a tenth of the bytes");
+    sends.count_in(&MemoryBudget::new(1 << 20)).unwrap();
+    assert_eq!(sends.bound(), 25_000_000, "the budget does not size it");
+    sends.bound_links(1000);
+    assert_eq!(sends.bound(), 1000);
 }
 
 /// Verifies: [DESIGN] RULES.md D3303. A frame put while the link waits for

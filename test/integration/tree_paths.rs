@@ -115,6 +115,7 @@ fn open(dir: &Path) -> (Database, Opened) {
     small_pool(&db, 32);
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
     db.set_setting("CHECKPOINT.AFTER_BYTES", &number(i64::MAX)).unwrap();
+    db.set_setting("CHECKPOINT.AFTER_MS", &number(0)).unwrap();
     let opened = db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
     (db, opened)
 }

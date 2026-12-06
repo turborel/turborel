@@ -20,8 +20,8 @@ pub enum StorageBound {
         max: u64,
     },
     /// Retention keeps `kept` bytes of the log before the last checkpoint,
-    /// less than the `asked` REPLICATION.RETAIN_BYTES, as its share of the
-    /// limit holds it (RULES.md D3421). A member behind by more takes a
+    /// less than the `asked` REPLICATION.RETAIN_BYTES, as the room the
+    /// limit leaves free holds it (RULES.md D3421, D3926). A member behind by more takes a
     /// state transfer. Told as the bound first bites, and again as it
     /// changes.
     Retained {

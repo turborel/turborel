@@ -46,8 +46,9 @@ pub(crate) fn definition() -> Definition {
 /// \[DESIGN\] How long after telling of a flood the next is told, as the
 /// database's own `FilesReopened` and `CheckpointOverdue` are. It is fixed,
 /// not a setting (RULES.md D36), because it is how often the diagnostics
-/// hear of one trouble, not a pace of work.
-pub(crate) const QUIET: Duration = Duration::from_secs(60);
+/// hear of one trouble, not a pace of work, the database's one such time
+/// (`diagnostics::TOLD_EVERY`).
+pub(crate) const QUIET: Duration = turborel::diagnostics::TOLD_EVERY;
 
 /// \[DESIGN\] Occurrences counted, told at most once in `QUIET`. The first is
 /// told at once, and the rest with the first after `QUIET` has passed.

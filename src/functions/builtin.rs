@@ -23,7 +23,8 @@ use std::sync::Arc;
 
 use super::{ScalarFunction, ScalarRef};
 use crate::error::{Code, Result, SqlError};
-use crate::value::types::{Field, MAX_ARRAY_CARDINALITY};
+use crate::spill::DEFAULT_WORK_MEMORY;
+use crate::value::types::Field;
 use crate::value::{DataType, Value};
 
 /// \[EXTENSION\] A table function written in Rust.
@@ -194,7 +195,7 @@ impl ScalarFunction for TableCall {
         let (own, queried) = args.split_at(self.arguments.min(args.len()));
         let read = queried.iter().map(rows_of).collect::<Result<Vec<_>>>()?;
         let made = self.function.rows(own, &read)?;
-        if made.len() > usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX).saturating_mul(TABLE_ROWS_PER_ARRAY) {
+        if made.len() > TABLE_ROWS {
             return Err(SqlError::new(Code::Unsupported, format!("[DESIGN] {} returns more rows than a table function may", self.name())));
         }
         let width = self.function.columns().len();
@@ -206,9 +207,14 @@ impl ScalarFunction for TableCall {
     }
 }
 
-/// \[DESIGN\] The most rows a table function may return, as a multiple of
-/// `MAX_ARRAY_CARDINALITY`.
-const TABLE_ROWS_PER_ARRAY: usize = 1024;
+/// \[DESIGN\] (RULES.md D3939) The most rows a table function may return.
+/// They are held in memory whole as one multiset, so the count is what the
+/// default work area, `DEFAULT_WORK_MEMORY`, holds of the least row, a
+/// row of one value.
+const TABLE_ROWS: usize = match DEFAULT_WORK_MEMORY.checked_div(size_of::<Vec<Value>>() + size_of::<Value>()) {
+    Some(rows) => rows,
+    None => 0,
+};
 
 /// \[EXTENSION\] The invocation of a table function as a function
 /// (`TableFunction::scalar`). Its value is the first column of its first
