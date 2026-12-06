@@ -108,9 +108,10 @@ link hears what the asker says (D1514).
 Each database has one memory budget, MEMORY.BUDGET_BYTES (D38). Its
 caches, operators' grants and spill areas reserve shares of it. A
 reservation that would pass it first asks the caches registered as
-yielding, as the column store's headers are, to give back what it is
-short of (D3858, D3856), and is refused if they cannot, as is a page
-wanted from a pool with every frame held. A server must bound its memory, and one
+yielding to give back what it is short of, and is tried once more
+(D3858), so a cache holds memory only while nothing else needs it. Then
+it is refused, as is a page wanted from a pool with every frame held. A
+server must bound its memory, and one
 budget over every cache bounds it without tying plug-ins to one page
 cache. Plug-ins are given the budget as they are registered, so their
 caches draw on the same limit. INFORMATION_SCHEMA.MEMORY_RESERVATIONS
@@ -323,7 +324,7 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964, D2965 and D3460, and
+  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460 and D3858, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,
