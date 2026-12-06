@@ -121,21 +121,21 @@ fn a_primary_killed_after_serving_serves_again_only_once_rejoined() {
     };
     let again = Driver::new(made);
     let fresh: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let (db, holds) = opened(&fresh, &again);
-    again.join(holds).unwrap();
-    let refused = |db: &Database| db.login_service().err().map(|e| e.sqlstate());
+    let (reopened, held) = opened(&fresh, &again);
+    again.join(held).unwrap();
+    let refused = |of: &Database| of.login_service().err().map(|e| e.sqlstate());
     assert!(again.rejoining());
-    assert_eq!(refused(&db), Some(SqlState::REOPENING), "made again, it takes no login");
+    assert_eq!(refused(&reopened), Some(SqlState::REOPENING), "made again, it takes no login");
     again.move_inputs().unwrap();
-    again.carry_out(&db).unwrap();
-    assert_eq!(refused(&db), Some(SqlState::REOPENING), "rejoined, but holding less than its group committed");
+    again.carry_out(&reopened).unwrap();
+    assert_eq!(refused(&reopened), Some(SqlState::REOPENING), "rejoined, but holding less than its group committed");
     again.move_inputs().unwrap();
     again.move_durable().unwrap();
-    again.carry_out(&db).unwrap();
+    again.carry_out(&reopened).unwrap();
     assert!(again.failed().is_none(), "{:?}", again.failed());
     assert!(!again.rejoining(), "it holds the log through where it rejoined");
-    assert_eq!(refused(&db), None);
-    assert_eq!(serves(&db), ["1", "2"]);
+    assert_eq!(refused(&reopened), None);
+    assert_eq!(serves(&reopened), ["1", "2"]);
 }
 
 /// A consensus made again that tells it rejoins as it opens, and then
@@ -150,7 +150,16 @@ impl Consensus for Rejoins {
         match input {
             Input::Opened(_) => out.push(Output::Rejoining),
             Input::Tick if !self.0.is_empty() => out.push(self.0.remove(0)),
-            _ => {}
+            Input::Tick
+            | Input::Append(_)
+            | Input::Received { .. }
+            | Input::LateTick
+            | Input::Persisted(_)
+            | Input::Applied(_)
+            | Input::Installed { .. }
+            | Input::Retain(_)
+            | Input::Reconfigure { .. }
+            | Input::HandOver(_) => {}
         }
     }
 }
