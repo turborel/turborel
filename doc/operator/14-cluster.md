@@ -52,6 +52,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
 | CLUSTER.LOG_WAIT_MS | compute and log nodes and followers | how long a compute node waits for most log nodes before a commit fails in doubt, ten seconds by default; a log node holds a sync half its own |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
+| CLUSTER.RANGE_KEEP_SECONDS | page nodes | how long each checkpoint of a range is kept, each range by commas its number, =, and seconds, over CLUSTER.KEEP_SECONDS, taken while it runs; empty, the default, none |
 | CLUSTER.STANDBY | followers | ON, a follower takes its range's writes once the writer falls silent; OFF, the default, it serves reads alone |
 | CLUSTER.STORE | page nodes | the backup target its ranges' pages are kept in, named as a backup's is; empty, the directory `cluster/store` in its own |
 | CLUSTER.RANGE_STORES | page nodes | the ranges kept in stores of their own, each set its ranges by commas, =, and a target's location, by semicolons ([Ranges of different owners](#ranges-of-different-owners)) |
@@ -124,17 +125,31 @@ asks it, as the table says, and only of a range that certificate and
 the node's own both bind. So a compute node
 issued for range 1 cannot claim, write or read range 2, cannot open a
 member's link of a log group or tell its floor, and a page node issued
-for ranges 1 and 2 keeps no other.
+for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
+who writes a range, which any node asks to send a client on to that
+range's writer ([Sending clients to their range](#sending-clients-to-their-range)),
+so it is taken of any range the node's own certificate binds, whatever
+the asker's binds.
+
+A page node seeding a range from a backup claims the range, appends
+the restore's records and syncs them, which are a compute node's
+requests otherwise. A log node takes them of a page node's certificate
+binding the range only as a seed's. The claim is taken only of a range
+no writer has claimed, and the appends and syncs only under the claim
+that seed took through the same log node, so a page node never fences
+or writes under a compute node's claim.
 
 | Request | Asked by |
 |---|---|
 | a member's link of a range's log group | log |
-| STATUS and READ, a range's state and log | compute, follower, pages |
+| STATUS, a range's state and who writes it, of any range | log, compute, follower, pages |
+| READ, a range's log | compute, follower, pages |
 | CREATE, CREATEAT, DROP and FLOOR, a range made, made at a base or dropped, and its log let go below a checkpoint | pages |
-| CLAIM, APPEND and SYNC, a range's writer and its commits | compute |
+| CLAIM, APPEND and SYNC, a range's writer and its commits | compute, and pages for a seed of a range no writer has claimed |
 | PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
+| COPY, a range made a copy of another, both bound | compute |
 | a range link, a writer running a branch of a transaction on another range of its spanning database | compute |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
@@ -614,6 +629,26 @@ checkpoint. A page node knows no writer, claim or view, and it reads
 the log from whichever log node answers, so it shows LOG_PRIMARY and
 LOG_VIEW_NUMBER NULL.
 
+KEEP_SECONDS, CURRENT_BYTES and RETAINED_BYTES are known on a page node
+alone, and NULL on the others. KEEP_SECONDS is how long the page node
+keeps each checkpoint of the range. CURRENT_BYTES is the bytes of the
+range's files in the store as its newest manifest names them, the
+pages of a copy it shares with its parent among them. RETAINED_BYTES is
+the bytes of the range's history the store keeps, its checkpoints but
+the newest and the page versions only they read, as RETAINED_HISTORY
+counts a database's, once its checkpoint has counted them, and NULL
+before and while the range is not open
+([Stores and Copies](12-stores.md#monitoring)).
+
+Neither a page node's own database nor a compute node's shows its
+ranges' bytes as a database kept in a store does. A page node's own
+database is kept in its directory, in no store, and its ranges are not
+databases the server serves beside it, so DATABASES has no row of them,
+and RETAINED_HISTORY shows CHECKPOINT_BYTES and PAGE_VERSION_BYTES NULL
+with COUNTED YES. A compute node's RETAINED_HISTORY shows them so too,
+as the node keeps none of its range's history, which the page node
+keeps. A range's bytes are CLUSTER_RANGES's on its page node.
+
 STATE is SERVING when the range takes writes. On a log node a writer's
 claim of it is committed in its group, and on a page node it is
 open and followed. It is CLAIMING while a compute node claims its range
@@ -671,19 +706,6 @@ SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
 (1 row)
 ```
 
-A compute node keeps what it writes in memory, over the page node's
-pages, so a copy of its range made there would be lost as it stops.
-It refuses CREATE DATABASE COPY with SQLSTATE 0A000, as a range has no
-copies ([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
-
-```sql
-CREATE DATABASE COPY 'copies/monday';
-```
-
-```
-turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a range has no copies (at character 21)
-```
-
 Run by the owner of log node 1's own database, it shows the same range
 and its group.
 
@@ -704,6 +726,55 @@ SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER 
                     1 |                    3 |                    0
 (3 rows)
 ```
+
+## Copies of a range
+
+CREATE DATABASE COPY on a compute node makes a copy of its range a range
+of its own when it names a range, `range` and the number of one no node
+keeps, beside the range's own directory in the store
+([CREATE DATABASE COPY](../sql/statements/create-database-copy.md)).
+The compute node asks the page node keeping its range, which makes the
+copy in its store as of the point, sharing the range's checkpoint and
+its pages, and gives the copy a log group of its own on every log node.
+It then keeps the copy as it keeps the range, naming it in its
+CLUSTER.RANGES, and a compute node of the copy's number writes it from
+then on, apart from the range. AS OF POSITION, TIMESTAMP and RESTORE
+POINT mean what they mean for a database kept in a store. A restore
+point the range made is found in its log when no checkpoint kept tells
+of it. A point before the range's newest checkpoint needs an older one
+kept, as CLUSTER.KEEP_SECONDS or CLUSTER.RANGE_KEEP_SECONDS keeps them.
+The copy reads the range's pages, so CLUSTER.RANGE_STORES must keep both
+in one store, and a copy as a range it keeps elsewhere is refused.
+
+A copy is made whole or not at all. One the page node stops making, as
+it fails, is marked in the store as not yet whole, and no node opens it.
+Asked again, the page node undoes what was made of it, its group and its
+files, and makes it anew. A page node that finds such a copy named in
+its CLUSTER.RANGES refuses to open it and says why, and the copy is
+asked for again from the range's compute node.
+
+Any other copy is refused with SQLSTATE 0A000. A compute node keeps what
+it writes in memory, over the page node's pages, so a copy made there
+would be lost as it stops.
+
+Run by the owner on the compute node writing range 1, it makes range 2
+a copy of range 1 as of now.
+
+```sql
+CREATE DATABASE COPY 'range2';
+CREATE DATABASE COPY 'copies/monday';
+```
+
+```
+OK
+turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is written by a compute node, which keeps what it writes in memory, so a copy made here would be lost; a copy of a range is a range, named as 'range' and its number (at character 21)
+```
+
+A range's checkpoint that a copy shares is kept while the copy is, as
+for a database kept in a store, though the range's log is not kept back
+for it. A range that has copies is dropped once they are, and the page
+node refuses to drop it before. Each copy dropped lets go of the
+range's checkpoint it shared.
 
 ## A log node's storage
 

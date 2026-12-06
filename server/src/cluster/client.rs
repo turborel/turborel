@@ -283,6 +283,7 @@ fn primary_only(answer: &Answer) -> bool {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
+        | Answer::Copied(_)
         | Answer::Refused(Refusal::NoGroup)
         | Answer::Refused(Refusal::NotPrimary(_))
         | Answer::Refused(Refusal::Failed(_))
@@ -309,6 +310,7 @@ fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
         | Answer::Names(_)
         | Answer::Size(_)
         | Answer::Heard(_)
+        | Answer::Copied(_)
         | Answer::Refused(_) => Err(unexpected("a sync", answer)),
     }
 }
@@ -372,7 +374,8 @@ fn unexpected(what: &str, answer: &Answer) -> SqlError {
         | Answer::Bytes(_)
         | Answer::Names(_)
         | Answer::Size(_)
-        | Answer::Heard(_) => format!("{answer:?}"),
+        | Answer::Heard(_)
+        | Answer::Copied(_) => format!("{answer:?}"),
     };
     refused(&format!("{what} was answered so: {why}"))
 }

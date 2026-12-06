@@ -80,7 +80,7 @@ pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, StateRefusal, Ticker, Ticks, Unwatched, Wait, Watch};
 pub(crate) use self::transfer::SOURCE_IDLE_TICKS;
-use self::transfer::{Installs, Served};
+use self::transfer::{CHECKPOINT_WANTED, Installs, Served};
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};
 
@@ -177,6 +177,9 @@ struct Core {
     service_start: Lsn,
     /// Whether the database serves, promoted in this service.
     promoted: bool,
+    /// \[DESIGN\] The view whose promotion waits for the database to hold
+    /// the log the primary took over (RULES.md D3804).
+    owed: Option<u64>,
     /// The records it appended in its service, not yet committed.
     own: BTreeMap<u64, Record>,
     /// Those of a service ended, in doubt until an outcome.
@@ -209,6 +212,10 @@ struct Core {
     source: Option<Served>,
     /// The exports taken to serve, counted.
     exports: u64,
+    /// \[DESIGN\] The fetcher that asked that the database take a
+    /// checkpoint before the next export, as the state served ended before
+    /// its journal begins, if one did (RULES.md D3805).
+    checkpoint_wanted: Option<ReplicaId>,
     /// Its failure, after which it takes nothing, because the consensus
     /// counted on what failed.
     failed: Option<SqlError>,
@@ -361,6 +368,7 @@ impl Driver {
                 Some(&REQUEST) => core.pending.push_back(Effect::Answer(from, frame)),
                 Some(&ANSWER) => core.took_answer(from, &frame)?,
                 Some(&ROOM) => core.rooms.heard(from, &frame),
+                Some(&CHECKPOINT_WANTED) => core.checkpoint_wanted(from),
                 Some(_) | None => core.step(Input::Received { from, frame })?,
             }
         }
@@ -471,6 +479,7 @@ impl Core {
             members: Vec::new(),
             service_start: Lsn(0),
             promoted: false,
+            owed: None,
             own: BTreeMap::new(),
             doubted: BTreeMap::new(),
             pending: VecDeque::new(),
@@ -486,6 +495,7 @@ impl Core {
             refusal_told: None,
             source: None,
             exports: 0,
+            checkpoint_wanted: None,
             failed: None,
             retired: false,
             removal_untold: false,

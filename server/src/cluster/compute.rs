@@ -31,8 +31,11 @@
 //!
 //! The node shows its log and page nodes and its range in
 //! INFORMATION_SCHEMA's cluster views (`compute/shown.rs`, RULES.md
-//! D3551). A copy of its range is refused, as what it writes is in memory
-//! (`PagesTarget::admits_copy`, RULES.md D3550).
+//! D3551). A copy of its range named as a range is made by the page node
+//! keeping it, a range of its own (`PagesTarget::copy_elsewhere`, RULES.md
+//! D3730), and any other is refused, as what the node writes is in memory
+//! (`PagesTarget::admits_copy`, RULES.md D3550). Its store keeps none of
+//! the range's history, which the page node shows (RULES.md D3736).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

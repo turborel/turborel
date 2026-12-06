@@ -150,7 +150,7 @@ impl State {
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
     fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
         let Some(lsn) = lsn else { return self.tx.wait_durable(at) };
-        crate::threads::waiting_for_sync(|| {
+        crate::threads::waiting(crate::threads::WaitKind::Sync, || {
             // Marked durable by its group's sync (`txn/group.rs`).
             tx.sync_commit(lsn, at)?;
             self.tx.wait_durable(at)

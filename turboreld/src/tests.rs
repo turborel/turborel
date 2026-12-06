@@ -19,12 +19,22 @@ fn config(line: &str) -> Config {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::DiscardJournal(..)
         | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {
             panic!("not a server")
         }
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3594. `--discard-journal` takes the id
+/// of one journal, no more and no less.
+#[test]
+fn the_command_line_gives_up_one_journal() {
+    assert!(matches!(parse(&args("--dir /var/db --discard-journal 0a1b")), Ok(Command::DiscardJournal(_, id)) if id == "0a1b"));
+    assert!(parse(&args("--dir /var/db --discard-journal")).is_err());
+    assert!(parse(&args("--dir /var/db --discard-journal 0a1b more")).is_err());
 }
 
 /// Verifies: [DESIGN] RULES.md D36, D42. The command line names a database

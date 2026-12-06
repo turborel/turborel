@@ -82,6 +82,9 @@ pub struct KeptCheckpoint {
     /// \[EXTENSION\] The manifest naming the files as it left them, which
     /// a compute node reads the files as of (RULES.md D3107).
     pub manifest: u64,
+    /// \[EXTENSION\] The wall time it was taken, which its keep is counted
+    /// from, in microseconds from 1970 (RULES.md D3734).
+    pub taken: i64,
 }
 
 /// \[DESIGN\] A file system that keeps versions of a database's files, an
@@ -185,6 +188,17 @@ pub trait Versions: Send + Sync {
     fn count_history(&self, _dir: &Path) -> Result<()> {
         Ok(())
     }
+    /// \[EXTENSION\] The bytes of `dir`'s files as its last manifest names
+    /// them, each file's size, its current bytes, as a cluster's view of its
+    /// ranges shows them (RULES.md D3735). It never walks the store. None
+    /// if `dir` is not open, as the default has.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the manifest cannot be read.
+    fn file_bytes(&self, _dir: &Path) -> Result<Option<u64>> {
+        Ok(None)
+    }
     /// \[EXTENSION\] What the store's file system counted of its work, as
     /// INFORMATION_SCHEMA.SERVER shows it (RULES.md D3542). The default
     /// counted nothing.
@@ -204,6 +218,42 @@ pub trait Versions: Send + Sync {
     fn confirm_claim(&self, _dir: &Path) -> Result<bool> {
         Ok(true)
     }
+    /// \[EXTENSION\] Whether a local journal acknowledges the commits of
+    /// `dir`'s space (RULES.md D3592). The default has no journal.
+    fn journaling(&self, _dir: &Path) -> bool {
+        false
+    }
+    /// \[EXTENSION\] Puts what `dir`'s journal holds that the store does
+    /// not, and a manifest covering it, as the job `turborel-journal` does
+    /// each STORAGE.JOURNAL_FLUSH_MS (RULES.md D3592). The default has none
+    /// to put.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if it is fenced, or the store cannot be written.
+    fn flush_journal(&self, _dir: &Path) -> Result<()> {
+        Ok(())
+    }
+    /// \[EXTENSION\] Ends `dir`'s journal as its database closes: all it
+    /// holds is put, with a manifest naming no journal, and it is removed
+    /// (RULES.md D3595). The default has none to end.
+    ///
+    /// # Errors
+    ///
+    /// As `flush_journal`; SQLCODE -915 if it cannot be removed.
+    fn end_journal(&self, _dir: &Path) -> Result<()> {
+        Ok(())
+    }
+    /// \[EXTENSION\] Has `wake` asked for a flush once a journal holds
+    /// STORAGE.JOURNAL_BYTES past what the store holds (RULES.md D3592).
+    fn wake_journal(&self, _wake: super::Wake) {}
+    /// \[EXTENSION\] Makes STORAGE.JOURNAL_BYTES `bytes` (RULES.md D3592).
+    fn journal_bytes(&self, _bytes: u64) {}
+    /// \[EXTENSION\] The id of the journal the claim of `dir`'s space gave
+    /// up, once, if it gave one up (RULES.md D3594).
+    fn discarded(&self, _dir: &Path) -> Option<String> {
+        None
+    }
     /// \[EXTENSION\] Makes the space of `dir` ready for a restore into it
     /// (RULES.md D3591). A space a restore or a removal left cut short is
     /// removed, and the space is marked, so no other opener takes it until
@@ -221,6 +271,17 @@ pub trait Versions: Send + Sync {
     ///
     /// SQLCODE -915 if the store cannot be written.
     fn end_restore(&self, dir: &Path) -> Result<()>;
+    /// \[EXTENSION\] Whether the space of `dir` is marked by a restore not
+    /// yet whole, under way or cut short, so a cluster's page node knows a
+    /// copy of a range it was making cut short (RULES.md D3591, D3731). The
+    /// default marks none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    fn restoring(&self, _dir: &Path) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -291,7 +352,7 @@ impl Versions for StoreFileSystem {
         Ok(kept
             .iter()
             .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through, k.seq)))
-            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall, manifest: k.seq })
+            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall, manifest: k.seq, taken: k.taken })
             .collect())
     }
 
@@ -385,14 +446,29 @@ impl Versions for StoreFileSystem {
     }
 
     fn history(&self, dir: &Path) -> Result<super::HistoryCount> {
+        // A store that keeps no history, a compute node's, has none to tell
+        // (RULES.md D3736).
+        if !self.shared.store.keeps_history() {
+            return Ok(super::HistoryCount::NoStore);
+        }
         let space = self.locked_space(dir)?;
         Ok(lock(&space.history)?.read())
     }
 
     fn count_history(&self, dir: &Path) -> Result<()> {
-        // A database that holds no claim here, a standby's, has none to count.
+        // A database that holds no claim here, a standby's, has none to
+        // count, nor one whose store keeps no history.
         let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        if !self.shared.store.keeps_history() {
+            return Ok(());
+        }
         super::history::walk(&self.shared, &space)
+    }
+
+    fn file_bytes(&self, dir: &Path) -> Result<Option<u64>> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(None) };
+        let durable = Arc::clone(&space.live()?.durable);
+        Ok(Some(durable.files.values().fold(0_u64, |sum, file| sum.saturating_add(file.size))))
     }
 
     fn counts(&self) -> super::StoreCounts {
@@ -404,12 +480,45 @@ impl Versions for StoreFileSystem {
         space.confirm(&self.shared)
     }
 
+    fn journaling(&self, dir: &Path) -> bool {
+        self.locked_space(dir).is_ok_and(|space| space.journaled().unwrap_or(false))
+    }
+
+    fn flush_journal(&self, dir: &Path) -> Result<()> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        space.flush(&self.shared)
+    }
+
+    fn end_journal(&self, dir: &Path) -> Result<()> {
+        let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        space.end_journal(&self.shared)
+    }
+
+    fn wake_journal(&self, wake: super::Wake) {
+        // A poisoned lock is a panic elsewhere, which reports itself.
+        if let Ok(mut held) = self.shared.wake.lock() {
+            *held = Some(wake);
+        }
+    }
+
+    fn journal_bytes(&self, bytes: u64) {
+        self.shared.journal_bound.store(bytes, std::sync::atomic::Ordering::Release);
+    }
+
+    fn discarded(&self, dir: &Path) -> Option<String> {
+        self.shared.discarded.lock().ok()?.remove(dir)
+    }
+
     fn begin_restore(&self, dir: &Path) -> Result<()> {
         self.mark_restore(dir)
     }
 
     fn end_restore(&self, dir: &Path) -> Result<()> {
         self.unmark_restore(dir)
+    }
+
+    fn restoring(&self, dir: &Path) -> Result<bool> {
+        self.marked_restore(dir)
     }
 }
 
@@ -419,11 +528,24 @@ pub(super) const FIRST_SEQ: u64 = 1;
 
 /// The first manifest of a copy of the checkpoint whose manifest is
 /// `parent`. It names the parent's files but its log, which the copy
-/// makes anew, and nothing of its pins or checkpoints.
+/// makes anew, and its member file, and nothing of its pins or
+/// checkpoints.
 fn first_manifest(parent: Manifest) -> Manifest {
     let log = Path::new(crate::db::LOG_DIR);
-    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log)).collect();
-    Manifest { seq: FIRST_SEQ, epoch: 1, next_file: parent.next_file, dirs: parent.dirs, files, pins: Vec::new(), kept: Vec::new() }
+    // The member file is its node's own (RULES.md D3670), so the copy's
+    // first opening records what the copy is.
+    let member = Path::new(crate::db::MEMBER_FILE);
+    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log) && p.as_path() != member).collect();
+    Manifest {
+        seq: FIRST_SEQ,
+        epoch: 1,
+        next_file: parent.next_file,
+        dirs: parent.dirs,
+        files,
+        pins: Vec::new(),
+        kept: Vec::new(),
+        journal: None,
+    }
 }
 
 /// Keeps what `kept` says should stay, of `checkpointed`: the newest, those
@@ -442,43 +564,4 @@ fn apart(parent: &Path, copy: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The throughs `retained` keeps of checkpoints at 10, taken at
-    /// `taken`, and 20, the newest, with retention `retain` at time 100 and
-    /// the copies pinned to `pinned`.
-    fn kept_of(taken: i64, retain: i64, pinned: &[u64]) -> Vec<u64> {
-        let mut kept =
-            vec![Kept { through: 10, start: 5, seq: 2, wall: 0, taken }, Kept { through: 20, start: 15, seq: 3, wall: 100, taken: 100 }];
-        let pins: Vec<Pin> = pinned.iter().map(|&through| Pin { copy: PathBuf::from("/c"), through }).collect();
-        let (streams, image) = (Vec::new(), Vec::new());
-        let checkpointed =
-            Checkpointed { through: 20, start: 15, streams, wall: 100, highest_id: 0, highest_timestamp: 0, image, retain, now: 100 };
-        retained(&mut kept, &pins, &checkpointed);
-        kept.iter().map(|k| k.through).collect()
-    }
-
-    /// Verifies: [DESIGN] RULES.md D1541, D1542, R-TEST-8. A checkpoint is
-    /// kept while it is the newest, younger than the retention, or pinned,
-    /// shown to MC/DC. The newest, against the older of no condition. The
-    /// retention on, against off, its checkpoint young. Young, against
-    /// old, the retention on. Pinned, against not, the retention off.
-    #[test]
-    fn checkpoints_are_kept_while_newest_young_or_pinned() {
-        assert_eq!(kept_of(0, 0, &[]), [20], "the newest alone");
-        assert_eq!(kept_of(90, 50, &[]), [10, 20], "young, the retention on");
-        assert_eq!(kept_of(90, 0, &[]), [20], "young, the retention off");
-        assert_eq!(kept_of(10, 50, &[]), [20], "old, the retention on");
-        assert_eq!(kept_of(0, 0, &[10]), [10, 20], "pinned");
-    }
-
-    /// Verifies: [DESIGN] RULES.md D1539. A copy's directory lies apart
-    /// from its parent's, neither within the other.
-    #[test]
-    fn a_copy_lies_apart_from_its_parent() {
-        assert!(apart(Path::new("/s/main"), Path::new("/s/copy")));
-        assert!(!apart(Path::new("/s/main"), Path::new("/s/main/copy")));
-        assert!(!apart(Path::new("/s/main/x"), Path::new("/s/main")));
-    }
-}
+mod tests;

@@ -291,7 +291,8 @@ fn unheld(request: &Request) -> Answer {
         | Request::Unpin { .. }
         | Request::Get { .. }
         | Request::List { .. }
-        | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+        | Request::Size { .. }
+        | Request::Copy { .. } => Answer::Refused(Refusal::NoGroup),
     }
 }
 
@@ -323,7 +324,8 @@ impl Serve for Groups {
             | Request::Size { .. }
             | Request::Drop { .. }
             | Request::Follow { .. }
-            | Request::Followers { .. } => None,
+            | Request::Followers { .. }
+            | Request::Copy { .. } => None,
         };
         if let Some(base) = made {
             return match self.open(group, Some(base)) {

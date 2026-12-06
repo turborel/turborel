@@ -261,6 +261,13 @@ impl Log for ServiceLog {
     }
 
     fn sync(&self, through: Lsn) -> Result<()> {
+        // A log never claimed, a page node's, holds only records its group
+        // committed, so a sync through one it read is done, as a copy made
+        // from it asks (RULES.md D3730). One claimed once is a writer's,
+        // whose records the group's position says nothing of (D3102).
+        if self.nonce.load(Ordering::Acquire) == 0 {
+            return if through.0 <= self.committed.load(Ordering::Acquire) { Ok(()) } else { Err(read_only()) };
+        }
         // Each record is known committed only by a sync of its own view,
         // never by the group's committed position alone (RULES.md D3102),
         // so a record of a view that ended leaves the sync in doubt.

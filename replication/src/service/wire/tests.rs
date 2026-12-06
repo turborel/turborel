@@ -23,6 +23,10 @@ fn requests() -> Vec<Request> {
         Request::Drop { group: 14 },
         Request::Follow { group: 15, holder: 77, address: "f1:7450".into() },
         Request::Followers { group: 16, nonce: 99 },
+        Request::Copy { group: 15, to: 7, point: CopyPoint::End },
+        Request::Copy { group: 15, to: 8, point: CopyPoint::Position(Lsn(42)) },
+        Request::Copy { group: 15, to: 9, point: CopyPoint::Time(-5) },
+        Request::Copy { group: 15, to: 10, point: CopyPoint::Point("BEFORE_SALE".into()) },
     ]
 }
 
@@ -50,6 +54,7 @@ fn answers() -> Vec<Answer> {
         Answer::Names(vec!["a".into(), "b".into()]),
         Answer::Size(1 << 40),
         Answer::Heard(250),
+        Answer::Copied(Copied { checkpoint: Lsn(10), branch: Lsn(14), records: 3, timeline: 2 }),
         Answer::Refused(Refusal::NotPrimary(Some(2))),
         Answer::Refused(Refusal::NotPrimary(None)),
         Answer::Refused(Refusal::Fenced(11)),
@@ -61,11 +66,11 @@ fn answers() -> Vec<Answer> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3740,
-/// D3741, D3742, D3788. Every request and answer is read back as it was
-/// written, its group kept, a creation at a base, a drop, a follower's
-/// FOLLOW, a writer's FOLLOWERS and the answer HEARD among them, and each
-/// kind's first byte is
+/// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730,
+/// D3740, D3741, D3742, D3788. Every request and answer is read back as it
+/// was written, its group kept, a creation at a base, a drop, a copy at
+/// each kind of point, a follower's FOLLOW, a writer's FOLLOWERS and the
+/// answers HEARD and COPIED among them, and each kind's first byte is
 /// one the registry names. Among the refusals is that of a group a node's
 /// certificate does not bind.
 #[test]
@@ -84,6 +89,12 @@ fn every_message_is_read_back_as_written() {
     assert_eq!(Request::CreateAt { group: 13, base: Lsn(9) }.group(), 13);
     assert_eq!(Request::Drop { group: 14 }.group(), 14);
     assert_eq!(Request::Followers { group: 16, nonce: 1 }.group(), 16);
+    let copy = Request::Copy { group: 1, to: 7, point: CopyPoint::End };
+    assert_eq!((copy.group(), copy.groups()), (1, vec![1, 7]), "a copy acts on its range and on the copy's");
+    assert_eq!(Request::Drop { group: 14 }.groups(), [14]);
+    let mut odd = copy.encode().unwrap();
+    *odd.last_mut().unwrap() = 9;
+    assert!(Request::decode(&odd).unwrap_err().msg.contains("no point of a copy is of kind 9"));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102. A message cut short at any byte,

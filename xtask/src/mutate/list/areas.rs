@@ -18,6 +18,8 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod closed_cluster;
+mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
 mod cluster_views;
@@ -33,6 +35,7 @@ mod cost_model;
 mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
+mod journals;
 mod owner_recovery;
 // The count's mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "count.rs"]
@@ -118,6 +121,7 @@ mod logins;
 mod long_values;
 mod mark_joins;
 mod member_tls;
+mod miss_path;
 mod monitoring;
 mod morsel_memory;
 mod narrow_totals;
@@ -188,6 +192,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod walk_shares;
+mod whole_kill;
 mod wide_parts;
 mod widths;
 mod windows_batched;
@@ -432,8 +437,9 @@ fn grouping() -> [&'static [Mutation]; 48] {
 /// External plug-ins' areas, in order, then the routine debugger's
 /// protocol's, then a following database's history's, the store's and
 /// the retained history's, as `last` holds no more, then the measures of
-/// codes', as `second` holds no more.
-fn plugins() -> [&'static [Mutation]; 14] {
+/// codes', as `second` holds no more, then a range's copies' and keeps'
+/// and the store journal's, as `grouping` holds no more.
+fn plugins() -> [&'static [Mutation]; 16] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -449,6 +455,8 @@ fn plugins() -> [&'static [Mutation]; 14] {
         &stores::STORES,
         &retained::RETAINED,
         &vector_codes::VECTOR_CODES,
+        &cluster_copies::CLUSTER_COPIES,
+        &journals::JOURNALS,
     ]
 }
 

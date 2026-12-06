@@ -253,6 +253,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain(super::limits::definitions())
         .chain(super::limits::later())
         .chain([super::storage::fence_check()])
+        .chain(super::storage::journal())
         .chain(super::cluster::definitions())
 }
 

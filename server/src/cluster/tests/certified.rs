@@ -59,12 +59,13 @@ pub(super) fn log_node(
     (LogNode::start(&db, runtime.handle(), config).unwrap(), db)
 }
 
-/// Verifies: [EXTENSION] RULES.md D3590, D3720. Three log nodes over mutual TLS,
+/// Verifies: [EXTENSION] RULES.md D3590, D3720, D3880. Three log nodes over mutual TLS,
 /// the first two of certificates naming no range and the third bound to
 /// range 1. A writer whose certificate binds range 1 makes it and claims
-/// it. The same certificate asking range 2 is refused with SQLCODE -104
+/// it. The same certificate reading range 2 is refused with SQLCODE -104
 /// and SQLSTATE 28T02, at once, by the asker's binding, a refusal that
-/// ends no client's connection (D3720). The third node
+/// ends no client's connection (D3720), and asks range 2's status, which
+/// any range's writer is found by (D3880). The third node
 /// refuses range 2 to an asker bound to nothing, by its own binding, and
 /// answers that asker of range 1.
 #[test]
@@ -88,10 +89,12 @@ fn a_certificate_bound_to_ranges_is_refused_every_other() {
     assert!(eventually(|| one.create().unwrap_or(false)), "range 1 is made by a writer bound to it");
     assert!(one.claim(7, ("c1:7400", "")).unwrap() > 0);
     let two = LogClient::new(2, &nodes, writer.as_ref(), wait);
-    let refused = two.status().unwrap_err();
+    let refused = two.read(turborel_replication::Lsn(0), 1 << 10).unwrap_err();
     assert_eq!((refused.code, refused.sqlstate()), (Code::Privilege, SqlState::RANGE_NOT_BOUND), "{refused}");
     assert!(refused.msg.contains("the node asking"), "{refused}");
     assert!(!turborel_protocol::Failure::from(&refused).ends_connection(), "{refused}");
+    let told = two.statuses();
+    assert!(told.get(&1).is_some_and(|s| s.as_ref().is_ok_and(|s| !s.known)), "the writer of any range is asked (D3880): {told:?}");
 
     let third: BTreeMap<ReplicaId, String> = nodes.iter().filter(|(id, _)| id.0 == 3).map(|(id, a)| (*id, a.clone())).collect();
     let every = tls("every", &[]);

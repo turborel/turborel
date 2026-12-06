@@ -369,6 +369,8 @@ mod bounded;
 mod made;
 // Whole granules written as runs, split out for size (RULES.md R-SIZE-2).
 mod runs;
+// Granules read from side files, split out for size (RULES.md R-SIZE-2).
+mod reads;
 
 /// Verifies: [DESIGN] RULES.md D30, shadow files. A granule written in
 /// part after a commit keeps the rest the file holds, read from the file

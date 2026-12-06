@@ -246,6 +246,21 @@ impl RangeStores {
         Ok(!anew.is_empty())
     }
 
+    /// \[EXTENSION\] Whether ranges `a` and `b` are kept in one store,
+    /// each where it is placed or, not yet placed, where the plan would
+    /// place it, which places neither. A copy of a range is made only as a
+    /// range kept with it, as its files are the parent's objects (RULES.md
+    /// D3739).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the plan was left by a panic.
+    pub fn together(&self, a: u64, b: u64) -> Result<bool> {
+        let plan = self.read_plan()?;
+        let kept = |range: u64| plan.placed.get(&range).copied().unwrap_or_else(|| plan.named(range));
+        Ok(kept(a) == kept(b))
+    }
+
     /// Its plan, read.
     fn read_plan(&self) -> Result<RwLockReadGuard<'_, Plan>> {
         // A thread that panicked holding it left it as it was.

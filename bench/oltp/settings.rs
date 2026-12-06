@@ -18,6 +18,9 @@
 //!   what the process may use (`oltp/measure.rs`).
 //! - `TURBOREL_OLTP_MODE`, `embedded` or `protocol`, where the protocol
 //!   mode's example is built; embedded if unset.
+//! - `TURBOREL_OLTP_PREWRITE_SECS`, the seconds of an untimed phase of
+//!   writes before each scripted workload's runs, so its reads meet the
+//!   leaves the writes split (`oltp/scripted_run.rs`); none if unset.
 
 use std::env;
 use std::time::Duration;
@@ -75,7 +78,7 @@ impl Settings {
             Some("embedded") | None => Mode::Embedded,
             Some(other) => panic!("TURBOREL_OLTP_MODE is embedded or protocol, not {other}"),
         };
-        let store = Store { sync, pool_bytes: pool_mb << 20 };
+        let store = Store { sync, pool_bytes: pool_mb << 20, kernels: None };
         Settings { workloads: list("TURBOREL_OLTP_WORKLOADS"), threads, secs, procedures, store, table_size, mode }
     }
 

@@ -135,6 +135,7 @@ mod direct;
 mod directory_kind;
 mod disk;
 mod disk_filled;
+mod disk_reopening;
 mod distinct_aggregates;
 mod distinct_methods;
 mod distinct_predicate;

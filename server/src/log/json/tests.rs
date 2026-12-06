@@ -81,6 +81,7 @@ fn events_are_lines_of_json() {
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
         (Event::Fenced, r#""level":"warning","event":"fenced"}"#.to_owned()),
+        (Event::JournalDiscarded("0a1b".into()), r#""level":"warning","event":"journal_discarded","journal":"0a1b"}"#.to_owned()),
         (
             Event::CheckpointTaken {
                 taken: 7,
@@ -189,6 +190,29 @@ fn a_replicas_events_are_lines_of_json() {
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3806. A replica's database whose log
+/// was lost is a line of JSON, an error naming where the log ends and what
+/// its last checkpoint needs.
+#[test]
+fn a_log_lost_is_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change: ReplicaChange::LogLost { ends: 3, needs: 40 } }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"error","event":"replica","change":"log_lost","ends":3,"needs":40}"#
+    );
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3804. A primary waiting to serve is
+/// a replica's line of JSON, a warning naming the view, where its
+/// database holds the log and where the log it took over ends.
+#[test]
+fn a_primary_waiting_to_serve_is_a_line_of_json() {
+    let change = ReplicaChange::ServeWaits { view: 2, holds: 9, op: 12 };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"serve_waits","view":2,"holds":9,"op":12}"#
+    );
 }
 
 /// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer

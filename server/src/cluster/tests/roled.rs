@@ -39,7 +39,7 @@ const TICK: Duration = Duration::from_millis(20);
 /// A database whose links present a certificate `authority` issued as
 /// `name`, naming `uris`, the others verified by `authority`, and
 /// CLUSTER.CERTIFICATES `policy`.
-fn presenting(authority: &Pki, name: &str, uris: &[&str], policy: &str) -> Database {
+pub(super) fn presenting(authority: &Pki, name: &str, uris: &[&str], policy: &str) -> Database {
     let uris: Vec<String> = uris.iter().map(|u| (*u).to_owned()).collect();
     let identity = node_certificate(authority, name, &uris);
     let at = |path: &std::path::Path| path.display().to_string();
@@ -65,7 +65,7 @@ impl Diagnostics for Refusals {
 
 /// The answer of the node at `address` to `request`, asked over a link
 /// presenting `authority`'s certificate naming `uris`.
-fn answer(authority: &Pki, address: &str, uris: &[&str], request: &Request) -> Answer {
+pub(super) fn answer(authority: &Pki, address: &str, uris: &[&str], request: &Request) -> Answer {
     let tls = client_tls(&presenting(authority, "asker", uris, CLOSED)).unwrap();
     Asking::new(address.to_owned(), tls, Duration::from_secs(10)).ask(request).unwrap()
 }

@@ -8,9 +8,9 @@ use super::builtin::{SESSION, at_least, defined, whole};
 use super::{Definition, Key};
 
 /// CLUSTER.BATCH_BYTES, after STORAGE.FENCE_CHECK_MS.
-pub const CLUSTER_BATCH_BYTES: Key = Key(114);
+pub const CLUSTER_BATCH_BYTES: Key = Key(117);
 /// CLUSTER.BATCH_CHANGES.
-pub const CLUSTER_BATCH_CHANGES: Key = Key(115);
+pub const CLUSTER_BATCH_CHANGES: Key = Key(118);
 
 /// \[DESIGN\] The default of CLUSTER.BATCH_BYTES, a mebibyte. A branch has
 /// one message in flight on its link, so a batch of `b` octets moves in a

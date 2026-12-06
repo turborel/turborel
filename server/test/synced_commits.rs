@@ -13,42 +13,13 @@ use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel_server::settings::WORKERS;
 use turborel_test_support::held::HeldSyncs;
 
-use crate::common::{Scratch, done, rows, start};
+use crate::common::{Scratch, done, rows, start, until, waiting_on};
 
 /// The connections that commit at once, eight times the one worker.
 const COMMITTERS: usize = 8;
-/// How many times the test looks for the commits waiting, a few
-/// milliseconds apart. The bound only turns a hang into a failure.
-const LOOKS: usize = 2_000;
-/// The pause between two looks.
-const PAUSE: Duration = Duration::from_millis(5);
 /// The longest the test waits for the first commit's sync to be held. The
 /// bound only turns a hang into a failure.
 const HELD_WITHIN: Duration = Duration::from_secs(10);
-
-/// The connections of `db` waiting for the log's sync, as its owner reads
-/// CONNECTIONS through a session of its own, embedded, which takes no
-/// worker of the server's.
-fn waiting_on_io(db: &Database) -> String {
-    let session = db.session("OWNER");
-    let mut cursor = session.open_cursor("SELECT COUNT(*) FROM INFORMATION_SCHEMA.CONNECTIONS WHERE WAITING_ON = 'IO'").unwrap();
-    let row = cursor.fetch().unwrap().unwrap();
-    drop(cursor);
-    session.rollback().unwrap();
-    row[0].to_string()
-}
-
-/// Waits until `seen` is true, looking `LOOKS` times, and tells whether
-/// it was.
-fn until(mut seen: impl FnMut() -> bool) -> bool {
-    (0..LOOKS).any(|_| {
-        let now = seen();
-        if !now {
-            thread::sleep(PAUSE);
-        }
-        now
-    })
-}
 
 /// Verifies: [EXTENSION] RULES.md D3830, D740, D42. A server of one
 /// worker (SERVER.WORKERS 1), whose database's disk holds its syncs as a
@@ -85,8 +56,8 @@ fn commits_past_the_workers_wait_for_one_sync_together() {
     assert!(disk.until_waited(1, HELD_WITHIN), "the first commit's sync held");
     let others: Vec<_> = rest.drain(..).map(commit).collect();
     let all = COMMITTERS.to_string();
-    let together = until(|| waiting_on_io(&db) == all);
-    let seen = waiting_on_io(&db);
+    let together = until(|| waiting_on(&db, "OWNER", "IO") == all);
+    let seen = waiting_on(&db, "OWNER", "IO");
     disk.hold(false);
     let mut told = vec![first.join().unwrap()];
     told.extend(others.into_iter().map(|t| t.join().unwrap()));

@@ -133,7 +133,11 @@ pub(in crate::exec) fn fetch(
 ) -> Result<Option<(RowId, Row)>> {
     reading.entry();
     let Reading { columns, near, projection, counts, pruning, .. } = reading;
-    let Some(row) = storage.get_near(tx, id, columns.as_deref(), near)? else {
+    let read = storage.get_near(tx, id, columns.as_deref(), near)?;
+    if let Some(pruning) = pruning {
+        pruning.mend(key, id);
+    }
+    let Some(row) = read else {
         if let Some(pruning) = pruning {
             pruning.prune(near.gone.take(), key, id);
         }
@@ -177,7 +181,11 @@ pub(in crate::exec) fn fetch_encoded(
 ) -> Result<Option<Row>> {
     reading.entry();
     let Reading { columns, near, counts, key: made, pruning, .. } = reading;
-    let Some(row) = storage.get_near(tx, id, columns.as_deref(), near)? else {
+    let read = storage.get_near(tx, id, columns.as_deref(), near)?;
+    if let Some(pruning) = pruning {
+        pruning.mend_encoded(key, id);
+    }
+    let Some(row) = read else {
         if let Some(pruning) = pruning {
             pruning.prune_encoded(near.gone.take(), (key, types), id);
         }

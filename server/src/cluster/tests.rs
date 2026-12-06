@@ -21,6 +21,8 @@ use turborel_test_support::Scratch;
 mod apart;
 mod bounded;
 mod certified;
+mod closed;
+mod copied;
 mod early;
 mod follow;
 mod lost;
@@ -40,8 +42,8 @@ use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
 use crate::settings::cluster::{
-    CERTIFICATES, DROP_RANGES, LOG_NODES, NODE, OPEN, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_LSN, SEED_UNTIL_POINT,
-    SEED_UNTIL_TIME,
+    CERTIFICATES, DROP_RANGES, LOG_NODES, NODE, OPEN, RANGE_KEEP_SECONDS, RANGES, ROLE, SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_LSN,
+    SEED_UNTIL_POINT, SEED_UNTIL_TIME,
 };
 use crate::settings::{self, REPLICATION_TLS};
 
@@ -77,6 +79,38 @@ fn a_follower_seed_and_drop_are_what_the_settings_say() {
     let both = configured(&[(RANGES, "1,2"), (DROP_RANGES, "2")]);
     assert_eq!(super::pages_config(&both).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(super::dropped_ranges(&both).unwrap(), [2]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3733. CLUSTER.RANGE_KEEP_SECONDS names
+/// each range's own keep, spaces apart, none when empty. A part that is no
+/// range from 1, =, and seconds from 1, or a range named twice, is
+/// refused, and a page node's configuration with it.
+#[test]
+fn each_ranges_keep_is_what_the_setting_says() {
+    assert!(super::range_keeps(&configured(&[])).unwrap().is_empty());
+    let keeps = super::range_keeps(&configured(&[(RANGE_KEEP_SECONDS, " 2=3600, 5 = 1 ")])).unwrap();
+    assert_eq!(keeps.into_iter().collect::<Vec<_>>(), [(2, 3600), (5, 1)]);
+    for wrong in ["2", "0=5", "2=0", "x=5", "2=x", "2=1,2=3", "2=4294967296"] {
+        let db = configured(&[(RANGE_KEEP_SECONDS, wrong)]);
+        assert_eq!(super::range_keeps(&db).unwrap_err().code, Code::Api, "{wrong}");
+        assert_eq!(super::pages_config(&db).err().map(|e| e.code), Some(Code::Api), "{wrong}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3730. A copy's directory names a range
+/// when it is a range's path, `range` and a number from 1 beside range 1's
+/// own, and no range otherwise, so that copy is refused as before.
+#[test]
+fn a_copy_names_a_range_by_its_path() {
+    use super::pages_target::copied_range;
+    use std::path::Path;
+    assert_eq!(copied_range(Path::new("/turborel/range7")), Some(7));
+    assert_eq!(copied_range(&super::pages::range_path(1).with_file_name("range12")), Some(12));
+    for other in
+        ["/turborel/range0", "/turborel/range07", "/turborel/copies/monday", "/turborel/range7/x", "/elsewhere/range7", "/turborel/rangex"]
+    {
+        assert_eq!(copied_range(Path::new(other)), None, "{other}");
+    }
 }
 
 /// Verifies: [EXTENSION] RULES.md D3608. A seed stops where one of

@@ -29,11 +29,18 @@
 //! database closed, and one dropped is let go, its pages removed from the
 //! store and its group from every log node. A range made new may be seeded
 //! from a backup and the archive (`pages/seeded.rs`, RULES.md D3600).
+//!
+//! A range is copied as of a point at its compute node's asking, the copy
+//! a range of its own that shares the parent's checkpoint in the store
+//! (`pages/copied.rs`, RULES.md D3730, D3731). Each range's checkpoints are
+//! kept for its own keep, CLUSTER.RANGE_KEEP_SECONDS's or else
+//! CLUSTER.KEEP_SECONDS (RULES.md D3733), and the floor told the log nodes
+//! is the start of the oldest checkpoint kept within it (RULES.md D3734).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -44,7 +51,7 @@ use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, Restored};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions};
+use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
@@ -57,11 +64,14 @@ use super::shown as cluster_shown;
 use super::stores::RangeStores;
 use crate::replication::{Hub, Serve, client_tls};
 
+mod copied;
 mod live;
 mod seeded;
 mod serve;
 mod shown;
 
+#[cfg(test)]
+pub(crate) use copied::cut as copy_cut;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
@@ -101,6 +111,14 @@ struct Open {
     store: Arc<dyn BackupTarget>,
     /// The store's file system its database is on.
     fs: Arc<dyn FileSystem>,
+    /// Its database's log, the log service's.
+    log: Arc<ServiceLog>,
+    /// The spaces of the store whose objects are its own: its own, and the
+    /// spaces it is a copy of, whose objects its files share (RULES.md
+    /// D3732).
+    spaces: Vec<String>,
+    /// The seconds its checkpoints are kept, as last given its database.
+    keep: AtomicU64,
     replayed: AtomicU64,
     floor: AtomicU64,
     /// The position the newest checkpoint its store keeps holds the log
@@ -141,6 +159,13 @@ struct Ranges {
     dropped: Mutex<BTreeSet<u64>>,
     /// Each range's thread, by its range, and the watch's, by none.
     threads: Mutex<Vec<(Option<u64>, JoinHandle<()>)>>,
+    /// The node's own database, whose settings name its ranges and their
+    /// keeps, once it runs with one.
+    node: OnceLock<Database>,
+    /// Held while a copy of a range is made, so two are made one at a time.
+    copying: Mutex<()>,
+    /// Itself, held weakly, so a copy takes on the range it made.
+    me: Weak<Ranges>,
 }
 
 /// \[EXTENSION\] A page node started.
@@ -222,6 +247,8 @@ impl PageNode {
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
         let node = PageNode { ranges: Ranges::of((store, placing), config, clients, false), hub: None };
+        // Set once, as the node starts.
+        let _first = node.ranges.node.set(db.clone());
         cluster_shown::register(db, &node.ranges, false)?;
         for range in node.ranges.all() {
             node.thread_for(db, &range)?;
@@ -360,8 +387,21 @@ impl Ranges {
         let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range::new(number, client, config.seed.clone())));
         let kept = Mutex::new(clients.into_iter().map(made).collect());
         let (dropped, threads) = (Mutex::default(), Mutex::default());
-        let stopping = AtomicBool::new(false);
-        Arc::new(Ranges { kept, store, placing, stopping, config, manual, clients: OnceLock::new(), dropped, threads })
+        let (node, copying) = (OnceLock::new(), Mutex::default());
+        Arc::new_cyclic(|me| Ranges {
+            kept,
+            store,
+            placing,
+            stopping: AtomicBool::new(false),
+            config,
+            manual,
+            clients: OnceLock::new(),
+            dropped,
+            threads,
+            node,
+            copying,
+            me: me.clone(),
+        })
     }
 
     /// The ranges kept now.
@@ -396,7 +436,7 @@ impl Ranges {
             placing.retake(db);
         }
         let kept = match range.open.get() {
-            Some(open) => follow(range, open),
+            Some(open) => follow(range, open, self.keep_of(range.number)),
             None => self.open(range, db).map(|open| {
                 // A range is kept by one thread or step at a time, so it
                 // is never set before.
@@ -444,14 +484,31 @@ impl Ranges {
         if self.manual {
             db.set_job_policy(JobPolicy::Manual)?;
         }
-        let seconds = i128::from(self.config.keep_seconds);
-        db.set_setting("STORAGE.RETAIN_SECONDS", &Value::Exact(Decimal::new(seconds, 0)))?;
+        // The range's keep is its database's STORAGE.RETAIN_SECONDS by
+        // default, kept nowhere, so a change of it holds at once (RULES.md
+        // D3733).
+        let keep = self.keep_of(range.number);
+        db.set_setting_default(RETAIN_SECONDS, &seconds(keep))?;
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
-        db.set_log_storage(Box::new(ServiceLogs(log)))?;
+        db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let fs = self.store_fs()?;
-        let holds = db.open_following(&fs, &range_path(range.number), &OpenOptions::default())?;
+        // A copy cut short, its space still marked, is refused here as by
+        // any opener, and undone when a copy as the range is asked again
+        // (RULES.md D3731).
+        let path = range_path(range.number);
+        let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
+        let spaces = spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
-        Ok(Open { db, store: Arc::clone(&self.store), fs, replayed, floor, checkpoint })
+        Ok(Open { db, store: Arc::clone(&self.store), fs, log, spaces, keep: AtomicU64::new(keep), replayed, floor, checkpoint })
+    }
+
+    /// The seconds range `range`'s checkpoints are kept: its own of
+    /// CLUSTER.RANGE_KEEP_SECONDS if the node's settings name one, and
+    /// else CLUSTER.KEEP_SECONDS (RULES.md D3733). Settings that cannot be
+    /// read leave the node's keep, and the watch tells why.
+    fn keep_of(&self, range: u64) -> u64 {
+        let own = self.node.get().and_then(|db| super::range_keeps(db).ok()).and_then(|keeps| keeps.get(&range).copied());
+        own.unwrap_or(self.config.keep_seconds)
     }
 }
 
@@ -468,9 +525,36 @@ fn restored(range: u64, done: &RestoreReport) -> Restored {
     }
 }
 
+/// \[DESIGN\] The setting a range's keep is given its database as.
+const RETAIN_SECONDS: &str = "STORAGE.RETAIN_SECONDS";
+/// \[DESIGN\] The most copies deep a range's spaces are followed.
+const COPIES_DEEP: usize = 64;
+/// Microseconds in a second.
+const MICROS: i64 = 1_000_000;
+
+/// `n` seconds as a setting's value.
+fn seconds(n: u64) -> Value {
+    Value::Exact(Decimal::new(i128::from(n), 0))
+}
+
+/// The spaces whose objects the range at `path` of `fs` reads: its own and,
+/// if it is a copy, its parent's and theirs (RULES.md D3732).
+fn spaces_of(fs: &Arc<dyn FileSystem>, path: &Path) -> Result<Vec<String>> {
+    let versions = fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
+    let mut spaces = vec![space_name(path)];
+    let mut at = path.to_path_buf();
+    while spaces.len() < COPIES_DEEP {
+        let Some(of) = versions.copy_of(&at)? else { break };
+        spaces.push(space_name(&of.descriptor.parent));
+        at = of.descriptor.parent;
+    }
+    Ok(spaces)
+}
+
 /// Replays the records `range`'s group committed past those replayed,
-/// and tells the floor if it rose. Whether there were any.
-fn follow(range: &Range, open: &Open) -> Result<bool> {
+/// gives its database its keep of `keep` seconds if that changed, and
+/// tells the floor if it rose. Whether there were any.
+fn follow(range: &Range, open: &Open, keep: u64) -> Result<bool> {
     let from = Lsn(open.replayed.load(Ordering::Acquire).saturating_add(1));
     let (_, records) = range.client.read(from, REPLAY_BYTES)?;
     let any = !records.is_empty();
@@ -485,12 +569,27 @@ fn follow(range: &Range, open: &Open) -> Result<bool> {
         let _later = open.db.checkpoint();
     }
     open.checkpoint.fetch_max(held.iter().map(|k| k.through).max().unwrap_or(0), Ordering::AcqRel);
-    let floor = held.iter().map(|k| k.start).min().unwrap_or(0);
+    if open.keep.load(Ordering::Acquire) != keep {
+        open.db.set_setting_default(RETAIN_SECONDS, &seconds(keep))?;
+        open.keep.store(keep, Ordering::Release);
+    }
+    let floor = floor_of(&held, keep);
     if floor > open.floor.load(Ordering::Acquire) {
         range.client.floor(Lsn(floor))?;
         open.floor.store(floor, Ordering::Release);
     }
     Ok(any)
+}
+
+/// The floor of a range whose store keeps checkpoints `held` and whose
+/// keep is `keep` seconds: the start of the oldest taken within the keep
+/// of the newest, so a checkpoint kept past it only for a copy holds no
+/// record on the log nodes, as the copy needs none (RULES.md D3734). Zero
+/// if none is kept.
+pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
+    let newest = held.iter().map(|k| k.taken).max().unwrap_or(0);
+    let since = newest.saturating_sub(i64::try_from(keep).unwrap_or(i64::MAX).saturating_mul(MICROS));
+    held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
 }
 
 /// The checkpoints of range `range` its store keeps, as `open` holds it.

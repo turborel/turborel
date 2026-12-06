@@ -250,7 +250,7 @@ fn appendix_g_says_each_table_option_as_declared() {
 /// The settings that name an address, a path or a target, each seen by
 /// the owner and the role that acts on it alone (RULES.md D3520), with
 /// that role's user of `seen_by`: none of the owner's alone.
-const LAYOUT: [(&str, Option<&str>); 19] = [
+const LAYOUT: [(&str, Option<&str>); 20] = [
     ("ARCHIVE.TARGET", Some("BAK")),
     ("BACKUP.TARGETS", Some("BAK")),
     ("CLUSTER.LOG_NODES", Some("REP")),
@@ -269,6 +269,7 @@ const LAYOUT: [(&str, Option<&str>); 19] = [
     ("SERVER.TLS_CERTIFICATE", Some("OP")),
     ("SERVER.TLS_CLIENT_CA", Some("OP")),
     ("SERVER.TLS_KEY", Some("OP")),
+    ("STORAGE.JOURNAL", None),
     ("STORAGE.STORE", None),
 ];
 
@@ -325,12 +326,13 @@ fn a_setting_naming_the_nodes_layout_is_seen_by_whom_acts_on_it() {
     assert_eq!(rows(&db.session("SYSTEM"), workers).unwrap(), [db.setting("SERVER.WORKERS").unwrap().to_string()]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D3521. Every setting of free text, which
+/// Verifies: [EXTENSION] RULES.md D3521, D3733. Every setting of free text, which
 /// may name an address, a path or a target, that is declared as seen by
 /// every user is one reviewed here, so a new one says who sees it.
 /// CLUSTER.RANGES and CLUSTER.DROP_RANGES name ranges by number, no
 /// address, path or target, and a client reads them to know which ranges
-/// a node serves. Each setting a holder of OPERATOR sees for its role is
+/// a node serves. CLUSTER.RANGE_KEEP_SECONDS names ranges and seconds
+/// alone (RULES.md D3733). Each setting a holder of OPERATOR sees for its role is
 /// one of the operator's.
 #[test]
 fn every_text_setting_seen_by_everyone_was_chosen_so() {
@@ -350,6 +352,7 @@ fn every_text_setting_seen_by_everyone_was_chosen_so() {
         [
             "CLUSTER.DROP_RANGES",
             "CLUSTER.RANGES",
+            "CLUSTER.RANGE_KEEP_SECONDS",
             "DATABASE.HOLD_MESSAGE",
             "EXECUTOR.KERNELS",
             "GQL.GRAPH",

@@ -123,6 +123,7 @@ fn threads_are_shown_to_the_owner() {
             "turborel-embedding,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-fence,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-history,IDLE,NO,0,0,NULL".to_owned(),
+            "turborel-journal,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-log-sync,IDLE,NO,0,0,NULL".to_owned(),
             format!("turborel-maintenance,{state},NO,{runs},0,NULL"),
             "turborel-memory,IDLE,NO,0,0,NULL".to_owned(),

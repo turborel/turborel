@@ -344,16 +344,7 @@ impl Database {
     /// kept, to open it again in place (`db/standby/reopen.rs`).
     pub(super) fn open_files_to(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
         self.directory_awaited(&**fs, dir, mode)?;
-        // Every file it opens through its file manager (RULES.md D56),
-        // registered and limited.
-        let state = self.snapshot()?;
-        let registry = Arc::clone(&state.files);
-        registry.telling(self.events());
-        // Its bytes on disk counted of the file system it was given (RULES.md D1480).
-        registry.count_in(fs, dir);
-        let managed: Arc<dyn FileSystem> = Arc::new(FileManager::over(Arc::clone(fs), registry));
-        reopening::clear_staged(fs, dir)?;
-        self.keep_opening(FirstOpening::first(Arc::clone(&managed), dir.to_path_buf(), options.clone(), state))?;
+        let managed = self.first_opened(fs, dir, options)?;
         let opened = self.open_managed(&managed, dir, options, mode)?;
         // Every opening of it after is one in place (RULES.md D3620).
         if let Some(first) = self.opening()? {
@@ -362,10 +353,29 @@ impl Database {
         Ok(opened)
     }
 
+    /// \[DESIGN\] Its first opening of `dir` of `fs` with `options`, kept,
+    /// before any file of its state is opened. What `transfer/` staged is
+    /// removed. Returns its file manager over `fs`, through which it opens
+    /// every file (RULES.md D56), registered and limited.
+    pub(super) fn first_opened(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Arc<dyn FileSystem>> {
+        let state = self.snapshot()?;
+        let registry = Arc::clone(&state.files);
+        registry.telling(self.events());
+        // Its bytes on disk counted of the file system it was given (RULES.md D1480).
+        registry.count_in(fs, dir);
+        let managed: Arc<dyn FileSystem> = Arc::new(FileManager::over(Arc::clone(fs), registry));
+        reopening::clear_staged(fs, dir)?;
+        self.keep_opening(FirstOpening::first(Arc::clone(&managed), dir.to_path_buf(), options.clone(), state))?;
+        Ok(managed)
+    }
+
     /// `open_files`' work, through `fs`, the database's file manager, told
     /// as an event; then the maintenance its tables have due asked for, as
     /// of zones to settle (`rows/zones.rs`).
     pub(super) fn open_managed(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
+        // [DESIGN] RULES.md D3827. The sessions its opening runs are served
+        // while it is being opened again, and no other's.
+        let _opens = self.opens_here();
         // [DESIGN] RULES.md D3824. Through files of this service's own.
         let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
         let opened = self.noted(self.open_from(&served, dir, options, mode))?;

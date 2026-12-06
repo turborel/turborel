@@ -363,7 +363,7 @@ as undone, with the record a failed statement writes. So a savepoint has
 no record or undo entry of its own, and recovery and replicas skip what
 it canceled. A transaction with branches on other ranges tells each
 branch its savepoints before it next sends the branch work, and going
-back undoes on each branch what it did since (D3775, 14.11). Staged definitions are canceled too (D33, D88).
+back undoes on each branch what it did since (D3775, 14.12). Staged definitions are canceled too (D33, D88).
 
 An undo that fails damages its table rather than leave a state no
 transaction made (D19). The table refuses statements, and no checkpoint

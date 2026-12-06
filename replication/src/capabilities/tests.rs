@@ -33,20 +33,22 @@ fn every_tag_and_capability_is_taken_once() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1680, D2913. Tags 13 and 14 need asked
-/// view changes, the wholes ask needs whole runs, the owner recovery's ask
-/// needs owner recoveries, and every other tag of the consensus and the
-/// driver needs none.
+/// Verifies: [DESIGN] RULES.md D1680, D2913, D3805. Tags 13 and 14 need
+/// asked view changes, the wholes ask needs whole runs, the owner
+/// recovery's ask needs owner recoveries, the ask of a checkpoint needs
+/// asked checkpoints, and every other tag of the consensus and the driver
+/// needs none.
 #[test]
 fn tags_13_and_14_need_asked_view_changes() {
     assert_eq!(needed(&LINK_TAGS, &[tags::ASK_CHANGE]), Some(ASKED_CHANGES));
     assert_eq!(needed(&LINK_TAGS, &[tags::CHANGE_ANSWER, 0, 0]), Some(ASKED_CHANGES));
     assert_eq!(needed(&LINK_TAGS, &[tags::WHOLE_WANTED]), Some(WHOLE_RUNS));
     assert_eq!(needed(&LINK_TAGS, &[tags::OWNER_RECOVERY]), Some(OWNER_RECOVERIES));
+    assert_eq!(needed(&LINK_TAGS, &[tags::CHECKPOINT_WANTED]), Some(ASKED_CHECKPOINTS));
     assert_eq!(needed(&LINK_TAGS, &[]), Some(HEARTBEATS), "an empty frame is a heartbeat");
     let base = [tags::PREPARE, tags::EPOCH_STARTED, tags::REQUEST, tags::ANSWER, tags::ROOM, tags::OFFER];
     assert!(base.iter().all(|&tag| needed(&LINK_TAGS, &[tag]).is_none()));
-    assert_eq!(LINK_TAGS.iter().filter(|t| t.needs.is_some()).count(), 4);
+    assert_eq!(LINK_TAGS.iter().filter(|t| t.needs.is_some()).count(), 5);
 }
 
 /// Verifies: [DESIGN] RULES.md D1680. The set both members have is what
@@ -56,7 +58,10 @@ fn tags_13_and_14_need_asked_view_changes() {
 #[test]
 fn the_set_both_have_is_what_each_offers() {
     let built = Capabilities::built();
-    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries", "fragments"]);
+    assert_eq!(
+        built.names(),
+        ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries", "fragments", "asked checkpoints"]
+    );
     let older = built.without(ASKED_CHANGES);
     assert_eq!(built.both(older), older);
     assert_eq!(older.both(built), older, "the same both ways");
@@ -103,7 +108,8 @@ fn a_parts_link_carries_a_gated_kind_only_if_it_speaks_it() {
 /// Verifies: [DESIGN] RULES.md D3303. A frame of a tag a newer one makes
 /// useless is replaceable by its tag, every tag so named being one of the
 /// group's link. PREPARE and PREPAREOK never are, nor the asks of whole
-/// runs and owner recoveries, nor a heartbeat, nor a tag of no entry.
+/// runs, owner recoveries and checkpoints, nor a heartbeat, nor a tag of
+/// no entry.
 #[test]
 fn only_frames_a_newer_one_makes_useless_are_replaceable() {
     for &tag in &REPLACEABLE {
@@ -112,7 +118,7 @@ fn only_frames_a_newer_one_makes_useless_are_replaceable() {
     }
     let view_change = [tags::START_VIEW_CHANGE, tags::DO_VIEW_CHANGE, tags::START_VIEW, tags::COMMIT, tags::NEW_STATE];
     assert!(view_change.iter().all(|tag| REPLACEABLE.contains(tag)));
-    let kept = [tags::PREPARE, tags::PREPARE_OK, tags::WHOLE_WANTED, tags::OWNER_RECOVERY, tags::OFFER, 200];
+    let kept = [tags::PREPARE, tags::PREPARE_OK, tags::WHOLE_WANTED, tags::OWNER_RECOVERY, tags::CHECKPOINT_WANTED, tags::OFFER, 200];
     assert!(kept.iter().all(|&tag| replaceable(&[tag]).is_none()), "never replaced");
     assert_eq!(replaceable(&[]), None, "a heartbeat");
     let set: BTreeSet<u8> = REPLACEABLE.iter().copied().collect();
