@@ -161,6 +161,7 @@ mod split_pairs;
 mod spread_parts;
 mod stalls;
 mod statistics;
+mod statistics_views;
 mod steady;
 mod stores;
 mod sub_part_order;
@@ -293,8 +294,9 @@ fn second() -> [&'static [Mutation]; 48] {
     ]
 }
 
-/// The planner's newest areas, in the order they run.
-fn planner() -> [&'static [Mutation]; 18] {
+/// The planner's newest areas, in the order they run, then the statistics
+/// views' later ones, as `last` holds no more.
+fn planner() -> [&'static [Mutation]; 19] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -314,6 +316,7 @@ fn planner() -> [&'static [Mutation]; 18] {
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,
         &computed_keys::COMPUTED_KEYS,
+        &statistics_views::STATISTICS_VIEWS,
     ]
 }
 

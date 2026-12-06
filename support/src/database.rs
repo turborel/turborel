@@ -90,7 +90,7 @@ pub fn count(s: &Session, sql: &str) -> usize {
 /// The Information Schema's tables that show what a database is doing
 /// now, not what it holds, so differ between two runs of it, or two
 /// replicas of it.
-pub const RUNNING: [&str; 10] = [
+pub const RUNNING: [&str; 11] = [
     "COLUMN_STATISTICS",
     "FILES",
     "INDEX_STATISTICS",
@@ -98,6 +98,7 @@ pub const RUNNING: [&str; 10] = [
     "MEMORY_RESERVATIONS",
     "RETAINED_HISTORY",
     "STATEMENT_LATENCY",
+    "STATEMENT_PLANS",
     "STATEMENT_STATISTICS",
     "TABLE_ACTIVITY",
     "TABLE_STATISTICS",

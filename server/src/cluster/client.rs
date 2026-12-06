@@ -89,8 +89,8 @@ impl LogClient {
     ///
     /// SQLCODE -919, SQLSTATE 08006, if no primary answered within the
     /// wait, or the link failed asking what is not asked again. SQLCODE
-    /// -919, SQLSTATE 28T02, if a certificate does not bind the group
-    /// (RULES.md D3590).
+    /// -104, SQLSTATE 28T02, if a certificate does not bind the group
+    /// (RULES.md D3590, D3720).
     pub fn ask(&self, request: &Request, again: bool) -> Result<Answer> {
         let began = self.clock.now();
         loop {

@@ -444,6 +444,10 @@ fn schemas_of_visible_tables_4_10_8() {
 #[test]
 fn the_catalog_9_17() {
     let db = mapped();
+    // The plans STATEMENT_PLANS lists are text of many lines, which no
+    // <character string literal> holds, so the data could not be written
+    // back as one below. Setting STATEMENTS.KEPT to 0 forgets them.
+    db.set_setting("STATEMENTS.KEPT", &turborel::value::Value::Exact(turborel::value::Decimal::new(0, 0))).unwrap();
     let a = db.session("A");
     let data = text(&a, "XMLMAP(CATALOG)");
     let t = "<T><row><K>1</K><S>a&lt;b</S><B>0FB7</B><X><p/></X></row><row><K>2</K></row></T>";

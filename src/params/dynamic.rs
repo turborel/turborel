@@ -241,6 +241,32 @@ impl Params {
         }
     }
 
+    /// \[EXTENSION\] (RULES.md D3572) The parameters of a text EXPLAIN
+    /// shows the plan of, which writes `count` dynamic parameters and gives
+    /// no value for them. Each `?` its context types binds as a slot, as a
+    /// statement kept between executions binds it, so its plan shows it as
+    /// `?` and holds no value. A slot's value, read only where a plan cannot
+    /// do without one, is the null value.
+    pub(crate) fn explaining(count: usize) -> Params {
+        Params {
+            dynamic: Some(Dynamic {
+                values: Some(vec![Value::Null; count].into()),
+                types: RefCell::new(vec![None; count]),
+                slots: true,
+                held: Cell::new(false),
+                clock: None,
+                implicit: None,
+            }),
+            ..Params::default()
+        }
+    }
+
+    /// Whether these are the parameters of a statement prepared or
+    /// executed, which gives its `?`s.
+    pub(crate) fn has_dynamic(&self) -> bool {
+        self.dynamic.is_some()
+    }
+
     /// The parameters of a prepared statement being executed with `values`,
     /// one for each of its dynamic parameters.
     pub(crate) fn executing(values: Vec<Value>) -> Params {
