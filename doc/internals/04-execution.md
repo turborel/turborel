@@ -109,7 +109,10 @@ A hash join tells its probing side a range and a Bloom filter of the
 keys it built (D369). They travel down through operators that cannot
 raise, an inner hash join's two operands, index and merge joins and a
 grouping of COUNT, MIN and MAX among them, into the scan, which can then
-skip rows before decoding their other columns (D600, D1294). At any
+skip rows before decoding their other columns (D600, D1294). The scan
+asks the Bloom filter of a whole vector of keys at once, and the rows it
+keeps go on to whatever reads it, so no step after it judges the rows it
+left out (D3986, D3987). At any
 other operator, an outer join, a limit, another grouping or one that can
 raise, they stop and are judged just above it, since a row they drop
 below it might have raised there. A filter that keeps nearly every row it sees
@@ -369,7 +372,7 @@ statement that ends takes its progress with it.
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
   D1267, D1294, D1486, D1520, D1565 to D1569, D2545 and D2640 to
-  D2645, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D2645, D3986 and D3987, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.
