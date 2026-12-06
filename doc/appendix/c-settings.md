@@ -345,8 +345,8 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | CLUSTER.LOG_WAIT_MS | 10000 | INTEGER FROM 10 TO 4294967295 | at the next start | *node* |
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
-| CLUSTER.RANGE_KEEP_SECONDS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.RANGE_KEEP_SECONDS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE, FOLLOWER | at the next start | *node* |
 | CLUSTER.SEED_ARCHIVE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.SEED_BACKUP | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
@@ -405,8 +405,8 @@ Each is described in a sentence.
 - CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
-- CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
 - CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
 - CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
 - CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
 - CLUSTER.SEED_BACKUP. The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.
