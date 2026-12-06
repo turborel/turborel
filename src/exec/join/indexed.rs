@@ -193,7 +193,7 @@ struct Probed {
 /// its statement's stop, a batch's rows (RULES.md D3963). A stream read by
 /// batch looks once a batch (D44), so a cancel waits no longer here than
 /// it does there. Each probe looks as it begins too.
-const LOOK_EVERY: usize = crate::storage::BATCH_ROWS;
+const LOOK_EVERY: usize = storage::BATCH_ROWS;
 
 impl Probed {
     /// Binds the outer row and records the comparison read, or for a
