@@ -35,7 +35,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
-01-system	tree	server/src	bb59c9d7939a368e	
+01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
 01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	104b9e28b9bb2e34	
@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
-04-execution	tree	src/threads	fb4d30e4cf0681ce	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells; the pool and its morsels stand as told
+04-execution	tree	src/threads	cf4dbab197382109	src/threads gains the clocks that sum a database's thread CPU and a seam a host is told by around a commit wait for the log sync, which chapters 10 and 11 tell; the executor chapter names neither
 05-catalog	chapter	-	dafd89c2ba8a0d2e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -459,7 +459,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	4367cec4a0647b70	
+08-log	chapter	-	97683683564cd20b	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -523,6 +523,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
+08-log	decision	D3830	455d1a9a81dbd2c3	
+08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -688,15 +690,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	fb4d30e4cf0681ce	
-11-server	chapter	-	b1a03125eea788c2	
+10-runtime	tree	src/threads	cf4dbab197382109	
+11-server	chapter	-	71be966587b4dfa0	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
 11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
-11-server	decision	D1427	412af56a27f44a5e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+11-server	decision	D1427	ed29674c4f48e354	
 11-server	decision	D1453	3564adb90d6b00a6	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
@@ -754,6 +756,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
+11-server	decision	D3830	455d1a9a81dbd2c3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
@@ -773,7 +776,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	tree	protocol/src	b64ef4d2dae26c02	
-11-server	tree	server/src	bb59c9d7939a368e	
+11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	826207bc08e09f41	
 12-replication	chapter	-	87843202bd45048e	
 12-replication	decision	D1146	84d1268ade12aa87	
