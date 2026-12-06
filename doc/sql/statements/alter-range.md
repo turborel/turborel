@@ -109,7 +109,7 @@ OK
 OK
 turborel: SQLCODE -917 (SQLSTATE 25000): ALTER RANGE runs outside a transaction: commit or roll back first
 OK
-turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is restored on the compute node of a cluster's range, and this database is none (at character 13)
+turborel: SQLCODE -900 (SQLSTATE 0A000): range 1 is restored on the compute node of a cluster's range, and this database is none (at character 12)
 ```
 
 ## STANDARD

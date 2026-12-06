@@ -795,8 +795,8 @@ ALTER RANGE 2 RESTORE AS OF POSITION 1;
 ```
 
 ```
-turborel: SQLCODE -910 (SQLSTATE TBB02): no checkpoint kept and the log after it reach 2999-01-01 00:00:00.000000+00:00 (at character 34)
-turborel: SQLCODE -910 (SQLSTATE TB910): range 2 is restored by its own compute node, and this one writes range 1 (at character 13)
+turborel: SQLCODE -910 (SQLSTATE TBB02): the page node refused the restore of range 1, as the time 32472144000000000 microseconds from 1970 is later than now (at character 12)
+turborel: SQLCODE -910 (SQLSTATE TB910): range 2 is restored by its own compute node, and this one writes range 1 (at character 12)
 ```
 
 ## A log node's storage

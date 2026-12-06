@@ -98,8 +98,8 @@ fn held(db: &Database) -> Option<Vec<String>> {
 }
 
 /// The rows `values` hold, as `held` reads them.
-fn as_held(values: &[i64]) -> Option<Vec<String>> {
-    Some(values.iter().map(ToString::to_string).collect())
+fn as_held(values: &[i64]) -> Vec<String> {
+    values.iter().map(ToString::to_string).collect()
 }
 
 /// What OWNER's `sql` on `db` does.
@@ -132,18 +132,22 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     std::thread::sleep(std::time::Duration::from_millis(5));
     committed(&one.1, false, &[3]);
     one.1.create_restore_point("THREE").unwrap();
-    assert!(eventually(|| held(&follower_db) == as_held(&[1, 2, 3])), "the follower follows");
+    assert!(eventually(|| held(&follower_db) == Some(as_held(&[1, 2, 3]))), "the follower follows");
     let open = one.1.session("APP");
     open.run("INSERT INTO T VALUES (9)").unwrap();
     let following = follower_db.session("APP");
     rows(&following, "SELECT K FROM T").unwrap();
 
     restore(&one.1, 31, &format!("POSITION {}", two.0)).unwrap();
-    assert_eq!(held(&one.1), as_held(&[1, 2]), "as of the position, 3 and the open 9 gone");
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the position, 3 and the open 9 gone");
     let ended = open.run("SELECT K FROM T").unwrap_err();
     assert_eq!((ended.code, ended.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{ended}");
     committed(&one.1, false, &[4]);
-    assert!(eventually(|| held(&follower_db) == as_held(&[1, 2, 4])), "the follower follows the restored range: {:?}", held(&follower_db));
+    assert!(
+        eventually(|| held(&follower_db) == Some(as_held(&[1, 2, 4]))),
+        "the follower follows the restored range: {:?}",
+        held(&follower_db)
+    );
     assert_eq!(rows(&following, "SELECT K FROM T").unwrap_err(), Code::Connection, "the follower's session ended");
 
     let undone = restore(&one.1, 31, "RESTORE POINT THREE").unwrap_err();
@@ -153,13 +157,13 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
         let refused = restore(&one.1, 31, point).unwrap_err();
         assert_eq!(refused.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{why}: {refused}");
     }
-    assert_eq!(held(&one.1), as_held(&[1, 2, 4]), "a refused restore changes nothing");
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 4])), "a refused restore changes nothing");
     restore(&one.1, 31, "RESTORE POINT TWO").unwrap();
-    assert_eq!(held(&one.1), as_held(&[1, 2]), "as of the restore point made before");
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the restore point made before");
     committed(&one.1, false, &[5]);
     restore(&one.1, 31, &format!("TIMESTAMP '{}'", created[0])).unwrap();
-    assert_eq!(held(&one.1), as_held(&[1, 2]), "as of the time");
-    assert!(eventually(|| held(&follower_db) == as_held(&[1, 2])), "the follower follows each: {:?}", held(&follower_db));
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the time");
+    assert!(eventually(|| held(&follower_db) == Some(as_held(&[1, 2]))), "the follower follows each: {:?}", held(&follower_db));
     follower.stop();
     drop(follower_db.close());
     one.0.stop();
@@ -192,7 +196,7 @@ fn a_restore_is_refused_where_it_cannot_run() {
     alone.set_owner("OWNER").unwrap();
     let none = restore(&alone, 1, "POSITION 1").unwrap_err();
     assert_eq!((none.code, none.sqlstate()), (Code::Unsupported, SqlState::FEATURE_NOT_SUPPORTED), "{none}");
-    assert_eq!(held(&one.1), as_held(&[1]));
+    assert_eq!(held(&one.1), Some(as_held(&[1])));
     one.0.stop();
     drop(one.1.close());
     c.stop();
@@ -227,9 +231,9 @@ fn a_restore_across_a_change_of_bounds_is_refused() {
     let refused = restore(&one.1, 32, "RESTORE POINT BEFORE_SPLIT").unwrap_err();
     assert_eq!(refused.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{refused}");
     assert!(refused.msg.contains("split or a merge") && refused.msg.contains("APP.BOUNDS"), "{refused}");
-    assert!(eventually(|| held(&one.1) == as_held(&[1, 2, 3, 4])), "the range as it was: {:?}", held(&one.1));
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 3, 4]))), "the range as it was: {:?}", held(&one.1));
     restore(&one.1, 32, "RESTORE POINT AFTER_SPLIT").unwrap();
-    assert_eq!(held(&one.1), as_held(&[1, 2, 3]));
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 3])));
     let bounds = rows(&one.1.session("APP"), "SELECT HI, ABOVE FROM BOUNDS").unwrap();
     assert_eq!(bounds, ["m,33"], "the bounds the split left");
     one.0.stop();
@@ -262,17 +266,17 @@ fn a_restore_cut_short_is_finished_whole() {
             let cut = done.unwrap_err();
             assert!(cut.msg.contains("cut short"), "{step:?}: {cut}");
             let page = c.pages.database(33).unwrap();
-            assert_eq!(held(&page), as_held(&[expected.as_slice(), &[100 + n]].concat()), "{step:?}: whole as it was");
+            assert_eq!(held(&page), Some(as_held(&[expected.as_slice(), &[100 + n]].concat())), "{step:?}: whole as it was");
         } else {
             done.unwrap();
         }
         c.restart_pages();
-        assert!(eventually(|| held(&one.1) == as_held(&expected)), "{step:?}: restored, the writer joined it: {:?}", held(&one.1));
-        assert!(eventually(|| c.pages.database(33).is_some_and(|p| held(&p) == as_held(&expected))), "{step:?}: the page node");
+        assert!(eventually(|| held(&one.1) == Some(as_held(&expected))), "{step:?}: restored, the writer joined it: {:?}", held(&one.1));
+        assert!(eventually(|| c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
     }
     committed(&one.1, false, &[50]);
     expected.push(50);
-    assert!(eventually(|| c.pages.database(33).is_some_and(|p| held(&p) == as_held(&expected))), "it writes on");
+    assert!(eventually(|| c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "it writes on");
     assert!(c.pages.database(33).unwrap().restore_decided().unwrap().is_none(), "no restore is left decided");
     one.0.stop();
     drop(one.1.close());

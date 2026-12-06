@@ -366,8 +366,10 @@ impl PagesTarget {
             });
         }
         if let Answer::Refused(Refusal::Failed(why)) = &answer {
-            let refused =
-                SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3750: the restore of range {} was refused: {why}", self.range));
+            // The page node's refusal, its own SQLCODE and SQLSTATE left off.
+            let told = why.split_once("): ").filter(|(head, _)| head.starts_with("SQLCODE")).map_or(why.as_str(), |(_, rest)| rest);
+            let msg = format!("[EXTENSION] RULES.md D3750: the page node refused the restore of range {}, as {told}", self.range);
+            let refused = SqlError::new(Code::Api, msg);
             return Err(if why.contains("SQLSTATE TBB02") { refused.with_state(SqlState::RECOVERY_TARGET_NOT_REACHED) } else { refused });
         }
         Err(refusal("a restore", &answer))
