@@ -96,7 +96,8 @@ fn rich() -> Database {
 }
 
 /// What a row inserted now into each table that draws its values is
-/// given, and the next value of the sequence generator, in `db`.
+/// given, and the next value of the sequence generator, in `db`. The
+/// typed row's is its INSERT in the script.
 fn drawn_next(db: &Database) -> Vec<String> {
     each(
         db,
@@ -107,13 +108,16 @@ fn drawn_next(db: &Database) -> Vec<String> {
     let mut out = Vec::new();
     for sql in [
         "SELECT ID FROM S.ITEMS WHERE NAME = 'new'",
-        "SELECT CAST(PID AS VARCHAR(100)) FROM S.PEOPLE WHERE NAME = 'new'",
         "SELECT $NODE_ID FROM S.CITIES WHERE NAME = 'new'",
         "SELECT NEXT VALUE FOR S.TICKETS FROM (VALUES (0)) AS X (Z)",
     ] {
         out.extend(rows(&s, sql).unwrap_or_else(|e| panic!("{sql}: {e:?}")));
     }
     s.commit().unwrap();
+    // A reference is shown by no query, so the new person's is read as the
+    // script writes it.
+    let person = script(&s, "WITH DATA").into_iter().filter(|sql| sql.starts_with("INSERT INTO S.PEOPLE") && sql.contains("'new'"));
+    out.extend(person);
     out
 }
 
