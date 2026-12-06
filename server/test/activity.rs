@@ -11,21 +11,21 @@ use turborel::clock::FixedClock;
 use turborel::db::Database;
 use turborel_server::settings::WORKERS;
 
-use crate::common::{rows, start};
+use crate::common::{fill_wide, rows, stalled, start};
 
 /// 2026-11-20 12:00:00 UTC, in microseconds from 1970.
 const NOON: i64 = 1_795_176_000_000_000;
 /// How many times a test looks for a wait, a few milliseconds apart.
 const LOOKS: usize = 2_000;
 
-/// A database whose owner is OWNER, with X's table T of the row 1, its
-/// clock standing at `NOON`.
+/// A database whose owner is OWNER, with X's table T of the row 1 and its
+/// table W empty, its clock standing at `NOON`.
 fn owned() -> Database {
     let db = Database::new();
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
     db.set_clock(Arc::new(FixedClock::at(NOON))).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER) CREATE TABLE W (S CHARACTER VARYING(1000))").unwrap();
     let x = db.session("X");
     x.run("INSERT INTO T VALUES (1)").unwrap();
     x.commit().unwrap();
@@ -100,12 +100,15 @@ fn a_connection_shows_the_lock_it_waits_on() {
     waiter.query("ROLLBACK").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D520. A request waiting for a worker, the
-/// only one busy, shows WORKER. A lock held by a session no connection
-/// serves shows no holder.
+/// Verifies: [DESIGN] RULES.md D520, D3832, D232. A request waiting for a
+/// worker, the only one busy, shows WORKER. The worker is busy writing the
+/// rows of a client that takes none, not with the statement that waits on
+/// a row, which gives the worker up as it waits. A lock held by a session
+/// no connection serves shows no holder.
 #[test]
 fn a_connection_shows_it_waits_for_a_worker() {
     let db = owned();
+    fill_wide(&db.session("X"), "W");
     let server = start(&db, &[(WORKERS, 1)]);
     let holder = db.session("X");
     holder.run("UPDATE T SET K = 2 WHERE K = 1").unwrap();
@@ -116,14 +119,17 @@ fn a_connection_shows_it_waits_for_a_worker() {
     });
     let owner = db.session("OWNER");
     assert_eq!(wait_of(&owner, 1, "LOCK"), "LOCK,TRUE,NULL", "held by no connection");
+    let (go, taking) = stalled(server.connect("X"), "SELECT A.S, B.S FROM W A, W B");
     let mut queued = server.connect("X");
     let asking = thread::spawn(move || {
         queued.query("VALUES 1").unwrap();
         queued
     });
-    assert_eq!(wait_of(&owner, 2, "WORKER"), "WORKER,NULL,NULL", "the only worker waits on the row");
+    assert_eq!(wait_of(&owner, 3, "WORKER"), "WORKER,NULL,NULL", "the only worker writes rows none takes");
+    go.send(()).unwrap();
+    taking.join().unwrap();
+    asking.join().unwrap();
     holder.rollback().unwrap();
     let mut waiter = waiting.join().unwrap();
-    asking.join().unwrap();
     waiter.query("ROLLBACK").unwrap();
 }

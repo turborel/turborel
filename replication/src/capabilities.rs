@@ -216,6 +216,8 @@ pub mod service {
     pub const FOLLOW: u8 = 15;
     /// The followers heard lately, asked by the writer (RULES.md D3741).
     pub const FOLLOWERS: u8 = 16;
+    /// Make a range a copy of another as of a point (RULES.md D3730).
+    pub const COPY: u8 = 17;
     /// Done.
     pub const DONE: u8 = 0x81;
     /// A group's status.
@@ -240,6 +242,8 @@ pub mod service {
     pub const REFUSED: u8 = 0x8B;
     /// How long since the writer was heard (RULES.md D3742).
     pub const HEARD: u8 = 0x8C;
+    /// A copy of a range made (RULES.md D3730).
+    pub const COPIED: u8 = 0x8D;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
@@ -303,7 +307,7 @@ pub const PART_KINDS: [Tag; 7] = [
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
-pub const SERVICE_KINDS: [Tag; 28] = [
+pub const SERVICE_KINDS: [Tag; 30] = [
     base(service::STATUS, "STATUS"),
     base(service::CREATE, "CREATE"),
     base(service::CLAIM, "CLAIM"),
@@ -320,6 +324,7 @@ pub const SERVICE_KINDS: [Tag; 28] = [
     base(service::DROP, "DROP"),
     base(service::FOLLOW, "FOLLOW"),
     base(service::FOLLOWERS, "FOLLOWERS"),
+    base(service::COPY, "COPY"),
     base(service::DONE, "DONE"),
     base(service::STATUS_IS, "STATUSIS"),
     base(service::CLAIMED, "CLAIMED"),
@@ -332,6 +337,7 @@ pub const SERVICE_KINDS: [Tag; 28] = [
     base(service::SIZE_IS, "SIZEIS"),
     base(service::REFUSED, "REFUSED"),
     base(service::HEARD, "HEARD"),
+    base(service::COPIED, "COPIED"),
 ];
 
 /// \[DESIGN\] A set of capabilities, as a hello carries it, a bit each.

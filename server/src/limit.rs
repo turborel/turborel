@@ -4,8 +4,8 @@
 //! none in until enough are given back. A semaphore's permits are fixed, so
 //! one would not do. A worker's permit (`Permit`) is one of the limit of
 //! SERVER.WORKERS. It is given up while the worker waits on its client, and
-//! while a commit of the request it runs waits for the log's sync
-//! (`limit/syncs.rs`, RULES.md D3830), and taken again.
+//! while the request it runs waits for the log's sync or for a lock
+//! (`limit/waits.rs`, RULES.md D3830, D3832), and taken again.
 //!
 //! One given back wakes one waiter, not every one, as only one can take it.
 //! A waiter woken that finds none, because another took it first, waits
@@ -28,9 +28,9 @@ use turborel::db::Database;
 use crate::settings::{WORKERS, count};
 use crate::shown::{Counted, Shown};
 
-mod syncs;
+mod waits;
 
-pub(crate) use syncs::Syncs;
+pub(crate) use waits::Waits;
 
 /// What is held, and who waits.
 #[derive(Default)]
@@ -126,8 +126,8 @@ impl Drop for Held {
 /// It is counted busy while the worker holds it. It is given up while the
 /// worker waits on its client for the next request. It is taken again for
 /// the request that came, counted waiting until it is (`native/lent.rs`).
-/// It is given up too while a commit of the request waits for the log's
-/// sync (`Syncs`, RULES.md D3830).
+/// It is given up too while the request waits for the log's sync or for a
+/// lock (`Waits`, RULES.md D3830, D3832).
 pub struct Permit {
     workers: Arc<Limit>,
     shown: Arc<Shown>,
