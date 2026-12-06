@@ -44546,7 +44546,11 @@ on the row's lock at once, and the holder's COMMIT ends at once, then
 each waiter's change and commit in turn (`server/test/locked_waits.rs`). Before, two showed
 waiting on LOCK and two waiting for a WORKER, and the holder's COMMIT
 waited for the waits to time out. A mutation that keeps the permit
-through a row's wait fails it. The unit test of the thread's telling
+through a row's wait fails it. A second test has the holder make an
+assertion keeping totals of a table, so that it holds the table's lock
+exclusive until it commits, and four connections insert into the table.
+All four wait on the table's lock at once, and the holder's COMMIT ends.
+A mutation that keeps the permit through a table lock's wait fails it. The unit test of the thread's telling
 shows a wait told in two parts tells as one told around it does, and a
 wait within another tells nothing more (`threads/waits.rs`). A mutation
 that tells the inner wait fails it. The server tests of a connection

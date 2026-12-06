@@ -10,9 +10,11 @@ use super::super::{Mutation, Package};
 const SYNCED: &str = "synced_commits::commits_past_the_workers_wait_for_one_sync_together";
 /// The server's test of row waiters past its workers.
 const LOCKED: &str = "locked_waits::waiters_past_the_workers_leave_the_holder_a_worker_to_commit";
+/// The server's test of table-lock waiters past its workers.
+const TABLE_LOCKED: &str = "locked_waits::table_lock_waiters_past_the_workers_leave_the_holder_a_worker_to_commit";
 
 /// Mechanisms whose removal must fail the commit path's requirements.
-pub const COMMIT_PATH: [Mutation; 12] = [
+pub const COMMIT_PATH: [Mutation; 13] = [
     Mutation {
         name: "commit-path-group-claims-past-its-sync",
         package: Package::Core,
@@ -131,6 +133,16 @@ pub const COMMIT_PATH: [Mutation; 12] = [
         original: "        threads::wait_begins(WaitKind::Lock);\n",
         replacement: "",
         integration: &[LOCKED],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-path-table-wait-keeps-the-worker",
+        package: Package::Server,
+        breaks: "a statement waiting for a table's lock keeps its worker, so waiters as many as the workers leave the holder none to commit with (D3832)",
+        file: "src/txn/locks.rs",
+        original: "            threads::wait_begins(WaitKind::Lock);\n",
+        replacement: "",
+        integration: &[TABLE_LOCKED],
         unit: &[],
     },
 ];
