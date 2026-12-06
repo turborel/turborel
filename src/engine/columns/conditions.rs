@@ -247,7 +247,8 @@ impl ConditionCache {
     /// it with the budget as one that gives back what it holds (RULES.md
     /// D3858). It is replaced whole.
     pub fn use_budget(self: &Arc<Self>, budget: Arc<MemoryBudget>) {
-        let holder: Arc<dyn Yields> = Arc::clone(self);
+        let held: Arc<ConditionCache> = Arc::clone(self);
+        let holder: Arc<dyn Yields> = held;
         budget.register_yielding(Arc::downgrade(&holder));
         *lock_builtin(&self.budget) = Some(budget);
     }
