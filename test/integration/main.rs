@@ -383,6 +383,7 @@ mod routines_schema;
 mod row_count;
 mod row_goals;
 mod row_handoff;
+mod row_hints;
 mod row_pattern_rules;
 mod row_pattern_windows;
 mod row_patterns;

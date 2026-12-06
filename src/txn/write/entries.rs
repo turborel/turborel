@@ -29,8 +29,17 @@ impl State {
     }
 
     /// The id of the entry of row `id` in an index, packed with `partition`.
+    /// \[DESIGN\] (RULES.md D3719) Of a global index, the leaf noted for the
+    /// row in its partition is noted for the packed id too, so the entry
+    /// written next takes it as its hint, as an entry of the partition's
+    /// own index does.
     pub(crate) fn entry_id(partition: Option<u64>, id: RowId) -> Result<RowId> {
-        partition.map_or(Ok(id), |p| crate::db::partitions::global::packed(p, id))
+        let Some(partition) = partition else { return Ok(id) };
+        let packed = crate::db::partitions::global::packed(partition, id)?;
+        if let Some(leaf) = crate::engine::tree::hints::leaf_of(id) {
+            crate::engine::tree::hints::note(packed, leaf);
+        }
+        Ok(packed)
     }
 
     /// Adds the entry of `row`, as row `id`, to the index `ix`, as

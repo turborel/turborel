@@ -48,8 +48,8 @@
 //! work of each add that writes nothing spread so, and its entries added
 //! after in the order one thread mending would add them
 //! (`Index::prepared_load`). No two workers add the same entry. Each entry
-//! carries the leaf its row's read noted, which the worker adding it notes
-//! again first, so its hint is the one the read gave (RULES.md D500). So
+//! carries the leaf its row's read ended in, which the worker adding it
+//! notes first, so its hint is the row's leaf (RULES.md D500, D3716). So
 //! the indexes hold what a mending on one thread leaves, entry by entry, or
 //! for a graph the same rows and vectors (RULES.md D1529).
 //!
@@ -230,7 +230,9 @@ impl Batch {
             }
             // The leaf the read noted, on the thread that adds the entry,
             // so its hint is the one the read gave (RULES.md D500).
-            hints::note(w.read.0, w.read.1);
+            // Of the entry's id, packed with its partition's of a global
+            // index (RULES.md D3719).
+            hints::note(w.row, w.read.1);
             mended.added.fetch_add(1, Ordering::Relaxed);
             if let Some(load) = index.prepared_load(LoadKind::BesideWriters) {
                 return load.prepare((w.key.clone(), w.row)).map(|p| Some(Made::Prepared(p)));
@@ -570,7 +572,10 @@ impl State {
         let (storage, mut near) = (self.storage_of(table)?, Near::default());
         for id in ids {
             let Some(now) = timed(reading, || storage.get_near(NO_TRANSACTION, id, None, &mut near))? else { continue };
-            let read = (id, hints::leaf_of(id).unwrap_or(hints::NO_LEAF));
+            // The leaf the read ended in, the row's. A read notes none, so
+            // the thread's notes would give a hint to a few rows alone
+            // (RULES.md D3716).
+            let read = (id, near.leaf().unwrap_or(hints::NO_LEAF));
             for (ix, partition, part) in &indexes {
                 if let Some(key) = ix.entry_of(&now) {
                     let slot = batch.slot(ix, part);

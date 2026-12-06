@@ -47,16 +47,21 @@ pub(crate) fn note(row: u64, leaf: u64) {
 
 /// The leaf last noted for row `row` on this thread, if one was.
 pub(crate) fn leaf_of(row: u64) -> Option<u64> {
-    NOTES
-        .with(|notes| {
-            let notes = notes.try_borrow().ok()?;
-            // Newest first, so a row noted again is found at its latest leaf.
-            (1..=KEPT).find_map(|back| {
-                let at = notes.next.checked_add(KEPT)?.checked_sub(back)?.checked_rem(KEPT)?;
-                (notes.rows.get(at) == Some(&row)).then(|| notes.leaves.get(at).copied()).flatten()
-            })
+    noted(row).filter(|&leaf| leaf != NO_LEAF)
+}
+
+/// \[DESIGN\] (RULES.md D3718) What was last noted for row `row` on this
+/// thread, `NO_LEAF` too, if anything was. A read through an index entry
+/// with no hint notes `NO_LEAF`, which tells it from a read through none.
+pub(crate) fn noted(row: u64) -> Option<u64> {
+    NOTES.with(|notes| {
+        let notes = notes.try_borrow().ok()?;
+        // Newest first, so a row noted again is found at its latest leaf.
+        (1..=KEPT).find_map(|back| {
+            let at = notes.next.checked_add(KEPT)?.checked_sub(back)?.checked_rem(KEPT)?;
+            (notes.rows.get(at) == Some(&row)).then(|| notes.leaves.get(at).copied()).flatten()
         })
-        .filter(|&leaf| leaf != NO_LEAF)
+    })
 }
 
 #[cfg(test)]
@@ -78,5 +83,16 @@ mod tests {
             note(row, row);
         }
         assert_eq!((leaf_of(7), leaf_of(100)), (None, Some(100)));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3718. A row noted with no leaf has a
+    /// note of none, told from a row never noted, which has no note. A row
+    /// noted with a leaf has it.
+    #[test]
+    fn a_note_of_no_leaf_is_told_from_none() {
+        note(31, NO_LEAF);
+        note(32, 320);
+        assert_eq!((noted(31), noted(32), noted(33)), (Some(NO_LEAF), Some(320), None));
+        assert_eq!(leaf_of(31), None, "no leaf to read");
     }
 }

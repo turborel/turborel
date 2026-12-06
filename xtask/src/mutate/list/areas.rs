@@ -48,6 +48,7 @@ mod node_settings;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
+mod row_hints;
 mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.

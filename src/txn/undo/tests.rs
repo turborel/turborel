@@ -242,3 +242,6 @@ fn a_load_whose_entries_cannot_be_read_back_is_still_under_way() {
     assert!(tx.loads().unwrap(), "the load is still under way");
     assert_eq!(tx.state().unwrap().undo.list.len(), 2, "every entry kept");
 }
+
+// The hints of entries an undo puts back.
+mod reinserted;
