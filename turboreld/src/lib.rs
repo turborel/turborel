@@ -369,13 +369,14 @@ fn within_begun(
     // Its limit read as it opens, so its pool is sized of it (RULES.md D3913).
     db.follow_memory_on_opening(memory::container()).map_err(|e| e.to_string())?;
     let (node, grown) = match &config.store {
-        Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
+        Store::Dir(dir) => opened(&db, dir, hearing, config)?,
         Store::Memory => (Node::default(), Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
+        node.serve(&server.databases())?;
         let begin = settled(config, &db, (&node, hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server, begin)
     });
@@ -499,6 +500,7 @@ mod member;
 mod memory;
 mod opening;
 mod password_file;
+mod ranges;
 mod rekey;
 mod reseal;
 mod served;

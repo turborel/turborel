@@ -61,7 +61,7 @@ pub fn declare(db: &Database) -> Result<()> {
 /// # Errors
 ///
 /// SQLCODE -102 if it is not one identifier.
-pub(super) fn folded(name: &str) -> Result<String> {
+pub(crate) fn folded(name: &str) -> Result<String> {
     turborel::lexer::authorization_identifier(name.trim())
         .map_err(|e| SqlError::new(Code::Syntax, format!("[EXTENSION] {name} is not a database's name, an <identifier>: {}", e.msg)))
 }

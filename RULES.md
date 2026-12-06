@@ -1600,6 +1600,15 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4120 | A compute node or follower writes or serves each range CLUSTER.RANGES names as a database of its own, served beside the node's own database, which holds no range |
+| D4121 | A program makes each range's database as it makes a database served beside its default, by a hook the cluster calls as it takes the range on |
+| D4122 | A Hello naming a range enters the range's database RANGE_n while the node writes it, one naming none enters the node's own database, and one naming both is refused |
+| D4123 | A range whose writer was fenced is let go alone and kept out while CLUSTER.RANGES names it |
+| D4124 | A compute node and a follower take CLUSTER.RANGES while they run, a range named taken on and one no longer named let go, each alone |
+| D4125 | A range's database is given the node's own settings and the member TLS's, never a database setting given the node at start, and its owner is made once its node writes it |
+| D4126 | A closed node's own certificate must bind each range it writes or serves, checked as it starts and as each range is taken on |
+| D4127 | A follower of several ranges takes their parts' links at one hub of the node's, each part read in its own range's database |
+| D4128 | The node's own database shows the cluster views of every range it writes, a row of each node merged |
 | D4150 | A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived |
 | D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
 | D4152 | A replica group's primary archives as its node stops, before it is deposed |
@@ -43631,6 +43640,19 @@ writer's values and the node's, reloads the follower, kills the writer
 and shows the standby's values logged
 (`turboreld/test/cluster/followed.rs`).
 
+Narrowed by D4125. A node now serves each of its ranges as a database
+of its own beside the node's own database (D4120), and a database
+setting given at start, by `--set` or SIGHUP, is the node's own
+database's alone. So no follower, standby or writer sets or logs it in
+a range, and a standby that takes its range logs none. A standby logging
+what it was given was right while a node's database was its one range.
+A node of several ranges would write its line into every range it
+takes, and a range's settings are the range's, set in SQL in it. What
+waits for the node to write is now the range's owner `--owner` names.
+The test shows each node's own settings on its own database and the
+range's on the range's, and the owner made once the standby takes the
+range (`turboreld/test/cluster/followed.rs`).
+
 #### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
 
 A change of the limit is followed by whichever caller swaps the limit
@@ -48485,6 +48507,7 @@ later copies until the range is dropped, which refuses and never widens.
 The test `a_copy_that_loses_its_range_to_another_leaves_the_others` has
 another node make and claim the range once the copy is settled, and the
 copy is refused and leaves the other's group under its claim.
+
 #### D4100. A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in
 
 A node decided whether it wrote a range by its settings, a compute node
@@ -48691,6 +48714,189 @@ The test stops the primary of a group of three after a backup and a
 commit, while the others serve on and archive nothing within ten
 minutes, and restores the backup through the archive with both rows.
 A mutation that drops the archive at the node's stop fails it.
+#### D4120. A compute node or follower writes or serves each range CLUSTER.RANGES names as a database of its own, served beside the node's own database, which holds no range
+
+A compute node wrote one range, the database it was started with, and
+a follower served one (D3107, D3740). A machine that wrote several ranges
+ran a process for each, each with its own port, memory limit and
+configuration. A node now writes or serves each range CLUSTER.RANGES
+names. Each range is kept apart as a database served beside the
+default is (D1551), its catalog, users, owner, settings, memory budget
+(D38), workers (D290) and CPU_MICROS its own, so a statement of one
+range never waits on another's budget or workers, and the server gives
+each an equal share of the memory limit (D2965). A server that hosts
+many tenants keeps the most isolation by giving each a database of its
+own, at the cost of a database's overhead each (S. Aulbach, T. Grust,
+D. Jacobs, A. Kemper and J. Rittinger, SIGMOD 2008, §2), and a range is
+large enough to bear it. A server of many tablets assigns and takes
+away each alone, so one tablet moving touches no other (F. Chang et
+al., OSDI 2006, §5.2). A range here is so too. Its writer or follower
+is its own (`RangeNode`), with its own claim, log links and watch, so
+its failover or its move is its own.
+
+The node's own database, the server's default, holds no range. It is
+in memory, and holds the node's settings, its `--set` and file, its
+owner, INFORMATION_SCHEMA.DATABASES, and the cluster views of every
+range (D4128). A range is the database `RANGE_n` beside it. The node's
+database could instead have been its first range. A failover of that
+range would then have taken the node's settings and users with it, and
+the ranges would not be alike, so it is none. The library's ranges are
+in memory over the page nodes' store (D3107), and `cluster::start` makes
+them, `RangesNode` holding them (`server/src/cluster/ranged.rs`). The
+tests write two ranges through one node, each served to a connection
+naming it, its table its own, one range's budget refusing it alone
+(`cluster/tests/ranged.rs`).
+
+#### D4121. A program makes each range's database as it makes a database served beside its default, by a hook the cluster calls as it takes the range on
+
+A range's database must be made as the program makes every database
+it serves, its plug-ins registered, its keys, its host plug-ins and its
+sink of events its own (D1551). The library cannot do that, as those
+are the program's, so the cluster takes a maker (`RangeMaker`) that
+makes a range's database as the node takes the range on, gives its
+authenticators as it is served, is told once its node writes, and is
+told as it is let go. The library's maker (`Plain`) declares the
+server's settings and gives the node's (D4125), with the authenticators
+a program gives it. `turboreld`'s (`turboreld/src/ranges.rs`) makes the
+database as one served beside the default (`served.rs`), its sink
+writing to the `--log` the default's does, each line naming `RANGE_n`,
+which SIGHUP opens again too. Its clients prove who they are by the
+mechanisms the default's do, over the range's own users. The program
+hands its maker to `cluster::start_making`, as it hands an opener to
+its server (D1551).
+
+#### D4122. A Hello naming a range enters the range's database RANGE_n while the node writes it, one naming none enters the node's own database, and one naming both is refused
+
+A Hello names a range by the attribute `range` (D3610). A node serves
+the connection while it writes the range (D4100), and enters it into
+the range's database `RANGE_n`, the database the server serves beside
+its own. A node not writing the range sends the client on with SQLSTATE
+08T03 to the writer, as before. A Hello naming no range is served as a
+Hello naming no database is (D1550). It enters the node's own database,
+or the database it names, so an operator's session of the node's
+settings and views names nothing, and a range's database may be named
+as any database served is. That is how a client reads a follower's
+range, as a follower writes none and a Hello naming the range is sent
+to its writer. A Hello naming a range and a database both is refused
+with SQLSTATE 08004, as each names the database it enters and the two
+could disagree. A program serving a range database as its default, as
+a library test does, serves a Hello naming its range there.
+
+A client that does not ask for `range` is refused with SQLSTATE 08T04
+by a range that keeps bounds (D3619). The range is the database the
+connection enters, so the check is made of that database, the one its
+Hello names or the default. The node's own database keeps no range, so
+a client of an earlier release that names no database enters it and is
+refused nothing (`server/src/native/routed.rs`). The test of clients
+sent to their range names the range's database for a client of no
+capabilities (`turboreld/test/cluster/routed.rs`).
+
+#### D4123. A range whose writer was fenced is let go alone and kept out while CLUSTER.RANGES names it
+
+Another writer fences a range's node by claiming it under a later
+epoch (D3116), after a standby takes it (D3743), or the range is
+dropped (D3605). Its node then stops, and the server fails that range's
+database alone, ending its connections, and lets it go as it was served
+by the program. The node's watch finds the range's database no longer
+served and lets the range go, its database closed. It is kept out, shown
+FENCED in the views, while CLUSTER.RANGES still names it. Taking it on
+again at the next tick would claim it from the writer that fenced it,
+which would claim it back, each fencing the other. A lease's holder that
+lost it must not act as its holder until it is granted again (C. Gray
+and D. Cheriton, SOSP 1989, §2), and an epoch fences each holder before
+it (D3116). Once the setting stops naming the range, a later naming
+takes it on anew, as an operator moving it back means. The other ranges
+are served throughout. The test fails range 1 of a node writing ranges
+1 and 2 over to a standby while a client writes range 2 on the node,
+and finds range 1 let go, kept out and its clients sent on to the
+standby (`cluster/tests/ranged_failover.rs`).
+
+#### D4124. A compute node and a follower take CLUSTER.RANGES while they run, a range named taken on and one no longer named let go, each alone
+
+A page node takes CLUSTER.RANGES while it runs (D3602). A compute node
+and a follower now do too, by SET DATABASE on the node's database or
+SIGHUP of its file. Their watch brings the ranges to the setting each
+tick. A range named and neither held nor kept out (D4123) is made,
+opened and served, as one named at the start is. A range no longer named
+is let go, served no more, its connections ended, its node stopped and
+its database closed, its claim left in force so the writer started in
+its place fences that claim alone. A range that fails to open is told
+on the node's database and tried again at the next tick. A controller
+that compares what is wanted with what is and acts on the difference
+each round mends any change it missed, where one that acts on each
+change alone would not (B. Burns, B. Grant, D. Oppenheimer, E. Brewer
+and J. Wilkes, ACM Queue 14(1), 2016, on reconciliation). The ranges
+are taken one at a time under one lock, so a call and the watch never
+open a range twice, and an opening that waits for the log nodes holds
+back the next change alone (`server/src/cluster/ranged/watch.rs`). The
+test takes range 3 on and lets range 1 go while range 2 serves a client
+throughout (`cluster/tests/ranged.rs`).
+
+#### D4125. A range's database is given the node's own settings and the member TLS's, never a database setting given the node at start, and its owner is made once its node writes it
+
+Each node's own settings are set at once on every member (D3320), and a
+range's database is given them too, set as the node's, kept nowhere
+and written into no log. The program sets most of its settings once its
+server is made, after the ranges opened, and SIGHUP sets them again, so
+the node's watch gives each range the node's settings every tick, a
+value it holds already left, and one the node no longer sets put back
+to its default (`given`). A database setting the member TLS reads before
+a database opens is given as a default kept nowhere, so the range's
+links are secured as the node's own. Every other database setting given
+at start, by `--set` or the file, is the node's own database's, and
+never a range's. A range's settings are its own, held by its log as
+its writer sets them in SQL, so every node of the range agrees on them,
+and a node's line cannot change a range another node writes. This
+narrows D4070, under which a standby logged into its range the database
+settings given it at start once it took the range. That was right of a
+node whose database was its range, and is wrong of one serving several,
+as the settings given one node would be written into every range it
+takes. A node that trusts the clients of its machine
+(SERVER.TRUST_LOCAL) trusts them in each range too, as its clients are
+the node's. `--owner` makes the named owner of each range once its node
+writes it, unless the range has one, by the wait `users::once_serving`
+a replica and a standby make (D4070), as the owner is logged. The test
+starts a writer, a follower and a standby with database settings and
+node settings, finds each node's own database showing what it was
+given and each range's database showing its own, and the standby
+making the range's owner, who sets a range setting the follower
+replays (`turboreld/test/cluster/followed.rs`).
+
+#### D4126. A closed node's own certificate must bind each range it writes or serves, checked as it starts and as each range is taken on
+
+Under CLUSTER.CERTIFICATES CLOSED a node's own certificate must name
+its role and bind each range it writes or serves, a standby's as a
+compute node's too (D3590, D3761). The node checks each range named as
+it starts, and each range taken on while it runs by the same check
+before it is made (`cluster::ranged_fits`). A range the certificate
+does not bind is refused with SQLSTATE 28T02 naming it, as the links of
+that range would be refused by every node anyway. The test refuses a
+range a node's certificate does not bind as it starts and as it is
+taken on, and opens one bound (`cluster/tests/ranged.rs`).
+
+#### D4127. A follower of several ranges takes their parts' links at one hub of the node's, each part read in its own range's database
+
+A follower that takes parts listens at CLUSTER.LISTEN for a writer's
+parts' links (D3740, D3741). A follower of several ranges has one
+address, so it takes every range's parts at one hub of the node's, and
+tells each range's log primary that address. The hub reads each part in
+the database of the range its link names (`Serve::parted`), so a part of
+one range never reads another's rows. The test spreads the queries of
+two ranges' writers over one follower of both and finds the rows of
+each read alone (`cluster/tests/ranged_followed.rs`).
+
+#### D4128. The node's own database shows the cluster views of every range it writes, a row of each node merged
+
+CLUSTER_RANGES and CLUSTER_NODES show what a node knows (D3552). The
+node's own database shows them for every range it writes, a row of
+each range in CLUSTER_RANGES, a follower's once it took the range and a
+range let go but kept out as it stopped, FENCED. CLUSTER_NODES has a row
+of each node the ranges know, merged across the ranges by kind and
+address, its ranges every range's, its link up if any range's is. Each
+range's database shows its own range's, as the database of a single
+range did. An operator reads the cluster from the node's database, as
+the Operator's Guide shows, and one range's from its database
+(`server/src/cluster/ranged/shown.rs`).
 
 ## 2. Project layout
 
