@@ -39,7 +39,7 @@ pub const LOAD_LIMITS: [Mutation; 25] = [
         name: "checkpoint-log-bytes",
         package: Package::Core,
         breaks: "CHECKPOINT.AFTER_BYTES counts the side file alone, so the log grows without a checkpoint",
-        file: "src/db/checkpoint.rs",
+        file: "src/db/checkpoint/due.rs",
         original: "        let written = files.shadows.pending_bytes().max(logged);",
         replacement: "        let written = files.shadows.pending_bytes();",
         integration: &["load_limits::a_log_grown_past_after_bytes_brings_a_checkpoint"],
