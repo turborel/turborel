@@ -77,7 +77,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	98f6944fb7acf4b5	
+03-statements	chapter	-	17028e9944d814b6	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	578b3b62b53f7fca	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -86,7 +86,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1093	18c79a5d9123c46f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 03-statements	decision	D1112	2119945b9e5f0afe	
 03-statements	decision	D1158	6f103ed1db06cdb7	
-03-statements	decision	D1181	136208760eee1346	
+03-statements	decision	D1181	5175a0204fb7367c	
 03-statements	decision	D1201	4cfa2902e8fc84d3	
 03-statements	decision	D1241	1c270cbd75fe0229	
 03-statements	decision	D1305	460dc9a29cc1143a	
@@ -144,6 +144,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D384	dfb3e16cf60c6305	
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
+03-statements	decision	D4020	0000000000000000	
 03-statements	decision	D404	3537c06f4ad79466	
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
@@ -179,10 +180,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	a97682b63c625a10	
+04-execution	chapter	-	8e6dd3e5472c6301	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
-04-execution	decision	D1181	136208760eee1346	
+04-execution	decision	D1181	5175a0204fb7367c	
 04-execution	decision	D1241	1c270cbd75fe0229	
 04-execution	decision	D1246	5c90a414a00969e1	
 04-execution	decision	D1267	cd06e367f91c4410	
@@ -235,6 +236,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
+04-execution	decision	D4020	0000000000000000	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -300,7 +302,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	e319e9d1564c276a	the byte sizes of memory settings moved to settings/sizes.rs unchanged
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	d6b8cda3650cd2da	
+06-tables	chapter	-	578eb13e32d2802d	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -308,6 +310,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1146	84d1268ade12aa87	
 06-tables	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D1158	6f103ed1db06cdb7	
+06-tables	decision	D1181	5175a0204fb7367c	
 06-tables	decision	D1235	53271643fc7be744	
 06-tables	decision	D134	b74aba2f32d0e8b8	
 06-tables	decision	D138	81c7b2c2ba942ed3	
@@ -377,6 +380,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
+06-tables	decision	D4020	0000000000000000	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D500	6929f64813e348f4	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
