@@ -125,9 +125,9 @@ fn malformed(path: &Path) -> SqlError {
 /// two seeds write the same bytes.
 fn fingerprint(seed: &RangeSeed) -> u64 {
     let mut bytes = Vec::new();
-    let field = |bytes: &mut Vec<u8>, text: &str| {
-        bytes.extend_from_slice(&u64::try_from(text.len()).unwrap_or(u64::MAX).to_le_bytes());
-        bytes.extend_from_slice(text.as_bytes());
+    let field = |into: &mut Vec<u8>, text: &str| {
+        into.extend_from_slice(&u64::try_from(text.len()).unwrap_or(u64::MAX).to_le_bytes());
+        into.extend_from_slice(text.as_bytes());
     };
     field(&mut bytes, &seed.backup);
     bytes.push(u8::from(seed.archive.is_some()));
