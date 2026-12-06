@@ -51,7 +51,7 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn, MemoryLog, sealed};
 use crate::settings::ARCHIVE_TIMELINE;
-use crate::storage::rows::Row;
+use crate::storage::Row;
 use crate::sync::{read, write};
 
 /// \[EXTENSION\] What restores a cluster's range in place, an extension

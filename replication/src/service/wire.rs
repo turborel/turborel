@@ -13,10 +13,11 @@
 //! LIST    group prefix             SIZE    group name
 //! CREATEAT group base              DROP    group
 //! FOLLOW  group holder address     FOLLOWERS group nonce
-//! COPY    group to point
+//! COPY    group to point           RESTORE group point
 //! ```
 //!
-//! A point of COPY is its kind and then its value: 0 the log's end, 1 a
+//! RESTORE is answered as COPY is, by COPIED. A point of COPY and RESTORE
+//! is its kind and then its value: 0 the log's end, 1 a
 //! position (u64), 2 a time (i64, microseconds from 1970) or 3 a restore
 //! point's name (string).
 //!
@@ -188,6 +189,14 @@ pub enum Request {
         /// The point it is a copy as of.
         point: CopyPoint,
     },
+    /// Restore range `group` in place as of `point`, the page node keeping
+    /// it fencing its writer (RULES.md D3750). It is answered by `Copied`.
+    Restore {
+        /// The range restored.
+        group: u64,
+        /// The point it is restored as of.
+        point: CopyPoint,
+    },
 }
 
 /// \[EXTENSION\] What a node of the log service holds of a group.
@@ -313,7 +322,8 @@ impl Request {
             | Request::Drop { group }
             | Request::Follow { group, .. }
             | Request::Followers { group, .. }
-            | Request::Copy { group, .. } => *group,
+            | Request::Copy { group, .. }
+            | Request::Restore { group, .. } => *group,
         }
     }
 
@@ -336,7 +346,8 @@ impl Request {
             | Request::CreateAt { .. }
             | Request::Drop { .. }
             | Request::Follow { .. }
-            | Request::Followers { .. } => vec![self.group()],
+            | Request::Followers { .. }
+            | Request::Restore { .. } => vec![self.group()],
         }
     }
 
@@ -387,6 +398,7 @@ impl Request {
                 out.put_u64(*to);
                 put_point(&mut out, point);
             }
+            Request::Restore { point, .. } => put_point(&mut out, point),
         }
         Ok(out)
     }
@@ -411,6 +423,7 @@ impl Request {
             Request::Follow { .. } => kinds::FOLLOW,
             Request::Followers { .. } => kinds::FOLLOWERS,
             Request::Copy { .. } => kinds::COPY,
+            Request::Restore { .. } => kinds::RESTORE,
         }
     }
 
@@ -441,6 +454,7 @@ impl Request {
             kinds::FOLLOW => Request::Follow { group, holder: r.u64()?, address: r.str()? },
             kinds::FOLLOWERS => Request::Followers { group, nonce: r.u64()? },
             kinds::COPY => Request::Copy { group, to: r.u64()?, point: point(&mut r)? },
+            kinds::RESTORE => Request::Restore { group, point: point(&mut r)? },
             other => return Err(r.corrupt(&format!("no request is of kind {other}"))),
         };
         r.finish()?;

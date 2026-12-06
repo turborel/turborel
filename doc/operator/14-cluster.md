@@ -134,6 +134,7 @@ for ranges 1 and 2 keeps no other.
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
 | COPY, a range made a copy of another, both bound | compute |
+| RESTORE, a range restored in place as of a point | compute |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
 certificate that names a role, and one of a compute node or a follower

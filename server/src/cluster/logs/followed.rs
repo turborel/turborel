@@ -70,7 +70,8 @@ impl Followed {
             | Request::Size { .. }
             | Request::CreateAt { .. }
             | Request::Drop { .. }
-            | Request::Copy { .. } => return None,
+            | Request::Copy { .. }
+            | Request::Restore { .. } => return None,
         };
         if !status.serving {
             return Some(Answer::Refused(Refusal::NotPrimary(primary)));

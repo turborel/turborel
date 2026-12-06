@@ -136,6 +136,9 @@ fn restored(json: &mut Json, done: &Restored) {
     json.number("records", done.records);
     json.number("last", done.last);
     json.number("timeline", u64::from(done.timeline));
+    if let Some(branch) = done.branch {
+        json.number("branch", branch);
+    }
 }
 
 /// A graph index that met a change of a list it could not follow, `index`,

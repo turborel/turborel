@@ -27,6 +27,8 @@ fn requests() -> Vec<Request> {
         Request::Copy { group: 15, to: 8, point: CopyPoint::Position(Lsn(42)) },
         Request::Copy { group: 15, to: 9, point: CopyPoint::Time(-5) },
         Request::Copy { group: 15, to: 10, point: CopyPoint::Point("BEFORE_SALE".into()) },
+        Request::Restore { group: 15, point: CopyPoint::Position(Lsn(41)) },
+        Request::Restore { group: 15, point: CopyPoint::Time(-6) },
     ]
 }
 

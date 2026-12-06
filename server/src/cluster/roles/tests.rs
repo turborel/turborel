@@ -52,6 +52,7 @@ fn every_request() -> Vec<Request> {
         Request::Follow { group: 1, holder: 7, address: "f1:7432".into() },
         Request::Followers { group: 1, nonce: 7 },
         Request::Copy { group: 1, to: 1, point: CopyPoint::End },
+        Request::Restore { group: 1, point: CopyPoint::Position(Lsn(4)) },
     ]
 }
 
@@ -87,10 +88,12 @@ fn a_certificate_serves_as_the_roles_it_names() {
 /// alone, and FOLLOWERS and a part's link a compute node's, the writer's.
 /// Verifies: [EXTENSION] RULES.md D3730. COPY is a compute node's alone,
 /// and refused unless the asker binds both the range and its copy.
+/// Verifies: [EXTENSION] RULES.md D3750. RESTORE is a compute node's
+/// alone.
 #[test]
 fn each_request_is_asked_by_the_roles_of_its_table() {
     use CertifiedRole::{Compute, Follower, Log, Pages};
-    let expected: [(&str, &[CertifiedRole]); 17] = [
+    let expected: [(&str, &[CertifiedRole]); 18] = [
         ("STATUS", &[Compute, Follower, Pages]),
         ("CREATE", &[Pages]),
         ("CLAIM", &[Compute]),
@@ -108,6 +111,7 @@ fn each_request_is_asked_by_the_roles_of_its_table() {
         ("FOLLOW", &[Follower]),
         ("FOLLOWERS", &[Compute]),
         ("COPY", &[Compute]),
+        ("RESTORE", &[Compute]),
     ];
     assert_eq!(every_request().len(), expected.len(), "one request of each kind");
     for (request, (name, askers)) in every_request().iter().zip(expected) {

@@ -36,6 +36,9 @@
 //! kept for its own keep, CLUSTER.RANGE_KEEP_SECONDS's or else
 //! CLUSTER.KEEP_SECONDS (RULES.md D3733), and the floor told the log nodes
 //! is the start of the oldest checkpoint kept within it (RULES.md D3734).
+//! A range is restored in place as of a point at its compute node's asking,
+//! keeping its number, group and bounds (`pages/restored.rs`, RULES.md
+//! D3750 to D3754).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -66,12 +69,15 @@ use crate::replication::{Hub, Serve, client_tls};
 
 mod copied;
 mod live;
+mod restored;
 mod seeded;
 mod serve;
 mod shown;
 
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
+#[cfg(test)]
+pub(crate) use restored::cut as restore_cut;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
@@ -137,6 +143,9 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
+    /// \[EXTENSION\] Whether it is being restored in place now, so no
+    /// checkpoint of it is pinned (`pages/restored.rs`, RULES.md D3752).
+    restoring: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
 }
@@ -362,6 +371,7 @@ impl Range {
             failed: Mutex::default(),
             seed,
             seeding: AtomicBool::new(false),
+            restoring: AtomicBool::new(false),
             gone: AtomicBool::new(false),
         }
     }
@@ -492,11 +502,20 @@ impl Ranges {
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let fs = self.store_fs()?;
+        // [EXTENSION] RULES.md D3752. A restore in place decided is finished
+        // before the range opens, as after a crash.
+        if let Some(done) = self.finish_restore(range, &fs)? {
+            node.tell(&Event::Restored(done));
+        }
         // A copy cut short, its space still marked, is refused here as by
         // any opener, and undone when a copy as the range is asked again
         // (RULES.md D3731).
         let path = range_path(range.number);
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
+        // What a restore finished kept, its pin and its records, goes.
+        if let Err(e) = db.let_go_restore() {
+            node.tell(&Event::Failed(e));
+        }
         let spaces = spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
         Ok(Open { db, store: Arc::clone(&self.store), fs, log, spaces, keep: AtomicU64::new(keep), replayed, floor, checkpoint })
@@ -522,6 +541,7 @@ fn restored(range: u64, done: &RestoreReport) -> Restored {
         records: done.records,
         last: done.last.0,
         timeline: done.timeline,
+        branch: None,
     }
 }
 

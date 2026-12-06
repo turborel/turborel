@@ -491,6 +491,10 @@ impl SqlState {
     /// Transaction rollback: integrity constraint violation [ISO/IEC
     /// 9075:1992 §14.3 GR5a].
     pub const TRANSACTION_ROLLBACK_INTEGRITY: SqlState = SqlState(*b"40002");
+    /// Transaction rollback: statement completion unknown [ISO/IEC
+    /// 9075-2:2023 §4.44], as ALTER RANGE whose page node's answer was lost
+    /// raises (RULES.md D3750).
+    pub const STATEMENT_COMPLETION_UNKNOWN: SqlState = SqlState(*b"40003");
     /// With check option violation.
     pub const WITH_CHECK_OPTION_VIOLATION: SqlState = SqlState(*b"44000");
     /// \[DESIGN\] A statement refused by a conflict with another

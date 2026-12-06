@@ -43,7 +43,8 @@ fn unopened(range: &Range, request: &Request) -> Answer {
         | Request::Get { .. }
         | Request::List { .. }
         | Request::Size { .. }
-        | Request::Copy { .. } => {
+        | Request::Copy { .. }
+        | Request::Restore { .. } => {
             let failed = range.failed.lock().unwrap_or_else(PoisonError::into_inner).clone();
             let why = failed.unwrap_or_else(|| "it is opening".to_owned());
             Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {} is not open yet: {why}", range.number)))
@@ -56,9 +57,18 @@ impl Serve for Ranges {
         if let Request::Copy { group, to, point } = request {
             return self.copy_answer(*group, *to, point);
         }
+        if let Request::Restore { group, point } = request {
+            return self.restore_answer(*group, point);
+        }
         let group = request.group();
         let Some(range) = self.range(group) else { return Answer::Refused(Refusal::NoGroup) };
         let Some(open) = range.open.get() else { return unopened(&range, request) };
+        // [EXTENSION] RULES.md D3752. No checkpoint of a range being
+        // restored, or whose restore is decided and not yet finished, is
+        // pinned, so no writer or follower opens what is undone.
+        if matches!(request, Request::Pin { .. }) && (range.restoring.load(Ordering::Acquire) || open.db.restore_decided().map_or(true, |d| d.is_some())) {
+            return Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {group} is not open yet: it is restored in place")));
+        }
         answered(open, group, request).unwrap_or_else(|e| {
             // An object not there is told as such, as a target says it.
             let why = if e.code == Code::Api { format!("no such object: {}", e.msg) } else { e.to_string() };
@@ -102,7 +112,8 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
         | Request::Sync { .. }
         | Request::Read { .. }
         | Request::Floor { .. }
-        | Request::Copy { .. } => Err(refused("a page node keeps no log, so ask a log node")),
+        | Request::Copy { .. }
+        | Request::Restore { .. } => Err(refused("a page node keeps no log, so ask a log node")),
     }
 }
 
