@@ -44714,6 +44714,17 @@ MiB, 256 connections log in with the pool at its 128 MiB and 32 copies
 a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
 the bytes of the floors and copies, and COPIES_PER_THREAD.
 
+The quarter of the limit the budget leaves (D2961) was measured with
+the connections inside the budget. A server under a limit of 512 MiB
+with a table of 1.2 million keyed and indexed rows, more than its pool,
+and 256 connections reading at once, peaked at 354 MiB of resident
+memory. Its pool of 128 MiB and its connections' 164 MiB as measured
+leave 62 MiB the budget does not count, the program, its own threads,
+its log's buffers and what the allocator holds apart, an eighth of the
+limit. The other eighth of the quarter is the system's cache of the
+files beside it, which D3701 found the reads need. So the quarter is
+that overhead and that cache, and three parts in four stays.
+
 A thread idle since the copies fell keeps its copies until its next
 read, so the process may hold more than the budget counts for that
 while. Making each idle thread drop them at once would need a message

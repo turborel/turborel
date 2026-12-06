@@ -66,9 +66,10 @@ const V1_NONE: usize = 1 << 62;
 const MOST_DEPTH: usize = 64;
 
 /// \[DESIGN\] The budget's share of the limit, three parts in four. The
-/// budget counts the pools, work areas and caches, not the program's
-/// code, its threads' stacks, its connections' buffers or what the
-/// allocator holds apart, which the quarter left serves (RULES.md D2961).
+/// budget counts the pools, work areas, caches and connections, not the
+/// program's code, its own threads, its log's buffers or what the
+/// allocator holds apart, measured at an eighth of the limit, nor the
+/// system's cache of its files, the other eighth (RULES.md D2961, D3910).
 const BUDGET_PARTS: usize = 3;
 /// See `BUDGET_PARTS`.
 const LIMIT_PARTS: usize = 4;
