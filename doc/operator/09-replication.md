@@ -721,7 +721,7 @@ Nothing changes if the statement is refused before the database is made
 a group (SQLCODE -910), as when it names more than two members, the
 node's links' TLS is not named, or its address is taken by another
 program, or if the database could not be closed cleanly. A group of one
-that does not serve within four view timeouts fails the statement,
+that does not serve within two view timeouts fails the statement,
 saying so, and the statement is run again once it serves, to add the
 other member. A database served beside the default is made a group the
 same way, its node's settings given in the configuration file of its

@@ -1,13 +1,17 @@
-//! Unit tests of a node's settings (RULES.md R-TEST-1), the members named
-//! and a node refused before it opens.
+//! Unit tests of a node's settings (RULES.md R-TEST-1), the members named,
+//! a node refused before it opens, and the waits derived from its view
+//! timeout (RULES.md D3923).
+
+use std::time::{Duration, Instant};
 
 use turborel::db::Database;
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
-use turborel_replication::{ReplicaId, Transport};
+use turborel_replication::{ReplicaId, Transport, VrOptions};
 
 use super::net::{host_and_port, members_of, within};
 use super::prepare;
+use super::{grouped, parts, wholes};
 use crate::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, REPLICATION_TLS, TLS_CERTIFICATE, TLS_KEY};
 
 /// `s` as a value, a whole number if it is one and otherwise text.
@@ -89,4 +93,33 @@ fn an_attempt_to_connect_is_given_up_when_its_time_is_out() {
     assert_eq!(runtime.block_on(within(attempt, "a:1", async { Ok(1_u8) })), Ok(1_u8));
     let refused = std::io::Error::other("refused");
     assert_eq!(runtime.block_on(within::<u8>(attempt, "a:1", async { Err(refused) })), Err("a:1: refused".to_owned()));
+}
+
+/// Verifies: [DESIGN] RULES.md D3923. The waits a replica's server
+/// derives from its view timeout follow it and the tick. A node made a
+/// group of one is given two view timeouts to serve. The asks for an
+/// index's whole run wait first a view timeout, the time a silent link
+/// takes to be lost, then twice, four and eight times as long, and no
+/// longer. A longer tick, or a view timeout of more ticks, lengthens each
+/// as much.
+#[test]
+fn the_waits_follow_the_view_timeout() {
+    let ticks = VrOptions::default().view_timeout_ticks;
+    let a = Some(ReplicaId(1));
+    for tick in [Duration::from_millis(10), Duration::from_millis(50)] {
+        let view_timeout = tick.saturating_mul(u32::try_from(ticks).unwrap());
+        assert_eq!(grouped::serve_within(tick, ticks), view_timeout.saturating_mul(2), "{tick:?}");
+        assert_eq!(grouped::serve_within(tick, ticks.saturating_mul(3)), view_timeout.saturating_mul(6), "{tick:?}");
+        let first = parts::Timing::of(tick).lost();
+        assert_eq!(first, view_timeout, "{tick:?}");
+        let mut asks = wholes::Asks::new(first);
+        let mut at = Instant::now();
+        assert!(asks.due(at, a, true), "the first ask");
+        for times in [1_u32, 2, 4, 8, 8, 8] {
+            let next = at.checked_add(first.saturating_mul(times)).unwrap();
+            assert!(!asks.due(next.checked_sub(Duration::from_nanos(1)).unwrap(), a, true), "{tick:?}, {times} not over");
+            assert!(asks.due(next, a, true), "{tick:?}, {times} over");
+            at = next;
+        }
+    }
 }

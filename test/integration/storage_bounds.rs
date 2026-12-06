@@ -1,11 +1,11 @@
 //! What a database grows on its own, held within STORAGE.MAX_BYTES
-//! (RULES.md D3420 to D3424). A checkpoint comes due as the log and the
-//! side files take their share of the limit, so the log a recovery reads
-//! is bounded too. A spill file grows only as the room admits, whether a
-//! query or a recovery spills, and one refused is SQLSTATE 53100 and told.
-//! A state transfer's staged files count as they are written. What a
-//! process killed left in `tmp/` and `transfer/` is removed as the next
-//! opens, so it takes no room.
+//! (RULES.md D3420 to D3424, D3926). A checkpoint comes due as the log and
+//! the side files reach the room the limit leaves free, so the log a
+//! recovery reads is bounded too. A spill file grows only as the room
+//! admits, whether a query or a recovery spills, and one refused is
+//! SQLSTATE 53100 and told. A state transfer's staged files count as they
+//! are written. What a process killed left in `tmp/` and `transfer/` is
+//! removed as the next opens, so it takes no room.
 
 use std::path::Path;
 use std::sync::Arc;

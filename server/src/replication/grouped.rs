@@ -127,11 +127,17 @@ fn can_listen(db: &Database, me: &Member) -> Result<()> {
     bound.map(drop).map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D2933: cannot listen at {listen}: {e}")))
 }
 
+/// The longest a node made a group of one is given to serve, its view
+/// timeout `view_timeout` ticks of `tick` each: `SERVE_TIMEOUTS` view
+/// timeouts (RULES.md D3923).
+pub(super) fn serve_within(tick: Duration, view_timeout: u64) -> Duration {
+    tick.saturating_mul(u32::try_from(view_timeout.saturating_mul(SERVE_TIMEOUTS)).unwrap_or(u32::MAX))
+}
+
 /// Waits until `node` serves as its group's primary, `tick` its clock's
-/// pace, `SERVE_TIMEOUTS` view timeouts at most.
+/// pace, `serve_within` at most.
 fn served(node: &Replication, tick: Duration) -> Result<()> {
-    let ticks = turborel_replication::VrOptions::default().view_timeout_ticks.saturating_mul(SERVE_TIMEOUTS);
-    let most = tick.saturating_mul(u32::try_from(ticks).unwrap_or(u32::MAX));
+    let most = serve_within(tick, turborel_replication::VrOptions::default().view_timeout_ticks);
     let began = Instant::now();
     while node.driver().serving().is_none() {
         if let Some(failed) = node.driver().failed() {

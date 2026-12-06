@@ -11,8 +11,10 @@ use super::nodes::{compute_config, page_node};
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::cluster::client::LogClient;
 use crate::cluster::compute::{ComputeConfig, ComputeNode};
+use crate::cluster::pages_target::COPY_WAITS;
+use crate::replication::Asking;
 use crate::settings::REPLICATION_TLS;
-use crate::settings::cluster::{DEFAULT_REQUEST_BYTES, REQUEST_BYTES};
+use crate::settings::cluster::{DEFAULT_REQUEST_BYTES, LISTEN, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, RANGES, REQUEST_BYTES};
 
 /// Verifies: [EXTENSION] RULES.md D3922. CLUSTER.REQUEST_BYTES is what a
 /// node's client asks the log nodes for at once: of ten records of 100
@@ -54,6 +56,35 @@ fn the_request_bytes_are_refused_out_of_their_range() {
         assert_eq!(refused.sqlcode(), -910_i32, "{refused}");
     }
     assert_eq!(crate::cluster::request_bytes(&db), DEFAULT_REQUEST_BYTES);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3923. The waits a cluster's nodes
+/// derive from CLUSTER.LOG_WAIT_MS follow it. A compute node waits that
+/// long for most log nodes, and at each step of its start. A page node
+/// waits that long for a parent's replay before a copy, and a copy is
+/// awaited twice as long, one wait for the replay and one for making it.
+/// A log node holds a sync half as long. A longer wait set lengthens each.
+#[test]
+fn the_waits_follow_the_log_wait_set() {
+    let dir = std::path::Path::new("/turborel");
+    for millis in [250_u64, 4000] {
+        let set = millis.to_string();
+        let db = configured(&[
+            (LOG_WAIT_MS, set.as_str()),
+            (RANGES, "1"),
+            (LOG_NODES, "1=127.0.0.1:7401"),
+            (NODE, "1"),
+            (PAGE_NODES, "127.0.0.1:7402"),
+            (LISTEN, "127.0.0.1:7402"),
+        ]);
+        let wait = Duration::from_millis(millis);
+        let compute = crate::cluster::compute_config(&db).unwrap();
+        assert_eq!((compute.log_wait, compute.patience), (wait, wait), "{millis}");
+        assert_eq!(crate::cluster::pages_config(&db).unwrap().log_wait, wait, "{millis}");
+        assert_eq!(crate::cluster::log_config(&db, dir).unwrap().hold, wait.checked_div(2).unwrap(), "{millis}");
+        let asking = Asking::new("127.0.0.1:7402".into(), None, compute.log_wait);
+        assert_eq!(asking.patience(COPY_WAITS), wait.saturating_mul(2), "{millis}");
+    }
 }
 
 /// The bytes `db`'s budget holds for store caches, each reservation's.

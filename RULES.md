@@ -46289,13 +46289,13 @@ page nodes too, and a copy is waited for two such waits, one for the
 parent's replay and one for making it. A node that waits to serve looks
 once a tick, as its driver begins to serve only at a turn
 (`taken_out` in `replication.rs`, `once_serving` in turboreld's
-`users.rs`). A
-group of one is given two view timeouts, one to hear no primary and one
-for turns run late. A watch asks whether its range was dropped once a
-view timeout, the time its group takes to replace a silent primary. A
-member without a node's tick holds a sync ten seconds, the default of
-CLUSTER.LOG_WAIT_MS. The asks for a whole index's run double their wait
-up to eight view timeouts, within the ten a writer waits by default.
+`users.rs`). A group of one is given two view timeouts, one to hear no
+primary and one for turns run late. A watch asks whether its range was
+dropped once a view timeout, the time its group takes to replace a
+silent primary. A member without a node's tick holds a sync ten
+seconds, the default of CLUSTER.LOG_WAIT_MS. The asks for a whole
+index's run double their wait up to eight view timeouts, within the ten
+a writer waits by default.
 
 The job that starts a replica's driver again doubles its waits,
 truncated binary exponential backoff (Metcalfe and Boggs, "Ethernet:
@@ -46304,6 +46304,13 @@ The cap bounds how long a replica stays out once its disk has room
 again. It is a view timeout, what its group already waits on a silent
 member (D1429). A database kept by no group draws its waits as D3825
 says, to a cap of its own.
+
+Tests set CLUSTER.LOG_WAIT_MS and see a compute node's waits, a page
+node's, a copy's and a log node's hold follow it
+(`server/src/cluster/tests/tuned.rs`). Others change the tick and the
+view timeout's ticks and see a group of one's wait to serve, the asks
+for a whole index's run and a replica job's longest wait follow them
+(`server/src/replication/tests.rs`, `replication/src/driver/job/tests.rs`).
 
 #### D3924. A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
 

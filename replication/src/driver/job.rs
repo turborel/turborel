@@ -192,7 +192,7 @@ impl DriverJob {
         let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
         let limit = next.limit;
         let now = Instant::now();
-        let most = self.every.saturating_mul(u32::try_from(MOST_WAITS).unwrap_or(u32::MAX));
+        let most = most_wait(self.every);
         if self.driver.failed().is_none() {
             if next.at.checked_add(most).is_some_and(|calm| now > calm) {
                 *next = Tries { at: now, wait: self.every, limit };
@@ -208,6 +208,13 @@ impl DriverJob {
         drop(next);
         Ok(if self.driver.start_again(remake)? { None } else { Some(self.every) })
     }
+}
+
+/// \[DESIGN\] The longest a job of interval `every` waits between tries
+/// to start its driver again, `MOST_WAITS` intervals, a view timeout when
+/// the interval is the replica's tick (RULES.md D3923).
+fn most_wait(every: Duration) -> Duration {
+    every.saturating_mul(u32::try_from(MOST_WAITS).unwrap_or(u32::MAX))
 }
 
 /// \[DESIGN\] Whether a try to start a driver again is due, its wait

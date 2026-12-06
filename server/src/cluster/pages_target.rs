@@ -273,7 +273,7 @@ impl BackupTarget for PagesTarget {
 /// at most for the parent to replay through the copy's point, and a copy
 /// shares its parent's objects, so making it and answering take one
 /// request's wait, as each node of a cluster is given the same.
-const COPY_WAITS: u32 = 2;
+pub(super) const COPY_WAITS: u32 = 2;
 
 /// The range a copy at `copy` is made as, if `copy` is a range's path,
 /// `/turborel/range` and its number, as `range7` beside the range's own

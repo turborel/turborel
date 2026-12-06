@@ -1,18 +1,25 @@
-//! The mutations of a cluster's sizes that its settings give (R-TEST-9,
-//! RULES.md D3920, D3922, D3928): a read that asks the default whatever
-//! CLUSTER.REQUEST_BYTES says, a page node whose ranges each take the
-//! whole STORAGE.CACHE_BYTES or keep their first share, a compute node's
-//! cache counted in no budget, and a copy's parents followed only 64 deep.
+//! The mutations of a cluster's sizes and waits that its settings give or
+//! derive (R-TEST-9, RULES.md D3920, D3922, D3923, D3928): a read that
+//! asks the default whatever CLUSTER.REQUEST_BYTES says, a page node whose
+//! ranges each take the whole STORAGE.CACHE_BYTES or keep their first
+//! share, a compute node's cache counted in no budget, a copy's parents
+//! followed only 64 deep, a compute node's start waiting its old count of
+//! ticks whatever CLUSTER.LOG_WAIT_MS says, a copy awaited one request's
+//! wait, a group of one given one view timeout to serve, and a replica's
+//! job backing off to its old count of intervals.
 
 use super::super::{Mutation, Package};
 
 /// The test of the store caches' shares.
 const CACHES: &str = "cluster::tests::tuned::store_caches_share_the_nodes_cache_bytes_in_its_budget";
+/// The test of the waits CLUSTER.LOG_WAIT_MS gives.
+const LOG_WAITS: &str = "cluster::tests::tuned::the_waits_follow_the_log_wait_set";
 /// The page node's caches.
 const CACHED: &str = "server/src/cluster/pages/cached.rs";
 
-/// The mutations of a cluster's sizes that its settings give.
-pub const CLUSTER_TUNED: [Mutation; 5] = [
+/// The mutations of a cluster's sizes and waits that its settings give or
+/// derive.
+pub const CLUSTER_TUNED: [Mutation; 9] = [
     Mutation {
         name: "request-bytes-ignored",
         package: Package::Server,
@@ -62,5 +69,45 @@ pub const CLUSTER_TUNED: [Mutation; 5] = [
         replacement: "    while let Some(parent) = parent_of(&at)?.filter(|_| spaces.len() < 64) {\n",
         integration: &[],
         unit: &["cluster::pages::spaces::tests::a_copys_parents_are_followed_to_the_first"],
+    },
+    Mutation {
+        name: "start-patience-counted-in-ticks",
+        package: Package::Server,
+        breaks: "a compute node waits 600 ticks at each step of its start whatever CLUSTER.LOG_WAIT_MS says",
+        file: "server/src/cluster.rs",
+        original: "        patience: log_wait(db),\n",
+        replacement: "        patience: tick(db).saturating_mul(600),\n",
+        integration: &[],
+        unit: &[LOG_WAITS],
+    },
+    Mutation {
+        name: "copy-awaited-one-wait",
+        package: Package::Server,
+        breaks: "a copy of a range is awaited one request's wait, not one for the parent's replay and one for making it",
+        file: "server/src/replication/net/asking.rs",
+        original: "        self.wait.saturating_mul(times)\n",
+        replacement: "        self.wait\n",
+        integration: &[],
+        unit: &[LOG_WAITS],
+    },
+    Mutation {
+        name: "group-of-one-served-in-one-timeout",
+        package: Package::Server,
+        breaks: "a node made a group of one is given one view timeout to serve, none for turns run late",
+        file: "server/src/replication/grouped.rs",
+        original: "view_timeout.saturating_mul(SERVE_TIMEOUTS)",
+        replacement: "view_timeout",
+        integration: &[],
+        unit: &["replication::tests::the_waits_follow_the_view_timeout"],
+    },
+    Mutation {
+        name: "replica-job-backs-off-64-intervals",
+        package: Package::Replication,
+        breaks: "a replica's job doubles its waits up to 64 intervals, not a view timeout",
+        file: "replication/src/driver/job.rs",
+        original: "    every.saturating_mul(u32::try_from(MOST_WAITS).unwrap_or(u32::MAX))\n",
+        replacement: "    every.saturating_mul(64)\n",
+        integration: &[],
+        unit: &["driver::job::tests::the_longest_wait_is_a_view_timeout_of_the_interval"],
     },
 ];
