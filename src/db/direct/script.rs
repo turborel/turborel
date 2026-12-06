@@ -149,17 +149,18 @@ pub(super) struct Item {
     pub acting: Acting,
     /// The statement.
     pub sql: String,
-    /// The schema of the names its kept text writes without one, which
-    /// the session's default schema is made first, none if it writes
-    /// every name whole (RULES.md D4174).
+    /// The schema its unqualified names resolve in, set as the session's
+    /// default before it, if its text was kept with one.
     pub names: Option<String>,
+    /// Whether it runs with no transaction open, so a COMMIT precedes it.
+    pub outside: bool,
 }
 
 impl Item {
     /// A statement `sql` of phase `phase`, defining an object of kind
     /// `kind`, run by the owner, needing nothing.
     pub(super) fn new(phase: Phase, kind: &'static str, sql: String) -> Item {
-        Item { phase, kind, object: None, defines: Vec::new(), needs: Vec::new(), acting: Acting::Owner, sql, names: None }
+        Item { phase, kind, object: None, defines: Vec::new(), needs: Vec::new(), acting: Acting::Owner, sql, names: None, outside: false }
     }
 
     /// It, of the object `name`, which it defines in `space`.
@@ -187,15 +188,22 @@ impl Item {
         self
     }
 
-    /// It, run with the default schema `names`.
-    pub(super) fn under(mut self, names: &str) -> Item {
-        self.names = Some(names.to_owned());
-        self
-    }
-
     /// It, run as `acting`.
     pub(super) fn acted_by(mut self, acting: Acting) -> Item {
         self.acting = acting;
+        self
+    }
+
+    /// It, its unqualified names resolved in `schema`, the session's
+    /// default schema as it runs.
+    pub(super) fn naming(mut self, schema: &str) -> Item {
+        self.names = Some(schema.to_owned());
+        self
+    }
+
+    /// It, run with no transaction open, so a COMMIT comes before it.
+    pub(super) fn outside(mut self) -> Item {
+        self.outside = true;
         self
     }
 }
@@ -422,9 +430,6 @@ const COMMIT: &str = "COMMIT";
 
 /// \[EXTENSION\] The kind of a row that changes whom the script acts as.
 const AUTHORIZATION: &str = "AUTHORIZATION";
-/// \[EXTENSION\] The kind of a row that sets the default schema a kept
-/// text's names are of.
-const DEFAULT_SCHEMA: &str = "SCHEMA DEFAULT";
 
 /// The rows of the script, `items` in order, with the rows of `loads`
 /// between those before and those after, read in `tx`, and the tables
@@ -435,36 +440,47 @@ const DEFAULT_SCHEMA: &str = "SCHEMA DEFAULT";
 /// A table's rows cannot be opened.
 fn emitted(cx: &Cx<'_>, items: Vec<Item>, loads: Vec<Load>, tx: &Txn) -> Result<(RowIter, Arc<[QualifiedName]>)> {
     let (before, after): (Vec<Item>, Vec<Item>) = items.into_iter().partition(|i| i.phase != Phase::After);
-    let mut acting = Acting::Owner;
-    let head = sequenced(cx, before, &mut acting);
-    let (loaded, reads, mut acting) = rows::loaded(cx, loads, (tx, acting))?;
-    let mut tail = sequenced(cx, after, &mut acting);
-    tail.extend(switched(cx, Phase::After, &acting, &Acting::Owner));
+    let mut now = Running { acting: Acting::Owner, names: None };
+    let head = sequenced(cx, before, &mut now);
+    let (loaded, reads, acting) = rows::loaded(cx, loads, (tx, now.acting))?;
+    now.acting = acting;
+    let mut tail = sequenced(cx, after, &mut now);
+    tail.extend(switched(cx, Phase::After, &now.acting, &Acting::Owner));
     tail.push(row_of(Phase::After, COMMIT, None, COMMIT.to_owned()));
     let rest: RowIter = Box::new(head.into_iter().map(Ok).chain(loaded).chain(tail.into_iter().map(Ok)));
     Ok((rest, reads))
 }
 
+/// Whom the script acts as, and in what default schema, as it runs.
+struct Running {
+    /// Whom it acts as.
+    acting: Acting,
+    /// The default schema it last set, none before the first.
+    names: Option<String>,
+}
+
 /// The rows of `items`, in order, each after those that make its acting
-/// act, from `acting`, which is left as the last item's, and those that
-/// set the default schema its kept text needs (RULES.md D4174).
-fn sequenced(cx: &Cx<'_>, items: Vec<Item>, acting: &mut Acting) -> Vec<Row> {
+/// act from `now`'s, set its default schema, and end the transaction
+/// before it if it runs outside one. `now` is left as the last item's.
+fn sequenced(cx: &Cx<'_>, items: Vec<Item>, now: &mut Running) -> Vec<Row> {
     let mut rows = Vec::with_capacity(items.len());
-    let mut names: Option<String> = None;
-    let mut phase = Phase::Before;
     for item in items {
-        phase = item.phase;
-        rows.extend(switched(cx, item.phase, acting, &item.acting));
-        if let Some(wanted) = item.names.as_ref().filter(|n| names.as_ref() != Some(*n)) {
-            rows.push(row_of(item.phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(wanted)))));
-            names = Some(wanted.clone());
+        let switch = switched(cx, item.phase, &now.acting, &item.acting);
+        let committed = !switch.is_empty();
+        rows.extend(switch);
+        if let Some(names) = item.names.as_ref().filter(|n| now.names.as_ref() != Some(*n)) {
+            rows.push(row_of(item.phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(names)))));
+            now.names = Some(names.clone());
+        }
+        if item.outside && !committed {
+            rows.push(row_of(item.phase, COMMIT, None, COMMIT.to_owned()));
         }
         rows.push(row_of(item.phase, item.kind, item.object.as_ref(), item.sql));
-        *acting = item.acting;
-    }
-    // The default schema the script began with, its owner's, again.
-    if names.is_some() {
-        rows.push(row_of(phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(cx.owner)))));
+        now.acting = item.acting;
     }
     rows
 }
+
+/// \[EXTENSION\] The kind of a row that sets the default schema its next
+/// statements' unqualified names resolve in.
+const DEFAULT_SCHEMA: &str = "SCHEMA";
