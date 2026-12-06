@@ -213,6 +213,21 @@ impl Relay {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// \[EXTENSION\] Notes that its group's log begins after `base`, as
+    /// a group made new at a base begins (RULES.md D3601): it holds the log
+    /// through it, written before it is kept.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the file cannot be written.
+    pub fn begin_at(&self, base: Lsn) -> Result<()> {
+        let mut kept = self.kept();
+        let state = RelayState { through: base, ..kept.state.clone() };
+        self.persist(&state)?;
+        kept.state = state;
+        Ok(())
+    }
+
     /// \[EXTENSION\] What it was given of the log.
     pub fn state(&self) -> RelayState {
         self.kept().state.clone()

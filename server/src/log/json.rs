@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, StorageBound};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, Restored, StorageBound};
 use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
@@ -127,6 +127,24 @@ fn tls_reloaded(json: &mut Json, certificate: &str, ca_digest: &str) {
     json.texts(&[("event", "tls_reloaded"), ("certificate", certificate), ("ca_digest", ca_digest)]);
 }
 
+/// \[EXTENSION\] A range seeded from a backup, what its restore did, as
+/// `turboreld --restore` reports it (RULES.md D3609), written to `json`.
+fn restored(json: &mut Json, done: &Restored) {
+    json.text("event", "restored");
+    json.number("range", done.range);
+    json.texts(&[("backup", done.backup.as_str()), ("chosen", done.chosen.as_str())]);
+    json.number("records", done.records);
+    json.number("last", done.last);
+    json.number("timeline", u64::from(done.timeline));
+}
+
+/// A graph index that met a change of a list it could not follow, `index`,
+/// and the change's log position `at`, written to `json`.
+fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
+    json.texts(&[("event", "index_unfollowed"), ("index", index)]);
+    json.number("at", at);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -148,6 +166,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::StorageBound { bound } => storage_bound(json, bound),
         Event::Fenced => json.text("event", "fenced"),
+        Event::Restored(done) => restored(json, done),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
@@ -163,10 +182,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.text("message", message);
         }
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
-        Event::IndexUnfollowed { index, at } => {
-            json.texts(&[("event", "index_unfollowed"), ("index", index)]);
-            json.number("at", *at);
-        }
+        Event::IndexUnfollowed { index, at } => index_unfollowed(json, index, *at),
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),

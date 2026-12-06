@@ -153,6 +153,12 @@ are log records, and a record's position is its op-number. When the
 primary fails, a view change chooses the next one, and every committed
 record survives into the new view in its order.
 
+A group's op-numbers begin at one, or past a base it is made at
+(`Vr::new_at`), its log, commit and delivery then standing at the base
+as though every record through it is delivered and let go. A
+cluster's range seeded from a backup begins so, its log taking the
+restore's own records at their positions (14.9, D3601).
+
 Turborel departs from the paper in four places, each for durability
 (D57).
 
@@ -746,7 +752,8 @@ member by the threads it gives, EXECUTOR.SPREAD_WORKERS or else those it
 stated in the offer that began its link, members sharing the part's room
 of threads in order, the last a share (D1518). A node of one thread counts the same with its
 one thread here, and spreads a part of degree 1 that its members are
-worth (D1511, D1518).
+worth (D1511, D1518). A cluster range's followers take parts in the
+same way, and chapter 14 tells how its writer finds them.
 
 ## 12.11 Work left on a stopped member
 

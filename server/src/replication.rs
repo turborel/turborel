@@ -41,6 +41,7 @@ mod net;
 pub mod outcome;
 mod owner;
 mod parts;
+mod ranged;
 mod shown;
 pub mod staged;
 #[cfg(test)]
@@ -70,6 +71,7 @@ use turborel_replication::{
 pub use self::grouped::{GROUPING, Keep, adopt, adopt_named, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
 pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
+pub use self::ranged::RangeParts;
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};

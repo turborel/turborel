@@ -446,8 +446,8 @@ STOP_ON_ERROR ended a run at a statement that failed, and 130 if Ctrl-C
 ended it before it connected.
 
 `turborel admin` exits with 0 if its command succeeded, 1 if it failed,
-and 2 if the connection was lost. `turborel extension` exits with 0 if
-its command succeeded and 1 if it failed.
+and 2 if the connection was lost. `turborel extension` and `turborel
+range` exit with 0 if their command succeeded and 1 if it failed.
 
 ```
 $ turborel -p 1 -U ann --tls ca.pem -c "VALUES 1"
