@@ -204,7 +204,8 @@ impl Database {
             return self.close_held(&files, &current);
         }
         if current.tx.stopped_by().is_some() {
-            return self.close_as_left(&files, &current);
+            self.close_as_left(&files, &current);
+            return Ok(());
         }
         self.checkpoint_closing(&files, &current)?;
         self.mark_closed();
