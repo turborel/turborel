@@ -81,6 +81,6 @@ fn a_table_function_is_held_to_its_columns() {
 #[test]
 fn a_table_functions_most_rows_fill_the_default_work_area() {
     let row = size_of::<Vec<Value>>().saturating_add(size_of::<Value>());
-    assert!(TABLE_ROWS.saturating_mul(row) <= crate::spill::DEFAULT_WORK_MEMORY);
-    assert!(TABLE_ROWS.saturating_add(1).saturating_mul(row) > crate::spill::DEFAULT_WORK_MEMORY);
+    assert!(TABLE_ROWS.saturating_mul(row) <= DEFAULT_WORK_MEMORY);
+    assert!(TABLE_ROWS.saturating_add(1).saturating_mul(row) > DEFAULT_WORK_MEMORY);
 }

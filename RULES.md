@@ -33280,9 +33280,8 @@ given whole once its done message arrives. A thread here taking a
 morsel of a member's takes its rows once they came whole, and waits for
 them while the member has the part open, looking at the statement's
 cancellation as often as a lock wait does (`STOP_POLL`, D3936). It
-reads the morsel itself if the member
-declined the part or was lost. So every morsel is read once, here or
-on one member.
+reads the morsel itself if the member declined the part or was lost. So
+every morsel is read once, here or on one member.
 The rows taken become the morsel's, row by row or gathered into batches
 of the pipeline's columns, so every reader of a pipeline (D290 to D296)
 reads them unchanged, and a morsel's counted steps count what the
@@ -34826,9 +34825,8 @@ The fragment is changed in place and stays version 1. A call whose
 pattern is neither a constant nor a `?` keeps its part home, as its
 terms are not known before its rows are read, and so does a part of more
 than `MOST_TERMS` terms of one index, of more than `MOST_RANKED` indexes
-(D3931), of an index
-whose ranking a plug-in registered, or of a partitioned table's index,
-whose partitions' statistics are summed as it is read. A member refuses
+(D3931), of an index whose ranking a plug-in registered, or of a
+partitioned table's index, whose partitions' statistics are summed as it is read. A member refuses
 bytes of more terms or indexes, of terms or indexes out of order, of a
 weight not finite or negative, of a ranking not built in, or of an index
 it does not hold, and so declines the part, which the asking node reads

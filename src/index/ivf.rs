@@ -19,8 +19,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{
-    Ask, DEFAULT_ACCURACY, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
-    serves,
+    Ask, DEFAULT_ACCURACY, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc,
+    located, plain, serves,
 };
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Round};
 use crate::catalog::{IndexDesc, TableDesc};

@@ -121,13 +121,12 @@ fn the_matchers_find_what_the_matcher_of_threads_does_past_ascii() {
 /// A pattern of a loop of a set of `ranges` ranges past ASCII, apart from
 /// each other, so each cuts the code points twice.
 fn of_ranges(ranges: u32) -> String {
-    let set: String = (0..ranges)
-        .map(|i| {
-            let first = char::from_u32(0x400_u32.saturating_add(i.saturating_mul(8))).unwrap();
-            let last = char::from_u32(0x403_u32.saturating_add(i.saturating_mul(8))).unwrap();
-            format!("{first}-{last}")
-        })
-        .collect();
+    let mut set = String::new();
+    for i in 0..ranges {
+        set.push(char::from_u32(0x400_u32.saturating_add(i.saturating_mul(8))).unwrap());
+        set.push('-');
+        set.push(char::from_u32(0x403_u32.saturating_add(i.saturating_mul(8))).unwrap());
+    }
     format!("x[{set}]+y")
 }
 

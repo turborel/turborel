@@ -445,7 +445,7 @@ fn a_parts_entries_are_inserted_in_runs() {
 #[test]
 fn a_candidate_is_counted_as_the_bytes_it_holds() {
     let key = super::entry_key();
-    let held = size_of::<(f64, crate::index::Key, RowId)>().saturating_add(key.0.len().saturating_mul(size_of::<Value>()));
+    let held = size_of::<(f64, Key, RowId)>().saturating_add(key.0.len().saturating_mul(size_of::<Value>()));
     assert_eq!(super::CANDIDATE_BYTES, held);
     // A round's candidate, `exec/nearest/rounds.rs`.
     assert!(size_of::<(f32, u64, usize, f32)>() <= super::CANDIDATE_BYTES);

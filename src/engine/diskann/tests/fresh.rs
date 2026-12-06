@@ -248,9 +248,10 @@ fn an_entry_past_an_empty_probe_is_found() {
 
 /// Verifies: [DESIGN] RULES.md D3933. A vector of a row whose hash one
 /// other vector of that row holds is kept at the next probe, so a single
-/// collision refuses nothing. One whose `PROBES` keys are each held is
-/// refused, SQLCODE -900, and nothing of it is kept. The keys are taken
-/// here by hand, as no two test vectors share an XXH3 hash.
+/// collision refuses nothing. One whose two keys are each held is
+/// refused, SQLCODE -900, and nothing of it is kept, so a third probe is
+/// never tried. The keys are taken here by hand, as no two test vectors
+/// share an XXH3 hash.
 #[test]
 fn a_row_whose_probes_are_all_taken_refuses_another_vector() {
     let index = empty(4, 8, false);
@@ -266,7 +267,7 @@ fn a_row_whose_probes_are_all_taken_refuses_another_vector() {
     index.insert(&c, 7).unwrap();
     assert_eq!(index.counts().live, 2, "one collision moves to the next probe");
     let hash = stored(&d);
-    for probe in 0..rowmap::PROBES {
+    for probe in 0..2_u64 {
         assert!(index.inner.rowmap.insert(&rowmap::key(hash.wrapping_add(probe), 7), &held).unwrap());
     }
     let refused = index.insert(&d, 7).unwrap_err();
@@ -324,5 +325,5 @@ fn a_free_node_skipped_is_not_counted_expanded() {
 fn the_most_rounds_reach_every_node() {
     let reached = 1_u64.checked_shl(MOST_ROUNDS.saturating_sub(1)).unwrap();
     assert!(reached > u64::from(u32::MAX));
-    assert!(1_u64.checked_shl(MOST_ROUNDS.saturating_sub(2)).unwrap() <= u64::from(u32::MAX));
+    assert!(u32::try_from(1_u64.checked_shl(MOST_ROUNDS.saturating_sub(2)).unwrap()).is_ok());
 }
