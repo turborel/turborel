@@ -1598,6 +1598,8 @@ as the core of its verification approach (§8).
 | D4169 | The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it |
 | D4170 | Each schema and base table is written as one CREATE statement of what its descriptor holds, run by its owner |
 | D4171 | A constraint is named as the catalog names it, and one that reads other tables is added after the rows |
+| D4172 | A script makes each collation, domain and user-defined type again, with its casts, orderings and transforms |
+| D4173 | A script's sequence generator goes on from the value it would give next |
 | D4174 | A kept text is made again under the default schema its names resolved in |
 | D4175 | A routine whose specific name was made is given that name by SPECIFIC |
 | D4178 | A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier |
@@ -48306,6 +48308,14 @@ Every constraint is written with its name, the one the catalog gave it, written 
 A constraint another definition makes is not written. These are a copy of a domain's constraint [ISO/IEC 9075:1992 §11.21 GR5], a period's constraint [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B], the UNIQUE and NOT NULL of a typed table's self-referencing column [§11.3 SR11c vii], and the NOT NULL of a node's or edge's pseudo-column.
 
 A CHECK of the table's own rows goes in the CREATE TABLE. One whose names are of another schema than the table's other texts is added by an ALTER TABLE run in that schema. A CHECK whose subqueries read other tables is added after the rows, as every foreign key is (D4166). A row is then never checked against a table whose rows are not yet loaded, and tables whose CHECKs read each other make no cycle. A constraint added after the rows checks them as it is added [§11.10], so nothing is trusted that was not checked.
+
+#### D4172. A script makes each collation, domain and user-defined type again, with its casts, orderings and transforms
+
+Each object is written as the one statement that makes it, with what its descriptor holds. A collation is written FROM the built-in collation it orders by, named in INFORMATION_SCHEMA, with its pad characteristic (ISO/IEC 9075-2:2023 §11.43). A domain is written with its data type, collation and default, and each constraint with its name and deferral (§11.34). Its CHECK texts are kept as written, so the default schema is set to the one their unqualified names were resolved in. A distinct type is written with its source and the names of its two cast functions, and a structured type with its supertype, its own attributes, its instantiability, finality and, if it is a maximal supertype, its reference type representation (§11.51). Each is written with its method specifications, whose bodies are the SQL-invoked methods the script writes after it (§11.60). A cast, an ordering and a transform name their functions by specific name, so they come after those routines (§11.63, §11.65, §11.67). The routines a type's definition makes are made by its CREATE TYPE and not written again (§11.51 GR2, GR3), and so is the ordering a distinct type's definition gives (§11.51 GR2c). If that type no longer has that ordering, a DROP ORDERING follows its CREATE TYPE. An ordering by STATE makes its function. A domain constraint that is no CHECK is refused, as no statement makes one. The character set SQL_TEXT, its collations and the translations are built in, so the script writes nothing of them.
+
+#### D4173. A script's sequence generator goes on from the value it would give next
+
+A sequence generator is written with every option at the start value it was defined with. After the rows, ALTER SEQUENCE RESTART WITH sets the copy's current base value to the generator's, so the copy gives next the value the original would give next. A generator past the end of its cycle goes on, of CYCLE, from its new cycle's start. Of NO CYCLE it is restarted at its last value and a query draws that once, so the copy has no value left either. The current base value is not controlled by transactions, so commits and rollbacks do not change it (ISO/IEC 9075-2:2023 §4.29.1). It is read from the generator's counter as the statement opens, after its snapshot is taken (D4161). Every value a row of the snapshot holds was given before that, so the copy never gives it again. A value given between the snapshot and the reading, to a transaction the snapshot does not see, is not in the copy and is not given by it. That gap is of the same kind a rolled back transaction leaves in the generator itself (§4.29.1).
 
 #### D4174. A kept text is made again under the default schema its names resolved in
 
