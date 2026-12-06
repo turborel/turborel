@@ -4,6 +4,7 @@
 //! Opening and closing them, and their recovery failing, are tested in
 //! `databases/opened.rs`.
 
+mod filled;
 mod opened;
 
 use std::net::TcpStream;
