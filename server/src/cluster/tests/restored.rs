@@ -97,7 +97,8 @@ impl Cluster {
     /// tells it.
     fn told(&self) -> String {
         let client = super::super::client::LogClient::new(self.range, &self.log_nodes, None, (std::time::Duration::from_secs(5), TICK));
-        format!("the log {:?}, the page node through {:?}", client.status(), self.pages.replayed(self.range))
+        let applied = self.pages.database(self.range).map(|db| db.applied_position());
+        format!("the log {:?}, the page node through {:?} applied {applied:?}", client.status(), self.pages.replayed(self.range))
     }
 
     /// Stops every node.
