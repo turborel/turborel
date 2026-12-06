@@ -177,8 +177,7 @@ pub enum Event {
     },
     /// \[EXTENSION\] The group of replicas keeping the database was asked
     /// to reconfigure to `members`, and committed it (RULES.md D57). It
-    /// tells who asked, for an audit of who changes the members (RULES.md
-    /// D2954).
+    /// tells who asked, to audit who changes the members (RULES.md D2954).
     Reconfigured {
         /// The members, `number=host:port`, by commas.
         members: String,
@@ -261,8 +260,7 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
-    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md
-    /// D3609).
+    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
     Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
