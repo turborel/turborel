@@ -32,20 +32,34 @@
 //! Each run looks at both ranges' bounds first and goes on from the step
 //! they show it reached, so a split or a merge cut off by a failure is
 //! finished by running it again.
-
-use std::time::Instant;
+//!
+//! A batch is the client's batch bytes of rows (`Ranges::batched`,
+//! RULES.md D3925). Each read takes as many rows as the batch bytes over
+//! the mean width of the rows read so far, the first read one row, so a
+//! batch holds about its bytes whatever the rows' width.
 
 use super::bounds::{self, Bounds, State, wrong};
-use super::route::{MOVING_PAUSE, MOVING_WAIT};
+use super::patience::Patience;
 use super::steps::{number, quoted, rows, run, within};
 use super::{RangeError, Ranges, Result};
 use crate::agent::Connected;
 
-/// \[DESIGN\] The most bytes of rows a batch of a move copies in one
-/// statement, well within a message the server takes by default.
-const BATCH_BYTES: usize = 256 * 1024;
-/// \[DESIGN\] The most rows a batch of a move reads at once.
-const BATCH_ROWS: u32 = 500;
+/// \[DESIGN\] The default bytes of rows a batch of a move copies in one
+/// statement (RULES.md D3925). A batch costs a statement's fixed time, a
+/// round trip and the commit's sync, about 2 ms, beside the time its
+/// bytes take to cross, and a step on the keys moved is held back for
+/// both. A batch whose bytes take as long to cross as the fixed time
+/// spends half the move's time on the bytes and holds a step back at most
+/// twice the fixed time. At a gigabit link's 125 MB a second that is
+/// 250 KB, so 256 KiB.
+pub const DEFAULT_BATCH_BYTES: usize = 256 * 1024;
+/// \[DESIGN\] The most bytes of rows a batch may copy, a quarter of the
+/// longest message a server takes by default (`MAX_BODY`). A row is
+/// written as SQL in at most twice its bytes, each quote doubled, and the
+/// quotes, commas and parentheses around its eight values add at most as
+/// many again as its least text, so the INSERT of a batch stays within
+/// four times its bytes.
+pub const MOST_BATCH_BYTES: usize = 4 * 1024 * 1024;
 
 /// The columns of KV a move copies, NULL kept apart from text.
 const KV_COLUMNS: &str = "K, V, WTS, RTS, COALESCE(ITX, ''), COALESCE(IV, ''), COALESCE(ITS, 0), COALESCE(IANCHOR, 0)";
@@ -89,13 +103,57 @@ const KV: Table = Table { name: "KV", columns: KV_COLUMNS, into: "K, V, WTS, RTS
 /// The records of transactions.
 const TXNS: Table = Table { name: "TXNS", columns: TXNS_COLUMNS, into: TXNS_COLUMNS, values: txns_values, key: "TX" };
 
+/// `bytes` as a batch's bytes (RULES.md D3925).
+///
+/// # Errors
+///
+/// SQLCODE -910 if it is 0 or past `MOST_BATCH_BYTES`.
+pub(super) fn batch_bytes(bytes: usize) -> Result<usize> {
+    if (1..=MOST_BATCH_BYTES).contains(&bytes) {
+        return Ok(bytes);
+    }
+    Err(wrong(&format!("a move's batch takes from 1 to {MOST_BATCH_BYTES} bytes, not {bytes}")))
+}
+
+/// The bytes of `row` as read.
+fn width(row: &Row) -> usize {
+    row.iter().map(String::len).sum()
+}
+
+/// How many rows a move reads next, of `bytes` a batch: one at first,
+/// then `bytes` over the mean width of the rows `read` so far, of `seen`
+/// bytes, at least one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Reading {
+    bytes: usize,
+    read: usize,
+    seen: usize,
+}
+
+impl Reading {
+    /// The first read of a batch of `bytes`.
+    fn of(bytes: usize) -> Reading {
+        Reading { bytes, read: 0, seen: 0 }
+    }
+
+    /// The rows to read next.
+    fn rows(&self) -> usize {
+        let mean = self.seen.checked_div(self.read).unwrap_or(self.bytes).max(1);
+        self.bytes.checked_div(mean).unwrap_or(1).max(1)
+    }
+
+    /// Notes `rows` read.
+    fn note(&mut self, rows: &[Row]) {
+        self.read = self.read.saturating_add(rows.len());
+        self.seen = self.seen.saturating_add(rows.iter().map(width).sum());
+    }
+}
+
 /// The rows of `table` after the key `after`, or from the first, at most
-/// `BATCH_ROWS`, in the order of their keys, read in their own
-/// transaction.
-fn batch(c: &mut Connected, schema: &str, table: &Table, after: Option<&str>) -> Result<Vec<Row>> {
+/// `most`, in the order of their keys, read in their own transaction.
+fn batch(c: &mut Connected, schema: &str, (table, most): (&Table, usize), after: Option<&str>) -> Result<Vec<Row>> {
     let past = after.map_or_else(String::new, |key| format!(" WHERE {} > {}", table.key, quoted(key)));
-    let sql =
-        format!("SELECT {} FROM {schema}.{}{past} ORDER BY {} FETCH FIRST {BATCH_ROWS} ROWS ONLY", table.columns, table.name, table.key);
+    let sql = format!("SELECT {} FROM {schema}.{}{past} ORDER BY {} FETCH FIRST {most} ROWS ONLY", table.columns, table.name, table.key);
     within(c, |_| false, |c| rows(c, &sql))
 }
 
@@ -181,13 +239,13 @@ fn empty(c: &mut Connected, schema: &str) -> Result<bool> {
     Ok(keys == 0 && records == 0)
 }
 
-/// `rows` in runs of at most `BATCH_BYTES` each, a run at least one row.
-fn parts<'a>(rows: &'a [&'a Row]) -> Vec<&'a [&'a Row]> {
+/// `rows` in runs of at most `most` bytes each, a run at least one row.
+fn parts<'a>(rows: &'a [&'a Row], most: usize) -> Vec<&'a [&'a Row]> {
     let mut runs = Vec::new();
     let (mut start, mut bytes) = (0_usize, 0_usize);
     for (at, row) in rows.iter().enumerate() {
-        let size: usize = row.iter().map(String::len).sum();
-        if at > start && bytes.saturating_add(size) > BATCH_BYTES {
+        let size = width(row);
+        if at > start && bytes.saturating_add(size) > most {
             runs.push(rows.get(start..at).unwrap_or_default());
             (start, bytes) = (at, 0);
         }
@@ -200,15 +258,18 @@ fn parts<'a>(rows: &'a [&'a Row]) -> Vec<&'a [&'a Row]> {
 }
 
 /// Runs `step`, a move's, again while it fails as a conflict, as a
-/// transaction it read the bounds of changed them, for as long as a step
-/// held back by a move is asked again (`MOVING_WAIT`). Each step of a move
-/// sets bounds only if they are still those read, so a move run again
-/// takes up where it stopped (RULES.md D3614).
-fn again<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
-    let began = Instant::now();
+/// transaction it read the bounds of changed them, after the doubling
+/// waits of `patience` until its limit (RULES.md D3924). Each step of a
+/// move sets bounds only if they are still those read, so a move run
+/// again takes up where it stopped (RULES.md D3614).
+fn again<T>(mut patience: Patience, mut step: impl FnMut() -> Result<T>) -> Result<T> {
     loop {
         match step() {
-            Err(RangeError::Conflict(_)) if began.elapsed() < MOVING_WAIT => std::thread::sleep(MOVING_PAUSE),
+            Err(RangeError::Conflict(why)) => {
+                if !patience.wait() {
+                    return Err(RangeError::Conflict(why));
+                }
+            }
             done => return done,
         }
     }
@@ -254,7 +315,7 @@ impl Ranges {
     /// bounds of another move. A step that conflicts is run again, as
     /// `again` tells.
     pub fn split(&self, source: u64, at: &str, target: u64) -> Result<()> {
-        again(|| self.split_once(source, at, target))
+        again(Patience::new(self.wait), || self.split_once(source, at, target))
     }
 
     /// `split`, once.
@@ -345,7 +406,7 @@ impl Ranges {
     /// keys next to each other, `left` below. A step that conflicts is run
     /// again, as `again` tells.
     pub fn merge(&self, left: u64, right: u64) -> Result<()> {
-        again(|| self.merge_once(left, right))
+        again(Patience::new(self.wait), || self.merge_once(left, right))
     }
 
     /// `merge`, once.
@@ -406,12 +467,13 @@ impl Ranges {
     /// to range `to`, a batch at a time.
     fn copy(&self, (from, to): (u64, u64), moved: &dyn Fn(&str) -> bool, table: &Table) -> Result<()> {
         let schema = &self.schema;
-        let mut after: Option<String> = None;
+        let (mut after, mut reading): (Option<String>, _) = (None, Reading::of(self.batch_bytes));
         loop {
-            let read = self.on(from, |c| batch(c, schema, table, after.as_deref()))?;
+            let read = self.on(from, |c| batch(c, schema, (table, reading.rows()), after.as_deref()))?;
+            reading.note(&read);
             let Some(last) = read.last().and_then(|row| row.first()).cloned() else { return Ok(()) };
             let taken: Vec<&Row> = read.iter().filter(|row| row.first().is_some_and(|key| moved(key.as_str()))).collect();
-            for part in parts(&taken) {
+            for part in parts(&taken, self.batch_bytes) {
                 self.on(to, |c| write(c, schema, table, part))?;
             }
             after = Some(last);
@@ -422,9 +484,10 @@ impl Ranges {
     /// at a time.
     fn drop_moved(&self, range: u64, moved: &dyn Fn(&str) -> bool) -> Result<()> {
         let schema = &self.schema;
-        let mut after: Option<String> = None;
+        let (mut after, mut reading): (Option<String>, _) = (None, Reading::of(self.batch_bytes));
         loop {
-            let read = self.on(range, |c| batch(c, schema, &KV, after.as_deref()))?;
+            let read = self.on(range, |c| batch(c, schema, (&KV, reading.rows()), after.as_deref()))?;
+            reading.note(&read);
             let Some(last) = read.last().and_then(|row| row.first()).cloned() else { return Ok(()) };
             let gone: Vec<&Row> = read.iter().filter(|row| row.first().is_some_and(|key| moved(key.as_str()))).collect();
             self.on(range, |c| remove(c, schema, &KV, &gone))?;
@@ -450,5 +513,43 @@ impl Ranges {
         }
         set_bounds(self, range, (Some(&above), &Bounds { below: now, ..above.clone() }))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D3925. A move's batch takes from 1 to
+    /// `MOST_BATCH_BYTES` bytes and refuses 0 and one past it. Its first
+    /// read takes one row, and each read after it the batch bytes over the
+    /// mean width of the rows read, at least one. The most is a quarter of
+    /// the longest message a server takes by default. Rows are written in runs
+    /// of at most the batch bytes, a run at least one row, so a smaller
+    /// batch makes more statements.
+    #[test]
+    fn a_batch_is_its_bytes_of_rows() {
+        let quarter = u32::try_from(MOST_BATCH_BYTES.saturating_mul(4)).unwrap();
+        assert_eq!(quarter, turborel_protocol::MAX_BODY, "a quarter of the longest message");
+        assert_eq!(batch_bytes(1).unwrap(), 1);
+        assert_eq!(batch_bytes(MOST_BATCH_BYTES).unwrap(), MOST_BATCH_BYTES);
+        for refused in [0, MOST_BATCH_BYTES.saturating_add(1)] {
+            let Err(RangeError::Failed(failure)) = batch_bytes(refused) else { panic!("{refused} taken") };
+            assert_eq!(failure.sqlcode, -910, "{refused}");
+        }
+        let mut reading = Reading::of(1000);
+        assert_eq!(reading.rows(), 1, "one row first");
+        reading.note(&[vec!["k".repeat(60), "v".repeat(40)]]);
+        assert_eq!(reading.rows(), 10, "1000 bytes over rows of 100");
+        reading.note(&[vec!["k".repeat(300)]]);
+        assert_eq!(reading.rows(), 5, "over the mean of 200");
+        assert_eq!(Reading::of(10).rows(), 1);
+        let wide = Reading { bytes: 10, read: 1, seen: 100 };
+        assert_eq!(wide.rows(), 1, "at least one row");
+        let rows: Vec<Row> = (0..10).map(|n| vec![format!("{n:0>10}")]).collect();
+        let held: Vec<&Row> = rows.iter().collect();
+        assert_eq!(parts(&held, 1000).len(), 1);
+        assert_eq!(parts(&held, 20).len(), 5, "two rows of ten bytes a run");
+        assert_eq!(parts(&held, 1).len(), 10, "a run at least one row");
     }
 }

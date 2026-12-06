@@ -39,9 +39,15 @@
 //! one (`ranges/moves.rs`, D3614, D3615), and `through` reaches each
 //! range's writer through any node of a cluster, which sends it on to the
 //! writer (D3610).
+//!
+//! A step that waits on another, an intent still pending, a range whose
+//! keys move or a push, tries again with doubling waits until the
+//! client's wait limit, its record deadline unless `waiting` says
+//! (`ranges/patience.rs`, RULES.md D3924).
 
 mod bounds;
 mod moves;
+mod patience;
 mod route;
 mod steps;
 mod through;
@@ -54,8 +60,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::Failure;
 use crate::agent::Connected;
 use bounds::{Away, Placed};
+use patience::Patience;
 
 pub use bounds::{Bounds, State};
+pub use moves::{DEFAULT_BATCH_BYTES, MOST_BATCH_BYTES};
 pub use steps::{SCHEMA_DEFAULT, Status};
 #[cfg(feature = "tls")]
 pub use through::secured;
@@ -68,13 +76,6 @@ const CLIENT_BITS: u32 = 10;
 const CLIENT_SPAN: u64 = 1 << CLIENT_BITS;
 /// The bits of a client's number in its timestamps.
 const CLIENT_MASK: u64 = CLIENT_SPAN - 1;
-/// \[DESIGN\] The times a transaction is pushed before it is refused.
-const PUSHES: u32 = 3;
-/// \[DESIGN\] The times a step resolves an intent before it gives up.
-const RESOLVES: u32 = 50;
-/// \[DESIGN\] The times a transaction's writes are sent on to other
-/// ranges as their keys move, before it is refused as a conflict.
-const SENT_ON: u32 = 16;
 
 /// What one preparation of every range written came to.
 enum Pass {
@@ -134,6 +135,12 @@ pub struct Ranges {
     /// How long a transaction record stays PENDING before a reader may
     /// abort it.
     deadline: Duration,
+    /// How long a step waits on another before it is refused (RULES.md
+    /// D3924).
+    wait: Duration,
+    /// The most bytes of rows a move copies in one statement (RULES.md
+    /// D3925).
+    batch_bytes: usize,
     /// Transactions begun, for their names.
     begun: AtomicU64,
     /// What it has learned of the ranges' bounds.
@@ -172,10 +179,55 @@ impl Ranges {
     /// range said by `route`, its spaces in the schema `schema`, its
     /// transactions' records PENDING for `deadline` at most. `me` names
     /// the client in its timestamps, and should differ between clients.
+    ///
+    /// Its steps wait on others for `deadline` too, unless `waiting` says
+    /// another (RULES.md D3924). An intent met is resolved within its
+    /// record's deadline at most, as the first reader past it aborts the
+    /// record, so with the clients of a cluster made with one deadline a
+    /// wait as long ends every wait that can end, and a shorter one would
+    /// refuse transactions that would go on. Its moves copy
+    /// `DEFAULT_BATCH_BYTES` at a time, unless `batched` says.
     pub fn new(connect: Connect, route: Route, schema: &str, (me, deadline): (u64, Duration)) -> Ranges {
         let me = me & CLIENT_MASK;
         let (links, clock, begun) = (Mutex::default(), AtomicU64::new(0), AtomicU64::new(0));
-        Ranges { connect, route, schema: schema.to_owned(), links, clock, me, deadline, begun, learned: Mutex::default() }
+        let (wait, batch_bytes) = (deadline, DEFAULT_BATCH_BYTES);
+        Ranges {
+            connect,
+            route,
+            schema: schema.to_owned(),
+            links,
+            clock,
+            me,
+            deadline,
+            wait,
+            batch_bytes,
+            begun,
+            learned: Mutex::default(),
+        }
+    }
+
+    /// \[EXTENSION\] The client, its steps waiting on others for `wait` at
+    /// most (RULES.md D3924): an intent still pending, a range whose keys
+    /// move, a transaction pushed again and again, the anchor's answer
+    /// lost. Past it the step is refused as a conflict, SQLSTATE 40001, to
+    /// be run again, or the commit's outcome is unknown. Zero tries each
+    /// once.
+    #[must_use]
+    pub fn waiting(self, wait: Duration) -> Ranges {
+        Ranges { wait, ..self }
+    }
+
+    /// \[EXTENSION\] The client, its moves copying at most `bytes` of rows
+    /// in one statement (RULES.md D3925). A larger batch moves keys in
+    /// fewer statements, and a smaller one holds back steps on the keys
+    /// moved for less time.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `bytes` is 0 or past `MOST_BATCH_BYTES`.
+    pub fn batched(self, bytes: usize) -> Result<Ranges> {
+        let bytes = moves::batch_bytes(bytes)?;
+        Ok(Ranges { batch_bytes: bytes, ..self })
     }
 
     /// The next timestamp, past every one taken or seen.
@@ -259,6 +311,13 @@ impl Ranges {
     }
 }
 
+/// Whether a step that met an intent tries again, by `patience`: at once
+/// if it was `resolved` and time is left, as the next try finds the key
+/// free, or after a wait if it is pending still.
+fn waited(patience: &mut Patience, resolved: bool) -> bool {
+    if resolved { patience.within() } else { patience.wait() }
+}
+
 impl Txn {
     /// \[EXTENSION\] Its timestamp.
     pub fn timestamp(&self) -> u64 {
@@ -284,7 +343,8 @@ impl Txn {
     /// Reads `key` at `at`, resolving the intents in its way.
     fn read_at(&self, key: &str, at: u64) -> Result<Option<String>> {
         let ranges = &self.ranges;
-        for _ in 0..RESOLVES {
+        let mut patience = Patience::new(ranges.wait);
+        loop {
             match ranges.on_key(key, |c| steps::read(c, &ranges.schema, key, (&self.name, at)))?.1 {
                 steps::Read::Value(value, written) => {
                     ranges.saw(written);
@@ -295,13 +355,13 @@ impl Txn {
                     return Err(RangeError::Conflict(format!("{key} was written at {written}, after {at}")));
                 }
                 steps::Read::Intent(tx, anchor) => {
-                    if !ranges.resolve(key, (&tx, anchor))? {
-                        std::thread::sleep(Duration::from_millis(2));
+                    let resolved = ranges.resolve(key, (&tx, anchor))?;
+                    if !waited(&mut patience, resolved) {
+                        return Err(RangeError::Conflict(format!("{key} holds a transaction's intent still pending")));
                     }
                 }
             }
         }
-        Err(RangeError::Conflict(format!("{key} holds a transaction's intent still pending")))
     }
 
     /// \[EXTENSION\] Writes `value` to `key`, held until the commit.
@@ -370,37 +430,40 @@ impl Txn {
 
     /// The anchor's decision, asked again after its answer was lost.
     fn ask_again(&self, anchor: u64) -> Result<Status> {
-        for _ in 0..RESOLVES {
+        let mut patience = Patience::new(self.ranges.wait);
+        loop {
             match self.ranges.on_record(anchor, |c| steps::status(c, &self.ranges.schema, &self.name)) {
                 Ok((_, Status::Pending)) => return Err(RangeError::Unknown(format!("transaction {} is pending still", self.name))),
                 Ok((_, status)) => return Ok(status),
-                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                Err(_) => {
+                    if !patience.wait() {
+                        return Err(RangeError::Unknown(format!("the anchor of transaction {} did not answer", self.name)));
+                    }
+                }
             }
         }
-        Err(RangeError::Unknown(format!("the anchor of transaction {} did not answer", self.name)))
     }
 
     /// Prepares every range written at its timestamp, pushing it as the
     /// module's documentation tells, and sending its writes on to the
     /// ranges that hold them as their keys move (RULES.md D3613).
+    /// It is pushed, and its writes sent on, again while the wait limit
+    /// lasts, each pass a try made at once, as each follows another's
+    /// progress (RULES.md D3924).
     fn prepare_all(&mut self) -> Result<()> {
-        let (mut pushes, mut sent) = (0_u32, 0_u32);
-        while pushes < PUSHES {
-            match self.prepare_once()? {
+        let patience = Patience::new(self.ranges.wait);
+        loop {
+            let pass = self.prepare_once()?;
+            if !matches!(pass, Pass::Prepared) && !patience.within() {
+                let wait = patience.limit();
+                return Err(RangeError::Conflict(format!("transaction {} was pushed or its keys moved for {wait:?}", self.name)));
+            }
+            match pass {
                 Pass::Prepared => return Ok(()),
-                Pass::Past(past) => {
-                    self.push(past)?;
-                    pushes = pushes.saturating_add(1);
-                }
-                Pass::Sent => {
-                    sent = sent.saturating_add(1);
-                    if sent > SENT_ON {
-                        return Err(RangeError::Conflict(format!("the keys of transaction {} moved {SENT_ON} times", self.name)));
-                    }
-                }
+                Pass::Past(past) => self.push(past)?,
+                Pass::Sent => {}
             }
         }
-        Err(RangeError::Conflict(format!("transaction {} was pushed {PUSHES} times", self.name)))
     }
 
     /// Prepares each range written once, as far as the range each key is
@@ -442,7 +505,8 @@ impl Txn {
     /// from it.
     fn prepare_range(&self, range: u64, writes: &[(&str, &str)], anchor: u64) -> Result<Option<steps::Prepared>> {
         let ranges = &self.ranges;
-        for _ in 0..RESOLVES {
+        let mut patience = Patience::new(ranges.wait);
+        loop {
             let prepared = match ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))? {
                 Placed::Here(prepared, held) => {
                     ranges.learn(range, held);
@@ -455,11 +519,11 @@ impl Txn {
                 Placed::Away(Away::Moving) => return Ok(None),
             };
             let steps::Prepared::Intent(key, tx, theirs) = prepared else { return Ok(Some(prepared)) };
-            if !ranges.resolve(&key, (&tx, theirs))? {
-                std::thread::sleep(Duration::from_millis(2));
+            let resolved = ranges.resolve(&key, (&tx, theirs))?;
+            if !waited(&mut patience, resolved) {
+                return Err(RangeError::Conflict(format!("range {range} holds another transaction's intent still pending")));
             }
         }
-        Err(RangeError::Conflict(format!("range {range} holds another transaction's intent still pending")))
     }
 
     /// Pushes its timestamp past `past`, every key read read again there.
