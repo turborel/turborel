@@ -3,8 +3,10 @@
 //! vectors into lists (NLIST, sqrt(N) and at least 16 unless set), each a
 //! chain of pages of (row, vector or code) entries; a search measures the
 //! centroids, then scans the NPROBE nearest lists, widening to more while
-//! a filter leaves fewer than k rows (R9.3). Only the centroids, the
-//! lists' directory and a map from each entry to its page are in memory,
+//! a filter leaves fewer than k rows (R9.3). A search within a radius
+//! reads the lists whose covering radii leave them open (`covered.rs`).
+//! Only the centroids, each list's covering radius, the lists' directory
+//! and a map from each entry to its page are in memory,
 //! reserved of the database's budget (RULES.md D38, D98). The vectors stay in
 //! pages, so an index outgrows memory.
 //!
@@ -22,6 +24,7 @@
 //! index, so the same vector always finds the same list.
 
 mod calibrate;
+mod covered;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
 mod kmeans;
@@ -34,9 +37,10 @@ mod rounds;
 mod train;
 mod write;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
+pub use covered::Reach;
 use lists::{Layout, List};
 pub use parts::Wanted;
 pub(crate) use query::AUTO_PROBE_SHARE;
@@ -112,6 +116,9 @@ struct Shape {
     layout: Layout,
     /// Each list's first page.
     heads: Vec<PageId>,
+    /// Each list's covering radius, the bits of the greatest distance of
+    /// an entry it holds from its centroid (`covered.rs`).
+    radii: Vec<AtomicU32>,
     /// The pages to free when it is let go, once retired.
     retired: Mutex<Option<Retired>>,
     /// The XXH3 of its trained state, once asked (`logged.rs`).
@@ -133,7 +140,7 @@ struct Retired {
 impl Shape {
     /// A shape of no lists yet.
     fn new(centroids: Vec<f32>, codec: Option<Arc<dyn Codec>>, layout: Layout) -> Shape {
-        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new(), probes: Vec::new() }
+        Shape { centroids, codec, layout, heads: Vec::new(), radii: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new(), probes: Vec::new() }
     }
 }
 
@@ -328,7 +335,7 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
     let directory = lists::write_directory(pool, file, &layout, std::slice::from_ref(&list))?;
     made.extend_from_slice(&directory);
     let mut shape = Shape::new(Vec::new(), None, layout);
-    shape.heads.push(list.head);
+    shape.headed(vec![list.head]);
     Ok(State {
         shape: Arc::new(shape),
         lists: vec![list],

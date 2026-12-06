@@ -453,8 +453,11 @@ hold the same rows on every member as its training is logged (D1580).
 The count it probes for a target accuracy is the least it measured to
 meet that accuracy on its own entries each time it trained, logged with
 its centroids, and grows in step with the deleted entries its lists
-still hold. A search within a radius probes at least a share of the
-lists, as the table measures the ten nearest and no range (D3930). A
+still hold. A search within a radius reads the lists whose covering
+radii leave them open, the greatest distance of an entry from its
+centroid, so it finds every row by a metric, and by DOT at least a share
+of the lists, as the table measures the ten nearest and no range
+(D3930). A
 search of the k nearest goes in rounds of a list a
 part, each part telling its list's tally beside its rows, until the
 asker finds the serial search's stop (D1580). Such a read is priced by

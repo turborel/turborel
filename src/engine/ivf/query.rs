@@ -18,19 +18,21 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 use super::write::floats_of;
-use super::{Inner, Ivf, Shape, lists};
+use super::{Inner, Ivf, Reach, Shape, lists};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] (RULES.md D3930) An automatic NPROBE scans one list in
-/// eight, and a range search through an index probes no fewer. The probes
-/// an index measures as it trains (`calibrate.rs`) are those that find
-/// the ten nearest rows, and a radius may hold many more, lying in more
-/// lists, so the table answers for no range. The share is a choice no
-/// measurement of the index makes, and a search of the nearest asking an
-/// accuracy probes what was measured.
+/// eight, and a range search through an index by a metric that bounds
+/// nothing probes no fewer. The probes an index measures as it trains
+/// (`calibrate.rs`) are those that find the ten nearest rows, and a radius
+/// may hold many more, lying in more lists, so the table answers for no
+/// range. The share is a choice no measurement of the index makes, and a
+/// search of the nearest asking an accuracy probes what was measured. By
+/// a metric, a range search reads the lists covering radii leave open
+/// (`covered.rs`).
 pub(crate) const AUTO_PROBE_SHARE: usize = 8;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;
@@ -221,14 +223,16 @@ impl Ivf {
         Ok(found)
     }
 
-    /// Every row within `radius` of `q` that `search.filter` takes, of the
-    /// NPROBE nearest lists. It is approximate, as any search of it is
-    /// (R9.1).
+    /// Every row within `radius` of `q` that `search.filter` takes. Of a
+    /// metric that meets the triangle inequality, it reads the lists whose
+    /// covering radii leave them open as `reach` asks, so all of them find
+    /// every row (`covered.rs`). Else it reads the `search.probes` nearest
+    /// lists, or NPROBE, and is approximate, as any search of it is (R9.1).
     ///
     /// # Errors
     ///
     /// As `nearest`.
-    pub fn range(&self, q: &[f32], radius: f32, search: Search<'_>) -> Result<Vec<(f32, u64)>> {
+    pub fn range(&self, q: &[f32], (radius, reach): (f32, Reach), search: Search<'_>) -> Result<Vec<(f32, u64)>> {
         let inner = &*self.inner;
         inner.metric.check(q, inner.dims)?;
         let Search { probes, mut filter, exact, .. } = search;
@@ -237,11 +241,12 @@ impl Ivf {
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let order = std::mem::take(&mut b.order);
+        let reached = inner.reached(&state, &order, (radius, reach), probes);
         let mut found = Vec::new();
         let mut scanned = Ok(());
         let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), true));
-        for (_, at) in order.iter().take(probes) {
+        for (_, at) in reached.iter().filter_map(|n| order.get(*n)) {
             scanned = inner
                 .scan(
                     &state,

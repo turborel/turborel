@@ -7,7 +7,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 55] = [
+pub const VECTOR_INDEXES: [Mutation; 56] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -562,6 +562,19 @@ pub const VECTOR_INDEXES: [Mutation; 55] = [
         unit: &[
             "index::ivf::tests::a_range_query_probes_at_least_the_share",
             "index::ivf::tests::a_query_of_no_count_finds_nine_in_ten_near_and_within",
+        ],
+    },
+    Mutation {
+        name: "ivf-range-covering-radius",
+        package: Package::Core,
+        breaks: "a range search by a metric rules out lists by their centroids alone, missing rows past them (D3930)",
+        file: "src/engine/ivf/covered.rs",
+        original: "Ball::Root | Ball::Chord => near.sqrt() <= far(covering).sqrt() + far(radius).sqrt(),",
+        replacement: "Ball::Root | Ball::Chord => near.sqrt() <= far(radius).sqrt(),",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::covered::a_range_by_a_metric_finds_every_row_within",
+            "engine::ivf::tests::covered::the_bound_rules_out_only_past_the_triangle",
         ],
     },
 ];

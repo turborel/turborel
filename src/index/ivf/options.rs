@@ -14,8 +14,9 @@ use crate::value::{Decimal, Value};
 
 /// NLIST, the lists; 0 for sqrt(N).
 pub const LISTS: &str = "IVF.LISTS";
-/// NPROBE, the lists a search scans; 0 for the fewest measured to meet
-/// TARGET_ACCURACY, and at least an eighth of them within a radius
+/// NPROBE, the lists a search of the nearest scans; 0 for the fewest
+/// measured to meet TARGET_ACCURACY. Within a radius a search reads the
+/// lists covering radii leave open, or by DOT at least an eighth of them
 /// (RULES.md D3930).
 pub const PROBES: &str = "IVF.PROBES";
 /// The vectors sampled to train each list's centroid.
@@ -69,7 +70,7 @@ pub fn options() -> Vec<TableOption> {
             0,
             "NLIST, the lists vectors are partitioned into by their nearest centroid. Zero means the square root of the rows, at least 16. A change takes effect at the next training.",
         ),
-        integer(PROBES, (0, most), 0, "NPROBE, the nearest lists a search scans, unless the query sets its own. Zero means the fewest it measured to meet TARGET_ACCURACY, and within a radius at least an eighth of the lists."),
+        integer(PROBES, (0, most), 0, "NPROBE, the nearest lists a search scans, unless the query sets its own. Zero means the fewest it measured to meet TARGET_ACCURACY. Within a radius a search reads every list that may hold a row, or by DOT at least an eighth of the lists."),
         integer(
             SAMPLE_PER_LIST,
             (1, MOST_SAMPLE),
