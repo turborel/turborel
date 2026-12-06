@@ -1521,6 +1521,8 @@ as the core of its verification approach (§8).
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
+| D3890 | A sort of keys longer than sixteen bytes orders their first sixteen as integers, and compares the rest of a key only among rows alike in those |
+| D3891 | DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45727,6 +45729,70 @@ Rejected. A vectored read straight into the page, which would skip the
 copy, needs a call the standard library does not yet make stable, or
 unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
 one block would change the side file's format and undo D3490.
+
+#### D3890. A sort of keys longer than sixteen bytes orders their first sixteen as integers, and compares the rest of a key only among rows alike in those
+
+A sort's normal keys (D364) of at most sixteen bytes past those every
+key shares were sorted as integers beside their rows' places. A longer
+key, as a character string's of more than a few characters is, was sorted
+by comparing whole keys, each comparison reading two keys where they lie
+in the bytes made and calling a byte compare of their length. A sort of
+the hundred rows of a range by such a column spent most of its time in
+those comparisons.
+
+Now every key is ordered first by its first sixteen bytes past those
+shared, taken as an integer and held beside its row's place in the
+array sorted, by radix sort from as many rows as D364 radix sorts and by
+comparison below them (`settled`, `exec/sort/normal/order.rs`). Only a
+run of rows whose first bytes are alike is then sorted by the rest of
+their keys, stably, and rows of keys alike whole by the comparator, as
+before. Keys that differ early, as most do, are never read past their
+first bytes. This is the key-prefix sort of AlphaSort (Nyberg, Barclay,
+Cvetanovic, Gray and Lomet, "AlphaSort: A RISC Machine Sort", SIGMOD
+1994), which sorts a key's prefix with its pointer so a comparison
+touches no record, and the poor man's normalized key of Graefe's survey
+("Implementing Sorting in Database Systems", ACM Computing Surveys,
+2006). The order given is the one a stable sort of the whole keys gives,
+so what a sort returns is unchanged.
+
+Rejected. An eight-byte prefix makes the array smaller, but the strings
+of many keys begin alike for more than eight bytes past what all share,
+and sixteen bytes is the width radix sort already sorts. Sorting rows by
+comparing their values, with no normal keys, was the slower form D364
+replaced.
+
+#### D3891. DISTINCT over one range of an index is read direct, rows in the order of every column each compared with the one before as they come
+
+A kept plan of one range under DISTINCT was no direct read (D930), so its
+every execution built the executor's operators over a copy of the plan,
+made a new row for each entry the range gave, and pulled the rows through
+them. That is the plan of a query asking the distinct values of a column
+of a range in its order, whose sort the planner puts below a streamed
+DISTINCT (D550).
+
+Now a DISTINCT over a plan read direct is one too. Of rows in the order
+of every column, it keeps the normal bytes of the row it gave last and
+of the row read, those `exec/group.rs` keys a group by, and gives a row
+only when its bytes are not the last one's, swapping the two buffers as
+it does, so no key is allocated once both have grown
+(`group::Adjacent`, `exec/group/streamed.rs`, which the executor's
+streamed DISTINCT uses too). It holds no row, and a FETCH FIRST above it
+stops the read once it has its rows. A DISTINCT of rows in no such order
+holds them, as a grouping read direct does, no more than D930's bound,
+and removes their duplicates as the executor does (`distinct.rs`). A
+range of more is left to the executor from then on. The rows, their
+order and the duplicates found are the executor's.
+
+The order a sort gives is what lets the duplicates be found by comparing
+neighbors, the sort-based duplicate removal of Graefe's survey of query
+evaluation ("Query Evaluation Techniques for Large Databases", ACM
+Computing Surveys, 1993). Whether the order is there to use is the
+planner's choice of interesting orders (Selinger, Astrahan, Chamberlin,
+Lorie and Price, "Access Path Selection in a Relational Database
+Management System", SIGMOD 1979; Simmen, Shekita and Malkemus,
+"Fundamental Techniques for Order Optimization", SIGMOD 1996), already
+made as D550 and D1218 make it. An ORDER BY of the keys an index range
+is read in already needs no sort.
 
 ## 2. Project layout
 

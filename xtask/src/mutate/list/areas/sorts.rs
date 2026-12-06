@@ -5,7 +5,9 @@
 //! layout, the peers a top-N passes over, and a held sort's look for a
 //! cancel in each fetch; and of a sort by a column's octets read in place
 //! (D1185), the key read above that keeps it made, the field its strings
-//! are written in, and each place its strings are compared whole.
+//! are written in, and each place its strings are compared whole; and of
+//! a sort of long keys by their first bytes (D3890), the rest of the keys
+//! of a run alike in those, and the ties of its keys alike whole.
 
 use super::super::{Mutation, Package};
 
@@ -17,7 +19,7 @@ const BY_OCTETS: &str = "octets_sorts::a_sort_by_octets_orders_as_the_octets_do_
 
 /// Mechanisms whose removal must fail the requirements of sorts by normal
 /// keys.
-pub const SORTS: [Mutation; 25] = [
+pub const SORTS: [Mutation; 27] = [
     Mutation {
         name: "sort-padding-zero",
         package: Package::Core,
@@ -275,5 +277,25 @@ pub const SORTS: [Mutation; 25] = [
         replacement: "SortKey::new(i, key.order())",
         integration: &["octets_sorts::a_scroll_cursor_orders_by_octets_13_3"],
         unit: &[],
+    },
+    Mutation {
+        name: "sort-prefix-run-unsorted",
+        package: Package::Core,
+        breaks: "keys alike in their first sixteen bytes keep their places' order, though their rest differs",
+        file: "src/exec/sort/normal/order.rs",
+        original: "            each.sort_by(|&a, &b| past(a, b));\n",
+        replacement: "",
+        integration: &[],
+        unit: &["exec::sort::normal::tests::long_keys_sort_by_their_first_bytes_then_the_rest", AS_COMPARATOR],
+    },
+    Mutation {
+        name: "sort-prefix-ties-dropped",
+        package: Package::Core,
+        breaks: "long keys alike whole of strings longer than their bytes are never compared whole",
+        file: "src/exec/sort/normal/order.rs",
+        original: "            if truncates {\n                tied(each, |a, b| past(a, b).is_eq(), &mut ties);",
+        replacement: "            if false {\n                tied(each, |a, b| past(a, b).is_eq(), &mut ties);",
+        integration: &[],
+        unit: &["exec::sort::normal::tests::long_keys_sort_by_their_first_bytes_then_the_rest", AS_COMPARATOR],
     },
 ];

@@ -77,19 +77,37 @@ pub(in crate::exec) enum Whole {
 /// first of a run of rows alike, compared with the row before alone.
 #[inline(never)]
 pub(in crate::exec) fn streamed_distinct(input: RowIter) -> RowIter {
-    let (mut before, mut key): (Option<Vec<u8>>, Vec<u8>) = (None, Vec::new());
-    Box::new(input.filter(move |r| {
-        let Ok(row) = r else { return true };
-        key.clear();
+    let mut adjacent = Adjacent::default();
+    Box::new(input.filter(move |r| r.as_ref().map_or(true, |row| adjacent.fresh(row))))
+}
+
+/// \[DESIGN\] (RULES.md D551, D3891) DISTINCT of rows in the order of
+/// every column. It keeps the key of the row it gave last and the key of
+/// the row read, the bytes `exec/group.rs` keys a group by, and swaps the
+/// two as it gives a row, so once both are as long as a row's no key is
+/// allocated.
+#[derive(Default)]
+pub(in crate::exec) struct Adjacent {
+    before: Vec<u8>,
+    key: Vec<u8>,
+    given: bool,
+}
+
+impl Adjacent {
+    /// Whether `row` is not alike the row before it, and if so it is the
+    /// row before the next.
+    pub(in crate::exec) fn fresh(&mut self, row: &Row) -> bool {
+        self.key.clear();
         for v in row {
-            put_norm(v, &mut key);
+            put_norm(v, &mut self.key);
         }
-        let fresh = before.as_ref() != Some(&key);
+        let fresh = !self.given || self.before != self.key;
         if fresh {
-            before = Some(key.clone());
+            std::mem::swap(&mut self.before, &mut self.key);
+            self.given = true;
         }
         fresh
-    }))
+    }
 }
 
 /// A grouping made as its rows are pulled. It holds the row the next

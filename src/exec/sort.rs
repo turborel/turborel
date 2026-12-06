@@ -9,7 +9,9 @@
 //! passes until one is left (`sort/merge.rs`). Sorting is stable, a tie
 //! going to the earlier run, so rows of equal keys keep their order. Rows
 //! are sorted by their keys made one string of bytes each, by radix sort if
-//! short (`sort/normal.rs`, `sort/keyed.rs`, RULES.md D364). Keys of no
+//! short, and if long by their first bytes, the rest compared only between
+//! keys alike in those (`sort/normal.rs`, `sort/keyed.rs`, RULES.md D364,
+//! D3890). Keys of no
 //! such form are sorted by a prefix of their first key, where it has one
 //! (`sort/prefix.rs`). The runs read back look for a cancel of the
 //! statement (RULES.md D44). A stream's batches are sorted as they are, no
