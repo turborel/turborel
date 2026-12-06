@@ -409,7 +409,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	1d9bdcc3b9c607d6	
+07-transactions	chapter	-	f4411583be2f8c8e	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -429,8 +429,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
 07-transactions	decision	D3775	21d1dcaf14cfa12a	
-07-transactions	decision	D3776	61cb6c10863d3cdb	
+07-transactions	decision	D3776	2ec6bf8018704407	
 07-transactions	decision	D3777	4f15471f7fbbdc78	
+07-transactions	decision	D3780	6eda08d795c6debd	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
@@ -540,7 +541,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D3751	d03ccf4e3e5dcd13	
 08-log	decision	D3752	60a86e9b97c6ea04	
-08-log	decision	D3776	61cb6c10863d3cdb	
+08-log	decision	D3776	2ec6bf8018704407	
 08-log	decision	D3777	4f15471f7fbbdc78	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	33b6d6cffc4089b1	
@@ -1050,7 +1051,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	a5e2e8e6bc43ea28	
+14-cluster	chapter	-	6192c325250015af	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1122,8 +1123,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3773	95586836e77954d5	
 14-cluster	decision	D3774	5c64c2fb87750736	
 14-cluster	decision	D3775	21d1dcaf14cfa12a	
-14-cluster	decision	D3776	61cb6c10863d3cdb	
+14-cluster	decision	D3776	2ec6bf8018704407	
 14-cluster	decision	D3777	4f15471f7fbbdc78	
+14-cluster	decision	D3780	6eda08d795c6debd	
+14-cluster	decision	D3786	11dee2941ac20e0a	
 14-cluster	decision	D3788	d7eb2dfa389719f9	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
