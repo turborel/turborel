@@ -339,7 +339,7 @@ impl BLinkTree {
         prefix: usize,
         change: impl FnOnce(Option<&[u8]>, &mut Vec<u8>) -> Result<Updated>,
     ) -> Result<bool> {
-        self.update_with_value(key, prefix, true, change).map(|alone| alone.unwrap_or_default())
+        self.update_with_value(key, prefix, true, change).map(Option::unwrap_or_default)
     }
 
     /// \[DESIGN\] (RULES.md D3871) As `update_alone_into`, if the leaf of
