@@ -662,6 +662,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3326	ff3f7a875afc1ea3	
 10-runtime	decision	D3460	ab35af88747dccfe	
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
+10-runtime	decision	D3570	1d951ea18a236e6a	
+10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
@@ -892,6 +894,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3511	8fc51614194b34c2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3560	05c1b2c35c791943	
+12-replication	decision	D3620	91a5b04b2a08f422	
+12-replication	decision	D3621	d208dff5978bd92a	
+12-replication	decision	D3622	0186888b96e7534d	
+12-replication	decision	D3623	c1c399102c20aeca	
+12-replication	decision	D3624	e2437ffa306e6258	
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
 12-replication	decision	D3641	d69917fedce1b883	
 12-replication	decision	D3642	8fbd30b3310e8821	
