@@ -309,7 +309,7 @@ opening begins from, so its refusal would say nothing of the password,
 and it is not counted against the client's address (D1427). The server
 asks a session for its service before it looks its user up, so no
 session is told its user is dropped when only its database is opened
-again. A sign-in whose session was made just before an opening is
+again. A sign-in whose session is made just before an opening is
 rejected as a connection too, with the code that tells a client to wait
 the opening out, and not refused as a connection lost, which a client
 would take as a failure of its own.
