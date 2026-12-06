@@ -426,12 +426,13 @@ group with no member to give the state serves no empty database
 (D3806).
 
 A database made anew to follow, in a directory marked made again, holds
-none of its group's users, and neither does one whose log was lost. A
-login checked against it would refuse a valid user as a wrong password,
-which a client takes as final, so each login is refused as one to make
-again while it holds no record of the group's log (SQLSTATE 08T02,
-D4200), as while a database is opened again in place. Whether its
-files were made so is kept with how it was first opened. The refusal
+none of its group's users, and neither does one awaiting the state
+with its log lost. A login checked against it would refuse a valid user
+as a wrong password, which a client takes as final, so each login is
+refused as one to make again while it holds no record of the group's
+log (SQLSTATE 08T02, D4200), as while a database is opened again in
+place. Whether its files are made so is kept with how it is first
+opened. The refusal
 ends as the database holds a record of the group's log, given by the
 install or by a replay, or as it is promoted. A database made new in an
 empty directory, as a new group's member, is not refused.
