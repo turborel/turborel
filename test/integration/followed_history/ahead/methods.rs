@@ -13,7 +13,7 @@ use crate::parallel::builds::cases::{Case, cases};
 
 /// The rows of each table before the first checkpoint, between the two,
 /// and after the second.
-const STEPS: [std::ops::Range<u64>; 3] = [0..300, 300..600, 600..900];
+const STEPS: [std::ops::Range<u64>; 3] = [0..1000, 1000..2000, 2000..3000];
 
 /// Rows `keys` of `case`'s table, inserted and committed through `db`.
 fn inserted(case: &Case, db: &Database, keys: std::ops::Range<u64>) {

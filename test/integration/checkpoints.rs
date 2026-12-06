@@ -405,7 +405,8 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
     faults.clear();
     s.run("UPDATE T SET V = 'two' WHERE K >= 100 AND K < 200").unwrap();
     s.commit().unwrap();
-    faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("shadow"));
+    // The image recorded is the batch's commit, and its copy into the data file is what fails.
+    faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("/data"));
     assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the sealed batch cannot be committed");
     faults.clear();
     s.run("UPDATE T SET V = 'three' WHERE K >= 200 AND K < 300").unwrap();

@@ -61,7 +61,7 @@ fn a_table_made_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
 #[test]
 fn a_table_dropped_in_a_checkpoint_a_crash_cuts_is_followed_whole() {
     let window =
-        ["DELETE FROM D WHERE K = 10", "DROP TABLE D", "CREATE TABLE D (K INTEGER, W CHAR(3))", "INSERT INTO D VALUES (12, 'new')"];
+        ["DELETE FROM D WHERE K = 10", "DROP TABLE D CASCADE", "CREATE TABLE D (K INTEGER, W CHAR(3))", "INSERT INTO D VALUES (12, 'new')"];
     alike(&window, &["INSERT INTO D VALUES (13, 'end')", "INSERT INTO T VALUES (3, 'three')"], &["T", "D"]);
 }
 

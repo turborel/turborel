@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Standby};
+use turborel::db::{Database, MEMBER_FILE, OpenOptions, Standby};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::log::{Log, Lsn, MemoryLog};
@@ -96,10 +96,16 @@ pub(super) fn followed(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Databa
     db
 }
 
-/// A database recovered from a copy of `fs` to serve, its log `log`.
+/// A database recovered from a copy of `fs` to serve, its log `log`, as a
+/// database not of a group is. Its member file is left out, which would
+/// keep it from being opened alone.
 pub(super) fn recovered(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> Database {
     let copy: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     copied(&**fs, &*copy, Path::new(DIR));
+    let member = Path::new(DIR).join(MEMBER_FILE);
+    if copy.exists(&member).unwrap() {
+        copy.remove(&member).unwrap();
+    }
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     db.set_log_storage(Box::new(Given(Arc::clone(log)))).unwrap();
