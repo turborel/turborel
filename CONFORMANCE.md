@@ -5540,7 +5540,7 @@ names defaults that Turborel tunes (RULES.md D93 to D104).
 | vector R13.2 filter strategy thresholds | Pre-filter below 1% estimated selectivity, post-filter above 50%, in-filter between | `physical/nearest/approx.rs` |
 | vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a), capped, and the least probes whose mean recall at 10 over 87 of IVF's entries, less 1.96 standard errors, reaches a, measured as it trained, every list if it measured none | `index/vector/ask.rs`, `index/vector/options.rs`, `engine/ivf/calibrate.rs` |
 | vector §10.4 HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64, codes trained at 10,000 nodes | `index/hnsw/options.rs` |
-| vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs` |
+| vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES the fewest lists it measured to find nine in ten of the nearest rows, and 256 vectors sampled per list | `index/ivf/options.rs` |
 | vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation past 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |
 | vector §10.4 INVERTED | Blocks of 128 postings, weights FLOAT32 | `index/sparse/options.rs` |
 | vector R7.1 RERANK_FACTOR | 4 of HNSW and IVF, and DiskANN's whole search list | `engine/hnsw/query.rs`, `index/ivf/options.rs`, `index/diskann.rs` |
