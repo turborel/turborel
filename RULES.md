@@ -48381,7 +48381,17 @@ subtable's own restart is refused, which would split the family.
 The script loads these columns with the others, by OVERRIDING SYSTEM
 VALUE, and after the rows restarts each generator at its next value. WITH
 DATA FILES loads such a table by INSERTs in place of a file, as
-`\import` writes no override clause.
+`\import` writes no override clause. A node table's identity is a
+pseudo-column, never altered otherwise, and RESTART alone is the one
+change it takes.
+
+No `<literal>` is of a reference type [§5.3], so a script could write no
+reference a row holds. Turborel casts a binary string of at most 1,024
+octets, the most a reference has, to the reference of its octets, and a
+script writes each reference as `CAST(X'...' AS REF(t) SCOPE s)`. The
+octets are what the reference was, so the row it identified is the one
+its copy identifies. Assignment takes no binary string, so a reference is
+given only by the cast written.
 
 #### D4180. A script defines spatial reference systems before the tables, grants each privilege as its grantor, and sets each remark as the identifier that may
 
