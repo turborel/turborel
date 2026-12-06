@@ -4,7 +4,8 @@
 //! It is bounded in bytes by what its transport's links hold, the links'
 //! bytes for each other member (`Inbox::bound_to`, RULES.md D3921), and
 //! counted in its database's memory budget as `INBOX_RESERVATION` once its
-//! driver knows the budget (`Inbox::count_in`). Under the bound every frame is kept. A frame that
+//! driver knows the budget (`Inbox::count_in`). Under the bound every
+//! frame is kept. A frame that
 //! arrives past it removes the older frames of its tag from the same
 //! member, if its tag is one a newer frame makes useless (`REPLACEABLE`,
 //! RULES.md D3303), and is put at the end. Any other frame, as a PREPARE,
@@ -46,16 +47,11 @@ pub type Arrived = (ReplicaId, Vec<u8>, Instant);
 struct Arrivals {
     frames: VecDeque<Arrived>,
     bytes: usize,
-    counted: Option<Counted>,
+    /// Its reservation in its database's budget, once counted there.
+    counted: Option<Reservation>,
     /// The bytes past which a frame arrived replaces, none before its
     /// transport bounds it.
     most: Option<usize>,
-}
-
-/// The budget an inbox is counted in, and its reservation there.
-struct Counted {
-    budget: Arc<MemoryBudget>,
-    reservation: Reservation,
 }
 
 impl Arrivals {
@@ -85,7 +81,7 @@ impl Arrivals {
     fn count(&mut self) {
         let bytes = self.bytes;
         if let Some(counted) = self.counted.as_mut() {
-            counted.reservation.resize_anyway(bytes);
+            counted.resize_anyway(bytes);
         }
     }
 
@@ -126,8 +122,8 @@ impl Inbox {
     }
 
     /// \[DESIGN\] Counts the bytes it holds in `budget`, as
-    /// `INBOX_RESERVATION`, from now on (RULES.md D3305). Its driver calls it once it knows its database's
-    /// budget.
+    /// `INBOX_RESERVATION`, from now on (RULES.md D3305). Its driver calls
+    /// it once it knows its database's budget.
     ///
     /// # Errors
     ///
@@ -135,7 +131,7 @@ impl Inbox {
     pub fn count_in(&self, budget: Arc<MemoryBudget>) -> Result<()> {
         let reservation = budget.reserve(0, INBOX_RESERVATION)?;
         let mut arrivals = self.locked();
-        arrivals.counted = Some(Counted { budget, reservation });
+        arrivals.counted = Some(reservation);
         arrivals.count();
         Ok(())
     }
