@@ -11,8 +11,8 @@ use turborel_test_support::database::rows;
 use super::super::compute::ComputeNode;
 use super::super::logs::LogNode;
 use super::super::pages::PageNode;
-use super::nodes::{LogNodes, compute, page_node};
-use super::{addresses, eventually, listening_at, log_node, node_ports};
+use super::nodes::{LogNodes, compute, log_service, page_node};
+use super::{addresses, eventually, listening_at, node_ports};
 
 /// A cluster started, its log nodes, its page node at its address, and the
 /// compute node of range 1, each with its database.
@@ -28,7 +28,7 @@ impl Started {
     fn new(scratch: &Scratch, runtime: &tokio::runtime::Runtime) -> Started {
         let ports = node_ports(4);
         let log_nodes = addresses(&ports[..3]);
-        let logs: Vec<_> = (1..=3).map(|me| log_node(scratch, runtime, (me, &log_nodes))).collect();
+        let logs = log_service(scratch, runtime, &log_nodes);
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let (pages, page_db) = page_node(scratch, runtime.handle(), &listen, &log_nodes);
         assert!(

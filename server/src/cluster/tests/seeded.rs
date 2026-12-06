@@ -14,8 +14,8 @@ use turborel_test_support::database::rows;
 
 use super::super::client::LogClient;
 use super::super::pages::{RangeSeed, RangeState, seed_held};
-use super::nodes::{TICK, compute, page_node_of};
-use super::{addresses, eventually, listening_at, log_node, node_ports};
+use super::nodes::{TICK, compute, log_service, page_node_of};
+use super::{addresses, eventually, listening_at, node_ports};
 use crate::settings::cluster::{RANGES, SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_POINT};
 
 /// A database of its own in `scratch`, archiving, with rows 1 to 3 in its
@@ -63,7 +63,7 @@ fn a_range_is_seeded_from_a_backup_and_the_archive() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let seed = RangeSeed { backup, archive: Some(archive), until: RecoveryTarget::End };
     let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], Some(seed)));
@@ -108,7 +108,7 @@ fn a_writer_claims_no_range_while_it_is_seeded() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     seed_held::hold(7);
     let seed = RangeSeed { backup, archive: Some(archive), until: RecoveryTarget::End };
@@ -165,7 +165,7 @@ fn a_running_page_node_seeds_a_range_to_a_restore_point() {
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let (pages, page_db) = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], None));
     let told = Arc::new(Mutex::new(Vec::new()));
