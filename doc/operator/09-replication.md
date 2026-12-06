@@ -78,7 +78,10 @@ change that makes it primary or deposes it, and as it fetches the
 primary's database. A database's setting given at a backup's start is
 not set there, as the group's log holds the database's value. It is
 logged once that node serves as primary, so until then the backup holds
-the value the group committed.
+the value the group committed. SIGHUP leaves a database's setting of
+the backup's configuration file as the log holds it too, and tells no
+failure. A follower of a cluster's range treats them as a backup does
+([Followers](14-cluster.md#followers)).
 
 `--owner` is given only as the group is made. A node started with it later
 over an empty directory would make a database of its own, as a new group

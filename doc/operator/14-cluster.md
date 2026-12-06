@@ -403,6 +403,19 @@ turboreld --dir /srv/standby1 \
   --set CLUSTER.PAGE_NODES=pages:7431 ...
 ```
 
+A follower and a standby are started with the settings their writer
+runs with, as a replica backup is. Each sets the node's settings its
+`--set` and configuration file give as it starts, those marked *node* in
+[Appendix C](../appendix/c-settings.md), and INFORMATION_SCHEMA.SETTINGS
+shows each with VALUE_SOURCE NODE. A database's setting given at its
+start is not set there, as the range's log holds the database's value,
+so it holds the value the writer committed. SIGHUP leaves such a setting
+as the log holds it too, and tells no failure. A standby logs the
+database's settings given at its start once it takes the range, as a
+backup logs them once it serves as primary
+([Replication](09-replication.md)). A follower that does not stand by
+never writes the range, so it never logs them.
+
 ## Ranges of different owners
 
 A page node keeps every range in the store CLUSTER.STORE names, so one

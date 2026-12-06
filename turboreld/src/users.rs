@@ -20,6 +20,7 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::runtime::Handle;
 
@@ -96,26 +97,57 @@ fn add(db: &Database, name: &str, typed: &str, owner: bool) -> Result<(), String
     Ok(())
 }
 
-/// \[EXTENSION\] Does `work` on the database once `node`, its replica,
-/// serves as primary (RULES.md D57), on `runtime`. It looks once a tick of
-/// the replica's until it does, or the replica fails, as its driver begins
-/// to serve only at a turn, and a turn comes each tick (RULES.md D3923). A
-/// failure of the work is told as an event, named `what`. This is for what
-/// a node starting cannot do itself, as it is logged and the group commits
-/// it. That is the settings given as it starts, and the owner `--owner`
-/// names.
+/// \[EXTENSION\] What tells whether a node writes its database's log, a
+/// replica serving as primary or a standby that took its range, looked at
+/// once a tick (RULES.md D57, D4070).
+pub(crate) struct Writing {
+    /// True once the node writes, false once it never will, none while it
+    /// may come to.
+    pub(crate) writes: Box<dyn Fn() -> Option<bool> + Send>,
+    /// How long it waits between looks.
+    pub(crate) tick: Duration,
+}
+
+impl Writing {
+    /// A replica's, `node`. It writes once its driver serves as primary,
+    /// which it begins only at a turn, and a turn comes each tick (RULES.md
+    /// D3923). It never will once its driver failed.
+    pub(crate) fn of_replica(node: &Replication) -> Writing {
+        let driver = Arc::clone(node.driver());
+        let writes = move || {
+            if driver.serving().is_some() {
+                Some(true)
+            } else if driver.failed().is_some() {
+                Some(false)
+            } else {
+                None
+            }
+        };
+        Writing { writes: Box::new(writes), tick: node.tick() }
+    }
+}
+
+/// \[EXTENSION\] Does `work` on the database once its node writes its log,
+/// as `writing` tells, on `runtime` (RULES.md D57, D4070). It looks once a
+/// tick until the node does, or never will. A failure of the work is told
+/// as an event, named `what`. This is for what a node starting cannot do
+/// itself, as it is logged and only the writer logs. That is the settings
+/// given as it starts, and the owner `--owner` names.
 pub(crate) fn once_serving(
     db: &Database,
-    node: &Replication,
+    writing: Writing,
     runtime: &Handle,
     (what, work): (&'static str, impl FnOnce(&Database) -> Result<(), String> + Send + 'static),
 ) {
-    let (db, driver, tick) = (db.clone(), Arc::clone(node.driver()), node.tick());
+    let db = db.clone();
     runtime.spawn(async move {
-        while driver.serving().is_none() && driver.failed().is_none() {
-            tokio::time::sleep(tick).await;
-        }
-        if driver.serving().is_none() {
+        let writes = loop {
+            match (writing.writes)() {
+                Some(writes) => break writes,
+                None => tokio::time::sleep(writing.tick).await,
+            }
+        };
+        if !writes {
             return;
         }
         let telling = db.clone();

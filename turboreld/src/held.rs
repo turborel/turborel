@@ -4,14 +4,17 @@
 //! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, and STORAGE.MAX_BYTES are the
 //! node's and kept nowhere, so the file is where the operator changes them
 //! with no restart. SERVER.TLS_CLIENT_CA is the database's, logged and
-//! kept, and the file changes it as a restart would. Each database's file
-//! is its own, `--config` for the default and `turboreld.toml` in the
-//! directory of one served beside it. A value `--set` gave stays, as the
-//! command line wins at the start. A node's setting the file no longer
-//! names goes back to its default, so taking a line out lifts the hold,
-//! and a logged one stays as it is, as at a start. A file that cannot be
-//! read changes nothing, and a value refused leaves its setting as it was.
-//! Each failure is told on the database's sink.
+//! kept, and the file changes it as a restart would. So a backup or a
+//! follower, whose log another writes, leaves it as the log holds it, as
+//! it leaves one given at its start (RULES.md D3322, D4070). Each
+//! database's file is its own, `--config` for the default and
+//! `turboreld.toml` in the directory of one served beside it. A value
+//! `--set` gave stays, as the command line wins at the start. A node's
+//! setting the file no longer names goes back to its default, so taking a
+//! line out lifts the hold, and a logged one stays as it is, as at a
+//! start. A file that cannot be read changes nothing, and a value refused
+//! leaves its setting as it was. Each failure is told on the database's
+//! sink.
 //! BACKUP.TARGETS, the node's bound on where backups go, is taken again
 //! alike, a line taken out allowing every target again (RULES.md D3054),
 //! and so is USERS.PINNED, a line taken out pinning no user (D3381).
@@ -74,7 +77,8 @@ impl Held {
     }
 
     /// Reads its file again and sets the hold and the other settings
-    /// retaken as the file says, each setting `--set` gave kept. Each of
+    /// retaken as the file says, each setting `--set` gave kept, and each
+    /// of the database's kept while its group holds its changes. Each of
     /// the node's the file does not name is put back to its default, and
     /// each logged one it does not name stays (`kept_unnamed`). Those the
     /// file names are set first, the message before the hold, and those it
@@ -88,6 +92,8 @@ impl Held {
             Err(why) => return self.told(&why),
         };
         let own = RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let held = self.db.held_by_its_group().unwrap_or(false);
+        let own = own.filter(|h| !held || crate::of_the_node(&self.db, h));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
         let (mut given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
         let mut gone: Vec<_> = gone.into_iter().filter(|(name, _)| !self.kept_unnamed(name)).collect();
@@ -310,6 +316,64 @@ mod tests {
         std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n").unwrap();
         Held::new(db.clone(), Some(file), &given).retake();
         assert_eq!(value(&db, "STORAGE.MAX_BYTES"), "2000000000", "--set wins");
+    }
+
+    /// A log storage giving one log kept in memory, as a replica's driver
+    /// or a follower's node gives its own.
+    struct Given(Arc<turborel::log::MemoryLog>);
+
+    impl turborel::db::LogStorage for Given {
+        fn name(&self) -> &'static str {
+            "given"
+        }
+        fn open(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Option<turborel::db::OpenedLog>> {
+            Ok(Some(turborel::db::OpenedLog { log: Arc::clone(&self.0) as Arc<dyn turborel::log::Log>, cut: 0_u64 }))
+        }
+        fn exists(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<bool> {
+            Ok(false)
+        }
+        fn create(&self, _place: &turborel::db::StorePlace<'_>) -> turborel::error::Result<Arc<dyn turborel::log::Log>> {
+            Ok(Arc::clone(&self.0) as Arc<dyn turborel::log::Log>)
+        }
+    }
+
+    /// The failures told, as text.
+    #[derive(Clone, Default)]
+    struct Failures(Arc<Mutex<Vec<String>>>);
+
+    impl turborel::diagnostics::Diagnostics for Failures {
+        fn event(&self, event: &Event) {
+            if let Event::Failed(e) = event {
+                self.0.lock().unwrap().push(e.to_string());
+            }
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3007, D3322, D4070. A reload on a
+    /// database its group holds, as a backup's or a follower's follows a
+    /// log another writes, leaves SERVER.TLS_CLIENT_CA, the database's, as
+    /// the log holds it and tells no failure, as a start leaves it. It
+    /// still takes STORAGE.MAX_BYTES, the node's, from the file. MC/DC of a
+    /// setting retaken while the group holds the database, the database's
+    /// (kept) and the node's (taken). Regression test (R-TEST-7). A reload
+    /// set the database's there, refused with SQLCODE -917 and told on the
+    /// sink at every SIGHUP.
+    #[test]
+    fn a_reload_leaves_a_followers_database_settings_to_its_log() {
+        let scratch = Scratch::new("turboreld-held-following");
+        let file = scratch.path("turboreld.toml");
+        let (db, failures) = (Database::new(), Failures::default());
+        turborel_server::settings::declare(&db).unwrap();
+        db.set_diagnostics(Box::new(failures.clone())).unwrap();
+        db.set_log_storage(Box::new(Given(Arc::new(turborel::log::MemoryLog::new())))).unwrap();
+        let fs: Arc<dyn turborel::disk::io::FileSystem> = Arc::new(turborel::disk::memory::MemoryFileSystem::new());
+        db.open_following(&fs, std::path::Path::new("/db"), &turborel::db::OpenOptions::default()).unwrap();
+        assert!(db.held_by_its_group().unwrap(), "a database following is held");
+        std::fs::write(&file, "[STORAGE]\nMAX_BYTES = 1000000000\n[SERVER]\nTLS_CLIENT_CA = 'ca.pem'\n").unwrap();
+        Held::new(db.clone(), Some(file), &[]).retake();
+        let both = (value(&db, "STORAGE.MAX_BYTES"), value(&db, "SERVER.TLS_CLIENT_CA"));
+        assert_eq!(both, ("1000000000".into(), String::new()), "the node's taken, the database's left to the log");
+        assert_eq!(*failures.0.lock().unwrap(), Vec::<String>::new(), "nothing refused");
     }
 
     /// Verifies: [EXTENSION] RULES.md D3763. A reload takes a page node's
