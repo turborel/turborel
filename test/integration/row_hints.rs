@@ -241,11 +241,11 @@ fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
 fn a_read_past_a_stale_hint_mends_it() {
     let direct = |s: &Session, k: i64| read_key(s, "T", k);
     let db = split_by_updates();
-    mended(&db.session("S"), direct);
+    mended(&db.session("S"), &sampled().collect::<Vec<_>>(), direct);
     let db = split_by_updates();
     let s = db.session("S");
     let read = s.prepare("SELECT K FROM T WHERE K = ?").unwrap();
-    mended(&s, |s, k| {
+    mended(&s, &sampled().collect::<Vec<_>>(), |s, k| {
         let mut cursor = s.open_prepared(&read, &[int(k)]).unwrap();
         assert!(cursor.fetch().unwrap().is_some(), "{k}");
     });
@@ -270,46 +270,60 @@ fn a_read_past_a_hint_deletes_left_mends_it() {
     s.commit().unwrap();
     db.maintain().unwrap();
     db.maintain().unwrap();
-    mended(&s, |s, k| read_key(s, "T", k));
+    mended(&s, &sampled().collect::<Vec<_>>(), |s, k| read_key(s, "T", k));
 }
 
-/// Verifies: [DESIGN] RULES.md D3870, D3871, D3718. Four sessions insert
-/// rows a few at a time at once, as order entry does, each row's entry
-/// taking the leaf its row went into. Each session's rows go to the right
-/// edge of the range of row ids its thread was given, so later inserts
-/// split the leaves earlier rows went into and move them right. A read of
-/// each sampled row past its stale hint gives its entry the row's leaf,
-/// so a second read is answered at its hint. Regression test (R-TEST-7).
-/// Without the fix a hint left stale by appends stayed stale until its
-/// row was written again.
+/// Verifies: [DESIGN] RULES.md D3870, D3871, D3718. Two sessions on
+/// threads of their own insert rows one at a time by turns, as order entry
+/// does, each row's entry taking the leaf its row went into. Each thread's
+/// rows go to the right edge of the range of row ids it was given, and the
+/// turns break the run of inserts a leaf keeps, so the leaf both ranges
+/// begin in splits by halves and moves the rows above its middle right of
+/// their hints. A read of each row past its stale hint gives its entry the
+/// row's leaf, so a second read of every row is answered at its hint.
+/// Regression test (R-TEST-7). Without the fix a hint left stale by
+/// appends stayed stale until its row was written again.
 #[test]
 fn a_read_past_a_hint_appends_left_mends_it() {
     let db = table();
+    let turns = std::sync::Barrier::new(2);
     std::thread::scope(|scope| {
-        for part in 0..4_i64 {
-            let db = &db;
+        for part in 0..2_i64 {
+            let (db, turns) = (&db, &turns);
             scope.spawn(move || {
                 let s = db.session("S");
-                for first in (part..ROWS).step_by(20) {
-                    let rows: Vec<String> =
-                        (first..ROWS.min(first + 20)).step_by(4).map(|k| format!("({k}, 0, '{}')", "a".repeat(60))).collect();
-                    s.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
-                    s.commit().unwrap();
+                for k in (0..ROWS).step_by(2) {
+                    // The second inserts after the first, each turn.
+                    if part == 0 {
+                        insert_one(&s, k);
+                    }
+                    turns.wait();
+                    if part == 1 {
+                        insert_one(&s, k + 1);
+                    }
+                    turns.wait();
                 }
             });
         }
     });
-    mended(&db.session("S"), |s, k| read_key(s, "T", k));
+    let every: Vec<i64> = (0..ROWS).collect();
+    mended(&db.session("S"), &every, |s, k| read_key(s, "T", k));
 }
 
-/// Shows the sampled rows of T read twice by `read`, the first time some
+/// Inserts row `k` of T in `s` and commits it.
+fn insert_one(s: &Session, k: i64) {
+    s.run(&format!("INSERT INTO T VALUES ({k}, 0, '{}')", "a".repeat(60))).unwrap();
+    s.commit().unwrap();
+}
+
+/// Shows the rows of T of `keys` read twice by `read`, the first time some
 /// past stale hints and the second all at their hints.
-fn mended(s: &Session, read: impl Fn(&Session, i64)) {
-    let [_, moved, missed, _] = counted(s, ("S", "T"), |s| sampled().for_each(|k| read(s, k)));
+fn mended(s: &Session, keys: &[i64], read: impl Fn(&Session, i64)) {
+    let [_, moved, missed, _] = counted(s, ("S", "T"), |s| keys.iter().for_each(|&k| read(s, k)));
     assert!(moved + missed > 0, "splits left some hints stale");
-    let [found, moved, missed, absent] = counted(s, ("S", "T"), |s| sampled().for_each(|k| read(s, k)));
+    let [found, moved, missed, absent] = counted(s, ("S", "T"), |s| keys.iter().for_each(|&k| read(s, k)));
     assert_eq!((moved, missed, absent), (0, 0, 0), "each stale hint mended by the read before");
-    assert!(found >= u64::try_from(sampled().count()).unwrap(), "{found}");
+    assert!(found >= u64::try_from(keys.len()).unwrap(), "{found}");
 }
 
 /// Verifies: [DESIGN] RULES.md D3716, D25. A database crashed after its

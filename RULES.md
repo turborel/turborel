@@ -45840,9 +45840,9 @@ A unit test tells a stale hint once and only of its row, and not after
 a write of the row (`engine/tree/hints.rs`). Integration tests read
 sampled rows by their key twice and show the second reads all answered
 at their hints, none moved or missed, after leaves split inside the
-table by rows made longer, read direct and prepared, after four
-sessions inserting at once split the leaves at the right edge of their
-blocks, and after deletes take out the leaves left sparse
+table by rows made longer, read direct and prepared, after two
+sessions inserting by turns split the leaf their blocks begin in, and
+after deletes take out the leaves left sparse
 (`test/integration/row_hints.rs`). The in-repo bench's scripted
 workloads take a phase of writes before their timed runs
 (`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each,
