@@ -44,7 +44,9 @@ impl Keys {
     /// words hold equal by its octets.
     fn rows_equal(&self, g: usize, other: &Keys, i: usize) -> bool {
         let (mine, theirs) = (self.rows.row(g), other.rows.row(i));
-        if mine != theirs {
+        // Word by word, as a row is a few words and a call to compare
+        // memory would cost more than they do.
+        if mine.len() != theirs.len() || mine.iter().zip(theirs).any(|(a, b)| a != b) {
             return false;
         }
         self.lanes.iter().zip(&other.lanes).all(|(lane, them)| {

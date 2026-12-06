@@ -37,6 +37,19 @@ const LEAST_SLOTS: usize = LINE.div_euclid(size_of::<u32>());
 /// The octets of a cache line.
 const LINE: usize = 64;
 
+/// \[DESIGN\] (RULES.md D3902) The rows of a table's run whose codes are
+/// looked up before it is judged whether enough repeat. Of a share near
+/// one in `REPEATS`, 1024 rows tell it within about a hundredth.
+const JUDGED: usize = 1024;
+
+/// \[DESIGN\] (RULES.md D3902) One row in this many must meet codes met
+/// before for the run to go on looking them up. A row found saves the
+/// decoding of its text, and each row looked up costs the XXH3 hash of its
+/// codes and a probe. Decoding runs about an eighth as fast as XXH3 hashes
+/// the same octets, so below one in eight the lookups cost more than the
+/// decodings they save.
+const REPEATS: usize = 8;
+
 /// \[DESIGN\] (RULES.md D3902) The codes a run met of one table of
 /// symbols, and the entry each was given. A slot holds one more than the
 /// place of the codes among those met, 0 of none.
@@ -50,6 +63,12 @@ pub(super) struct Seen {
     ends: Vec<usize>,
     /// The entry each text met was given.
     entries: Vec<u32>,
+    /// The rows looked up of the table, and those that met codes met
+    /// before.
+    looked: usize,
+    found: usize,
+    /// Whether the rows of the table are decoded each, as too few repeat.
+    off: bool,
 }
 
 /// The slot `codes` begin their probe at, in slots `mask` bounds.
@@ -67,6 +86,10 @@ impl Seen {
             self.entries.clear();
             self.slots.clear();
             self.table = Some(Arc::clone(table));
+            (self.looked, self.found, self.off) = (0, 0, false);
+        }
+        if self.off {
+            return;
         }
         let wanted = self.ends.len().saturating_add(more).saturating_mul(2).max(LEAST_SLOTS).next_power_of_two();
         if wanted > self.slots.len() {
@@ -95,6 +118,18 @@ impl Seen {
             at = at.wrapping_add(1) & mask;
         }
         at
+    }
+
+    /// Counts a row looked up, `found` if its codes were met, and once
+    /// `JUDGED` rows are, turns the lookups off if fewer than one in
+    /// `REPEATS` found theirs, the codes met let go.
+    fn counted(&mut self, found: bool) {
+        self.looked = self.looked.saturating_add(1);
+        self.found = self.found.saturating_add(usize::from(found));
+        if self.looked == JUDGED && self.found.saturating_mul(REPEATS) < self.looked {
+            self.off = true;
+            (self.codes, self.ends, self.entries, self.slots) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        }
     }
 
     /// The entry of the text `codes` give, if they were met, else the
@@ -128,7 +163,13 @@ impl Gathered {
     /// met them, else the entry they were given. The run's rows are given
     /// codes the first time a row meets codes met before.
     pub(super) fn coded_once(&mut self, decoder: &mut Decoder<'_>, codes: &[u8]) -> Option<()> {
-        match self.seen.find(codes) {
+        if self.seen.off {
+            decoder.decode(codes, &mut self.octets)?;
+            return self.own();
+        }
+        let found = self.seen.find(codes);
+        self.seen.counted(found.is_ok());
+        match found {
             Ok(entry) => {
                 self.coded()?.push(entry);
                 Some(())
@@ -139,7 +180,9 @@ impl Gathered {
                 if let Some(rows) = &mut self.codes {
                     rows.push(entry);
                 }
-                self.seen.keep(codes, entry, at);
+                if !self.seen.off {
+                    self.seen.keep(codes, entry, at);
+                }
                 Some(())
             }
         }

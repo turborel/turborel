@@ -14,9 +14,9 @@
 //! sub-part come in the order of the wave's Mades and a Made's rows, so
 //! a group's rows are merged in the order a table merges them.
 
+use super::super::super::ahead::{AHEAD, fetch};
 use super::super::super::slots::{MAX_PROBE, Slots};
 use super::super::super::{GroupTable, Key, Seed, narrow};
-use super::super::AHEAD;
 use super::{OWN, Segment, made_of};
 use crate::error::Result;
 use crate::exec::broken;
@@ -200,10 +200,10 @@ impl Part<GroupTable> {
     pub(super) fn looked_up(&mut self, rows: &[Handed], pass: &mut Pass<'_>) -> Result<()> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
-        let mut touched = 0_u64;
         for (n, &(hash, segment, place)) in rows.iter().enumerate() {
-            if let Some(&(ahead, ..)) = rows.get(n.saturating_add(AHEAD)).filter(|_| !*pass.keyed) {
-                touched ^= self.touch(&slots, ahead, segments);
+            if !*pass.keyed {
+                let stage = |k: usize| rows.get(n.saturating_add(AHEAD.saturating_mul(k))).map(|&(ahead, ..)| ahead);
+                self.ahead(&slots, [stage(3), stage(2), stage(1)], segments);
             }
             let made = made_of(segments, segment).ok_or_else(|| broken("a wave's Made a wide partition does not hold"))?;
             let key = Key::Group(&made.keys, index(place));
@@ -220,19 +220,19 @@ impl Part<GroupTable> {
                 None => self.list(&mut slots, (hash, key), (segment, place), pass),
             }
         }
-        std::hint::black_box(touched);
         Ok(())
     }
 
-    /// \[DESIGN\] (RULES.md D3901) Reads the slot a key of `hash` probes
-    /// first, where the group it names lies, and the first word of its row,
-    /// so the probe `AHEAD` keys later finds those lines on their way.
-    fn touch(&self, slots: &Slots, hash: u64, segments: &[Segment]) -> u64 {
-        let Some(&(segment, place)) = slots.first_of(hash).and_then(|g| self.lies.get(index(g))) else { return 0 };
-        if segment == OWN {
-            return self.own.keys.touched(index(place));
-        }
-        made_of(segments, segment).map_or(0, |made| made.keys.touched(index(place)))
+    /// \[DESIGN\] (RULES.md D3901) Asks for the slot the key of hash
+    /// `far` probes first, for where the group lies that the first slot of
+    /// `mid`'s probe names, and for the row of the group that of `near`'s
+    /// names, each line read by one stage asked for a stage before.
+    fn ahead(&self, slots: &Slots, [far, mid, near]: [Option<u64>; 3], segments: &[Segment]) {
+        fetch(far.and_then(|hash| slots.first_slot(hash)));
+        fetch(mid.and_then(|hash| slots.first_of(hash)).and_then(|g| self.lies.get(g)));
+        let Some(&(segment, place)) = near.and_then(|hash| slots.first_of(hash)).and_then(|g| self.lies.get(g)) else { return };
+        let keys = if segment == OWN { Some(&self.own.keys) } else { made_of(segments, segment).map(|made| &made.keys) };
+        fetch(keys.and_then(|keys| keys.row_at(index(place))));
     }
 
     /// \[DESIGN\] (RULES.md D1301) Itself split among the sub-parts that

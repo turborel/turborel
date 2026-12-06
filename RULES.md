@@ -1548,7 +1548,7 @@ as the core of its verification approach (§8).
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 | D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
-| D3901 | A merge reads the slot and the key row a probe reads first some keys ahead of it |
+| D3901 | A merge asks for the slot and the key row a probe reads first some keys ahead of it |
 | D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
@@ -30654,31 +30654,37 @@ equal keys, which must be read. A pointer to a text in its chunk in the
 row, beside its length, would save no read of the texts long enough to
 pass the prefix and would make each key a word longer.
 
-#### D3901. A merge reads the slot and the key row a probe reads first some keys ahead of it
+#### D3901. A merge asks for the slot and the key row a probe reads first some keys ahead of it
 
 A merge probes each key's slots (D1275) and compares the key of the
 group a slot names. Of a table past the caches both are misses, one
-after the other, and a probe waits on each in turn. Group prefetching
-(Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join Performance
-through Prefetching", ICDE 2004) hides those misses behind the work of
-the probes between. So a merge reads, `AHEAD` keys before it probes a
-key, the slot its probe reads first and the first word of the row of
-the group that slot names (`Slots::first_of`, `Keys::touched`). The
-partition of a wide merge (D1301) reads where that group lies as well.
-By the time the probe comes, those lines are in the cache or on their
-way.
+after the other, and a probe waits on each in turn. Software pipelined
+prefetching (Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join
+Performance through Prefetching", ICDE 2004) splits the probe into
+stages and asks for the line each stage reads one stage before it runs,
+so the misses of keys to come overlap the work of the probes between
+(`table/ahead.rs`). A merge asks for the slot the probe of the key
+`2 * AHEAD` on reads first (`Slots::first_slot`), and reads the first
+slot of the key `AHEAD` on, asked for a stage before, to ask for the row
+of the group it names (`Slots::first_of`, `Keys::row_at`). The
+partition of a wide merge (D1301) has a stage more, as where a group
+lies is a line of its own. A key whose first slot is empty, or names a
+group appended by the merge itself, asks for no row. A table placed by
+keyed hashes (D357) asks for nothing ahead, as its slots are found by
+hashes made in the probe.
 
-The core forbids `unsafe` (R-SAFE-1), so a prefetch instruction is not
-issued. The reads are loads whose values are folded into one word kept
-by `black_box`, so the compiler keeps them. A load that misses does not
-stall the probes after it, as nothing they do waits on its value, so
-the effect is that of a prefetch while the core's window holds the
-loads between. Sixteen keys ahead keep enough misses in flight to fill
-a core's line fill buffers, and few enough that their lines are still
-cached when read. A key whose first slot is empty, or names a group
-appended by the merge itself, reads no row. A table placed by keyed
-hashes (D357) reads nothing ahead, as its slots are found by hashes
-made in the probe.
+The ask is the processor's prefetch instruction, which the standard
+library gives as a safe function, so the core needs no `unsafe`
+(R-SAFE-1). An earlier form read the lines with loads kept by
+`black_box`, as the effect of a prefetch, but a load must complete
+before it retires, and a load of a cold slot sixteen keys ahead filled
+the core's window and stalled the probes it was meant to serve. A
+processor with no such instruction in the library asks for nothing.
+
+`AHEAD` is derived from the stage's length. A stage must last a miss to
+memory, about 80 ns, and a probe of a group whose lines are cached runs
+about 10 ns, so eight probes cover it. Two stages of eight keep at most
+sixteen lines in flight, as many as a core's line fill buffers hold.
 
 #### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
 
@@ -30705,6 +30711,18 @@ the run given entries, so a run of texts that never repeat is read as
 it was, with the cost of its hashes alone. Two code strings may still
 decode to one text, and those are two entries of one text, as rows of
 two chunks are.
+
+A run of texts that seldom repeat would pay the hash and probe of every
+row and the keeping of its codes for little saved. So the first
+`JUDGED` rows of a table are counted, and if fewer than one in
+`REPEATS` met codes met before, the codes are let go and the rest of
+the table's rows are decoded each, as they were before. Of a share
+near one in eight, 1024 rows tell it within about a hundredth. A found
+row saves the decoding of its text, and FSST decodes a few octets a
+nanosecond (Boncz, Neumann and Leis), about an eighth as fast as XXH3
+hashes them. A row not found pays the hash, the probe and the copy of
+its codes beside its decoding, so below one row found in eight the
+lookups cost more than they save.
 
 #### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
 

@@ -90,12 +90,18 @@ impl Slots {
         Probe { found: None, length }
     }
 
+    /// \[DESIGN\] (RULES.md D3901) The slot `hash`'s probe reads first,
+    /// to ask for its line ahead of the probe.
+    pub(super) fn first_slot(&self, hash: u64) -> Option<&u64> {
+        usize::try_from(self.start(hash)).ok().and_then(|at| self.slots.get(at))
+    }
+
     /// \[DESIGN\] (RULES.md D3901) The group the first slot of `hash`'s
-    /// probe names, if any, read ahead of its probe so the line is on its
-    /// way while earlier probes run (`GroupTable::touch`, `Part::touch`).
-    pub(super) fn first_of(&self, hash: u64) -> Option<u32> {
-        let slot = usize::try_from(self.start(hash)).ok().and_then(|at| self.slots.get(at)).copied()?;
-        (slot != EMPTY).then(|| u32::try_from(slot & u64::from(u32::MAX)).unwrap_or(0).wrapping_sub(1))
+    /// probe names, if any, read once its line was asked for, to ask for
+    /// the group's row ahead of the probe.
+    pub(super) fn first_of(&self, hash: u64) -> Option<usize> {
+        let slot = self.first_slot(hash).copied().filter(|&slot| slot != EMPTY)?;
+        crate::storage::mask::index(u32::try_from(slot & u64::from(u32::MAX)).ok()?).checked_sub(1)
     }
 
     /// Places group `group` of `hash`, the slots grown first if more than

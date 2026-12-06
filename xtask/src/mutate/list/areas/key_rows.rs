@@ -3,8 +3,9 @@
 //! text's octets past the twelve its words hold, compared a row at once and
 //! a lane at a time and against a batch's text, a lane's words kept as the
 //! rows are laid out again, and a run's codes met before found, kept only of
-//! one table, and found again once their slots grow. Reading the lines of a
-//! probe ahead (D3901) changes no result, so no mutation of it fails a test.
+//! one table, and found again once their slots grow. Asking for the lines of a
+//! probe ahead (D3901) changes no result, so no mutation of it fails a test,
+//! and neither does turning a run's lookups off when few rows repeat.
 
 use super::super::{Mutation, Package};
 

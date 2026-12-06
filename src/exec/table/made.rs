@@ -8,6 +8,7 @@
 //! it came with, no key hashed again, and its states merged slot by slot where
 //! both are columns of one kind (`states.rs`).
 
+use super::ahead::{AHEAD, fetch};
 use crate::error::Result;
 use crate::logical::AggCall;
 
@@ -28,15 +29,6 @@ pub(in crate::exec) use written::PIECE;
 /// \[DESIGN\] The bits of a hash below those a partition is found by, as
 /// a multiply-shift maps the high half onto any count of partitions.
 const HALF: u32 = 32;
-
-/// \[DESIGN\] (RULES.md D3901) How many keys ahead of its probe a merge
-/// reads the lines a key's probe reads first. Group prefetching (Chen,
-/// Ailamaki, Gibbons and Mowry, "Improving Hash Join Performance through
-/// Prefetching", ICDE 2004) hides a miss behind the work of the probes
-/// between; this many keep enough misses in flight to fill the line fill
-/// buffers of a core, and few enough that their lines stay cached till
-/// read.
-const AHEAD: usize = 16;
 
 /// The partition of a group of hash `hash` among `parts`. It is of its
 /// high half, so of other bits than its slot's.
@@ -407,11 +399,8 @@ impl GroupTable {
             return (0, false);
         }
         let base = self.hashes.len();
-        let mut touched = 0_u64;
         for (n, &i) in places.iter().enumerate() {
-            if let Some(&ahead) = places.get(n.saturating_add(AHEAD)) {
-                touched ^= self.touch(made, ahead, base);
-            }
+            self.ahead(made, places.get(n.saturating_add(AHEAD.saturating_mul(2))), places.get(n.saturating_add(AHEAD)), base);
             let at = crate::storage::mask::index(i);
             let (hash, key) = (made.hashes.get(at).copied().unwrap_or(0), Key::Group(&made.keys, at));
             let Self { slots, keys, scratch, .. } = self;
@@ -431,23 +420,21 @@ impl GroupTable {
                 g
             }));
             if length > MAX_PROBE {
-                std::hint::black_box(touched);
                 return (n.saturating_add(1), true);
             }
         }
-        std::hint::black_box(touched);
         (places.len(), false)
     }
 
-    /// \[DESIGN\] (RULES.md D3901) Reads the slot the key at `place` of
-    /// `made` probes first, and the first word of the row of the group it
-    /// names if that group was here before the merge, `base` of them. The
-    /// probe that comes `AHEAD` keys later finds both lines on their way.
-    fn touch(&self, made: &Made, place: u32, base: usize) -> u64 {
-        let hash = made.hashes.get(crate::storage::mask::index(place)).copied().unwrap_or(0);
-        let Some(g) = self.slots.first_of(hash) else { return 0 };
-        let g = crate::storage::mask::index(g);
-        if g < base { self.keys.touched(g) } else { 0 }
+    /// \[DESIGN\] (RULES.md D3901) Asks for the slot the key at `far` of
+    /// `made` probes first, and for the row of the group the first slot of
+    /// the key at `near` names if that group was here before the merge,
+    /// `base` of them.
+    fn ahead(&self, made: &Made, far: Option<&u32>, near: Option<&u32>, base: usize) {
+        let hash_of = |place: &u32| made.hashes.get(crate::storage::mask::index(*place)).copied().unwrap_or(0);
+        fetch(far.and_then(|place| self.slots.first_slot(hash_of(place))));
+        let g = near.and_then(|place| self.slots.first_of(hash_of(place))).filter(|&g| g < base);
+        fetch(g.and_then(|g| self.keys.row_at(g)));
     }
 }
 
