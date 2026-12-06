@@ -246,7 +246,8 @@ fn a_read_past_a_stale_hint_mends_it() {
     let s = db.session("S");
     let read = s.prepare("SELECT K FROM T WHERE K = ?").unwrap();
     mended(&s, |s, k| {
-        s.execute_prepared(&read, &[int(k)]).unwrap();
+        let mut cursor = s.open_prepared(&read, &[int(k)]).unwrap();
+        assert!(cursor.fetch().unwrap().is_some(), "{k}");
     });
 }
 
