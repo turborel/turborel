@@ -242,7 +242,7 @@ mod cpu {
     }
 
     /// The number `line` begins with, in decimal digits.
-    pub(super) fn first_number(line: &[u8]) -> Option<u64> {
+    pub(in crate::threads) fn first_number(line: &[u8]) -> Option<u64> {
         let digits = line.iter().take_while(|b| b.is_ascii_digit());
         let mut seen = false;
         let mut n: u64 = 0;
@@ -253,6 +253,9 @@ mod cpu {
         seen.then_some(n)
     }
 }
+
+#[cfg(target_os = "linux")]
+pub(super) use cpu::first_number;
 
 #[cfg(not(target_os = "linux"))]
 mod cpu {
@@ -314,9 +317,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_cpu_clock_reads_the_first_number() {
-        assert_eq!(cpu::first_number(b"123456 789 3\n"), Some(123_456));
-        assert_eq!(cpu::first_number(b" 1"), None);
-        assert_eq!(cpu::first_number(b"99999999999999999999999 1"), None, "past a count");
+        assert_eq!(first_number(b"123456 789 3\n"), Some(123_456));
+        assert_eq!(first_number(b" 1"), None);
+        assert_eq!(first_number(b"99999999999999999999999 1"), None, "past a count");
         let first = cpu_nanos().unwrap();
         assert!(cpu_nanos().unwrap() >= first);
     }

@@ -147,7 +147,8 @@ EXPLAIN SELECT ID FROM SALES WHERE SOLD >= DATE '2026-01-01' AND SOLD < DATE '20
        SeqScan ANN.S2026  (rows=1, cost=0.9)
      Filter SALES.SOLD >= DATE '2026-01-01' AND SALES.SOLD < DATE '2026-07-01'  (est. rows=0)
        SeqScan ANN.SOTHER  (rows=0, cost=0.0)
-(16 rows)
+ -- plan id: 1aed7e415f3c8915
+(17 rows)
 ```
 
 A read in an order, such as ORDER BY with FETCH FIRST, reads each

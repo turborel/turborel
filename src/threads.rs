@@ -18,6 +18,7 @@
 //! a plug-in that calls back is refused rather than left waiting for
 //! itself (RULES.md R-ERR-4).
 
+mod clocks;
 pub(crate) mod meter;
 mod morsels;
 mod parts;
@@ -34,6 +35,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+pub use clocks::{Clocked, Clocks};
 pub(crate) use morsels::morsels;
 pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};
@@ -352,7 +354,7 @@ impl Jobs {
         if self.closing.load(Ordering::Acquire) {
             return;
         }
-        match job.worker.start(job.label, db.downgrade(), Arc::clone(job)) {
+        match job.worker.start(job.label, (db.downgrade(), Arc::clone(self.workers.clocks())), Arc::clone(job)) {
             Ok(true) => db.emit(&Event::Thread { label: job.label, change: ThreadChange::Started }),
             Ok(false) => {}
             Err(e) => db.emit(&Event::Thread { label: job.label, change: ThreadChange::Failed(e) }),

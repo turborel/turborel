@@ -379,7 +379,8 @@ OK
      Distinct
        Project #0, #1, #2
          Values (1, 1, 7), (1, 1, 9), (1, 1, 9)
-(18 rows)
+ -- plan id: c2426fbcf1ea9885
+(19 rows)
 ```
 
 A query whose select list is MIN and MAX alone, with no GROUP BY, needs

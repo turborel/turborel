@@ -11,12 +11,13 @@ use crate::db::State;
 use crate::db::write::Written;
 use crate::error::Result;
 use crate::exec::Slots;
-use crate::physical::{Kept, Plan};
+use crate::physical::{Described, Kept, Plan};
 
 /// How a prepared query's execution runs.
 pub(in crate::db) enum Run {
-    /// By its physical plan.
-    Plan(Box<Plan>),
+    /// By its physical plan, and how it is planned again to be listed with
+    /// STATEMENT_PLANS, if it is (RULES.md D3578).
+    Plan(Box<Plan>, Option<Described>),
     /// By its plan kept. It runs as its point read, if it is one, else it
     /// is opened as it runs, its correlated subqueries keeping what they
     /// settled (RULES.md D793).
@@ -56,7 +57,7 @@ pub(in crate::db) fn written(
         return Ok(Written::pointed(w, (Arc::clone(plan), reads), slots));
     }
     let (opened, _) = plan.opened(Some(Arc::clone(&slots)), crate::optimizer::prepared::budget(st))?;
-    Written::slotted(w, Some((opened, reads)), slots)
+    Written::slotted(w, Some((opened, reads, plan.described().cloned())), slots)
 }
 
 impl super::Keeping<'_> {

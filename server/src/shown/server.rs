@@ -36,6 +36,14 @@
 //! the space, HOLDING or FENCED (RULES.md D3541), its cache's bytes, hits
 //! and misses, and the objects it read, put, listed and removed of the
 //! store with the bytes put (RULES.md D3542). Each is null off a store.
+//!
+//! \[EXTENSION\] CPU_MICROS is the CPU time the database's own threads
+//! spent since it was made (RULES.md D3570). They are its executor's
+//! workers, its jobs' threads and the connections' homes that serve it,
+//! each clocked as it begins and ends, and each live one read as the row
+//! is (`threads/clocks.rs`). No statement reads a clock for it. A request
+//! that found no home, run on any free thread, is not counted. It is null
+//! where the system tells no thread's CPU time.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -127,6 +135,8 @@ impl SystemTable for Server {
             counted_or_null("CLIENT_CA_AUTHORITIES"),
             time_column("CLIENT_CA_TAKEN"),
         ]);
+        // [EXTENSION] The CPU its own threads spent (RULES.md D3570).
+        columns.push(counted_or_null("CPU_MICROS"));
         columns
     }
 
@@ -175,6 +185,7 @@ impl SystemTable for Server {
         ];
         row.extend(store_counts(work.store));
         row.extend(authorities(shown));
+        row.push(or_null(self.2.cpu_micros()));
         Ok(vec![row])
     }
 }

@@ -354,10 +354,33 @@ lives, so several replicas may fetch at once and no checkpoint changes
 the files meanwhile (D57).
 
 The replica stages what it fetches in a directory of its own and
-installs it only once all of it is there. Its old files are replaced,
-and the catalog's image is written last, so a crash midway leaves no
-state that looks whole, and the next start fetches again. Its journal is
-made durable before the database installs anything.
+installs it only once all of it is there. Every staged file is checked
+whole before anything of its own goes, and an export that is not is let
+go and fetched again (D3622). Its old files are replaced, the directory
+marked made again before the first goes, and the catalog's image is
+written last, so a crash midway leaves no state that looks whole. Its
+journal is made durable before the database installs anything. The
+consensus moves on while an install runs, and a fetch it asks then
+would clear the staging the install reads, so none begins until the
+install ends, and the last one asked begins then (D3621). An install
+that fails once begun starts the replica again, and a crash midway
+leaves the same directory, so the database opened again finds the mark
+and no catalog, is made anew holding nothing, and fetches the state
+again.
+
+A database opened again in place, as its replica is deposed, started
+again or installs, is otherwise never made anew over its log (D3620).
+Its log is the group's journal, which may have let go records only its
+files held, and an empty database there would serve, or hand out, a
+state that lost them. So a directory holding a log and no catalog is
+refused unless it is marked. A replica never serves an export whose
+records end before its journal begins, as the replica installing it
+could take nothing after it (D3623). The replica serving is the one the
+replica installing takes the log after the export from, so its journal
+holds every record after the export and the export is installed at once,
+whatever the journal of the replica installing let go. Each refusal, of
+a request or of an export not whole, is told as an event with its reason
+(D3624).
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write

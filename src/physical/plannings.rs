@@ -1,7 +1,9 @@
 //! \[DESIGN\] The plannings made on a thread, counted so that a statement
 //! planned at each execution is told from one whose plan is kept (RULES.md
 //! D613). A planning is one physical plan chosen for a statement or a
-//! subquery; a count on the thread costs it no shared write.
+//! subquery; a count on the thread costs it no shared write. A plan made
+//! only to be shown, as EXPLAIN shows it or STATEMENT_PLANS lists it, is
+//! not counted (RULES.md D3573).
 
 use std::cell::Cell;
 

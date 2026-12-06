@@ -13,6 +13,14 @@
 //! in positions of the log and in milliseconds, as its driver measures them
 //! (`Driver::lags`, RULES.md D1489), and its own as none. Any other node
 //! shows them null.
+//!
+//! \[EXTENSION\] This node's own row shows too the position of the log its
+//! database applied, APPLIED_LSN, and the position it knows the log
+//! committed through, COMMITTED_LSN, as its driver keeps them
+//! (`Driver::positions`, RULES.md D3577). So each node shows where it is, a backup as a primary,
+//! and a reader of every node's REPLICAS sees how far each has come. Other
+//! members' rows show them null, as this node knows another's position
+//! only as a lag, and only as a primary.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -144,6 +152,8 @@ impl SystemTable for Replicas {
             counted_or_null("LAST_HEARD_MS"),
             counted_or_null("LAG_LSN"),
             counted_or_null("LAG_MS"),
+            counted_or_null("APPLIED_LSN"),
+            counted_or_null("COMMITTED_LSN"),
         ]
     }
 
@@ -161,6 +171,9 @@ impl SystemTable for Replicas {
         let epoch = *self.0.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         let members = self.0.members();
         let lags = self.1.lags();
+        let (applied, committed) = self.1.positions();
+        let (applied, committed) = (applied.0, committed.0);
+        let own = |me: bool, at: u64| if me { count(at) } else { Value::Null };
         // This node, a primary that knows the others' lags, lags itself by none.
         let lag = |member: &ReplicaId, me: bool, of: fn(&Lag) -> u64| match (&lags, me) {
             (Some(_), true) => count(0),
@@ -182,6 +195,8 @@ impl SystemTable for Replicas {
                 link.heard.map_or(Value::Null, |at| count(u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX))),
                 lag(member, me, |l| l.positions),
                 lag(member, me, |l| l.millis),
+                own(me, applied),
+                own(me, committed),
             ]
         });
         Ok(rows.collect())

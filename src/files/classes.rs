@@ -85,6 +85,11 @@ pub enum FileKind {
     /// D1164). An export's image records it as not clean and never copies
     /// it, because a copy is not the database running.
     Opened,
+    /// \[EXTENSION\] The mark of a replica's directory whose state files
+    /// were given up, so the database is made there again from nothing and
+    /// takes its group's state (RULES.md D3620). An export never copies it,
+    /// as it marks this directory alone.
+    Remade,
     /// \[EXTENSION\] A file of a state transfer being fetched by a
     /// replica, staged in `transfer/` until it is installed (RULES.md
     /// D57).
@@ -117,6 +122,8 @@ impl FileKind {
             FileKind::Shadow
         } else if name == OPENED {
             FileKind::Opened
+        } else if name == REMADE {
+            FileKind::Remade
         } else if name.starts_with("catalog.") {
             FileKind::Catalog
         } else if dir == "log" {
@@ -145,6 +152,7 @@ impl FileKind {
             FileKind::Groups => "GROUPS",
             FileKind::Spill => "SPILL",
             FileKind::Opened => "OPENED",
+            FileKind::Remade => "REMADE",
             FileKind::Transfer => "TRANSFER",
             FileKind::Plugin => "PLUGIN",
             FileKind::Server => "SERVER",
@@ -157,9 +165,13 @@ impl FileKind {
     /// does not lay out.
     pub fn class(self) -> Option<FileClass> {
         match self {
-            FileKind::Data | FileKind::Catalog | FileKind::Log | FileKind::Plugin | FileKind::Opened | FileKind::Groups => {
-                Some(FileClass::Durable)
-            }
+            FileKind::Data
+            | FileKind::Catalog
+            | FileKind::Log
+            | FileKind::Plugin
+            | FileKind::Opened
+            | FileKind::Remade
+            | FileKind::Groups => Some(FileClass::Durable),
             FileKind::Shadow => Some(FileClass::DurableAtCommit),
             FileKind::Undo => Some(FileClass::Unsynced),
             FileKind::Spill | FileKind::Transfer => Some(FileClass::Scratch),
@@ -171,9 +183,13 @@ impl FileKind {
     /// owned by the plug-in its directory is named for.
     pub fn owner(self, path: &Path) -> FileOwner {
         match self {
-            FileKind::Data | FileKind::Catalog | FileKind::Undo | FileKind::Transfer | FileKind::Opened | FileKind::Groups => {
-                FileOwner::Database
-            }
+            FileKind::Data
+            | FileKind::Catalog
+            | FileKind::Undo
+            | FileKind::Transfer
+            | FileKind::Opened
+            | FileKind::Remade
+            | FileKind::Groups => FileOwner::Database,
             FileKind::Shadow => plugin_of(path).map_or(FileOwner::Database, FileOwner::Plugin),
             FileKind::Log => FileOwner::Log,
             FileKind::Spill => FileOwner::Spill,
@@ -187,6 +203,11 @@ impl FileKind {
 /// \[DESIGN\] The file a database reopened clean keeps in its directory
 /// while it runs (RULES.md D1164, `db/files/running.rs`).
 pub const OPENED: &str = "opened";
+
+/// \[EXTENSION\] The file a replica's directory holds from the moment its
+/// state files are given up until a catalog is written there again
+/// (RULES.md D3620, `db/files/remade.rs`).
+pub const REMADE: &str = "remade";
 
 /// \[EXTENSION\] The directory, in a database's, where a replica stages a
 /// state transfer it fetches (RULES.md D57); cleared as the database opens.

@@ -6,16 +6,20 @@
 //!   has, whether the table set it, its default, the values it takes, how a
 //!   change of it is made, and what it does.
 //! * INDEXES shows each index with its method and columns. An expression
-//!   is written in parentheses (RULES.md D92).
+//!   is written in parentheses (RULES.md D92). An index that enforces a
+//!   UNIQUE or PRIMARY KEY constraint names it (RULES.md D3576).
+//! * INDEX_COLUMNS shows each key part of each index, a row a part, in
+//!   key order, its column's name or its expression as written apart, so
+//!   a name that holds a comma reads whole (RULES.md D3576).
 //! * INDEX_OPTIONS shows each option of each index's method, as
 //!   TABLE_OPTIONS shows a table's.
 
 use std::sync::Arc;
 
 use super::{Columns, defined, ids, long};
-use crate::catalog::{ColumnDesc, IndexDesc, TableDesc};
+use crate::catalog::{ColumnDesc, ConstraintKind, IndexDesc, TableDesc};
 use crate::storage::{Rebuild, Row, TableOption, option_value};
-use crate::system::{Rows, Seen, SystemTable, catalog_name, text, yes};
+use crate::system::{Rows, Seen, SystemTable, catalog_name, number, text, yes};
 use crate::value::Value;
 
 /// The tables.
@@ -23,6 +27,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     vec![
         defined("TABLE_OPTIONS", table_options_columns, Rows::Infallible(table_options)),
         defined("INDEXES", indexes_columns, Rows::Infallible(indexes)),
+        defined("INDEX_COLUMNS", index_columns_columns, Rows::Infallible(index_columns)),
         defined("INDEX_OPTIONS", index_options_columns, Rows::Infallible(index_options)),
     ]
 }
@@ -34,6 +39,7 @@ fn indexes_columns() -> Vec<ColumnDesc> {
         .id("METHOD_NAME", true)
         .data("IS_UNIQUE", true)
         .data("COLUMN_NAMES", false)
+        .id("CONSTRAINT_NAME", false)
         .done()
 }
 
@@ -45,7 +51,55 @@ fn indexes(seen: &Seen<'_>) -> Vec<Row> {
         let columns = ix.part_names(t);
         let mut row: Row = ids(&catalog, &t.name).to_vec();
         row.extend([text(&ix.name), text(&ix.method), yes(ix.unique), long(&columns.join(", "))]);
+        row.push(enforced(t, ix).map_or(Value::Null, text));
         rows.push(row);
+    }
+    rows
+}
+
+/// \[EXTENSION\] (RULES.md D3576) The name of the UNIQUE or PRIMARY KEY
+/// constraint of `t` that `ix` enforces, if it enforces one. Such an index
+/// is unique, of no expression, and its key is the constraint's
+/// (`TableDesc::key_columns`), as the table's indexes are made again by
+/// that key when it changes (`db/alter.rs`).
+fn enforced<'a>(t: &'a TableDesc, ix: &IndexDesc) -> Option<&'a str> {
+    if !ix.unique || !ix.expressions.is_empty() {
+        return None;
+    }
+    let constraint = t.constraints.iter().find(|c| match &c.kind {
+        ConstraintKind::Unique { columns, period, .. } => t.key_columns(columns, period.as_deref()) == ix.columns,
+        ConstraintKind::NotNull(_) | ConstraintKind::ForeignKey(_) | ConstraintKind::Check { .. } | ConstraintKind::Connection(_) => false,
+    });
+    constraint.map(|c| c.name.ident.as_str())
+}
+
+fn index_columns_columns() -> Vec<ColumnDesc> {
+    Columns::of()
+        .ids("TABLE", true)
+        .id("INDEX_NAME", true)
+        .number("ORDINAL_POSITION", true)
+        .id("COLUMN_NAME", false)
+        .data("EXPRESSION", false)
+        .done()
+}
+
+/// \[EXTENSION\] (RULES.md D3576) Each key part of each index, in order of
+/// table, index and place, from 1. A column's part has its name, and an
+/// expression's its text as written, the other the null value.
+fn index_columns(seen: &Seen<'_>) -> Vec<Row> {
+    let catalog = catalog_name(seen);
+    let mut rows = Vec::new();
+    for (t, ix) in described_indexes(seen) {
+        for (at, &column) in ix.columns.iter().enumerate() {
+            let expression = ix.expressions.iter().find(|e| e.part == at);
+            let name = match expression {
+                Some(_) => Value::Null,
+                None => t.columns.get(column).map_or(Value::Null, |c| text(&c.name)),
+            };
+            let mut row: Row = ids(&catalog, &t.name).to_vec();
+            row.extend([text(&ix.name), number(at.saturating_add(1)), name, expression.map_or(Value::Null, |e| long(&e.text))]);
+            rows.push(row);
+        }
     }
     rows
 }
