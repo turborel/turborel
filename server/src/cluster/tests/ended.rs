@@ -39,7 +39,7 @@ fn a_record_kept_through_a_view_change_is_synced_after_it() {
     let client = Arc::new(LogClient::new(1, &nodes, None, (Duration::from_secs(10), Duration::from_millis(20))));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
     let log = ServiceLog::new(Arc::clone(&client));
-    let claimed = log.claim(7, "c1:7400").unwrap();
+    let claimed = log.claim(7, ("c1:7400", "")).unwrap();
     let at = log.append(b"the commit record").unwrap();
 
     let primary = running.iter().position(serving).unwrap();

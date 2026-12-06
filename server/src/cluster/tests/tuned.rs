@@ -33,7 +33,7 @@ fn a_read_asks_for_the_request_bytes_set() {
     let wait = (Duration::from_secs(10), Duration::from_millis(20));
     let client = LogClient::new(1, &nodes, None, wait);
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
-    let epoch = client.claim(7, "c1:7400").unwrap();
+    let epoch = client.claim(7, ("c1:7400", "")).unwrap();
     let records: Vec<Vec<u8>> = (0_u8..10).map(|n| vec![n; 100]).collect();
     let (view, positions) = client.append((epoch, 7), &records).unwrap();
     client.sync(*positions.last().unwrap(), view).unwrap();
