@@ -21,8 +21,11 @@ use super::{Databases, Entry, State};
 /// \[EXTENSION\] The databases the server serves beside its default, as
 /// `NAME=DIRECTORY` by commas.
 pub const DATABASES: &str = "SERVER.DATABASES";
-/// \[DESIGN\] The longest value of `DATABASES`, room for many directories.
-/// It is a bound of memory, as any setting's text has one.
+/// \[DESIGN\] (RULES.md D3941) The longest value of `DATABASES`. It is a
+/// bound of memory, as any setting's text has one, and no tuning value.
+/// It holds 56 databases of the longest name and directory the DATABASES
+/// table shows, 128 and 1024 characters, with their `=` and `,`, and some
+/// thousand of names and paths of a few tens of characters.
 const MOST_BYTES: usize = 64 * 1024;
 /// What parts a database's name from its directory in `DATABASES`.
 const NAMED: char = '=';
