@@ -148,10 +148,10 @@ range whose space holds it (D3762), so the page service sees one store
 and ranges of different owners share no credential. A range is placed
 in the store the setting names as its first object is named, and stays
 there while the node runs. The node takes the setting again at each
-tick, so a range opened later goes where it now says, and a change that
-would move a range placed is refused and told (D3763). Killed and
-started again, it opens each range from its store and follows from
-there. A range's pages are durable in its store, and every change after
+tick, so a range opened later goes where the setting says as it opens,
+and a change that would move a range placed is refused and told
+(D3763). Killed and started again, it opens each range from its store
+and follows from there. A range's pages are durable in its store, and every change after
 the newest checkpoint is durable in the log, so neither needs the other
 to be replicated twice.
 

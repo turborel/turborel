@@ -54,16 +54,23 @@ fn range_stores_name_sets_each_in_a_store_of_its_own() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3762. Each range kept apart has every
-/// object of its space in its own store, through uploads, reads, sizes and
-/// removals, and none in another, the rest in the default store. The
-/// store of range 2 holds no object of range 1, so its credential reads
-/// none (SQLCODE -910). A list within one range's space is that store's,
-/// and one of no space lists every store's own objects, in order, an
-/// object a store holds outside the ranges it keeps not among them. An
-/// upload abandoned leaves nothing, and one not begun is refused.
-#[test]
-fn each_range_kept_apart_is_in_its_own_store_alone() {
+/// The default store, `memory:a`, and the stores `memory:b` and
+/// `memory:c` kept apart for range 2 and ranges 3 and 30, with one object
+/// of each range written through the stores and a stray of range 1 in
+/// range 2's store. It gives the stores, the three targets and the names
+/// of the objects of ranges 1, 2 and 30.
+struct Apart {
+    stores: RangeStores,
+    default: Arc<dyn BackupTarget>,
+    two: Arc<dyn BackupTarget>,
+    three: Arc<dyn BackupTarget>,
+    one_name: String,
+    two_name: String,
+    thirty: String,
+}
+
+/// Makes the stores of `Apart`.
+fn apart() -> Apart {
     let default: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:a"));
     let two: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:b"));
     let three: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:c"));
@@ -74,6 +81,19 @@ fn each_range_kept_apart_is_in_its_own_store_alone() {
         put(&stores, name, bytes);
     }
     put(&*two, &format!("{}/m/9", space(1)), b"stray");
+    Apart { stores, default, two, three, one_name, two_name, thirty }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3762. Each range kept apart has every
+/// object of its space in its own store, through uploads, reads and
+/// sizes, and none in another, the rest in the default store. The store
+/// of range 2 holds no object of range 1, so its credential reads none
+/// (SQLCODE -910). A list within one range's space is that store's, and
+/// one of no space lists every store's own objects, in order, an object a
+/// store holds outside the ranges it keeps not among them.
+#[test]
+fn each_range_kept_apart_is_in_its_own_store_alone() {
+    let Apart { stores, default, two, three, one_name, two_name, thirty } = apart();
     assert_eq!(default.list("").unwrap(), [one_name.as_str()]);
     assert_eq!(two.read(&two_name, 0, 9).unwrap(), b"two");
     assert_eq!(three.list("").unwrap(), [thirty.as_str()]);
@@ -81,11 +101,19 @@ fn each_range_kept_apart_is_in_its_own_store_alone() {
     assert_eq!(stores.read(&thirty, 0, 9).unwrap(), b"thirty");
     assert_eq!(stores.size(&two_name).unwrap(), 3);
     assert_eq!(stores.list(&format!("{}/", space(2))).unwrap(), [two_name.as_str()]);
-    let mut all = vec![one_name.clone(), two_name.clone(), thirty.clone()];
+    let mut all = vec![one_name, two_name.clone(), thirty.clone()];
     all.sort_unstable();
     assert_eq!(stores.list("").unwrap(), all, "every store's own, the stray left out");
     assert_eq!(stores.list(&space(3)).unwrap(), [thirty.as_str()], "range 30's space begins as range 3's");
+}
 
+/// Verifies: [EXTENSION] RULES.md D3762. An upload to a range kept apart
+/// abandoned leaves nothing in its store, and one ended is refused. A
+/// removal removes the object from the range's own store, and the stores
+/// tell the default store's location and admit a copy.
+#[test]
+fn a_range_kept_apart_abandons_and_removes_in_its_own_store() {
+    let Apart { stores, two, two_name, .. } = apart();
     let upload = stores.begin(&format!("{}/m/2", space(2))).unwrap();
     stores.write(upload, b"gone").unwrap();
     stores.abandon(upload).unwrap();
@@ -97,53 +125,73 @@ fn each_range_kept_apart_is_in_its_own_store_alone() {
     stores.admits_copy().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D3763. CLUSTER.RANGE_STORES taken
-/// again keeps each range not yet placed where it now says: range 3,
-/// named after range 2 was placed, is kept in its new store, and range 4,
-/// taken out of a set before any object of it, in the default. A change
-/// that would move range 2, placed, is refused whole with SQLCODE -910
-/// naming the range and both stores, and so is one moving range 5, never
-/// named here but holding objects in its store already, and one moving
-/// range 7, which holds nothing but was named and so placed. Each refusal
-/// leaves every range where it was, and a text refused or held already
-/// changes nothing and is not refused again. A store that cannot be
-/// opened refuses the change, and a malformed text is refused as at a
-/// start.
-#[test]
-fn a_set_taken_again_keeps_each_range_not_yet_placed() {
+/// The default store, `memory:a`, and the known stores `memory:b` and
+/// `memory:c`, with ranges 2 and 5 kept in `memory:b` and range 3 in
+/// `memory:c` after range 4 was taken out of the first set. Range 2 holds
+/// an object written through the stores, range 5 one written straight to
+/// its store, and ranges 3 and 4 one each written once they were kept
+/// anew. It gives the stores and the opener of the known stores.
+fn retaken() -> (RangeStores, impl Fn(&str) -> Result<Arc<dyn BackupTarget>>) {
     let default: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:a"));
     let two: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:b"));
     let three: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("memory:c"));
     let known = [("memory:b", &two), ("memory:c", &three)];
     let stores = over(&default);
     assert!(stores.retaken("2,4,5=memory:b", opener(&known)).unwrap(), "ranges 2, 4 and 5 are kept apart");
-    let name = |range: u64| format!("{}/m/1", space(range));
-    put(&stores, &name(2), b"two");
-    put(&*two, &name(5), b"five");
+    put(&stores, &object(2), b"two");
+    put(&*two, &object(5), b"five");
     assert!(stores.retaken("2,5=memory:b; 3=memory:c", opener(&known)).unwrap(), "ranges 3 and 4 are kept anew");
-    put(&stores, &name(3), b"three");
-    put(&stores, &name(4), b"four");
-    assert_eq!(three.list("").unwrap(), [name(3)]);
-    assert_eq!(default.list("").unwrap(), [name(4)]);
+    put(&stores, &object(3), b"three");
+    put(&stores, &object(4), b"four");
+    assert_eq!(three.list("").unwrap(), [object(3)]);
+    assert_eq!(default.list("").unwrap(), [object(4)]);
+    (stores, opener(&known))
+}
 
+/// The first object of range `range`.
+fn object(range: u64) -> String {
+    format!("{}/m/1", space(range))
+}
+
+/// Verifies: [EXTENSION] RULES.md D3763. CLUSTER.RANGE_STORES taken
+/// again keeps each range not yet placed where it then says: range 3,
+/// named after range 2 was placed, is kept in its new store, and range 4,
+/// taken out of a set before any object of it, in the default. A change
+/// that would move range 2, placed, is refused whole with SQLCODE -910
+/// naming the range and both stores, and so is one moving range 5, never
+/// named here but holding objects in its store already, and one moving
+/// range 7, which holds nothing but was named and so placed. Each refusal
+/// leaves every range where it was, and a text refused changes nothing
+/// and is not refused again.
+#[test]
+fn a_set_taken_again_keeps_each_range_not_yet_placed() {
+    let (stores, known) = retaken();
     let moving = "3=memory:c; 2,5=memory:a2";
-    let refused = stores.retaken(moving, opener(&known)).unwrap_err();
+    let refused = stores.retaken(moving, &known).unwrap_err();
     assert_eq!(refused.code, Code::Api);
     assert!(refused.msg.contains("range 2 is kept in memory:b already") && refused.msg.contains("memory:a2"), "{}", refused.msg);
-    assert!(!stores.retaken(moving, opener(&known)).unwrap(), "a text refused is not refused again");
-    let five = stores.retaken("2=memory:b; 3=memory:c", opener(&known)).unwrap_err();
+    assert!(!stores.retaken(moving, &known).unwrap(), "a text refused is not refused again");
+    let five = stores.retaken("2=memory:b; 3=memory:c", &known).unwrap_err();
     assert!(five.msg.contains("range 5 is kept in memory:b already"), "{}", five.msg);
     put(&stores, &format!("{}/m/2", space(2)), b"two again");
-    assert_eq!(two.list(&format!("{}/", space(2))).unwrap().len(), 2, "range 2 stays in its store");
-    assert_eq!(stores.read(&name(5), 0, 9).unwrap(), b"five");
-    assert_eq!(stores.size(&name(7)).unwrap_err().code, Code::Api, "range 7 holds nothing, but is placed in the default");
-    let seven = stores.retaken("2,5,7=memory:b; 3=memory:c", opener(&known)).unwrap_err();
+    assert_eq!(stores.list(&format!("{}/", space(2))).unwrap().len(), 2, "range 2 stays in its store");
+    assert_eq!(stores.read(&object(5), 0, 9).unwrap(), b"five");
+    assert_eq!(stores.size(&object(7)).unwrap_err().code, Code::Api, "range 7 holds nothing, but is placed in the default");
+    let seven = stores.retaken("2,5,7=memory:b; 3=memory:c", &known).unwrap_err();
     assert!(seven.msg.contains("range 7 is kept in memory:a already"), "{}", seven.msg);
+}
 
-    assert_eq!(stores.retaken("2,5=memory:b; 3=memory:c; 6=memory:z", opener(&known)).unwrap_err().code, Code::Io);
-    assert_eq!(stores.retaken("2,5=memory:b; 3=memory:c; 6", opener(&known)).unwrap_err().code, Code::Api);
-    assert!(!stores.retaken("2,5=memory:b; 3=memory:c", opener(&known)).unwrap(), "the text held is that of the plan");
-    assert_eq!(range_of(&name(30)), Some(30));
+/// Verifies: [EXTENSION] RULES.md D3763. A text held already changes
+/// nothing and is not refused. A store that cannot be opened refuses the
+/// change with SQLCODE -910, and a malformed text is refused as at a
+/// start. An object's range is read from its space alone.
+#[test]
+fn a_set_taken_again_refuses_a_store_unopened_or_a_text_malformed() {
+    let (stores, known) = retaken();
+    assert_eq!(stores.retaken("2,5=memory:b; 3=memory:c; 6=memory:z", &known).unwrap_err().code, Code::Io);
+    assert_eq!(stores.retaken("2,5=memory:b; 3=memory:c; 6", &known).unwrap_err().code, Code::Api);
+    assert!(!stores.retaken("2,5=memory:b; 3=memory:c", &known).unwrap(), "the text held is that of the plan");
+    assert_eq!(range_of(&object(30)), Some(30));
     assert_eq!(range_of(&format!("{}/x", space(1)).replace("range1", "range01")), None);
     assert_eq!(range_of("turborel/other"), None);
 }
