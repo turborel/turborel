@@ -1318,6 +1318,11 @@ as the core of its verification approach (§8).
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
 | D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
+| D3592 | A local journal acknowledges a store's commits once synced, and each manifest put while it runs requires the journal's feature and names the point it covers |
+| D3593 | An opener of a space whose newest manifest names a journal it has not is refused with SQLSTATE TBS02 before it claims the space |
+| D3594 | A journal is given up only by its id, before the database opens, which then opens at the newest manifest and tells `journal_discarded` |
+| D3595 | A journal's directory is locked by its opener, a close ends the journal with a manifest naming none, and a flush finds a lost claim |
+| D3596 | STORAGE.JOURNAL_FLUSH_MS defaults to a second and STORAGE.JOURNAL_BYTES to a segment of the journal's log, by their derivations |
 | D3600 | A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log |
 | D3601 | A group may be made with its log beginning at a base, as though every record through it were delivered and let go |
 | D3602 | A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept |
@@ -1539,6 +1544,8 @@ as the core of its verification approach (§8).
 | D3858 | A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more |
 | D3859 | A scan of the column store keeps, of each frozen group it reads whole, the runs its condition kept, and a later scan of the same condition reads only those |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
+| D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
+| D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 
@@ -17010,9 +17017,12 @@ costs at most a few page reads and never a wrong answer.
 - Past its high key, the key moved right in a split, and the read
   follows up to four right links (Lehman and Yao 1981, section 4).
   Otherwise it descends.
-- A hint is repaired by a write only where an update keeps its row's
-  entry and moves the row (D3717). Row ids come in blocks per thread, so
-  a table's leaves fill once and seldom split afterwards.
+- A hint is repaired where an update keeps its row's entry and moves the
+  row (D3717), and where a read through the entry goes past it, if no
+  writer owns the index leaf then (D3870, D3871). Row ids come in blocks
+  per thread, so a leaf splits as its rows grow and where the blocks of
+  threads inserting at once meet, and leaves deletes leave sparse are
+  taken out.
 - Every path that writes an entry apart from its row's write notes the
   row's leaf first, so no entry is written without its hint (D3715,
   D3716). TABLE_ACTIVITY counts the reads each hint answered, moved,
@@ -33752,8 +33762,11 @@ a file made, removed or renamed is durable with it.
 
 A commit waits for the log's sync (D25), which is this. So the log is
 durable in the store before a commit is acknowledged, and in the replica
-group too when one keeps it (D57). A process that loses its local disk
-whole is recovered from the store alone.
+group too when one keeps it (D57), unless STORAGE.JOURNAL names a local
+journal, which then acknowledges the commit and the store follows within
+a flush (D3592). A process that loses its local disk whole is recovered
+from the store alone, unless that disk held the journal, which then
+opens only as `--discard-journal` gives up what it held (D3594).
 
 #### D1534. The newest opener of a space claims it, and a claimant whose manifest is taken is fenced
 
@@ -36583,8 +36596,10 @@ A reader refuses a file requiring a bit it does not know, with SQLCODE
 -916 naming the file and the lowest such bit, as it refuses a version it
 does not know, before it reads a byte wrongly. It passes over a bit of
 the optional set. A header's bits are read once its digest holds, so
-damage is told as damage, not as a later release. This release writes
-both sets as 0 and knows no bit of either. Each kind of file has its
+damage is told as damage, not as a later release. One bit is known, a
+store manifest's `STORE_JOURNALED`, required once the manifest names a
+local journal (D3592). Every other bit of each set is written as 0 and
+known by none. Each kind of file has its
 own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
 `STORE_KNOWS`), so a bit of one kind means nothing to another.
 
@@ -41575,6 +41590,113 @@ format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
 STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
 the program restores into a store too.
 
+#### D3592. A local journal acknowledges a store's commits once synced, and each manifest put while it runs requires the journal's feature and names the point it covers
+
+A database on a store acknowledged a commit once the store held it, its
+chunks and the next manifest put (D1531, D1533). A put of an object
+store takes tens of milliseconds, far longer than a local sync, and each
+commit paid it. Now STORAGE.JOURNAL, read as the database opens, names
+a local directory where each space of the store keeps a journal, a file
+log of the core (`log/file.rs`) in a directory named by the XXH3-64 of
+the space's name, beside the journal's id, a random UUID, and a lock. A
+sync of a file appends the space's names, if they changed since they
+were last appended, and the file's chunks written since its last
+record, its size and the least size it was cut to, under the file's
+syncing turn, so no put moves the chunks meanwhile. It then syncs the
+journal and returns. The sync of a directory appends the names alone.
+The job `turborel-journal` flushes the space each
+STORAGE.JOURNAL_FLUSH_MS, and at once once the journal holds
+STORAGE.JOURNAL_BYTES past the point the store covers. A flush takes
+the journal's end, settles each file changed as a sync without a
+journal does but for the manifest, puts one manifest, and lets go of
+the journal's segments before that end. A record appended after the end
+is replayed, and one before it holds what the files held then, which
+the settling found. So the manifest and the journal after it hold every
+commit acknowledged. STORAGE.JOURNAL names a path of the node, so it is
+the owner's alone to see, as D3520 keeps STORAGE.STORE.
+
+Each manifest put while the journal runs requires the store's feature
+`STORE_JOURNALED`, the first of the store's frame's feature bits, and
+names the journal's id and the point it covers. A release that does not
+know the bit refuses the manifest as written by a newer one, rather than
+open the space without the commits the journal holds. A manifest naming
+no journal sets no bit and is as before, so the format changes in place
+and only a journaled store is refused to an older release. The claim
+of a space takes the journal its newest manifest names, replays its
+records from the point covered, the names first as appended and each
+file's cut, chunks and size as written, and flushes at once. The tests
+`a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush`
+and `a_crash_at_each_change_of_a_flush_is_replayed` hold it.
+
+#### D3593. An opener of a space whose newest manifest names a journal it has not is refused with SQLSTATE TBS02 before it claims the space
+
+An opener without the journal a space's newest manifest names, its
+STORAGE.JOURNAL empty or naming another directory, would open the space
+without the commits the journal acknowledged since that manifest. So the
+claim takes the journal before it puts the claim's manifest, and refuses
+an opener without it with SQLCODE -915 and SQLSTATE TBS02, a state of
+Turborel's class beside TBS01 (D3541), whose message names the journal's
+id, its setting and the command that gives it up. Nothing is changed, so
+the opener holding the journal opens the space after. A journal whose
+id no newest manifest names was ended or given up, and is cleared as
+the space is claimed and a new one made. The test
+`a_commit_the_journal_acknowledged_survives_a_crash_before_its_flush`
+holds it.
+
+#### D3594. A journal is given up only by its id, before the database opens, which then opens at the newest manifest and tells `journal_discarded`
+
+A journal lost with its disk would leave its space refused for good. So
+`Database::discard_journal`, called before the database opens, and
+`turboreld --dir PATH --discard-journal ID`, which calls it, give a
+journal up by the id the refusal names. The claim then takes the space
+as its newest manifest holds it, without the commits the journal
+acknowledged since, and the database tells `journal_discarded`, a
+warning, with the id, once as it opens. A journal of another id gives
+up nothing, and the opener is refused still. Nothing gives a journal up
+of itself, so commits acknowledged are lost only when the operator names
+them. The tests `a_journal_given_up_opens_the_store_at_its_last_manifest`
+and `the_program_gives_a_journal_up_by_its_id` hold it.
+
+#### D3595. A journal's directory is locked by its opener, a close ends the journal with a manifest naming none, and a flush finds a lost claim
+
+A commit acknowledged by the journal puts nothing, so it no longer finds
+a newer opener's claim as a commit did (D3541). The claims stay safe
+for three reasons. The journal's directory is locked by its opener, so
+a second opener in another process with the same directory is refused,
+and one with another directory is refused for want of the journal
+(D3593). Neither puts a manifest, so neither fences the first, which
+serves on. A lock of the system is the process's own, so an opener in
+the same process with the same directory takes the journal over from
+the first, fencing it, as the newest claimant of a space takes it
+(D1534), and replays what the first acknowledged. An opener that
+gives the journal up claims the space, and the first finds the claim
+taken at its next flush, whose manifest's put fails, or at its look
+each STORAGE.FENCE_CHECK_MS (D3540), and from then on refuses every
+statement with TBS01, and a sync is refused once the space is fenced.
+What it acknowledged meanwhile is lost with the journal given up, which
+is why a journal is given up only by name. A close settles every file,
+puts a manifest naming no journal and removes the journal, so the space
+then opens anywhere, as without one. The tests
+`two_openers_with_journals_are_fenced` and
+`a_newer_opener_here_takes_the_journal_over` hold it.
+
+#### D3596. STORAGE.JOURNAL_FLUSH_MS defaults to a second and STORAGE.JOURNAL_BYTES to a segment of the journal's log, by their derivations
+
+STORAGE.JOURNAL_FLUSH_MS defaults to a second. A flush costs the store
+one manifest's put a period, and none in a period of no write. Without
+the journal each commit puts a manifest, so at a commit a millisecond a
+second's period puts a thousandth of them. The period also bounds the
+store's lag behind what was acknowledged, and so what a claim replays,
+to a second of writes, the bound STORAGE.FENCE_CHECK_MS gives a fenced
+opener's reads. A longer period saves at most one put a period, a
+shrinking share of the chunks' puts, while the lag grows with it.
+STORAGE.JOURNAL_BYTES defaults to 64 MiB, a segment of the journal's
+log, its default. A flush lets go of whole segments before the point it
+covers, so a flush asked at a segment past the store keeps at most two
+and a claim replays at most one, read in well under a second from a
+local disk of 100 MB/s or more. A smaller bound lets go of no segment
+sooner. The test `the_journals_defaults_are_derived` holds it.
+
 #### D3600. A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log
 
 A database of its own is moved into a cluster as a range by seeding the
@@ -45727,7 +45849,7 @@ or HINTS_MISSED against HINTS_FOUND say splits left hints stale, and
 HINTS_ABSENT above zero says entries were written without them.
 
 A unit test tells a note of no hint from none (`engine/tree/hints.rs`),
-and the integration tests of D3715 to D3717 read these counts.
+and the integration tests of D3715 to D3717 and D3870 read these counts.
 
 #### D3719. A global index's entries, a temporary table's counts and an undo's entries put back carry and show hints as a table's own do
 
@@ -46044,8 +46166,8 @@ SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
 granule's number is none. Each
 granule was then read on its own, so an 8 KiB page of two 4 KiB granules
 cost two reads of the side file though D3490 lays their blocks end to
-end. In a small pool's profile of point reads the lookups were 3% of the
-time and the reads of the side file a third.
+end. In a small pool's profile of point reads both the lookups and the
+reads of the side file stood out.
 
 Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
 which says whether its newest content is in memory or in a block, and
@@ -46175,6 +46297,141 @@ of several widths and gaps cut at several steps, both ways
 spans grow from a few hundred to sixteen thousand and checks that the
 reads stay within four binary searches, so a search made a scan of the
 groups again fails it.
+#### D3870. A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go
+
+A hint is the leaf a row was in when its entry was written (D500). A
+split moves half a leaf's rows right, and deletes that leave leaves
+sparse take them out, so under writes hints go stale. After a run of
+writes the reads that followed a right link or missed grew several
+times over, and point reads fell back to the rate of reads with no
+hints. D3717 mends the entries of the row an update writes, but not
+those of rows a split moves, which are most of them.
+
+The published work was read first. Lehman and Yao, "Efficient Locking for Concurrent
+Operations on B-Trees", TODS 1981, section 4, give each node a link to
+its right sibling, so a reader that reaches a node a split has halved
+since follows the link to the key and needs no latch above. Graefe,
+Kimura and Kuno, "Foster B-trees", TODS 2012, give each node fence
+keys, the bounds of its range, so a node read by any path tells whether
+it holds a key, and a node's range moved to a foster child is reached
+from the node itself until its parent learns of it. Leis et al.,
+"LeanStore", ICDE 2018, sections 3 and 4, swizzle a page's number into
+a pointer as the page is used. The pointer is kept exact because each
+page has one parent, which alone swizzles and unswizzles it, and a
+reader checks an optimistic read by the version of the page after it.
+Otaki, Chang, Elmore and Graefe, "Enhancing Transaction Processing
+through Indirection Skipping", PVLDB 18, 2025, sections 3 and 4, keep in
+a secondary index's entry the logical key of its record and a physical
+address as a hint. The hint is checked before use, a page hint by the
+page being in the tree, a leaf, and holding the key within its fence
+keys. A hint that fails is left for the search by the logical key,
+which goes on from where the hint failed. Once the record is found its
+hint is mended, lazily, and only when the page's latch is taken with no
+wait (section 4.4). Their slot hints, broken by every change of a leaf,
+cost more than they save and are off by default (sections 4.4 and 5.3).
+Under writes, mending kept most page hints valid where almost none
+were without it (section 5.4). An adaptive hash index of record positions,
+as one widely used engine keeps, checks each guess it gives against the
+key under the page's latch, and a cursor kept across calls is restored
+by comparing a counter of the page's changes.
+
+Turborel builds on the last of these. Its hint is the logical row id with a page
+hint, as the last paper's. Its check is theirs, a resident page of the
+table's tree, a leaf, not deleted, whose first key is at or below the
+key and whose high key is above it, as fence keys bound a node, and a
+read past the high key follows right links as Lehman and Yao's readers
+do (D500). The repair is theirs too, made by the read that found the
+hint stale, lazily and with no wait (D3871).
+
+Other ways were rejected, each for a cost. A split could give each row it moves a new
+hint in every index of its table. It would read each moved row's keys
+and write an entry of each index inside the split, which holds its leaf
+alone, a cost on every write that splits, paid for reads that may never
+come. A link from each leaf's rows back to their entries, a parent as a
+swizzled page has, would make that repair exact, but a row has an entry
+in every index, not one owner, and the links would be written by every
+insert and moved by every split. A counter of a leaf's changes kept in
+each entry beside the hint, as a kept cursor is checked, would tell a
+changed leaf without reading it. But every insert into a leaf changes
+it, so most hints would read as stale while their rows had not moved,
+and the read then goes down the tree all the same, where the leaf read
+from the pool already tells whether the key is there at the price of
+one page. A slot within the leaf, as the last paper found, breaks at
+every change of the leaf. A frame number would skip the pool's lookup,
+which is not what a stale hint costs here. A wider hint gains nothing
+while a table's leaves are numbered within four bytes. So the entry's
+value keeps its layout, and formats stay at version 1.
+
+The tree's read of a row by its id tells, when the hint it started from
+was none, led to a leaf right of it, or led nowhere and it went down
+from the root, the leaf it was answered in, with the row and the hint
+the row was noted with (`hints::found_stale`, `engine/tree/near.rs`).
+That is the row's leaf, or for a row not in the tree the leaf that
+holds the key's range, so a later read of the entry learns there is no
+row from that one leaf. A read through an index holds no index leaf's
+latch while it reads the row, as a point read lets it go once it has
+the entries (D881) and a search reads from a scan's copy. Once the row
+is read, the index takes what the read told, if it is of that row and
+the row is noted still with the hint the read went by, and writes the
+leaf over the entry's hint where it lies, its count kept
+(`Index::mend_hint`, `BLinkIndex::refreshed`, `index/blink/value.rs`).
+A point read by a whole key mends in the index's own probe
+(`index/blink/encoded.rs`), and a search, a scan of a range and a
+join's probe where the entry pruning of D837 is made
+(`exec/entries.rs`, `exec/range/scan.rs`). A write of the row between
+the read and the mend notes the leaf it put the row in, which is newer,
+and the mend is not made. An entry already holding the leaf is left.
+
+The change is to a hint alone. No entry's key, row or count changes, so
+no reader's visibility, no unique check and no count of the index does
+(D34, D443). Index entries are not logged and a hint is not trusted, so
+the change is not logged either. A crash that loses it, or a page read
+back with the old hint, costs the read it saved. Nothing reads a hint
+but to try a leaf, which is checked to be the key's (D500).
+
+It covers each way a hint goes stale. A split inside a table, as rows
+that grow cause, moves the upper half of a leaf right, and the first
+read of each such row follows a right link and mends it. A table that
+grows at the right edge of each thread's block of row ids, as order
+entry's tables do, splits the leaf its rows went into again and again,
+and is mended the same way. Deletes that leave leaves sparse take them
+out and move the rows kept into others, so a hint names a page no
+longer the table's leaf, which a read cannot trust and so misses, going
+down from the root. It too finds the row and mends the entry. An entry
+whose row is gone from the tree takes the leaf that holds its key, until
+the entry is pruned (D837) or collected. A global index's entries,
+whose reads take no pruning, are not mended.
+
+A unit test tells a stale hint once and only of its row, and not after
+a write of the row (`engine/tree/hints.rs`). Integration tests read
+sampled rows by their key twice and show the second reads all answered
+at their hints, none moved or missed, after leaves split inside the
+table by rows made longer, read direct and prepared, after two
+sessions inserting by turns split the leaf their blocks begin in, and
+after deletes take out the leaves left sparse
+(`test/integration/row_hints.rs`). The in-repo bench's scripted
+workloads take a phase of writes before their timed runs
+(`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each,
+and its order-entry workload reports them by table.
+
+#### D3871. A hint's repair by a read is made only if the index leaf is free, and is otherwise put off
+
+A read that found a hint stale writes the entry's leaf, which writers
+of the index own one at a time (D503). Were the repair to wait, a read
+would queue behind writes it does not depend on, at the leaves writes
+most contend for. Otaki, Chang, Elmore and Graefe, PVLDB 2025, section
+4.4, repair a hint only when the page's latch is taken with no wait, as
+a hint is only a guess and its repair can be put off. So the repair
+owns the index leaf only if no writer owns it then
+(`BufferPool::own_if_free`, `BLinkTree::update_alone_if_free`,
+`engine/tree/write.rs`). One that finds it owned changes nothing and
+the next read past the hint tries again. A leaf right of the one asked
+for, that a split left the key to, is waited for, as that is seldom.
+An update's repair of the entries it kept waits as any write does
+(D3717). The paper's throttle of repairs by a rolling hit rate was not
+built, as each stale entry is mended once and a repair never waits. A
+unit test shows a page owned by another not owned by the repair, and
+owned once let go (`disk/buffer/owned.rs`).
 
 #### D3827. A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps
 

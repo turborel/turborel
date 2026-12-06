@@ -36,6 +36,12 @@ impl BLinkTree {
         self.pool.own(self.file, id)
     }
 
+    /// As `lock`, if no other writer holds node `id` now, and none
+    /// otherwise, with no wait (RULES.md D3871).
+    pub(super) fn lock_if_free(&self, _within: Within<'_>, id: PageId) -> Result<Option<NodeLock<'_>>> {
+        self.pool.own_if_free(self.file, id)
+    }
+
     /// Owns the meta page for writing. The meta page is never freed while
     /// the tree lives, so it is owned in no epoch, as when the tree is
     /// dropped (`retired.rs`).
