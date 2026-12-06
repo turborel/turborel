@@ -775,7 +775,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	0381b352e5754ace	
+12-replication	chapter	-	87843202bd45048e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -827,8 +827,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1636	5344d0b197bf1ab5	
 12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1680	ecd72eb135d29fb3	
-12-replication	decision	D1681	73aa56e47ec2057e	
+12-replication	decision	D1680	99de07e9fa705087	
+12-replication	decision	D1681	d3f08c1a8cb52a25	
 12-replication	decision	D1682	cc455bb168068ba7	
 12-replication	decision	D1683	eb1592cbf12e0bc9	
 12-replication	decision	D1880	6a45026f25f57bd0	the decision names the cluster by its decisions in place of the tracker, and says the same
@@ -873,7 +873,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3300	33030fa18e3737d8	
 12-replication	decision	D3301	07aae6c299723eea	
 12-replication	decision	D3302	d5575cf3193a1721	
-12-replication	decision	D3303	3eb2fcc7dcd6ea8e	
+12-replication	decision	D3303	94a2e43719503c8b	
 12-replication	decision	D3304	9480215bfdde8802	
 12-replication	decision	D3305	27c9ee12e4be307d	
 12-replication	decision	D3306	e58ae88c61937256	
@@ -910,7 +910,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3801	4192ad6bfab8a9f2	
 12-replication	decision	D3802	50b65aece149caa8	
 12-replication	decision	D3804	173b17c63cd41688	the decisions changed only in where their tests stand and in naming the lost log a replica event
-12-replication	decision	D3805	a78067e79634d044	the decisions changed only in where their tests stand and in naming the lost log a replica event
+12-replication	decision	D3805	027e785f54a7b652	
 12-replication	decision	D3806	33469e7daf4a9dda	the decisions changed only in where their tests stand and in naming the lost log a replica event
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
