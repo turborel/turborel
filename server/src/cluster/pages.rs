@@ -49,7 +49,7 @@ use std::time::Duration;
 use tokio::runtime::Handle;
 use turborel::backup::{BackupTarget, DirectoryTarget};
 use turborel::db::{Database, OpenOptions, Standby};
-use turborel::diagnostics::{Event, Restored};
+use turborel::diagnostics::Event;
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
@@ -500,7 +500,7 @@ impl Ranges {
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let fs = self.store_fs()?;
         // [EXTENSION] RULES.md D3752. A restore decided is finished first.
-        if let Some(done) = self.finish_restore(range, &fs)? {
+        if let Some(done) = restored::finish_restore(range, &fs)? {
             node.tell(&Event::Restored(done));
         }
         // A copy cut short, its space still marked, is refused here as by

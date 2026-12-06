@@ -458,16 +458,16 @@ or a later restore never mixes the two histories.
 
 The page node claims the log with no address, which fences the writer
 and sends no client anywhere, and replays through the claim. It decides
-the restore in its store (`Database::begin_restore_in_place`): the kept
-checkpoint at or before the point, the records from it to the point put
-as the object `-j`, the checkpoint pinned at the directory's `-i`, and
-the intent, the object `-i`, last, which is the one write that decides,
-as a shadow page table's switch is (D3752). Before it the range stands
-as it was. It also compares the rows of each BOUNDS table at the branch
+the restore in its store (`Database::begin_restore_in_place`). It takes
+the kept checkpoint at or before the point, puts the records from it to
+the point as the object `-j`, pins the checkpoint at the directory's
+`-i`, and puts the intent, the object `-i`, last. The intent is the one
+write that decides, as a shadow page table's switch is (D3752). Before
+it the range stands unchanged. It also compares the rows of each BOUNDS table at the branch
 with those at the claim, by the records between, and refuses a restore
 across a split or a merge (D3754).
 
-The rest is redone by the range's opening (`Ranges::finish_restore`),
+The rest is redone by the range's opening (`finish_restore` of `cluster/pages/restored.rs`),
 whether the node runs on or started again after a crash. It claims the
 log again, appends the mark at its claim's first position, puts the
 space's manifest back to the checkpoint's files (`Versions::rewind`), and

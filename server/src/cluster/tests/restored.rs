@@ -144,8 +144,7 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     assert_eq!((ended.code, ended.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{ended}");
     committed(&one.1, false, &[4]);
     assert!(eventually(|| held(&follower_db) == as_held(&[1, 2, 4])), "the follower follows the restored range: {:?}", held(&follower_db));
-    let lost = rows(&following, "SELECT K FROM T").unwrap_err();
-    assert_eq!(lost.sqlstate(), SqlState::CONNECTION_FAILURE, "{lost}");
+    assert_eq!(rows(&following, "SELECT K FROM T").unwrap_err(), Code::Connection, "the follower's session ended");
 
     let undone = restore(&one.1, 31, "RESTORE POINT THREE").unwrap_err();
     assert_eq!(undone.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{undone}");

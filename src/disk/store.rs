@@ -50,9 +50,9 @@ mod file;
 mod frame;
 mod handle;
 mod history;
-mod in_place;
 #[cfg(feature = "test-hooks")]
 mod hooks;
+mod in_place;
 pub(crate) mod keys;
 mod manifest;
 mod moved;

@@ -146,57 +146,57 @@ impl Ranges {
         }
         Err(refused(&format!("range {group} was restored, and is not open again yet, which its page node goes on trying")))
     }
+}
 
-    /// Finishes the restore of `range` in `fs` decided, if one is, as the
-    /// module says, before the range is opened. What it did, as the event
-    /// `restored` tells it.
-    ///
-    /// # Errors
-    ///
-    /// As the log or the store fails, the restore then still decided.
-    pub(super) fn finish_restore(&self, range: &Range, fs: &Arc<dyn FileSystem>) -> Result<Option<Restored>> {
-        let path = range_path(range.number);
-        let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
-        let Some(intent) = versions.restore_intent(&path)? else { return Ok(None) };
-        range.restoring.store(true, Ordering::Release);
-        let finished = self.finished(range, fs, &path, (intent.branch, intent.wall));
-        range.restoring.store(false, Ordering::Release);
-        finished.map(Some)
-    }
+/// Finishes the restore of `range` in `fs` decided, if one is, as the
+/// module says, before the range is opened. What it did, as the event
+/// `restored` tells it.
+///
+/// # Errors
+///
+/// As the log or the store fails, the restore then still decided.
+pub(super) fn finish_restore(range: &Range, fs: &Arc<dyn FileSystem>) -> Result<Option<Restored>> {
+    let path = range_path(range.number);
+    let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
+    let Some(intent) = versions.restore_intent(&path)? else { return Ok(None) };
+    range.restoring.store(true, Ordering::Release);
+    let finished = finished(range, fs, &path, (intent.branch, intent.wall));
+    range.restoring.store(false, Ordering::Release);
+    finished.map(Some)
+}
 
-    /// `finish_restore`'s work, the restore as of `branch` decided at
-    /// `wall`.
-    fn finished(&self, range: &Range, fs: &Arc<dyn FileSystem>, path: &Path, (branch, wall): (u64, i64)) -> Result<Restored> {
-        let n = range.number;
-        let client: &LogClient = &range.client;
-        let nonce = turborel_replication::nonce();
-        let epoch = client.claim(nonce, "")?;
-        let mark = restored_mark(branch, wall);
-        let at = appended(client, (epoch, nonce), epoch.saturating_add(1), &[(Lsn(epoch.saturating_add(1)), mark)])?;
-        #[cfg(test)]
-        cut::point(n, cut::Step::Marked)?;
-        let db = Database::new();
-        db.set_job_policy(JobPolicy::Manual)?;
-        let (_, records, intent) = db.finish_restore_in_place(fs, path, Lsn(at))?;
-        #[cfg(test)]
-        cut::point(n, cut::Step::Finished)?;
-        appended(client, (epoch, nonce), at.saturating_add(1), &records)?;
-        #[cfg(test)]
-        cut::point(n, cut::Step::Logged)?;
-        let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
-        versions.end_restore_in_place(path)?;
-        #[cfg(test)]
-        cut::point(n, cut::Step::Ended)?;
-        Ok(Restored {
-            range: n,
-            backup: String::new(),
-            chosen: format!("the checkpoint kept at position {}", intent.checkpoint),
-            records: u64::try_from(records.len()).unwrap_or(u64::MAX),
-            last: intent.branch,
-            timeline: intent.timeline,
-            branch: Some(intent.branch),
-        })
-    }
+/// `finish_restore`'s work, the restore as of `branch` decided at
+/// `wall`.
+fn finished(range: &Range, fs: &Arc<dyn FileSystem>, path: &Path, (branch, wall): (u64, i64)) -> Result<Restored> {
+    let n = range.number;
+    let client: &LogClient = &range.client;
+    let nonce = turborel_replication::nonce();
+    let epoch = client.claim(nonce, "")?;
+    let mark = restored_mark(branch, wall);
+    let at = appended(client, (epoch, nonce), epoch.saturating_add(1), &[(Lsn(epoch.saturating_add(1)), mark)])?;
+    #[cfg(test)]
+    cut::point(n, cut::Step::Marked)?;
+    let db = Database::new();
+    db.set_job_policy(JobPolicy::Manual)?;
+    let (_, records, intent) = db.finish_restore_in_place(fs, path, Lsn(at))?;
+    #[cfg(test)]
+    cut::point(n, cut::Step::Finished)?;
+    appended(client, (epoch, nonce), at.saturating_add(1), &records)?;
+    #[cfg(test)]
+    cut::point(n, cut::Step::Logged)?;
+    let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
+    versions.end_restore_in_place(path)?;
+    #[cfg(test)]
+    cut::point(n, cut::Step::Ended)?;
+    Ok(Restored {
+        range: n,
+        backup: String::new(),
+        chosen: format!("the checkpoint kept at position {}", intent.checkpoint),
+        records: u64::try_from(records.len()).unwrap_or(u64::MAX),
+        last: intent.branch,
+        timeline: intent.timeline,
+        branch: Some(intent.branch),
+    })
 }
 
 /// A restore in place cut short at a step, as a crash there leaves it, as
