@@ -14,6 +14,7 @@ use std::sync::atomic::Ordering;
 
 use super::{Timestamp, Transactions, Txn};
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::threads::{self, WaitKind};
 
 /// A commit under way, holding its timestamp. Until it is dropped, no
 /// snapshot counts commits at or after its timestamp as ended.
@@ -99,13 +100,17 @@ impl Transactions {
     }
 
     /// Returns once every commit up to `at` is durable, so a snapshot
-    /// taken after counts it.
+    /// taken after counts it. A wait for another transaction's sync is
+    /// told the thread's host, as one for a lock is, so a server's waiter
+    /// keeps no worker from the transaction it waits for (RULES.md D3832).
+    /// A commit already durable is no wait, and tells nothing.
     ///
     /// # Errors
     ///
     /// SQLCODE -922 if a failed sync halted the durable timestamp first.
     pub(super) fn wait_durable(&self, at: Timestamp) -> Result<()> {
-        if self.clock.wait_durable(at) { Ok(()) } else { Err(in_doubt()) }
+        let durable = self.clock.durable() >= at || threads::waiting(WaitKind::Sync, || self.clock.wait_durable(at));
+        if durable { Ok(()) } else { Err(in_doubt()) }
     }
 }
 

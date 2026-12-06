@@ -465,7 +465,7 @@ Each is described in a sentence.
 - SERVER.TLS_KEY_EXCHANGE. The key exchange groups TLS agrees keys by, by commas, in the order the server prefers them, read as each connection is secured and each link between members is made or taken. MLKEM1024 alone agrees by ML-KEM-1024, as CNSA 2.0 asks.
 - SERVER.TLS_LEAST_VERSION. The least version of TLS a client's connection takes, 1.3 alone or 1.2 too, read as each connection is secured; a replica's links take 1.3 alone whatever it says.
 - SERVER.TRUST_LOCAL. Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).
-- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync.
+- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync or a statement waiting for a lock.
 
 Plug-ins may declare settings of their own, and they are listed alike. A
 plug-in of any kind declares its own under its name, as the column store

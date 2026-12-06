@@ -27,7 +27,7 @@ use turborel_server::password::Pbkdf2;
 use turborel_server::scram::Scram as Scrammed;
 use turborel_server::settings::{SCRAM_WITHOUT_TLS, WORKERS};
 
-use crate::common::{FEW_ITERATIONS, Kept, Running, busy, done, rows, set, start, state};
+use crate::common::{FEW_ITERATIONS, Kept, Running, busy, done, fill_wide, rows, set, stalled, start, state};
 
 /// How long a test waits for what comes.
 const COMES: Duration = Duration::from_secs(20);
@@ -246,11 +246,12 @@ fn a_budget_exhausted_in_one_database_leaves_the_others_running() {
     assert_eq!(state(&s.query(make).unwrap_err()).1, -918, "SALES goes on refusing, served still");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1551, D290. Each database has its own
-/// workers, SERVER.WORKERS its own. SALES's one worker held by a statement
-/// waiting for a lock an embedded session of SALES holds, HR and the default, of one worker each too, run
-/// their statements at once. Once the lock is let go SALES's statement
-/// ends.
+/// Verifies: [EXTENSION] RULES.md D1551, D290, D232. Each database has its
+/// own workers, SERVER.WORKERS its own. SALES's one worker held, writing
+/// the rows of a client that takes none, HR and the default, of one worker
+/// each too, run their statements at once. Once the client takes its rows
+/// SALES's statement ends. A statement waiting for a lock would hold no
+/// worker, as it gives it up while it waits (D3832).
 #[test]
 fn workers_held_in_one_database_hold_none_of_another() {
     let (home_db, _, server) = home();
@@ -260,18 +261,12 @@ fn workers_held_in_one_database_hold_none_of_another() {
     for db in [&home_db, &sales, &hr] {
         set(db, WORKERS, 1);
     }
-    sales.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER, S CHARACTER(1))").unwrap();
-    let holder = sales.session("X");
-    holder.run("INSERT INTO T VALUES (1, 'a')").unwrap();
-    holder.commit().unwrap();
-    holder.run("UPDATE T SET S = 'b' WHERE K = 1").unwrap();
-    let waiter = {
-        let mut waiter = to(&server, Some("SALES"), "X").unwrap();
-        thread::spawn(move || waiter.query("UPDATE T SET S = 'c' WHERE K = 1").map(|o| done(&o)))
-    };
+    sales.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE W (S CHARACTER VARYING(1000))").unwrap();
+    fill_wide(&sales.session("X"), "W");
+    let (go, taking) = stalled(to(&server, Some("SALES"), "X").unwrap(), "SELECT A.S, B.S FROM W A, W B");
     let since = Instant::now();
     while busy(&sales, "OWNER") != "1" {
-        assert!(since.elapsed() < COMES, "SALES's worker taken, its statement done: {}", waiter.is_finished());
+        assert!(since.elapsed() < COMES, "SALES's worker taken");
         thread::sleep(Duration::from_millis(10));
     }
     for name in [Some("HR"), None] {
@@ -279,8 +274,8 @@ fn workers_held_in_one_database_hold_none_of_another() {
         assert_eq!(rows(&c.query("VALUES 7").unwrap()), ["7"], "{name:?} runs");
     }
     assert_eq!(busy(&sales, "OWNER"), "1", "SALES's worker held still");
-    holder.rollback().unwrap();
-    assert_eq!(waiter.join().unwrap().unwrap(), 0, "it ends once the lock is let go");
+    go.send(()).unwrap();
+    taking.join().unwrap();
 }
 
 /// Verifies: [EXTENSION] RULES.md D1551, D1031. A debugger attaches to a
