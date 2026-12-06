@@ -1,9 +1,9 @@
 //! The mutations of a worker's permit taken with no lock and SERVER.WORKERS
 //! read from a kept value (RULES.md R-TEST-9, D4000, D4001). They wake no
-//! waiter as one is given back, wake none as a take leaves room, let a
-//! fresh taker in while one resumes, have the last resuming to leave wake
-//! no fresh taker, take the kept value at any count of publications, and
-//! take it at the count that marks none kept.
+//! waiter as one is given back, let a fresh taker in while one resumes,
+//! have the last resuming to leave wake no fresh taker, take the kept
+//! value at any count of publications, and take it at the count that marks
+//! none kept. A take that leaves room and wakes none is `server.rs`'s.
 
 use super::super::{Mutation, Package};
 
@@ -23,7 +23,7 @@ const READ_AGAIN: &str = "limit::watched::tests::a_setting_is_read_again_only_on
 const NONE_KEPT: &str = "limit::watched::tests::the_count_that_marks_none_kept_is_never_taken_as_one";
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const PERMIT_COUNT: [Mutation; 6] = [
+pub const PERMIT_COUNT: [Mutation; 5] = [
     Mutation {
         name: "permit-give-back-wakes-none",
         package: Package::Server,
@@ -33,16 +33,6 @@ pub const PERMIT_COUNT: [Mutation; 6] = [
         replacement: "",
         integration: &[],
         unit: &[GIVE_BACK, PASSED_ON],
-    },
-    Mutation {
-        name: "permit-room-wakes-none",
-        package: Package::Server,
-        breaks: "one taken that leaves room wakes the next while more wait (RULES.md D4001)",
-        file: LIMIT,
-        original: "        if held.saturating_add(1) < limit {",
-        replacement: "        if held.saturating_add(1) < limit.saturating_sub(limit) {",
-        integration: &[],
-        unit: &[PASSED_ON],
     },
     Mutation {
         name: "permit-fresh-past-resuming",
@@ -69,8 +59,8 @@ pub const PERMIT_COUNT: [Mutation; 6] = [
         package: Package::Server,
         breaks: "SERVER.WORKERS is read again once a snapshot is published (RULES.md D4000)",
         file: WATCHED,
-        original: "            if self.at.load(Ordering::SeqCst) == publications {",
-        replacement: "            if self.at.load(Ordering::SeqCst) != NONE {",
+        original: "        if publications != NONE && self.at.load(Ordering::SeqCst) == publications {\n            let value = self.value.load(Ordering::SeqCst);\n            if self.at.load(Ordering::SeqCst) == publications {",
+        replacement: "        if publications != NONE && self.at.load(Ordering::SeqCst) != NONE {\n            let value = self.value.load(Ordering::SeqCst);\n            if self.at.load(Ordering::SeqCst) != NONE {",
         integration: &[],
         unit: &[READ_AGAIN],
     },

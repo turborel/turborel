@@ -144,5 +144,6 @@ pub(super) fn newest() -> [&'static [Mutation]; 42] {
         &super::whole_kill::WHOLE_KILL,
         &super::miss_path::MISS_PATH,
         &super::permit_count::PERMIT_COUNT,
+        &super::checkpoint_period::CHECKPOINT_PERIOD,
     ]
 }

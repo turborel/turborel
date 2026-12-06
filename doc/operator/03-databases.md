@@ -317,8 +317,14 @@ A checkpoint writes the changes since the last to the data file, so a
 recovery reads the log only from there. One is due once
 CHECKPOINT.AFTER_CHANGES row changes have been logged, 4,000,000 by
 default, or once the data file's side file holds CHECKPOINT.AFTER_BYTES
-bytes, 1 GiB by default. The database's checkpoint thread takes it, so
-no transaction waits for it. Each is told in the event log,
+bytes, 1 GiB by default. One is also due once CHECKPOINT.AFTER_MS
+milliseconds have passed since the last ended, two minutes by default,
+if anything was logged since. So a database that writes slowly, or a
+load with the other two raised, still lets its log go at least that
+often, and a recovery replays at most about that much of it. A database
+that logs nothing takes none by time, and zero takes none by time at
+all. The database's checkpoint thread takes it, so no transaction waits
+for it. Each is told in the event log,
 `checkpoint_taken`, with how long it took, how long writers waited for
 it, and the pages it wrote. One
 that fails leaves the changes since the last counted, so the next is due
