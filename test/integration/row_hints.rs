@@ -290,24 +290,28 @@ fn a_read_past_a_hint_appends_left_mends_it() {
     std::thread::scope(|scope| {
         for part in 0..2_i64 {
             let (db, turns) = (&db, &turns);
-            scope.spawn(move || {
-                let s = db.session("S");
-                for k in (0..ROWS).step_by(2) {
-                    // The second inserts after the first, each turn.
-                    if part == 0 {
-                        insert_one(&s, k);
-                    }
-                    turns.wait();
-                    if part == 1 {
-                        insert_one(&s, k + 1);
-                    }
-                    turns.wait();
-                }
-            });
+            scope.spawn(move || by_turns(db, turns, part));
         }
     });
     let every: Vec<i64> = (0..ROWS).collect();
     mended(&db.session("S"), &every, |s, k| read_key(s, "T", k));
+}
+
+/// Inserts the rows of T whose keys leave `part` over two, one at a time
+/// in a session of its own, by `turns` with the other part, part 0 first
+/// in each turn.
+fn by_turns(db: &Database, turns: &std::sync::Barrier, part: i64) {
+    let s = db.session("S");
+    for k in (part..ROWS).step_by(2) {
+        if part == 0 {
+            insert_one(&s, k);
+        }
+        turns.wait();
+        if part == 1 {
+            insert_one(&s, k);
+        }
+        turns.wait();
+    }
 }
 
 /// Inserts row `k` of T in `s` and commits it.

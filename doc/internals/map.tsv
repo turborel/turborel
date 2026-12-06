@@ -374,7 +374,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3718	85478ac01e97161e	
 06-tables	decision	D3719	9142490148ecaa3d	
 06-tables	decision	D38	2274628ff1bacfe1	
-06-tables	decision	D3870	ebe48cbeae1c62d4	
+06-tables	decision	D3870	1bed51bced083776	D3870 now names the test of appends as two sessions inserting by turns, which leaves what the chapter says of the repair true
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
 06-tables	decision	D443	eb54451e918e4289	
