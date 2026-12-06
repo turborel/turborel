@@ -267,20 +267,20 @@ fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
     let (units, every, one) = (chars("CHARACTERS"), chars(kw::ALL), number(1));
     let asked = Asked { units: &units, every: &every, replacement: Cow::Borrowed("$2"), start: 1, occurrence: &one };
     let regex = Regex::new("https?://(www\\.)?([^/]+)/.*$", "s").unwrap();
-    let (mut searcher, mut with, mut out, mut found) = (regex.searcher(), None, String::new(), Captures::default());
-    let all = Chosen::Of(Which::All);
-    assert!(searcher.asks_first(), "at first");
-    for _ in 0..64_usize {
-        assert!(asked.of_text(("http://www.a.test/b", (false, None), &all), (&mut searcher, &mut with, &mut found), &mut out).unwrap());
-    }
-    assert_eq!(out, "a.test".repeat(64));
-    assert!(!searcher.asks_first(), "every search found a match");
-    for _ in 0..64_usize {
-        assert!(asked.of_text(("ftp://a.test/b", (false, None), &all), (&mut searcher, &mut with, &mut found), &mut out).unwrap());
-    }
-    assert!(searcher.asks_first(), "none found one");
+    let rows = |subject: &str, count: usize| {
+        Texts::new(subject.repeat(count), (1..=count).map(|n| n.saturating_mul(subject.len())).collect(), None)
+    };
+    let mut state = (regex.searcher(), None, Captures::default());
+    assert!(state.0.asks_first(), "at first");
+    let (made, given) = asked.of_each((&rows("http://www.a.test/b", 64), 64), |_| true, &mut state).unwrap();
+    assert_eq!(made.text, "a.test".repeat(64));
+    assert!(given.iter().all(|held| *held), "each was given a string");
+    assert!(!state.0.asks_first(), "every search found a match");
+    let (_, given) = asked.of_each((&rows("ftp://a.test/b", 64), 64), |_| true, &mut state).unwrap();
+    assert!(given.iter().all(|held| *held), "each was given a string");
+    assert!(state.0.asks_first(), "none found one");
     let empty = Regex::new("b*", "").unwrap();
-    let failed = asked.of_text(("a", (false, None), &all), (&mut empty.searcher(), &mut None, &mut found), &mut out).unwrap_err();
+    let failed = asked.of_each((&rows("a", 1), 1), |_| true, &mut (empty.searcher(), None, Captures::default())).unwrap_err();
     assert_eq!(failed.sqlstate().as_str(), "2201U");
 }
 
