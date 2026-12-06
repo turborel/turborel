@@ -73,6 +73,9 @@ pub enum Command {
     Alone(Config),
     /// A backup restored or verified (`backup.rs`).
     Backup(Config, BackupCommand),
+    /// \[EXTENSION\] The store journal named given up as the database
+    /// opens (`discard.rs`, RULES.md D3594).
+    DiscardJournal(Config, String),
     /// The database made a certificate authority of its own, and its
     /// server's certificate (`certificates.rs`, RULES.md D3215).
     Tls(Config, TlsInit),
@@ -125,7 +128,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--owner" => owner = Some(Owner { name: value()?.clone(), password: None }),
             "--password-file" => password_file = Some(PathBuf::from(value()?)),
             "--checksum-key" => checksum_key = Some(value()?.clone()),
-            "user" | "reseal" | "rekey" | "alone" | TLS_COMMAND | "--restore" | "--verify-backup" => {
+            "user" | "reseal" | "rekey" | "alone" | TLS_COMMAND | DISCARD_JOURNAL | "--restore" | "--verify-backup" => {
                 action = Some(parse_action(arg, rest.as_slice())?);
                 break;
             }
@@ -151,6 +154,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         Some(Action::Alone) => Command::Alone(config),
         Some(Action::Backup(command)) => Command::Backup(config, command),
         Some(Action::Tls(init)) => Command::Tls(config, init),
+        Some(Action::Discard(id)) => Command::DiscardJournal(config, id),
     })
 }
 
@@ -162,6 +166,7 @@ enum Action {
     Alone,
     Backup(BackupCommand),
     Tls(TlsInit),
+    Discard(String),
 }
 
 impl Action {
@@ -169,7 +174,7 @@ impl Action {
     fn takes_password(&self) -> bool {
         match self {
             Action::User(command) => command.takes_password(),
-            Action::Reseal(_) | Action::Rekey | Action::Alone | Action::Backup(_) | Action::Tls(_) => false,
+            Action::Reseal(_) | Action::Rekey | Action::Alone | Action::Backup(_) | Action::Tls(_) | Action::Discard(_) => false,
         }
     }
 }
@@ -182,6 +187,7 @@ fn parse_action(word: &str, rest: &[String]) -> Result<Action, String> {
         "rekey" => rest.first().map_or(Ok(Action::Rekey), |extra| Err(format!("rekey takes nothing, not {extra}")))?,
         "alone" => rest.first().map_or(Ok(Action::Alone), |extra| Err(format!("alone takes nothing, not {extra}")))?,
         TLS_COMMAND => Action::Tls(parse_tls(rest)?),
+        DISCARD_JOURNAL => Action::Discard(parse_discard(rest)?),
         _ => Action::Backup(parse_backup(word, rest)?),
     })
 }
@@ -253,7 +259,7 @@ pub fn run(
 ) -> Result<(), String> {
     let runtime = turborel_server::runtime::runtime(None).map_err(|e| format!("cannot start: {e}"))?;
     let retaken = Retaken::default();
-    within_begun(config, Some((&runtime, &retaken)), |mut server, begin| {
+    within_begun(config, (Some((&runtime, &retaken)), None), |mut server, begin| {
         let db = server.database().clone();
         mechanisms(&db)?.into_iter().try_for_each(|m| server.add_authenticator(m)).map_err(|e| e.to_string())?;
         server.set_opener(Arc::new(served::Opening::new(config, runtime.handle().clone(), &retaken)));
@@ -304,23 +310,26 @@ pub(crate) fn mechanisms(db: &Database) -> Result<Vec<Arc<dyn Authenticator>>, S
 fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnOnce(Server) -> Result<(), String>) -> Result<(), String> {
     // A program that serves begins its work itself (`run`), and one that
     // does not serve has none left to begin.
-    within_begun(config, hearing, |server, _| work(server))
+    within_begun(config, (hearing, None), |server, _| work(server))
 }
 
 /// Does `work` as `within` does, handing it too the work the program does
 /// on the database once the server serves it, if it has any (`settled`).
+/// The store journal `discard` names, if it names one, is given up as the
+/// database opens (RULES.md D3594).
 ///
 /// # Errors
 ///
 /// As `within`'s.
 fn within_begun(
     config: &Config,
-    hearing: Option<(&Runtime, &Retaken)>,
+    (hearing, discard): (Option<(&Runtime, &Retaken)>, Option<&str>),
     work: impl for<'a> FnOnce(Server, Option<Begin<'a>>) -> Result<(), String>,
 ) -> Result<(), String> {
     // Read first, so a file that is wrong touches nothing.
     let entries = config_file::entries(config)?;
     let db = Database::new();
+    discard.map(|id| db.discard_journal(id)).transpose().map_err(|e| e.to_string())?;
     // Before the database opens, so its opening is told too.
     let sink = match &config.log {
         Some(path) => {
@@ -479,6 +488,7 @@ async fn serve(
 mod backup;
 mod certificates;
 pub mod config_file;
+mod discard;
 // SIGHUP takes the hold again, and off Unix there is none (RULES.md D2488).
 #[cfg(any(unix, test))]
 mod held;
@@ -496,6 +506,7 @@ mod users;
 
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
+pub use discard::{DISCARD_JOURNAL, parse_discard, run_discard};
 use hosted::noted;
 pub use member::run_alone;
 use opening::{Begin, Grown, Node, adopted, opened, settled, stop_node};
