@@ -46,7 +46,7 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 use turborel::backup::{BackupTarget, DirectoryTarget};
-use turborel::db::{Database, OpenOptions, Standby};
+use turborel::db::{Database, DirectoryKind, MEMBER, OpenOptions, Standby, record_member_file, recorded_kind};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
@@ -461,6 +461,13 @@ impl Ranges {
         // any opener, and undone when a copy as the range is asked again
         // (RULES.md D3731).
         let path = range_path(range.number);
+        // A range seeded or copied was first opened alone, which its member
+        // file records, and is a member of its group from then on (RULES.md
+        // D3670, D3600, D3731). One cut short is refused by its mark below.
+        let marked = fs.versions().map(|v| v.restoring(&path)).transpose()?.unwrap_or(false);
+        if !marked && recorded_kind(&*fs, &path)? == Some(DirectoryKind::Standalone) {
+            record_member_file(&*fs, &path, MEMBER)?;
+        }
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
         let spaces = spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
