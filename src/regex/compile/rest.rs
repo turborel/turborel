@@ -62,15 +62,26 @@ const WORD: usize = 8;
 /// The greatest character of ASCII.
 const ASCII_LAST: u8 = 0x7F;
 
+/// \[DESIGN\] (RULES.md D4031) The first octet that begins a character
+/// of two octets or more in UTF-8 (RFC 3629 §4). 0xC0 and 0xC1 would
+/// begin one of ASCII written long, which UTF-8 never holds, so neither
+/// is a lead, though `lead_range` reads them as leads of ASCII.
+const FIRST_LEAD: u32 = 0xC2;
+
+/// The last octet that begins a character in UTF-8. Those past it would
+/// begin one past the last code point.
+const LAST_LEAD: u32 = 0xF4;
+
 impl Stops {
     /// The characters the loop of `set` stops at. A surrogate is no
     /// character a text holds, so none is one it stops at, and the octet
-    /// that would begin one in UTF-8 marks no word (RULES.md D4031).
+    /// that would begin one in UTF-8 marks no word (RULES.md D4031). Nor
+    /// does an octet that begins no character in UTF-8 (`FIRST_LEAD`).
     pub(in crate::regex) fn of(set: &CharSet) -> Stops {
         let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]).minus(set);
         let held = |first: u32, last: u32| left.ranges().iter().any(|&(f, l)| f <= last && first <= l);
         let ascii = (0..128_u32).filter(|&c| held(c, c)).fold(0_u128, |bits, c| bits | 1_u128.checked_shl(c).unwrap_or(0));
-        let leads = (0xC0..=0xFF_u32)
+        let leads = (FIRST_LEAD..=LAST_LEAD)
             .filter(|&lead| lead_range(lead).is_some_and(|(first, last)| held(first, last)))
             .fold(0_u128, |bits, lead| bits | 1_u128.checked_shl(lead.saturating_sub(0x80)).unwrap_or(0));
         Stops { ascii, leads, bounds: bounds(ascii), set: set.clone() }

@@ -46665,11 +46665,16 @@ time.
 Of the wildcard without `s` the bounds run from the line feed to the
 carriage return, and beside them only an octet past ASCII marks a word,
 so a path of ASCII is passed eight octets a step. Of `[^/]` they are
-`/` alone. A surrogate is no character a text holds, so none is a
-character a loop stops at. The octet that would begin one in UTF-8 was
-taken before for one that may begin a stop, of every set that leaves
-the surrogates out, as `[^/]` does, and is no longer, so a word past
-ASCII is passed whole of such a set. What a search finds is unchanged.
+`/` alone. Two kinds of octet were taken before for ones that may begin
+a stop, and so marked every word past ASCII. A surrogate is no character
+a text holds, so none is a character a loop stops at, and the octet that
+would begin one in UTF-8 no longer marks a word of a set that leaves the
+surrogates out, as `[a-z]` does. Nor do 0xC0 and 0xC1, which would begin
+a character of ASCII written long, and were read as leads of the ASCII
+a set leaves out, as `/` of `[^/]`, nor the octets past 0xF4. None of
+those begins a character in UTF-8 (RFC 3629). So of a set that leaves
+out ASCII alone a word past ASCII is passed whole. What a search finds
+is unchanged.
 
 The unit tests hold the scan to one a character at a time over ten
 loops, of the wildcard as both dialects read it and of classes whose
