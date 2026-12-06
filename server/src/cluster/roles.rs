@@ -20,6 +20,7 @@
 //! | PIN, UNPIN, GET, LIST, SIZE | compute, follower |
 //! | FOLLOW | follower |
 //! | FOLLOWERS | compute |
+//! | COPY | compute |
 //! | a part's link of a writer's query | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
@@ -39,7 +40,9 @@
 //! part's link (RULES.md D3740, D3741, D3742). A follower with
 //! CLUSTER.STANDBY ON claims its range and writes it once its writer falls
 //! silent (RULES.md D3743), so it asks as a compute node too, and its own
-//! certificate must name both roles as it starts.
+//! certificate must name both roles as it starts. A compute node asks a
+//! page node with COPY to make one range a copy of another (RULES.md
+//! D3730), and the asker's certificate must bind both ranges.
 
 use std::collections::BTreeSet;
 
@@ -157,6 +160,7 @@ pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
         Request::Size { .. } => ("SIZE", &[Compute, Follower]),
         Request::Follow { .. } => ("FOLLOW", &[Follower]),
         Request::Followers { .. } => ("FOLLOWERS", &[Compute]),
+        Request::Copy { .. } => ("COPY", &[Compute]),
     }
 }
 
@@ -185,9 +189,12 @@ impl Admission {
     /// every request.
     pub const OPEN: Admission = Admission { bindings: Bindings::OPEN, roles: Roles::Every, closed: false };
 
-    /// \[EXTENSION\] Why `request` is refused over the link, if it is.
+    /// \[EXTENSION\] Why `request` is refused over the link, if it is,
+    /// of each group it acts on, a copy's range among them (RULES.md
+    /// D3730).
     pub fn request(&self, request: &Request) -> Option<String> {
-        self.refused(asked(request), request.group())
+        let askers = asked(request);
+        request.groups().into_iter().find_map(|group| self.refused(askers, group))
     }
 
     /// \[EXTENSION\] Why a member's link of `group` is refused, if it is.

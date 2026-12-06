@@ -9,7 +9,7 @@
 
 use std::sync::atomic::Ordering;
 
-use super::super::shown::{CLAIMING, Cluster, FENCED, NodeRow, RangeRow, SERVING, WAITING, past_zero};
+use super::super::shown::{CLAIMING, Cluster, FENCED, NodeRow, RangeKept, RangeRow, SERVING, WAITING, past_zero};
 use super::{Phase, Writer};
 use crate::replication::LinkSeen;
 use crate::settings::cluster::{COMPUTE, LOG, PAGES};
@@ -64,6 +64,7 @@ impl Cluster for Writer {
             checkpoint: Some(self.pages.1.load(Ordering::Acquire)),
             log_position: Some(self.log.known_committed().0),
             state,
+            kept: RangeKept::default(),
         }]
     }
 }

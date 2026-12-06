@@ -18,6 +18,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
 mod cluster_views;
@@ -434,8 +435,9 @@ fn grouping() -> [&'static [Mutation]; 48] {
 /// External plug-ins' areas, in order, then the routine debugger's
 /// protocol's, then a following database's history's, the store's and
 /// the retained history's, as `last` holds no more, then the measures of
-/// codes', as `second` holds no more.
-fn plugins() -> [&'static [Mutation]; 14] {
+/// codes', as `second` holds no more, then a range's copies' and keeps',
+/// as `grouping` holds no more.
+fn plugins() -> [&'static [Mutation]; 15] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -451,6 +453,7 @@ fn plugins() -> [&'static [Mutation]; 14] {
         &stores::STORES,
         &retained::RETAINED,
         &vector_codes::VECTOR_CODES,
+        &cluster_copies::CLUSTER_COPIES,
     ]
 }
 

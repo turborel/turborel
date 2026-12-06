@@ -32,7 +32,7 @@ use super::requests::{Held, Outgoing, Work};
 use super::seen::UserSeen;
 use super::waiting::Waiting;
 use super::wire::{Arrived, Wire};
-use crate::limit::Syncs;
+use crate::limit::Waits;
 use crate::server::{IDLE_WAITING, Permit, Services};
 use crate::settings;
 use crate::shown::Present;
@@ -322,17 +322,17 @@ impl Loan {
     /// SERVER.BATCH_BYTES, SERVER.MAX_STATEMENTS and
     /// SERVER.LOB_INLINE_BYTES. A read or a write that fails ends the
     /// request, and the loan is given back failed. The permit is given up
-    /// too while a commit of a request waits for the log's sync (`Syncs`,
-    /// RULES.md D3830).
+    /// too while a request waits for the log's sync or for a lock
+    /// (`Waits`, RULES.md D3830, D3832).
     pub(super) fn run(mut self, work: Work, running: &Running, mut permit: Permit, limits: (usize, usize, usize)) {
         self.ran = true;
         let Some(lent) = self.lent.as_mut() else { return };
-        let syncs = Syncs::of(&permit);
+        let waits = Waits::of(&permit, &running.present);
         let mut work = Some(work);
         while let Some(doing) = work.take() {
             // [EXTENSION] Its wait for a worker is its request's (RULES.md D2543).
             lent.held.session.waited_for_worker(permit.waited());
-            let answered = syncs.lent(&mut permit, || lent.answer(doing, running, limits)).and_then(|()| lent.next(running, &mut permit));
+            let answered = waits.lent(&mut permit, || lent.answer(doing, running, limits)).and_then(|()| lent.next(running, &mut permit));
             match answered {
                 Ok(following) => work = following,
                 Err(e) => lent.failed = Some(e),

@@ -1,16 +1,20 @@
 //! The mutations of the commit path (RULES.md R-TEST-9, D740, D795, D796,
-//! D3830) cover group commit's reach and marks, the durable timestamp's
+//! D3830, D3832) cover group commit's reach and marks, the durable timestamp's
 //! waiters woken alone, the shared collection state an end leaves as it
 //! is, blocks filed after a publish published by it, and the worker a
-//! commit gives up while it waits for the log's sync.
+//! statement gives up while it waits for the log's sync or a lock.
 
 use super::super::{Mutation, Package};
 
 /// The server's test of commits past its workers waiting for one sync.
 const SYNCED: &str = "synced_commits::commits_past_the_workers_wait_for_one_sync_together";
+/// The server's test of row waiters past its workers.
+const LOCKED: &str = "locked_waits::waiters_past_the_workers_leave_the_holder_a_worker_to_commit";
+/// The server's test of table-lock waiters past its workers.
+const TABLE_LOCKED: &str = "locked_waits::table_lock_waiters_past_the_workers_leave_the_holder_a_worker_to_commit";
 
 /// Mechanisms whose removal must fail the commit path's requirements.
-pub const COMMIT_PATH: [Mutation; 10] = [
+pub const COMMIT_PATH: [Mutation; 13] = [
     Mutation {
         name: "commit-path-group-claims-past-its-sync",
         package: Package::Core,
@@ -82,21 +86,31 @@ pub const COMMIT_PATH: [Mutation; 10] = [
         unit: &[],
     },
     Mutation {
-        name: "commit-path-sync-wait-begins-untold",
+        name: "commit-path-long-wait-begins-untold",
         package: Package::Core,
-        breaks: "a thread's host is never told its commit's wait for the log's sync begins, so a server keeps its worker through the wait (D3830)",
-        file: "src/threads/syncing.rs",
-        original: "    (told.begins)();\n",
-        replacement: "",
+        breaks: "a thread's host is never told a long wait begins, so a server keeps its worker through the wait (D3830)",
+        file: "src/threads/waits.rs",
+        original: "        && within(|w| w.saturating_add(1)) == 1\n    {\n        (told.begins)(kind);\n",
+        replacement: "        && within(|w| w.saturating_add(1)) == 1\n    {\n",
         integration: &[],
-        unit: &["threads::syncing::tests::a_thread_tells_its_host_around_a_wait_for_the_sync"],
+        unit: &["threads::waits::tests::a_thread_tells_its_host_around_a_long_wait"],
+    },
+    Mutation {
+        name: "commit-path-inner-wait-told",
+        package: Package::Core,
+        breaks: "a wait within another is told its host as it begins, so a server gives up a permit it no longer holds and never takes the outer one again (D3832)",
+        file: "src/threads/waits.rs",
+        original: "within(|w| w.saturating_add(1)) == 1",
+        replacement: "within(|w| w.saturating_add(1)) >= 1",
+        integration: &[],
+        unit: &["threads::waits::tests::a_thread_tells_its_host_around_a_long_wait"],
     },
     Mutation {
         name: "commit-path-sync-wait-keeps-the-worker",
         package: Package::Server,
         breaks: "a commit waiting for the log's sync keeps its worker, so no more commits wait for one sync than SERVER.WORKERS allows (D3830)",
-        file: "server/src/limit/syncs.rs",
-        original: "        if gives {\n            permit.release();\n        }\n",
+        file: "server/src/limit/waits.rs",
+        original: "        if gives {\n            kept.permit.release();\n        }\n",
         replacement: "",
         integration: &[SYNCED],
         unit: &[],
@@ -104,11 +118,31 @@ pub const COMMIT_PATH: [Mutation; 10] = [
     Mutation {
         name: "commit-path-sync-wait-not-asked",
         package: Package::Server,
-        breaks: "a worker never asks the engine to tell it of its requests' waits for the log's sync, so a commit keeps its worker through the wait (D3830)",
-        file: "server/src/limit/syncs.rs",
-        original: "        set_sync_wait(Some(TOLD));\n",
-        replacement: "        set_sync_wait(Some(TOLD).filter(|_| false));\n",
+        breaks: "a worker never asks the engine to tell it of its requests' long waits, so a commit keeps its worker through the wait (D3830)",
+        file: "server/src/limit/waits.rs",
+        original: "        set_long_wait(Some(TOLD));\n",
+        replacement: "        set_long_wait(Some(TOLD).filter(|_| false));\n",
         integration: &[SYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-path-row-wait-keeps-the-worker",
+        package: Package::Server,
+        breaks: "a statement waiting for a row another transaction changed keeps its worker, so waiters as many as the workers leave the holder none to commit with (D3832)",
+        file: "src/txn/row_waits.rs",
+        original: "        threads::wait_begins(WaitKind::Lock);\n",
+        replacement: "",
+        integration: &[LOCKED],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-path-table-wait-keeps-the-worker",
+        package: Package::Server,
+        breaks: "a statement waiting for a table's lock keeps its worker, so waiters as many as the workers leave the holder none to commit with (D3832)",
+        file: "src/txn/locks.rs",
+        original: "            threads::wait_begins(WaitKind::Lock);\n",
+        replacement: "",
+        integration: &[TABLE_LOCKED],
         unit: &[],
     },
 ];
