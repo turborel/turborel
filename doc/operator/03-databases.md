@@ -270,10 +270,22 @@ the log writes ahead of its records, by writing and syncing a file
 there, and while the disk is full the database goes on serving queries
 and refusing changes. Once there is room the database ends its service,
 gives its files up and opens them again, recovered from its log as
-after a crash, and takes changes again. A try that fails is told as a
-`failed` event and tried again after twice as long each time, up to a
-minute. The wait begins again from a second once the database has run
-a minute with no failure.
+after a crash, and takes changes again. The first try comes as soon as
+the job sees the changes stopped. A try that fails is told as a
+`failed` event and tried again after a wait drawn at random below a
+ceiling that doubles with each failed try in a row, capped exponential
+back-off with full jitter. The ceiling is a second after the first
+failed try, then 2, 4, 8, 16 and 32 seconds, and 64 seconds from the
+seventh on. Each wait is drawn evenly from a tenth of a second to its
+ceiling, so no wait is shorter than 0.1 s nor longer than 64 s, and a
+wait is about half its ceiling on average. Drawn so, the databases one
+full disk stopped together try again apart rather than all at once. The
+ceiling begins again from a second once the database has run 64 seconds
+with no failure.
+
+| Failed tries in a row | 1 | 2 | 3 | 4 | 5 | 6 | 7 and more |
+|---|---|---|---|---|---|---|---|
+| Wait drawn from, seconds | 0.1 to 1 | 0.1 to 2 | 0.1 to 4 | 0.1 to 8 | 0.1 to 16 | 0.1 to 32 | 0.1 to 64 |
 
 ```
 {"time":"2026-12-05T10:02:41.507Z","level":"error","event":"failed","sqlcode":-915,"sqlstate":"TB915","message":"[DESIGN] RULES.md D3820: the database could not be opened again yet, and is tried again: ..."}
@@ -291,11 +303,13 @@ replicas is opened again by its replica the same way
 
 A database whose log failed closes with no checkpoint, as a crash
 leaves it, and tells no `closed` event. It gives its directory's lock up
-all the same, and opening it again recovers it. So CLOSE DATABASE of a
-database listed in SERVER.DATABASES always lets its lock go, and so does
-the server stopping. A database whose close failed for another reason
-is closed the same way and shown FAILED with why, and CLOSE DATABASE of
-a database shown FAILED succeeds at once.
+all the same, and opening it again recovers it. A database listed in
+SERVER.DATABASES gives its lock up whenever it is closed or fails,
+whatever its close did, so the lock is free the moment CLOSE DATABASE
+returns, and the moment an OPEN DATABASE that failed returns. A database
+whose close failed for another reason is closed the same way, as a crash
+leaves it, and shown FAILED with why. OPEN DATABASE then opens it at
+once, and CLOSE DATABASE of a database shown FAILED succeeds at once.
 
 ## Checkpoints
 

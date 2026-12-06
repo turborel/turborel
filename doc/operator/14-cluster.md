@@ -126,14 +126,27 @@ asking names a role that asks it, as the table says, and only of a
 range that certificate and the node's own both bind. So a compute node
 issued for range 1 cannot claim, write or read range 2, cannot open a
 member's link of a log group or tell its floor, and a page node issued
-for ranges 1 and 2 keeps no other.
+for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
+who writes a range, which any node asks to send a client on to that
+range's writer ([Sending clients to their range](#sending-clients-to-their-range)),
+so it is taken of any range the node's own certificate binds, whatever
+the asker's binds.
+
+A page node seeding a range from a backup claims the range, appends
+the restore's records and syncs them, which are a compute node's
+requests otherwise. A log node takes them of a page node's certificate
+binding the range only as a seed's. The claim is taken only of a range
+no writer has claimed, and the appends and syncs only under the claim
+that seed took through the same log node, so a page node never fences
+or writes under a compute node's claim.
 
 | Request | Asked by |
 |---|---|
 | a member's link of a range's log group | log |
-| STATUS and READ, a range's state and log | compute, follower, pages |
+| STATUS, a range's state and who writes it, of any range | log, compute, follower, pages |
+| READ, a range's log | compute, follower, pages |
 | CREATE, CREATEAT, DROP and FLOOR, a range made, made at a base or dropped, and its log let go below a checkpoint | pages |
-| CLAIM, APPEND and SYNC, a range's writer and its commits | compute |
+| CLAIM, APPEND and SYNC, a range's writer and its commits | compute, and pages for a seed of a range no writer has claimed |
 | PIN, UNPIN, GET, LIST and SIZE, a checkpoint and its objects | compute, follower |
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |

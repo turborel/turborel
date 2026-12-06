@@ -22,7 +22,10 @@
 //! what the role the asker's names asks (`cluster/roles.rs`, RULES.md
 //! D3761). A member's link so refused is told once, and a request so
 //! refused is answered UNBOUND. A hub CLOSED to certificates naming no
-//! role is made only over TLS (RULES.md D3760).
+//! role is made only over TLS (RULES.md D3760). A page node's claim,
+//! appends and syncs, a compute node's requests otherwise, are taken only
+//! as its seed's, which the hub keeps (`cluster/roles/seeds.rs`, RULES.md
+//! D3881).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,6 +47,7 @@ use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
 use crate::cluster::bound::{Binding, Bindings};
+use crate::cluster::roles::seeds::Seeds;
 use crate::cluster::roles::{self, Admission, Roles};
 use crate::listening::addresses;
 
@@ -87,6 +91,9 @@ pub struct Hub {
     /// them or name a member's role, told once, as a peer links again
     /// every few ticks.
     unbound: Mutex<BTreeSet<u64>>,
+    /// \[EXTENSION\] The claims page nodes' seeds took through it
+    /// (RULES.md D3881).
+    seeds: Arc<Seeds>,
     /// The bytes held of requests read in pieces and not yet whole,
     /// counted in the budget of the database the hub serves through
     /// (`SERVICE_RESERVATION`, RULES.md D3304).
@@ -116,7 +123,8 @@ impl Hub {
         }
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
-        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, pieces, parts: None })
+        let seeds = Arc::default();
+        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, seeds, pieces, parts: None })
     }
 
     /// \[EXTENSION\] It, taking a part's links too, each served by the
@@ -312,12 +320,23 @@ impl Hub {
     /// The answer to `request`, refused as UNBOUND if `admission` does not
     /// allow it of each group it acts on, a copy's range among them
     /// (RULES.md D3730), and otherwise the node's, on a thread of its own.
+    /// A request `admission` allows only as a page node's seed is answered
+    /// as the seeds take it (RULES.md D3881).
     async fn answered(&self, request: Request, admission: &Admission) -> Answer {
-        if let Some(why) = admission.request(&request) {
-            return Answer::Refused(Refusal::Unbound(why));
+        let refused = admission.request(&request);
+        if let Some(why) = &refused
+            && !admission.seeding(&request)
+        {
+            return Answer::Refused(Refusal::Unbound(why.clone()));
         }
-        let serve = Arc::clone(&self.serve);
-        tokio::task::spawn_blocking(move || serve.answer(&request))
+        if let Request::Drop { group } = &request {
+            self.seeds.forget(*group);
+        }
+        let (serve, seeds) = (Arc::clone(&self.serve), Arc::clone(&self.seeds));
+        let answering = move || {
+            if let Some(why) = refused { seeds.answer(&request, &why, |asked| serve.answer(asked)) } else { serve.answer(&request) }
+        };
+        tokio::task::spawn_blocking(answering)
             .await
             .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
     }
