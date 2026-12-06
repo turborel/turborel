@@ -16,11 +16,13 @@
 //! committing here or its branch is prepared, and else rolled back.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use super::{Branches, Decided};
 use crate::span::wire::Decision;
 use crate::sync::lock;
 use crate::txn::Timestamp;
+use crate::vector::random::Random;
 
 /// \[EXTENSION\] A transaction a session of this database is committing as
 /// its coordinator. While it is held, an outcome asked of it is not yet
@@ -123,5 +125,31 @@ impl Branches {
     /// The branches kept with no link to tell them their decision.
     pub(crate) fn unserved(&self) -> BTreeSet<Vec<u8>> {
         lock(&self.unserved).map(|u| u.clone()).unwrap_or_default()
+    }
+
+    /// \[DESIGN\] The wait before the next round of asking, after a round
+    /// that left a branch undecided: drawn evenly from `least` to a
+    /// ceiling of `least` doubled once for each such round in a row, held
+    /// to `most`. Capped exponential back-off with full jitter, after
+    /// Metcalfe and Boggs, "Ethernet: Distributed Packet Switching for
+    /// Local Computer Networks" (Communications of the ACM 19(7), 1976),
+    /// so the branches of many ranges an anchor's crash left prepared do
+    /// not ask it all in step. The sequence is seeded once by `seed`.
+    pub(crate) fn next_wait(&self, (least, most): (Duration, Duration), seed: u64) -> Duration {
+        let Ok(mut asking) = lock(&self.asking) else { return most };
+        let (rounds, random) = &mut *asking;
+        let ceiling = least.saturating_mul(1_u32.checked_shl(*rounds).unwrap_or(u32::MAX)).min(most).max(least);
+        *rounds = rounds.saturating_add(1);
+        let spread = u64::try_from(ceiling.saturating_sub(least).as_micros()).unwrap_or(u64::MAX);
+        let drawn = random.get_or_insert_with(|| Random::new(seed)).next().checked_rem(spread.saturating_add(1)).unwrap_or(0);
+        least.saturating_add(Duration::from_micros(drawn))
+    }
+
+    /// Begins the back-off again, as every branch kept learned its
+    /// decision.
+    pub(crate) fn calm(&self) {
+        if let Ok(mut asking) = lock(&self.asking) {
+            asking.0 = 0;
+        }
     }
 }

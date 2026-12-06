@@ -493,7 +493,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-replica`, `turborel-replica-apply`, `turborel-replica-sync` | the database's replica ([Replication](09-replication.md)) |
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
 | `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
-| `turborel-branch-outcomes` | asking a transaction's anchor range for its decision, of a branch over ranges prepared here whose link was lost, each second until it learns it ([Clusters](14-cluster.md#transactions-over-ranges)) |
+| `turborel-branch-outcomes` | asking a transaction's anchor range for its decision, of a branch over ranges prepared here whose link was lost, until it learns it, the asks spaced by a doubling wait from REPLICATION.TICK_MS to CLUSTER.LOG_WAIT_MS ([Clusters](14-cluster.md#transactions-over-ranges)) |
 | `turborel-fence` | looking whether a newer opener claimed the database's directory in its store, each STORAGE.FENCE_CHECK_MS ([Files in a store](12-stores.md#files-in-a-store)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 

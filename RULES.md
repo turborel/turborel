@@ -42262,8 +42262,19 @@ before any other branch is told, and the anchor keeps the decision for
 each branch not yet known to have learned it. A branch prepared whose
 link is lost, or kept again after a crash with none, asks the anchor,
 the range its name begins with, over a range link of its own (OUTCOME,
-D3788) through the job `turborel-branch-outcomes`, again each second
-until it learns. The anchor answers committed while it keeps the
+D3788) through the job `turborel-branch-outcomes` until it learns. A
+round that leaves a branch undecided is followed by a wait drawn evenly
+from the node's tick (REPLICATION.TICK_MS) to a ceiling that doubles with each such round in
+a row, held to CLUSTER.LOG_WAIT_MS, capped exponential back-off with
+full jitter after Metcalfe and Boggs, "Ethernet: Distributed Packet
+Switching for Local Computer Networks" (Communications of the ACM
+19(7), 1976), as D3825 draws its waits. The tick is the least time a
+range's log commits in, so no decision comes sooner, and past
+CLUSTER.LOG_WAIT_MS a commit on the anchor is itself in doubt, so
+asking less often than that learns nothing sooner. The draws spread
+the asks of the many branches an anchor's crash leaves prepared, which
+would else come in step. The sequence is SplitMix64 (`vector/random.rs`)
+seeded by the clock and the node's range. The anchor answers committed while it keeps the
 decision, not yet decided while the transaction is committing there or
 its branch is prepared, and else rolled back, since a transaction it
 keeps no record of has not committed and never will. Once every branch

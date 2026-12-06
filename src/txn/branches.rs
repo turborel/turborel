@@ -98,6 +98,9 @@ pub(crate) struct Branches {
     /// The branches kept here with no link to tell them their decision,
     /// which ask their anchor ranges for it.
     unserved: Mutex<BTreeSet<Vec<u8>>>,
+    /// The rounds of asking in a row that left a branch undecided, and the
+    /// sequence its waits are drawn from (`decided.rs`).
+    asking: Mutex<(u32, Option<crate::vector::random::Random>)>,
 }
 
 /// SQLCODE -910, for a branch not prepared here.

@@ -58,6 +58,13 @@ pub trait Ranger: Send + Sync {
     /// Moves the node's hybrid clock past `at`, a reading another node
     /// sent.
     fn saw(&self, at: u64);
+
+    /// How long a branch prepared with no link waits before it asks its
+    /// anchor range its decision again: the least wait, and the most its
+    /// doubling ceiling reaches (RULES.md D3777). A server gives its tick,
+    /// the least time a range's log commits in, and CLUSTER.LOG_WAIT_MS,
+    /// past which a commit on the anchor is itself in doubt.
+    fn outcome_waits(&self) -> (Duration, Duration);
 }
 
 /// \[DESIGN\] The ranger registered, if one is, shared by every state of a

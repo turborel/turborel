@@ -459,8 +459,11 @@ its range takes its range links too, at its CLUSTER.LISTEN.
 The commit of a transaction over ranges is decided on the range of the
 node running it. A range whose branch of it prepared and then lost its
 link, or whose writer restarted, asks that range for the decision
-through the job `turborel-branch-outcomes`, each second until it hears
-one, and holds the branch's locks until then. A transaction the
+through the job `turborel-branch-outcomes` until it hears one, and
+holds the branch's locks until then. It asks again after a wait drawn
+between REPLICATION.TICK_MS and a ceiling that doubles with each ask left
+undecided, up to CLUSTER.LOG_WAIT_MS, so many ranges asking after one
+failure do not ask together. A transaction the
 deciding range keeps no record of is told it rolled back.
 
 ## Sending clients to their range

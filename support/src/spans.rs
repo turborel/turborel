@@ -19,6 +19,11 @@ use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError};
 use turborel::span::{BranchLink, Ranger};
 
+/// \[TOOL\] The least and most waits between asks of a branch's decision,
+/// a millisecond and 64 of them, short as the links are a process's own;
+/// a test asks through `Database::run_due` and waits on neither.
+const OUTCOME_WAITS: (Duration, Duration) = (Duration::from_millis(1), Duration::from_millis(64));
+
 /// \[TOOL\] One end of a link of channels.
 pub struct End {
     out: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
@@ -92,6 +97,10 @@ impl Ranger for Counting {
 
     fn saw(&self, at: u64) {
         self.clock.fetch_max(at, Ordering::SeqCst);
+    }
+
+    fn outcome_waits(&self) -> (Duration, Duration) {
+        OUTCOME_WAITS
     }
 }
 
@@ -221,5 +230,9 @@ impl Ranger for LocalRanges {
 
     fn saw(&self, at: u64) {
         self.clock.saw(at);
+    }
+
+    fn outcome_waits(&self) -> (Duration, Duration) {
+        OUTCOME_WAITS
     }
 }

@@ -4,13 +4,13 @@
 //! and once every branch has learned a decision it writes the end record
 //! that lets it go. A branch prepared here with no link to tell it its
 //! decision, its link lost or the branch kept again after a crash, asks
-//! its anchor range through the job `turborel-branch-outcomes`, once a
-//! second (`background::AGAIN`) until it learns it. The anchor is the
-//! range its name begins with (`span/branches.rs`).
+//! its anchor range through the job `turborel-branch-outcomes` until it
+//! learns it, the job's rounds apart by a wait drawn under a doubling
+//! ceiling (`Branches::next_wait`). The anchor is the range its name
+//! begins with (`span/branches.rs`).
 
 use std::time::Duration;
 
-use crate::db::background::AGAIN;
 use crate::db::{Database, State};
 use crate::error::{Code, Result, SqlError};
 use crate::log::record::{Change, Record};
@@ -69,9 +69,10 @@ impl Database {
 
     /// The outcomes job's work. It asks the anchor range of each branch
     /// kept here with no link for its transaction's decision, and commits
-    /// or rolls back each that learns one. It asks to run again a second
-    /// later while any has not, and does nothing while the database is
-    /// given no ranger, whose setting asks for it again.
+    /// or rolls back each that learns one. While any has not, it asks to
+    /// run again after a wait drawn as `Branches::next_wait` says, between
+    /// the ranger's tick and CLUSTER.LOG_WAIT_MS. It does nothing while the
+    /// database is given no ranger, whose setting asks for it again.
     ///
     /// # Errors
     ///
@@ -83,6 +84,7 @@ impl Database {
         let types = st.types.clone();
         drop(st);
         let mut undecided = false;
+        let seed = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0) ^ ranger.own().rotate_left(32);
         for name in self.snapshot()?.tx.branches.unserved() {
             let ended = match asked(&*ranger, &name, &types) {
                 Ok(Message::Decided(Decision::Committed(global))) => self.commit_branch(&name, global),
@@ -91,7 +93,13 @@ impl Database {
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
         }
-        Ok(undecided.then_some(AGAIN))
+        let st = self.snapshot()?;
+        let branches = &st.tx.branches;
+        if !undecided {
+            branches.calm();
+            return Ok(None);
+        }
+        Ok(Some(branches.next_wait(ranger.outcome_waits(), seed)))
     }
 }
 

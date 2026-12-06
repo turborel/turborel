@@ -177,4 +177,8 @@ impl Ranger for Spanning {
     fn saw(&self, at: u64) {
         self.clock.saw(at);
     }
+
+    fn outcome_waits(&self) -> (Duration, Duration) {
+        (self.waits.1, self.waits.0)
+    }
 }
