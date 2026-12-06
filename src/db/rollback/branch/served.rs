@@ -13,6 +13,7 @@
 //! none, until its transaction's decision reaches it (RULES.md D3776).
 
 mod keyed;
+mod saved;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -111,10 +112,10 @@ impl Database {
 /// Answers the messages of the branch `open` began in `session` until
 /// it prepares or ends, or its link closes, which is told as going on.
 fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn BranchLink, types: &TypeRegistry) -> Result<Next> {
-    let mut named = keyed::Named::default();
+    let (mut named, mut saved) = (keyed::Named::default(), saved::Saved::default());
     loop {
         let Some(message) = next(link, types)? else { return Ok(Next::On) };
-        match answered(session, (open, ranger), (message, &mut named), link) {
+        match answered(session, (open, ranger), (message, &mut named, &mut saved), link) {
             Ok(Next::On) => {}
             Ok(done) => return Ok(done),
             Err(e) => link.send(Message::Failed(e).encode())?,
@@ -153,7 +154,7 @@ fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> 
 fn answered(
     session: &Session,
     (open, ranger): (&Open, &dyn Ranger),
-    (message, named): (Message, &mut keyed::Named),
+    (message, named, saved): (Message, &mut keyed::Named, &mut saved::Saved),
     link: &dyn BranchLink,
 ) -> Result<Next> {
     match message {
@@ -165,6 +166,11 @@ fn answered(
             link.send(answer.encode()).map(|()| Next::On)
         }
         Message::Mark => session.branch_mark().map(|()| Next::On),
+        Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
+        Message::RollbackTo(id) => {
+            session.branch_rollback_to(id, saved)?;
+            link.send(Message::Done(0).encode()).map(|()| Next::On)
+        }
         Message::Undo => {
             session.branch_undo()?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)

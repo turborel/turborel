@@ -42,6 +42,11 @@ pub struct Branch {
     pub(crate) wire: Vec<u8>,
     /// How many rows it was sent to insert, which names the next.
     pub(crate) inserts: u64,
+    /// The transaction's savepoints it was told of (`saved.rs`).
+    pub(crate) known: Vec<u64>,
+    /// The savepoints to tell it of before it is next sent work, if they
+    /// are not those it knows.
+    pub(crate) told: Option<Vec<u64>>,
 }
 
 /// \[EXTENSION\] How large a batch to a branch grows before it is sent:
@@ -147,7 +152,9 @@ impl Branch {
                 | Message::Prepare(_)
                 | Message::Commit(_)
                 | Message::Abort
-                | Message::Fetch(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Fetch(..)
+                | Message::Savepoints(_)
+                | Message::RollbackTo(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }
@@ -180,6 +187,8 @@ pub struct Spanned {
     pub(crate) moved: std::collections::HashMap<crate::storage::RowId, crate::storage::RowId>,
     /// How large a write to a branch grows before it is sent.
     pub(crate) batch: Batch,
+    /// The transaction's savepoints, oldest first (`saved.rs`).
+    pub(crate) savepoints: Vec<super::saved::Point>,
 }
 
 impl Spanned {
@@ -199,6 +208,7 @@ impl Spanned {
             image_bytes: 0,
             moved: std::collections::HashMap::new(),
             batch,
+            savepoints: Vec::new(),
         }
     }
 
@@ -211,8 +221,9 @@ impl Spanned {
     pub fn branch(&mut self, range: u64) -> Result<&mut Branch> {
         if !self.branches.contains_key(&range) {
             let link = self.ranger.open(range)?;
-            let branch =
-                Branch { link, wrote: false, index: self.order.len(), marked: false, queued: Vec::new(), wire: Vec::new(), inserts: 0 };
+            let told = (!self.savepoints.is_empty()).then(|| self.savepoint_ids());
+            let (queued, wire, known) = (Vec::new(), Vec::new(), Vec::new());
+            let branch = Branch { link, wrote: false, index: self.order.len(), marked: false, queued, wire, inserts: 0, known, told };
             let open = Open { seen: self.ranger.now(), ..self.open.clone() };
             branch.ask(&Message::Open(open), &self.types)?;
             self.branches.insert(range, branch);

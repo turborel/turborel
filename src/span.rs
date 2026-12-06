@@ -28,6 +28,7 @@ pub mod map;
 pub mod pieces;
 pub mod queued;
 pub mod remote;
+pub mod saved;
 pub mod wire;
 
 pub use bounds::Bounds;

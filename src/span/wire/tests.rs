@@ -50,6 +50,8 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Write(table.clone(), changes),
         Message::Mark,
         Message::Undo,
+        Message::Savepoints(vec![3, 5]),
+        Message::RollbackTo(5),
         Message::Prepare(5),
         Message::Commit(0),
         Message::Commit(u64::MAX),

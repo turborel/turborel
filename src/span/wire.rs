@@ -83,6 +83,10 @@ pub const COMMIT: u8 = 8;
 pub const ABORT: u8 = 9;
 /// \[EXTENSION\] FETCH.
 pub const FETCH: u8 = 10;
+/// \[EXTENSION\] SAVEPOINTS.
+pub const SAVEPOINTS: u8 = 11;
+/// \[EXTENSION\] ROLLBACK TO.
+pub const ROLLBACK_TO: u8 = 12;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -172,6 +176,14 @@ pub enum Message {
     Abort,
     /// The rows of a table of these row ids.
     Fetch(QualifiedName, Vec<u64>),
+    /// The transaction's savepoints, oldest first, by the ids the asking
+    /// node gave them: those the branch has not are taken now, and those
+    /// it has that are not listed are released. No answer is sent.
+    Savepoints(Vec<u64>),
+    /// What the branch did since the savepoint of this id is undone, and
+    /// those after it released. A savepoint it has not is one it did
+    /// nothing since.
+    RollbackTo(u64),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -227,6 +239,12 @@ impl Message {
             Message::Prepare(seen) => put_number(&mut out, PREPARE, *seen),
             Message::Commit(global) => put_number(&mut out, COMMIT, *global),
             Message::Abort => out.put_u8(ABORT),
+            Message::Savepoints(ids) => {
+                out.put_u8(SAVEPOINTS);
+                out.put_u32(count_of(ids.len()));
+                ids.iter().for_each(|id| out.put_u64(*id));
+            }
+            Message::RollbackTo(id) => put_number(&mut out, ROLLBACK_TO, *id),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -279,6 +297,11 @@ impl Message {
             PREPARE => Message::Prepare(r.u64()?),
             COMMIT => Message::Commit(r.u64()?),
             ABORT => Message::Abort,
+            SAVEPOINTS => {
+                let count = r.u32()?;
+                Message::Savepoints((0..count).map(|_| r.u64()).collect::<Result<_>>()?)
+            }
+            ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             FETCH => {
                 let table = table(&mut r)?;
                 let count = r.u32()?;

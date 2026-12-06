@@ -66,7 +66,7 @@ pub(super) fn three() -> ([Database; 3], Arc<LocalRanges>) {
 
 /// Every range's rows of T. Range 1 reads every range's, so its own are
 /// those of its keys.
-fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
+pub(super) fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
     let own = rows(&dbs[0].session("APP"), "SELECT K, V FROM T WHERE K < 1000 ORDER BY K").unwrap();
     [own, table(&dbs[1]), table(&dbs[2])]
 }

@@ -70,12 +70,18 @@ pub(crate) fn route(ranging: &Ranging, key: &[u8]) -> Result<Route> {
 }
 
 impl Branch {
-    /// Marks the statement running on it, once.
+    /// Tells it the transaction's savepoints if they changed since it was
+    /// last sent work, so each falls where it was taken among its changes
+    /// (`saved.rs`), and marks the statement running on it, once.
     ///
     /// # Errors
     ///
     /// SQLCODE -919 if the link is lost.
     pub(crate) fn mark(&mut self) -> Result<()> {
+        if let Some(ids) = self.told.take() {
+            self.link.send(Message::Savepoints(ids.clone()).encode())?;
+            self.known = ids;
+        }
         if !self.marked {
             self.link.send(Message::Mark.encode())?;
             self.marked = true;
@@ -89,6 +95,7 @@ impl Spanned {
     /// last one's rows are not kept.
     pub(crate) fn begin_statement(&mut self) {
         self.branches.values_mut().for_each(|b| b.marked = false);
+        self.savepoints.iter_mut().for_each(|p| p.in_statement = false);
         self.images.clear();
         self.image_bytes = 0;
     }
@@ -283,6 +290,11 @@ impl Spanned {
     ///
     /// The error a branch answers with. SQLCODE -919 if a link is lost.
     pub(crate) fn undo_statement(&mut self) -> Result<()> {
+        // The savepoints it took are gone, as its undo cancels them.
+        if self.savepoints.iter().any(|p| p.in_statement) {
+            self.savepoints.retain(|p| !p.in_statement);
+            self.retell();
+        }
         self.images.clear();
         self.image_bytes = 0;
         let mut undone = Ok(());
