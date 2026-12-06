@@ -4,7 +4,8 @@
 //! morsel order, a sort's ties taken from the later run, a probe's matches
 //! out of build order, a set operation's place left on its rows, a
 //! window's partitions not merged by their keys, a row lost at each
-//! morsel's start, an index range's last part lost, a grant of the whole
+//! morsel's start, a morsel's groups found by testing each or past its
+//! end, an index range's last part lost, a grant of the whole
 //! free budget, a part's operators reserving the budget again, a column
 //! store's scan by batch run in parallel, a hash join's operand built of
 //! rows where it gives batches, one of the column store kept off the
@@ -32,11 +33,15 @@ const COVERED: &str = "spill::grant::tests::covered_grants_reserve_nothing";
 /// The unit test of partitions' results merged as read back from lists
 /// that spilled.
 const MERGED: &str = "exec::parallel::partitioned::merged::tests::lists_spilled_are_merged_as_read_back";
+/// The unit test of the groups each morsel finds against a filter of them all.
+const FOUND_GROUPS: &str = "engine::rows::split::tests::each_morsel_finds_the_groups_a_filter_of_them_all_finds";
+/// The unit test of the steps a morsel takes to find its groups.
+const GROUP_STEPS: &str = "engine::rows::split::tests::the_steps_a_morsel_takes_to_find_its_groups_grow_with_their_log";
 /// The test of windows and set operations at the smallest grant.
 const SPILLED_WINDOWS: &str = "parts::spilled_windows::partitions_past_the_grant_give_their_results_in_order";
 
 /// Mechanisms of parallel queries and grants whose removal must fail their tests.
-pub const PARALLEL: [Mutation; 27] = [
+pub const PARALLEL: [Mutation; 30] = [
     Mutation {
         name: "parallel-least-rows-ignored",
         package: Package::Core,
@@ -306,5 +311,35 @@ pub const PARALLEL: [Mutation; 27] = [
         replacement: "Box::new(rows.take(n))",
         integration: &[SAME_ROWS],
         unit: &[],
+    },
+    Mutation {
+        name: "parallel-groups-within-by-a-scan",
+        package: Package::Core,
+        breaks: "a morsel finds the first group within its ids by testing each group in turn (RULES.md D3851)",
+        file: "src/engine/rows/split.rs",
+        original: "let from = spans.partition_point(|s| ids(s).0 < first);",
+        replacement: "let from = spans.iter().position(|s| ids(s).0 >= first).unwrap_or(spans.len());",
+        integration: &[],
+        unit: &[GROUP_STEPS],
+    },
+    Mutation {
+        name: "parallel-groups-touching-by-a-scan",
+        package: Package::Core,
+        breaks: "a morsel of a split cut where given finds the last group it touches by testing each group in turn (RULES.md D3851)",
+        file: "src/engine/rows/split/at.rs",
+        original: "let to = end.map_or(spans.len(), |end| spans.partition_point(|s| ids(s).0 < end));",
+        replacement: "let to = end.map_or(spans.len(), |end| spans.iter().position(|s| ids(s).0 >= end).unwrap_or(spans.len()));",
+        integration: &[],
+        unit: &[GROUP_STEPS],
+    },
+    Mutation {
+        name: "parallel-groups-within-past-the-end",
+        package: Package::Core,
+        breaks: "a morsel takes the group whose last id is its end, which the next morsel reads (RULES.md D3851)",
+        file: "src/engine/rows/split.rs",
+        original: "spans.partition_point(|s| ids(s).1 < end)",
+        replacement: "spans.partition_point(|s| ids(s).1 <= end)",
+        integration: &[],
+        unit: &[FOUND_GROUPS],
     },
 ];
