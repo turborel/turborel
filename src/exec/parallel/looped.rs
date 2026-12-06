@@ -22,7 +22,7 @@ use crate::error::{Result, SqlError};
 use crate::exec::join::{Reads, projected_over};
 use crate::exec::project::Columns;
 use crate::exec::{Db, RowIter};
-use crate::physical::{JoinProbe, Plan, Preserved, calm_cond};
+use crate::physical::{Plan, probes_on_threads};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::Row;
 use crate::txn::TxId;
@@ -45,11 +45,10 @@ const WAVE_PER_THREAD: usize = 4;
 /// joins them.
 type Wave = Arc<Vec<Mutex<Vec<Row>>>>;
 
-/// Whether the index join `plan` takes part, as one a worker joins alone does.
+/// Whether the index join `plan` takes part, as one a worker joins alone
+/// does (`physical/parallel/looped.rs`).
 fn joins_alone(plan: &Plan) -> bool {
-    let Plan::IndexJoin { outer, spatial: None, probe, cond, .. } = plan else { return false };
-    let gives_as_read = !matches!(outer, Preserved::Both(_));
-    gives_as_read && !matches!(probe, JoinProbe::Predicate { .. }) && cond.as_deref().is_none_or(calm_cond)
+    probes_on_threads(plan)
 }
 
 /// The degree the index join `plan` probes on, by the parts run in

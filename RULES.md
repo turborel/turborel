@@ -1539,6 +1539,7 @@ as the core of its verification approach (§8).
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3985 | An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46277,6 +46278,40 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+
+#### D3985. An index join's probes are priced and run on the threads of its left's part, and either operand of a join of two tables may be the one probed
+
+The planner chose between a hash join and an index nested-loop join by
+their costs (D386, D651). It divided the hash join's work by the speedup
+of the threads of the parts reading its operands (D652). It priced the
+index join's probes as made on one thread, although an index join over a
+part run in parallel probes on the part's threads (D1114). And the left
+operand of an index join of a table kept by column was never such a
+part, as a scan by batch of such a table stays serial (D291). So the
+probes were made on one thread, and the cheaper join of few left rows
+probing a large table was priced as if the hash join's threads were
+its alone. A join of two tables was planned only with its first table
+as the left operand, so the index of the first table was never probed by
+the rows of the second, however few they were.
+
+So an index join's probes are divided by the same speedup as a hash
+join's probes of the same left operand (`cost/hashed.rs`,
+`probing_speedup`; `enumerate/weighed.rs`, `on_threads`). The left
+operand of an index join whose probes are made on threads is a part by
+its rows alone, of a table kept by column too, as a hash join's built
+operand is (D1051, `physical/parallel/looped.rs`). Its rows are joined
+row by row on the part's threads, so the reason of D291 does not hold of
+it. The cost and the run agree on which joins take part
+(`probes_on_threads`, one test for both). And an inner join of two
+tables by equalities may probe an index of its first table's by the rows
+of its second, its columns put back in order by a projection, when no
+index of the second is probed and the first's order is not asked for
+(`physical/join.rs`, `probed_flipped`). The join is commutative, so
+either access path is a plan of it, as System R weighed nested loops
+over each order of a join's relations (Selinger et al., "Access Path
+Selection in a Relational Database Management System", SIGMOD 1979,
+§5). The work of a nested loop's probes is shared by morsels of the
+outer input (Leis et al., "Morsel-Driven Parallelism", SIGMOD 2014).
 
 ## 2. Project layout
 

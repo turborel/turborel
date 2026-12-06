@@ -81,6 +81,7 @@ mod patched;
 mod patterns;
 mod plugins;
 mod predicates;
+mod probed_joins;
 mod progress;
 mod projection;
 mod psm;

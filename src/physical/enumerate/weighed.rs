@@ -89,6 +89,15 @@ impl Model {
 }
 
 impl Space<'_> {
+    /// \[DESIGN\] (RULES.md D3985) How many times faster the part reading
+    /// the relations of `s` takes its rows through a join's probes on its
+    /// threads than alone. A hash join's probes are steps of its pipeline
+    /// (RULES.md D291), and an index join's are made on its threads
+    /// (RULES.md D1114), so both are shared alike.
+    pub(super) fn on_threads(&self, s: Set) -> f64 {
+        self.model.cost.degrees.speedup(self.model.held(s), self.model.gain(s))
+    }
+
     /// The cost of a hash join of the left `l` and the right `r`, a join
     /// of `kind`, the right's best plan costing `read`, linear in the
     /// left's rows. The right is read, and its part's threads share the read
@@ -105,7 +114,7 @@ impl Space<'_> {
         let (built, probing) = if probes_left { ((r, right.rows), l) } else { ((l, left.rows), r) };
         let share = if kind == Kind::Inner && w.runtime_filters { m.filter_kept(built, probing) } else { 1.0_f64 };
         let per_row = |probes: bool| if probes { probed(1.0_f64, HASH_ROW, share) } else { HASH_ROW };
-        let (on_left, on_right) = (w.degrees.speedup(m.held(l), m.gain(l)), w.degrees.speedup(m.held(r), m.gain(r)));
+        let (on_left, on_right) = (self.on_threads(l), self.on_threads(r));
         let right_read = if Space::single(r).is_some() { read / on_right } else { read };
         let threads = w.degrees.degree_of(m.held(l)).max(w.degrees.degree_of(m.held(r)));
         let start = if threads > 1.0_f64 { PART_START } else { 0.0_f64 };

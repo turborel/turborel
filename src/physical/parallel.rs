@@ -45,6 +45,7 @@ mod degree;
 mod exchange;
 mod inputs;
 pub(crate) mod lateral;
+mod looped;
 mod rounds;
 pub(super) mod sides;
 mod single;
@@ -60,6 +61,7 @@ use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_M
 use crate::value::Value;
 use crate::value::collation::CollationRef;
 
+pub(crate) use self::looped::probes_on_threads;
 pub use self::spread::Spread;
 pub(crate) use self::threads::workers_of;
 
@@ -241,6 +243,9 @@ fn serial(asked: Asked<'_>, plan: &mut Plan, deeper: usize) {
         // store (RULES.md D1132).
         built(asked.rest(), &mut s.left, deeper);
         return built(asked.rest(), &mut s.right, deeper);
+    }
+    if looped::looped_left(asked.rest(), plan, deeper) {
+        return;
     }
     let below = asked.under(plan);
     plan.each_input(&mut |input| walk(below, input, deeper));

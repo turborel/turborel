@@ -258,7 +258,9 @@ impl PhysicalPlanner<'_> {
         let card = self.card(left);
         let rows = ranged::left_rows(card.rows, built);
         let hash = self.hash_linear((left, right), (read, access_cost(read)?));
-        let index = Linear { fixed: 0.0_f64, per_row: probing.cost };
+        // Its probes are shared by the threads of the part its left
+        // operand reads, as the hash join's are (RULES.md D3985).
+        let index = Linear { fixed: 0.0_f64, per_row: probing.cost / self.probing_speedup(left) };
         let worst = pessimistic(rows, card.upper, self.weights().estimate_margin);
         let probes = choose(&[(false, hash), (true, index)], (rows, worst)).unwrap_or(false);
         probes.then_some((probing, rows, rest))

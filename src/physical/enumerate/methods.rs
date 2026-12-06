@@ -70,7 +70,9 @@ impl Space<'_> {
                 continue;
             }
             let hash = self.hash_linear((left, right), (l, r), (kind, build.cost, cand.cost));
-            let probed = self.probe_cost(kind, keys, r).map(|probe| Linear { fixed: 0.0_f64, per_row: probe });
+            // Its probes are shared by the threads of the left's part, as
+            // the hash join's are (RULES.md D3985).
+            let probed = self.probe_cost(kind, keys, r).map(|probe| Linear { fixed: 0.0_f64, per_row: probe / self.on_threads(l) });
             let how = probed.map_or(Method::Hash, |index| self.robust(&sides, hash, index));
             let cost = match how {
                 Method::Index => probed.unwrap_or(hash),

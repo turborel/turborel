@@ -5,7 +5,7 @@
 use super::*;
 use crate::catalog::QualifiedName;
 use crate::logical::{Cond, Expr, Slot};
-use crate::physical::{Parallel, Unmatched};
+use crate::physical::{JoinProbe, Parallel, Preserved, Unmatched};
 use crate::value::{CompOp, DataType, Spelled};
 
 /// A part run in parallel of `degree`, of no rows.

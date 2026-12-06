@@ -199,7 +199,9 @@ Morsels are read by batch where every step of their pipeline reads by
 batch, through the same functions as the serial stream, so a worker
 costs a row what the statement's thread costs (D354). A pipeline whose
 consumer is not itself parallel, such as an outer join's operand, is
-read by batch too (D389).
+read by batch too (D389). The left operand of an index join whose probes
+are made on the part's threads is a part by its rows alone, of either
+store, as its rows are joined row by row (D1114, D3985).
 
 Some work stays on the statement's thread (D291). A part of few rows
 does, as a point query does, so it pays only for the planner's walk. So

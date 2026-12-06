@@ -54,7 +54,7 @@ mod ordered;
 pub(crate) mod parallel;
 pub use parallel::{Parallel, Spread};
 mod plannings;
-pub(crate) use parallel::{calm_cond, first_level, parallel, parallel_run, rows_of as parallel_rows, workers_of};
+pub(crate) use parallel::{first_level, parallel, parallel_run, probes_on_threads, rows_of as parallel_rows, workers_of};
 pub use plannings::plannings;
 mod probe;
 mod project;

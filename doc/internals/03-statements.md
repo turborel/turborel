@@ -334,6 +334,10 @@ the estimate alone. An index join's cost grows with its left rows far
 faster than a hash join's, so the planner takes the method of least
 worst regret between the estimate and a pessimistic count, after Chu,
 Halpern and Seshadri (1999) and Babcock and Chaudhuri (2005) (D386).
+Both methods' probes are priced as shared by the threads of the part
+reading their left operand, as both are run so. A join of two tables,
+too few for the search, may probe an index of either table by the other's
+rows (D3985).
 
 The plan found replaces the FROM clause's own only if cheaper by the
 gain (D307). A query its author ordered well keeps its order, and an

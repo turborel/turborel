@@ -226,7 +226,7 @@ pub const PARALLEL: [Mutation; 30] = [
         name: "looped-full-join-takes-part",
         package: Package::Core,
         breaks: "a FULL join by an index, whose unmatched rows come last, probes on a part's threads (D1114)",
-        file: "src/exec/parallel/looped.rs",
+        file: "src/physical/parallel/looped.rs",
         original: "let gives_as_read = !matches!(outer, Preserved::Both(_));",
         replacement: "let gives_as_read = true;",
         integration: &[],

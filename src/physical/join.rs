@@ -105,6 +105,11 @@ impl PhysicalPlanner<'_> {
             let join = Equijoin { width, keys: &pairs, rest, outer: EquiKind::Inner };
             return Some(Built { plan: index_join(probing, join, (l.plan, rows), shown), ordered });
         }
+        // Else a few right rows each probing an index of the left's table.
+        let probed_back = plain(&keys).filter(|_| !ordered);
+        if let Some(plan) = probed_back.and_then(|pairs| self.probed_flipped((left, right), (&pairs, &rest), (&l.plan, &r.plan), shown)) {
+            return Some(Built::unordered(plan));
+        }
         // Of keys of one column one is hashed and the others judged of the
         // matched rows, but those an operand implies, which stay keys
         // (`join/single.rs`, RULES.md D1206).
@@ -120,6 +125,31 @@ impl PhysicalPlanner<'_> {
             return Some(Built::unordered(flip.restored(join, of_flipped)));
         }
         Some(Built { plan: hashed((l.plan, r.plan), keys, rest, (width, shown, est)), ordered })
+    }
+
+    /// \[DESIGN\] (RULES.md D3985) The inner join of `left`, read by
+    /// `l`, and `right`, read by `r`, on the equalities `pairs` and the
+    /// rest of its condition `rest`, as the rows of the right each probing
+    /// an index of the left's table, if that costs least
+    /// (`probed_bounded`). The join is commutative, so either operand's
+    /// table may be the one probed (Selinger et al., "Access Path Selection
+    /// in a Relational Database Management System", SIGMOD 1979, §5). Its
+    /// columns are put back in the join's order.
+    fn probed_flipped(
+        &self,
+        (left, right): (&LogicalPlan, &LogicalPlan),
+        (pairs, rest): (&[(usize, usize)], &[Cond]),
+        (l, r): (&Plan, &Plan),
+        shown: Shown<'_>,
+    ) -> Option<Plan> {
+        let flip = Flip { width: left.width(), right_width: right.width() };
+        let swapped: Vec<(usize, usize)> = pairs.iter().map(|&(a, b)| (b, a)).collect();
+        let rest = rest.iter().cloned().map(|c| flip.cond(c)).collect();
+        let (probing, rows, rest) = self.probed_bounded((right, left), (&swapped, rest), (l, Some(r)))?;
+        let flipped = flip.names(shown);
+        let of_flipped = Shown::of(flipped.as_deref());
+        let join = Equijoin { width: flip.right_width, keys: &swapped, rest, outer: EquiKind::Inner };
+        Some(flip.restored(index_join(probing, join, (r.clone(), rows), of_flipped), of_flipped))
     }
 
     /// Whether `a` is estimated to give more rows than `b`.
