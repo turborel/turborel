@@ -24,7 +24,13 @@ use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] An automatic NPROBE scans one list in eight.
+/// \[DESIGN\] (RULES.md D3930) An automatic NPROBE scans one list in
+/// eight. The probes an index measures as it trains (`calibrate.rs`) are
+/// those that find the ten nearest rows, and a range search probes the
+/// same count for rows a radius holds, which may be many more and lie in
+/// more lists, so the table answers for no range. The share stays, a
+/// choice no measurement of the index makes, and a search asking an
+/// accuracy probes what was measured.
 pub(crate) const AUTO_PROBE_SHARE: usize = 8;
 /// \[DESIGN\] The buffer sets kept for searches, one a thread searching.
 const POOLED: usize = 64;

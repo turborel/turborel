@@ -22,7 +22,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 31] = [
+pub const CLUSTER: [Mutation; 37] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -338,5 +338,65 @@ pub const CLUSTER: [Mutation; 31] = [
         replacement: "        if true {",
         integration: &["ranges::moves::a_move_tells_the_range_above_it"],
         unit: &[],
+    },
+    Mutation {
+        name: "cluster-wait-backoff-flat",
+        package: Package::Client,
+        breaks: "a step waiting on another tries again every millisecond, its waits never doubling",
+        file: "client/src/ranges/patience.rs",
+        original: "    Some(pause(before, Duration::ZERO).min(left))",
+        replacement: "    Some(Duration::from_millis(1).min(left))",
+        integration: &[],
+        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
+    },
+    Mutation {
+        name: "cluster-wait-unlimited",
+        package: Package::Client,
+        breaks: "a step waiting on another waits again past its wait limit",
+        file: "client/src/ranges/patience.rs",
+        original: "    if left.is_zero() {",
+        replacement: "    if false {",
+        integration: &[],
+        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
+    },
+    Mutation {
+        name: "cluster-hop-back-unlimited",
+        package: Package::Client,
+        breaks: "a step sent back to a range it met goes on past its wait limit",
+        file: "client/src/ranges/route.rs",
+        original: "        self.met.insert(next) || self.patience.wait()",
+        replacement: "        self.met.insert(next) || true",
+        integration: &[],
+        unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
+    },
+    Mutation {
+        name: "cluster-batch-width-ignored",
+        package: Package::Client,
+        breaks: "a move reads its batch bytes as rows, whatever their width",
+        file: "client/src/ranges/moves.rs",
+        original: "        self.bytes.checked_div(mean).unwrap_or(1).max(1)",
+        replacement: "        self.bytes",
+        integration: &[],
+        unit: &["ranges::moves::tests::a_batch_is_its_bytes_of_rows"],
+    },
+    Mutation {
+        name: "cluster-push-unlimited",
+        package: Package::Server,
+        breaks: "a transaction is pushed again past its client's wait limit",
+        file: "client/src/ranges.rs",
+        original: "            if !matches!(pass, Pass::Prepared) && !patience.within() {",
+        replacement: "            if false {",
+        integration: &["ranges::a_clients_steps_wait_on_others_for_its_wait_limit"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-resolved-not-read",
+        package: Package::Client,
+        breaks: "a step that resolved an intent as its wait limit ended is refused, not read once more",
+        file: "client/src/ranges/patience.rs",
+        original: "        !std::mem::replace(&mut self.spent, true)",
+        replacement: "        false",
+        integration: &[],
+        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
     },
 ];

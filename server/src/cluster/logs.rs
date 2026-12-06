@@ -34,7 +34,7 @@
 //! the group takes it, and refused with SQLSTATE 53100 if it has no room.
 //! A state transfer stages through the database's staging file system,
 //! admitted and waiting as a replica's does, and the bytes a journal
-//! retains are held to their share of the limit.
+//! retains are held to the room the limit leaves free.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
