@@ -8,7 +8,7 @@ use super::super::{Mutation, Package};
 /// The file timing a checkpoint.
 const TAKING: &str = "src/db/checkpoint/taking.rs";
 /// The file closing and writing a commit's runs.
-const SHADOW_FILE: &str = "src/disk/shadow/file.rs";
+const SHADOW_RUNS: &str = "src/disk/shadow/runs.rs";
 /// The integration test of what a checkpoint tells.
 const TOOK: &str = "diagnostics::a_checkpoint_tells_what_it_took";
 /// The unit test of the runs.
@@ -42,7 +42,7 @@ pub const CHECKPOINT_COST: [Mutation; 5] = [
         name: "runs-one-each",
         package: Package::Core,
         breaks: "every granule is a run of its own, one op and one write each",
-        file: SHADOW_FILE,
+        file: SHADOW_RUNS,
         original: EXTENDS,
         replacement: "    next == Some(number) && bytes.len() < RUN_BYTES && false",
         integration: &[],
@@ -52,7 +52,7 @@ pub const CHECKPOINT_COST: [Mutation; 5] = [
         name: "runs-uncapped",
         package: Package::Core,
         breaks: "a run grows past RUN_BYTES",
-        file: SHADOW_FILE,
+        file: SHADOW_RUNS,
         original: EXTENDS,
         replacement: "    next == Some(number)",
         integration: &[],
@@ -62,7 +62,7 @@ pub const CHECKPOINT_COST: [Mutation; 5] = [
         name: "runs-across-gaps",
         package: Package::Core,
         breaks: "a granule past a gap joins the run before it, so it lands at the wrong offset",
-        file: SHADOW_FILE,
+        file: SHADOW_RUNS,
         original: EXTENDS,
         replacement: "    next.is_some() && bytes.len() < RUN_BYTES",
         integration: &[],

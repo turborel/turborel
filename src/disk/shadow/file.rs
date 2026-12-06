@@ -7,6 +7,8 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use super::GRANULE;
 use super::flight::Flight;
+pub(super) use super::runs::closing_ops;
+use super::runs::write_runs;
 use super::side::{At, GRANULE_PAYLOAD, Held, Op, Side, copy_content, encode, granule_of, granule_payloads, offset, recover, side_path};
 use crate::disk::block::BlockFile;
 use crate::disk::io::{DiskFile, Durability, OpenMode};
@@ -48,6 +50,9 @@ pub(super) struct Pending {
     /// The size the file had at its last commit, or as it was opened;
     /// none while it is not there.
     committed: Option<u64>,
+    /// The side file of the sealed batch, if it was prepared, ended whole
+    /// and synced for its checkpoint (RULES.md D4040).
+    prepared: Option<Arc<BlockFile>>,
 }
 
 impl Pending {
@@ -111,7 +116,7 @@ impl Shadow {
             None => 0,
         };
         let committed = base.as_ref().map(|_| size);
-        let pending = Pending { active: Side::new(0, size), sealed: None, size, holding, removed: false, committed };
+        let pending = Pending { active: Side::new(0, size), sealed: None, size, holding, removed: false, committed, prepared: None };
         Ok(Shadow { base: RwLock::new(base), at, pending: RwLock::new(pending), flight: Flight::new() })
     }
 
@@ -359,6 +364,7 @@ impl Shadow {
         {
             let mut pending = self.settled()?;
             pending.sealed = None;
+            pending.prepared = None;
             pending.committed = committed;
         }
         drop(sealed);
@@ -369,23 +375,49 @@ impl Shadow {
         Ok(())
     }
 
-    /// Ends the side file of `sealed` with `last`, synced, then a commit
-    /// block, synced. From then on the batch is the file's, after a crash
-    /// too. Because the side file is synced first, a commit block found says
-    /// every block before it is whole, whichever were written over.
-    pub(super) fn end_side(&self, sealed: &Sealed, last: &[Op]) -> Result<()> {
-        let side = &sealed.side;
-        let made: BlockFile;
-        let blocks = if let Some(blocks) = &side.blocks {
-            &**blocks
-        } else {
-            made = self.at.fresh_side(side.which)?;
-            &made
+    /// \[DESIGN\] (RULES.md D4040) Prepares the sealed batch for the
+    /// checkpoint whose capture holds through `through`. Its side file is
+    /// ended as a commit ends it, synced, then a block saying so, synced.
+    /// After a crash the batch is then the file's if that checkpoint's image
+    /// was recorded, and thrown away if not. A batch prepared before is
+    /// left as it is.
+    pub(super) fn prepare_sealed(&self, through: u64) -> Result<()> {
+        let Some(sealed) = read(&self.pending)?.sealed.clone() else { return Ok(()) };
+        if read(&self.pending)?.prepared.is_some() {
+            return Ok(());
+        }
+        let mut last = if sealed.removed { vec![Op::Remove] } else { closing_ops(&sealed) };
+        last.push(Op::Prepared(through));
+        let blocks = self.ended_with(&sealed, &last)?;
+        self.settled()?.prepared = Some(blocks);
+        Ok(())
+    }
+
+    /// The side file of `sealed` ended with `last`, synced. It is made if
+    /// nothing was appended to it before.
+    fn ended_with(&self, sealed: &Sealed, last: &[Op]) -> Result<Arc<BlockFile>> {
+        let blocks = match &sealed.side.blocks {
+            Some(blocks) => Arc::clone(blocks),
+            None => Arc::new(self.at.fresh_side(sealed.side.which)?),
         };
         for op in last {
             blocks.append(&encode(op))?;
         }
         blocks.sync(Durability::Full)?;
+        Ok(blocks)
+    }
+
+    /// Ends the side file of `sealed` with `last`, synced, then a commit
+    /// block, synced. From then on the batch is the file's, after a crash
+    /// too. Because the side file is synced first, a commit block found
+    /// says every block before it is whole, whichever were written over.
+    /// \[DESIGN\] (RULES.md D4040) A batch prepared is ended already, and
+    /// the image recorded is its commit, so nothing is appended or synced.
+    pub(super) fn end_side(&self, sealed: &Sealed, last: &[Op]) -> Result<()> {
+        if read(&self.pending)?.prepared.is_some() {
+            return Ok(());
+        }
+        let blocks = self.ended_with(sealed, last)?;
         blocks.append(&encode(&Op::Commit))?;
         blocks.sync(Durability::Full)
     }
@@ -534,65 +566,4 @@ impl DiskFile for ShadowFile {
     fn sync(&self, _durability: Durability) -> Result<()> {
         Ok(())
     }
-}
-
-/// \[DESIGN\] The most bytes of granules one op closing a side file, and
-/// one write of a commit, carries (RULES.md D811). Granules next to each
-/// other go as one run, not as one op, one frame and one write each. The
-/// value was chosen by the measured sweep D811 records.
-pub(super) const RUN_BYTES: usize = 1 << 16;
-
-/// What ends a batch's side file before its commit block. That is the
-/// granules a cut made stale, then those held, newer than either, in runs,
-/// then the limit and the size.
-pub(super) fn closing_ops(sealed: &Sealed) -> Vec<Op> {
-    let side = &sealed.side;
-    let mut last: Vec<Op> = side.stale.keys().map(|number| Op::Stale(*number)).collect();
-    let mut kept: Vec<(&u64, &Vec<u8>)> = side.held.iter().collect();
-    kept.sort_unstable_by_key(|(number, _)| **number);
-    let mut run: Option<(u64, Vec<u8>)> = None;
-    for (&number, content) in kept {
-        if let Some((first, bytes)) = run.as_mut()
-            && extends(*first, bytes, number)
-        {
-            bytes.extend_from_slice(content);
-            continue;
-        }
-        last.extend(run.take().map(|(first, bytes)| Op::Granule(first, bytes)));
-        run = Some((number, content.clone()));
-    }
-    last.extend(run.map(|(first, bytes)| Op::Granule(first, bytes)));
-    last.extend([Op::Limit(side.limit), Op::Size(sealed.size)]);
-    last
-}
-
-/// \[DESIGN\] Whether granule `number` extends the run of `bytes` from
-/// granule `first` (RULES.md D811). It does if it is the next one and the
-/// run is still short of `RUN_BYTES`.
-fn extends(first: u64, bytes: &[u8], number: u64) -> bool {
-    let next = u64::try_from(bytes.len().checked_div(GRANULE).unwrap_or_default()).ok().and_then(|count| first.checked_add(count));
-    next == Some(number) && bytes.len() < RUN_BYTES
-}
-
-/// Writes into `base` the granules numbered `numbers`, in order, that
-/// `side` holds, each run of them next to each other as one write of at
-/// most `RUN_BYTES` (RULES.md D811).
-fn write_runs(side: &Side, numbers: &[u64], base: &dyn DiskFile) -> Result<()> {
-    let mut run: Vec<u8> = Vec::new();
-    let mut first = 0_u64;
-    for &number in numbers {
-        if !run.is_empty() && !extends(first, &run, number) {
-            base.write_all_at(&run, offset(first))?;
-            run.clear();
-        }
-        let at = run.len();
-        run.resize(at.saturating_add(GRANULE), 0);
-        let found = side.copy_held(number, 0, run.get_mut(at..).unwrap_or_default())?;
-        if !found {
-            run.truncate(at);
-        } else if at == 0 {
-            first = number;
-        }
-    }
-    if run.is_empty() { Ok(()) } else { base.write_all_at(&run, offset(first)) }
 }

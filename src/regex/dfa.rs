@@ -35,6 +35,18 @@
 //! there. So a program anchored at the string's start, `^` of the whole
 //! string, is given up at the first character no thread reads, where the
 //! scan read every text with no match to its end.
+//!
+//! \[DESIGN\] (RULES.md D3850) A state whose one thread waits at the set
+//! of the loop that takes the rest of a text (`compile/rest.rs`) matches
+//! nowhere before the text's end and matches at it, and a character the
+//! set holds leads to a state of that one thread again. A step depends on
+//! a state's threads and whether a match was found before it, which such
+//! a character leaves as they were. So the scan stays in that state while
+//! it passes over the characters up to the first the set leaves out,
+//! found by a scan of their octets (`Stops`), with no step taken, and
+//! goes on from there, or judges the text's end of it. Of a URL that ends
+//! in `/.*$` the line after its host is so passed over, not walked a
+//! character at a time.
 
 use std::collections::BTreeMap;
 
@@ -88,6 +100,9 @@ struct State {
     /// Whether nothing can match from it (RULES.md D1312). No thread
     /// waits at it, and the text's end there matches nothing.
     barren: bool,
+    /// \[DESIGN\] (RULES.md D3850) Whether its one thread waits at the
+    /// set of the loop that takes the rest of a text.
+    rests: bool,
 }
 
 /// What a scan found.
@@ -161,6 +176,12 @@ impl Dfa {
                     return Ok(Scan::Ends(at));
                 }
             }
+            if self.rests(state) {
+                at = program.passed.stops.as_ref().map_or(Ok(len), |stops| stops.first(text, at, len))?;
+                if at >= len {
+                    break;
+                }
+            }
             let Some(c) = text.at(at)? else { break };
             #[cfg(test)]
             {
@@ -184,6 +205,12 @@ impl Dfa {
     /// Whether the threads of `state` match at its position.
     fn accepts(&self, state: u32) -> bool {
         self.states.get(index(state)).is_some_and(|s| s.accepts)
+    }
+
+    /// \[DESIGN\] (RULES.md D3850) Whether the one thread of `state` waits
+    /// at the set of the loop that takes the rest of a text.
+    fn rests(&self, state: u32) -> bool {
+        self.states.get(index(state)).is_some_and(|s| s.rests)
     }
 
     /// The state `c` leads to from `state`, `crlf` whether it is a CR
@@ -239,6 +266,7 @@ impl Dfa {
         let (threads, accepts) = self.closed(program, (&key.0, key.1), (key.2, false));
         // No thread waits and none will, so only the text's end is left to match.
         let barren = threads.is_empty() && !self.closed(program, (&key.0, key.1), (key.2, true)).1;
+        let rests = rests(program, &threads);
         // Its key is kept twice, by the state and by where it is found.
         let numbers = key.0.len().saturating_mul(2).saturating_add(threads.len());
         let octets = size_of::<[u32; KEPT]>().saturating_add(numbers.saturating_mul(size_of::<u32>()));
@@ -248,7 +276,7 @@ impl Dfa {
         }
         let at = u32::try_from(self.states.len()).ok()?;
         self.found.insert(key.clone(), at);
-        self.states.push(State { key, threads, accepts, next: Box::new([UNKNOWN; KEPT]), barren });
+        self.states.push(State { key, threads, accepts, next: Box::new([UNKNOWN; KEPT]), barren, rests });
         Some(at)
     }
 
@@ -287,6 +315,20 @@ impl Dfa {
         }
         (threads, false)
     }
+}
+
+/// \[DESIGN\] (RULES.md D3850) Whether `threads`, a state's, are one
+/// waiting at the set of the loop that takes the rest of a text. A
+/// character the set holds leads that thread back through the loop's
+/// fork to the set, and to the string's end, which it is not, and a new
+/// start adds at each later position no more than it added here, so the
+/// state it leads to has that one thread again. No thread matches, and
+/// the fork leads to the end, where the loop matches. The set is the
+/// loop's third instruction. Of the loop of a CR before an LF that is a
+/// fork, at which no thread waits.
+fn rests(program: &Program, threads: &[u32]) -> bool {
+    let Some((first, _)) = program.passed.rest else { return false };
+    u32::try_from(first.saturating_add(2)).is_ok_and(|set| threads == [set])
 }
 
 /// `n` as a place in a vector.
