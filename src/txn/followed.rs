@@ -105,4 +105,8 @@ pub(crate) struct Following {
     pub(crate) replicated: bool,
     /// The timestamps of the log it applied (`followed/covered.rs`).
     pub(crate) covered: Covered,
+    /// \[EXTENSION\] The mark of a range restored in place its replay
+    /// stopped before, if one did. It takes nothing past it from then on
+    /// (`db/standby/marked.rs`, RULES.md D3751).
+    pub(crate) marked: Option<Lsn>,
 }

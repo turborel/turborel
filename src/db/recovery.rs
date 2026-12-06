@@ -307,7 +307,8 @@ impl Database {
             | Change::LobPut { .. }
             | Change::StatementUndone { .. }
             | Change::Checkpoint
-            | Change::RestorePoint { .. }) => {
+            | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }) => {
                 self.replay_other((lsn, tx), other, replaying, report)?;
                 None
             }
@@ -352,7 +353,7 @@ impl Database {
             }
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
-            Change::Checkpoint | Change::RestorePoint { .. } => {}
+            Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
@@ -449,6 +450,7 @@ impl Database {
                 | Change::Abort { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
+                | Change::RangeRestored { .. }
                 | Change::StatementLogged(_)
                 | Change::Stale { .. }
                 | Change::LobPut { .. }

@@ -26,6 +26,9 @@ impl StorageEngine for RowStore {
     fn seals(&self) -> bool {
         true
     }
+    fn captures_last(&self) -> bool {
+        true
+    }
     fn attach(&self, host: &Host) -> Result<()> {
         self.use_budget(Arc::clone(&host.memory));
         self.use_work(Arc::clone(&host.work));
@@ -73,8 +76,9 @@ impl StorageEngine for RowStore {
     /// (`rows/zones/saved.rs`, `rows/counted.rs`, `rows/stats/saved.rs`),
     /// and writes back every page and the pager's free list. A file shadowed
     /// (`TableFiles::shadowed`) holds them in memory and seals that batch,
-    /// the pages it may capture later owed to it (RULES.md D590). Its commit
-    /// is left to `checkpoint_finish`. A file not shadowed is synced now.
+    /// the pages it may capture later owed to it (RULES.md D590). It is
+    /// prepared in `checkpoint_finish` and committed in `checkpoint_commit`
+    /// (RULES.md D4040). A file not shadowed is synced now.
     fn checkpoint(&self, at: Lsn) -> Result<()> {
         if !self.checkpoints {
             return Ok(());
@@ -88,6 +92,7 @@ impl StorageEngine for RowStore {
         }
         if let Some(shadows) = &files.shadows {
             captured(&files, shadows)?;
+            shadows.sealed_for(at.0);
             files.sealed.store(at.0, Ordering::Release);
             return Ok(());
         }
@@ -98,8 +103,9 @@ impl StorageEngine for RowStore {
         Ok(())
     }
 
-    /// Commits the batch sealed, so after a crash the file holds exactly
-    /// what the checkpoint captured.
+    /// \[DESIGN\] (RULES.md D4040) Prepares the batch sealed, so after a
+    /// crash the file holds exactly what the checkpoint captured if its
+    /// image was recorded, and what the one before captured if not.
     fn checkpoint_finish(&self) -> Result<()> {
         if !self.checkpoints {
             return Ok(());
@@ -110,8 +116,23 @@ impl StorageEngine for RowStore {
             capture.map_or(Ok(()), |capture| ended(&files, capture))?;
             // Their extents durable before a directory naming them is.
             files.segments.as_ref().map_or(Ok(()), |p| p.sync(Durability::Full))?;
+            let sealed = files.sealed.load(Ordering::Acquire);
+            shadows.prepare_sealed(sealed)?;
+            // Its locators name it, for the image recorded before the commit.
+            files.durable.fetch_max(sealed, Ordering::AcqRel);
+        }
+        Ok(())
+    }
+
+    /// Commits the batch prepared, the checkpoint's image recorded, and
+    /// removes the segments no directory names.
+    fn checkpoint_commit(&self) -> Result<()> {
+        if !self.checkpoints {
+            return Ok(());
+        }
+        let files = self.files()?;
+        if let Some(shadows) = &files.shadows {
             shadows.commit_sealed()?;
-            files.durable.fetch_max(files.sealed.load(Ordering::Acquire), Ordering::AcqRel);
         }
         if let Some(place) = &files.segments {
             place.sweep();
@@ -132,10 +153,12 @@ fn saved(files: &TableFiles) -> Result<()> {
 /// (RULES.md D590). What is written now is kept in memory, so no I/O. Its
 /// pages are copied, encoded and written only where they cannot be captured
 /// later, and the rest are owed (`BufferPool::capture`). Then the batch is
-/// sealed. A capture an earlier checkpoint left, one that failed after its
-/// writers went on, is ended and its batch committed first, so the one
-/// sealed now is the only one. If a step fails, it is given up, and what
-/// was held is let go to the side file.
+/// sealed. A capture an earlier checkpoint left, one whose image was
+/// recorded and whose commit then failed, is ended and its batch committed
+/// first, so the one sealed now is the only one. A batch sealed for a
+/// checkpoint whose image was not recorded is not, and the checkpoint
+/// fails until the database is opened again (RULES.md D4040). If a step
+/// fails, it is given up, and what was held is let go to the side file.
 fn captured(files: &TableFiles, shadows: &ShadowFileSystem) -> Result<()> {
     if let Some(why) = lock_builtin(&files.spoiled).clone() {
         return Err(why);

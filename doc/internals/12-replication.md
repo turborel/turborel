@@ -299,14 +299,20 @@ asked reads the part itself (D1512).
 
 A database opened to follow, or opened again in place, recovers from its
 last checkpoint alone, because the records after it in its own log may
-not be committed and a view change may replace them. It then follows at
+not be committed and a view change may replace them. Its tables hold
+that checkpoint and no more, as a later checkpoint's capture is the
+files' only once its image is recorded, whatever definitions came
+between (D4040). It then follows at
 once the records its journal says are committed and given to it, since
 no view change replaces a committed record (D1413). So a replica opened
 again holds what it held before, not an older state. Its sessions of
 the earlier service are refused as connections lost, and so is a change
 a statement of that service makes outside a transaction once the
 opening has begun its service (11.6). The state the opening begins from
-has no log, so a change made there would be logged nowhere.
+has no log, so a change made there would be logged nowhere. A follower
+of a cluster's range stops its replay at the mark of a restore in place
+and is opened again in place over the restored range's checkpoint, its
+sessions refused so too (D3753).
 
 A following database's checkpoint logs nothing, since the log is its
 replica's and not its own. It collects every table's garbage first, so no
@@ -354,8 +360,11 @@ an eighth of the budget, a checkpoint asked once the records since the
 last take a sixteenth and retention keeping no more than another before
 it. A view change holds at most three more copies beside it, so the log
 peaks at half the budget and leaves the rest to the pools and work
-areas (D3306). A member behind by more than that takes the state, as
-past the window.
+areas (D3306). A backup counts the records since the last checkpoint
+only to the last it replayed, as its checkpoint holds no more, so one
+behind takes a checkpoint for each share it replays, not one after each
+replay. A member behind by more than that takes the state, as past the
+window.
 
 The state is an export of the primary's database. It holds the last
 checkpoint's image, its durable files as that checkpoint left them, and
@@ -624,6 +633,20 @@ its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
 connection (D1622).
 
+The round trip to each member is measured as each link is made, and
+smoothed as TCP smooths its own. Each step of making a link, and the
+silence a link may keep, take the time those round trips allow, never
+less than the ticks give and never more than a view timeout, and an
+attempt that ran out gives the next twice as long (D4060). These bounds
+feed no part of the lease, as the consensus counts on no link, so they
+follow the links. The lease and the view timeout stay in ticks of each
+member's own clock, the only bounds the lease's argument compares. A
+group whose round trips outlast its lease therefore takes no
+transaction, by design. Each node tells a link slow for its ticks,
+REPLICAS shows each member's round trip, and a primary's refusal names
+its slow links as the cause, so the operator sees why and sizes the tick
+to the links (D4061).
+
 Each link begins with a hello and then an offer, a frame in which a
 member names the capabilities of its build, its group and the threads it
 gives a part (D1518), and the member that takes it answers with its own,
@@ -838,7 +861,7 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642 and D3660 to D3662 in RULES.md, and R-ERR-4.
+  to D3642, D3660 to D3662, D4060 and D4061 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

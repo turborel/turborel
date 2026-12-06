@@ -1,7 +1,8 @@
 //! The mutations of a replica's log held to its memory budget (R-TEST-9,
 //! RULES.md D3300 to D3309). Of the count, the reservation never made and
 //! never resized. Of the share, a checkpoint never due for the records a
-//! log holds, a log that says it holds none, and retention past its share.
+//! log holds, a follower counting them to the log's end past what it
+//! replayed, a log that says it holds none, and retention past its share.
 //! Of the view change, a DOVIEWCHANGE encoded again at each heartbeat, and
 //! the logs below the best kept by the next primary. Of the links, every
 //! drop told, not once a minute, and a part's link holding pieces past
@@ -17,7 +18,7 @@ const CHANGE: &str = "replication/src/vr/view_change.rs";
 const RESTARTED: &str = "recovered_memory::a_member_restarted_under_writes_stays_within_its_budget";
 
 /// The mutations of a replica's log held to its memory budget.
-pub const REPLICA_MEMORY: [Mutation; 11] = [
+pub const REPLICA_MEMORY: [Mutation; 12] = [
     Mutation {
         name: "replica-log-uncounted",
         package: Package::Server,
@@ -45,6 +46,16 @@ pub const REPLICA_MEMORY: [Mutation; 11] = [
         file: "src/db/checkpoint/due.rs",
         original: "log.holds_records() && logged >= held_share(&current).max(1)",
         replacement: "false && logged >= held_share(&current).max(1)",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "follower-counts-to-log-end",
+        package: Package::Server,
+        breaks: "a follower counts the log to its end, so a member behind takes a checkpoint after each replay",
+        file: "src/db/checkpoint/due.rs",
+        original: "Some(crate::txn::Held::Following) => Lsn(lock_builtin(&st.tx.following).replayed.0.saturating_add(1)),",
+        replacement: "Some(crate::txn::Held::Following) => log.end(),",
         integration: &[RESTARTED],
         unit: &[],
     },

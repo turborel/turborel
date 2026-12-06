@@ -90,7 +90,9 @@ The relay takes appends only under the claim in force, so a writer's
 later claim fences the seed as any. What the listener keeps is lost as
 it starts again or the primary moves, which refuses the seed's next
 append, and the page node undoes the seed and begins it again, so a
-loss refuses and never widens.
+loss refuses and never widens. The one claim of a page node's that
+fences a writer is ORDERED, of a restore in place, taken only by the
+writer's own order and kept as a seed's is (14.12).
 
 A group's files lie in the directory the log node's own database opens
 from, and are kept through that database's file system made only to
@@ -335,7 +337,14 @@ every log node is asked again, and every step of it is harmless twice.
 The node's watch reconciles the map with CLUSTER.RANGES and
 CLUSTER.DROP_RANGES when either changes, and the same holds across a
 start, so a range a start leaves out is let go and only a drop
-named removes one (D3744). A compute node and a follower
+named removes one (D3744). A drop is recorded in the node's directory
+before it begins and once it is whole, as the seed is below, and the
+watch then empties CLUSTER.DROP_RANGES, so a start or a reload giving
+the setting again does not drop a range made since under the same
+number (`cluster/pages/drops.rs`, D3981). A start under a drop done
+empties the setting before the node's settings are taken, and a crash
+mid-drop leaves the record saying it began, so the next start finishes
+the drop whatever the setting says. A compute node and a follower
 ask every log node, every few seconds and whenever their log fails,
 whether one holds their range, and stop once each answers that none
 does (D3605).
@@ -367,6 +376,19 @@ its own (`cluster/seeding.rs`, D3608), and settings that break its rules
 are refused before the node changes anything. Once the range
 is in place the page node tells what the restore did through its sink,
 as a restore by the server program reports it (D3609).
+The seed settings apply to every range made new while they are set, so
+the page node empties them once every range it took on under them is
+open, through the path a statement giving each its default takes, and
+tells it (`cluster/pages/emptied.rs`, D3980). They are the node's and
+kept nowhere, so a record in the node's directory says whether a seed
+of them began or is done. It is written before each seed begins and
+after the emptying, staged and renamed so a crash leaves one whole. A
+start under the settings of a seed done empties them before it takes
+on any range, and a crash during a seed leaves the record saying the
+seed began, so the next start seeds the range anew and empties the
+settings only after. The configuration file sets a seed setting, or
+CLUSTER.DROP_RANGES, again only as its line changes, so a seed or drop
+done is not set again by a reload.
 
 A follower opens its range as a compute node does, from a pinned
 checkpoint over the page nodes, its log the service's, and never claims
@@ -419,7 +441,16 @@ replays everything committed before it. As it claims and appends as a
 compute node does, a standby starts only if its own certificate names
 the role compute beside follower (D3761).
 
-## 14.10 Copies of a range and each range's keep
+The program runs a follower as it runs a replica's backup, so the
+database's settings given at its start wait (D4070). It sets the node's
+at once and holds the others until the node writes the log, by the wait
+a replica's program runs until it serves as primary. A standby writes
+once it takes the range, and a follower that only reads never does, so
+until then its database holds the values the range committed. A reload
+leaves the database's settings of any database its group holds as the
+log holds them.
+
+## 14.11 Copies of a range and each range's keep
 
 A copy of a range is a range of its own (D3730). The compute node's
 store cannot make it, since what the node writes lasts only in its
@@ -474,15 +505,78 @@ counted them (D3735). A compute node's store target keeps no history,
 so RETAINED_HISTORY counts none there rather than the zero of a store
 it does not have (D3736).
 
+## 14.12 A range restored in place
+
+ALTER RANGE restores a range in place as of a point (D3750). The compute
+node's restorer, a `RangeRestorer` it gives its database, makes an
+order, 32 random bytes, claims the log with no address and a nonce made
+of the order, which fences the node itself, and asks the page node by
+the service request RESTORE with the order (`cluster/compute/restore.rs`).
+The page node does the work (`cluster/pages/restored.rs`). The range's
+log only grows, and the group's positions are never taken back, so the
+history undone stays in the log and a mark says it is undone. The mark,
+record kind 36, names the branch, the position restored to, and the
+records from just past the branch to the mark are of a history no
+reader follows (D3751). A read that crosses a mark is refused, so a copy
+or a later restore never mixes the two histories.
+
+The page node claims the log by the request ORDERED, carrying the
+order. A log node takes it as a claim only while the claim in force has
+no address and the nonce the order makes, a SHA-256 of the range and
+the order of which STATUS tells nothing that makes the order
+(`cluster/roles/ordered.rs`, D3750). So a page node's certificate
+fences a writer only by the writer's own order. The page node replays
+through the claim. It decides
+the restore in its store (`Database::begin_restore_in_place`). It takes
+the kept checkpoint at or before the point, puts the records from it to
+the point as the object `-j`, pins the checkpoint at the directory's
+`-i`, and puts the intent, the object `-i`, last, the order kept in it.
+The intent is the one write that decides, as a shadow page table's
+switch is (D3752). Before it the range stands unchanged. It also
+compares the rows of each BOUNDS table at the branch with those at the
+claim, by the records between, and refuses a restore across a split or
+a merge (D3754).
+
+The rest is redone by the range's opening (`finish_restore` of
+`cluster/pages/restored.rs`), whether the node runs on or started again
+after a crash. It claims the log again by the order, appends the mark at its claim's
+first position, puts the space's manifest back to the checkpoint's files (`Versions::rewind`), and
+recovers a database of its own through the records, its log in memory
+after the mark (`Database::finish_restore_in_place`). That database
+begins the timeline and checkpoints, and its records past the mark are
+appended at their positions, as a seed's are. Its log in memory keeps
+every one, the checkpoint letting none go (`MemoryLog::whole_after`), so
+the range's log reaches the position before which the checkpoint holds
+every record and the writer's next commits land past it. The intent goes last, and
+the pin and `-j` are let go once the range is open. A crash between any
+two steps leaves the intent, and the next opening does every step again
+under a claim of its own, its mark undoing whatever a cut short opening
+appended. While an intent stands the page node answers no PIN of the
+range, so no node opens a checkpoint of the history being undone.
+
+A follower's replay stops at a mark (`standby/marked.rs`). The compute
+node joins the range again once its page node answers, unless the page
+node refused before deciding, when it claims the range again and serves
+on. Each pins the newest
+checkpoint, which the page node gives once the range is open, and opens
+its database again in place over a store of it
+(`Database::reopen_over`), ending the old service, so every session is
+refused with SQLSTATE 08006 and its transaction rolled back (D3753). A
+compute node whose claim is taken by one of no address joins the range
+so rather than stopping, and a standby takes no range whose writer has
+no address.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3730 to D3739, D3740 to D3745, D3760 to D3763, D3880 and D3881 in RULES.md.
+  D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
+  D3880, D3881 and D4070 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
   for the restore a seed runs, `src/db/backup/copies.rs` for the
-  copy a page node makes, `client/src/ranges` for
+  copy a page node makes, `src/db/backup/in_place.rs` for a range
+  restored in place, `client/src/ranges` for
   transactions over ranges, and `support/` for the simulator.
 - The Cluster in the Operator's Guide, for the topology, the settings
   and the failures as an operator meets them.

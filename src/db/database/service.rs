@@ -164,6 +164,13 @@ impl Database {
         Ok(())
     }
 
+    /// \[EXTENSION\] Keeps `opening` from now on in place of the one it
+    /// kept, as it is opened again over another file system (RULES.md D3753).
+    pub(in crate::db) fn replace_opening(&self, opening: Opening) -> Result<()> {
+        *lock(&self.0.opening)? = Some(Arc::new(opening));
+        Ok(())
+    }
+
     /// How it was first opened from its files, if it was.
     pub(in crate::db) fn opening(&self) -> Result<Option<Arc<Opening>>> {
         Ok(lock(&self.0.opening)?.clone())

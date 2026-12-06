@@ -7,10 +7,12 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, Restored, StorageBound};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, Restored, StorageBound};
 use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
+
+mod replica;
 
 /// `event`, taken at `at`, as a line of JSON.
 pub fn line(at: SystemTime, event: &Event) -> String {
@@ -136,6 +138,18 @@ fn restored(json: &mut Json, done: &Restored) {
     json.number("records", done.records);
     json.number("last", done.last);
     json.number("timeline", u64::from(done.timeline));
+    if let Some(branch) = done.branch {
+        json.number("branch", branch);
+    }
+}
+
+/// \[EXTENSION\] A page node's seed settings or CLUSTER.DROP_RANGES
+/// emptied, the event `event`, the ranges seeded or dropped under them, as
+/// numbers (RULES.md D3980, D3981), written to `json`.
+fn settings_emptied(json: &mut Json, event: &str, ranges: &[u64]) {
+    json.text("event", event);
+    let numbers: Vec<String> = ranges.iter().map(u64::to_string).collect();
+    json.raw("ranges", &format!("[{}]", numbers.join(",")));
 }
 
 /// A graph index that met a change of a list it could not follow, `index`,
@@ -175,13 +189,15 @@ fn fields(json: &mut Json, event: &Event) {
         Event::Fenced => json.text("event", "fenced"),
         Event::JournalDiscarded(journal) => json.texts(&[("event", "journal_discarded"), ("journal", journal)]),
         Event::Restored(done) => restored(json, done),
+        Event::SeedSettingsEmptied(ranges) => settings_emptied(json, "seed_settings_emptied", ranges),
+        Event::DropSettingsEmptied(ranges) => settings_emptied(json, "drop_settings_emptied", ranges),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
         Event::IndexBuilt { index, workers, parts, entries } => {
             index_built(json, index, &[("workers", *workers), ("parts", *parts), ("entries", *entries)]);
         }
-        Event::Replica { change } => replica(json, change),
+        Event::Replica { change } => replica::replica(json, change),
         Event::Listening { addresses } => listening(json, addresses),
         Event::Stopping { connections } => counts(json, "stopping", &[("connections", *connections)]),
         Event::StopHurried { sessions } => counts(json, "stop_hurried", &[("sessions", *sessions)]),
@@ -303,81 +319,6 @@ fn thread(json: &mut Json, label: &str, change: &ThreadChange) {
             json.text("message", &e.to_string());
         }
     }
-}
-
-/// A replica's event (RULES.md D57), what changed, written to `json`.
-fn replica(json: &mut Json, change: &ReplicaChange) {
-    json.text("event", "replica");
-    match change {
-        ReplicaChange::ViewChanged { view, primary } => {
-            json.text("change", "view_changed");
-            json.number("view", *view);
-            json.number("primary", u64::from(*primary));
-        }
-        ReplicaChange::Serving { view } => numbered(json, "serving", ("view", *view)),
-        ReplicaChange::Stopped => json.text("change", "stopped"),
-        ReplicaChange::FrameRefused { from, why } => numbered_why(json, "frame_refused", ("from", u64::from(*from)), why),
-        ReplicaChange::StateRefused { member, why } => numbered_why(json, "state_refused", ("member", u64::from(*member)), why),
-        ReplicaChange::AppendRefused => json.text("change", "append_refused"),
-        ReplicaChange::Recovering => json.text("change", "recovering"),
-        ReplicaChange::Recovered { view, from } => {
-            json.text("change", "recovered");
-            json.number("view", *view);
-            json.number("from", u64::from(*from));
-        }
-        ReplicaChange::EpochEntered { epoch, members } => {
-            json.text("change", "epoch_entered");
-            json.number("epoch", *epoch);
-            json.text("members", members);
-        }
-        ReplicaChange::Removed => json.text("change", "removed"),
-        ReplicaChange::Connected { member } => numbered(json, "connected", ("member", u64::from(*member))),
-        ReplicaChange::Disconnected { member, why } => numbered_why(json, "disconnected", ("member", u64::from(*member)), why),
-        ReplicaChange::SendsDropped { member, bound, dropped } => {
-            numbered(json, "sends_dropped", ("member", u64::from(*member)));
-            json.number("bound", *bound);
-            json.number("dropped", *dropped);
-        }
-        ReplicaChange::ConnectionRefused { peer, why } => json.texts(&[("change", "connection_refused"), ("peer", peer), ("why", why)]),
-        ReplicaChange::StateInstalled { position } => positioned(json, "state_installed", *position),
-        ReplicaChange::ServeWaits { view, holds, op } => {
-            numbered(json, "serve_waits", ("view", *view));
-            json.number("holds", *holds);
-            json.number("op", *op);
-        }
-        ReplicaChange::LogLost { ends, needs } => log_lost(json, *ends, *needs),
-        ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
-        ReplicaChange::Seeded { backup, position } => {
-            json.texts(&[("change", "seeded"), ("backup", backup)]);
-            json.number("position", *position);
-        }
-        ReplicaChange::Foreign { position } => positioned(json, "foreign", *position),
-        ReplicaChange::OwnerRecovered => json.text("change", "owner_recovered"),
-        ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
-        ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
-    }
-}
-
-/// \[DESIGN\] The fields of a replica's log found lost, ending at `ends`
-/// before `needs` (RULES.md D3806).
-fn log_lost(json: &mut Json, ends: u64, needs: u64) {
-    numbered(json, "log_lost", ("ends", ends));
-    json.number("needs", needs);
-}
-
-/// \[DESIGN\] The fields of a state transfer refused room by
-/// STORAGE.MAX_BYTES, fetched `from` a member, of an export of `bytes`
-/// that a limit of `needs` admits (RULES.md D3661).
-fn transfer_refused(json: &mut Json, from: u32, (bytes, needs): (u64, u64)) {
-    numbered(json, "transfer_refused", ("from", u64::from(from)));
-    json.number("bytes", bytes);
-    json.number("needs", needs);
-    json.text("sqlstate", SqlState::DISK_FULL.as_str());
-}
-
-/// The fields of a replica's change `change` that names a log position.
-fn positioned(json: &mut Json, change: &str, position: u64) {
-    numbered(json, change, ("position", position));
 }
 
 /// The fields of a replica's change `change` that names one number, its

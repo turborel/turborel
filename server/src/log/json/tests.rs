@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use turborel::db::{OpenPhases, RecoveryReport};
-use turborel::diagnostics::Extension;
+use turborel::diagnostics::{Extension, ReplicaChange};
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
 
@@ -192,6 +192,18 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D4061. A link slow for its ticks is
+/// a line of JSON, a warning naming the member, what was measured, the
+/// milliseconds it took and REPLICATION.TICK_MS.
+#[test]
+fn a_slow_link_is_a_line_of_json() {
+    let change = ReplicaChange::SlowLink { member: 2, measured: "round trip", millis: 301, tick_ms: 100 };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"slow_link","member":2,"measured":"round trip","ms":301,"tick_ms":100}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D3806. A replica's database whose log
 /// was lost is a line of JSON, an error naming where the log ends and what
 /// its last checkpoint needs.
@@ -249,16 +261,48 @@ fn the_files_settled_are_a_line_of_json() {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D3609. A range a page node seeded
-/// is a line of JSON at the info level, the event `restored`, with the
-/// range, the backup, why it was chosen, the records replayed, the last
-/// and the timeline begun.
+/// Verifies: [EXTENSION] RULES.md D40, D3609, D3752. A range a page node
+/// seeded is a line of JSON at the info level, the event `restored`, with
+/// the range, the backup, why it was chosen, the records replayed, the last
+/// and the timeline begun. One restored in place has its branch too.
 #[test]
 fn a_range_restored_is_a_line_of_json() {
-    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3 };
+    let done =
+        Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3, branch: None };
     assert_eq!(
         line(at(0, 0), &Event::Restored(done)),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#
+    );
+    let in_place = Restored {
+        range: 2,
+        backup: String::new(),
+        chosen: "the checkpoint kept at position 30".into(),
+        records: 2,
+        last: 41,
+        timeline: 4,
+        branch: Some(41),
+    };
+    assert_eq!(
+        line(at(0, 0), &Event::Restored(in_place)),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"","chosen":"the checkpoint kept at position 30","records":2,"last":41,"timeline":4,"branch":41}"#
+    );
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D3980, D3981. A page node's seed
+/// settings emptied are a line of JSON at the info level, the event
+/// `seed_settings_emptied`, with the ranges seeded under them as numbers,
+/// none as an empty list. Its CLUSTER.DROP_RANGES emptied is the event
+/// `drop_settings_emptied`, with the ranges dropped.
+#[test]
+fn seed_settings_emptied_are_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::SeedSettingsEmptied(vec![1, 3])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"seed_settings_emptied","ranges":[1,3]}"#
+    );
+    assert!(line(at(0, 0), &Event::SeedSettingsEmptied(Vec::new())).ends_with(r#""ranges":[]}"#));
+    assert_eq!(
+        line(at(0, 0), &Event::DropSettingsEmptied(vec![2])),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"drop_settings_emptied","ranges":[2]}"#
     );
 }
 

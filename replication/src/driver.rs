@@ -144,6 +144,10 @@ pub struct Driver {
     told: Mutex<Option<Halted>>,
     /// \[DESIGN\] What its database's reads ask (RULES.md D1417).
     reads: Arc<Reads>,
+    /// \[DESIGN\] Its transport, asked why its links are slow without the
+    /// core's lock, which a refused statement may meet held (RULES.md
+    /// D4061).
+    transport: Arc<dyn Transport>,
 }
 
 /// \[EXTENSION\] What brings a driver's frames into its inbox as it turns.
@@ -253,6 +257,7 @@ impl Driver {
         let durable = parts.journal.durable();
         let reads = Arc::new(Reads::new());
         let (inbox, ticker, wait) = (Arc::clone(&parts.inbox), Arc::clone(&parts.ticker), Arc::clone(&parts.wait));
+        let transport = Arc::clone(&parts.transport);
         let core = Core::of(parts, &reads);
         Arc::new(Driver {
             core: Mutex::new(core),
@@ -267,6 +272,7 @@ impl Driver {
             pump: Mutex::new(None),
             told: Mutex::new(None),
             reads,
+            transport,
         })
     }
 

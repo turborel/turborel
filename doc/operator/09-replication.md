@@ -29,7 +29,7 @@ node's own, and kept with no database.
 | REPLICATION.CA | the PEM file of the authorities the members' certificates are verified against |
 | REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY | the PEM files of the certificate chain and key this node presents to the other members, by default the server's ([Certificates of the members](#certificates-of-the-members)) |
 | REPLICATION.TLS | ON, the default, has the members secure their frames by mutual TLS. OFF is for one machine only |
-| REPLICATION.TICK_MS | the pace of the protocol's clock, which sets the heartbeats and how soon a lost primary is given up. A node has three ticks to connect to another, so the ticks must outlast the time a connection takes between members |
+| REPLICATION.TICK_MS | the pace of the protocol's clock, which sets the heartbeats, how soon a lost primary is given up and how long a majority's answer confirms the primary. The round trips between members must fit well within the ticks ([When the links are slower than the ticks](#when-the-links-are-slower-than-the-ticks)) |
 | REPLICATION.RETAIN_BYTES | how much of the group's log the node keeps before its last checkpoint. A backup replica behind by less catches up from the log |
 | REPLICATION.SEED_BACKUP, REPLICATION.SEED_ARCHIVE | the backup and the archive a new node's directory is made from as it joins ([Seeding a new member](#seeding-a-new-member)) |
 
@@ -78,7 +78,10 @@ change that makes it primary or deposes it, and as it fetches the
 primary's database. A database's setting given at a backup's start is
 not set there, as the group's log holds the database's value. It is
 logged once that node serves as primary, so until then the backup holds
-the value the group committed.
+the value the group committed. SIGHUP leaves a database's setting of
+the backup's configuration file as the log holds it too, and tells no
+failure. A follower of a cluster's range treats them as a backup does
+([Followers](14-cluster.md#followers)).
 
 `--owner` is given only as the group is made. A node started with it later
 over an empty directory would make a database of its own, as a new group
@@ -199,12 +202,16 @@ the links the others make to it. Each attempt to make a link resolves
 the member's host name afresh, and no address once resolved is kept. So
 a member started again at a new address, its name now giving that
 address, is reached at the next attempt, and nothing need be done on the
-other nodes. An attempt has three ticks to connect and finish its TLS
-handshake, and one that fails is made again three ticks later.
+other nodes. Each step of an attempt, the connection, the TLS handshake
+and the answer to the node's offer, has three ticks, and an attempt that
+fails is made again three ticks later. A member whose round trips take
+longer has its steps given longer
+([When the links are slower than the ticks](#when-the-links-are-slower-than-the-ticks)).
 
 A link carries heartbeats both ways. Each end sends one at every tick it
 sends nothing else, and drops the link once it has heard nothing on it
-for four ticks, though its own writes still go out. The ticks are those
+for four ticks, or longer on a link whose round trips outlast the ticks,
+though its own writes still go out. The ticks are those
 the node itself runs, so a node stalled for a while, as one short of
 processor time, counts the stall as a single tick. The node that made
 the link makes it again a tick later. A member whose old address drops
@@ -262,6 +269,53 @@ the stall as one tick, and a group whose process was frozen past a view
 timeout keeps its view when it runs again. A primary that is gone is
 still noticed a view timeout of the backup replica's own ticks after it
 was last heard.
+
+### When the links are slower than the ticks
+
+The ticks must outlast the round trips between members. The primary
+serves a statement only while a majority of the group lately answered
+its heartbeat, within a lease of five ticks from when the heartbeat was
+sent, and it sends one every two ticks. When the round trips to a
+majority are longer than that, the group takes no transaction at all
+until the links are fast enough again. It does not take them more
+slowly. Each statement on the primary waits a view timeout for a
+majority to confirm it, and is then refused with SQLSTATE 08006, so its
+client connects again. Nothing committed is lost. The lease is not
+stretched to fit slow links, as it is what keeps a primary cut off from
+its group from serving reads of a state another primary has changed.
+
+Each node measures the round trip of a link as it makes it, from its
+offer to the other node's answer, and smooths what it measures as TCP
+does its own. A step of making a link is given twice what the measure
+allows, never less than three ticks, and an attempt that ran out gives
+the next twice as long, up to a view timeout. A link may stay silent
+for as long as its measure allows too, never less than four ticks. So a
+link whose handshake outlasts three ticks is still made, and a group
+whose round trips fit within the lease serves, each commit waiting the
+longer round trip.
+
+A node tells `slow_link` once a link's round trip or handshake takes
+past half of three ticks, or an attempt to make it runs out unfinished,
+naming the member, what was measured, the milliseconds it took and
+REPLICATION.TICK_MS. It tells it once each time the link turns slow by a
+new measure ([Diagnostics](08-diagnostics.md)). REPLICAS shows each
+member's round trip as ROUND_TRIP_MS ([Serving](#serving)). A primary
+that refuses a statement unconfirmed while a link is slow names the
+slow links in the refusal, as in `its links are slower than
+REPLICATION.TICK_MS 100 allows, member 2's round trip taking 410 ms`.
+So the cause is seen before writes stop, and in each refusal after.
+
+To size REPLICATION.TICK_MS, take the longest round trip from each
+member to the nearest majority of the others, under load, as
+ROUND_TRIP_MS shows it, and set the tick to half of it or more. A
+heartbeat's answer then returns within two ticks, so each heartbeat
+renews the lease before the one before lapses. Members in one data
+centre, a millisecond apart, and members in regions of one continent,
+up to about 80 ms apart, run well at the default of 100. Members on
+different continents, 150 to 300 ms apart, want 150 or more. A longer
+tick gives a lost primary up later, after ten ticks, so a group spread
+wide trades a slower failover for staying up. Give every member of a
+group the same tick.
 
 ### What the links hold
 
@@ -332,7 +386,10 @@ number.
 
 REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
-null of the node itself. A holder of MONITOR or OPERATOR sees every row
+null of the node itself. ROUND_TRIP_MS is the round trip of this node's
+links to the member, smoothed over those measured as each link was
+made, and null of the node itself and of a member no link has reached
+([When the links are slower than the ticks](#when-the-links-are-slower-than-the-ticks)). A holder of MONITOR or OPERATOR sees every row
 and column of REPLICAS, but ADDRESS, which is NULL to it
 ([Monitoring](11-monitoring.md#who-sees-what)). A holder of
 REPLICATION_ADMIN sees all of it, ADDRESS too, as the owner does
@@ -927,7 +984,10 @@ up from the log of the others as it comes back. The log's segments in
 group's view in what remains, so it never needs the others to tell it
 where it stood when every node starts again at once, and every record
 its database lacks, so a node killed with its group under load gives its
-database the changes committed past its last checkpoint as it starts. Under the node's STORAGE.MAX_BYTES it
+database the changes committed past its last checkpoint as it starts.
+A node killed in a checkpoint starts too, whatever its role was, as its
+tables become that checkpoint's only once the catalog records it, and
+stay as the checkpoint before left them otherwise. Under the node's STORAGE.MAX_BYTES it
 keeps at most an eighth of the limit so, whatever REPLICATION.RETAIN_BYTES
 asks, and tells a `storage_retained` event as that bound begins to hold,
 so a member further behind fetches the state instead
