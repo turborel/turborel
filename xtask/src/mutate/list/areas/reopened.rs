@@ -36,7 +36,7 @@ pub const REOPENED: [Mutation; 11] = [
         package: Package::Replication,
         breaks: "a driver keeps no record in its journal of where its database was given the log",
         file: "replication/src/driver/steps.rs",
-        original: "                    self.journal.delivered(through)?;\n",
+        original: "            self.journal.delivered(through)?;\n",
         replacement: "",
         integration: &[
             "driver::a_database_opened_again_holds_what_its_driver_delivered",
