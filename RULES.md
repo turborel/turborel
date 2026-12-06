@@ -4782,10 +4782,15 @@ thread alone, about half with the shorter decay alone, and little with
 both.
 A thread of jemalloc's own then gives the pages back within a second or
 two, even while nothing allocates, so the resident memory follows what
-the budget counts. The other options stay jemalloc's defaults,
-`muzzy_decay_ms` at 0 and arenas assigned to threads. Other values of
-each were measured on the analytical statements, and none faulted fewer
-pages for the memory it held, or ran faster. The threshold is no setting
+the budget counts. `max_background_threads` is 1, for jemalloc's 4. A
+background thread serves every arena whose number its own divides, so
+one serves them all, and its work is a decay over a second, which one
+thread keeps up with. Under a quota of processors each thread that wakes
+spends the quota apart from the others, so three fewer wake. The
+other options stay jemalloc's defaults, `muzzy_decay_ms` at 0 and arenas
+assigned to threads. Other values of each were measured on the
+analytical statements, and none faulted fewer pages for the memory it
+held, or ran faster. The threshold is no setting
 of Turborel's, since its best value was the same for every statement
 measured.
 

@@ -34,7 +34,10 @@ const PRIVATE: &str = "_tr_je_private_";
 /// have a thread of jemalloc's own give freed pages back to the system
 /// within a second or two, even while nothing allocates, so the process's
 /// resident memory follows what its budget counts (D3910).
-const MALLOC_CONF: &str = "oversize_threshold:0,background_thread:true,dirty_decay_ms:1000";
+/// `max_background_threads:1` has one such thread serve every arena, as
+/// its work is a decay one thread keeps up with and each thread that wakes
+/// spends a quota of processors (D765).
+const MALLOC_CONF: &str = "oversize_threshold:0,background_thread:true,dirty_decay_ms:1000,max_background_threads:1";
 /// Options of configure: the static library alone, without C++ or the
 /// manual.
 const OPTIONS: [&str; 4] = ["--disable-cxx", "--disable-shared", "--enable-static", "--disable-doc"];
