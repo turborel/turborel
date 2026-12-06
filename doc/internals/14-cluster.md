@@ -615,7 +615,9 @@ one hub of the node's, routed by group to the range's database (D4127).
 The library cannot make a database as the program does, its plug-ins,
 keys and sink the program's, so it takes a maker (`RangeMaker`, D4121).
 The maker makes the range's database, gives it the node's settings
-(`given`, D4125) and its authenticators, and is told once the range's
+(`given`, D4125), which the watch gives again each tick as the program
+sets its own after the ranges open and SIGHUP sets them anew, and its
+authenticators, and is told once the range's
 node writes and once the range is let go. `turboreld`'s maker
 (`turboreld/src/ranges.rs`) makes it as a database served beside its
 default, and makes the `--owner` owner once the range's node writes.
