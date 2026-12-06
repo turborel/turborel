@@ -430,7 +430,9 @@ impl Database {
         };
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
             record_if(&**fs, dir, unrecorded)?;
-            let place = Place::new(fs, dir, snapshot.layout(&snapshot.settings)?, (options, held, self.events()));
+            let mut layout = snapshot.layout(&snapshot.settings)?;
+            layout.pool_bytes = self.opening_sizes(&snapshot, &snapshot.settings)?;
+            let place = Place::new(fs, dir, layout, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
             return self.create_files(place, &started, mode);
         };
@@ -438,6 +440,10 @@ impl Database {
         let recorded = |name: &str| image.as_ref().and_then(|i| i.snapshot.setting(name)).cloned();
         let values = snapshot.recorded(&recorded)?;
         let mut layout = snapshot.layout(&values)?;
+        // The budget the pool is made in, before the definitions are made
+        // again, and the pool, of the settings given before it opened, else
+        // those recorded, and the limit they say.
+        layout.pool_bytes = self.opening_sizes(&snapshot, &values)?;
         // Its log opened syncing as it last did, until its settings say.
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
@@ -450,9 +456,6 @@ impl Database {
         drop(found);
         let catalog = self.catalog_at(&place.store())?.ok_or_else(|| api("[DESIGN] the catalog went as the database opened"))?;
         let OpenedLog { log, cut } = self.log_at(&place, image.as_ref().map_or(Lsn(0), |i| i.through))?;
-        // The budget the pool is made in, before the definitions are made
-        // again: the one given before it opened, else the one recorded.
-        snapshot.memory.set_limit(crate::settings::budget_bytes(values.get(crate::settings::MEMORY_BUDGET_BYTES)));
         let catalog_read = began.elapsed();
         let (image, opened) = self.reopen_or_recover(&place, image, (&*log, cut), mode)?;
         let imaging = std::time::Instant::now();
