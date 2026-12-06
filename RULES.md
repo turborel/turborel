@@ -41552,7 +41552,9 @@ records in its branch-log object, beginning its timeline, checkpointing
 and settling, while the records it writes of its own are kept in
 memory, as a seed's restore keeps its own (D3600). The copy's group is
 made with its log beginning just before them, claimed, and given them
-at their own positions (D3601).
+at their own positions (D3601). A copy's first manifest names no member
+file, as that file is its node's own (D3670), so a copy of a database
+following a group is first opened alone and records itself so.
 
 A copy that fails is undone at once. One cut short by a crash leaves its
 space marked, which every opener refuses, the page node naming it among

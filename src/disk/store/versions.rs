@@ -463,10 +463,14 @@ pub(super) const FIRST_SEQ: u64 = 1;
 
 /// The first manifest of a copy of the checkpoint whose manifest is
 /// `parent`. It names the parent's files but its log, which the copy
-/// makes anew, and nothing of its pins or checkpoints.
+/// makes anew, and its member file, and nothing of its pins or
+/// checkpoints.
 fn first_manifest(parent: Manifest) -> Manifest {
     let log = Path::new(crate::db::LOG_DIR);
-    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log)).collect();
+    // The member file is its node's own (RULES.md D3670), so the copy's
+    // first opening records what the copy is.
+    let member = Path::new(crate::db::MEMBER_FILE);
+    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log) && p.as_path() != member).collect();
     Manifest { seq: FIRST_SEQ, epoch: 1, next_file: parent.next_file, dirs: parent.dirs, files, pins: Vec::new(), kept: Vec::new() }
 }
 
