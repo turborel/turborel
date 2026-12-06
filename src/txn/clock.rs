@@ -123,7 +123,7 @@ impl Clock {
     /// A clock whose first transaction id is `first`.
     pub(super) fn new(first: TxId) -> Clock {
         let (least, most) = ID_STRIDES;
-        let stride = u64::try_from(crate::sync::stripes_between(least, most)).unwrap_or(1_u64 << 6);
+        let stride = u64::try_from(crate::sync::stripes_between(least, most)).unwrap_or(64_u64);
         Clock {
             next_id: Alone(AtomicU64::new(stride_after(first, stride))),
             stride,
