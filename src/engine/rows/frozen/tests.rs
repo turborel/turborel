@@ -2,8 +2,7 @@
 //! `merge.rs`, `rewrite.rs`, `batches.rs`), and read ahead
 //! (`columns/ahead.rs`).
 
-use std::ops::Bound;
-use std::sync::Arc;
+use std::{ops::Bound, sync::Arc};
 
 use crate::disk::buffer::{AheadReader, BufferPool, Clock};
 use crate::disk::encoding::Pipeline;

@@ -4,6 +4,10 @@
 //! value are deleted and changed, rows are added past the groups, and
 //! another session's changes are not yet committed; noted by EXPLAIN, and
 //! left to the scan of a text, a filter or a set function of another kind.
+//! SUM, AVG and COUNT of a column answered by the groups' sums are in
+//! `summed` (RULES.md D4020).
+
+mod summed;
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;

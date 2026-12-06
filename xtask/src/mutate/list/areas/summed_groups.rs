@@ -20,9 +20,9 @@ const UNKNOWN: &str = "engine::rows::frozen::tests::summed::a_group_whose_sum_is
 /// The core's test of sums given to SUM and AVG.
 const GIVEN: &str = "functions::sum::tests::a_sum_given_finishes_as_its_values_do";
 /// The integration test of sums over random tables.
-const RANDOM: &str = "summed::sums_by_summaries_are_the_scans_over_random_tables";
+const RANDOM: &str = "summarized::summed::sums_by_summaries_are_the_scans_over_random_tables";
 /// The integration test of sums that could raise.
-const RAISE: &str = "summed::a_sum_that_could_raise_is_left_to_the_scan";
+const RAISE: &str = "summarized::summed::a_sum_that_could_raise_is_left_to_the_scan";
 
 /// Each mechanism taken away, which its test must then fail.
 pub const SUMMED_GROUPS: [Mutation; 12] = [
