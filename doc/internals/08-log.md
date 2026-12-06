@@ -514,7 +514,7 @@ logged, so it counts as having read the whole of each table the branch
 joined, which refuses more than it must and never less. Commit records
 name the global timestamps of the branches that committed, and a
 checkpoint's image carries the greatest of them, so a range's clock
-reads past them however far back its log was cut (D3777).
+reads past them however far back its log is cut (D3777).
 
 ## 8.10 Torn tails and damage
 

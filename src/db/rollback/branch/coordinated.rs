@@ -61,7 +61,7 @@ impl Session {
     /// \[EXTENSION\] `tx`, just begun, given what opens its branches if
     /// its database spans ranges, so its statements reach the rows of
     /// other ranges (RULES.md D3775).
-    pub(super) fn spanning(&self, st: &State, tx: Arc<Txn>) -> Arc<Txn> {
+    pub(crate) fn spanning(&self, st: &State, tx: Arc<Txn>) -> Arc<Txn> {
         if let Some(ranger) = st.jobs.ranging().get() {
             let open = self.open_template();
             // A transaction whose bookkeeping a panic poisoned fails at

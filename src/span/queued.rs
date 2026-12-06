@@ -55,7 +55,7 @@ pub enum Route {
 /// The error of a key no range holds.
 pub(crate) fn nowhere() -> SqlError {
     SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3772: no range holds the key, and none is known toward it")
-        .with_state(crate::error::SqlState::new("08T03"))
+        .with_state(crate::error::SqlState::RANGE_ELSEWHERE)
 }
 
 /// \[EXTENSION\] Where `key` goes, as `ranging` knows: here if the node's

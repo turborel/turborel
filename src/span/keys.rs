@@ -134,6 +134,17 @@ impl Interval {
         Interval { low, high }
     }
 
+    /// \[EXTENSION\] Whether it holds every key `other` holds.
+    pub fn contains(&self, other: &Interval) -> bool {
+        other.is_empty()
+            || (self.low.as_slice() <= other.low.as_slice()
+                && match (self.high.as_deref(), other.high.as_deref()) {
+                    (None, _) => true,
+                    (Some(_), None) => false,
+                    (Some(mine), Some(theirs)) => theirs <= mine,
+                })
+    }
+
     /// \[EXTENSION\] Whether it and `other` hold a key both hold.
     pub fn overlaps(&self, other: &Interval) -> bool {
         !self.meet(other).is_empty()
