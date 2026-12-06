@@ -21,8 +21,18 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
 
-/// \[DESIGN\] The pages of a chain whose entries a split or merge holds in
-/// memory, read once. Past them, it reads them again a page at a time.
+/// \[DESIGN\] (RULES.md D3937) The pages of a chain whose entries a split
+/// or merge holds in memory, read once. Past them, it reads them again a
+/// page at a time. The table grows past three quarters of a page a bucket,
+/// so a bucket not yet split holds at most a page and a half of entries
+/// on the mean (Litwin 1980), and of keys hashed apart its entries are
+/// about Poisson. A chain of more than eight pages then has more than five
+/// times its mean, odds of the Poisson tail below one in thirty thousand
+/// at a page of a single entry and below one in ten million at two or
+/// more.
+/// Only a key of many entries makes one, and that is read as any long
+/// chain. Eight pages held are a few tens of kilobytes, well within
+/// `WORK_FLOOR`.
 pub(super) const HELD_PAGES: usize = 8;
 
 /// A chain being written. It holds its pages, the count written, and the

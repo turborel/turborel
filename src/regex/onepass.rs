@@ -40,13 +40,26 @@ use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 use super::flags::{Flag, Flags};
 use super::parse::{Node, Quantity};
 
-/// \[DESIGN\] (RULES.md D1444) The most octets a loop's class may leave out
-/// to be crossed by a search for them.
-const STOPS: usize = 3;
+/// \[DESIGN\] (RULES.md D1444, D3938) The most octets a loop's class may
+/// leave out to be crossed by a search for them, the acceleration of
+/// Hyperscan (Wang et al., NSDI 2019). One octet is found by the kernels'
+/// search for bytes (`kernels/portable/find.rs`), and more by a compare of
+/// each octet with each of them. Swept from one to six stops on a loop of
+/// a few thousand octets, in runs ordered A B B A, the steps of one stop
+/// ran as fast as the matchers, and those of two or more ran slower. So a
+/// class leaving out more than one octet is the matchers'.
+const STOPS: usize = 1;
 
-/// \[DESIGN\] (RULES.md D1444) The most optional groups of a pattern, so
-/// a text is tried at most 2^4 ways.
-const MAYBES: usize = 4;
+/// \[DESIGN\] (RULES.md D1444, D3938) The most optional groups of a
+/// pattern, so a text is tried at most 2^2 ways. Swept on patterns of one
+/// to nine optional groups of literals, in runs ordered A B B A, a text
+/// that matches ran about as fast by the steps as by the matchers up to
+/// three groups and faster past them. One that takes every group and then
+/// fails, the worst, is tried twice as many ways for each group more, so
+/// the steps fell behind the matchers from two groups on and further at
+/// each group past. Two keep that worst within a few times the
+/// matchers'.
+const MAYBES: usize = 2;
 
 /// One step (see the module).
 #[derive(Debug, Clone, PartialEq, Eq)]
