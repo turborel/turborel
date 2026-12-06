@@ -382,11 +382,11 @@ fn checkpoints_come_due() {
     drop(by_bytes);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, a checkpoint that fails part way. One
-/// whose image cannot be recorded, after its tables were committed, leaves
-/// them ahead of the last image, which recovery from that image handles.
-/// One whose sealed batch cannot be committed has it committed by the
-/// next. Either way, after a crash, the committed rows are all there.
+/// Verifies: [DESIGN] RULES.md D25, D4040, a checkpoint that fails part
+/// way. One whose image cannot be recorded, its tables prepared, has its
+/// image recorded and its tables committed by the next. One whose sealed
+/// batch cannot be committed has it committed by the next. Either way,
+/// after a crash, the committed rows are all there.
 #[test]
 fn a_checkpoint_failing_part_way_loses_nothing() {
     let scratch = Scratch::new("checkpoint-failing");

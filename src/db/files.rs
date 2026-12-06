@@ -199,6 +199,9 @@ pub(super) struct DatabaseFiles {
     pub(super) archived: Floor,
     /// Its id, given as it was made, which each image names (RULES.md D1641).
     pub(super) database: [u8; DATABASE_ID_BYTES],
+    /// The image a checkpoint prepared its capture for and could not
+    /// record, which the next checkpoint records first (RULES.md D4040).
+    pub(super) unrecorded: Mutex<Option<Image>>,
 }
 
 /// \[DESIGN\] What is kept while a database is reopened. These are the
@@ -301,7 +304,8 @@ impl<'a> Place<'a> {
         let dir = (Arc::clone(self.fs), self.dir.to_path_buf());
         let (data, catalog, shadows) = (self.data.get().cloned(), Arc::from(catalog), Arc::clone(&self.shadows));
         let (checkpointer, archived, database) = (Checkpointer::default(), Floor::default(), self.database);
-        DatabaseFiles { catalog, data, shadows, checkpointer, held, dir, archived, database }
+        let unrecorded = Mutex::new(None);
+        DatabaseFiles { catalog, data, shadows, checkpointer, held, dir, archived, database, unrecorded }
     }
 }
 

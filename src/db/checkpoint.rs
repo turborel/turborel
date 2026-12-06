@@ -25,9 +25,8 @@
 //!    durable before the pages that hold its change. It lets the turn go
 //!    for the sync, because on a replicated log the sync may wait for a
 //!    backup that holds the turn (RULES.md D57);
-//! 5. prepares the plug-ins' sealed batch, then has every engine prepare
-//!    its capture (`StorageEngine::checkpoint_finish`), durable and not
-//!    yet its files' (RULES.md D4040);
+//! 5. prepares the plug-ins' sealed batch, then every engine's capture
+//!    (`StorageEngine::checkpoint_finish`, RULES.md D4040);
 //! 6. records the image in the catalog file, with each table's and index's
 //!    locator, L, and the first record of the oldest transaction open at
 //!    L, where recovery starts to read the log, then commits what step 5
@@ -244,6 +243,7 @@ impl Database {
     /// and its run ended (RULES.md D1164). A close with index entries
     /// still owed is not clean, and logs them.
     fn checkpoint_closing(&self, files: &DatabaseFiles, current: &State) -> Result<()> {
+        current.record_unrecorded(files)?;
         // The gate is shut after the turn is taken, because a definition
         // holds the gate while it waits for the turn.
         let _shut = current.tx.gate.shut();

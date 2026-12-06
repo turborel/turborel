@@ -9,7 +9,8 @@
 //! made anew for the group's whole log. A checkpoint's capture is the
 //! files' after a crash whatever its image, or never, or committed before
 //! its image is recorded, or its commit is let go undecided, or a database
-//! opens its files told no image.
+//! opens its files told no image, or an image not recorded is never
+//! recorded after.
 
 use super::super::{Mutation, Package};
 
@@ -29,7 +30,7 @@ const PREPARED: &str = "disk::shadow::tests::prepared::a_prepared_batch_is_the_f
 const KEPT: &str = "installing::lost::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WHOLE_KILL: [Mutation; 16] = [
+pub const WHOLE_KILL: [Mutation; 17] = [
     Mutation {
         name: "stale-retention-moves-back",
         package: Package::Replication,
@@ -188,6 +189,16 @@ pub const WHOLE_KILL: [Mutation; 16] = [
         original: "            self.shadows.decide(through);",
         replacement: "            let _ = through;",
         integration: &[AHEAD],
+        unit: &[],
+    },
+    Mutation {
+        name: "unrecorded-image-forgotten",
+        package: Package::Core,
+        breaks: "an image a checkpoint could not record is never recorded after, so its capture is never committed and every later checkpoint fails",
+        file: "src/db/checkpoint/imaged.rs",
+        original: "        unrecorded.map_or(Ok(()), |image| self.decided(files, image).map(|_| ()))",
+        replacement: "        unrecorded.map_or(Ok(()), |_| Ok(()))",
+        integration: &["checkpoints::a_failed_checkpoint_keeps_its_count"],
         unit: &[],
     },
 ];
