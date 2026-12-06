@@ -746,14 +746,20 @@ SELECT RESERVED_BY, BYTES > 0 AS HELD FROM INFORMATION_SCHEMA.MEMORY_RESERVATION
 (3 rows)
  RESERVED_BY                                                  | HELD
 --------------------------------------------------------------+-------
+ connection                                                   | TRUE
+ connection                                                   | TRUE
+ connections' copies                                          | TRUE
  the pages of the pool in memory of the built-in engine and index methods /pages | TRUE
  the pool in memory of the built-in engine and index methods  | TRUE
-(2 rows)
+(5 rows)
 ```
 
-The database here is kept in memory. It reserves the pool of its engine
-and index methods, and the pages its files hold of that pool, which grow
-as its tables do. One kept in a directory reserves the buffer pool of
+The database here is kept in memory. Each connection logged in to it
+reserves its floor, and the connections' copies of pages are one
+reservation beside them
+([Connections and memory](../operator/04-settings.md#connections-and-memory)).
+It reserves the pool of its engine and index methods, and the pages its
+files hold of that pool, which grow as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
 CONNECTION_ATTRIBUTES and DATABASES show their rows to the database's

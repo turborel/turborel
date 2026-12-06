@@ -127,6 +127,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  REPLICATION.TICK_MS                                          | START
  REPLICATION.TLS                                              | START
  SERVER.HOST                                                  | START
+ SERVER.OPEN_FILES_LIMIT                                      | START
  SERVER.PASSWORD_ITERATIONS                                   | START
  SERVER.PORT                                                  | START
  SERVER.SOCKET                                                | START
@@ -136,7 +137,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(47 rows)
+(48 rows)
 ```
 
 A setting fixed when the database is made is refused after.
