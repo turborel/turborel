@@ -27,8 +27,8 @@ use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::auth::{Authenticator, Trust as Trusted};
 use crate::native::Native;
 use crate::server::{Protocol, Server};
-use crate::settings::{PORT, REPLICATION_TLS};
 use crate::settings::cluster::{ADDRESS, CLOSED, LOG_NODES, PAGE_NODES, RANGES, ROLE};
+use crate::settings::{PORT, REPLICATION_TLS};
 
 /// Three log nodes and a page node keeping ranges 1, 2 and 3.
 pub(super) struct Cluster {
