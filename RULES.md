@@ -1341,6 +1341,12 @@ as the core of its verification approach (§8).
 | D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
 | D3738 | A restore point no kept checkpoint names is found in the log |
 | D3739 | A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store |
+| D3750 | ALTER RANGE restores a range in place as of a point, by its page node, at its compute node's asking |
+| D3751 | A restore's mark in the range's log undoes the records from its point to the mark, and no read or point crosses it |
+| D3752 | A restore is decided by an intent in the store, and once decided it is finished whole by the range's next opening |
+| D3753 | A restore ends every session of the range's compute node and followers, which open the restored range in place |
+| D3754 | A restore across a change of the range's bounds is refused, naming the change |
+| D3755 | A restore in place ends the space's journal before its intent is put, and the space put back names none |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
@@ -42009,6 +42015,143 @@ a range not yet placed still follows a change (D3763). Ranges in the
 default store are kept together. The test
 `ranges_are_together_only_in_one_store` holds it.
 
+#### D3750. ALTER RANGE restores a range in place as of a point, by its page node, at its compute node's asking
+
+A range gone wrong by a mistake is put back to before it. A copy of it
+(D3730) gives a new range, and the clients would have to be sent there.
+ALTER RANGE n RESTORE AS OF a point restores range n in place, keeping
+its number, its log group, its page node and its bounds. The point is a
+copy's, POSITION, TIMESTAMP or RESTORE POINT (D1539). The statement is
+run on the compute node writing the range, by the owner or a holder of
+OPERATOR, outside a transaction, as CREATE DATABASE COPY is. A database
+of no cluster refuses it with SQLSTATE 0A000, and a compute node refuses
+another range's number. The compute node fences itself first by a
+claim of the range with no address whose nonce is made of an order, 32
+bytes from the system's random source, and asks its page node by the
+request RESTORE, a compute node's alone (D3761), carrying the order.
+The page node claims the range by the request ORDERED, a page node's
+alone, carrying the order, and a log node takes it as a claim only
+while the claim in force has no address and the nonce the order makes.
+That nonce is the first eight bytes of a SHA-256 of a label, the range
+and the order, so STATUS, which tells anyone the nonce, tells nothing
+that makes the order. So a page node fences a writer only by the
+writer's own order, made by a user the compute node lets restore the
+range, and the hub takes no other claim of a page node's of a range a
+writer claimed (D3881). The intent keeps the order, so the page node
+claims by it again as it finishes the restore, and the compute node's
+own next claim ends it. The page node answers once the range is
+restored and open again. A refusal made before the intent leaves the
+range as it was, and the page node's message says so, so the compute
+node claims the range again and serves on, its sessions kept, unless
+another claimed it meanwhile. Otherwise the compute node joins the
+range again (D3753). An
+answer lost is SQLSTATE 40003, statement completion unknown [ISO/IEC
+9075-2:2023 §4.44], as the restore may have been decided. A point no kept
+checkpoint and the log after it reach, past the log's end or later than
+now is refused with SQLSTATE TBB02 (D1538). The page node restores one
+range at a time, as it copies one.
+
+#### D3751. A restore's mark in the range's log undoes the records from its point to the mark, and no read or point crosses it
+
+The range's log is the group's, and its positions only grow, so a
+restore cannot take its records back. As ARIES compensates rather than
+erases (C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh and P. Schwarz,
+"ARIES: A Transaction Recovery Method Supporting Fine-Granularity
+Locking and Partial Rollbacks Using Write-Ahead Logging", ACM TODS
+17(1), 1992), the restore appends a record, RANGE_RESTORED,
+kind 36, naming the point, its branch, and the time it was decided. The
+records after the branch up to the mark are undone, and the restored
+range's records follow the mark at their own positions. A reader of the
+log, a page node, a follower or a compute node, stops at the mark and
+opens the range again from the checkpoint the restore made. A read of
+records for a copy or a restore that crosses a mark is refused, and a
+point inside an undone stretch is refused with SQLSTATE TBB02, as the
+records on either side are of two histories. A follower that meets the
+mark is not promoted as a standby until it has opened the range again.
+
+#### D3752. A restore is decided by an intent in the store, and once decided it is finished whole by the range's next opening
+
+The page node claims the range's log by the compute node's order, the
+writer having fenced itself so no client is sent to it (D3750), and
+replays the log through the claim. It then takes the newest kept checkpoint at or before the point,
+puts the log's records from it to the point in the store as object
+`-j`, pins the checkpoint, and puts the intent, object `-i`, naming the
+checkpoint, the branch, the timeline the range begins, the time and the
+order.
+Before the intent the range is as it was. Once it is put, the restore
+is finished. As a shadow page table is switched by one write (R. A.
+Lorie, "Physical Integrity in a Large Segmented Database", ACM TODS
+2(1), 1977), the intent is the one write that decides, and
+the range's opening redoes everything after it. The opening claims the
+log again by the order, appends the mark, puts the manifest back to the
+checkpoint's files, recovers them to the point through the records by a
+database of its own, begins the timeline and checkpoints, appends the
+records past the mark, and takes the intent away. Every record that
+database wrote is appended, none let go by its checkpoint, so the log
+reaches the position before which the new checkpoint holds every
+record. Were some let go, the writer's next records would land below
+that position, and a node opened from the checkpoint would pass them
+over as applied already. Each step is redone whole from the
+intent, after a claim and a mark of its own, so a crash at any step
+leaves the range whole as it was or whole as restored, never a mix, and
+a second mark of one restore undoes nothing more. While an intent
+stands, no checkpoint of the range is pinned. CLUSTER_RANGES shows the
+range RESTORING on the page node meanwhile, and the event `restored`
+names the `branch`. The test `a_restore_cut_short_is_finished_whole`
+cuts a restore at each step and starts the page node again.
+
+#### D3753. A restore ends every session of the range's compute node and followers, which open the restored range in place
+
+The compute node's database and each follower's hold pages and
+transactions of the history undone. Each, once its page node answers or
+its replay meets the mark, pins the restored range's checkpoint, which
+the page node gives only once the range is open again, and opens its
+database again in place over a store of that checkpoint, the compute
+node claiming the range again first. The old service is ended, so every
+session, the one that ran ALTER RANGE among them once it has its answer,
+is refused from then on with SQLSTATE 08006, and a transaction it had
+open is rolled back, as a lost connection's is [ISO/IEC 9075-2:2023
+§4.43.5]. A compute node that finds its claim taken by one with no
+address joins the range again so rather than stopping, and a standby
+never takes a range whose writer has none. A transaction over ranges is
+undone only in the range restored.
+
+#### D3754. A restore across a change of the range's bounds is refused, naming the change
+
+A split or a merge changes the range's row of a table BOUNDS (D3612). A
+restore to before it would leave the range holding keys another range
+holds now, or lacking keys it holds now, and carrying the bounds over
+would keep rows the range no longer holds. So the page node reads the
+log from the branch to the claim and compares the rows of each table
+BOUNDS, of any schema, at the point with the rows as the restore
+begins, by committed changes alone. If any differ the restore is
+refused with SQLSTATE TBB02, the message naming the table and the
+position of the last change, the newest point that can be restored. The
+test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
+to before a split and restores one to after it.
+
+#### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
+
+A space on a store may have its commits acknowledged by a local journal
+(D3592), and the claim of a space replays the journal its newest
+manifest names from the point that manifest covers. A restore in place
+puts the space back to a kept checkpoint by one more manifest (D3752).
+Were that manifest to name the journal, a claim would replay over the
+checkpoint records of the history undone, past the restore's point.
+Were the journal left running past the decision, a crash would leave a
+newest manifest naming it, and an opener without it would be refused
+(D3593) though the restore undoes all it holds. So the decision ends the
+journal, as a close does (D3595), before it pins the checkpoint and puts
+the intent. What the journal acknowledged is put first and is undone
+with the rest. The manifest that puts the space back names no journal,
+so the claim of the restoring opening replays none, and a journal left
+in the directory, whose id no newest manifest names, is cleared as the
+claim takes the space (D3593). Nothing is given up by name (D3594), as
+every commit the journal held lies past the point. The test
+`a_restore_in_place_ends_the_journal_as_it_is_decided` decides a
+restore of a journaled space, crashes, and finishes it without the
+journal.
+
 #### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
 
 A database moved into a cluster may have to go back to a point before a
@@ -42275,7 +42418,9 @@ PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
 are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
 makes one range a copy of another, is a compute node's, taken only if
-the asker binds both ranges (D3730). The table is a match over every
+the asker binds both ranges (D3730). RESTORE, which restores a range in
+place, is a compute node's, and ORDERED, the page node's claim by that
+restore's order, a page node's (D3750). The table is a match over every
 request, so a request kind added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
@@ -42404,8 +42549,11 @@ So a hub takes a CLAIM, APPEND or SYNC of a certificate serving as a
 page node, of a range both ends' certificates bind, as a seed's, and
 keeps it to what a seed asks. A seed's CLAIM is taken only of a group
 whose status shows no claim in force, so a page node never fences a
-writer. The hub keeps in memory, by group, the epoch and nonce of each
-claim a seed took through it. A seed's APPEND is taken only under such a
+writer but by ORDERED, the one claim of a restore in place, taken only
+by the writer's own order (D3750). The hub keeps in memory such a claim
+as a seed's, so the restore's appends are taken under it. The hub keeps
+in memory, by group, the epoch and nonce of each claim a seed took
+through it. A seed's APPEND is taken only under such a
 claim, so a page node never writes under a writer's claim, whose nonce
 STATUS tells anyone. Once a writer claims the range the relay fences the
 seed's appends as any. A seed's SYNC, which writes nothing, is taken of
@@ -42426,7 +42574,9 @@ head of a range's log that holds nothing yet, and a claim of a group no
 writer has claimed, appends under that claim alone and syncs of it give
 exactly that. They do not give the power the compute role holds, to
 write a range a writer serves. A claim of a range already claimed is
-refused, so a page node takes no range from its writer. An append is
+refused, so a page node takes no range from its writer, but for a claim
+by ORDERED, taken only while the writer's own claim made of the order
+stands, when the writer gave the range up for its restore (D3750). An append is
 taken only under the epoch and nonce of the claim the seed itself took,
 so the writer's nonce, which STATUS tells, opens nothing. A sync only
 waits for the log to commit and tells how far, which STATUS tells too.

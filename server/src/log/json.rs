@@ -136,6 +136,9 @@ fn restored(json: &mut Json, done: &Restored) {
     json.number("records", done.records);
     json.number("last", done.last);
     json.number("timeline", u64::from(done.timeline));
+    if let Some(branch) = done.branch {
+        json.number("branch", branch);
+    }
 }
 
 /// \[EXTENSION\] A page node's seed settings or CLUSTER.DROP_RANGES

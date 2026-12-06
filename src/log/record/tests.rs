@@ -61,6 +61,7 @@ fn every_kind() -> Vec<Record> {
         Change::GroupLoaded(GroupLoaded { table: table(), generation: 4, first: 1, last: u64::MAX, extent: vec![0, 0xFF, 9] }),
         Change::Commit { at: 42, wall: 7, floor: u64::MAX },
         Change::RestorePoint { name: "BEFORE".into(), wall: -3 },
+        Change::RangeRestored { branch: u64::MAX, wall: -4 },
         Change::Abort { at: u64::MAX },
         Change::Abort { at: 0 },
         Change::Checkpoint,

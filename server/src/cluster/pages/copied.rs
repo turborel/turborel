@@ -133,7 +133,7 @@ impl Ranges {
     /// last record replayed may be a claim, no record of the database's, so
     /// it is replayed through once a read past it finds nothing. A node
     /// stepped by hand replays as it is stepped.
-    fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
+    pub(super) fn replayed_through(&self, parent: &Range, open: &Open) -> Result<()> {
         let through = open.log.committed().0;
         let began = Instant::now();
         if self.manual {

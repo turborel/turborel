@@ -168,18 +168,35 @@ pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: 
     }
     #[cfg(test)]
     held::wait(number);
+    appended(client, (epoch, nonce), first, records).map(drop)
+}
+
+/// Appends `records` under the claim `epoch` of `nonce` through `client`,
+/// each at its own position, the first at `first`, and syncs them, as a
+/// seed, a copy and a restore in place do theirs (RULES.md D3600, D3731,
+/// D3752). The last position taken, or the one before `first` if there
+/// are none.
+///
+/// # Errors
+///
+/// SQLCODE -910 if a record lands elsewhere than its position; as the log
+/// fails.
+pub(super) fn appended(client: &LogClient, (epoch, nonce): (u64, u64), first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<u64> {
+    if records.iter().zip(first..).any(|((at, _), n)| at.0 != n) {
+        return Err(refused("the restore's own records are not numbered one by one"));
+    }
     let mut next = first;
     for batch in batches(records, usize::try_from(client.request_bytes()).unwrap_or(usize::MAX)) {
         let bodies: Vec<Vec<u8>> = batch.iter().map(|(_, body)| body.clone()).collect();
         let (view, positions) = client.append((epoch, nonce), &bodies)?;
         if positions.iter().zip(next..).any(|(at, n)| at.0 != n) || positions.len() != bodies.len() {
-            return Err(refused("the seed's records were not appended at their own positions"));
+            return Err(refused("the restore's records were not appended at their own positions"));
         }
         let last = positions.last().copied().unwrap_or(Lsn(next));
         client.sync(last, view)?;
         next = last.0.saturating_add(1);
     }
-    Ok(())
+    Ok(next.saturating_sub(1))
 }
 
 /// What the restore that seeded range `range` did, `done`, as an event
@@ -208,6 +225,20 @@ fn batches(records: &[(Lsn, Vec<u8>)], most: usize) -> Vec<&[(Lsn, Vec<u8>)]> {
     }
     runs.extend(records.get(start..).filter(|rest| !rest.is_empty()));
     runs
+}
+
+/// What the restore that seeded range `range` did, `done`, as an event
+/// tells it (RULES.md D3609).
+pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
+    Restored {
+        range,
+        backup: done.backup.clone(),
+        chosen: done.chosen.why().to_owned(),
+        records: done.records,
+        last: done.last.0,
+        timeline: done.timeline,
+        branch: None,
+    }
 }
 
 /// A seed held after its claim and before its records, as a test holds

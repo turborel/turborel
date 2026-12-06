@@ -138,7 +138,8 @@ requests otherwise. A log node takes them of a page node's certificate
 binding the range only as a seed's. The claim is taken only of a range
 no writer has claimed, and the appends and syncs only under the claim
 that seed took through the same log node, so a page node never fences
-or writes under a compute node's claim.
+or writes under a compute node's claim but by a restore in place the
+compute node ordered ([Restoring a range in place](#restoring-a-range-in-place)).
 
 | Request | Asked by |
 |---|---|
@@ -151,6 +152,8 @@ or writes under a compute node's claim.
 | FOLLOW, a follower taking parts of its writer's queries | follower |
 | FOLLOWERS, the writer asking which followers take parts, and a part's link to one | compute |
 | COPY, a range made a copy of another, both bound | compute |
+| RESTORE, a range restored in place as of a point | compute |
+| ORDERED, a page node's claim of a range its compute node ordered restored | pages |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
 certificate that names a role, and one of a compute node or a follower
@@ -671,7 +674,9 @@ and follows the log to its claim, before it writes. It is WAITING while
 a compute node waits to try again after its log failed, while a page
 node has not yet opened the range, and while a log node knows no claim
 of it. It is SEEDING while a page node seeds the range from a backup
-([A range seeded from a backup](#a-range-seeded-from-a-backup)). It is FENCED when a compute node finds another
+([A range seeded from a backup](#a-range-seeded-from-a-backup)), and
+RESTORING while it restores the range in place
+([Restoring a range in place](#restoring-a-range-in-place)). It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
 writer's. A compute node so fenced stops.
 
@@ -790,6 +795,72 @@ for a database kept in a store, though the range's log is not kept back
 for it. A range that has copies is dropped once they are, and the page
 node refuses to drop it before. Each copy dropped lets go of the
 range's checkpoint it shared.
+
+## Restoring a range in place
+
+ALTER RANGE on the compute node writing a range restores the range in
+place as of a point, the same POSITION, TIMESTAMP or RESTORE POINT a copy
+takes ([ALTER RANGE](../sql/statements/alter-range.md)). The range keeps
+its number, its log group, its page node and its bounds, and holds every
+transaction committed by the point and none after. Its owner or a holder
+of OPERATOR runs it, outside a transaction.
+
+The compute node first claims the range's log with no address, so it
+commits nothing more and no client is sent to it. It then asks the page
+node keeping the range, with an order, a random secret its claim was
+made of. The page node claims the range by that order, which a log node
+takes of a page node's certificate only while that claim of the compute
+node stands, so a page node fences no writer on its own. It then takes
+the newest checkpoint it keeps at or before the point and the log's
+records from there to the point, and decides the restore by a note in
+its store. A point no
+checkpoint kept reaches, past the log's end or later than now is
+refused then with SQLSTATE TBB02, and the range goes on as it was.
+
+Once decided, the restore is finished whatever fails. The page node
+appends a mark to the range's log that undoes every record from the
+point on, puts the range's files back to the checkpoint, replays the
+records to the point and checkpoints the range on a new timeline. The
+range opens from that checkpoint, and the log goes on after the mark.
+A page node that fails part way finishes the restore as it starts again
+and before it opens the range, so a range is whole as it was or whole as
+restored, never a mix. CLUSTER_RANGES on the page node and on the
+compute node shows the range RESTORING meanwhile, and the event log
+tells `restored` with the `branch`, the position the range was restored
+to ([Diagnostics](08-diagnostics.md)).
+
+Every session of the compute node and of the range's followers is ended
+by the restore, the one that ran ALTER RANGE among them once it has its
+answer. Its next statement is refused with SQLSTATE 08006, and a
+transaction it had open is rolled back, as a lost connection's is.
+Clients connect again, and find the range restored. The compute node
+and each follower stop at the mark and open the restored range in
+place, with no restart. A transaction over ranges is undone only in the
+range restored, so one that also wrote other ranges keeps its changes
+there. An answer lost on the way back is SQLSTATE 40003, and whether the
+range was restored is then seen once the compute node writes it again.
+
+A split or a merge changes a range's bounds, and a restore across it
+would leave the range holding keys another range holds now, or lacking
+keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
+rows of a table BOUNDS of any schema differ at the point from the rows
+as the restore begins, and the message names the position of the change.
+A restore as of that position or later is restored. A point an earlier
+restore of the range undid, or one reached only by reading across that
+restore's mark, is refused too.
+
+Run by the owner on the compute node writing range 1, a restore as of a
+time to come and one of another range are refused.
+
+```sql
+ALTER RANGE 1 RESTORE AS OF TIMESTAMP '2999-01-01 00:00:00';
+ALTER RANGE 2 RESTORE AS OF POSITION 1;
+```
+
+```
+turborel: SQLCODE -910 (SQLSTATE TBB02): the page node refused the restore of range 1, as the time 32472144000000000 microseconds from 1970 is later than now, and the range is unchanged (at character 12)
+turborel: SQLCODE -910 (SQLSTATE TB910): range 2 is restored by its own compute node, and this one writes range 1 (at character 12)
+```
 
 ## A log node's storage
 

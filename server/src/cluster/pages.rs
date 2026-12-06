@@ -41,6 +41,8 @@
 //! kept for its own keep, CLUSTER.RANGE_KEEP_SECONDS's or else
 //! CLUSTER.KEEP_SECONDS (RULES.md D3733), and the floor told the log nodes
 //! is the start of the oldest checkpoint kept within it (RULES.md D3734).
+//! A range is restored in place, keeping its number, group and bounds
+//! (`pages/restored.rs`, RULES.md D3750 to D3754).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -72,6 +74,7 @@ mod copied;
 mod drops;
 mod emptied;
 mod live;
+mod restored;
 mod seeded;
 mod serve;
 mod shown;
@@ -85,6 +88,8 @@ pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
 pub use emptied::records;
 pub use live::{Clients, RangeState};
+#[cfg(test)]
+pub(crate) use restored::cut as restore_cut;
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
 pub use seeded::{RangeSeed, seeding_path};
@@ -159,6 +164,8 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
+    /// \[EXTENSION\] Whether it is being restored in place (RULES.md D3752).
+    restoring: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
 }
@@ -387,6 +394,7 @@ impl Range {
             failed: Mutex::default(),
             seed,
             seeding: AtomicBool::new(false),
+            restoring: AtomicBool::new(false),
             gone: AtomicBool::new(false),
         }
     }
@@ -511,11 +519,18 @@ impl Ranges {
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let fs = self.store_fs()?;
+        // [EXTENSION] RULES.md D3752. A restore decided is finished first.
+        if let Some(done) = restored::finish_restore(range, &fs)? {
+            node.tell(&Event::Restored(done));
+        }
         // A copy cut short, its space still marked, is refused here as by
         // any opener, and undone when a copy as the range is asked again
         // (RULES.md D3731).
         let path = range_path(range.number);
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
+        if let Err(e) = db.let_go_restore() {
+            node.tell(&Event::Failed(e));
+        }
         let spaces = spaces::spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
         let (keep, cache) = (AtomicU64::new(keep), AtomicUsize::new(0));

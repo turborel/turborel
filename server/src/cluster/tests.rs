@@ -32,6 +32,7 @@ mod lost;
 mod nodes;
 mod ranges;
 mod restarted;
+mod restored;
 mod roled;
 mod seeded;
 mod shown;
