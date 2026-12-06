@@ -21,9 +21,12 @@
 //! contract allows (`net/queue.rs`, RULES.md D3303). The consensus sends
 //! again what it needs. A message longer than a frame crosses in pieces
 //! over a link that speaks them (`net/frames.rs`, D3304). A link down
-//! is made again every few ticks (`RETRY_TICKS`), and each attempt is given
-//! as long, its TLS handshake within it, so both stay well within a view
-//! timeout. An attempt must not run longer. Windows tries a connection to
+//! is made again every few ticks (`RETRY_TICKS`), and each step of an
+//! attempt, its connection, its TLS handshake and the answer to its offer,
+//! is given as long, so both stay well within a view timeout. A step must
+//! not run longer, but for a member whose round trips outlast the ticks,
+//! whose steps are given the time they measure (`net/connecting.rs`,
+//! `net/paced.rs`, D4060). Windows tries a connection to
 //! a port nothing listens at again before it fails, however soon the port
 //! opens. Each attempt resolves the member's name afresh, and each
 //! connection has TCP keepalive on (`net/sockets.rs`, D1622).
@@ -33,10 +36,12 @@
 
 mod alive;
 mod asking;
+mod connecting;
 mod frames;
 pub(super) mod hello;
 mod hub;
 mod linked;
+mod paced;
 mod queue;
 mod sending;
 mod sockets;
@@ -45,8 +50,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use rustls::pki_types::ServerName;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -64,6 +68,7 @@ use self::hello::Offer;
 pub use self::hub::{Hub, SERVICE_HELLO, Serve};
 use self::linked::Linked;
 pub use self::linked::members_of;
+pub(super) use self::paced::{Pace, Slow};
 pub(super) use self::queue::{Counter, default_link_bytes};
 pub use self::queue::{LINK_RATE, link_bytes_at};
 use self::queue::{Queue, Queued, Sends};
@@ -75,9 +80,10 @@ use crate::listening::addresses;
 /// this protocol and its version.
 const HELLO: &[u8; 8] = b"TBREPL\0\x01";
 /// \[DESIGN\] The ticks a link down waits before it is made again, and
-/// the ticks one attempt to connect has. Together they are well within a
-/// view timeout, so a link made again as the group starts is up before the
-/// backups give the primary up.
+/// the ticks each step of an attempt to connect has at least. Together
+/// they are well within a view timeout, so a link made again as the group
+/// starts is up before the backups give the primary up. A member whose
+/// round trips outlast them gives its steps longer (RULES.md D4060).
 const RETRY_TICKS: u32 = 3;
 /// \[DESIGN\] How long the link to a member removed by a reconfiguration
 /// is kept. As it leaves, it is told the epoch started, and asks until it
@@ -424,7 +430,8 @@ impl TcpTransport {
         if let Some(frame) = first {
             take(frame);
         }
-        let why = alive::hear(stream, (self.tick, spoken), &self.taken, take);
+        let beat = alive::Beat { tick: self.tick, silent: self.links.paced(from, |pace| pace.silence(self.tick)) };
+        let why = alive::hear(stream, (beat, spoken), &self.taken, take);
         Err(format!("from member {}: {}", from.0, why.await))
     }
 
@@ -443,7 +450,8 @@ impl TcpTransport {
                     self.spoken.lock().unwrap_or_else(PoisonError::into_inner).insert(member, spoken);
                     self.links.up(member, true);
                     db.tell(&Event::Replica { change: ReplicaChange::Connected { member: member.0 } });
-                    let why = alive::carry(stream, &queue, (self.tick, spoken)).await;
+                    let beat = alive::Beat { tick: self.tick, silent: self.links.paced(member, |pace| pace.silence(self.tick)) };
+                    let why = alive::carry(stream, &queue, (beat, spoken)).await;
                     self.links.up(member, false);
                     db.tell(&Event::Replica { change: ReplicaChange::Disconnected { member: member.0, why } });
                     tokio::time::sleep(self.tick).await;
@@ -486,50 +494,6 @@ impl TcpTransport {
     pub(super) fn stated(&self, member: ReplicaId) -> Option<u32> {
         self.linked.lock().unwrap_or_else(PoisonError::into_inner).stated.get(&member).copied()
     }
-
-    /// A connection to `member` at `address`, secured if the links are, its
-    /// hello named `protocol` written and, if `offering`, its offer, with
-    /// the set both have, none if it does not offer (RULES.md D1680). Its
-    /// name is resolved now, and its TLS handshake and the answer to its
-    /// offer are each given the time of an attempt too.
-    async fn connect(
-        &self,
-        (address, member): (&str, ReplicaId),
-        (protocol, offering): (&[u8; 8], bool),
-    ) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
-        let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
-        let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
-        let mut stream: Box<dyn Stream> = match &self.security {
-            Some(security) => {
-                let name = ServerName::try_from(host.clone()).map_err(|e| format!("{address}: {e}"))?;
-                let shaking = security.connector().connect(name, stream);
-                let failed = |e: std::io::Error| std::io::Error::other(format!("TLS failed: {e}"));
-                Box::new(within(self.retry, address, async { shaking.await.map_err(failed) }).await?)
-            }
-            None => Box::new(stream),
-        };
-        stream.write_all(&hello::hello(*protocol, self.me)).await.map_err(|e| format!("{address}: {e}"))?;
-        if !offering {
-            return Ok((stream, Capabilities::NONE));
-        }
-        write_frame(&mut stream, &self.offer().frame()).await.map_err(|e| format!("{address}: {e}"))?;
-        let answered = hello::answered(&mut stream, self.offer(), (member, self.retry)).await;
-        let answered = answered.map_err(|why| format!("{address}: {why}"))?;
-        let spoken = answered.map(|(spoken, threads)| {
-            self.linked.lock().unwrap_or_else(PoisonError::into_inner).state(member, threads);
-            spoken
-        });
-        // An offer unanswered is of a member of a build before offers only
-        // if that member's own connection here made none. Any other may be
-        // one not yet listening behind an address that takes connections,
-        // which a link speaking nothing would never find again.
-        let elder = self.linked.lock().unwrap_or_else(PoisonError::into_inner).elders.contains(&member);
-        match (spoken, elder) {
-            (Some(spoken), _) => Ok((stream, spoken)),
-            (None, true) => Ok((stream, Capabilities::NONE)),
-            (None, false) => Err(format!("{address}: no answer to the offer within {:?}", self.retry)),
-        }
-    }
 }
 
 /// A connection's stream, secured or not.
@@ -559,6 +523,12 @@ impl Transport for TcpTransport {
     /// member is most likely of the same build once it is up again.
     fn capabilities(&self, member: ReplicaId) -> Option<Capabilities> {
         self.spoken.lock().unwrap_or_else(PoisonError::into_inner).get(&member).copied()
+    }
+
+    /// \[DESIGN\] The links slow for its ticks, as `net/connecting.rs`
+    /// names them (RULES.md D4061).
+    fn slow_links(&self) -> Option<String> {
+        self.slow_cause()
     }
 
     /// Links the members of `configuration`, each new one's link kept from
