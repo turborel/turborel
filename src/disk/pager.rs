@@ -502,33 +502,6 @@ impl Pager {
         self.read_from(id, PageVersion::NONE, content)
     }
 
-    /// `read`'s work, the page refused if its version is before `floor`
-    /// (`version.rs`).
-    fn read_from(&self, id: PageId, floor: PageVersion, content: &mut Vec<u8>) -> Result<()> {
-        self.check_in_use(id)?;
-        add(&self.counters.reads, 1);
-        content.clear();
-        let Some(body) = self.read_body_at(id.0, floor)? else {
-            add(&self.counters.new_reads, 1);
-            self.known.set(id.0, &[]);
-            return Ok(());
-        };
-        self.check_data(id, &body)?;
-        let header = format::data_header(&body).ok_or_else(|| self.damaged("a data page is malformed"))?;
-        // With no directory its overflow is known without reading anything
-        // else. It is none, or only what the page lists itself.
-        if header.directory == NONE {
-            self.known.set(id.0, &header.extents);
-        }
-        if self.pipeline.plain(&header.ids) {
-            return self.load(&body, content);
-        }
-        let mut stored = Vec::new();
-        self.load(&body, &mut stored)?;
-        content.extend_from_slice(&self.pipeline.decode(id.0, &header.ids, &stored)?);
-        Ok(())
-    }
-
     /// Writes `content`, of any length, as the content of page `id`, in
     /// place, encoded by the file's pipeline. What does not fit goes to
     /// overflow pages allocated here, and the page's old overflow pages are

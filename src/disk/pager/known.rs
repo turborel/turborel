@@ -8,10 +8,10 @@
 //! have some takes its extents. The pages are spread over shards by
 //! number, so threads writing different pages seldom wait for each other.
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use super::Extent;
+use crate::hash::xxhash::Xxh3Map;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] Shards of the knowledge. There are more than the threads that
@@ -26,7 +26,9 @@ struct Shard {
     /// A bit for each page known to have no overflow.
     plain: Vec<u64>,
     /// The overflow and directory pages of each page known to have some.
-    spilled: HashMap<u64, Vec<Extent>>,
+    /// They are few, so a page set to have none looks for its own only if
+    /// any is kept (RULES.md D3841).
+    spilled: Xxh3Map<u64, Vec<Extent>>,
 }
 
 /// The shard of page `id`, its place in it, and its bit's word and mask.
@@ -65,7 +67,9 @@ impl Known {
         let Some(shard) = self.shards.get(shard) else { return };
         let mut shard = lock_builtin(shard);
         if overflow.is_empty() {
-            shard.spilled.remove(&slot);
+            if !shard.spilled.is_empty() {
+                shard.spilled.remove(&slot);
+            }
             if shard.plain.len() <= word {
                 shard.plain.resize(word.saturating_add(1), 0);
             }
