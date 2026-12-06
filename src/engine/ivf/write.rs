@@ -53,10 +53,16 @@ impl Shape {
     /// The list of the centroid nearest `stored`, or the only list if
     /// untrained.
     pub fn assign(&self, metric: &Metric, stored: &[f32]) -> usize {
+        self.nearest(metric, stored).0
+    }
+
+    /// The list of the centroid nearest `stored` and its distance, or the
+    /// only list and 0 if untrained.
+    fn nearest(&self, metric: &Metric, stored: &[f32]) -> (usize, f32) {
         if self.centroids.is_empty() {
-            return 0;
+            return (0, 0.0_f32);
         }
-        kmeans::nearest(metric, &self.centroids, stored.len(), stored).0
+        kmeans::nearest(metric, &self.centroids, stored.len(), stored)
     }
 }
 
@@ -98,7 +104,10 @@ impl State {
     }
 
     /// Appends a new entry of `row`, counted `count`, to list `at`, and
-    /// counts it live in the list and the index and notes its place.
+    /// counts it live in the list and the index and notes its place. The
+    /// list's covering radius grows to `reach`, the entry's distance from
+    /// its centroid, first, so a search that reads the entry finds the
+    /// list open (`covered.rs`).
     ///
     /// # Errors
     ///
@@ -108,10 +117,11 @@ impl State {
         &mut self,
         (pool, file): (&BufferPool, FileId),
         (row, count, hash): (u64, u32, u64),
-        (payload, stored): (&[u8], &[f32]),
+        (payload, stored, reach): (&[u8], &[f32], f32),
         at: usize,
     ) -> Result<()> {
         let layout = self.shape.layout;
+        self.shape.cover(at, reach);
         let mut entry = Vec::with_capacity(layout.width);
         lists::entry(&mut entry, (row, count, hash), (payload, squared_norm(stored)));
         let mut list: List = *self.lists.get(at).ok_or_else(|| super::corrupt("a list is missing"))?;
@@ -163,13 +173,15 @@ pub fn slot_of(entries: &[u8], width: usize, (row, hash, payload): Wanted<'_>) -
     })
 }
 
-/// An entry's stored bytes, the vector they stand for, and its list,
-/// worked out with no lock held from a shape, and a page buffer.
+/// An entry's stored bytes, the vector they stand for, its list and its
+/// distance from the list's centroid, worked out with no lock held from a
+/// shape, and a page buffer.
 #[derive(Default)]
 struct Placed {
     payload: Vec<u8>,
     stored: Vec<f32>,
     list: usize,
+    reach: f32,
     buf: Vec<u8>,
 }
 
@@ -187,7 +199,7 @@ impl Ivf {
     /// list. The codec and metric work it out with no lock held (R-ERR-4).
     fn place(&self, shape: &Shape, vector: &[f32], p: &mut Placed) {
         shape.payload(vector, (&mut p.payload, &mut p.stored));
-        p.list = shape.assign(&self.inner.metric, &p.stored);
+        (p.list, p.reach) = shape.nearest(&self.inner.metric, &p.stored);
     }
 
     /// Adds one entry of `row` under `vector`. Its place is worked out with
@@ -259,7 +271,7 @@ impl Ivf {
             return Ok(());
         }
         grow(&mut *lock(&inner.memory)?, LOCATE_BYTES)?;
-        if let Err(error) = state.append_new(pages, (row, 1, hash), (&p.payload, &p.stored), at) {
+        if let Err(error) = state.append_new(pages, (row, 1, hash), (&p.payload, &p.stored, p.reach), at) {
             // A failed append locates no entry, so the room counted for it goes.
             let mut memory = lock(&inner.memory)?;
             memory.1 = memory.1.saturating_sub(LOCATE_BYTES);
