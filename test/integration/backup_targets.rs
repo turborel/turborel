@@ -103,6 +103,42 @@ fn two_directory_targets_over_one_directory_upload_one_name() {
     assert_eq!(walk(&scratch.path("t")), ["b"]);
 }
 
+/// Verifies: [EXTENSION] RULES.md D4090. A directory target removes the
+/// directories under a name's parts that hold no object, the deepest
+/// first and the parts' own among them, once their objects are removed.
+/// A directory still holding an object is kept with the object, and a
+/// name with nothing under it is let be. A name that is no object name is
+/// refused (SQLCODE -910).
+///
+/// Regression test (R-TEST-7). A range a page node dropped left its
+/// directories in a `dir:` store, empty.
+#[test]
+fn a_directory_target_removes_the_directories_left_empty() {
+    let scratch = Scratch::new("target-dir-emptied");
+    let root = scratch.path("t");
+    let target = DirectoryTarget::new("dir:t", &root).unwrap();
+    for name in ["s/x/1", "s/x/y/2", "s/z/3", "t/4", "s2/5"] {
+        let u = target.begin(name).unwrap();
+        target.finish(u).unwrap();
+    }
+    for name in ["s/x/1", "s/x/y/2"] {
+        target.remove(name).unwrap();
+    }
+    target.remove_emptied("s").unwrap();
+    assert!(!root.join("s").join("x").exists(), "its directories emptied are removed");
+    assert!(root.join("s").join("z").exists(), "one holding an object is kept");
+    target.remove("s/z/3").unwrap();
+    target.remove_emptied("s").unwrap();
+    assert!(!root.join("s").exists(), "the parts' own directory once empty");
+    assert!(root.join("t").exists() && root.join("s2").exists(), "and no other");
+    target.remove_emptied("s").unwrap();
+    target.remove_emptied("none/here").unwrap();
+    assert_eq!(target.list("").unwrap(), ["s2/5", "t/4"]);
+    assert_eq!(target.remove_emptied("../t").unwrap_err().code, Code::Api);
+    assert_eq!(target.remove_emptied("").unwrap_err().code, Code::Api);
+    assert!(root.exists(), "the target's own directory stays");
+}
+
 /// The files under `dir`, by their names.
 fn walk(dir: &std::path::Path) -> Vec<String> {
     std::fs::read_dir(dir)

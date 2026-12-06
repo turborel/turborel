@@ -415,7 +415,7 @@ Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
 - CLUSTER.CERTIFICATES. CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.
-- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.
+- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1. It stops keeping each, removes its pages and their directories from its store and its log from every log node, and then gives the setting its default. A start whose value names only ranges dropped before gives it its default too, and the value --set or the configuration file gave stays there, done. One CLUSTER.RANGES names too is refused.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
