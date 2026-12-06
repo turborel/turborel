@@ -94,7 +94,7 @@ pub const CLUSTER_COPIES: [Mutation; 12] = [
         name: "keeps-floor-whole",
         package: Package::Server,
         breaks: "a range's floor is held by every checkpoint kept, a copy's among them",
-        file: "server/src/cluster/pages.rs",
+        file: "server/src/cluster/pages/copied.rs",
         original: "    held.iter().filter(|k| k.taken >= since)",
         replacement: "    held.iter().filter(|k| k.taken >= since.min(0))",
         integration: &[],
