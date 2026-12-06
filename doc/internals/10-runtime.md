@@ -179,6 +179,16 @@ statement's speed, never its result. SERVER shows the limit, its source
 and the sizes held to it (D2963). A server divides one limit equally
 among the databases it serves, each with a budget of its own (D2965).
 
+A server's connections are a class of their own in the budget (D3910).
+Each is charged a floor, what it holds however little it does, as it
+logs in. The copies of pages its thread keeps are elastic. Every thread
+may keep as many as the budget leaves beside its other reservations and
+a sixth for work areas, and the copies of a database's connections are
+one reservation, sized again as each comes and goes. A login whose floor
+does not fit takes the copies' room first, then the pool's, which is
+held beside the floors down to a sixteenth of the budget. Only a floor
+that fits after both is refused.
+
 ## 10.4 The program's allocator
 
 Which allocator serves the process is the program's choice, not the
@@ -330,7 +340,7 @@ and the pool's calls into its eviction policy all keep that rule.
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
   D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700,
-  D3701 and D3709, and
+  D3701, D3709 and D3910, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource`, `Spill` and `ThreadClock`.
 - The modules `src/threads`, `src/memory`, `src/clock`,

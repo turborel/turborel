@@ -259,7 +259,11 @@ a share of what the connections and threads leave, and a connection past
 what the files and threads leave room for is refused as one past the
 limit of connections is, so no descriptor runs out as a client arrives.
 A flush of the pool writes each file's pages together, so a bound below
-the files a flush writes opens each of them once (D3703). TCP keepalive finds a machine that is gone without
+the files a flush writes opens each of them once (D3703). Memory bounds
+the connections too. A login is charged its connection's floor of the
+budget of the database it enters, and is refused only if the floor does
+not fit once the threads' copies of pages and the pool have given way
+(D3910). TCP keepalive finds a machine that is gone without
 closing anything (D42). A client that closes its side after its requests
 still hears every reply (D234). The server ends its own side the same
 way. Every connection it closes is shut down first and then read a
@@ -466,7 +470,8 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215, D3450, D3702, D3703, D3704 and D3708 in RULES.md.
+  D3021, D3023, D3215, D3450, D3702, D3703, D3704, D3708 and D3910 in
+  RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

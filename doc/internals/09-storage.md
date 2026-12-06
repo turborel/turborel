@@ -235,6 +235,11 @@ crash after it finds the block when the file is opened, and the copy is
 made again. At most one side file can hold a commit block, because a
 batch commits before the next is sealed.
 
+The copy reads its runs from the side file together, up to 4 MiB, before
+it writes them into the data file together (D3911). Past FILES.MAX_OPEN
+a file is closed to open another, so a copy that went from one file to
+the other at each run would open and sync each at every run.
+
 Each granule has one block of its own in a side file. Its first write
 appends the block, and every later write goes over it in place, whatever
 else that write covers, a cut between too, and so does a capture. So a
@@ -469,7 +474,7 @@ closed, and the next restore removes a space a crash left marked.
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720, D2721 and D3591, and rules R-ERR-4 and R-SAFE-1,
+  D1645, D2532, D2533, D2720, D2721, D3591 and D3911, and rules R-ERR-4 and R-SAFE-1,
   in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
