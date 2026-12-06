@@ -144,25 +144,46 @@ impl Database {
     /// \[DESIGN\] One whose log failed is closed with no checkpoint, as a
     /// crash leaves it, and recovers as it opens (RULES.md D25, D3823).
     ///
+    /// \[EXTENSION\] With ARCHIVE.MODE ON, a clean close archives every
+    /// durable record not yet archived after its checkpoint
+    /// (`archive_at_stop`, RULES.md D4150).
+    ///
     /// # Errors
     ///
     /// SQLCODE -910 if it was not opened from files, or a transaction is
     /// open. The errors of a checkpoint or of an index method's checkpoint.
     /// The database is then left open.
     pub fn close(&self) -> Result<()> {
+        self.close_as(true)
+    }
+
+    /// \[EXTENSION\] Closes the database as `close` does, but archives
+    /// nothing, as a restore or a copy closes the database it made. That
+    /// is no stop of a database served, and its records are archived once
+    /// the database made is opened and runs (RULES.md D4150, D1597).
+    ///
+    /// # Errors
+    ///
+    /// As `close`.
+    pub(in crate::db) fn close_made(&self) -> Result<()> {
+        self.close_as(false)
+    }
+
+    /// `close`'s work, archiving first if `archive` says.
+    fn close_as(&self, archive: bool) -> Result<()> {
         let clean = self.log_failure().is_none();
-        let closed = self.noted(self.close_files());
+        let closed = self.noted(self.close_files(archive));
         if closed.is_ok() && clean {
             self.emit(&Event::Closed);
         }
         closed
     }
 
-    /// `close`'s work. The background threads are stopped first, and let
+    /// `close_as`' work. The background threads are stopped first, and let
     /// start again if the close fails (RULES.md D55).
-    fn close_files(&self) -> Result<()> {
+    fn close_files(&self, archive: bool) -> Result<()> {
         self.background_closing();
-        let closed = self.close_closing();
+        let closed = self.close_closing(archive);
         if closed.is_err() {
             self.background_reopened();
         }
@@ -170,7 +191,7 @@ impl Database {
     }
 
     /// `close_files`' work, no background work's thread running.
-    fn close_closing(&self) -> Result<()> {
+    fn close_closing(&self, archive: bool) -> Result<()> {
         let Some(files) = self.files()? else { return self.close_given_up() };
         let _turn = files.checkpointer.taking.take("a checkpoint")?;
         let current = self.snapshot()?;
@@ -184,7 +205,9 @@ impl Database {
         self.checkpoint_closing(&files, &current).and_then(|()| super::backup::end_journal(&files))?;
         // [EXTENSION] RULES.md D4150. Every durable record, the checkpoint's
         // too, is archived before the database reports closed.
-        self.archive_at_stop();
+        if archive {
+            self.archive_at_stop();
+        }
         self.mark_closed();
         self.close_every_file(&current);
         // Another may open it now.

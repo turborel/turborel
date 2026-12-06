@@ -48131,8 +48131,12 @@ runs again share no record, and a restore reads them in turn by their
 first positions, serving each record once (D164). Nothing is renamed
 or written over, as a target never replaces an object (D166).
 
-A database whose changes are held, a follower's or one deposed,
-archives nothing at its close, as it archives nothing while it runs.
+A restore, a copy and a restore in place close the database they made
+with no archive (`close_made`). That is no stop of a database served,
+and the database made claims its timeline and archives as it first
+runs (D1597), as before. A database whose changes are held, a
+follower's or one deposed, archives nothing at its close, as it
+archives nothing while it runs.
 A primary's records are archived by D4152, and a member promoted goes
 on from the last segment any member archived (D1599).
 
