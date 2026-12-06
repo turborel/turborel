@@ -192,7 +192,7 @@ pub const SPANNING: [Mutation; 16] = [
         package: Package::Core,
         breaks: "a transaction with branches commits on its own range alone, its branches rolled back as their links close",
         file: "src/txn/spanned.rs",
-        original: "            Some(spanned) => commit::committed(self, tx, spanned),",
+        original: "            Some(spanned) => commit::committed(self, tx, &spanned),",
         replacement: "            Some(_) => self.commit(tx),",
         integration: &[COORDINATED],
         unit: &[],

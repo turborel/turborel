@@ -37,7 +37,7 @@ impl State {
     pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
         match tx.spanned(Option::take)? {
             None => self.commit(tx),
-            Some(spanned) => commit::committed(self, tx, spanned),
+            Some(spanned) => commit::committed(self, tx, &spanned),
         }
     }
 

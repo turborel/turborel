@@ -13,7 +13,7 @@ use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
 
 /// Commits `tx` and every branch of `spanned`, all or none.
-pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: Spanned) -> Result<()> {
+pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: &Spanned) -> Result<()> {
     let mut global = 0;
     for branch in spanned.branches.values() {
         match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {
@@ -22,7 +22,7 @@ pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: Spanned) -> Result<(
                 global = global.max(time);
             }
             answered => {
-                aborted(&spanned);
+                aborted(spanned);
                 st.rollback(tx)?;
                 return Err(answered.err().unwrap_or_else(|| {
                     SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch answered PREPARE with no prepare time")
@@ -32,7 +32,7 @@ pub(super) fn committed(st: &State, tx: &Arc<Txn>, spanned: Spanned) -> Result<(
     }
     let time = spanned.ranger.now();
     if let Err(e) = st.prepare(tx, &spanned.name, time) {
-        aborted(&spanned);
+        aborted(spanned);
         return Err(e);
     }
     let global = global.max(time);

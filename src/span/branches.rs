@@ -59,7 +59,15 @@ impl Branch {
                 Message::Rows(more) => rows.extend(more),
                 Message::Failed(e) => return Err(e),
                 last @ (Message::Done(_) | Message::Opened | Message::Prepared(_)) => return Ok(Answered { rows, last }),
-                other => return Err(lost(&format!("a branch answered with {other:?}"))),
+                other @ (Message::Open(_)
+                | Message::Scan(_)
+                | Message::Get(..)
+                | Message::Write(..)
+                | Message::Mark
+                | Message::Undo
+                | Message::Prepare(_)
+                | Message::Commit(_)
+                | Message::Abort) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }
