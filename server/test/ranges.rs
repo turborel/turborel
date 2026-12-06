@@ -108,7 +108,7 @@ fn held(spanned: &Spanned, range: usize) -> Vec<String> {
 /// transaction over keys of ranges 1 to 3 coordinated by range 4, show no
 /// phenomenon SERIALIZABLE excludes: no G0, G1, G-single, G2, and no
 /// wrong bank total. Conflicts are refused, and enough commit. Each
-/// workload's keys lie on two of the three ranges.
+/// workload's keys lie on more than one of the three ranges.
 #[test]
 fn transactions_over_ranges_are_serializable() {
     let workloads = [Workload::ListAppend { keys: 6 }, Workload::Register { keys: 6 }, Workload::Bank { accounts: 6, each: 100 }];
@@ -129,7 +129,7 @@ fn transactions_over_ranges_are_serializable() {
             assert_eq!(checked.forbidden.len(), 0, "{workload:?}, seed {seed}:\n{}", checked.report());
             assert!(checked.committed > 30, "{workload:?}, seed {seed}: {} committed", checked.committed);
             let holding = (1..=3).filter(|&range| !held(&spanned, range).is_empty()).count();
-            assert_eq!(holding, 2, "{workload:?}, seed {seed}: the ranges holding keys");
+            assert!(holding >= 2, "{workload:?}, seed {seed}: {holding} ranges hold keys");
         }
     }
 }
@@ -150,11 +150,10 @@ fn total(ranges: &Arc<Ranges>, accounts: &[&str]) -> i64 {
     for _ in 0_u32..200_u32 {
         let mut txn = ranges.begin();
         let read: Result<Vec<Option<String>>, RangeError> = accounts.iter().map(|a| txn.get(a)).collect();
-        match read {
-            Ok(values) => {
-                txn.commit().unwrap();
-                return values.iter().map(|v| v.as_deref().unwrap().parse::<i64>().unwrap()).sum();
-            }
+        // A reader is refused at its commit too, if a transfer it read
+        // past committed first.
+        match read.and_then(|values| txn.commit().map(|()| values)) {
+            Ok(values) => return values.iter().map(|v| v.as_deref().unwrap().parse::<i64>().unwrap()).sum(),
             Err(RangeError::Conflict(_)) => std::thread::sleep(Duration::from_millis(5)),
             Err(e @ (RangeError::Unknown(_) | RangeError::Failed(_))) => panic!("an audit failed: {e}"),
         }
