@@ -30696,14 +30696,18 @@ An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
 If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
-refusal says nothing of the password. A login accepted needs no such
-check, its session refused as of an earlier service (D1413) or of a user
-dropped (D43).
+refusal says nothing of the password. A login accepted is asked the
+same once its session is refused as of an earlier service (D1413). The
+reopen may fall after the session was made, and a session of an earlier
+service alone reads as a connection lost (08006), which a client does not
+wait out as it waits out a reopen. So that login too is rejected with
+08T02. A session of a user dropped is refused as D43 says.
 
 The test begins a login on a following database, opens it again in
 place, and finds the login rejected with 08T02, and one begun after it
-taken, the user there. A mutation lets a login begun before a reopen
-through.
+taken, the user there. Another opens it again in place as a login's
+session is made, and finds that login rejected with 08T02 too. A
+mutation lets a login begun before a reopen through.
 
 #### D1429. A replica whose journal failed is started again in place from its files
 
