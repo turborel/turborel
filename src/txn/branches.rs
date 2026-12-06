@@ -38,6 +38,14 @@ use crate::span::PreparedBranch;
 use crate::storage::{Row, RowId};
 use crate::sync::lock;
 
+/// \[EXTENSION\] The timestamp a branch prepared before a crash is
+/// validated at as recovery keeps it again (RULES.md D3776). It is held
+/// as one at `PREPARED` is, but no other kept again is refused for it, as
+/// each read and wrote nothing the other did when they prepared. What a
+/// branch kept again read is the whole of each table it joined, as its
+/// reads are not logged.
+pub(crate) const KEPT_AGAIN: Timestamp = PREPARED - 1;
+
 /// One branch kept.
 struct Branch {
     tx: Arc<Txn>,
@@ -276,6 +284,22 @@ impl State {
     /// prepare record cannot be appended or synced, the branch then kept
     /// all the same, as the record may stand.
     pub(crate) fn prepare(&self, tx: &Arc<Txn>, (name, time): (&[u8], u64), ranges: &[u64]) -> Result<()> {
+        self.prepare_at(tx, (name, time), (ranges, PREPARED))
+    }
+
+    /// \[EXTENSION\] Prepares `tx` as `prepare` does, as the branch `name`
+    /// kept again after a crash, which no other kept again refuses
+    /// (`KEPT_AGAIN`, `db/recovery/branches.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `prepare`'s.
+    pub(crate) fn prepare_again(&self, tx: &Arc<Txn>, (name, time): (&[u8], u64)) -> Result<()> {
+        self.prepare_at(tx, (name, time), (&[], KEPT_AGAIN))
+    }
+
+    /// `prepare`'s work, every engine validating `tx` at `at`.
+    fn prepare_at(&self, tx: &Arc<Txn>, (name, time): (&[u8], u64), (ranges, at): (&[u64], Timestamp)) -> Result<()> {
         self.end_load(tx)?;
         let gate = self.tx.gate.enter();
         let joined = tx.state()?.joined.clone();
@@ -286,7 +310,7 @@ impl State {
                 Code::Unsupported,
                 format!("[EXTENSION] RULES.md D3776: {t} is a temporary table, whose rows a branch over ranges does not keep"),
             )),
-            None => tx.check_committable().and_then(|()| Self::validate_participants(tx, &joined, PREPARED)),
+            None => tx.check_committable().and_then(|()| Self::validate_participants(tx, &joined, at)),
         };
         if let Err(e) = validated {
             drop(gate);

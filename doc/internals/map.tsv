@@ -429,7 +429,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
 07-transactions	decision	D3775	21d1dcaf14cfa12a	
-07-transactions	decision	D3776	1098227f6d951a7b	
+07-transactions	decision	D3776	61cb6c10863d3cdb	
 07-transactions	decision	D3777	4f15471f7fbbdc78	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D44	b9b90085ec7f7425	
@@ -474,7 +474,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains, beside main's commit wait and hints, the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	d7929a8faa321ba9	
+08-log	chapter	-	3500a04f644aa7d2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -538,7 +538,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3412	6d27eed18c939e18	
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
-08-log	decision	D3776	1098227f6d951a7b	
+08-log	decision	D3776	61cb6c10863d3cdb	
 08-log	decision	D3777	4f15471f7fbbdc78	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	33b6d6cffc4089b1	
@@ -1105,7 +1105,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3773	95586836e77954d5	
 14-cluster	decision	D3774	5c64c2fb87750736	
 14-cluster	decision	D3775	21d1dcaf14cfa12a	
-14-cluster	decision	D3776	1098227f6d951a7b	
+14-cluster	decision	D3776	61cb6c10863d3cdb	
 14-cluster	decision	D3777	4f15471f7fbbdc78	
 14-cluster	decision	D3788	d7eb2dfa389719f9	
 14-cluster	decision	D3880	4e623b0074d3142d	

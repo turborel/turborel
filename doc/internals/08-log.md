@@ -522,7 +522,9 @@ database serves, before any session runs, an abort record ends the old
 transaction, and a transaction of its own makes the changes again and
 prepares under the branch's name and hybrid time. Its reads are not
 logged, so it counts as having read the whole of each table the branch
-joined, which refuses more than it must and never less. Commit records
+joined, which refuses more than it must and never less. No branch kept
+again refuses another kept again, as they were ordered against each
+other as they first prepared. Commit records
 name the global timestamps of the branches that committed, and a
 checkpoint's image carries the greatest of them, so a range's clock
 reads past them however far back its log is cut (D3777).

@@ -190,10 +190,11 @@ impl State {
                 // [DESIGN] RULES.md D441. The refusal rests on commits
                 // before it, and is told once they are durable.
                 // [EXTENSION] A branch preparing has no commit timestamp
-                // yet (`PREPARED`), so its refusal rests on the commits
+                // yet (`PREPARED`, `KEPT_AGAIN`), so its refusal rests on the commits
                 // taken so far, and not on one never taken (RULES.md D3776).
                 if e.code == Code::Conflict {
-                    let before = if at == super::PREPARED { tx.origin.shared.clock.latest_commit() } else { at.saturating_sub(1) };
+                    let before =
+                        if at >= super::branches::KEPT_AGAIN { tx.origin.shared.clock.latest_commit() } else { at.saturating_sub(1) };
                     tx.depend(before);
                 }
                 // A conflict keeps its code, so the program can tell it to

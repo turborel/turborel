@@ -42587,7 +42587,9 @@ for. A transaction that changed definitions or wrote a temporary table is not
 prepared. Recovery and a promoted standby keep a branch left prepared
 again. An abort record ends its old transaction, and a transaction of its
 own makes its changes again and counts as having read the whole of each
-table the branch joined, since its reads are not logged.
+table the branch joined, since its reads are not logged. No branch kept
+again is refused for another kept again, as they were ordered against
+each other as they first prepared.
 `src/txn/branches.rs`, `src/db/recovery/branches.rs`.
 
 #### D3777. A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash

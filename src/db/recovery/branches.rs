@@ -15,7 +15,9 @@
 //! joined, since what the branch read is not logged. That is more than it
 //! read, so it refuses more than it must and never less. It then prepares
 //! under the branch's name and hybrid time, as the branch did, and is kept
-//! with its locks and versions as a branch prepared is.
+//! with its locks and versions as a branch prepared is. It prepares at
+//! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
+//! branches were ordered against each other as they first prepared.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -124,7 +126,7 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            st.prepare(&tx, (&branch.name, branch.time), &[])?;
+            st.prepare_again(&tx, (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }
         self.request_outcomes();

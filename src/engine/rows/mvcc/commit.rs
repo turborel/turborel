@@ -14,7 +14,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Set;
 use crate::storage::{Row, RowId};
 use crate::sync::lock_builtin;
-use crate::txn::{PREPARED, Timestamp, TxId};
+use crate::txn::branches::KEPT_AGAIN;
+use crate::txn::{Timestamp, TxId};
 
 impl RowTable {
     /// Two-sided validation of `tx` at `at`, as `mvcc.rs` describes. A
@@ -29,7 +30,9 @@ impl RowTable {
     /// is refused if it read what the branch writes or wrote what the branch
     /// read, either way, as is a branch preparing beside it. So its validation
     /// at its commit timestamp, which comes after every other taken
-    /// meanwhile, only moves it to its commit's place.
+    /// meanwhile, only moves it to its commit's place. At `KEPT_AGAIN` it
+    /// is such a branch kept again after a crash, which no other kept again
+    /// refuses, as they were ordered against each other before it.
     pub(in crate::engine::rows) fn validate_open(&self, tx: TxId, at: Timestamp) -> Result<()> {
         let mut me = {
             let open = self.open_of(tx)?;
@@ -58,7 +61,7 @@ impl RowTable {
                     Ok(())
                 })?;
             }
-            open.prepared = at == PREPARED;
+            open.prepared = at >= KEPT_AGAIN;
             let snapshot = open.reads_since.unwrap_or(open.snapshot);
             Validated { tx, snapshot, at, reads: mem::take(&mut open.reads), writes, wrote_many, images: None }
         };
@@ -75,8 +78,10 @@ impl RowTable {
             // before this one committed. So it missed this one.
             let missed_me = other.snapshot < at && at < other.at && self.wrote_any(&mut me, (&other.reads, &other.writes))?;
             // [EXTENSION] RULES.md D3776. A branch prepared is ordered
-            // against either way until it ends.
-            let held = other.at == PREPARED
+            // against either way until it ends. Two kept again after a
+            // crash were ordered against each other as they prepared.
+            let held = other.at >= KEPT_AGAIN
+                && !(at == KEPT_AGAIN && other.at == KEPT_AGAIN)
                 && (self.wrote_any(other, (&me.reads, &me.writes))? || self.wrote_any(&mut me, (&other.reads, &other.writes))?);
             if missed_other || missed_me || held {
                 return Err(SqlError::new(
@@ -212,7 +217,7 @@ impl Certified {
     /// \[EXTENSION\] Moves the branch `tx` prepared to its commit at `at`,
     /// if it is kept prepared (RULES.md D3776).
     pub(super) fn commit_prepared(&mut self, tx: TxId, at: Timestamp) {
-        let Some(place) = self.entries.iter().rposition(|v| v.tx == tx && v.at == PREPARED) else { return };
+        let Some(place) = self.entries.iter().rposition(|v| v.tx == tx && v.at >= KEPT_AGAIN) else { return };
         let mut v = self.entries.remove(place);
         self.readers = self.readers.saturating_sub(usize::from(v.reads.any()));
         v.at = at;
