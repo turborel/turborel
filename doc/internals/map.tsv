@@ -374,7 +374,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3718	1d60bd9c5f4d99da	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3719	9142490148ecaa3d	
 06-tables	decision	D38	2274628ff1bacfe1	
-06-tables	decision	D3859	a2924f2af601c382	
+06-tables	decision	D3859	2708e31c8e49d215	D3859 now names the module its integration tests are in, which the chapter does not tell
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
