@@ -1583,8 +1583,8 @@ as the core of its verification approach (§8).
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
-| D4000 | A request reads SERVER.WORKERS from a value its limit keeps while no snapshot is published, and the published snapshot's lock is alone on its lines |
-| D4001 | A worker's permit is taken and given back by compare-and-swap of one count, a wake goes out only while one waits, and a request taking its permit again after a wait in the engine goes first |
+| D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
+| D4001 | The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -47676,112 +47676,60 @@ SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
 alone and then no more (`test/integration/checkpoint_phases/period.rs`).
-#### D4000. A request reads SERVER.WORKERS from a value its limit keeps while no snapshot is published, and the published snapshot's lock is alone on its lines
+#### D4000. SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured
 
-Each request of a server's connection read SERVER.WORKERS twice, as its
-worker took its permit and gave it back. Each read took the database's
-published snapshot, under the snapshot's lock and with its count of
-references, both written by every reader. The count of snapshots
-published and the flag of a closed database shared that line, and every
-statement of every session reads the count, to check its own copy of the
-snapshot (D780). So each request moved a line every core reads, and the
-cores spent the moves in turn as the clients grew.
+A request reads SERVER.WORKERS as its worker takes its permit and as it
+takes it again, and each read takes the published snapshot under its lock
+with its count of references. Profiles of point reads at many clients
+showed that line moving between cores, beside the count of snapshots
+published that every statement reads. So the limit was made to keep the
+setting's value with the count of publications it was read at, read
+again only once that count moved, its value and count two atomic words
+read between two reads of the count as a sequence lock's reader does
+(Boehm, "Can Seqlocks Get Along with Programming Language Memory
+Models?", MSPC 2012), and the snapshot's lock was put alone on its lines
+(D782).
 
-Now the limit of the workers keeps the setting's value beside the count
-of publications it was read at (`server/src/limit/watched.rs`). A read
-finds the count unchanged and takes the value, writing nothing. Every
-change of a setting, as SET, a default that follows the processors
-(D2520) or a database opened again, publishes a snapshot and so moves
-the count, and the next read takes the setting again. The caller reads
-the count before the setting, and a publication moves the count after
-its snapshot is in place, so a value is never kept with a count newer
-than the snapshot it came from. The value and its count are two atomic
-words read between two reads of the count, as a sequence lock's reader
-does, and a writer clears the count, writes the value and sets the
-count under a lock only writers take. Every word is atomic, so no read
-races a write, as Boehm, "Can Seqlocks Get Along with Programming
-Language Memory Models?", MSPC 2012, asks of a sequence lock in a
-language whose memory model forbids data races, and as R-SAFE-1 asks.
+It was measured beside D4001 against the code before it, with the
+counters of a processor's cache. The lines taken from another core's
+cache for each query did not fall, and neither the point reads nor the
+order-entry mix moved beyond the spread of runs of one build. The
+moves profiled were a small share of each query, below what a run
+shows. So the snapshot is still read as each permit is taken, and
+neither the kept value nor the lock alone on its lines is carried.
 
-The published snapshot's lock is kept alone on its lines (D782), so a
-copy of the snapshot, by whatever call still takes one, never moves the
-line of the count every statement reads.
+#### D4001. The limit of the workers keeps its count under a mutex, as a count taken by compare-and-swap and a class resuming first bought nothing measured, and the class starved fresh requests
 
-A test reads a setting through the kept value, once while the count
-holds and again once it moves, and checks that the count no publication
-reaches keeps nothing.
-
-#### D4001. A worker's permit is taken and given back by compare-and-swap of one count, a wake goes out only while one waits, and a request taking its permit again after a wait in the engine goes first
-
-The limit of the workers (D42) kept its count held under a mutex, and
-every give back woke a waiter through the limit's `Notify`, whether one
-waited or not. Each request takes a permit and gives it back as its
-worker waits on the client (D815), so the mutex's line and the
-`Notify`'s moved between the cores twice a request. The workers busy
-that SERVER shows were a count of their own beside the waiting count,
-moved on each take and each give back as well.
-
-Now the count held is one atomic word, taken by compare-and-swap below
-the limit and given back by subtraction, and the waiters are counted on
-a word alone on its lines (D782). A give back reads whether one waits
-and wakes one only then, and a take that leaves room wakes the next only
-while more wait than the taker. That is the fast path of a futex-based
-lock (Drepper, "Futexes Are Tricky", 2011), where a word holds the state
-and only a thread that must block meets the kernel, and of the acquire
-and release of Lea, "The java.util.concurrent Synchronizer Framework",
-Science of Computer Programming 58(3), 2005, where a state word is
-changed by compare-and-swap and the queue is touched only by those that
-wait. The workers busy are read from the count held, so a take moves no
-other count every worker shares.
-
-No wake is lost. A waiter counts itself waiting, then registers with
-the `Notify`, then reads the count held. A give back lowers the count,
-then reads whether one waits. Each step is sequentially consistent, so
-either the give back finds the waiter counted and wakes it, or the
-waiter reads the count lowered and takes one. A wake told after the
-count but before the registration is kept by the `Notify` for the next
-waiter to register. A waiter dropped once woken, as a request whose
-connection ended, passes its wake to the next waiter, which the
-`Notify` does as its `Notified` is dropped, and its count of waiting
-goes with it.
+Each request takes a worker's permit and gives it back (D42, D815), and
+the limit kept its count under a mutex and woke a waiter on every give
+back. A count held in one atomic word, taken by compare-and-swap and
+given back by subtraction, with waiters counted apart and a wake sent
+only while one waits, is the fast path of a futex-based lock (Drepper,
+"Futexes Are Tricky", 2011) and of the synchronizer of Lea, "The
+java.util.concurrent Synchronizer Framework", Science of Computer
+Programming 58(3), 2005. It was built so, with no wake lost between a
+waiter's count and its registration, and a waiter dropped as it is woken
+passing the wake on.
 
 A request that gave its permit up as it waited in the engine, for the
-log's sync (D3830) or for a lock (D3832), took it again in the same
-queue as fresh requests, behind those come meanwhile. It holds its
-transaction's state as it queues, and after a lock wait the row locks
-it took, so a hot row stayed locked through a whole queue of fresh
-requests, and every request that wanted the row waited the longer. Now
-such a request resumes (`Permit::resume`), counted on a word of its own
-and woken by a `Notify` of its own. A fresh taker takes no permit while
-one resumes, and one given back, or the room a take leaves, wakes one
-resuming before any fresh taker. A queue in front of a bound on the
-transactions running at once, ordered by class, is the external
-scheduling of Schroeder et al., "How to Determine a Good
-Multi-Programming Level for External Scheduling", ICDE 2006, and
-Schroeder et al., "Achieving Class-Based QoS for Transactional
-Workloads", ICDE 2006, which find that the class served first in that
-queue is served first through the database as a whole. Those resuming
-never starve a fresh request. Each is a request under way, admitted
-fresh before, and it resumes only once its lock is granted or its
-commit made durable, so it waits on no fresh request. While one
-resumes no fresh request is admitted, so no request joins those under
-way, each with a finite number of waits left, and a fresh request
-waiting is let in once they have resumed. A test checks that a
-fresh taker is let in within as many give backs as the requests
-resuming ahead of it. The last of those resuming to leave wakes a
-fresh taker. It counts itself gone before it reads the fresh takers, as
-a fresh taker counts itself before it reads those resuming, so of the
-two one sees the other and no wake is lost between the classes.
+log's sync (D3830) or a lock (D3832), was also made to take it again
+ahead of every fresh request, as a queue ordered by class before a bound
+on the transactions running at once serves the first class first through
+the database (Schroeder et al., "How to Determine a Good
+Multi-Programming Level for External Scheduling", ICDE 2006; Schroeder
+et al., "Achieving Class-Based QoS for Transactional Workloads", ICDE
+2006). A request held its transaction's locks as it queued, so the aim
+was to let those locks go sooner.
 
-Tests hammer the limit from many threads, half taking afresh and half
-resuming, each taking and giving back and waiting when none is free, and check that no more are ever held
-than the limit and that every thread ends, so that no wake went
-missing. Others poll waiters by hand. A give back as a waiter waits wakes
-it, a give back with none waiting wakes none, a waiter dropped as it is
-woken passes the wake on, and a take that leaves room wakes the next
-only while one waits. Another checks that one resuming is let in ahead
-of a fresh taker that waited longer, that a fresh take is refused while
-one resumes, and that the last resuming to leave wakes a fresh taker.
+Neither was kept. Against the code before them, the lines moved between
+caches for each query stayed as they were, and the point reads and the
+order-entry mix stayed within the spread of runs of one build. And with
+two workers, the least a small machine runs, the class resuming first
+kept fresh requests waiting while requests resuming came one after
+another, so a cluster's clients moving rows between ranges committed
+far fewer transfers in a fixed time. A class served first needs a bound
+on how long the other waits, and with no gain to pay for it the limit
+stays as it was.
 
 #### D4030. A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out
 

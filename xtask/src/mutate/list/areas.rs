@@ -56,7 +56,6 @@ mod mended_lookups;
 mod node_settings;
 mod open_time;
 mod outside_bounds;
-mod permit_count;
 mod pinned_users;
 mod row_hints;
 mod storage_bounds;

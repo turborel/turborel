@@ -28,13 +28,10 @@ pub const SERVER: [Mutation; 3] = [
         package: Package::Server,
         breaks: "a worker permit taken leaving room wakes no waiter, so a limit raised lets in one at a time as permits are given back",
         file: "server/src/limit.rs",
-        original: "        if held.saturating_add(1) < limit {",
-        replacement: "        if false && held.saturating_add(1) < limit {",
+        original: "        if room {",
+        replacement: "        if false && room {",
         integration: &[],
-        unit: &[
-            "limit::tests::one_given_back_lets_in_one_waiter_and_room_left_the_next",
-            "limit::hammer::a_waiter_dropped_as_it_is_woken_passes_the_wake_on",
-        ],
+        unit: &["limit::tests::one_given_back_lets_in_one_waiter_and_room_left_the_next"],
     },
     Mutation {
         name: "workers-one-per-processor",
