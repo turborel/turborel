@@ -57,13 +57,16 @@ impl Branch {
         self.answer()
     }
 
-    /// The rows a get or a scan sends, until its done, which must count them.
+    /// The rows a get sends, until its done, which must count them. Each
+    /// ends with its id on the branch, left off here.
     fn rows(&self, message: &Message) -> Vec<String> {
         self.end.send(message.encode()).unwrap();
         let mut got = Vec::new();
         loop {
             match self.answer() {
-                Message::Rows(rows) => got.extend(rows.iter().map(|r| r.iter().map(ToString::to_string).collect::<Vec<_>>().join(","))),
+                Message::Rows(rows) => {
+                    got.extend(rows.iter().map(|r| r.split_last().map_or_else(String::new, |(_, values)| strings(values))))
+                }
                 Message::Done(count) => {
                     assert_eq!(count, u64::try_from(got.len()).unwrap());
                     return got;
@@ -72,6 +75,11 @@ impl Branch {
             }
         }
     }
+}
+
+/// `values` shown as a row of `rows` is.
+fn strings(values: &[Value]) -> String {
+    values.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
 }
 
 /// A database with schema APP and T (K, V) keyed by K, rows 1 and 2.

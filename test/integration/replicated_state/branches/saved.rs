@@ -16,7 +16,7 @@ use crate::common::exec;
 fn a_savepoint_goes_back_on_every_range() {
     let (dbs, _ranges) = three();
     let s = dbs[0].session("APP");
-    exec(&s, "SAVEPOINT FIRST").unwrap();
+    exec(&s, "SAVEPOINT S0").unwrap();
     exec(&s, "INSERT INTO T VALUES (50, 1), (1500, 2)").unwrap();
     exec(&s, "SAVEPOINT A").unwrap();
     exec(&s, "INSERT INTO T VALUES (7000, 3)").unwrap();

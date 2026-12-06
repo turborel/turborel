@@ -231,7 +231,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D364	51097ccdad2adb3f	
 04-execution	decision	D369	d23d10feab0c1ceb	
 04-execution	decision	D376	86889fefc42ba35a	
-04-execution	decision	D3774	ba9bc7c45cc28bc8	
+04-execution	decision	D3774	5c64c2fb87750736	
 04-execution	decision	D378	16887255efab5c3c	
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
@@ -1103,7 +1103,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3772	289049cd06a13cfc	
 14-cluster	decision	D3773	95586836e77954d5	
-14-cluster	decision	D3774	ba9bc7c45cc28bc8	
+14-cluster	decision	D3774	5c64c2fb87750736	
 14-cluster	decision	D3775	21d1dcaf14cfa12a	
 14-cluster	decision	D3776	19eebdb010959000	
 14-cluster	decision	D3777	4f15471f7fbbdc78	

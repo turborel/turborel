@@ -42436,7 +42436,10 @@ probe of a prefix of the primary key that its bounds contain, keeps
 every path the executor has: the direct point read, reads by batches,
 parts run in parallel, index joins and predicate transfer. A read that
 reaches other ranges takes the same paths made aware of them. A point
-read finds its key here first and else asks the range holding it. An
+read finds its key here first and else asks the range holding it. The
+planner takes a path reading only keys its own range holds over one
+reaching other ranges whatever their costs here, as a scan of the whole
+table would ask every range (`physical/access.rs`). An
 index join into a spanning table probes by its whole primary key alone;
 it reads its outer rows ahead, up to a batch (D3775), probes the keys
 its own range holds here, and sends the others to the ranges holding

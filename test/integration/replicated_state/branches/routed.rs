@@ -71,11 +71,11 @@ fn three_with(log: Arc<MemoryLog>) -> ([Database; 3], Arc<LocalRanges>) {
     (dbs, ranges)
 }
 
-/// Every range's rows of T. Range 1 reads every range's, so its own are
-/// those of its keys.
+/// Every range's rows of T, each read of the keys its range holds, as a
+/// range given a ranger reads every range's.
 pub(super) fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
-    let own = rows(&dbs[0].session("APP"), "SELECT K, V FROM T WHERE K < 1000 ORDER BY K").unwrap();
-    [own, table(&dbs[1]), table(&dbs[2])]
+    let own = |db: &Database, keys: &str| rows(&db.session("APP"), &format!("SELECT K, V FROM T WHERE {keys} ORDER BY K")).unwrap();
+    [own(&dbs[0], "K < 1000"), own(&dbs[1], "K >= 1000 AND K < 5000"), own(&dbs[2], "K >= 5000")]
 }
 
 pub(super) fn strings(rows: &[&str]) -> Vec<String> {

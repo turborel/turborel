@@ -247,7 +247,7 @@ const WRITERS: [Writer; 36] = [
         kind: 37,
         run: |db| {
             let s = db.session("APP");
-            s.run("INSERT INTO T VALUES (102, 'branch')").unwrap();
+            s.run("INSERT INTO T (K, V) VALUES (106, 'branch')").unwrap();
             s.prepare_branch(b"branch", 1, &[]).unwrap();
             db.commit_branch(b"branch", 2).unwrap();
         },
@@ -257,10 +257,13 @@ const WRITERS: [Writer; 36] = [
         kind: 38,
         run: |db| {
             let s = db.session("APP");
-            s.run("INSERT INTO T VALUES (103, 'anchor')").unwrap();
+            s.run("INSERT INTO T (K, V) VALUES (107, 'anchor')").unwrap();
             s.prepare_branch(b"anchor", 1, &[2]).unwrap();
             db.commit_branch(b"anchor", 2).unwrap();
             assert_eq!(db.branch_outcome(b"anchor", 2).unwrap(), turborel::span::wire::Decision::Committed(2));
+            // Its end record is not synced, as presumed abort needs it not
+            // to be, so a commit after it makes it durable.
+            committed(db, &["INSERT INTO T (K, V) VALUES (108, 'synced')"]);
         },
     },
 ];
