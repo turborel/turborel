@@ -193,7 +193,10 @@ A chunk keeps each value as its type writes it in a record, so every
 type, a plug-in's too, can be kept by column. The smallest of several
 encodings is chosen for each chunk, among them frame of reference,
 runs, dictionaries, ALP (Afroozeh and others 2023) and FSST
-(Boncz, Neumann and Leis 2020). A table chooses whether a group's pages
+(Boncz, Neumann and Leis 2020). FSST's table of symbols is chosen of
+each block of about 768 KiB of a column's texts, so it fits texts alike,
+and the group's header holds each table once with the chunks it reads
+(D3855). A table chooses whether a group's pages
 hold one column each or whole rows, the latter after the PAX layout of
 Ailamaki and others (2001). A column store table holds no large object
 and no XML value (D79, D106).

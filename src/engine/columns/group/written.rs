@@ -25,9 +25,9 @@ use crate::value::{DataType, Value};
 /// written, so a block none of whose chunks ended coded by its table
 /// holds none.
 fn tabled(fields: &[Fields<'_>], columns: &mut [Vec<Zone>]) {
-    for (zones, fields) in columns.iter_mut().zip(fields) {
+    for (zones, made) in columns.iter_mut().zip(fields) {
         for zone in zones {
-            zone.table = fields.coded_at(usize::try_from(zone.run.first).unwrap_or(usize::MAX));
+            zone.table = made.coded_at(usize::try_from(zone.run.first).unwrap_or(usize::MAX));
         }
     }
 }

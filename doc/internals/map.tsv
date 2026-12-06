@@ -377,6 +377,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3852	3eeb1576fdf5d20b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
 06-tables	decision	D3853	9bcfdea5d5f8540b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
 06-tables	decision	D3854	94f9289018f3b3f3	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
+06-tables	decision	D3855		the chapter tells the table of symbols of each block of a column's texts as it was built
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
