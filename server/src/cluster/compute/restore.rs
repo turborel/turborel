@@ -7,16 +7,18 @@
 //! Once the page node answered, the node is still the writer only if the
 //! claim in force is its own, as a restore refused before the page node
 //! claimed leaves it. Otherwise, the range restored, it joins the range
-//! again as it was made (`rejoin`), and a restore refused after the claim
-//! or whose answer was lost leaves it to its watch to join it so. It is deposed, pins the newest checkpoint, which no page
-//! node answers until the restored range is open, claims the range again,
-//! and opens its database again in place over a store of that checkpoint
+//! again as it was made (`rejoin`). A restore refused after the claim, or
+//! whose answer was lost, leaves the joining to its watch. To join, it is
+//! deposed, pins the newest checkpoint, which no page node answers until
+//! the restored range is open, claims the range again, and opens its
+//! database again in place over a store of that checkpoint
 //! (`Database::reopen_over`), follows the log through its claim and is
 //! promoted. Opened again, the database ends its service, so every
-//! session of the node, the one that ran ALTER RANGE among them, is
-//! refused from then on with SQLCODE -919 (SQLSTATE 08006), and any
-//! transaction it had open is rolled back, as a lost connection's is [ISO/
-//! IEC 9075-2:2023 §4.43.5]. ALTER RANGE itself completes first.
+//! session of the node is refused from then on with SQLCODE -919
+//! (SQLSTATE 08006), and any transaction it had open is rolled back, as a
+//! lost connection's is [ISO/IEC 9075-2:2023 §4.43.5]. ALTER RANGE itself
+//! still gives its answer, and the session that ran it is refused from its
+//! next statement on.
 //!
 //! A node whose claim another took with no address, as a page node claims
 //! a range it restores, joins the range again the same way at its watch,

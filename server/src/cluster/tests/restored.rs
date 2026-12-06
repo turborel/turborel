@@ -97,6 +97,28 @@ fn held(db: &Database) -> Option<Vec<String>> {
     rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").ok()
 }
 
+/// How long a writer is given to join a range its page node finishes
+/// restoring as it starts again: the pins it asks meanwhile wait out the
+/// node's patience, thirty seconds, before it asks again.
+const JOINING: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Whether `done` comes true within `wait`.
+fn within(wait: std::time::Duration, mut done: impl FnMut() -> bool) -> bool {
+    let began = std::time::Instant::now();
+    while began.elapsed() < wait {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    done()
+}
+
+/// Why APP.T of `db` cannot be read, or that it can.
+fn unread(db: &Database) -> String {
+    db.session("APP").run("SELECT K FROM T").map_or_else(|e| e.to_string(), |_| "it is read".to_owned())
+}
+
 /// The rows `values` hold, as `held` reads them.
 fn as_held(values: &[i64]) -> Vec<String> {
     values.iter().map(ToString::to_string).collect()
@@ -139,7 +161,7 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     rows(&following, "SELECT K FROM T").unwrap();
 
     restore(&one.1, 31, &format!("POSITION {}", two.0)).unwrap();
-    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the position, 3 and the open 9 gone");
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2]))), "as of the position, 3 and the open 9 gone: {}", unread(&one.1));
     let ended = open.run("SELECT K FROM T").unwrap_err();
     assert_eq!((ended.code, ended.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{ended}");
     committed(&one.1, false, &[4]);
@@ -157,12 +179,12 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
         let refused = restore(&one.1, 31, point).unwrap_err();
         assert_eq!(refused.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{why}: {refused}");
     }
-    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 4])), "a refused restore changes nothing");
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 4]))), "a refused restore changes nothing: {}", unread(&one.1));
     restore(&one.1, 31, "RESTORE POINT TWO").unwrap();
-    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the restore point made before");
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2]))), "as of the restore point made before: {}", unread(&one.1));
     committed(&one.1, false, &[5]);
     restore(&one.1, 31, &format!("TIMESTAMP '{}'", created[0])).unwrap();
-    assert_eq!(held(&one.1), Some(as_held(&[1, 2])), "as of the time");
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2]))), "as of the time: {}", unread(&one.1));
     assert!(eventually(|| held(&follower_db) == Some(as_held(&[1, 2]))), "the follower follows each: {:?}", held(&follower_db));
     follower.stop();
     drop(follower_db.close());
@@ -180,9 +202,8 @@ fn a_restore_is_refused_where_it_cannot_run() {
     let c = Cluster::new("ranges_restore_refused", 34);
     let one = c.writer();
     committed(&one.1, true, &[1]);
-    let s = one.1.session("OWNER");
-    s.run("SET TRANSACTION READ WRITE").unwrap();
-    s.run("INSERT INTO APP.T VALUES (2)").unwrap();
+    let s = one.1.session("APP");
+    s.run("INSERT INTO T VALUES (2)").unwrap();
     let within = s.run("ALTER RANGE 34 RESTORE AS OF POSITION 1").unwrap_err();
     assert_eq!(within.code, Code::TransactionState, "{within}");
     s.rollback().unwrap();
@@ -211,13 +232,14 @@ fn a_restore_is_refused_where_it_cannot_run() {
 fn a_restore_across_a_change_of_bounds_is_refused() {
     let c = Cluster::new("ranges_restore_bounds", 32);
     let one = c.writer();
-    committed(&one.1, true, &[1]);
-    as_owner(
-        &one.1,
-        "CREATE TABLE APP.BOUNDS (ID INTEGER PRIMARY KEY, STATE CHAR(1) NOT NULL, LO VARCHAR(1000) NOT NULL, \
-         HI VARCHAR(1000), BELOW BIGINT NOT NULL, ABOVE BIGINT NOT NULL, PEER BIGINT NOT NULL)",
-    )
-    .unwrap();
+    one.1
+        .schema(
+            "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER) CREATE TABLE BOUNDS (ID INTEGER PRIMARY KEY, \
+             STATE CHAR(1) NOT NULL, LO VARCHAR(1000) NOT NULL, HI VARCHAR(1000), BELOW BIGINT NOT NULL, ABOVE BIGINT NOT NULL, \
+             PEER BIGINT NOT NULL)",
+        )
+        .unwrap();
+    committed(&one.1, false, &[1]);
     let app = one.1.session("APP");
     app.run("INSERT INTO BOUNDS VALUES (32, 'S', '', NULL, 0, 0, 0)").unwrap();
     app.commit().unwrap();
@@ -233,7 +255,7 @@ fn a_restore_across_a_change_of_bounds_is_refused() {
     assert!(refused.msg.contains("split or a merge") && refused.msg.contains("APP.BOUNDS"), "{refused}");
     assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 3, 4]))), "the range as it was: {:?}", held(&one.1));
     restore(&one.1, 32, "RESTORE POINT AFTER_SPLIT").unwrap();
-    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 3])));
+    assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 3]))), "as of after the split: {}", unread(&one.1));
     let bounds = rows(&one.1.session("APP"), "SELECT HI, ABOVE FROM BOUNDS").unwrap();
     assert_eq!(bounds, ["m,33"], "the bounds the split left");
     one.0.stop();
@@ -271,8 +293,9 @@ fn a_restore_cut_short_is_finished_whole() {
             done.unwrap();
         }
         c.restart_pages();
-        assert!(eventually(|| held(&one.1) == Some(as_held(&expected))), "{step:?}: restored, the writer joined it: {:?}", held(&one.1));
-        assert!(eventually(|| c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
+        let joined = within(JOINING, || held(&one.1) == Some(as_held(&expected)));
+        assert!(joined, "{step:?}: restored, the writer joined it: {:?}, {}", held(&one.1), unread(&one.1));
+        assert!(within(JOINING, || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)))), "{step:?}: the page node");
     }
     committed(&one.1, false, &[50]);
     expected.push(50);

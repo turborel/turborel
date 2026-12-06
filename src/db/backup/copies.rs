@@ -135,10 +135,10 @@ pub(super) struct Taken {
 
 /// The refusal of a point reached only by reading across the mark at `at`
 /// of a range restored in place, which undid the log after `branch`
-/// (RULES.md D3753).
+/// (RULES.md D3751).
 fn across(target: &RecoveryTarget, (at, branch): (Lsn, u64)) -> SqlError {
     let msg = format!(
-        "[EXTENSION] RULES.md D3753: {} is reached only across the restore in place at position {}, which undid the log after position {branch}",
+        "[EXTENSION] RULES.md D3751: {} is reached only across the restore in place at position {}, which undid the log after position {branch}",
         named(target),
         at.0
     );
@@ -146,10 +146,10 @@ fn across(target: &RecoveryTarget, (at, branch): (Lsn, u64)) -> SqlError {
 }
 
 /// The refusal of a point at `q` a restore in place undid, the one whose
-/// mark at `at` undid the log after `branch` (RULES.md D3753).
+/// mark at `at` undid the log after `branch` (RULES.md D3751).
 fn undone(target: &RecoveryTarget, q: Lsn, (at, branch): (Lsn, u64)) -> SqlError {
     let msg = format!(
-        "[EXTENSION] RULES.md D3753: {} at position {} was undone by the restore in place at position {}, which undid the log after position {branch}",
+        "[EXTENSION] RULES.md D3751: {} at position {} was undone by the restore in place at position {}, which undid the log after position {branch}",
         named(target),
         q.0,
         at.0
@@ -170,7 +170,7 @@ fn named(target: &RecoveryTarget) -> String {
 /// Puts the records of `log` from `from` to `target` as object `name` of
 /// `store`, as the module says. A read that meets the mark of a range
 /// restored in place before its point is refused, as the records on either
-/// side of it are of two histories (RULES.md D3753).
+/// side of it are of two histories (RULES.md D3751).
 pub(super) fn take_records(
     log: &dyn Log,
     (store, name, writing): (&dyn BackupTarget, &str, &Writing),
@@ -300,7 +300,7 @@ impl Database {
     }
 
     /// The kept checkpoint of `kept` a copy as of `target` is made from.
-    /// A position a restore in place undid is refused (RULES.md D3753).
+    /// A position a restore in place undid is refused (RULES.md D3751).
     pub(super) fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
         let point = match target {
             RecoveryTarget::Point(name) => match point_of(&self.backup_history()?, name) {
@@ -321,7 +321,7 @@ impl Database {
 
     /// The marks of the restores in place in the log from the oldest of
     /// `kept`, each at its position with the branch it undid the log after
-    /// (RULES.md D3753).
+    /// (RULES.md D3751).
     fn restores_in_log(&self, kept: &[KeptCheckpoint]) -> Result<Vec<(Lsn, u64)>> {
         let Some(oldest) = kept.first() else { return Ok(Vec::new()) };
         let Some(log) = self.snapshot()?.log.clone() else { return Ok(Vec::new()) };

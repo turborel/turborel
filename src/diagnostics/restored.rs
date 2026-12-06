@@ -3,8 +3,9 @@
 //! point (RULES.md D3752), as an event (`Event::Restored`).
 
 /// \[EXTENSION\] A range a page node seeded, restored from a backup and
-/// recovered through the archive, with what the restore did, as
-/// `turboreld --restore` reports it (`Event::Restored`).
+/// recovered through the archive, as `turboreld --restore` reports it, or
+/// restored in place as of a point, with what the restore did
+/// (`Event::Restored`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restored {
     /// The range's number.

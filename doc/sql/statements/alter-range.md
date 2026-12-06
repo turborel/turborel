@@ -45,7 +45,7 @@ that the range is as it was.
 The range's writer is fenced as the restore begins, so no commit lands
 while it runs. When ALTER RANGE completes, the compute node writes the
 restored range. Every session of the compute node and of the range's
-followers, the one that ran ALTER RANGE among them, is ended: its next
+followers, the one that ran ALTER RANGE among them, is ended. Its next
 statement is refused with SQLSTATE 08006, and a transaction it had open
 is rolled back, as a lost connection's is. Clients connect again. A
 transaction of several ranges is undone only in the range restored.
@@ -55,7 +55,7 @@ bounds is refused, as the range would then hold keys another range now
 holds, or lack keys it now holds. The refusal names the position of the
 change, and a restore to that position or later is allowed. A point the
 log reaches only across an earlier restore of the range, or that an
-earlier restore undid, is refused too: the range's history since that
+earlier restore undid, is refused too, as the range's history since that
 restore does not include it.
 
 ## RULES

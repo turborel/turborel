@@ -761,8 +761,8 @@ records to the point and checkpoints the range on a new timeline. The
 range opens from that checkpoint, and the log goes on after the mark.
 A page node that fails part way finishes the restore as it starts again
 and before it opens the range, so a range is whole as it was or whole as
-restored, never a mix. CLUSTER_RANGES on the page node shows the range
-RESTORING meanwhile, and the event log tells `restored` with the
+restored, never a mix. CLUSTER_RANGES on the page node and on the
+compute node shows the range RESTORING meanwhile, and the event log tells `restored` with the
 `branch`, the position the range was restored to
 ([Diagnostics](08-diagnostics.md)).
 

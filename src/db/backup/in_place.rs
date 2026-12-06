@@ -9,7 +9,7 @@
 //!
 //! The work is split at one decision, as ARIES makes a change durable by
 //! one record and redoes the rest from it [Mohan et al., ARIES, ACM TODS
-//! 17(1), 1992, §1, §6], and as a shadow page table is switched by one
+//! 17(1), 1992], and as a shadow page table is switched by one
 //! write [Lorie, Physical Integrity in a Large Segmented Database, ACM
 //! TODS 2(1), 1977]. `begin_restore_in_place` reads what the restore
 //! needs while the range is whole: the checkpoint, the records from it to
