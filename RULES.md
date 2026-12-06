@@ -1600,6 +1600,7 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4215 | A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -38075,6 +38076,27 @@ its own counted steps by place and leaves the one past them unread. A
 member of an older build tells none, and its rows are shown as not
 known, ROWS_DONE null, never as none. A test of the bytes holds both
 ways.
+
+#### D4215. A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts
+
+The session listed a statement's progress while any reference to its
+counts lived (D2641). Its plan's nodes hold those counts, and so does
+whatever runs them past the statement. A spread part's feeder of each
+member (D1514) holds its scan's count, to tell what the member's feed
+moved (D3575), and ends on its own thread a moment after the part is
+dropped, as it next looks at the part. So a statement ended, its
+transaction even rolled back, could still show its rows in
+STATEMENT_PROGRESS, which contradicts its end.
+
+So the statement holds its progress by a hold of its own
+(`exec/progress.rs`), which the session hands it as it lists the
+progress (`txn/stop/activity.rs`). Letting the hold go marks the
+progress ended before the statement's end is answered, and the session
+lists none that is ended, whoever holds its counts. A count told after
+the end changes nothing anyone sees. The feeders are not joined at the
+part's end instead, as a feeder waiting on a member's message would
+hold the statement's end for as long as the wait. A unit test holds a
+count past the hold, and a mutation lists progress past it.
 
 #### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
 
