@@ -242,10 +242,10 @@ fn texts_equal(pair: (Option<&str>, Option<&str>), unpadded: bool) -> bool {
 /// The keys of `keys` copied into a table of their own, or, if `share`,
 /// their texts' chunks shared and then copied out of them, so the rows
 /// tell where their own texts lie.
-fn moved_of(keys: &Keys, unpadded: bool, share: bool) -> Keys {
+fn moved_of(keys: &Keys, share: bool) -> Keys {
     let all: Vec<u32> = (0..u32::try_from(keys.len()).unwrap()).collect();
     let mut into = Keys::new(1);
-    into.lanes[0].unpadded = unpadded;
+    into.lanes[0].unpadded = keys.lanes[0].unpadded;
     into.extend(keys, &all, share);
     if share {
         into.settle(&|_, _| None);
@@ -257,7 +257,7 @@ fn moved_of(keys: &Keys, unpadded: bool, share: bool) -> Keys {
 fn batch_of(tried: &[Option<&str>]) -> Batch {
     let text: String = tried.iter().map(|t| t.unwrap_or("")).collect();
     let ends = tried.iter().scan(0, |end, t| {
-        *end += t.unwrap_or("").len();
+        *end = t.unwrap_or("").len().saturating_add(*end);
         Some(*end)
     });
     let nulls: Vec<bool> = tried.iter().map(Option::is_none).collect();
@@ -296,7 +296,7 @@ fn texts_compare_by_their_words_and_their_octets() {
         let mut widened = texts_of(&tried, unpadded);
         widened.push(Key::Values(&[exact(1, 0)]));
         assert!(matches!(widened.lanes[0].data, Data::Values { .. }));
-        let (copied, shared) = (moved_of(&keys, unpadded, false), moved_of(&keys, unpadded, true));
+        let (copied, shared) = (moved_of(&keys, false), moved_of(&keys, true));
         let batch = batch_of(&tried);
         for (g, mine) in tried.iter().enumerate() {
             for (i, theirs) in tried.iter().enumerate() {
