@@ -103,10 +103,7 @@ fn page_nodes_sharing_a_store_undo_only_their_own_copies() {
         s.commit().unwrap();
     }
 
-    assert!(eventually(|| !drop_cut::crashing(76)), "the drop of range 76 crashed");
-    a_db.set_setting(DROP_RANGES, &Value::Char("".into())).unwrap();
-    let dropping = as_owner(&one.1, "CREATE DATABASE COPY 'range76'").unwrap_err();
-    assert!(dropping.msg.contains("range 76 is being dropped"), "{dropping}");
+    refused_while_dropped(&a_db, &one.1);
 
     copy_cut::at(77, Step::Branched);
     let cut = as_owner(&one.1, "CREATE DATABASE COPY 'range77'").unwrap_err();
@@ -120,13 +117,7 @@ fn page_nodes_sharing_a_store_undo_only_their_own_copies() {
     let copy = writer(&authority, 77, (&at_a, &nodes));
     assert_eq!(rows(&copy.1.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"], "range 1's rows");
 
-    copy_cut::at(78, Step::Branched);
-    let left = as_owner(&one.1, "CREATE DATABASE COPY 'range78'").unwrap_err();
-    assert!(left.msg.contains("cut short") && owned(&scratch, 78), "{left}");
-    assert!(b.drop_range(78).unwrap(), "range 78 is dropped on B");
-    assert!(!owned(&scratch, 78), "the drop clears A's ownership");
-    as_owner(&two.1, "CREATE DATABASE COPY 'range78'").unwrap();
-    assert!(eventually(|| b.replayed(78).is_some()), "range 78 is kept by B: {:?}", b.failure(78));
+    cleared_by_a_drop(&scratch, &b, (&one.1, &two.1));
 
     for (node, db) in [copy, two, one] {
         node.stop();
@@ -138,4 +129,27 @@ fn page_nodes_sharing_a_store_undo_only_their_own_copies() {
     for node in &logs {
         node.stop();
     }
+}
+
+/// A copy as range 76, whose drop on the page node of `a_db` crashed
+/// recorded DROPPING, refused of `one`'s range once CLUSTER.DROP_RANGES
+/// no longer names it.
+fn refused_while_dropped(a_db: &Database, one: &Database) {
+    assert!(eventually(|| !drop_cut::crashing(76)), "the drop of range 76 crashed");
+    a_db.set_setting(DROP_RANGES, &Value::Char("".into())).unwrap();
+    let dropping = as_owner(one, "CREATE DATABASE COPY 'range76'").unwrap_err();
+    assert!(dropping.msg.contains("range 76 is being dropped"), "{dropping}");
+}
+
+/// A copy of `one`'s range as range 78 cut short, owned by its node, then
+/// range 78 dropped on `b`, which clears the ownership, and made of
+/// `two`'s range on `b`.
+fn cleared_by_a_drop(scratch: &Scratch, b: &PageNode, (one, two): (&Database, &Database)) {
+    copy_cut::at(78, Step::Branched);
+    let left = as_owner(one, "CREATE DATABASE COPY 'range78'").unwrap_err();
+    assert!(left.msg.contains("cut short") && owned(scratch, 78), "{left}");
+    assert!(b.drop_range(78).unwrap(), "range 78 is dropped on B");
+    assert!(!owned(scratch, 78), "the drop clears A's ownership");
+    as_owner(two, "CREATE DATABASE COPY 'range78'").unwrap();
+    assert!(eventually(|| b.replayed(78).is_some()), "range 78 is kept by B: {:?}", b.failure(78));
 }
