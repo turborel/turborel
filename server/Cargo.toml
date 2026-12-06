@@ -38,6 +38,8 @@ test-support = []
 [dev-dependencies]
 turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "scram"] }
 turborel-test-support = { path = "../support", features = ["tls", "replication"] }
+# The OLTP example runs on the kernels turboreld registers.
+turborel-simd = { path = "../simd" }
 
 [lints]
 workspace = true

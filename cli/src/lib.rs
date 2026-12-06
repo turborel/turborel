@@ -22,6 +22,7 @@ pub mod line;
 mod pager;
 pub mod password;
 mod prompt;
+pub mod range;
 mod run;
 mod show;
 mod split;
@@ -138,6 +139,8 @@ pub const USAGE: &str = "usage: turborel [options]
 turborel extension COMMAND manages the packages of extensions in a server's
 plug-in directory; turborel extension --help tells its commands. turborel
 admin COMMAND administers a server; turborel admin --help tells its commands.
+turborel range COMMAND moves a cluster's keys between its ranges; turborel
+range --help tells its commands.
 Typed at a terminal, \\? lists the backslash commands, and \\h a statement's
 syntax; lines are edited, kept in a history and completed with Tab.
 Without -c or -f, statements are read from standard input: typed at a terminal,

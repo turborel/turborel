@@ -27,7 +27,10 @@
 //! (RULES.md D3622). An export whose records end before this replica's
 //! journal begins is never served, as a replica installing it could take
 //! nothing after it (RULES.md D3623). Each refusal is told, with its
-//! reason (RULES.md D3624).
+//! reason (RULES.md D3624). A replica that refused a state as before its
+//! journal begins asks the member for a checkpoint, which the database
+//! takes before the next export, so the fetch is served the next time
+//! though the group writes nothing (RULES.md D3805).
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -42,6 +45,10 @@ use turborel::log::Lsn;
 use super::{Core, Driver, Effect, StateRefusal, misuse};
 use crate::transfer::{ROOM_WAIT_TICKS, stamp};
 use crate::{Input, Record, ReplicaId};
+
+/// \[DESIGN\] The tag of a fetcher's ask that the member it fetches from
+/// take a checkpoint before its next export (RULES.md D3805).
+pub(super) const CHECKPOINT_WANTED: u8 = crate::capabilities::tags::CHECKPOINT_WANTED;
 
 /// \[EXTENSION\] An export served to the replicas fetching it.
 pub(super) struct Served {
@@ -176,7 +183,17 @@ impl Driver {
     /// made anew from nothing does, and a replica installing it could take
     /// nothing after it. The refusal is told once until its positions
     /// change (RULES.md D3624).
+    ///
+    /// \[DESIGN\] A fetcher that refused the state served as before its
+    /// journal begins asks for a checkpoint (`CHECKPOINT_WANTED`). The
+    /// database then takes one first, so the fresh export holds what the
+    /// database holds now, though no checkpoint was due, as in a group that
+    /// writes nothing (RULES.md D3805).
     fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
+        let wanted = self.core()?.checkpoint_wanted.take();
+        if wanted.is_some() {
+            db.checkpoint_asked();
+        }
         let mut source = db.export()?;
         let through = records_through(&mut *source)?;
         let mut core = self.core()?;
@@ -201,7 +218,11 @@ impl Driver {
     /// (`Journal::flush`) before the database takes the export, so it
     /// recovers from them whatever a crash keeps. A journal behind the files
     /// has the replica fetch again, and files behind the journal never
-    /// happen. An export carrying none, a modelled database's, is taken
+    /// happen. \[DESIGN\] Those before where the journal begins, which it
+    /// let go, are given the database once it took the export, and the
+    /// consensus is told the state from there, so no record of its log
+    /// goes. An export whose records end before then is refused, told, and
+    /// fetched again (RULES.md D3802). An export carrying none, a modelled database's, is taken
     /// first, and the position it then holds the log through is told after.
     ///
     /// A database serving, which took the log over meanwhile, takes none,
@@ -212,7 +233,9 @@ impl Driver {
         let (from, fetched) = {
             let mut core = self.core()?;
             let Some((from, fetching)) = core.fetching.take() else { return Ok(()) };
-            if core.serving.is_some() || core.retired {
+            // [DESIGN] RULES.md D3804. A primary not promoted yet, which
+            // waits for the state its database lacks, takes it.
+            if core.promoted || core.retired {
                 return Ok(());
             }
             core.source = None;
@@ -239,12 +262,24 @@ impl Driver {
         let checked = check_whole(&mut *fetched).and_then(|()| records_of(&mut *fetched));
         let carried = match checked {
             Ok(carried) => carried,
-            Err(refused) => return self.fetch_again(from, fetched, &refused),
+            Err(refused) => return self.fetch_again(from, fetched, &StateRefusal::NotWhole { why: refused.msg }),
         };
-        if let Some((holds, records)) = carried {
+        if let Some((holds, mut records)) = carried {
+            // [DESIGN] RULES.md D3802. The records the journal let go, which
+            // the export carries, are given the database as it takes the
+            // export, and the log takes up those after. An export whose
+            // records end before the journal begins would leave a gap.
+            let first = self.core()?.first;
+            let early = usize::try_from(first.0.saturating_sub(holds.0)).unwrap_or(usize::MAX);
+            let through = Lsn(holds.0.saturating_add(u64::try_from(records.len()).unwrap_or(u64::MAX)));
+            if early > records.len() {
+                return self.fetch_again(from, fetched, &StateRefusal::Before { through, first });
+            }
+            let taken: Vec<Record> = records.drain(..early).collect();
+            let after = Lsn(holds.0.max(first.0));
             {
                 let mut core = self.core()?;
-                core.step(Input::Installed { holds, records })?;
+                core.step(Input::Installed { holds: after, records })?;
                 let durable = core.journal.flush()?;
                 for at in durable {
                     core.step(Input::Persisted(at))?;
@@ -257,26 +292,38 @@ impl Driver {
                     held.0, holds.0
                 )));
             }
+            if !taken.is_empty() {
+                let mut replayed = taken.into_iter().zip(holds.0.saturating_add(1)..).map(|(record, at)| Ok((Lsn(at), record.to_vec())));
+                db.replay(&mut replayed).map_err(|e| failed_install(&e))?;
+            }
             let mut core = self.core()?;
-            core.holds = holds;
-            core.watch.installed(holds);
+            core.holds = after;
+            core.watch.installed(after);
+            core.serve_owed();
             return Ok(());
         }
         let holds = db.import(fetched).map_err(|e| failed_install(&e))?;
         let mut core = self.core()?;
         core.holds = holds;
         core.watch.installed(holds);
-        core.step(Input::Installed { holds, records: Vec::new() })
+        core.step(Input::Installed { holds, records: Vec::new() })?;
+        core.serve_owed();
+        Ok(())
     }
 
     /// `fetched`, from `from`, let go with its staging, and fetched again
     /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
-    /// drop the export it keeps and take a fresh one (RULES.md D3622). The
-    /// refusal is told with its error, `refused` (RULES.md D3624).
-    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &SqlError) -> Result<()> {
+    /// drop the export it keeps and take a fresh one (RULES.md D3622,
+    /// D3802). The refusal is told, `refused` (RULES.md D3624). One as
+    /// before the journal begins asks that replica for a checkpoint first
+    /// (RULES.md D3805).
+    fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &StateRefusal) -> Result<()> {
         drop(fetched);
         let mut core = self.core()?;
-        core.watch.refused(from, &StateRefusal::NotWhole { why: refused.msg.clone() });
+        core.watch.refused(from, refused);
+        if matches!(refused, StateRefusal::Before { .. }) {
+            core.send(from, &Record::from(vec![CHECKPOINT_WANTED]))?;
+        }
         core.installs.again = Some((from, ROOM_WAIT_TICKS));
         Ok(())
     }
@@ -333,6 +380,15 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Record>)>
 }
 
 impl Core {
+    /// \[DESIGN\] Fetcher `from` asked for a checkpoint, its state refused
+    /// as before its journal begins. The export kept is let go, so the next
+    /// request is served a fresh one, which the database takes a checkpoint
+    /// for first (RULES.md D3805).
+    pub(super) fn checkpoint_wanted(&mut self, from: ReplicaId) {
+        self.checkpoint_wanted = Some(from);
+        self.source = None;
+    }
+
     /// \[EXTENSION\] An answer frame from `from` for the state transfer being
     /// fetched, if one is from it. Once the fetch is done, the transfer is
     /// installed.

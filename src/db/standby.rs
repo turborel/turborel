@@ -180,6 +180,19 @@ pub trait Standby: Send + Sync {
     /// \[DESIGN\] Tells `bound`, a bound STORAGE.MAX_BYTES set on what its
     /// replica keeps on its own (RULES.md D3421). By default it is not told.
     fn tell_bound(&self, _bound: StorageBound) {}
+    /// \[DESIGN\] Takes a checkpoint now, as a replica that refused its
+    /// state as before its journal begins asks, so the next export holds
+    /// what it holds now (RULES.md D3805). A failure an operator must know of is told as an event,
+    /// and the export is then of its last checkpoint. By default it takes
+    /// none.
+    fn checkpoint_asked(&self) {}
+    /// \[DESIGN\] Whether it awaits its group's state, its files kept as
+    /// they were found and none opened, as its log was lost (RULES.md
+    /// D3806). It is then promoted only once it took the state or the
+    /// group's whole log. By default it does not.
+    fn awaits_state(&self) -> bool {
+        false
+    }
 }
 
 /// How following a log treats a record, as recovery's replay does. It is
@@ -255,7 +268,21 @@ impl Standby for Database {
         self.emit(&Event::StorageBound { bound });
     }
 
+    fn checkpoint_asked(&self) {
+        // A failure an operator must know of is told as it is noted, and
+        // the export is then of the last checkpoint taken.
+        drop(self.checkpoint());
+    }
+
+    fn awaits_state(&self) -> bool {
+        matches!(self.state_awaited(), Ok(true))
+    }
+
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn> {
+        // [DESIGN] RULES.md D3806. Awaiting its group's state, it holds
+        // nothing, so it is given the log from its first record, the
+        // group's whole log, and is made anew to take it.
+        self.take_whole_log()?;
         let (tx, space) = {
             let st = self.snapshot()?;
             (Arc::clone(&st.tx), st.list_space())
@@ -436,12 +463,16 @@ impl Database {
     }
 }
 
-/// Refuses what a deposed or retired database is asked to do, `what`. A
-/// deposed one is opened again first.
+/// Refuses what a deposed or retired database, or one awaiting its
+/// group's state, is asked to do, `what`. A deposed one is opened again
+/// first.
 fn refuse_deposed(held: Option<Held>, what: &str) -> Result<()> {
     match held {
         Some(Held::Deposed) => Err(api(format!("[DESIGN] RULES.md D57: a deposed database is opened again before it {what}"))),
         Some(Held::Retired) => Err(api(format!("[DESIGN] RULES.md D57: a retired database, its replica removed, never {what}"))),
+        Some(Held::Awaiting) => {
+            Err(api(format!("[DESIGN] RULES.md D3806: a database whose log was lost takes its group's state before it {what}")))
+        }
         Some(Held::Following) | None => Ok(()),
     }
 }

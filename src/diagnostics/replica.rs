@@ -106,8 +106,19 @@ pub enum ReplicaChange {
     StateRefused {
         /// The member asked, or asking.
         member: u32,
-        /// Why, `behind` or `not whole` first.
+        /// Why, `behind`, `not whole` or `before` first.
         why: String,
+    },
+    /// \[DESIGN\] The database, to serve `view` as its primary, holds the
+    /// log through `holds` of the `op` it took over, so it serves once it
+    /// is given the rest (RULES.md D3804).
+    ServeWaits {
+        /// The view.
+        view: u64,
+        /// Through where the database holds the log.
+        holds: u64,
+        /// The last position of the log taken over.
+        op: u64,
     },
     /// \[DESIGN\] The state transfer the replica fetches from `from`, an
     /// export of `bytes`, was refused room by its STORAGE.MAX_BYTES, and
@@ -138,6 +149,17 @@ pub enum ReplicaChange {
     Foreign {
         /// The position.
         position: u64,
+    },
+    /// \[DESIGN\] Its database, opened to follow, found the log its
+    /// replica keeps lost, ending at `ends`, before `needs`, the position
+    /// before which its last checkpoint needs every record, as when `log/`
+    /// was removed. Its files are kept, none opened, and it serves nothing
+    /// until it takes its group's state (RULES.md D3806).
+    LogLost {
+        /// Where the log ends.
+        ends: u64,
+        /// The position before which the last checkpoint needs every record.
+        needs: u64,
     },
     /// \[DESIGN\] The owner recovery staged in the node's directory was
     /// logged by the group, so every member holds the owner's new password,
@@ -171,6 +193,7 @@ impl ReplicaChange {
             | ReplicaChange::TakenOut { .. } => Level::Info,
             ReplicaChange::FrameRefused { .. }
             | ReplicaChange::StateRefused { .. }
+            | ReplicaChange::ServeWaits { .. }
             | ReplicaChange::Recovering
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused
@@ -179,7 +202,7 @@ impl ReplicaChange {
             | ReplicaChange::ConnectionRefused { .. }
             | ReplicaChange::TransferRefused { .. }
             | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,
-            ReplicaChange::Foreign { .. } => Level::Error,
+            ReplicaChange::Foreign { .. } | ReplicaChange::LogLost { .. } => Level::Error,
         }
     }
 }

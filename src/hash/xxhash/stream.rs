@@ -130,22 +130,31 @@ impl<'a> Xxh3<'a> {
     /// pieces pays no call for each.
     #[inline]
     pub fn update(&mut self, input: &[u8]) {
+        self.update_on(&Scalar, input);
+    }
+
+    /// `update`, the stripes of a long piece accumulated by `stripes`, as
+    /// `xxh3_64_on` hashes an input at once. Every `Stripes` gives what
+    /// `Scalar` gives, so a state may be updated by one and digested by
+    /// another.
+    #[inline]
+    pub fn update_on<S: Stripes + ?Sized>(&mut self, stripes: &S, input: &[u8]) {
         self.total = self.total.wrapping_add(len64(input.len()));
         let room = BUFFER.saturating_sub(self.buffered);
         if input.len() <= room {
             self.keep(input);
             return;
         }
-        self.update_past(input, room);
+        self.update_past(stripes, input, room);
     }
 
     /// `update` of a piece past the buffer's `room`, which fills it and
     /// accumulates its stripes. It is kept out of line.
     #[inline(never)]
-    fn update_past(&mut self, input: &[u8], room: usize) {
+    fn update_past<S: Stripes + ?Sized>(&mut self, stripes: &S, input: &[u8], room: usize) {
         let Xxh3 { acc, buffer, buffered, stripes_so_far, per_block, keys, .. } = self;
         let secret = keys.bytes();
-        let mut ahead = Ahead { acc, stripes_so_far, per_block: *per_block, secret };
+        let mut ahead = Ahead { stripes, acc, stripes_so_far, per_block: *per_block, secret };
         let mut rest = input;
         if *buffered > 0 {
             let (head, tail) = rest.split_at(room);
@@ -158,8 +167,8 @@ impl<'a> Xxh3<'a> {
         }
         if rest.len() > BUFFER {
             let whole = rest.len().wrapping_sub(1).checked_div(STRIPE_LEN).unwrap_or(0);
-            let (stripes, _) = rest.as_chunks::<STRIPE_LEN>();
-            let taken = stripes.get(..whole).unwrap_or_default();
+            let (all, _) = rest.as_chunks::<STRIPE_LEN>();
+            let taken = all.get(..whole).unwrap_or_default();
             ahead.consume(taken);
             if let (Some(last), Some(slot)) = (taken.last(), buffer.last_chunk_mut::<STRIPE_LEN>()) {
                 *slot = *last;
@@ -192,7 +201,7 @@ impl<'a> Xxh3<'a> {
     /// the buffer's stripes but its last, then the input's last 64 bytes.
     /// It is kept out of line, so a short input's digest stays small.
     #[inline(never)]
-    fn digest_long(&self) -> [u64; ACC_NB] {
+    fn digest_long<S: Stripes + ?Sized>(&self, by: &S) -> [u64; ACC_NB] {
         let mut acc = self.acc;
         let mut stripes_so_far = self.stripes_so_far;
         let secret = self.keys.bytes();
@@ -200,7 +209,7 @@ impl<'a> Xxh3<'a> {
         if self.buffered >= STRIPE_LEN {
             let before_last = self.buffered.wrapping_sub(1).checked_div(STRIPE_LEN).unwrap_or(0);
             let stripes = self.buffer.as_chunks::<STRIPE_LEN>().0.get(..before_last).unwrap_or_default();
-            Ahead { acc: &mut acc, stripes_so_far: &mut stripes_so_far, per_block: self.per_block, secret }.consume(stripes);
+            Ahead { stripes: by, acc: &mut acc, stripes_so_far: &mut stripes_so_far, per_block: self.per_block, secret }.consume(stripes);
             if let Some(tail) = self.buffer.get(..self.buffered).and_then(<[u8]>::last_chunk::<STRIPE_LEN>) {
                 last = *tail;
             }
@@ -219,35 +228,47 @@ impl<'a> Xxh3<'a> {
     /// XXH3-64 of the input so far (`XXH3_64bits_digest`).
     #[inline]
     pub fn digest64(&self) -> u64 {
+        self.digest64_on(&Scalar)
+    }
+
+    /// `digest64`, the buffer's last stripes accumulated by `stripes`.
+    #[inline]
+    pub fn digest64_on<S: Stripes + ?Sized>(&self, stripes: &S) -> u64 {
         let secret = self.keys.bytes();
         match (self.short_input(), self.seed) {
             (Some(input), Some(seed)) => super::xxh3_64_with_seed(input, seed),
-            (Some(input), None) => hash64(&Scalar, input, 0, secret),
-            (None, _) => finish64(&self.digest_long(), secret, self.total),
+            (Some(input), None) => hash64(stripes, input, 0, secret),
+            (None, _) => finish64(&self.digest_long(stripes), secret, self.total),
         }
     }
 
     /// XXH3-128 of the input so far (`XXH3_128bits_digest`).
     pub fn digest128(&self) -> u128 {
+        self.digest128_on(&Scalar)
+    }
+
+    /// `digest128`, the buffer's last stripes accumulated by `stripes`.
+    pub fn digest128_on<S: Stripes + ?Sized>(&self, stripes: &S) -> u128 {
         let secret = self.keys.bytes();
         match (self.short_input(), self.seed) {
             (Some(input), Some(seed)) => super::xxh3_128_with_seed(input, seed),
-            (Some(input), None) => hash128(&Scalar, input, 0, secret),
-            (None, _) => finish128(&self.digest_long(), secret, self.total),
+            (Some(input), None) => hash128(stripes, input, 0, secret),
+            (None, _) => finish128(&self.digest_long(stripes), secret, self.total),
         }
     }
 }
 
 /// The accumulation of whole stripes, through blocks
-/// (`XXH3_consumeStripes`).
-struct Ahead<'s> {
+/// (`XXH3_consumeStripes`), by `stripes`.
+struct Ahead<'s, S: Stripes + ?Sized> {
+    stripes: &'s S,
     acc: &'s mut [u64; ACC_NB],
     stripes_so_far: &'s mut usize,
     per_block: usize,
     secret: &'s [u8],
 }
 
-impl Ahead<'_> {
+impl<S: Stripes + ?Sized> Ahead<'_, S> {
     /// Accumulates `stripes`, scrambling at the end of each block.
     fn consume(&mut self, mut stripes: &[Stripe]) {
         let Some(scrambler) = scramble_key(self.secret) else { return };
@@ -256,8 +277,8 @@ impl Ahead<'_> {
         if stripes.len() >= this_block {
             loop {
                 let (now, rest) = stripes.split_at(this_block.min(stripes.len()));
-                Scalar.accumulate(self.acc, now, self.secret.get(from..).unwrap_or_default());
-                Scalar.scramble(self.acc, scrambler);
+                self.stripes.accumulate(self.acc, now, self.secret.get(from..).unwrap_or_default());
+                self.stripes.scramble(self.acc, scrambler);
                 (stripes, this_block, from) = (rest, self.per_block, 0);
                 if stripes.len() < self.per_block {
                     break;
@@ -266,7 +287,7 @@ impl Ahead<'_> {
             *self.stripes_so_far = 0;
         }
         if !stripes.is_empty() {
-            Scalar.accumulate(self.acc, stripes, self.secret.get(from..).unwrap_or_default());
+            self.stripes.accumulate(self.acc, stripes, self.secret.get(from..).unwrap_or_default());
             *self.stripes_so_far = self.stripes_so_far.saturating_add(stripes.len());
         }
     }

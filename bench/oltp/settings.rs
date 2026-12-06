@@ -78,7 +78,7 @@ impl Settings {
             Some("embedded") | None => Mode::Embedded,
             Some(other) => panic!("TURBOREL_OLTP_MODE is embedded or protocol, not {other}"),
         };
-        let store = Store { sync, pool_bytes: pool_mb << 20 };
+        let store = Store { sync, pool_bytes: pool_mb << 20, kernels: None };
         Settings { workloads: list("TURBOREL_OLTP_WORKLOADS"), threads, secs, procedures, store, table_size, mode }
     }
 

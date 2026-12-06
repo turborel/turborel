@@ -248,3 +248,54 @@ fn the_hasher_is_xxh3_of_the_bytes_written() {
     let set: Xxh3Set<u64> = (0..100).collect();
     assert!(set.contains(&99) && !set.contains(&100));
 }
+
+/// `Scalar`'s loops, each call counted, to show which loops a hash ran.
+#[derive(Default)]
+struct Counted(std::cell::Cell<usize>);
+
+impl Counted {
+    fn calls(&self) -> usize {
+        self.0.get()
+    }
+}
+
+impl Stripes for Counted {
+    fn accumulate(&self, acc: &mut [u64; ACC_NB], stripes: &[Stripe], secret: &[u8]) {
+        self.0.set(self.0.get().saturating_add(1));
+        Scalar.accumulate(acc, stripes, secret);
+    }
+    fn scramble(&self, acc: &mut [u64; ACC_NB], key: &Stripe) {
+        self.0.set(self.0.get().saturating_add(1));
+        Scalar.scramble(acc, key);
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D3840. A digest of parts on given loops is
+/// the hash function's of the same parts, 64 and 128 bits, at once and
+/// streamed at every cut, and the loops given run every stripe past 240
+/// bytes, those of the pieces streamed and those left for the digest. An
+/// input of at most 240 bytes runs none.
+#[test]
+fn digests_on_given_loops_are_the_functions_and_run_them() {
+    let buffer = sanity_buffer();
+    for len in SPLIT_LENGTHS {
+        let input = &buffer[..len];
+        let (want64, want128) = (Xxh3Hash.hash(input), Xxh128Hash.hash(input));
+        let once = Counted::default();
+        assert_eq!((digest64_on(&once, &[input]), digest128_on(&once, &[input])), (want64, want128), "len {len}");
+        assert_eq!(once.calls() > 0, len > MIDSIZE_MAX, "len {len}: loops run at once");
+        for cut in [0, 4, 0_usize.midpoint(len), len.saturating_sub(1), len].into_iter().filter(|&c| c <= len) {
+            let parts = [&input[..cut], &input[cut..]];
+            let streamed = Counted::default();
+            assert_eq!(digest64_on(&streamed, &parts), want64, "len {len} cut {cut}");
+            assert_eq!(digest128_on(&streamed, &parts), want128, "len {len} cut {cut}");
+            assert_eq!(streamed.calls() > 0, len > MIDSIZE_MAX, "len {len} cut {cut}: loops run streamed");
+        }
+    }
+    // The buffer's whole stripes are the digest's to accumulate, on the
+    // loops it is given, whatever loops took the pieces before.
+    let held = Xxh3::new().updated(&buffer[..300]).updated(&buffer[300..444]);
+    let digested = Counted::default();
+    assert_eq!(held.digest64_on(&digested), xxh3_64(&buffer[..444]));
+    assert!(digested.calls() > 0, "the digest ran the loops it was given");
+}

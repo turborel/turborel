@@ -400,22 +400,21 @@ fn a_transfer_of_a_checkpoint_a_transaction_spans_is_followed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, a following database whose log has
-/// lost records before its checkpoint's position. A crash after a state
-/// transfer leaves it so, once its replica cut the log to where it holds
-/// it. Opened to follow, its files are of no use, because the records that
-/// undo its open transactions are gone. So it is made again from nothing,
-/// holding the log through 0. Given the group's state again and the
-/// records after, it holds what the primary holds, for each seed of
+/// Verifies: [DESIGN] RULES.md D57, D3806, a following database whose log
+/// has lost records before its checkpoint's position. Opened to follow,
+/// its files cannot be recovered, because the records that undo its open
+/// transactions are gone. So it opens none of them and awaits the group's
+/// state, holding the log through 0. Given the group's state again and
+/// the records after, it holds what the primary holds, for each seed of
 /// `spanned`.
 ///
 /// Regression test (R-TEST-7). It recovered from the checkpoint with the
 /// records it had, so a transaction open there was not undone. The rows
 /// come back right in one process even so, so the test asserts that the
-/// database is made again. The replication simulation (`reconfigure`,
-/// seed 1) showed the fault (SQLCODE -916).
+/// database holds the log through 0. The replication simulation
+/// (`reconfigure`, seed 1) showed the fault (SQLCODE -916).
 #[test]
-fn a_following_database_whose_log_was_cut_is_made_again() {
+fn a_following_database_whose_log_was_cut_awaits_the_state() {
     for seed in (0_u64..8).rev() {
         let log = Arc::new(MemoryLog::new());
         let source = spanned(&log, seed);
