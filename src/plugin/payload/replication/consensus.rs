@@ -255,10 +255,7 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
             out.put_u8(10);
             put_role(out, *view);
         }
-        Output::FetchState(from) => {
-            out.put_u8(11);
-            out.put_u32(*from);
-        }
+        Output::FetchState(from) => tagged_u32(out, 11, *from),
         Output::Mark(at, epoch, members) => {
             tagged_u64(out, 12, *at);
             put_mark(out, *epoch, members);
@@ -384,6 +381,12 @@ fn event(r: &mut Reader<'_>) -> Result<Event> {
 fn tagged_u64(out: &mut Vec<u8>, tag: u8, v: u64) {
     out.put_u8(tag);
     out.put_u64(v);
+}
+
+/// A tag and a number of four bytes.
+fn tagged_u32(out: &mut Vec<u8>, tag: u8, v: u32) {
+    out.put_u8(tag);
+    out.put_u32(v);
 }
 
 /// A tag and bytes.
