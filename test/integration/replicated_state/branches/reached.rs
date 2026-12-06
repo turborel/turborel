@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use turborel::catalog::QualifiedName;
-use turborel::db::Database;
+use turborel::db::{Database, Direct, Session};
 use turborel::error::Code;
 use turborel_test_support::spans::LocalRanges;
 
@@ -16,6 +16,16 @@ use crate::common::{exec, rows};
 
 /// The rows of L, and of T those of L name.
 const ROWS: i64 = 300;
+
+/// The lines of the plan EXPLAIN `sql` shows in `s`, run directly.
+fn explained(s: &Session, sql: &str) -> String {
+    let Ok(Direct::Rows(mut cursor)) = s.direct(sql) else { panic!("{sql} shows no plan") };
+    let mut lines = Vec::new();
+    while let Some(row) = cursor.fetch().unwrap() {
+        lines.push(row.iter().map(ToString::to_string).collect::<String>());
+    }
+    lines.join("\n")
+}
 
 /// The three ranges, L made on each with range 1's tag, T holding 50 and
 /// 60 on range 1 and the row each row of L names, committed.
@@ -103,12 +113,12 @@ fn a_read_of_a_range_down_fails_and_the_transaction_goes_on() {
 fn explain_names_the_reads_that_reach_other_ranges() {
     let (dbs, _ranges) = filled();
     let s = dbs[0].session("APP");
-    let shown = rows(&s, "EXPLAIN SELECT COUNT(*) FROM L, T WHERE T.K = L.B").unwrap().join("\n");
+    let shown = explained(&s, "EXPLAIN SELECT COUNT(*) FROM L, T WHERE T.K = L.B");
     let line = shown.lines().find(|l| l.starts_with("-- reaches other ranges:")).unwrap_or_default();
     assert!(line.contains("APP.T ("), "{shown}");
     let plain = Database::new();
     plain.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
-    let shown = rows(&plain.session("APP"), "EXPLAIN SELECT V FROM T").unwrap().join("\n");
+    let shown = explained(&plain.session("APP"), "EXPLAIN SELECT V FROM T");
     assert!(!shown.contains("reaches other ranges"), "{shown}");
 }
 

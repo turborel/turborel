@@ -71,11 +71,11 @@ fn three_with(log: Arc<MemoryLog>) -> ([Database; 3], Arc<LocalRanges>) {
     (dbs, ranges)
 }
 
-/// Every range's rows of T. Range 1 reads every range's, so its own are
-/// those of its keys.
+/// Every range's rows of T, each read of the keys its range holds, as a
+/// range given a ranger reads every range's.
 pub(super) fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
-    let own = rows(&dbs[0].session("APP"), "SELECT K, V FROM T WHERE K < 1000 ORDER BY K").unwrap();
-    [own, table(&dbs[1]), table(&dbs[2])]
+    let own = |db: &Database, keys: &str| rows(&db.session("APP"), &format!("SELECT K, V FROM T WHERE {keys} ORDER BY K")).unwrap();
+    [own(&dbs[0], "K < 1000"), own(&dbs[1], "K >= 1000 AND K < 5000"), own(&dbs[2], "K >= 5000")]
 }
 
 pub(super) fn strings(rows: &[&str]) -> Vec<String> {
@@ -105,11 +105,11 @@ fn rows_go_to_the_ranges_their_keys_go_to() {
 
 /// Verifies: [EXTENSION] RULES.md D3775. A statement refused on one range
 /// is undone on every range: a key taken on range 2 fails the statement,
-/// SQLCODE -201, and its rows of ranges 1 and 2 are gone. A batch of
-/// 1101 rows, 1100 of range 2, sent there in writes of 512 changes as
-/// CLUSTER.BATCH_CHANGES says, as the statement runs, and one of range 3,
-/// whose writer is down, fails with
-/// SQLCODE -919 and leaves nothing on any range. The transaction goes on
+/// SQLCODE -201, and its rows of ranges 1 and 2 are gone. A statement of
+/// 1102 rows, 1100 of range 2 sent there in writes of 512 changes as
+/// CLUSTER.BATCH_CHANGES says, as the statement runs, one of range 1 and
+/// one of range 3, whose writer is down, fails with SQLCODE -919 and
+/// leaves nothing on any range. The transaction goes on
 /// and commits what came before.
 #[test]
 fn a_statement_failing_on_a_range_is_undone_on_every_range() {
@@ -120,7 +120,7 @@ fn a_statement_failing_on_a_range_is_undone_on_every_range() {
     assert_eq!(taken, Some(Code::Constraint));
     ranges.release(3);
     exec(&s, "SET CLUSTER.BATCH_CHANGES = 512").unwrap();
-    let values: Vec<String> = (1000..2100).map(|k| format!("({k}, 0)")).chain(["(41, 0)".to_owned(), "(9000, 0)".to_owned()]).collect();
+    let values: Vec<String> = (2000..3100).map(|k| format!("({k}, 0)")).chain(["(41, 0)".to_owned(), "(9000, 0)".to_owned()]).collect();
     let down = exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).err();
     assert_eq!(down, Some(Code::Connection));
     s.commit().unwrap();

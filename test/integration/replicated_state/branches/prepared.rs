@@ -16,6 +16,7 @@ use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::span::PreparedBranch;
 use turborel::span::wire::Decision;
 use turborel::txn::LockWait;
+use turborel::value::Value;
 
 use crate::common::{Scratch, after_crash, exec, rows};
 
@@ -29,12 +30,14 @@ fn base(db: &Database) {
     s.commit().unwrap();
 }
 
-/// A database of `base`, refusing at once a write another holds.
+/// A database of `base`, refusing at once a write another holds, its
+/// transactions serializable.
 fn database() -> Database {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
     base(&db);
     db.set_lock_wait(LockWait::NoWait).unwrap();
+    db.set_setting_default("TRANSACTION.ISOLATION", &Value::Char("SERIALIZABLE".into())).unwrap();
     db
 }
 
@@ -267,6 +270,9 @@ fn an_anchor_keeps_its_decision_until_every_range_learned_it() {
     let again = open();
     assert_eq!(again.branch_outcome(b"decided", 2).unwrap(), Decision::Committed(42), "asked again, as before");
     assert_eq!(again.branch_outcome(b"decided", 3).unwrap(), Decision::Committed(42));
+    // The end record is not synced, as presumed abort lets it be, so a
+    // commit after it makes it durable.
+    committed(&again, &["UPDATE T SET V = 33 WHERE K = 3"]).unwrap();
     let last = open();
     assert_eq!(last.branch_outcome(b"decided", 3).unwrap(), Decision::Aborted, "let go");
     drop((crashed, db, again));
