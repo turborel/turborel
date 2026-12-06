@@ -107,7 +107,8 @@ impl Direct {
             return None;
         };
         // [EXTENSION] A table whose rows lie on other ranges too is probed
-        // through its join, which reaches them (RULES.md D3774).
+        // by the index join, which asks the other ranges for their keys
+        // (`spanned.rs`, RULES.md D3774).
         if crate::exec::reach::table_reaches(st, table) {
             return None;
         }

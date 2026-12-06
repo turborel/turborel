@@ -20,7 +20,8 @@
 //!
 //! A statement's first message to a branch marks it there, so a failed
 //! statement is undone on every range it reached and nothing else is
-//! (`Spanned::undo_statement`).
+//! (`Spanned::undo_statement`). The transaction's savepoints are told a
+//! branch before it is next sent work (`saved.rs`).
 
 use std::mem;
 

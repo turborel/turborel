@@ -5,14 +5,17 @@
 //! holding a part of them (`span/pieces.rs`), and the rows of every range
 //! are given in the order of the ranges' keys. A row's key leads with its
 //! primary key, so a scan in the order of its primary key, or of none,
-//! keeps its order so. The planner asks a scan of a spanning table for no
-//! other order (`physical/access/read.rs`). A row read with its id is
-//! given an id naming its branch and the row there (`span/remote.rs`), so
-//! the statement may change it.
+//! keeps its order so. The planner asks a scan of a spanning table that
+//! reaches other ranges for no other order (`physical/access/read.rs`). A
+//! row read with its id is given an id naming its branch and the row there
+//! (`span/remote.rs`), so the statement may change it. A filter of such a
+//! scan is sent whole with it when a fragment can carry it, so each range
+//! judges its own rows (`sent_whole`), and the runtime filters told a
+//! scan by batches go with its pieces (`batch/spanned.rs`).
 //!
 //! A probe of a prefix of the primary key reads only the keys that begin
 //! with the prefix, so a point read of a key its own range holds is read
-//! there alone, with no message.
+//! there alone, with no message (`reach.rs`).
 
 use super::reach::probed_keys;
 use super::scan::slotted;
