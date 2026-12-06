@@ -160,7 +160,15 @@ fn a_publish_failed_at_each_write_leaves_the_stored_directory_whole() {
             table.insert(NO_TRANSACTION, row(n)).unwrap();
         }
         table.gc(1, &mut |_, _, _| true).unwrap();
-        assert!(table.maintain(1, true).is_err(), "failed at write {fail}");
+        // Maintenance may first sum up zones, so it is called until it fails or finds nothing to do.
+        let failed = loop {
+            match table.maintain(1, true) {
+                Err(_) => break true,
+                Ok(false) => break false,
+                Ok(true) => {}
+            }
+        };
+        assert!(failed, "failed at write {fail}");
         WRITING.with(|h| *h.borrow_mut() = None);
         assert_eq!(ranges(&table), stored, "the directory stands, failed at write {fail}");
         assert_eq!(ranges(&reopened(&table, &files)), stored, "the stored directory is whole, failed at write {fail}");
