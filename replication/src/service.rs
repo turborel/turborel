@@ -15,6 +15,6 @@ mod member;
 mod relay;
 mod wire;
 
-pub use member::{LogMember, MemberFiles, group_dir};
+pub use member::{LogMember, MemberFiles, VIEW_ENDED, group_dir};
 pub use relay::{CLAIM, DATA, FLOOR, RELAY_FILE, Relay, RelayState, Taken, Wrapped, claim, data, floor, not_serving, unwrap};
 pub use wire::{Answer, Copied, CopyPoint, Pinned, Refusal, Request, Status};

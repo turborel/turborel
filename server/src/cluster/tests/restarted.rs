@@ -7,8 +7,8 @@ use std::path::Path;
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
-use super::nodes::{compute, page_node_dropping, page_node_of};
-use super::{addresses, eventually, listening_at, log_node, node_ports};
+use super::nodes::{compute, log_service, page_node_dropping, page_node_of};
+use super::{addresses, eventually, listening_at, node_ports};
 
 /// Every object under `dir`, at any depth, whose path has `part`. A
 /// directory target keeps the directories an object was put in, so only
@@ -46,7 +46,7 @@ fn a_page_node_started_again_lets_go_a_range_it_no_longer_names_and_drops_one_na
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let ports = node_ports(4);
     let log_nodes = addresses(&ports[..3]);
-    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let logs = log_service(&scratch, &runtime, &log_nodes);
     let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
     let held = |range: u64, held: bool| logs.iter().all(|(node, _)| node.groups().contains(&range) == held);
     let start =
