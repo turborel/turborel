@@ -479,9 +479,9 @@ fn a_database_opened_again_in_place_keeps_the_limits_shares() {
 /// budget, sizes its budget of the limit before its data file's pool is
 /// reserved, made and opened again from its files. A pool of half the
 /// budget opens whole, and one past half is held to half, as the limit
-/// followed, set after the pool, is told. Regression test (R-TEST-7). The pool was reserved of
-/// the built-in budget of 1 GiB, the limit followed only after, so the
-/// pool refused to open (SQLCODE -918).
+/// followed, set after the pool, is told. Regression test (R-TEST-7). The
+/// pool was reserved of the built-in budget of 1 GiB, the limit followed
+/// only after, so the pool refused to open (SQLCODE -918).
 #[test]
 fn a_pool_given_before_opening_is_sized_of_the_limit_given() {
     const LIMIT: usize = 134_975_025_152;
