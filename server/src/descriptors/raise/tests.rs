@@ -60,15 +60,15 @@ fn what_the_system_refuses_is_told_and_the_nearest_taken() {
     let (held, refused) = taken(Asked::Unlimited, (SHELL, None), refuse_unlimited);
     assert_eq!(held, finite(1_048_576, 1_048_576));
     assert!(refused.as_deref().is_some_and(|why| why.starts_with("the system refused UNLIMITED")), "{refused:?}");
-    let (held, refused) = taken(Asked::Fixed(2_000_000), (SHELL, None), |_| Err(denied()));
-    assert_eq!(held, SHELL, "as it was");
-    assert!(refused.as_deref().is_some_and(|why| why.starts_with("the system refused 2000000")), "{refused:?}");
+    let (kept, all_refused) = taken(Asked::Fixed(2_000_000), (SHELL, None), |_| Err(denied()));
+    assert_eq!(kept, SHELL, "as it was");
+    assert!(all_refused.as_deref().is_some_and(|why| why.starts_with("the system refused 2000000")), "{all_refused:?}");
     let mut set = Vec::new();
-    let (held, refused) = taken(Asked::Hard, (SHELL, None), |l| {
+    let (raised, none_refused) = taken(Asked::Hard, (SHELL, None), |l| {
         set.push(l);
         Ok(())
     });
-    assert_eq!((held, refused, set), (finite(1_048_576, 1_048_576), None, vec![finite(1_048_576, 1_048_576)]));
+    assert_eq!((raised, none_refused, set), (finite(1_048_576, 1_048_576), None, vec![finite(1_048_576, 1_048_576)]));
 }
 
 /// Verifies: [DESIGN] RULES.md D3708. The setting's values ask as their
