@@ -36,7 +36,7 @@ use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Result, SqlError};
-use crate::files::FileKind;
+use crate::files::the_databases;
 use crate::log::DEFAULT_FILL_AHEAD;
 use crate::threads::BackgroundJob;
 
@@ -63,18 +63,6 @@ const ROOM: u64 = DEFAULT_FILL_AHEAD;
 /// written, synced and removed. Its name is no file's the database lays
 /// out (`db/files.rs`).
 const ROOM_FILE: &str = "room";
-
-/// The kinds of files a service ended in place gives up, which the service
-/// after opens again and writes. Its old handles write them no more
-/// (`Registry::fence_open`, RULES.md D3821).
-fn given_up(kind: FileKind) -> bool {
-    match kind {
-        FileKind::Data | FileKind::Shadow | FileKind::Catalog | FileKind::Log | FileKind::Undo | FileKind::Groups | FileKind::Opened => {
-            true
-        }
-        FileKind::Spill | FileKind::Transfer | FileKind::Plugin | FileKind::Server | FileKind::Other => false,
-    }
-}
 
 impl Database {
     /// \[DESIGN\] Has the database opened again in place by a job of its
@@ -148,7 +136,7 @@ impl Database {
         self.mark_reopen(true);
         let registry = Arc::clone(&self.snapshot()?.files);
         self.end_service(&opening, "it is opened again")?;
-        registry.fence_open(given_up);
+        registry.fence_open(the_databases);
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Serve)?;
         self.service_opened();
         self.mark_reopen(false);

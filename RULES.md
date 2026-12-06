@@ -1461,6 +1461,7 @@ as the core of its verification approach (§8).
 | D3821 | The files a service ended in place left open are fenced by kind as it ends, so a handle of the old service writes, grows and syncs none of them over what the new one writes |
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
+| D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 
 ### The project
 
@@ -44291,6 +44292,38 @@ directory with another handle, recovered, its commits kept
 (`test/integration/disk_filled.rs`), and the tests of a failed sync now
 see the close succeed (`test/integration/durability.rs`,
 `test/integration/checkpoints.rs`).
+
+#### D3824. Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped
+
+A database's file manager and its registry are shared by every service
+that a database opened again in place begins (D3820). A record appended
+outside the checkpoints' turn, of a sequence, a restore point, the
+statement log or a trained or linked object, checks that the database
+takes changes, then appends, and the append may find its segment full
+and begin the next. A stop between the check and the beginning let that
+append make a segment through the shared manager just as the changes
+stopped, or once the next service had begun and wrote the log, so the
+segment stood in the next service's log or was one it made again.
+
+Each service now opens its files through a view of its own
+(`ServedFiles`, `files/served.rs`) that watches the end of the service
+(`ServiceEnd`), kept with the service's transactions, as each service has
+transactions of its own (`txn/service.rs`). The end is reached as the
+changes stop (`Transactions::stop_changes`) and as a database opened
+again in place ends its service (`end_service`). From then on the view
+refuses to make any of the database's own files, its tables, shadow,
+catalog, log, undo, groups and opened files, as an I/O error naming the
+decision, at the moment of making, whenever the append checked. The log
+then goes on in the segment it has, as when a segment cannot be begun
+(D40), and that segment's handle is fenced as the service ends (D3821).
+Spill files, transfers and the files of plug-ins are made as ever, as
+queries go on. The service after has its own end, not reached, and makes
+its files. A unit test fills part of a segment through a service's view,
+ends the service, and appends past the segment's size, which begins no
+segment and makes no file, while a spill file is still made and a log
+through the next service's view begins its segments
+(`files/served/tests.rs`). Another sees the end reached as the changes
+stop (`txn/service/tests.rs`).
 
 ## 2. Project layout
 

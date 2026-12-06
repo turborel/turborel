@@ -246,6 +246,9 @@ impl Database {
         if let Some(files) = &files {
             lock(&files.held)?.take();
         }
+        // [DESIGN] RULES.md D3824. Its files make none of the database's own
+        // from now on, as the next service makes them.
+        current.tx.files_end().end();
         let mut fresh = State {
             generation: current.generation.saturating_add(1),
             tx: Arc::new(Transactions::default()),

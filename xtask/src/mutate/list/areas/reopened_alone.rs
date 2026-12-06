@@ -4,6 +4,8 @@
 //! directory, its job's waits double and begin again after a calm, the
 //! handles of the service ended are fenced, and a database whose log
 //! failed closes as a crash leaves it and gives its directory's lock up.
+//! A service ended, or whose changes stopped, makes none of the database's
+//! own files (D3824).
 
 use super::super::{Mutation, Package};
 
@@ -15,7 +17,7 @@ const CLOSED: &str = "disk_filled::a_database_whose_log_failed_closes_and_gives_
 
 /// Mechanisms of opening a database again in place whose removal must fail
 /// their tests.
-pub const REOPENED_ALONE: [Mutation; 8] = [
+pub const REOPENED_ALONE: [Mutation; 10] = [
     Mutation {
         name: "alone-stop-owes-nothing",
         package: Package::Core,
@@ -95,5 +97,25 @@ pub const REOPENED_ALONE: [Mutation; 8] = [
         replacement: "",
         integration: &["durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered"],
         unit: &[],
+    },
+    Mutation {
+        name: "served-end-ignored",
+        package: Package::Core,
+        breaks: "a service ended still makes the database's own files, so an append past a full segment begins one across the stop",
+        file: "src/files/served.rs",
+        original: "if mode == OpenMode::CreateNew && self.end.ended() && the_databases(FileKind::of(path)) {",
+        replacement: "if mode == OpenMode::CreateNew && false && the_databases(FileKind::of(path)) {",
+        integration: &[],
+        unit: &["files::served::tests::a_service_ended_makes_no_segment_of_its_log"],
+    },
+    Mutation {
+        name: "stop-ends-no-service",
+        package: Package::Core,
+        breaks: "a stop of the database's changes leaves its service's files making the database's own",
+        file: "src/txn/service.rs",
+        original: "        self.files_end.end();\n",
+        replacement: "",
+        integration: &[],
+        unit: &["txn::service::tests::a_service_ends_as_its_changes_stop"],
     },
 ];

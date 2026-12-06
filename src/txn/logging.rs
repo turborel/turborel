@@ -121,7 +121,7 @@ impl Transactions {
     pub(crate) fn stop_changes(&self, e: &SqlError) {
         lock_builtin(&self.stopped).get_or_insert_with(|| e.clone());
         self.stopping.store(true, Ordering::Release);
-        self.clock.halt();
+        self.halt();
     }
 
     /// What holds the database's changes beside a failed sync, if anything

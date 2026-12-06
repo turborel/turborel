@@ -91,6 +91,7 @@ mod reading;
 mod release;
 mod row_waits;
 mod savepoints;
+mod service;
 mod stop;
 mod undo;
 mod write;
@@ -251,6 +252,9 @@ pub(crate) struct Transactions {
     stopped: Mutex<Option<SqlError>>,
     /// Whether `stopped` holds a failure, read without its lock.
     stopping: Alone<AtomicBool>,
+    /// The end of this service, after which its files make none of the
+    /// database's own (RULES.md D3824).
+    files_end: Arc<crate::files::ServiceEnd>,
     /// The commits written to the log but not yet synced, under
     /// LOG.COMMIT_SYNC OFF, if any (`txn/logging.rs`).
     unsynced: Mutex<Option<logging::Unsynced>>,
@@ -353,6 +357,7 @@ impl Default for Transactions {
             built: Condvar::new(),
             stopped: Mutex::new(None),
             stopping: Alone(AtomicBool::new(false)),
+            files_end: Arc::default(),
             unsynced: Mutex::new(None),
             held: Mutex::new(None),
             holding: Alone(AtomicBool::new(false)),

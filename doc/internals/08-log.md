@@ -323,7 +323,10 @@ service are fenced by kind as the service ends, so a segment of the old
 log written as it is dropped cannot write over the new log at the same
 offsets (D3821). For the same reason a transaction rolled back once the
 changes stopped appends no abort record, which recovery would not need
-(D3822). Closing such a database takes no checkpoint, as none can claim
+(D3822). Each service makes the database's own files through a view of
+its own, which makes none once the service has ended or its changes
+stopped, so no append that checked before the stop begins a segment after
+it (D3824). Closing such a database takes no checkpoint, as none can claim
 what the log may have lost. It is closed as a crash leaves it and gives
 its directory's lock up, and recovers as it opens (D3823).
 

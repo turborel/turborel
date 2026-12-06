@@ -74,7 +74,7 @@ use crate::disk::pager::Pager;
 use crate::disk::shadow::ShadowFileSystem;
 use crate::engine::rows::{RowStore, TableFiles, TableOptions, UndoStore};
 use crate::error::Result;
-use crate::files::FileManager;
+use crate::files::{FileManager, ServedFiles};
 use crate::index::{
     AdjacencyMethod, BTreeMethod, FullTextMethod, HashMethod, JsonMethod, LabelsMethod, RTreeMethod, ReachabilityMethod, XmlMethod, xml,
 };
@@ -352,7 +352,9 @@ impl Database {
     /// as an event; then the maintenance its tables have due asked for, as
     /// of zones to settle (`rows/zones.rs`).
     pub(super) fn open_managed(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
-        let opened = self.noted(self.open_from(fs, dir, options, mode))?;
+        // [DESIGN] RULES.md D3824. Through files of this service's own.
+        let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
+        let opened = self.noted(self.open_from(&served, dir, options, mode))?;
         if matches!(mode, Mode::Serve) {
             self.hybrid_settled()?;
         }
