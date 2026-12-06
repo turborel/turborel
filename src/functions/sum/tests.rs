@@ -279,7 +279,7 @@ fn a_sum_given_finishes_as_its_values_do() {
         assert_eq!(once.finish().unwrap().to_string(), each.finish().unwrap().to_string(), "{} in one", function.name());
     }
     let mut past = Sum.accumulator(WHOLE);
-    let most = Value::Exact(Decimal::new(pow10(MAX_EXACT_PRECISION).unwrap() - 1, 0));
+    let most = Value::Exact(Decimal::new(6 * pow10(MAX_EXACT_PRECISION - 1).unwrap(), 0));
     past.update_summed(&most, 1).unwrap();
     past.update_summed(&most, 1).unwrap();
     assert_eq!(past.finish().unwrap_err().code, Code::Data, "out of range, as of the values");
