@@ -7,7 +7,9 @@
 //! gives its directory's lock up.
 //! A service ended, or whose changes stopped, makes none of the database's
 //! own files (D3824). The server gives up the lock of a database it closes
-//! whatever the program's close did (D3826).
+//! whatever the program's close did (D3826). No statement but the
+//! opening's own takes the state of a database being opened again, and
+//! one asks its service again once it has taken its state (D3827).
 
 use super::super::{Mutation, Package};
 
@@ -16,10 +18,12 @@ use super::super::{Mutation, Package};
 const ROUNDS: &str = "disk_filled::a_database_whose_disk_filled_opens_again_once_it_has_room";
 /// The integration test of the close of a database whose log failed.
 const CLOSED: &str = "disk_filled::a_database_whose_log_failed_closes_and_gives_its_lock_up";
+/// The integration test of statements tried at each write of an opening.
+const TRIED: &str = "disk_reopening::no_commit_is_told_done_while_its_database_is_opened_again";
 
 /// Mechanisms of opening a database again in place whose removal must fail
 /// their tests.
-pub const REOPENED_ALONE: [Mutation; 12] = [
+pub const REOPENED_ALONE: [Mutation; 14] = [
     Mutation {
         name: "alone-stop-owes-nothing",
         package: Package::Core,
@@ -138,6 +142,26 @@ pub const REOPENED_ALONE: [Mutation; 12] = [
         original: "                let given_up = served.db.close_without_checkpoint();\n                closed.and(given_up)\n",
         replacement: "                closed\n",
         integration: &["databases::filled::a_database_whose_close_fails_gives_its_lock_up_at_once"],
+        unit: &[],
+    },
+    Mutation {
+        name: "statements-served-while-opened",
+        package: Package::Core,
+        breaks: "a statement runs on the state of a database being opened again, which holds no log, so its commit is told done and lost",
+        file: "src/db/database/admitted.rs",
+        original: "        self.refuse_while_reopening()\n    }\n\n    /// \\[DESIGN\\] Runs `pause` on this thread as its next statement",
+        replacement: "        Ok(())\n    }\n\n    /// \\[DESIGN\\] Runs `pause` on this thread as its next statement",
+        integration: &[TRIED],
+        unit: &[],
+    },
+    Mutation {
+        name: "service-asked-once",
+        package: Package::Core,
+        breaks: "a statement of a session of the service ended that asked just before the new service began runs in the new one",
+        file: "src/db/running.rs",
+        original: "self.own_snapshot().and_then(|st| served().map(|()| st))",
+        replacement: "self.own_snapshot()",
+        integration: &["disk_reopening::a_session_of_the_service_ended_takes_no_state_of_the_next"],
         unit: &[],
     },
 ];
