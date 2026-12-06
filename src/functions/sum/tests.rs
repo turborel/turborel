@@ -265,7 +265,8 @@ fn a_sum_given_finishes_as_its_values_do() {
     let values: Vec<Value> = [125_i128, -7, 40_000].iter().map(|&u| Value::Exact(Decimal::new(u, 2))).collect();
     let total = Value::Exact(Decimal::new(125 - 7 + 40_000, 2));
     let avg_type = Avg.result_type(Some(DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric })).unwrap();
-    for (function, result) in [(&Sum as &dyn AggregateFunction, WHOLE), (&Avg, avg_type)] {
+    let functions: [(&dyn AggregateFunction, DataType); 2] = [(&Sum, WHOLE), (&Avg, avg_type)];
+    for (function, result) in functions {
         let mut each = function.accumulator(result.clone());
         values[..2].iter().try_for_each(|v| each.update(v)).unwrap();
         each.update(&values[2]).unwrap();

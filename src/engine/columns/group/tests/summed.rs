@@ -36,12 +36,12 @@ fn sums(zones: &[Zone]) -> Vec<Option<(i128, u32)>> {
     zones.iter().filter(|z| z.nulls < z.run.rows).map(|z| pair(z.sum)).collect()
 }
 
-/// The units of the exact values not null of column `c` of rows `from` to
-/// `to`, summed, if 128 bits hold their sum, and none if none is not null.
-fn units(c: usize, (from, to): (u32, u32)) -> Option<Option<i128>> {
+/// Of the exact values not null of column `c` of rows `from` to `to`,
+/// whether there is any, and their units summed if 128 bits hold their sum.
+fn units(c: usize, (from, to): (u32, u32)) -> (bool, Option<i128>) {
     let values: Vec<i128> =
         (from..to).filter_map(|n| if let Value::Exact(d) = &summed_row(i128::from(n))[c] { Some(d.units) } else { None }).collect();
-    (!values.is_empty()).then(|| values.iter().try_fold(0_i128, |s, &v| s.checked_add(v)))
+    (!values.is_empty(), values.iter().try_fold(0_i128, |s, &v| s.checked_add(v)))
 }
 
 /// A group of `ROWS` rows of `summed_row`, of rows if `by_rows`, else of
@@ -74,14 +74,15 @@ fn a_group_keeps_each_chunks_sum_and_its_summary_theirs() {
         let why = format!("rows {by_rows}, pax {pax}");
         for (c, scale) in [(0_usize, 0_u32), (2, 2), (3, 0)] {
             for z in group.zones(c).unwrap().unwrap() {
-                let expected = units(c, (z.run.first, z.run.first + z.run.rows)).and_then(|u| u.map(|u| (u, scale)));
+                let (any, sum) = units(c, (z.run.first, z.run.first + z.run.rows));
+                let expected = sum.filter(|_| any).map(|u| (u, scale));
                 assert_eq!(pair(z.sum), expected, "{why}: column {c}, chunk from {}", z.run.first);
             }
         }
-        assert_eq!(pair(summary.columns[0].sum), Some((units(0, (0, ALL_ROWS)).unwrap().unwrap(), 0)), "{why}");
-        assert_eq!(pair(summary.columns[2].sum), Some((units(2, (0, ALL_ROWS)).unwrap().unwrap(), 2)), "{why}");
+        assert_eq!(pair(summary.columns[0].sum), Some((units(0, (0, ALL_ROWS)).1.unwrap(), 0)), "{why}");
+        assert_eq!(pair(summary.columns[2].sum), Some((units(2, (0, ALL_ROWS)).1.unwrap(), 2)), "{why}");
         assert!(sums(group.zones(1).unwrap().unwrap()).iter().all(Option::is_none) && summary.columns[1].sum.is_none(), "{why}");
-        assert_eq!(units(3, (0, ALL_ROWS)), Some(None), "the huge column's sum passes 128 bits");
+        assert_eq!(units(3, (0, ALL_ROWS)), (true, None), "the huge column's sum passes 128 bits");
         assert_eq!(pair(summary.columns[3].sum), None, "{why}: past 128 bits");
         assert!(sums(group.zones(3).unwrap().unwrap()).iter().any(Option::is_none), "{why}: a chunk past 128 bits");
     }
@@ -145,7 +146,7 @@ fn a_header_whose_sums_are_damaged_is_refused() {
 
 /// The bytes of the section of sums `group`'s header ends with.
 fn summed_bytes(group: &Group) -> usize {
-    let flag = |s: &Option<Decimal>| if s.is_some() { 1 + 16 + 4 } else { 1 };
+    let flag = |s: &Option<Decimal>| if s.is_some() { 21_usize } else { 1 };
     let columns = group.columns.iter().flatten().filter(|z| z.iter().any(|z| z.sum.is_some()));
-    4 + columns.map(|z| 8 + z.iter().map(|z| flag(&z.sum)).sum::<usize>()).sum::<usize>()
+    columns.fold(4_usize, |n, z| z.iter().fold(n.saturating_add(8), |n, z| n.saturating_add(flag(&z.sum))))
 }

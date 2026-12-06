@@ -10,11 +10,12 @@ const HUGE: DataType = DataType::Exact { precision: 38, scale: 0, spelled: Spell
 /// A value of `HUGE` that, added to itself, passes what 128 bits hold.
 const PAST_HALF: i128 = 90_000_000_000_000_000_000_000_000_000_000_000_000;
 
-/// Of `table`'s pieces for `tx` of `columns`, the sums of the first column
-/// asked for of each piece given whole, and the rows given by batch.
-fn sums(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> (Vec<Option<(i128, u32)>>, usize) {
+/// Of `table`'s pieces for `tx` of the columns `asked`, the sums of the
+/// first column asked for of each piece given whole, and the rows given by
+/// batch.
+fn sums(table: &Arc<RowTable>, tx: TxId, asked: &[usize]) -> (Vec<Option<(i128, u32)>>, usize) {
     let (mut sums, mut batched) = (Vec::new(), 0_usize);
-    for piece in Arc::clone(table).summarized(tx, columns).unwrap() {
+    for piece in Arc::clone(table).summarized(tx, asked).unwrap() {
         match piece.unwrap() {
             Piece::Whole { columns, .. } => sums.push(columns[0].sum.map(|d| (d.units, d.scale))),
             Piece::Batch(batch) => batched = batched.checked_add(batch.rows).unwrap(),
@@ -24,8 +25,8 @@ fn sums(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> (Vec<Option<(i128
 }
 
 /// The sum of `from..to`.
-fn sum_of(from: i128, to: i128) -> Option<(i128, u32)> {
-    Some(((from..to).sum(), 0))
+fn sum_of(from: i128, to: i128) -> (i128, u32) {
+    ((from..to).sum(), 0)
 }
 
 /// Verifies: [DESIGN] RULES.md D4020, D1181, sums of groups given whole.
@@ -38,10 +39,10 @@ fn a_group_given_whole_gives_its_columns_sum() {
     let (_, files) = files();
     let (table, ids) = table(&files, 0, 5000);
     ended(&table, 1);
-    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![sum_of(0, 2048), sum_of(2048, 4096)], 904));
+    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![Some(sum_of(0, 2048)), Some(sum_of(2048, 4096))], 904));
     assert_eq!(sums(&table, NO_TRANSACTION, &[1, 0]), (vec![None, None], 904), "of texts, none");
     changed(&table, (&[], &[ids[3]]), 10);
-    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![sum_of(2048, 4096)], 2047 + 904), "the first shadowed");
+    assert_eq!(sums(&table, NO_TRANSACTION, &[0]), (vec![Some(sum_of(2048, 4096))], 2047 + 904), "the first shadowed");
 }
 
 /// Verifies: [DESIGN] RULES.md D4020, a group whose sum passes 128 bits.

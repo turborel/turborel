@@ -52,13 +52,14 @@ fn or_null(rng: &mut Rng, nulls: usize, value: String) -> String {
 
 /// A row of R and C at random, as SQL text.
 fn random_row(rng: &mut Rng) -> String {
-    let k = i64::try_from(rng.below(2_000_001)).unwrap() - 1_000_000;
-    let s = i64::try_from(rng.below(60_001)).unwrap() - 30_000;
-    let b = if rng.chance(3) { EDGES[rng.below(2)].to_owned() } else { (k * 1_000_003).to_string() };
-    let m = format!("{}.{:02}", i64::try_from(rng.below(2_000_000)).unwrap() - 1_000_000, rng.below(100));
-    let h = if rng.below(HUGE_ONE_IN) == 0 { EDGES[2].to_owned() } else { rng.number() };
-    let f = format!("{}.5", rng.number());
-    let values = [or_null(rng, 9, k.to_string()), or_null(rng, 7, s.to_string()), or_null(rng, 11, b), or_null(rng, 5, m), h, f];
+    let key = i64::try_from(rng.below(2_000_001)).unwrap() - 1_000_000;
+    let small = i64::try_from(rng.below(60_001)).unwrap() - 30_000;
+    let big = if rng.chance(3) { EDGES[rng.below(2)].to_owned() } else { (key * 1_000_003).to_string() };
+    let money = format!("{}.{:02}", i64::try_from(rng.below(2_000_000)).unwrap() - 1_000_000, rng.below(100));
+    let huge = if rng.below(HUGE_ONE_IN) == 0 { EDGES[2].to_owned() } else { rng.number() };
+    let float = format!("{}.5", rng.number());
+    let values =
+        [or_null(rng, 9, key.to_string()), or_null(rng, 7, small.to_string()), or_null(rng, 11, big), or_null(rng, 5, money), huge, float];
     format!("({})", values.join(", "))
 }
 
@@ -84,7 +85,7 @@ fn alike(s: &Session, query: &str, why: &str) -> Vec<String> {
 fn change(rng: &mut Rng, s: &Session) {
     match rng.below(4) {
         0 | 1 => {
-            let values: Vec<String> = (0..1 + rng.below(1500)).map(|_| random_row(rng)).collect();
+            let values: Vec<String> = (0..=rng.below(1500)).map(|_| random_row(rng)).collect();
             both(s, &format!("INSERT INTO {{t}} VALUES {}", values.join(", ")));
         }
         2 => both(s, &format!("DELETE FROM {{t}} WHERE MOD(K, {}) = {}", 7 + rng.below(40), rng.below(7))),
@@ -113,7 +114,7 @@ fn sums_by_summaries_are_the_scans_over_random_tables() {
     for round in 0..10 {
         let older = db.session("A");
         let seen = alike(&older, SUMMED, "an older snapshot");
-        for _ in 0..1 + rng.below(4) {
+        for _ in 0..=rng.below(3) {
             change(&mut rng, &a);
         }
         alike(&a, SUMMED, &format!("round {round}, its own changes"));
