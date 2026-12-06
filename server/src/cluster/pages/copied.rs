@@ -56,7 +56,7 @@ use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
 use super::seeded::{appended, claimed_first};
-use super::{MICROS, Open, PageNode, Range, Ranges, range_path};
+use super::{MICROS, Open, PageNode, Range, Ranges, range_path, refused};
 use crate::settings::cluster::RANGES;
 
 /// An error of a copy of a range.
@@ -393,4 +393,10 @@ pub(crate) mod cut {
     pub(super) fn is_cut(e: &SqlError) -> bool {
         e.msg.contains(CUT)
     }
+}
+
+/// The checkpoints of range `range` its store keeps, as `open` holds it.
+pub(crate) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+    let versions = open.fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
+    versions.checkpoints(&range_path(range))
 }
