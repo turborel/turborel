@@ -46914,7 +46914,7 @@ default one was open, so a pool given past the built-in budget by
 `--set STORAGE.POOL_BYTES` was refused the same way under a container's
 limit. The source is now given before the database opens
 (`Database::follow_memory_on_opening`), and `turboreld` gives its
-container's then, so the opening reads it too. Once the server serves,
+machine's (D3700) then, so the opening reads it too. Once the server serves,
 it gives each database its share of the limit as before (D2965).
 
 An integration test makes and then opens again a database given a pool
